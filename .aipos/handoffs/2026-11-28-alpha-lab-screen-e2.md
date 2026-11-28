@@ -29,4 +29,4 @@ The checked-in repository has the preregistration and recorded summary, but no r
 
 ## Next action
 
-Run the scoped lint, review the full diff, then commit and push the existing branch only if local validation remains green. Keep #3357 Draft. The repository contains no raw daily desk-batch OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.
+Review follow-up is committed and pushed at `1e2a49695efdcc47f90cfd4fe03775218b5a1af7`; focused tests (7/7), scoped lint, AIPOS validation, preflight, and diff checks passed locally. Exact-head CI is pending. Keep #3357 Draft. The repository contains no raw daily desk-batch OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.

@@ -4,7 +4,7 @@ current_alpha_lab_screen_e2_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-screen-runner-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  implementation_sha: PENDING_LOCAL_COMMIT
+  implementation_sha: 1e2a49695efdcc47f90cfd4fe03775218b5a1af7
   pull_request: 3357
   pull_request_state: DRAFT
   scope: offline_declared_daily_history_screen_only
@@ -36,5 +36,5 @@ current_alpha_lab_screen_e2_20261128:
     - "The checked-in repository contains no daily desk-batch raw OHLCV input directory; exact recorded batch reproduction may remain unverifiable without an authorized pre-cutoff fixture or input artifact."
     - "Post-cutoff rows are rejected from their timestamp before their OHLCV tokens are parsed; no historical screen has been run in this branch."
     - "Synthetic tests establish validation and deterministic hashing, not the recorded 141-rule result."
-  next: "Run ESLint and recheck diff; then commit and push only after all local gates pass. Keep PR #3357 Draft. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
+  next: "Keep PR #3357 Draft and await independent review. Exact-head CI for the updated branch is pending. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
