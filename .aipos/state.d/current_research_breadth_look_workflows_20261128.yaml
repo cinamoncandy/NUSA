@@ -11,6 +11,6 @@ current_research_breadth_look_workflows_20261128:
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
   validation: "After artifact-provenance hardening: node --check PASS; focused synthetic tests 11/11 PASS; workflow action-pin/input/authority-map validators PASS; pnpm run preflight PASS; git diff --check PASS. Exact-head CI must be checked on the final pushed head. Tests use synthetic candles only; no network."
   replay_guard: "Only unexpired artifacts from successful same-repository main workflow_dispatch runs block replay. Artifact retention is 90 days; after deletion/expiry the workflow cannot know a result existed. Do not rerun an expired look; a durable marker requires separate permission/scope approval."
-  data_boundary: "Only the registered market symbols were extracted. No numeric market values or market history were read or used; no real fetch/look has run."
+  data_boundary: "Only registered market symbols were extracted. No historical daily-candle values were read or used for this study; no breadth fetch/look has run. Separate Actual PAPER runtime CI may query a current public ticker, which is not study input."
   next: "Verify exact-head CI and obtain independent review on Draft PR #3359. No fetch/look, merge, release, host, or app work."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

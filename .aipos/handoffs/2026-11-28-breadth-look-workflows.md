@@ -13,7 +13,7 @@
 
 The change adds the registered Upbit daily-candle fetch and staged-look script, its manual GitHub-hosted workflow, and synthetic-only tests. It does not touch host or app code, order paths, releases, gates, thresholds, capital, or authority.
 
-Only the registered market symbols were extracted from the registered pool fields plus KRW-BTC. No numeric market values or market history were read or used. The fetch and look commands have date guards; no real fetch or look has been run. Tests use synthetic candles and no network.
+Only the registered market symbols were extracted from the registered pool fields plus KRW-BTC. No historical daily-candle values were read or used for this breadth study, and no breadth fetch/look has been run. The fetch and look commands have date guards; tests use synthetic candles and no network. The separate Actual PAPER runtime CI may query a current public ticker but does not execute this study or supply its result.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `realOrderAuthority=false`, and `aiAuthority=ZERO_AUTHORITY`.
 
