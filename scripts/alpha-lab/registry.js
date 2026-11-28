@@ -394,6 +394,9 @@ function recordVerdict(registryPath, id, lookId, resultFile, options = {}) {
   if (look.date > today) fail("VERDICT_BEFORE_LOOK_DATE");
   if (look.date < hypothesis.firstEvaluableDate) fail("VERDICT_BEFORE_FIRST_EVALUABLE");
   if (hypothesis.verdicts.some((verdict) => verdict.look === lookId)) fail("VERDICT_LOOK_DUPLICATE");
+  const nextLook = hypothesis.looks.find((candidate) =>
+    !hypothesis.verdicts.some((verdict) => verdict.look === candidate.id));
+  if (!nextLook || nextLook.id !== lookId) fail("VERDICT_LOOK_OUT_OF_ORDER");
   const result = readResultFile(resultFile, id, lookId, look.date, now);
   return appendRow(registryPath, "VERDICT", id, {
     look: lookId,

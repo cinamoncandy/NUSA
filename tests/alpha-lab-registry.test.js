@@ -113,6 +113,24 @@ test("verdict before the declared look date is refused before opening its result
   assert.equal(verifyRegistry(f.registry).rows, 1);
 });
 
+test("a later look cannot skip an unresolved earlier declared look", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  writeCanonical(f.resultFile, {
+    schemaVersion: 1,
+    id: f.spec.id,
+    look: "L60",
+    resultCode: "PASS",
+    evaluatedAtUtc: "2027-01-28T00:00:00.000Z",
+  });
+
+  assert.throws(
+    () => recordVerdict(f.registry, f.spec.id, "L60", f.resultFile, { now: now("2027-01-28T00:00:00.000Z") }),
+    /VERDICT_LOOK_OUT_OF_ORDER/,
+  );
+  assert.equal(verifyRegistry(f.registry).rows, 1);
+});
+
 test("verdict must bind id and declared look and records only a hash of the result file", () => {
   const f = fixture();
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
