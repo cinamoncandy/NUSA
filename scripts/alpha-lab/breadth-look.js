@@ -218,7 +218,7 @@ function curveStatistics(curve) {
   return { netReturn, maxDrawdown, returnPerDrawdown };
 }
 
-function countValidSchedules(availability, index, investedRemaining, switchesRemaining, previousState, memo, firstState) {
+function countValidSchedules(availability, index, investedRemaining, switchesRemaining, previousState, memo) {
   const key = `${index}|${investedRemaining}|${switchesRemaining}|${previousState}`;
   if (memo.has(key)) return memo.get(key);
   if (index === availability.length) {
@@ -228,19 +228,18 @@ function countValidSchedules(availability, index, investedRemaining, switchesRem
   }
   let total = 0n;
   for (const state of [0, 1]) {
-    if (index === 0 && state !== firstState) continue;
     if (state === 1 && !availability[index]) continue;
     const nextInvested = investedRemaining - state;
     const nextSwitches = switchesRemaining - (index === 0 ? 0 : Number(state !== previousState));
     if (nextInvested < 0 || nextSwitches < 0) continue;
-    total += countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo, firstState);
+    total += countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo);
   }
   memo.set(key, total);
   return total;
 }
 
-function drawSchedule(availability, investedDays, switches, randomUint32, memo, firstState) {
-  const total = countValidSchedules(availability, 0, investedDays, switches, 0, memo, firstState);
+function drawSchedule(availability, investedDays, switches, randomUint32, memo) {
+  const total = countValidSchedules(availability, 0, investedDays, switches, 0, memo);
   if (total === 0n) throw new Error("NO_PLACEBO_SCHEDULES_MATCH_REGISTERED_COUNTS");
   const mask = [];
   let previousState = 0;
@@ -251,12 +250,11 @@ function drawSchedule(availability, investedDays, switches, randomUint32, memo, 
     const draw = BigInt(randomUint32());
     const choices = [];
     for (const state of [0, 1]) {
-      if (index === 0 && state !== firstState) continue;
       if (state === 1 && !availability[index]) continue;
       const nextInvested = investedRemaining - state;
       const nextSwitches = switchesRemaining - (index === 0 ? 0 : Number(state !== previousState));
       if (nextInvested < 0 || nextSwitches < 0) continue;
-      const ways = countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo, firstState);
+      const ways = countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo);
       if (ways > 0n) choices.push({ state, ways, nextInvested, nextSwitches });
     }
     if (choices.length === 0) throw new Error("NO_PLACEBO_SCHEDULES_MATCH_REGISTERED_COUNTS");
@@ -291,11 +289,10 @@ function evaluateConditions(days, filteredCurve, benchmarkCurve, filteredStressC
   const availability = days.map((day) => day.available);
   const random = mulberry32(SEED);
   const memo = new Map();
-  const firstState = days.length ? Number(days[0].invested) : 0;
   const filterMdd = curveStatistics(filteredCurve).maxDrawdown;
   let placeboWins = 0;
   for (let index = 0; index < PLACEBO_SCHEDULES; index += 1) {
-    const schedule = drawSchedule(availability, investedDays, switches, random, memo, firstState);
+    const schedule = drawSchedule(availability, investedDays, switches, random, memo);
     const placeboMdd = curveStatistics(equityCurve(days, schedule, COST_RATE)).maxDrawdown;
     if (filterMdd < placeboMdd) placeboWins += 1;
   }
@@ -566,6 +563,7 @@ module.exports = {
   addDays,
   assertLookTime,
   buildSeries,
+  drawSchedule,
   evaluateLook,
   hashedEnvelope,
   runLook,

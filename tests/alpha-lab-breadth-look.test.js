@@ -15,6 +15,7 @@ const {
   addDays,
   assertLookTime,
   buildSeries,
+  drawSchedule,
   evaluateLook,
   hashedEnvelope,
   runLook,
@@ -75,6 +76,20 @@ test("registered market set is fixed and unique", () => {
   assert.equal(new Set(MARKETS).size, MARKETS.length);
   assert.equal(MARKETS.includes("KRW-BTC"), true);
 });
+
+test("placebo schedules allow either initial state while preserving only H, S, and availability", () => {
+  const availability = [true, true, true, true];
+  const startsCash = drawSchedule(availability, 2, 1, () => 0, new Map());
+  const startsInvested = drawSchedule(availability, 2, 1, () => 0xffffffff, new Map());
+  assert.equal(startsCash[0], false);
+  assert.equal(startsInvested[0], true);
+  for (const schedule of [startsCash, startsInvested]) {
+    assert.equal(schedule.filter(Boolean).length, 2);
+    assert.equal(schedule.slice(1).filter((value, index) => value !== schedule[index]).length, 1);
+    assert.ok(schedule.every((value, index) => !value || availability[index]));
+  }
+});
+
 test("date guard refuses each registered look until its run time", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LOOKS.L30.runAt) - 1 });
   for (const [lookName, look] of Object.entries(LOOKS)) {
@@ -142,7 +157,7 @@ test("synthetic L90 path pins all seven registered conditions and the fixed plac
     condition7: true,
   });
   assert.equal(result.metrics.placeboSchedules, 10000);
-  assert.equal(result.metrics.placeboWins, 8278);
+  assert.equal(result.metrics.placeboWins, 9138);
   assert.equal(result.stage, "STUDY_ENDS_AT_L90");
   assert.equal(result.provisional, false);
 });
