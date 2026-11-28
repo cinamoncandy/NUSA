@@ -49,11 +49,21 @@ function makeInput() {
   return { dir, grammarBytes, grammar: JSON.parse(grammarBytes.toString("utf8")) };
 }
 
+function singleFamilyGrammar(input, family) {
+  const value = { ...input.grammar, k: 1, families: [family] };
+  const bytes = Buffer.from(`${canonicalJson(value)}\n`, "utf8");
+  return { grammar: value, grammarBytes: bytes };
+}
+
 test("grammar is frozen, bounded, and K covers every declared family", () => {
   assert.equal(validateGrammar(grammar), grammar);
   assert.throws(() => validateGrammar({ ...grammar, k: 0 }), /GRAMMAR_K_INVALID/);
   assert.throws(() => validateGrammar({ ...grammar, k: 0, families: [{ ...grammar.families[0], id: "SECOND" }] }), /GRAMMAR_K_INVALID/);
   assert.throws(() => validateGrammar({ ...grammar, universe: [...markets].reverse() }), /GRAMMAR_UNIVERSE_NOT_SORTED/);
+  assert.throws(() => validateGrammar({
+    ...grammar,
+    families: grammar.families.map((family) => family.kind === "WEEKDAY_XS" ? { ...family, holdDays: 8 } : family),
+  }), /WEEKDAY_HOLD_OVERLAP_INVALID/);
 });
 
 test("daily parser rejects the reserved date before parsing its OHLCV payload", () => {
@@ -101,4 +111,56 @@ test("market rows must be sorted UTC daily OHLCV with finite positive prices", (
   const rows = fixtureRows(0, 2);
   assert.throws(() => parseRowsBeforeCutoff(JSON.stringify([rows[1], rows[0]])), /DATA_ROWS_NOT_STRICTLY_SORTED/);
   assert.throws(() => parseRowsBeforeCutoff(JSON.stringify([[rows[0][0], 1, 0.5, 1, 1, 1]])), /DATA_ROW_VALUE_INVALID/);
+});
+
+test("weekday discovery cohorts cannot use outcomes that cross into the confirmation period", () => {
+  const input = makeInput();
+  try {
+    const family = {
+      ...grammar.families.find((candidate) => candidate.kind === "WEEKDAY_XS"),
+      holdDays: 7,
+    };
+    const declared = singleFamilyGrammar(input, family);
+    const result = screen({ ...declared, inputDir: input.dir }).families[0];
+    const rows = fixtureRows(0);
+    const start = rows[0][0];
+    const last = rows.at(-1)[0];
+    const cut = last - 365 * 86_400_000;
+    const weekdaySignals = rows.map((row) => row[0]).filter((t) => new Date(t).getUTCDay() === family.parameters.utcWeekday);
+    const usable = weekdaySignals.filter((t) => t - start >= grammar.minHistoryDays * 86_400_000 && t + 7 * 86_400_000 <= last);
+    assert.equal(result.discoveryCohorts, usable.filter((t) => t + 7 * 86_400_000 <= cut).length);
+    assert.equal(result.confirmationCohorts, usable.filter((t) => t >= cut).length);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("a missing exit candle removes the whole cohort instead of changing its market membership", () => {
+  const input = makeInput();
+  try {
+    const extraMarket = "KRW-M20";
+    fs.writeFileSync(path.join(input.dir, `${extraMarket}.json`), `${JSON.stringify(fixtureRows(20))}\n`);
+    const expandedInput = {
+      ...input,
+      grammar: { ...input.grammar, universe: [...input.grammar.universe, extraMarket].sort() },
+    };
+    const family = {
+      ...grammar.families.find((candidate) => candidate.kind === "WEEKDAY_XS"),
+      holdDays: 7,
+    };
+    const declared = singleFamilyGrammar(expandedInput, family);
+    const complete = screen({ ...declared, inputDir: input.dir }).families[0];
+
+    const btcPath = path.join(input.dir, "KRW-BTC.json");
+    const btcRows = JSON.parse(fs.readFileSync(btcPath, "utf8"));
+    const missingExitTs = btcRows[107][0];
+    btcRows.splice(107, 1);
+    fs.writeFileSync(btcPath, `${JSON.stringify(btcRows)}\n`);
+
+    const incomplete = screen({ ...declared, inputDir: input.dir }).families[0];
+    assert.equal(missingExitTs, btcRows[106][0] + 86_400_000);
+    assert.equal(complete.cohorts - incomplete.cohorts, 1);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
 });

@@ -96,6 +96,7 @@ function validateParameters(family) {
       exact(["utcWeekday", "returnLookbackDays"]);
       integer(p.utcWeekday, 0, 6, "FAMILY_PARAMETER_INVALID");
       integer(p.returnLookbackDays, 1, 30, "FAMILY_PARAMETER_INVALID");
+      if (family.holdDays > 7) fail("WEEKDAY_HOLD_OVERLAP_INVALID");
       break;
     case "BTC_BETA_ROT":
       exact(["betaLookbackDays", "btcTrendLookbackDays"]);
@@ -339,15 +340,18 @@ function runFamily(family, grammar, data) {
     if (!picks.length) continue;
     const picked = picks.map((x) => x.market);
     const average = (markets, fee) => {
-      const returns = markets.map((m) => dailyReturn(data, m, t, exit, fee)).filter((x) => x !== null);
+      const returns = markets.map((m) => dailyReturn(data, m, t, exit, fee));
+      if (returns.some((value) => value === null)) return null;
       return returns.length ? mean(returns) : null;
     };
     const pickNet = average(picked, BASE_FEE), universeNet = average(eligible, BASE_FEE);
     const pickStress = average(picked, STRESS_FEE), universeStress = average(eligible, STRESS_FEE);
     if (pickNet === null || universeNet === null || pickStress === null || universeStress === null) continue;
-    cohorts.push({ date: t, excess: pickNet - universeNet, stressExcess: pickStress - universeStress, benchmark: universeNet });
+    cohorts.push({ date: t, exitDate: exit, excess: pickNet - universeNet, stressExcess: pickStress - universeStress, benchmark: universeNet });
   }
-  const discovery = cohorts.filter((c) => c.date < cut);
+  // Keep every discovery outcome wholly inside discovery. Signals before the
+  // boundary whose holding period exits after it are excluded from both sets.
+  const discovery = cohorts.filter((c) => c.exitDate <= cut);
   const confirm = cohorts.filter((c) => c.date >= cut);
   const size = Math.floor(discovery.length / 6);
   const windows = [];

@@ -12,8 +12,9 @@
 
 - `scripts/alpha-lab/screen.js` defines a canonical, hashed grammar for the six daily rule families in desk batch A. It fixes 15 bp base and 30 bp stress costs, 90-day minimum history, top-five long-only ranking, six-window discovery, one-sided normal second filter, and `0.05/K` Bonferroni bar.
 - The runner accepts only a sorted, exact-match KRW universe, canonical grammar, regular market files, ascending UTC-daily OHLCV rows, and history strictly before `2026-11-05T00:00:00Z`. It hashes the grammar, each input file, and deterministic output; it performs no network access.
-- `tests/alpha-lab-screen.test.js` uses synthetic fixtures only. Five tests pass, including cutoff refusal before a post-cutoff row's OHLCV tokens are parsed, hash reproducibility, six-family execution, universe pinning, and row validation.
-- The direct-score cleanup is covered by the five focused tests. PR head `8ee8798cd8f5338e7e7459e20c7a24c3e2f22c79` passed exact-head GitHub CI: required checks passed, optional causal jobs skipped.
+- `tests/alpha-lab-screen.test.js` uses synthetic fixtures only. Seven tests pass, including the original cutoff, hash, six-family, universe and row checks plus regressions for a non-overlapping weekday holding period, outcomes crossing the discovery/confirmation boundary, and a missing exit candle.
+- `WEEKDAY_XS` now rejects holding periods above seven days. Discovery cohorts must exit on or before the cutoff; cohorts crossing it are excluded. A missing exit return in either the selected basket or the eligible benchmark drops the whole cohort rather than silently changing membership.
+- Local `node --check`, focused tests (7/7), `git diff --check`, and `pnpm run preflight` pass on the modified worktree. Exact-head CI is pending the new commit.
 
 ## Sources and boundaries
 
@@ -28,4 +29,4 @@ The checked-in repository has the preregistration and recorded summary, but no r
 
 ## Next action
 
-Keep #3357 Draft and await a non-author review. The exact-head CI recorded above passed on the implementation head; any later AIPOS-only commit needs its own exact-head CI. The repository contains no raw 56-market desk-batch daily OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.
+Run the scoped lint, review the full diff, then commit and push the existing branch only if local validation remains green. Keep #3357 Draft. The repository contains no raw daily desk-batch OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.
