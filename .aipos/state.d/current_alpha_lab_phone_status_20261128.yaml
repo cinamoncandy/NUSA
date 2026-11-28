@@ -1,8 +1,10 @@
 current_alpha_lab_phone_status_20261128:
   work_order: WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: COMMITTED_PENDING_EXACT_HEAD_CI
   branch: codex/WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
+  pull_request: 3366
+  implementation_sha: 8428982a7c964ff1420f6c0c86307cbbc4e51c3b
   base_pr: 3360
-  validation: "18 focused tests pass; root and mobile TypeScript checks pass; mobile lint passes; AIPOS YAML/drift/conformance/provenance, repository truth, architecture and safety validators pass. All five preflight component scripts pass directly. The pnpm wrapper attempted dependency reinstall without a TTY."
-  next: "Push and open one Draft stacked on E5 PR #3360; require exact-head CI and independent review. Host and physical-device behavior remain unverified."
+  validation: "Implementation commit 8428982a7c964ff1420f6c0c86307cbbc4e51c3b is committed and pushed on PR #3366. 18 focused tests pass; root and mobile TypeScript checks pass; mobile lint passes; AIPOS YAML/drift/conformance/provenance, repository truth, architecture and safety validators pass. All five preflight component scripts pass directly. Exact-head GitHub CI is pending. The pnpm wrapper attempted dependency reinstall without a TTY."
+  next: "Wait for exact-head CI on PR #3366, then obtain independent review. Host and physical-device behavior remain unverified."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
