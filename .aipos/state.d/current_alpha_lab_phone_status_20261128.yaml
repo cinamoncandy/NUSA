@@ -1,0 +1,8 @@
+current_alpha_lab_phone_status_20261128:
+  work_order: WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  branch: codex/WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
+  base_pr: 3360
+  validation: "18 focused tests pass; root and mobile TypeScript checks pass; mobile lint passes; AIPOS YAML/drift/conformance/provenance, repository truth, architecture and safety validators pass. All five preflight component scripts pass directly. The pnpm wrapper attempted dependency reinstall without a TTY."
+  next: "Push and open one Draft stacked on E5 PR #3360; require exact-head CI and independent review. Host and physical-device behavior remain unverified."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
