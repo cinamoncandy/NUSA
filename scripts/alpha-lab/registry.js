@@ -199,6 +199,8 @@ function applyRow(state, row) {
       signal: payload.signal,
       looks: payload.looks,
     });
+    const canonicalHypothesisBytes = Buffer.from(`${canonicalJson(spec)}\n`, "utf8");
+    if (sha256(canonicalHypothesisBytes) !== payload.hypothesisSha256) fail("HYPOTHESIS_HASH_MISMATCH");
     const registeredDate = row.recordedAtUtc.slice(0, 10);
     const earliestAllowed = addUtcDays(registeredDate, 1);
     requireDate(payload.firstEvaluableDate, "FIRST_EVALUABLE_DATE_INVALID");
