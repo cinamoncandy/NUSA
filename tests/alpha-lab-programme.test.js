@@ -137,6 +137,8 @@ test("budget precheck derives the registration year from current UTC time", () =
     writeCanonical(candidatePath, hypothesis("CURRENT_YEAR_ONLY", 0.01));
     const report = checkRegistration({
       candidatePath,
+      // A caller-supplied year must have no effect on the admission year.
+      registrationYear: 2099,
       registryPath: files.registryPath,
       programmePath: files.programmePath,
       now: () => new Date("2027-01-01T00:00:00.000Z"),

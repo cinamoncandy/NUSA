@@ -4,8 +4,8 @@ current_alpha_lab_programme_e4_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-programme-ledger-20261128
   branch_base: codex/alpha-lab-registry-20261128
-  base_sha: 3311cba0fbb6e3a5c0bcb4c5111423a9466cf1cd
-  implementation_sha: 605b512924b4dadab83920dd55ce736e0c865d2c
+  base_sha: 4b6588a7041c9afa0fc4bc7ca856e3d58475db57
+  implementation_sha: 6aa8414799a98f819dccd662b5b8d1989a419291
   pull_request: 3358
   pull_request_state: DRAFT
   scope: offline_read_only_programme_alpha_ledger
@@ -23,14 +23,15 @@ current_alpha_lab_programme_e4_20261128:
     production_or_trading_effect: false
   verification:
     node_check: PASS
-    focused_tests: "5/5 PASS (temporary synthetic fixtures, including exact-decimal over-budget boundary refusal)"
+    focused_tests: "6/6 PASS (temporary synthetic fixtures, exact-decimal over-budget boundary, and UTC-derived registration year)"
     preflight: "PASS (`XDG_DATA_HOME=/workspace/.local/share pnpm run preflight`; reused lockfile-matched dependencies from E1 worktree)"
     aipos_yaml: "PASS (842 files); work-order index and AIPOS drift validators PASS"
-    exact_head_ci: "Run 46138946104 PASS at exact head b4f6ecdc0825bd08eb1b4d4984f1147a3205cff3; validation, test, aggregate coverage, four core shards, and UI/E2E PASS; optional causal jobs skipped. Always use PR #3358's live checks and match their head SHA before treating the current PR head as validated; this snapshot does not assert mutable check state."
+    exact_head_ci: PENDING_NEW_HEAD
     independent_review: PENDING
   known_limits:
-    - "The budget check is read-only and does not mutate the registry. It reports whether a candidate fits the annual budget; the actual registry admission caller must require this check. Direct invocation of the E1 register command is not blocked by this E4 tool alone."
-    - "The registration workflow must call the precheck with the actual registration year; this read-only tool does not atomically reserve annual alpha or prevent a caller bypassing it."
+    - "This is a read-only precheck, not an enforced admission gate. Direct invocation of the E1 register command still bypasses it, and check plus registration is not an atomic alpha reservation; the E1 registration boundary must consume this check before annual budget enforcement can be claimed."
+    - "The precheck derives its year from the current UTC clock; callers cannot select a less-spent historical or future year."
+    - "annualAlpha is one current global policy value. Changing it recalculates all displayed years under the new policy; the config hash identifies the value, but this tool does not preserve per-year historical policy snapshots."
     - "No real hypothesis or registry row was created; annual totals are based only on rows verified by the E1 reader."
-  next: "Keep PR #3358 Draft, use its live exact-head checks, and await non-author review."
+  next: "Keep PR #3358 Draft. Before claiming annual admission enforcement, have the design owner approve and wire the precheck into the E1 registry admission boundary with atomic reservation; exact-head CI for the current head is also pending."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
