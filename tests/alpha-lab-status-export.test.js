@@ -88,7 +88,7 @@ test("a nonterminal verdict advances the next date and exports only its code", (
   assert.doesNotMatch(JSON.stringify(item), /123\.45|evidenceSha256/);
 });
 
-test("terminal verdict has no next look and the CLI emits a JSON-only status", () => {
+test("terminal verdict has no next look and the CLI emits a JSON-only isolated status", () => {
   const f = fixture();
   register(f);
   record(f, "L30", "PASS", "2026-12-29T00:00:00.000Z");
@@ -98,8 +98,14 @@ test("terminal verdict has no next look and the CLI emits a JSON-only status", (
 
   let stdout = "";
   let stderr = "";
-  const code = runCli([], { stdout: { write: (text) => { stdout += text; } }, stderr: { write: (text) => { stderr += text; } } });
+  const emptyCliRegistry = path.join(f.directory, "empty-cli", "events.jsonl");
+  const code = runCli(
+    [],
+    { stdout: { write: (text) => { stdout += text; } }, stderr: { write: (text) => { stderr += text; } } },
+    { registryPath: emptyCliRegistry },
+  );
   assert.equal(code, 0);
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { schemaVersion: 1, hypotheses: [] });
+  assert.equal(fs.existsSync(emptyCliRegistry), false);
 });

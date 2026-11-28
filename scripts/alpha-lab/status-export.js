@@ -23,13 +23,13 @@ function serializeStatus(status) {
   return `${JSON.stringify(status, null, 2)}\n`;
 }
 
-function runCli(argv = process.argv.slice(2), io = process) {
+function runCli(argv = process.argv.slice(2), io = process, options = {}) {
   if (argv.length !== 0) {
     io.stderr.write("Usage: node scripts/alpha-lab/status-export.js\n");
     return 2;
   }
   try {
-    io.stdout.write(serializeStatus(buildStatus()));
+    io.stdout.write(serializeStatus(buildStatus(options.registryPath)));
     return 0;
   } catch (error) {
     io.stderr.write(`${error.message}\n`);
