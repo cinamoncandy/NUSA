@@ -1,0 +1,19 @@
+current_alpha_lab_ic_decay_post_merge_20261128:
+  work_order: WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY
+  status: COMPLETED
+  pull_request: 3349
+  pull_request_state: MERGED
+  validated_head_sha: 57910dd3dd8317495eff047d6db1f7e80498ec9a
+  merge_commit_sha: 8d66608caf36fdec5958a8780ceedb8dba546a10
+  merged_at: "2026-11-28T05:01:56Z"
+  current_main_sha_at_reconciliation: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  exact_head_ci_run_id: 46109583961
+  exact_head_actual_paper_run_id: 46109583875
+  exact_head_companions: PASS
+  owner_supplied_independent_review: ACCEPT_WITH_P2
+  formal_github_review: NONE_RECORDED
+  limitations:
+    - "Bootstrap interval sensitivity to block lengths other than 20 observations was not measured."
+    - "Raw source candles are not archived; manifest hashes support later comparison but not exact input reconstruction."
+  next: "No rerun, registration, signal selection, or trading. Any new historical analysis requires a new work order."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

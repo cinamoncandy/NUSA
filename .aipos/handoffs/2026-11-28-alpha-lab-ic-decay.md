@@ -2,10 +2,10 @@
 
 ## Current work
 
-- Work order: WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY, status IN_PROGRESS.
+- Work order: WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY, status COMPLETED after the release bot merged PR #3349.
 - Repository: cinamoncandy/NUSA.
 - Branch: codex/alpha-lab-ic-decay-20261128, created from protected main 11058d27b50e518f764fe7ffb17e5be2e498a14b.
-- Draft PR: [#3349](https://github.com/cinamoncandy/NUSA/pull/3349). Always fetch the current PR head before reviewing or validating; AIPOS bookkeeping may advance the branch after the recorded code/result commit 33c34c2a344a87a8bc419b74680fdd0a416760ec.
+- PR [#3349](https://github.com/cinamoncandy/NUSA/pull/3349) is merged. Validated PR head: `57910dd3dd8317495eff047d6db1f7e80498ec9a`; merge commit: `8d66608caf36fdec5958a8780ceedb8dba546a10` (`2026-11-28T05:01:56Z`). Current main observed during reconciliation: `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Implementation commit: 5c19230b936492ba7a4443239a487139918291bc.
 
 ## Measurement evidence
@@ -34,7 +34,7 @@
 
 - The work order references section 7 of docs/ALPHA_LAB_V3_CROSS_SECTION_EVALUE_DESIGN_2026-11-27.md, but that file currently contains sections 1-6 only. Candidate definitions and sources are pinned in the script and disclosed in the result note.
 - The result-note renderer initially read fetch timestamps from the wrong nested fields. The checked-in note was corrected from the hash-verified JSON manifest without another fetch or analysis. The frozen analysis script was not edited after the successful measurement.
-- PR review and exact-head GitHub CI have not yet been completed. Keep the PR draft until a non-author CORE review is complete. Do not merge or release.
+- An owner-supplied independent report accepted the implementation with two disclosed P2 limitations; the GitHub PR review API had no formal review submission. Exact-head CI and Actual PAPER checks passed on `57910dd3dd8317495eff047d6db1f7e80498ec9a`; the release-path merge is recorded below.
 
 ## Owner-supplied review follow-up (2026-11-28)
 
@@ -43,10 +43,10 @@
 - The result note now states that its interval is conditional on the fixed 20-observation block length and that the hashed manifest does not preserve raw candles for exact reconstruction.
 - This is a documentation-only clarification. The frozen script, result JSON, and hashes are unchanged; the one-time historical analysis was not rerun.
 - Updated documentation head `284e5b734061454a51db5e8819ac79232052cb4c` passed exact-head CI #15003 and Actual PAPER evidence #10648. The corresponding AIPOS state update is evidence-only; fetch the latest PR head and its CI before review.
-- Obtain a fresh non-author review of the latest head. Keep PR #3349 in draft; no winner selection, signal registration, or trading.
+- A fresh owner-supplied review accepted head `4ff6438288901e5210a2e958d531084a1a919a79` with two disclosed P2s. The release-path merge occurred later on 2026-11-28; no winner selection, signal registration, or trading followed.
 
 ## Safety and next action
 
 PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / realOrderAuthority=false / realTransferAuthority=false / aiAuthority=ZERO_AUTHORITY / FAIL_CLOSED.
 
-No server, service, workflow, release, risk gate, threshold, capital, or authority was changed. A fresh non-author review of head `4ff6438288901e5210a2e958d531084a1a919a79` returned `ACCEPT WITH P2` (0 P0/P1); CI #15005, Actual PAPER #10650, and the four companions passed. PR #3349 was moved to Ready for review after that review. Await owner/release-path decision; do not merge, register, select, or trade any signal. Any new historical analysis or re-run requires a new work order.
+No server, service, workflow, risk gate, threshold, capital, or authority was changed. The owner-supplied fresh review of head `4ff6438288901e5210a2e958d531084a1a919a79` returned `ACCEPT WITH P2` (0 P0/P1); the merged head `57910dd3dd8317495eff047d6db1f7e80498ec9a` passed exact-head CI run `46109583961`, Actual PAPER run `46109583875`, and companion checks. The release bot merged PR #3349 as commit `8d66608caf36fdec5958a8780ceedb8dba546a10`. The two P2 limits remain: fixed 20-observation bootstrap sensitivity was not measured, and raw candles were not archived. This is descriptive research only. No signal is registered, selected, or traded; any new historical analysis or rerun requires a new work order.
