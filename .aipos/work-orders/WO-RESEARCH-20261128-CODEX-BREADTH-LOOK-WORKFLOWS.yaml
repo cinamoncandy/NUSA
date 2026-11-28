@@ -33,15 +33,17 @@ acceptance:
   - "Draft PR by Codex before 2026-12-05; non-author review by Claude; merge only through the release path or the owner."
 implementation_notes:
   - "Only the registered market symbols were sourced from the recorded pool fields plus KRW-BTC; no numeric market values or market history were read or used. No fetch or real look has been run."
+  - "Replay guard hardening in implementation commit 7f726256a4c46ce47ecb00abc06558589c432235: only an unexpired artifact from a successful workflow_dispatch run of this workflow on same-repository main counts as a prior result. Artifacts expire after 90 days or can be deleted; after that the workflow cannot know whether a look ran. Do not rerun an expired look; a durable marker needs separately approved persistence/write scope."
 validation_evidence:
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
   local:
     - "node --check scripts/alpha-lab/breadth-look.js: PASS."
     - "node --test tests/alpha-lab-breadth-look.test.js: PASS; synthetic candles only, no network."
+    - "After replay guard hardening: focused suite 11/11 PASS; node --check PASS; pnpm run preflight PASS; workflow action pin/input/authority-map validators PASS; git diff --check PASS."
     - "Repository workflow action-pin, action-input and authority-map validators: PASS."
     - "pnpm run preflight: PASS."
     - "pnpm run validate:full: PASS."
     - "pnpm run aipos:provenance: PASS."
     - "git diff --check: PASS."
   data_boundary: "No public fetch or look computation has been run; the run-time guards remain in place."
-  next: "Draft PR #3359 is open. Await fresh exact-head CI and independent review; do not run a fetch/look, merge, release, or host/app work."
+  next: "Draft PR #3359 is open. Verify exact-head CI after the AIPOS follow-up and obtain independent review; do not run a fetch/look, merge, release, or host/app work."

@@ -29,4 +29,10 @@ Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=fa
 
 ## Next permitted action
 
-Wait for fresh exact-head CI on PR #3359 and obtain independent review. Keep the PR in Draft. Do not run a real fetch/look, merge, release, access a host, or change safety authority.
+The artifact replay guard was hardened in implementation commit `7f726256a4c46ce47ecb00abc06558589c432235`: it now checks GitHub run metadata and treats only an unexpired artifact from a successful `workflow_dispatch` on same-repository `main`, using this workflow path/name, as a prior result. This prevents an artifact uploaded by a modified non-main branch workflow from impersonating the registered result.
+
+After that change, the focused breadth suite passed 11/11, `pnpm run preflight` passed, action-pin/input/authority-map validators passed, and `git diff --check` passed. These local checks were run before this AIPOS-only update; the live PR checks must be matched to the final pushed HEAD.
+
+**Replay limitation:** artifacts expire after 90 days or can be deleted. Once absent, this workflow cannot know a result existed. Do not rerun a look after its artifact expires; a durable replay marker would require separately approved persistent-write scope. No real fetch/look has been run.
+
+Keep PR #3359 in Draft and obtain independent review after exact-head CI. Do not run a real fetch/look, merge, release, access a host, or change safety authority.
