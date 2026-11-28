@@ -4,8 +4,8 @@ current_alpha_lab_status_export_e5_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-status-export-20261128
   base_branch: codex/alpha-lab-registry-20261128
-  base_sha: 7f8aaf0d749b6bab8d82a49b23633dbc0ee31767
-  implementation_commit: 1c80c92234520cdb9e3d8fdf98f42b6b9c8eeb59
+  base_sha: 4b6588a7041c9afa0fc4bc7ca856e3d58475db57
+  implementation_commit: bf541a670d3abca7bb56e063eb0a026de1c0d1be
   pull_request: 3360
   pull_request_state: DRAFT
   scope: offline_display_only_status_export
@@ -26,16 +26,16 @@ current_alpha_lab_status_export_e5_20261128:
   verification:
     node_check: PASS
     focused_tests: "4/4 PASS (synthetic temporary registries)"
-    default_cli_empty_export: PASS
+    isolated_cli_empty_export: PASS
     preflight: PASS
     aipos_yaml: PASS
     work_order_index: PASS
     aipos_provenance: PASS
     diff_check: PASS
-    exact_head_ci: "PR #3360 checks are the source of truth; verify their head SHA matches the current PR head."
+    exact_head_ci: PENDING_NEW_HEAD
     independent_review: PENDING
   limitations:
     - "CLI emits JSON on stdout; separate host/app integration chooses the destination and is outside this work order."
     - "No real registry data was inspected; missing registry produces the empty state, while invalid registry data fails without an export."
-  next: "Keep PR #3360 Draft, read its live checks at the current head, and await non-author review."
+  next: "Keep PR #3360 Draft and verify fresh exact-head CI after push; await independent review."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
