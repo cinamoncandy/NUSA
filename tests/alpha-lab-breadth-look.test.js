@@ -108,6 +108,18 @@ test("a second look in the same data directory is refused", (t) => {
   }
 });
 
+test("workflow replay guard accepts prior results only from a successful main-branch dispatch", () => {
+  const workflowPath = path.resolve(__dirname, "../.github/workflows/research-breadth-look.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  assert.match(workflow, /workflow_run\.head_branch == \\\"main\\\"/);
+  assert.match(workflow, /workflow_run\.repository_id == \.workflow_run\.head_repository_id/);
+  assert.match(workflow, /\.event == "workflow_dispatch"/);
+  assert.match(workflow, /\.path == "\.github\/workflows\/research-breadth-look\.yml"/);
+  assert.match(workflow, /\.head_branch == "main"/);
+  assert.match(workflow, /\.head_repository\.full_name == \$repository/);
+  assert.match(workflow, /\.conclusion == "success"/);
+});
+
 test("synthetic L90 path pins all seven registered conditions and the fixed placebo count", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LOOKS.L90.runAt) });
   const returns = makeReturns([

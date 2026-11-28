@@ -65,10 +65,22 @@ jobs:
         run: |
           set -euo pipefail
           artifact_name="breadth-look-${LOOK}"
-          artifact_ids="$(gh api --paginate --jq ".artifacts[] | select(.name == \"${artifact_name}\" and .expired == false) | .id" "/repos/${GITHUB_REPOSITORY}/actions/artifacts")"
-          if [[ -n "$artifact_ids" ]]; then
-            echo "BREADTH_LOOK_RESULT_ALREADY_EXISTS"
-            exit 1
+          artifact_run_ids="$(gh api --paginate --jq ".artifacts[] | select(.name == \"${artifact_name}\" and .expired == false and .workflow_run.head_branch == \"main\" and .workflow_run.repository_id == .workflow_run.head_repository_id) | .workflow_run.id" "/repos/${GITHUB_REPOSITORY}/actions/artifacts")"
+          if [[ -n "$artifact_run_ids" ]]; then
+            while IFS= read -r run_id; do
+              run_json="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
+              if jq -e --arg repository "$GITHUB_REPOSITORY" '
+                .event == "workflow_dispatch" and
+                .path == ".github/workflows/research-breadth-look.yml" and
+                .name == "Registered breadth staged look" and
+                .head_branch == "main" and
+                .head_repository.full_name == $repository and
+                .conclusion == "success"
+              ' <<<"$run_json" >/dev/null; then
+                echo "BREADTH_LOOK_RESULT_ALREADY_EXISTS"
+                exit 1
+              fi
+            done <<< "$artifact_run_ids"
           fi
 
       - name: Fetch registered daily candles
