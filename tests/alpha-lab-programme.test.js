@@ -94,9 +94,11 @@ test("budget check passes at the limit, fails closed above it, and never edits t
     const precisionEdgePath = files.hypothesisPath("CANDIDATE_PRECISION_EDGE");
     writeCanonical(precisionEdgePath, hypothesis("CANDIDATE_PRECISION_EDGE", 0.010000000000000002));
     const before = fs.readFileSync(files.registryPath);
-    const within = checkRegistration({ candidatePath: withinPath, registrationYear: 2026, registryPath: files.registryPath, programmePath: files.programmePath });
-    const over = checkRegistration({ candidatePath: overPath, registrationYear: 2026, registryPath: files.registryPath, programmePath: files.programmePath });
-    const precisionEdge = checkRegistration({ candidatePath: precisionEdgePath, registrationYear: 2026, registryPath: files.registryPath, programmePath: files.programmePath });
+    const now = () => new Date("2026-11-28T12:00:00.000Z");
+    const check = (candidatePath) => checkRegistration({ candidatePath, registryPath: files.registryPath, programmePath: files.programmePath, now });
+    const within = check(withinPath);
+    const over = check(overPath);
+    const precisionEdge = check(precisionEdgePath);
     assert.equal(within.withinBudget, true);
     assert.equal(within.reason, "WITHIN_ANNUAL_ALPHA_BUDGET");
     assert.equal(over.withinBudget, false);
@@ -120,10 +122,27 @@ test("CLI returns a distinct denial code for an over-budget candidate", () => {
     writeCanonical(files.hypothesisPath("TOO_MUCH"), hypothesis("TOO_MUCH", 0.02));
     const stdout = { value: "", write(s) { this.value += s; } };
     const stderr = { value: "", write(s) { this.value += s; } };
-    const exit = main(["check", files.hypothesisPath("TOO_MUCH"), "2026", files.registryPath, files.programmePath], { stdout, stderr });
+    const exit = main(["check", files.hypothesisPath("TOO_MUCH"), files.registryPath, files.programmePath], { stdout, stderr });
     assert.equal(exit, 3);
     assert.equal(stderr.value, "");
     assert.equal(JSON.parse(stdout.value).withinBudget, false);
+  } finally { files.cleanup(); }
+});
+
+test("budget precheck derives the registration year from current UTC time", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    const candidatePath = files.hypothesisPath("CURRENT_YEAR_ONLY");
+    writeCanonical(candidatePath, hypothesis("CURRENT_YEAR_ONLY", 0.01));
+    const report = checkRegistration({
+      candidatePath,
+      registryPath: files.registryPath,
+      programmePath: files.programmePath,
+      now: () => new Date("2027-01-01T00:00:00.000Z"),
+    });
+    assert.equal(report.registrationYear, 2027);
+    assert.equal(report.alphaSpent, 0);
   } finally { files.cleanup(); }
 });
 

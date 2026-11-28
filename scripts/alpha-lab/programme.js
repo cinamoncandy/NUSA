@@ -167,8 +167,11 @@ function reportProgramme({ registryPath = DEFAULT_REGISTRY, programmePath = DEFA
   return { ...output, reportSha256: sha256(Buffer.from(`${canonicalJson(output)}\n`, "utf8")) };
 }
 
-function checkRegistration({ candidatePath, registrationYear, registryPath = DEFAULT_REGISTRY, programmePath = DEFAULT_PROGRAMME }) {
-  if (!Number.isSafeInteger(registrationYear) || registrationYear < 2000 || registrationYear > 9999) fail("REGISTRATION_YEAR_INVALID");
+function checkRegistration({ candidatePath, registryPath = DEFAULT_REGISTRY, programmePath = DEFAULT_PROGRAMME, now = () => new Date() }) {
+  const observedAt = typeof now === "function" ? now() : now;
+  if (!(observedAt instanceof Date) || !Number.isFinite(observedAt.getTime())) fail("PROGRAMME_CLOCK_INVALID");
+  const registrationYear = observedAt.getUTCFullYear();
+  if (registrationYear < 2000 || registrationYear > 9999) fail("REGISTRATION_YEAR_INVALID");
   const config = loadProgramme(programmePath);
   const state = readRegistry(registryPath);
   const candidate = readCanonicalJson(candidatePath, "HYPOTHESIS", 1024 * 1024).value;
@@ -209,7 +212,7 @@ function usage() {
   return [
     "Usage:",
     "  node scripts/alpha-lab/programme.js report [registry.jsonl] [programme.json]",
-    "  node scripts/alpha-lab/programme.js check <hypothesis.json> <registration-year> [registry.jsonl] [programme.json]",
+    "  node scripts/alpha-lab/programme.js check <hypothesis.json> [registry.jsonl] [programme.json]",
   ].join("\n");
 }
 
@@ -221,12 +224,11 @@ function main(argv = process.argv.slice(2), io = process) {
       io.stdout.write(`${canonicalJson(result)}\n`);
       return 0;
     }
-    if (command === "check" && args.length >= 2 && args.length <= 4) {
+    if (command === "check" && args.length >= 1 && args.length <= 3) {
       const result = checkRegistration({
         candidatePath: args[0],
-        registrationYear: Number(args[1]),
-        registryPath: args[2] || DEFAULT_REGISTRY,
-        programmePath: args[3] || DEFAULT_PROGRAMME,
+        registryPath: args[1] || DEFAULT_REGISTRY,
+        programmePath: args[2] || DEFAULT_PROGRAMME,
       });
       io.stdout.write(`${canonicalJson(result)}\n`);
       return result.withinBudget ? 0 : 3;
