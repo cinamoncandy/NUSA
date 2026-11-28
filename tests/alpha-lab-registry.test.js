@@ -73,6 +73,19 @@ test("registration freezes canonical input, records required fields, and starts 
   assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 1, hypotheses: 1 });
 });
 
+test("registry rejects a registered hypothesis hash that does not match its frozen contents", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+
+  const row = JSON.parse(fs.readFileSync(f.registry, "utf8"));
+  row.payload.hypothesisSha256 = "a".repeat(64);
+  delete row.rowSha256;
+  row.rowSha256 = sha256(Buffer.from(canonicalJson(row), "utf8"));
+  fs.writeFileSync(f.registry, `${canonicalJson(row)}\n`);
+
+  assert.throws(() => verifyRegistry(f.registry), /HYPOTHESIS_HASH_MISMATCH/);
+});
+
 test("registration rejects a look before first evaluable date", () => {
   const f = fixture();
   f.spec.looks[0].date = "2026-11-28";
