@@ -4,13 +4,13 @@ current_research_breadth_look_workflows_20261128:
   pull_request: 3359
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
   pull_request_state: OPEN_DRAFT
-  validated_code_commit_sha: 7f726256a4c46ce47ecb00abc06558589c432235
+  validated_code_commit_sha: 60dc3088e0966a44d1c44a96b5bd7b518666ac9a
   main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
-  exact_head_ci: PENDING_FRESH_AFTER_AIPOS_UPDATE
+  exact_head_ci: PENDING_NEW_REVIEW_FIX_HEAD
   branch: codex/breadth-look-workflows-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  validation: "After artifact-provenance hardening: node --check PASS; focused synthetic tests 11/11 PASS; workflow action-pin/input/authority-map validators PASS; pnpm run preflight PASS; git diff --check PASS. Exact-head CI must be checked on the final pushed head. Tests use synthetic candles only; no network."
+  validation: "After placebo review fix: node --check PASS; focused synthetic tests 12/12 PASS; workflow action-pin/input/authority-map validators PASS; pnpm run preflight PASS; AIPOS provenance PASS; git diff --check PASS. Exact-head CI must be checked on the final pushed head. Tests use synthetic candles only; no network."
   replay_guard: "Only unexpired artifacts from successful same-repository main workflow_dispatch runs block replay. Artifact retention is 90 days; after deletion/expiry the workflow cannot know a result existed. Do not rerun an expired look; a durable marker requires separate permission/scope approval."
   data_boundary: "Only registered market symbols were extracted. No historical daily-candle values were read or used for this study; no breadth fetch/look has run. Separate Actual PAPER runtime CI may query a current public ticker, which is not study input."
-  next: "Verify exact-head CI and obtain independent review on Draft PR #3359. No fetch/look, merge, release, host, or app work."
+  next: "Verify exact-head CI and obtain independent review on Draft PR #3359. A workflow dispatched from a non-main ref can run that ref’s editable guard; official artifacts are filtered to same-repository main and the workflow has no write or host authority. Artifact expiry remains a replay limitation. No fetch/look, merge, release, host, or app work."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

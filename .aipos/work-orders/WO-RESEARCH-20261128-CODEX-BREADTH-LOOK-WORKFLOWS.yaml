@@ -8,7 +8,7 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: 39acf818a503dd4c58f5095fafe58b1df55e0b53
+validated_code_head_sha: 60dc3088e0966a44d1c44a96b5bd7b518666ac9a
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT)."
 spec:
@@ -39,11 +39,12 @@ validation_evidence:
   local:
     - "node --check scripts/alpha-lab/breadth-look.js: PASS."
     - "node --test tests/alpha-lab-breadth-look.test.js: PASS; synthetic candles only, no network."
-    - "After replay guard hardening: focused suite 11/11 PASS; node --check PASS; pnpm run preflight PASS; workflow action pin/input/authority-map validators PASS; git diff --check PASS."
+    - "After replay-guard hardening: focused suite 11/11 PASS; node --check, preflight, workflow action pin/input/authority-map validators, and diff check PASS."
+    - "Review fix at 60dc3088e0966a44d1c44a96b5bd7b518666ac9a: placebo generation now samples both initial states and conditions only on registered H, S, and availability; seed and registered rules are unchanged. Focused synthetic suite 12/12 PASS, node --check, preflight, all workflow validators, and diff check PASS."
     - "Repository workflow action-pin, action-input and authority-map validators: PASS."
     - "pnpm run preflight: PASS."
     - "pnpm run validate:full: PASS."
     - "pnpm run aipos:provenance: PASS."
     - "git diff --check: PASS."
   data_boundary: "No historical daily-candle fetch or breadth look has been run; the run-time guards remain in place. A separate Actual PAPER runtime CI may query a current public ticker; it is not study input."
-  next: "Draft PR #3359 is open. Verify exact-head CI after the AIPOS follow-up and obtain independent review; do not run a fetch/look, merge, release, or host/app work."
+  next: "Draft PR #3359 is open. Verify exact-head CI after this follow-up. Artifact expiry limits replay detection; do not rerun an expired look. The manual workflow guard is branch-editable but read-only and official-artifact filtering requires same-repository main. Do not run a fetch/look, merge, release, or host/app work."
