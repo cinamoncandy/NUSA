@@ -22,19 +22,20 @@ The frozen hypothesis JSON is canonical UTF-8 with sorted keys and one final LF.
 - `research/alpha-lab/registry/.gitkeep`: empty directory marker; no live hypothesis entry.
 - `tests/alpha-lab-registry.test.js`: 14 synthetic/temp-file tests. A near-limit hypothesis reproduces an append that would exceed the 16 MiB reader cap; the writer now rejects it before changing existing rows.
 - `node --check scripts/alpha-lab/registry.js`: PASS.
-- `node --test tests/alpha-lab-registry.test.js`: PASS, 14/14.
+- `node --test tests/alpha-lab-registry.test.js`: PASS, 16/16. Added a regression that rejects recording a later declared look while an earlier look is unresolved.
 - `XDG_DATA_HOME=/workspace/.local/share pnpm run preflight`: PASS.
 - `node scripts/validate-aipos-yaml.js`: PASS (841 files; includes this handoff).
 - `node scripts/aipos-work-order-index.js --check`: PASS.
 - `git diff --check`: PASS.
-- PR head `5538776898c6996152c24a4cd65f30285ea9f00a`: exact-head CI PASS (required checks, including Actual PAPER runtime, green; optional causal jobs skipped). The separate Actual PAPER runtime job completed on an isolated GitHub runner.
+- Review-fix implementation commit `4b6588a7041c9afa0fc4bc7ca856e3d58475db57` passed exact-head CI, Actual PAPER runtime evidence, and restricted readiness checks; optional causal jobs skipped. AIPOS follow-up creates a new head and requires fresh exact-head CI.
 
 ## Limits and safety
 
 - No hypothesis, result, order-book data, historical/forward OHLCV, or production registry row was created or read; focused tests use temporary synthetic fixtures. The repository’s separate Actual PAPER runtime check may query a public ticker on an isolated runner; that is not E1 research input.
+- A result-file hash proves only which bytes were recorded. The registry does not recompute the statistical result or authenticate the evaluator. A `PASS` verdict is a recorded claim, not an independently verified statistical conclusion. The work order has no evaluator attestation/trust-anchor contract; resolving this needs design-owner approval.
 - Local UTC timestamps are not trusted-time attestations. A complete registry rewrite with recomputed hashes is not detectable by the hash chain alone.
 - PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED remain unchanged. No host, app, workflow, risk gate, order path, capital, authority, merge, or release action occurred.
 
 ## Next permitted action
 
-Keep PR #3355 Draft and wait for non-author review before any Ready-for-review or release action. Do not merge or release. E2/E4/E5 are already proposed in their own Draft PRs; E3 and breadth are in separate authorized worktrees.
+Keep PR #3355 Draft and verify exact-head CI after this AIPOS follow-up. The look-sequence regression is fixed; the evaluator provenance gap remains open until the design owner defines a trust contract. Do not merge or release. E2/E4/E5 are already proposed in their own Draft PRs; E3 and breadth are in separate authorized worktrees.
