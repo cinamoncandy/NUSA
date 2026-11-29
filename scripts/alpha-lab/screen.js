@@ -198,7 +198,28 @@ function loadDailyDirectory(inputDir, expectedUniverse) {
     for (const row of rows) allDates.add(row[0]);
     hashes.push({ market, rows: rows.length, sourceSha256: sha256(bytes) });
   }
-  return { byMarket, firstDate, dates: [...allDates].sort((a, b) => a - b), hashes };
+  const dates = [...allDates].sort((a, b) => a - b);
+  const lastInputDate = dates.at(-1);
+  const missingInputDays = [];
+  for (const market of markets) {
+    const available = [...byMarket.get(market).keys()];
+    let missingDays = 0, firstMissing = null, lastMissing = null;
+    const includeGap = (start, end) => {
+      if (start > end) return;
+      missingDays += (end - start) / DAY + 1;
+      if (firstMissing === null) firstMissing = start;
+      lastMissing = end;
+    };
+    for (let i = 1; i < available.length; i++) includeGap(available[i - 1] + DAY, available[i] - DAY);
+    includeGap(available.at(-1) + DAY, lastInputDate);
+    if (missingDays > 0) missingInputDays.push({
+      market,
+      missingDays,
+      firstMissingDateUtc: new Date(firstMissing).toISOString().slice(0, 10),
+      lastMissingDateUtc: new Date(lastMissing).toISOString().slice(0, 10),
+    });
+  }
+  return { byMarket, firstDate, dates, hashes, missingInputDays };
 }
 
 const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
@@ -378,13 +399,14 @@ function runFamily(family, grammar, data) {
   const incompleteDiscoveryCohorts = incompleteOutcomeCohorts.filter((cohort) => cohort.period === "discovery").length;
   const incompleteConfirmationCohorts = incompleteOutcomeCohorts.filter((cohort) => cohort.period === "confirmation").length;
   const completeOutcomeCoverage = incompleteOutcomeCohorts.length === 0;
-  const discoveryPass = completeOutcomeCoverage && size >= 10 && windows.filter((x) => x.meanExcess > 0).length >= 4 &&
+  const completeInputCoverage = data.missingInputDays.length === 0;
+  const discoveryPass = completeInputCoverage && completeOutcomeCoverage && size >= 10 && windows.filter((x) => x.meanExcess > 0).length >= 4 &&
     up.length > 0 && down.length > 0 && mean(up.map((x) => x.meanExcess)) > 0 &&
     mean(down.map((x) => x.meanExcess)) > 0 && windows.filter((x) => x.meanStressExcess > 0).length >= 4;
   const excess = confirm.map((c) => c.excess), m = mean(excess), sd = sampleStd(excess);
   const p = sd > 0 ? normalSf(m / (sd / Math.sqrt(excess.length))) : 1;
   const stressMean = mean(confirm.map((c) => c.stressExcess));
-  const secondPass = completeOutcomeCoverage && confirm.length >= 30 && m > 0 && p < 0.05 / grammar.k && stressMean > 0;
+  const secondPass = completeInputCoverage && completeOutcomeCoverage && confirm.length >= 30 && m > 0 && p < 0.05 / grammar.k && stressMean > 0;
   return {
     id: family.id,
     kind: family.kind,
@@ -395,6 +417,7 @@ function runFamily(family, grammar, data) {
     incompleteConfirmationCohorts,
     incompleteOutcomeCohorts,
     completeOutcomeCoverage,
+    completeInputCoverage,
     discoveryWindows: windows.map((w) => ({ count: w.count, meanExcess: w.meanExcess, meanStressExcess: w.meanStressExcess, benchmarkUp: w.benchmarkUp })),
     meanConfirmationExcess: m,
     oneSidedNormalP: p,
@@ -418,6 +441,7 @@ function screen({ grammar, grammarBytes, inputDir }) {
     sourceFiles: data.hashes,
     dataStartDateUtc: new Date(data.dates[0]).toISOString().slice(0, 10),
     dataEndDateUtc: new Date(data.dates.at(-1)).toISOString().slice(0, 10),
+    missingInputDays: data.missingInputDays,
     cutoffDateUtc: "2026-11-04",
     declaredK: grammar.k,
     rulesTested: families.length,
@@ -427,6 +451,7 @@ function screen({ grammar, grammarBytes, inputDir }) {
       currentMarketUniverseSurvivorshipBias: true,
       fillAtSignalCloseIsOptimistic: true,
       incompleteOutcomePolicy: "incomplete eligible-universe exits are excluded from arithmetic, counted per family and evaluation period, and prevent forward-registration eligibility",
+      incompleteInputPolicy: "missing daily rows after a market's first supplied row through the last supplied date are disclosed and prevent forward-registration eligibility; earlier history and delisted markets missing entirely are not verified",
       costModel: "15 bp per side; stress 30 bp per side",
       confirmationPValue: "one-sided normal approximation; Bonferroni threshold 0.05/K",
       historyCutoff: "No daily row on or after 2026-11-05 is accepted; order-book data is not read.",

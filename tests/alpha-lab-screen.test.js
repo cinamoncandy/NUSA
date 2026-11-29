@@ -87,6 +87,8 @@ test("same declared grammar and bounded inputs produce identical hashed summarie
     assert.equal(first.disclosures.historyWasAlreadyRead, true);
     assert.equal(first.disclosures.currentMarketUniverseSurvivorshipBias, true);
     assert.equal(first.disclosures.fillAtSignalCloseIsOptimistic, true);
+    assert.deepEqual(first.missingInputDays, []);
+    assert.ok(first.families.every((family) => family.completeInputCoverage));
     const { outputSha256, ...content } = first;
     const expected = crypto.createHash("sha256").update(`${canonicalJson(content)}\n`).digest("hex");
     assert.equal(outputSha256, expected);
@@ -168,6 +170,70 @@ test("a missing exit candle is disclosed and blocks forward eligibility instead 
     assert.equal(incomplete.eligibleForForwardRegistration, false);
     const result = screen({ ...declared, inputDir: input.dir });
     assert.match(result.disclosures.incompleteOutcomePolicy, /prevent forward-registration eligibility/);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("a missing signal-day candle cannot silently shrink the research universe", () => {
+  const input = makeInput();
+  try {
+    const extraMarket = "KRW-M20";
+    fs.writeFileSync(path.join(input.dir, `${extraMarket}.json`), `${JSON.stringify(fixtureRows(20))}\n`);
+    const expandedInput = {
+      ...input,
+      grammar: { ...input.grammar, universe: [...input.grammar.universe, extraMarket].sort() },
+    };
+    const family = grammar.families.find((candidate) => candidate.kind === "WEEKDAY_XS");
+    const declared = singleFamilyGrammar(expandedInput, family);
+    const btcPath = path.join(input.dir, "KRW-BTC.json");
+    const btcRows = JSON.parse(fs.readFileSync(btcPath, "utf8"));
+    const missingDate = new Date(btcRows[107][0]).toISOString().slice(0, 10);
+    assert.equal(new Date(btcRows[107][0]).getUTCDay(), family.parameters.utcWeekday);
+    btcRows.splice(107, 1);
+    fs.writeFileSync(btcPath, `${JSON.stringify(btcRows)}\n`);
+
+    const result = screen({ ...declared, inputDir: input.dir });
+    const screened = result.families[0];
+    assert.equal(screened.completeOutcomeCoverage, true, "the missing signal day is not an exit-day gap");
+    assert.equal(screened.completeInputCoverage, false);
+    assert.equal(screened.eligibleForForwardRegistration, false);
+    assert.ok(result.missingInputDays.some((gap) =>
+      gap.market === "KRW-BTC" && gap.firstMissingDateUtc === missingDate && gap.missingDays === 1));
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("a market that stops reporting before the common end date blocks a pass", () => {
+  const input = makeInput();
+  try {
+    const btcPath = path.join(input.dir, "KRW-BTC.json");
+    const btcRows = JSON.parse(fs.readFileSync(btcPath, "utf8"));
+    const missingDate = new Date(btcRows.at(-1)[0]).toISOString().slice(0, 10);
+    btcRows.pop();
+    fs.writeFileSync(btcPath, `${JSON.stringify(btcRows)}\n`);
+    const result = screen({ grammar: input.grammar, grammarBytes: input.grammarBytes, inputDir: input.dir });
+    assert.ok(result.missingInputDays.some((gap) =>
+      gap.market === "KRW-BTC" && gap.firstMissingDateUtc === missingDate && gap.missingDays === 1));
+    assert.ok(result.families.every((family) =>
+      !family.completeInputCoverage && !family.discoveryPass && !family.secondFilterPass && !family.eligibleForForwardRegistration));
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("missing dates before a market's first supplied row are not inferred as price gaps", () => {
+  const input = makeInput();
+  try {
+    const btcPath = path.join(input.dir, "KRW-BTC.json");
+    const btcRows = JSON.parse(fs.readFileSync(btcPath, "utf8"));
+    fs.writeFileSync(btcPath, `${JSON.stringify(btcRows.slice(20))}\n`);
+    const result = screen({ grammar: input.grammar, grammarBytes: input.grammarBytes, inputDir: input.dir });
+    assert.deepEqual(result.missingInputDays, []);
+    assert.ok(result.families.every((family) => family.completeInputCoverage));
+    assert.equal(result.disclosures.currentMarketUniverseSurvivorshipBias, true);
+    assert.match(result.disclosures.incompleteInputPolicy, /earlier history.*not verified/);
   } finally {
     fs.rmSync(input.dir, { recursive: true, force: true });
   }

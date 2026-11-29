@@ -30,4 +30,11 @@ The checked-in repository has the preregistration and recorded summary, but no r
 
 ## Next action
 
-Review follow-up was previously committed and pushed at `1e2a49695efdcc47f90cfd4fe03775218b5a1af7`. This additional independent-review fix has not yet been pushed; the updated missing-outcome regression and focused 7/7 suite pass locally, but exact-head CI and non-author review are pending. Keep #3357 Draft. The repository contains no raw daily desk-batch OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.
+Review follow-up was previously committed and pushed at `1e2a49695efdcc47f90cfd4fe03775218b5a1af7`. The additional missing-outcome fix was subsequently pushed; see the input coverage follow-up below for the current state. Keep #3357 Draft. The repository contains no raw daily desk-batch OHLCV input; byte-for-byte reproduction of the recorded 141-rule summary remains unverified. Do not access prices after the 2026-11-04 cutoff. Do not alter the previous scripts or recorded results.
+
+## Input coverage follow-up — 2026-11-29
+
+- The earlier missing-exit fix was pushed in head `e1ef61e5198d86f1d92e296987c56835815f444f` and its six GitHub workflows passed; non-author review remained pending. A synthetic regression now demonstrates a distinct gap: a missing signal-day price could silently drop a market from the eligible universe without setting the missing-exit flag.
+- Each input market is checked for missing UTC daily rows from its first supplied row to the common last supplied date, including a trailing gap. The report lists affected markets, counts and the first/last missing dates. Any detected input gap prevents every family from passing discovery, confirmation or forward registration. No missing prices or returns are imputed. This is deliberately conservative: a gap outside a family's actual decision periods also blocks that family's pass.
+- Data before a market's first supplied row is not inferred. Listing dates, completely omitted historical markets and survivor bias are not verified; existing survivorship and fill disclosures remain. No real market input or held-out data was read.
+- Focused tests pass 10/10 with synthetic fixtures, including signal-day gaps, trailing gaps, unchanged full coverage, and later first supplied rows. The new head needs local preflight, exact-head GitHub CI and non-author review. Historical 141-rule reproduction remains unverified.
