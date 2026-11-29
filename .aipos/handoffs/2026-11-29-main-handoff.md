@@ -1,5 +1,11 @@
 # NUSA main handoff — breadth staged-look review fixes (2026-11-29)
 
+## Staged fetch boundary follow-up
+
+- A delayed stage previously requested candles up to the fetch time, including dates after that stage's final held day. Each fetch now requires `LOOK` (`L30`, `L60`, `L90`, or `L183`), checks that stage's opening time, and uses the next UTC midnight after its final held day as the API cursor. The workflow supplies `LOOK`; direct calls without a valid open stage fail closed.
+- Upstream responses and supplied data containing a later candle are rejected, as are future fetch timestamps. Upbit's exclusive `to` boundary is an assumption that has not been verified against the real endpoint. No real breadth fetch or look was run.
+- Synthetic and workflow-authority tests passed 46/46; repository preflight, workflow authority, action pins and inputs passed. Scoped lint reported two existing unused-variable warnings, with no errors. Exact-head CI and independent non-author review remain necessary after this change.
+
 ## Current work
 
 - Work order: `WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS`

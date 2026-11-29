@@ -20,6 +20,7 @@ const {
   createResultLedgerRecord,
   drawSchedule,
   evaluateLook,
+  fetchDataset,
   fetchMarketCandles,
   formatLedgerComment,
   hashedEnvelope,
@@ -141,9 +142,10 @@ test("the switch count includes an initial cash-to-invested entry", () => {
   assert.equal(countSwitches([true, false, true]), 3);
 });
 
-test("Upbit fetch paginates older candles using the previous page's oldest UTC day", async () => {
+test("Upbit fetch paginates older candles using the previous page's oldest UTC day", async (t) => {
   const market = MARKETS[0];
   const fetchedAt = "2027-01-05T04:00:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(fetchedAt) });
   const firstDates = Array.from({ length: 80 }, (_, index) => addDays("2027-01-04", -index));
   const secondDates = Array.from({ length: 100 }, (_, index) => addDays(firstDates.at(-1), -(index + 1)));
   const rows = (dates) => dates.map((date) => ({
@@ -158,35 +160,143 @@ test("Upbit fetch paginates older candles using the previous page's oldest UTC d
     return { ok: true, status: 200, json: async () => body };
   };
 
-  const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl);
+  const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl, "L30");
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].searchParams.get("to"), fetchedAt);
+  assert.equal(calls[0].searchParams.get("to"), "2027-01-05T00:00:00.000Z");
   assert.equal(calls[1].searchParams.get("to"), `${firstDates.at(-1)}T00:00:00.000Z`);
   assert.equal(candles.length, 180);
   assert.equal(candles[0].date, secondDates.at(-1));
   assert.equal(candles.at(-1).date, firstDates[0]);
 });
 
-test("a fixed-market HTTP 404 fails the fetch instead of silently omitting that market", async () => {
+test("a delayed L30 fetch never requests candles after the L30 held window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-05T04:00:00.000Z") });
+  const market = MARKETS[0];
+  const requested = [];
+  const fetchImpl = async (url) => {
+    requested.push(new URL(url));
+    const rows = Array.from({ length: 200 }, (_, index) => ({
+      market,
+      candle_date_time_utc: `${addDays(LOOKS.L30.lastHeldDay, -index)}T00:00:00Z`,
+      trade_price: 100,
+    }));
+    return { ok: true, status: 200, json: async () => rows };
+  };
+  const candles = await fetchMarketCandles(market, "2027-02-05T04:00:00.000Z", fetchImpl, "L30");
+  assert.equal(requested[0].searchParams.get("to"), "2027-01-05T00:00:00.000Z");
+  assert.ok(candles.every((candle) => candle.date <= LOOKS.L30.lastHeldDay));
+});
+
+test("each delayed look requests no newer than its own final held day", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-07-01T04:00:00.000Z") });
+  for (const [lookName, look] of Object.entries(LOOKS)) {
+    const requests = [];
+    const fetchImpl = async (url) => {
+      const request = new URL(url);
+      requests.push(request);
+      const cursorDay = request.searchParams.get("to").slice(0, 10);
+      const rows = Array.from({ length: 200 }, (_, index) => ({
+        market: MARKETS[0],
+        candle_date_time_utc: `${addDays(cursorDay, -index - 1)}T00:00:00Z`,
+        trade_price: 100,
+      }));
+      return { ok: true, status: 200, json: async () => rows };
+    };
+    const candles = await fetchMarketCandles(MARKETS[0], "2027-07-01T04:00:00.000Z", fetchImpl, lookName);
+    assert.equal(requests[0].searchParams.get("to"), `${addDays(look.lastHeldDay, 1)}T00:00:00.000Z`);
+    assert.ok(candles.every((candle) => candle.date <= look.lastHeldDay));
+  }
+});
+
+test("a response containing candles beyond the selected look is refused", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-05T04:00:00.000Z") });
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => [{ market: MARKETS[0], candle_date_time_utc: "2027-01-05T00:00:00Z", trade_price: 100 }],
+  });
+  await assert.rejects(() => fetchMarketCandles(MARKETS[0], "2027-02-05T04:00:00.000Z", fetchImpl, "L30"), /CANDLE_AFTER_LOOK_WINDOW/);
+});
+
+test("the look rejects a dataset containing a candle after its held window", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-window-"));
+  try {
+    const now = Date.parse("2027-02-05T04:00:00.000Z");
+    t.mock.timers.enable({ apis: ["Date"], now });
+    const candles = makeFlatCandles(LOOKS.L30.heldDays);
+    candles.get(MARKETS[0]).set(addDays(LOOKS.L30.lastHeldDay, 1), 100);
+    makeLookFixture(directory, new Date(now).toISOString(), candles);
+    assert.throws(() => runLook(directory, "L30"), /CANDLE_AFTER_LOOK_WINDOW/);
+    assert.equal(fs.existsSync(path.join(directory, "results", "L30.json")), false);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a fixed-market HTTP 404 fails the fetch instead of silently omitting that market", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T04:00:00.000Z") });
   await assert.rejects(
     () => fetchMarketCandles(MARKETS[0], "2027-01-05T04:00:00.000Z", async () => ({
       ok: false,
       status: 404,
       json: async () => ({ error: { message: "Market not found" } }),
-    })),
+    }), "L30"),
     /UPBIT_HTTP_404/,
   );
 });
 
-test("an empty successful response fails instead of silently omitting a fixed market", async () => {
+test("an empty successful response fails instead of silently omitting a fixed market", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T04:00:00.000Z") });
   await assert.rejects(
     () => fetchMarketCandles(MARKETS[0], "2027-01-05T04:00:00.000Z", async () => ({
       ok: true,
       status: 200,
       json: async () => [],
-    })),
+    }), "L30"),
     /UPBIT_EMPTY_MARKET_HISTORY/,
   );
+});
+
+test("a later-stage fetch is refused before that stage's deadline without network access", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-fetch-unopened-"));
+  const directory = path.join(root, "data");
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LOOKS.L60.runAt) - 1 });
+  let requests = 0;
+  await assert.rejects(() => fetchDataset(directory, { lookName: "L60", fetchImpl: async () => { requests += 1; return {}; } }), /LOOK_NOT_YET_OPEN/);
+  assert.equal(requests, 0);
+  assert.equal(fs.existsSync(directory), false);
+});
+
+test("a direct fetch cannot use a fabricated future fetch time to bypass the look deadline", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LOOKS.L60.runAt) - 1 });
+  let requests = 0;
+  await assert.rejects(() => fetchMarketCandles(MARKETS[0], LOOKS.L60.runAt, async () => {
+    requests += 1;
+    return { ok: true, status: 200, json: async () => [] };
+  }, "L60"), /LOOK_NOT_YET_OPEN/);
+  assert.equal(requests, 0);
+});
+
+test("a future fetch timestamp is refused even after the look has opened", async (t) => {
+  const now = Date.parse(LOOKS.L30.runAt);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  let requests = 0;
+  await assert.rejects(() => fetchMarketCandles(MARKETS[0], new Date(now + 1).toISOString(), async () => {
+    requests += 1;
+    return {};
+  }, "L30"), /FETCH_TIME_IN_FUTURE/);
+  assert.equal(requests, 0);
+});
+
+test("a fetch without a named look fails before creating files or requesting data", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-fetch-unnamed-"));
+  const directory = path.join(root, "data");
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let requests = 0;
+  await assert.rejects(() => fetchDataset(directory, { lookName: "", fetchImpl: async () => { requests += 1; return {}; } }), /UNKNOWN_LOOK/);
+  assert.equal(requests, 0);
+  assert.equal(fs.existsSync(directory), false);
 });
 
 test("date guard refuses each registered look until its run time", (t) => {
@@ -306,6 +416,7 @@ test("durable writer is main workflow_run only; dispatch path has no write autho
   assert.doesNotMatch(dispatchWorkflow, /(?:issues|pull-requests|contents|actions):\s*write/);
   assert.match(dispatchWorkflow, /issues\/3359\/comments/);
   assert.match(dispatchWorkflow, /research-breadth-look\.yml\/runs/);
+  assert.match(dispatchWorkflow, /name: Fetch registered daily candles\s+env:\s+LOOK: \$\{\{ inputs\.look \}\}\s+run: node scripts\/alpha-lab\/breadth-look\.js fetch/);
   assert.match(writerWorkflow, /workflow_run:/);
   assert.match(writerWorkflow, /branches:\s*\[main\]/);
   assert.match(writerWorkflow, /permissions:\s*\{\}/);

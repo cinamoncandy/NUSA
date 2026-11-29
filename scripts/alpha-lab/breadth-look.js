@@ -344,10 +344,6 @@ function assertLookTime(lookName) {
   return look;
 }
 
-function assertFetchTime() {
-  if (Date.now() < Date.parse(LOOKS.L30.runAt)) throw new Error("FETCH_NOT_YET_OPEN");
-}
-
 function isClosedDay(date, fetchedAtMs) {
   return dateMs(date) + DAY_MS <= fetchedAtMs;
 }
@@ -645,13 +641,14 @@ function evaluateLook(days, lookName) {
   };
 }
 
-function parseCandleFile(buffer, fetchedAtMs) {
+function parseCandleFile(buffer, fetchedAtMs, lastHeldDay) {
   const raw = JSON.parse(buffer.toString("utf8"));
   if (!Array.isArray(raw)) throw new Error("CANDLE_FILE_INVALID");
   const map = new Map();
   for (const row of raw) {
     const candle = normalizeCandle(row);
     if (!candle) throw new Error("CANDLE_FILE_ROW_INVALID");
+    if (candle.date > lastHeldDay) throw new Error("CANDLE_AFTER_LOOK_WINDOW");
     if (!isClosedDay(candle.date, fetchedAtMs)) continue;
     if (map.has(candle.date) && map.get(candle.date) !== candle.close) throw new Error("DUPLICATE_CANDLE_CONFLICT");
     map.set(candle.date, candle.close);
@@ -659,7 +656,7 @@ function parseCandleFile(buffer, fetchedAtMs) {
   return map;
 }
 
-function loadMarketData(directory, now, { minimumFetchAt = null } = {}) {
+function loadMarketData(directory, now, { minimumFetchAt = null, lastHeldDay } = {}) {
   const manifestBuffer = fs.readFileSync(path.join(directory, "manifest.json"));
   const manifestEnvelope = JSON.parse(manifestBuffer.toString("utf8"));
   const manifest = verifyEnvelope(manifestEnvelope, "MANIFEST");
@@ -677,7 +674,7 @@ function loadMarketData(directory, now, { minimumFetchAt = null } = {}) {
     if (file.file !== `candles/${market}.json` || typeof file.sha256 !== "string") throw new Error("MANIFEST_FILE_ENTRY_INVALID");
     const buffer = fs.readFileSync(path.join(directory, file.file));
     if (sha256(buffer) !== file.sha256) throw new Error("CANDLE_FILE_HASH_MISMATCH");
-    marketCandles.set(market, parseCandleFile(buffer, fetchedAtMs));
+    marketCandles.set(market, parseCandleFile(buffer, fetchedAtMs, lastHeldDay));
   }
   return { manifest, manifestSha256: manifestEnvelope.sha256, marketCandles, fetchedAtMs };
 }
@@ -716,9 +713,12 @@ async function requestPage(market, to, fetchImpl = globalThis.fetch) {
   throw new Error("UPBIT_REQUEST_FAILED");
 }
 
-async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetch) {
+async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetch, lookName) {
+  const look = assertLookTime(lookName);
   const fetchedAtMs = Date.parse(fetchedAt);
-  let cursor = fetchedAt;
+  if (!Number.isFinite(fetchedAtMs) || fetchedAtMs < Date.parse(look.runAt)) throw new Error("LOOK_REQUIRES_POST_RUN_FETCH");
+  if (fetchedAtMs > Date.now()) throw new Error("FETCH_TIME_IN_FUTURE");
+  let cursor = `${addDays(look.lastHeldDay, 1)}T00:00:00.000Z`;
   const candles = new Map();
   let previousOldest = null;
   while (true) {
@@ -729,6 +729,7 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
     const normalized = page.map(normalizeCandle).filter(Boolean);
     if (normalized.length !== page.length) throw new Error("UPBIT_PAGE_INVALID");
     if (page.some((row) => row.market !== undefined && row.market !== market)) throw new Error("UPBIT_MARKET_MISMATCH");
+    if (normalized.some((candle) => candle.date > look.lastHeldDay)) throw new Error("CANDLE_AFTER_LOOK_WINDOW");
     for (const candle of normalized) {
       if (!isClosedDay(candle.date, fetchedAtMs)) continue;
       if (candles.has(candle.date) && candles.get(candle.date) !== candle.close) throw new Error("UPBIT_DUPLICATE_CANDLE_CONFLICT");
@@ -745,8 +746,8 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
   return [...candles.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, close]) => ({ date, close }));
 }
 
-async function fetchDataset(directory, { fetchImpl = globalThis.fetch } = {}) {
-  assertFetchTime();
+async function fetchDataset(directory, { fetchImpl = globalThis.fetch, lookName = process.env.LOOK } = {}) {
+  assertLookTime(lookName);
   if (typeof fetchImpl !== "function") throw new Error("FETCH_UNAVAILABLE");
   const fetchedAt = new Date().toISOString();
   fs.mkdirSync(directory, { recursive: true });
@@ -756,7 +757,7 @@ async function fetchDataset(directory, { fetchImpl = globalThis.fetch } = {}) {
   fs.mkdirSync(candlesDirectory, { recursive: true });
   const files = [];
   for (const market of MARKETS) {
-    const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl);
+    const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl, lookName);
     const file = `candles/${market}.json`;
     const buffer = Buffer.from(serializeJson(candles));
     fs.writeFileSync(path.join(directory, file), buffer, { flag: "wx" });
@@ -778,7 +779,7 @@ function runLook(directory, lookName) {
   const resultDirectory = path.join(directory, "results");
   const resultPath = path.join(resultDirectory, `${lookName}.json`);
   if (fs.existsSync(resultPath)) throw new Error("LOOK_RESULT_ALREADY_EXISTS");
-  const loaded = loadMarketData(directory, now, { minimumFetchAt: Date.parse(look.runAt) });
+  const loaded = loadMarketData(directory, now, { minimumFetchAt: Date.parse(look.runAt), lastHeldDay: look.lastHeldDay });
   const days = buildSeries(loaded.marketCandles, lookName);
   const result = evaluateLook(days, lookName);
   const payload = {
@@ -846,7 +847,7 @@ async function main(argv = process.argv.slice(2)) {
     process.stdout.write(serializeJson(result.envelope));
     return;
   }
-  throw new Error("USAGE: fetch <dir> | look <L30|L60|L90|L183> <dir> | guard <look> <guard-input.json> <run-id> | ledger-result <look> <manifest.json> <result.json> <source-run.json> <comment.md> | ledger-indeterminate <look> <source-run.json> <reason> <comment.md> | ledger-run-status <run-id> <comments.json>");
+  throw new Error("USAGE: LOOK=<look> fetch <dir> | look <L30|L60|L90|L183> <dir> | guard <look> <guard-input.json> <run-id> | ledger-result <look> <manifest.json> <result.json> <source-run.json> <comment.md> | ledger-indeterminate <look> <source-run.json> <reason> <comment.md> | ledger-run-status <run-id> <comments.json>");
 }
 
 if (require.main === module) {
@@ -869,6 +870,7 @@ module.exports = {
   createResultLedgerRecord,
   drawSchedule,
   evaluateLook,
+  fetchDataset,
   formatLedgerComment,
   hashedEnvelope,
   parseLedgerComments,

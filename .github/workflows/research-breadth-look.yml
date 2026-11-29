@@ -90,6 +90,8 @@ jobs:
           node scripts/alpha-lab/breadth-look.js guard "$LOOK" "$guard_input" "$GITHUB_RUN_ID"
 
       - name: Fetch registered daily candles
+        env:
+          LOOK: ${{ inputs.look }}
         run: node scripts/alpha-lab/breadth-look.js fetch "$RUNNER_TEMP/nusa-breadth-look"
 
       - name: Compute the registered look once
