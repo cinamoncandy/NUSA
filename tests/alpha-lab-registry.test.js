@@ -74,6 +74,30 @@ test("registration freezes canonical input, records required fields, and starts 
   assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 1, hypotheses: 1 });
 });
 
+test("a regressed clock cannot append a registration or retirement before the last registry event", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  const before = fs.readFileSync(f.registry);
+  const other = path.join(f.directory, "other.json");
+  writeCanonical(other, { ...f.spec, id: "other-rule", signal: { kind: "momentum", lookbackDays: 29 } });
+  assert.throws(() => registerHypothesis(f.registry, other, { now: now("2026-11-28T11:59:59.999Z") }), /REGISTRY_TIMESTAMP_REGRESSED/);
+  assert.throws(() => retireHypothesis(f.registry, f.spec.id, "finished", { now: now("2026-11-28T11:59:59.999Z") }), /REGISTRY_TIMESTAMP_REGRESSED/);
+  assert.deepEqual(fs.readFileSync(f.registry), before);
+  assert.doesNotThrow(() => retireHypothesis(f.registry, f.spec.id, "finished", { now: now() }));
+});
+
+test("registry replay rejects a regressed event timestamp even when the row is rehashed", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  retireHypothesis(f.registry, f.spec.id, "finished", { now: now("2026-11-28T12:00:01.000Z") });
+  const rows = fs.readFileSync(f.registry, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  rows[1].recordedAtUtc = "2026-11-28T11:59:59.999Z";
+  delete rows[1].rowSha256;
+  rows[1].rowSha256 = sha256(Buffer.from(canonicalJson(rows[1]), "utf8"));
+  fs.writeFileSync(f.registry, `${rows.map(canonicalJson).join("\n")}\n`);
+  assert.throws(() => verifyRegistry(f.registry), /REGISTRY_TIMESTAMP_REGRESSED/);
+});
+
 test("registry rejects a registered hypothesis hash that does not match its frozen contents", () => {
   const f = fixture();
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });

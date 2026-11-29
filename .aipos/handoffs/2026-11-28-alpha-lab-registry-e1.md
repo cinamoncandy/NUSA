@@ -1,5 +1,10 @@
 # AIPOS handoff — Alpha Lab E1 registry (2026-11-28)
 
+## Event timestamp regression follow-up
+
+- A synthetic regressed clock allowed a new registration or retirement to receive an earlier timestamp than the previous event. Replay also accepted such a validly rehashed chain. E1 now rejects both cases before append or during replay, while equal timestamps remain allowed. The same rule is prepared in E3's local fallback reader; its prior PAPER CI failure remains unresolved.
+- Existing histories with regressed timestamps will fail closed and need investigation; no real registry was read or changed. This check does not attest the clock or detect a full rewrite. Local registry tests 21/21, combined synthetic E1/E3/E4/E5 tests 59/59, syntax, focused lint, preflight, AIPOS index and diff checks pass. Fresh exact-head CI and non-author review remain required.
+
 ## Current work
 
 - Parent work order: `WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE`, status `IN_PROGRESS`.

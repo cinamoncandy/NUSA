@@ -199,6 +199,8 @@ function validateRowEnvelope(row, expectedSequence, previousHash) {
 }
 
 function applyRow(state, row) {
+  const previousRow = state.rows.at(-1);
+  if (previousRow && row.recordedAtUtc < previousRow.recordedAtUtc) fail("REGISTRY_TIMESTAMP_REGRESSED");
   const hypothesis = state.hypotheses.get(row.id);
   const payload = row.payload;
   if (!isRecord(payload)) fail("REGISTRY_PAYLOAD_INVALID");
