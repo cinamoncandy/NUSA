@@ -15,10 +15,12 @@ const {
   addDays,
   assertLookTime,
   buildSeries,
+  countSwitches,
   createIndeterminateLedgerRecord,
   createResultLedgerRecord,
   drawSchedule,
   evaluateLook,
+  fetchMarketCandles,
   formatLedgerComment,
   hashedEnvelope,
   parseLedgerComments,
@@ -119,17 +121,61 @@ test("registered market set is fixed and unique", () => {
   assert.equal(MARKETS.includes("KRW-BTC"), true);
 });
 
-test("placebo schedules allow either initial state while preserving only H, S, and availability", () => {
+test("placebo schedules preserve H, total switches from initial cash, and availability", () => {
   const availability = [true, true, true, true];
-  const startsCash = drawSchedule(availability, 2, 1, () => 0, new Map());
-  const startsInvested = drawSchedule(availability, 2, 1, () => 0xffffffff, new Map());
+  const startsCash = drawSchedule(availability, 2, 3, () => 0, new Map());
+  const startsInvested = drawSchedule(availability, 2, 3, () => 0xffffffff, new Map());
   assert.equal(startsCash[0], false);
   assert.equal(startsInvested[0], true);
   for (const schedule of [startsCash, startsInvested]) {
     assert.equal(schedule.filter(Boolean).length, 2);
-    assert.equal(schedule.slice(1).filter((value, index) => value !== schedule[index]).length, 1);
+    assert.equal(countSwitches(schedule), 3);
     assert.ok(schedule.every((value, index) => !value || availability[index]));
   }
+});
+
+test("the switch count includes an initial cash-to-invested entry", () => {
+  assert.equal(countSwitches([]), 0);
+  assert.equal(countSwitches([false, false]), 0);
+  assert.equal(countSwitches([true, true]), 1);
+  assert.equal(countSwitches([true, false, true]), 3);
+});
+
+test("Upbit fetch paginates older candles using the previous page's oldest UTC day", async () => {
+  const market = MARKETS[0];
+  const fetchedAt = "2027-01-05T04:00:00.000Z";
+  const firstDates = Array.from({ length: 80 }, (_, index) => addDays("2027-01-04", -index));
+  const secondDates = Array.from({ length: 100 }, (_, index) => addDays(firstDates.at(-1), -(index + 1)));
+  const rows = (dates) => dates.map((date) => ({
+    market,
+    candle_date_time_utc: `${date}T00:00:00Z`,
+    trade_price: 100,
+  }));
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(new URL(url));
+    const body = calls.length === 1 ? rows(firstDates) : rows(secondDates);
+    return { ok: true, status: 200, json: async () => body };
+  };
+
+  const candles = await fetchMarketCandles(market, fetchedAt, fetchImpl);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].searchParams.get("to"), fetchedAt);
+  assert.equal(calls[1].searchParams.get("to"), `${firstDates.at(-1)}T00:00:00.000Z`);
+  assert.equal(candles.length, 180);
+  assert.equal(candles[0].date, secondDates.at(-1));
+  assert.equal(candles.at(-1).date, firstDates[0]);
+});
+
+test("a fixed-market HTTP 404 fails the fetch instead of silently omitting that market", async () => {
+  await assert.rejects(
+    () => fetchMarketCandles(MARKETS[0], "2027-01-05T04:00:00.000Z", async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: { message: "Market not found" } }),
+    })),
+    /UPBIT_HTTP_404/,
+  );
 });
 
 test("date guard refuses each registered look until its run time", (t) => {
@@ -279,21 +325,21 @@ test("synthetic L90 path pins all seven registered conditions and the fixed plac
   ]);
   const days = buildAtLook(makeCandles(returns), "L90");
   const result = evaluateLook(days, "L90");
-  assert.equal(result.outcome, "FAIL");
+  assert.equal(result.outcome, "DEFENSIVE_ONLY_PASS");
   assert.equal(result.decisive, true);
   assert.deepEqual(result.conditions, {
     condition1: true,
     condition2: true,
     condition3: true,
     condition4: true,
-    condition5: false,
+    condition5: true,
     condition6: true,
     condition7: true,
   });
   assert.equal(result.metrics.placeboSchedules, 10000);
-  assert.equal(result.metrics.placeboWins, 9138);
-  assert.equal(result.stage, "STUDY_ENDS_AT_L90");
-  assert.equal(result.provisional, false);
+  assert.equal(result.metrics.placeboWins, 9819);
+  assert.equal(result.stage, "PROVISIONAL_REQUIRES_L183_CONFIRMATION");
+  assert.equal(result.provisional, true);
 });
 
 test("fewer than ten eligible markets force a held day to cash", (t) => {

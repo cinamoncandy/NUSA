@@ -8,7 +8,7 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: a3390bcf8028b6df9bacacb71d75ee5853eb4fc9
+previously_validated_code_head_sha: c1d2ca109489c6e74f36c14e93217e838840715c
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
 spec:
@@ -40,10 +40,18 @@ implementation_notes:
 validation_evidence:
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   local:
-    - "Current P1 follow-up: node --test tests/alpha-lab-breadth-look.test.js PASS, 18/18; fixtures use synthetic candles and no network."
-    - "node --check scripts/alpha-lab/breadth-look.js: PASS."
-    - "Workflow authority map, workflow action-input, workflow action-pin, AIPOS YAML, AIPOS provenance, platform-independent-test, repository-portability, Android-release-contract, runtime preflight, and git diff checks: PASS."
-    - "All five commands in the repository preflight script were run directly and passed. `pnpm run preflight` was not run: the environment's pnpm 11.25 attempted to remove the existing node_modules directory without a TTY after package-manager-version switching was disabled; the attempt aborted before changing dependencies. `pnpm run validate:full` was not rerun for this follow-up."
-    - "GitHub exact-head CI run 46217472474 PASS on a3390bcf8028b6df9bacacb71d75ee5853eb4fc9; all six PR-associated workflows succeeded, including Actual PAPER Public-Market Runtime Evidence run 46217472573. An AIPOS evidence-only commit follows, so its new PR head requires fresh CI before independent review."
+    - "Pre-review head c1d2ca109489c6e74f36c14e93217e838840715c: CI run 46218225302 and five companions passed; this is historical evidence and does not validate the review-fix head."
+    - "Review-fix node --test tests/alpha-lab-breadth-look.test.js: PASS, 21/21; synthetic candles and mocked Upbit responses only, no network. The L90 synthetic fixture changes to DEFENSIVE_ONLY_PASS with 9,819 placebo wins after matching switch count from initial cash."
+    - "node --check scripts/alpha-lab/breadth-look.js and git diff --check: PASS."
+    - "Five pnpm preflight components passed directly: runtime, repository portability, platform-independent tests, Android release contract, and AIPOS YAML. Workflow authority/action-pin, AIPOS provenance/drift/conformance, and architecture-truth validators also PASS."
+    - "pnpm run preflight and pnpm run aipos:* could not start: pnpm attempted its workspace dependency check and the sandbox denied creating /home/agent/.local/share/pnpm. The equivalent node validators were run directly; git status showed no dependency changes. `pnpm run validate:full` was not run."
+    - "No new exact-head CI is claimed. It is pending after commit/push."
   data_boundary: "No historical daily-candle fetch or breadth look has been run; the run-time guards remain in place. A separate Actual PAPER runtime CI may query a current public ticker; it is not study input."
-  next: "Push the AIPOS evidence-only follow-up and confirm exact-head CI on that latest SHA, then obtain independent review on Draft PR #3359. Do not run a fetch/look, merge, release, or host/app work."
+  next: "Commit and push the locally validated review fixes to existing Draft PR #3359, verify exact-head CI, then obtain a fresh non-author review. Do not run a real fetch/look, merge, release, or host/app work."
+review_followup:
+  owner_request: "2026-11-29: OWNER asked Codex to resolve the independent review findings on the existing Draft PR #3359."
+  resolutions:
+    - "P1: count all position transitions from the registered initial cash state, including the first entry, so the placebo's fixed switch count matches the transaction-cost model."
+    - "P2: treat HTTP 404 for a fixed registered market as a fetch failure, never as an empty candle history that silently changes the universe."
+    - "P2: replace stale prior-head AIPOS status with the current local-validation and exact-head-CI-pending state."
+  validation: "21/21 synthetic tests, node --check, diff check, all five direct preflight components, workflow authority/action pins, AIPOS YAML/provenance/drift/conformance, and architecture-truth PASS. pnpm wrappers could not initialize because the sandbox cannot create /home/agent/.local/share/pnpm; direct node commands passed. Exact-head CI remains pending; no real fetch/look or historical candle read."

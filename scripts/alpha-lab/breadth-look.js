@@ -485,7 +485,7 @@ function countValidSchedules(availability, index, investedRemaining, switchesRem
   for (const state of [0, 1]) {
     if (state === 1 && !availability[index]) continue;
     const nextInvested = investedRemaining - state;
-    const nextSwitches = switchesRemaining - (index === 0 ? 0 : Number(state !== previousState));
+    const nextSwitches = switchesRemaining - Number(state !== previousState);
     if (nextInvested < 0 || nextSwitches < 0) continue;
     total += countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo);
   }
@@ -507,7 +507,7 @@ function drawSchedule(availability, investedDays, switches, randomUint32, memo) 
     for (const state of [0, 1]) {
       if (state === 1 && !availability[index]) continue;
       const nextInvested = investedRemaining - state;
-      const nextSwitches = switchesRemaining - (index === 0 ? 0 : Number(state !== previousState));
+      const nextSwitches = switchesRemaining - Number(state !== previousState);
       if (nextInvested < 0 || nextSwitches < 0) continue;
       const ways = countValidSchedules(availability, index + 1, nextInvested, nextSwitches, state, memo);
       if (ways > 0n) choices.push({ state, ways, nextInvested, nextSwitches });
@@ -529,7 +529,12 @@ function drawSchedule(availability, investedDays, switches, randomUint32, memo) 
 
 function countSwitches(mask) {
   let count = 0;
-  for (let index = 1; index < mask.length; index += 1) if (mask[index] !== mask[index - 1]) count += 1;
+  let previousState = false; // The registered strategy and every placebo start in cash.
+  for (const rawState of mask) {
+    const state = Boolean(rawState);
+    if (state !== previousState) count += 1;
+    previousState = state;
+  }
   return count;
 }
 
@@ -695,7 +700,9 @@ async function requestPage(market, to, fetchImpl = globalThis.fetch) {
       await delay(500 * (attempt + 1));
       continue;
     }
-    if (response.status === 404) return [];
+    // A fixed registered market returning 404 is an incomplete dataset, not an
+    // empty history. Fail the fetch so a partial universe cannot produce a look.
+    if (response.status === 404) throw new Error("UPBIT_HTTP_404");
     if (response.status === 429 || response.status >= 500) {
       if (attempt === 2) throw new Error(`UPBIT_HTTP_${response.status}`);
       await delay(500 * (attempt + 1));
@@ -856,6 +863,7 @@ module.exports = {
   addDays,
   assertLookTime,
   buildSeries,
+  countSwitches,
   createIndeterminateLedgerRecord,
   createResultLedgerRecord,
   drawSchedule,
@@ -864,6 +872,7 @@ module.exports = {
   hashedEnvelope,
   parseLedgerComments,
   runLook,
+  fetchMarketCandles,
   serializeJson,
   sha256,
   validateLedgerRecord,
