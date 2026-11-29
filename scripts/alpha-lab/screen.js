@@ -165,7 +165,8 @@ function parseRowsBeforeCutoff(text) {
     try { row = JSON.parse(text.slice(start, end)); }
     catch { fail("DATA_ROW_JSON_INVALID"); }
     if (!Array.isArray(row) || row.length !== 6 || row[0] !== ts || row.some((v) => typeof v !== "number" || !Number.isFinite(v))) fail("DATA_ROW_SHAPE_INVALID");
-    if (ts % DAY !== 0 || row[1] <= 0 || row[2] <= 0 || row[3] <= 0 || row[4] <= 0 || row[5] < 0 || row[2] < row[3]) fail("DATA_ROW_VALUE_INVALID");
+    if (ts % DAY !== 0 || row[1] <= 0 || row[2] <= 0 || row[3] <= 0 || row[4] <= 0 || row[5] < 0 ||
+        row[2] < Math.max(row[1], row[4]) || row[3] > Math.min(row[1], row[4])) fail("DATA_ROW_VALUE_INVALID");
     if (rows.length && ts <= rows[rows.length - 1][0]) fail("DATA_ROWS_NOT_STRICTLY_SORTED");
     rows.push(row);
     i = end;

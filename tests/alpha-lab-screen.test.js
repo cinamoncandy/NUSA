@@ -194,6 +194,17 @@ test("market rows must be sorted UTC daily OHLCV with finite positive prices", (
   assert.throws(() => parseRowsBeforeCutoff(JSON.stringify([[rows[0][0], 1, 0.5, 1, 1, 1]])), /DATA_ROW_VALUE_INVALID/);
 });
 
+test("daily candles reject opens and closes outside their high-low range", () => {
+  const ts = fixtureRows(0, 1)[0][0];
+  for (const row of [
+    [ts, 111, 110, 90, 100, 1],
+    [ts, 89, 110, 90, 100, 1],
+    [ts, 100, 110, 90, 111, 1],
+    [ts, 100, 110, 90, 89, 1],
+  ]) assert.throws(() => parseRowsBeforeCutoff(JSON.stringify([row])), /DATA_ROW_VALUE_INVALID/);
+  assert.equal(parseRowsBeforeCutoff(JSON.stringify([[ts, 90, 110, 90, 110, 1]])).length, 1);
+});
+
 test("weekday discovery cohorts cannot use outcomes that cross into the confirmation period", () => {
   const input = makeInput();
   try {

@@ -44,3 +44,8 @@ Review follow-up was previously committed and pushed at `1e2a49695efdcc47f90cfd4
 - A valid declared `VOL_COMPRESS_BREAK` grammar can have breakout or volume lookbacks longer than its range history. The earlier runner could index before the available segment and throw, or use a shortened volume history. The runner now requires a contiguous segment covering all three declared lookbacks and calculates historical ranges relative to its final candle.
 - Synthetic regressions exercise the previously throwing parameters, a high outside a short breakout window but inside a long one, and different rankings from 20- versus 180-day volume history. These tests use no real market data. No thresholds, authority, trading behavior or forward eligibility criteria changed.
 - Local tests and exact-head CI must be reported for the new head. The historical 141-rule reproduction and independent review remain outstanding.
+
+## OHLC input validation follow-up — 2026-11-29
+
+- A synthetic regression showed that candles with an open or close outside their reported high-low range were previously accepted. The input parser now rejects those internally inconsistent rows, including either boundary violation; opens and closes exactly on the boundaries remain valid.
+- This check does not establish the authenticity or completeness of historical input. No market data was read. The historical 141-rule reproduction and non-author review remain outstanding; report local and exact-head CI evidence for the new commit separately.
