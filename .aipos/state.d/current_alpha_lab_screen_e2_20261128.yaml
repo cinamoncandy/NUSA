@@ -4,7 +4,7 @@ current_alpha_lab_screen_e2_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-screen-runner-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  implementation_sha: 1e2a49695efdcc47f90cfd4fe03775218b5a1af7
+  implementation_sha: c9f516692986bf2f574a043666319f791734848e
   pull_request: 3357
   pull_request_state: DRAFT
   scope: offline_declared_daily_history_screen_only
@@ -26,15 +26,15 @@ current_alpha_lab_screen_e2_20261128:
     production_or_trading_effect: false
   verification:
     branch_created_from_current_main: PASS
-    tests: "7/7 PASS (synthetic fixtures only); weekday holding period capped at 7 days; discovery exits stay before the confirmation cut; cohorts with any missing exit candle are omitted"
+    tests: "7/7 PASS (synthetic fixtures only); weekday holding period capped at 7 days; discovery exits stay before the confirmation cut; missing exit cohorts are counted and prevent forward-registration eligibility"
     node_check: PASS
     aipos_yaml: "PASS (841 files)"
     preflight: PASS
-    exact_head_ci: PENDING_NEW_HEAD
+    exact_head_ci: PENDING_FINAL_AIPOS_COMMIT
     independent_review: PENDING
   known_limits:
     - "The checked-in repository contains no daily desk-batch raw OHLCV input directory; exact recorded batch reproduction may remain unverifiable without an authorized pre-cutoff fixture or input artifact."
     - "Post-cutoff rows are rejected from their timestamp before their OHLCV tokens are parsed; no historical screen has been run in this branch."
     - "Synthetic tests establish validation and deterministic hashing, not the recorded 141-rule result."
-  next: "Keep PR #3357 Draft and await independent review. Exact-head CI for the updated branch is pending. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
+  next: "The missing-outcome review finding is committed locally: dates, affected markets, and evaluation periods are disclosed, and any such gap blocks forward-registration eligibility. Push the code and AIPOS evidence, then verify exact-head CI and obtain non-author review. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
