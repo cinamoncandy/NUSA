@@ -170,6 +170,29 @@ test("unregistered hypotheses fail before any public-data request", async (t) =>
   assert.equal(requests, 0);
 });
 
+test("registry reader rejects semantic duplicate hypotheses across different ids", (t) => {
+  const root = fixtureDirectory(t);
+  const firstSpec = specFor("duplicate-first-fixture");
+  const fixture = writeRegisteredFixture(root, firstSpec);
+  appendRegisteredFixture(fixture.registryPath, { ...firstSpec, id: "duplicate-second-fixture", shortNameKo: "다른 이름" });
+  assert.throws(() => recorder.readRegistry(fixture.registryPath), /SEMANTIC_DUPLICATE/);
+});
+
+test("registry reader rejects malformed momentum definitions instead of silently skipping them", (t) => {
+  const root = fixtureDirectory(t);
+  const invalidSignals = [
+    { kind: "momentum" },
+    { kind: "momentum", lookbackDays: 0 },
+    { kind: "momentum", lookbackDays: 3651 },
+    { kind: "momentum", lookbackDays: 1, ignored: true },
+  ];
+  invalidSignals.forEach((signal, index) => {
+    const fixture = writeRegisteredFixture(path.join(root, String(index)), specFor("valid-momentum-fixture"));
+    appendRegisteredFixture(fixture.registryPath, { ...specFor(`invalid-momentum-${index}`), signal });
+    assert.throws(() => recorder.readRegistry(fixture.registryPath), /HYPOTHESIS_MOMENTUM_SIGNAL_INVALID/);
+  });
+});
+
 test("annual alpha budget violations and missing policy fail before collection", async (t) => {
   const root = fixtureDirectory(t);
   const highAlphaSpec = { ...specFor("over-budget-alpha-fixture"), alphaSpent: 0.9 };

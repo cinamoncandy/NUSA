@@ -162,6 +162,9 @@ function validateHypothesis(spec, options = {}) {
     if (index > 0 && spec.universe[index - 1] >= market) fail("HYPOTHESIS_UNIVERSE_MUST_BE_SORTED_UNIQUE");
   }
   if (!isRecord(spec.signal) || typeof spec.signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(spec.signal.kind)) fail("HYPOTHESIS_SIGNAL_INVALID");
+  if (spec.signal.kind === "momentum" &&
+      (!sameKeys(spec.signal, ["kind", "lookbackDays"]) || !Number.isSafeInteger(spec.signal.lookbackDays) ||
+       spec.signal.lookbackDays < 1 || spec.signal.lookbackDays > 3650)) fail("HYPOTHESIS_MOMENTUM_SIGNAL_INVALID");
   if (!Array.isArray(spec.looks) || spec.looks.length === 0 || spec.looks.length > 64) fail("HYPOTHESIS_LOOKS_INVALID");
   const lookIds = new Set();
   let previousDate = null;
@@ -316,7 +319,15 @@ function applyRegistryRow(state, row) {
     if (registration) fail("REGISTRY_DUPLICATE_HYPOTHESIS_ID:" + row.id);
     const item = registrationPayloadToSpec(row.id, row.payload, row.recordedAtUtc, row.rowSha256);
     if (state.hashes.has(item.hypothesisSha256)) fail("REGISTRY_DUPLICATE_HYPOTHESIS_HASH");
+    const semanticHash = sha256(Buffer.from(canonicalJson({
+      schemaVersion: item.spec.schemaVersion,
+      hold: item.spec.hold,
+      universe: item.spec.universe,
+      signal: item.spec.signal,
+    }), "utf8"));
+    if (state.semanticHashes.has(semanticHash)) fail("REGISTRY_HYPOTHESIS_SEMANTIC_DUPLICATE");
     state.hashes.set(item.hypothesisSha256, row.id);
+    state.semanticHashes.set(semanticHash, row.id);
     state.hypotheses.set(row.id, item);
     return;
   }
@@ -445,7 +456,7 @@ function readRegistry(filePath = DEFAULT_REGISTRY) {
   }
   const lines = text.slice(0, -1).split("\n");
   if (lines.some((line) => line.length === 0)) fail("REGISTRY_BLANK_ROW_INVALID");
-  const state = { rows: [], hypotheses: new Map(), hashes: new Map() };
+  const state = { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map() };
   let previousHash = ZERO_SHA256;
   for (let index = 0; index < lines.length; index += 1) {
     let row;
