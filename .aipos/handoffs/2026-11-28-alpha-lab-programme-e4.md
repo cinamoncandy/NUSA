@@ -25,3 +25,9 @@ The work order requires the E4 ledger to be read-only. Therefore `check` is a pr
 ## Next action
 
 Keep Draft and disclose the remaining design boundary. The current PR head needs exact-head CI; annual budget enforcement requires an approved E1 admission-boundary change. No merge or release action.
+
+## E1 duplicate-check compatibility — 2026-11-29
+
+E1 Draft PR #3355 head `3e16c5d8e1e5dcc18fe51c251eaaf48a71d2fe02` rejects registrations with identical signal, universe and hold. A temporary synthetic merge of that E1 head into E4 reproduced two failing budget-ledger tests because their supposedly separate hypotheses used the same signal. Their synthetic fixtures now declare distinct momentum lookbacks. Ledger code, budget, and assertions are unchanged. The focused six tests pass both against E4's existing registry reader and against the synthetic merged tree; no real registry or market data was read. E1 remains under independent review, and its branch was not merged into this branch.
+
+Local syntax, scoped ESLint, AIPOS YAML/index validation, and `git diff --check` pass. `pnpm run preflight` could not start because its dependency check refuses E4's pre-existing node_modules symlink pointing into the E1 worktree (`ERR_PNPM_UNSAFE_MODULES_DIR`). `npm run preflight` ran the identical package.json script and all its checks passed. Exact-head GitHub CI and non-author review remain pending. Budget admission is still a read-only precheck and not an atomic registration gate.

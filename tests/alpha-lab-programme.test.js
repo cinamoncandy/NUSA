@@ -21,7 +21,7 @@ function temporary() {
 function writeCanonical(file, value) {
   fs.writeFileSync(file, `${registry.canonicalJson(value)}\n`);
 }
-function hypothesis(id, alphaSpent, lookDate = "2026-12-01", secondLookDate = "2027-01-01") {
+function hypothesis(id, alphaSpent, lookDate = "2026-12-01", secondLookDate = "2027-01-01", lookbackDays = 7) {
   return {
     schemaVersion: 1,
     id,
@@ -30,7 +30,7 @@ function hypothesis(id, alphaSpent, lookDate = "2026-12-01", secondLookDate = "2
     alphaSpent,
     hold: 7,
     universe: ["KRW-BTC", "KRW-ETH"],
-    signal: { kind: "momentum", lookbackDays: 7 },
+    signal: { kind: "momentum", lookbackDays },
     looks: [{ id: "L1", date: lookDate }, { id: "L2", date: secondLookDate }],
   };
 }
@@ -60,8 +60,8 @@ test("report groups tests and alpha by registration year and lists only open loo
   try {
     defaultProgramme(files);
     registerAt(files, hypothesis("HYP_26_A", 0.02));
-    registerAt(files, hypothesis("HYP_26_B", 0.01));
-    registerAt(files, hypothesis("HYP_27_A", 0.03, "2027-01-03", "2027-02-01"), "2027-01-01T12:00:00.000Z");
+    registerAt(files, hypothesis("HYP_26_B", 0.01, "2026-12-01", "2027-01-01", 8));
+    registerAt(files, hypothesis("HYP_27_A", 0.03, "2027-01-03", "2027-02-01", 9), "2027-01-01T12:00:00.000Z");
     const report = reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath });
     assert.deepEqual(report.years.map((y) => y.year), [2026, 2027]);
     assert.equal(report.years[0].testsRegistered, 2);
@@ -86,7 +86,7 @@ test("budget check passes at the limit, fails closed above it, and never edits t
   try {
     defaultProgramme(files);
     registerAt(files, hypothesis("EXISTING_A", 0.02));
-    registerAt(files, hypothesis("EXISTING_B", 0.02));
+    registerAt(files, hypothesis("EXISTING_B", 0.02, "2026-12-01", "2027-01-01", 8));
     const withinPath = files.hypothesisPath("CANDIDATE_IN");
     writeCanonical(withinPath, hypothesis("CANDIDATE_IN", 0.01));
     const overPath = files.hypothesisPath("CANDIDATE_OVER");
