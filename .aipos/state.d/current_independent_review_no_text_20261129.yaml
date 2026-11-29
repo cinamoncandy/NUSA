@@ -4,7 +4,14 @@ current_independent_review_no_text_20261129:
   branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   implementation_commit: 8587168cd4cdabea6906d1435035b0a67eec1f2a
-  pull_request: pending
+  pull_request: 3367
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3367
+  pull_request_state: OPEN_DRAFT
+  published_head_before_aipos_followup: 2ff819400207274ede4b574ce9b45fb1d481ec1b
+  initial_head_ci_runs:
+    ci: 46236486681
+    actual_paper: 46236486680
+    other_companions: IN_PROGRESS
   handoff: .aipos/handoffs/2026-11-29-independent-review-no-text.md
   initial_failure:
     pr: 3359
@@ -27,5 +34,5 @@ current_independent_review_no_text_20261129:
     preflight: PASS
     embedded_workflow_shell_syntax: PASS
     diff_check: PASS
-  remaining: "PR not yet published and exact-head CI/independent review pending. No live successful API response has been observed for the revised request. Keep Draft and manual-review gates; after protected inclusion, run one owner-watched dispatch and record the safe result."
+  remaining: "PR #3367 is OPEN/Draft and mergeable; the first CI/companion runs are still running on the pre-AIPOS-update head and will be stale after the required PR-number handoff commit. Wait for fresh exact-head CI/review on that successor. No live successful API response has been observed for the revised request."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

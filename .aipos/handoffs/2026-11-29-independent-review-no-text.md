@@ -7,7 +7,7 @@
 - Branch: `codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT`.
 - Base: `origin/main` at `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Implementation commit: `8587168cd4cdabea6906d1435035b0a67eec1f2a`.
-- PR: not yet opened; remain local until the AIPOS state/handoff commit and final validation are complete.
+- PR: [#3367](https://github.com/cinamoncandy/NUSA/pull/3367), OPEN/Draft, mergeable. The first checks started on head `2ff819400207274ede4b574ce9b45fb1d481ec1b` while this PR-number AIPOS update was still pending; that head's checks do not validate the state-update successor.
 
 ## Failure evidence
 
@@ -35,6 +35,6 @@
 ## Remaining gates and next action
 
 - No live successful response was observed for the revised request. After protected-main inclusion, run one owner-watched dispatch, confirm `REVIEWED` and a checked comment, and record only the sanitized result. Until that happens, this automation is not an established successful review source; the human review remains authoritative.
-- Next: finish AIPOS state update, run final local validation, push this branch, open one Draft PR, then wait for exact-head CI and an independent non-author review. Do not merge, mark ready, or trigger another API call in this implementation PR.
+- Next: commit and push this PR-number AIPOS update, then wait for exact-head CI on the resulting PR head and an independent non-author review. Do not merge, mark ready, or trigger another API call in this implementation PR.
 
 Safety: `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
