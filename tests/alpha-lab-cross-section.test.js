@@ -554,6 +554,48 @@ test("retries are idempotent and missed dates are never backfilled", async (t) =
   }), /OBSERVATION_GAP_BEFORE_FIRST_RECORD/);
 });
 
+test("a same-day retry rebuilds a missing status from an existing observation without fetching", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataRoot = path.join(root, "data");
+  const dataDir = path.join(dataRoot, fixture.spec.id);
+  const now = new Date("2026-12-12T00:20:00.000Z");
+  const first = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now,
+    fetcher: syntheticFetcher(),
+  });
+  assert.equal(first.recorded, true);
+  assert.equal(fs.existsSync(path.join(dataDir, recorder.STATUS_FILE)), false);
+  const before = fs.readFileSync(path.join(dataDir, recorder.RECORD_FILE));
+  const result = await recorder.runRegistered(dataRoot, {
+    registryPath: fixture.registryPath,
+    now,
+    fetcher: async () => { throw new Error("UNEXPECTED_FETCH"); },
+  });
+  assert.equal(result.results[0].reason, "OBSERVATION_ALREADY_CURRENT");
+  assert.equal(result.results[0].evaluation.observationCount, 1);
+  assert.equal(fs.existsSync(path.join(dataDir, recorder.STATUS_FILE)), true);
+  assert.deepEqual(fs.readFileSync(path.join(dataDir, recorder.RECORD_FILE)), before);
+});
+
+test("a regressed clock cannot recompute a status using a future observation", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataRoot = path.join(root, "data");
+  const dataDir = path.join(dataRoot, fixture.spec.id);
+  for (const date of ["2026-12-12T00:20:00.000Z", "2026-12-13T00:20:00.000Z"]) {
+    await recorder.runRegistered(dataRoot, { registryPath: fixture.registryPath, now: new Date(date), fetcher: syntheticFetcher() });
+  }
+  const before = fs.readFileSync(path.join(dataDir, recorder.STATUS_FILE));
+  await assert.rejects(recorder.runRegistered(dataRoot, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:25:00.000Z"),
+    fetcher: async () => { throw new Error("UNEXPECTED_FETCH"); },
+  }), /OBSERVATION_CLOCK_REGRESSION/);
+  assert.deepEqual(fs.readFileSync(path.join(dataDir, recorder.STATUS_FILE)), before);
+});
+
 test("a later hypothesis failure leaves earlier completed observations available for diagnostics", async (t) => {
   const root = fixtureDirectory(t);
   const firstSpec = specFor("partial-first-fixture");
@@ -582,7 +624,9 @@ test("a later hypothesis failure leaves earlier completed observations available
     now: new Date("2026-12-12T00:25:00.000Z"),
     fetcher: normalFetcher,
   });
-  assert.deepEqual(retry.results[0], { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" });
+  assert.equal(retry.results[0].recorded, false);
+  assert.equal(retry.results[0].reason, "OBSERVATION_ALREADY_CURRENT");
+  assert.equal(retry.results[0].evaluation.observationCount, 1);
   assert.equal(retry.results[1].recorded, true);
   assert.equal(recorder.readObservationChain(path.join(dataRoot, firstSpec.id), fixture.registration).length, 1);
 });

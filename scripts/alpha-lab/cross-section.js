@@ -946,7 +946,8 @@ function resolveSignalAndOutcomeDates(data, registration, previousRows, now) {
   if (previousRows.length === 0 && signalDate !== firstSignalDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
   if (previousRows.length > 0) {
     const lastDate = previousRows[previousRows.length - 1].signalDate;
-    if (signalDate <= lastDate) return { noop: true, reason: "OBSERVATION_ALREADY_CURRENT" };
+    if (signalDate < lastDate) fail("OBSERVATION_CLOCK_REGRESSION");
+    if (signalDate === lastDate) return { noop: true, reason: "OBSERVATION_ALREADY_CURRENT" };
     if (signalDate !== addUtcDays(lastDate, 1)) fail("OBSERVATION_GAP_NO_BACKFILL");
   }
   if (data.commonDates.length < registration.spec.signal.lookbackDays + 2) fail("UPBIT_LOOKBACK_INSUFFICIENT");
@@ -976,8 +977,10 @@ async function recordRegistered(registration, directory, options = {}) {
   }
   if (possibleSignalDate >= registration.spec.looks[registration.spec.looks.length - 1].date) return { recorded: false, reason: "DECLARED_LOOK_WINDOW_CLOSED" };
   const previousRows = readObservationChain(directory, registration);
-  if (previousRows.length > 0 && possibleSignalDate <= previousRows[previousRows.length - 1].signalDate) {
-    return { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" };
+  if (previousRows.length > 0) {
+    const lastDate = previousRows[previousRows.length - 1].signalDate;
+    if (possibleSignalDate < lastDate) fail("OBSERVATION_CLOCK_REGRESSION");
+    if (possibleSignalDate === lastDate) return { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" };
   }
   if (previousRows.length === 0 && possibleSignalDate > firstSignalDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
   if (previousRows.length > 0 && possibleSignalDate !== addUtcDays(previousRows[previousRows.length - 1].signalDate, 1)) fail("OBSERVATION_GAP_NO_BACKFILL");
@@ -1219,8 +1222,11 @@ async function runRegistered(dataRoot, options = {}) {
   for (const registration of ready) {
     const directory = path.join(path.resolve(dataRoot), registration.spec.id);
     const recordResult = await recordRegistered(registration, directory, { ...options, fetcher, now, registryPath });
-    if (recordResult.recorded) results.push({ ...recordResult, evaluation: evaluateDirectory(directory, { registryPath, programmePath: options.programmePath }) });
-    else results.push(recordResult);
+    if (recordResult.recorded || recordResult.reason === "OBSERVATION_ALREADY_CURRENT") {
+      results.push({ ...recordResult, evaluation: evaluateDirectory(directory, { registryPath, programmePath: options.programmePath }) });
+    } else {
+      results.push(recordResult);
+    }
   }
   return { run: "RECORDED", results };
 }
