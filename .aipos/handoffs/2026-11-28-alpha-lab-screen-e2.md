@@ -49,3 +49,9 @@ Review follow-up was previously committed and pushed at `1e2a49695efdcc47f90cfd4
 
 - A synthetic regression showed that candles with an open or close outside their reported high-low range were previously accepted. The input parser now rejects those internally inconsistent rows, including either boundary violation; opens and closes exactly on the boundaries remain valid.
 - This check does not establish the authenticity or completeness of historical input. No market data was read. The historical 141-rule reproduction and non-author review remain outstanding; report local and exact-head CI evidence for the new commit separately.
+
+## Synthetic reference comparison — 2026-11-29
+
+- Added a no-network regression that feeds the same generated daily candles to the new runner and the existing `scripts/offline-desk-a-screen.js`. For all six declared desk families it compares cohort count, confirmation cohort count, discovery decision and second-filter decision. This checks one synthetic dataset, not every calculation, edge case or historical result; the known stricter missing-data and period-boundary policies can intentionally differ from the old script.
+- The 141-rule acceptance wording needs reconciliation: `docs/ALPHA_LAB_TO_LIVE_DESIGN_2026-11-26.md` describes 141 across several historical research groups, whereas the cited desk-A reference script contains six families. The recorded aggregate cannot be established by this six-family synthetic check, and the raw historical inputs were not available. A design owner should clarify the expected acceptance artifact before anyone claims byte-for-byte 141-rule reproduction.
+- Exact-head CI and non-author review are pending after this test change. No real candles, prices, order-book data or registry entries were accessed.

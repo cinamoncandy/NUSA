@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -172,6 +173,37 @@ test("same declared grammar and bounded inputs produce identical hashed summarie
     const expected = crypto.createHash("sha256").update(`${canonicalJson(content)}\n`).digest("hex");
     assert.equal(outputSha256, expected);
     assert.match(first.sourceFiles[0].sourceSha256, /^[a-f0-9]{64}$/);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("synthetic desk-family outcomes agree with the existing offline reference screen", () => {
+  const input = makeInput();
+  try {
+    const actual = screen({ grammar: input.grammar, grammarBytes: input.grammarBytes, inputDir: input.dir });
+    const reference = execFileSync(process.execPath, [path.join(__dirname, "../scripts/offline-desk-a-screen.js"), input.dir], { encoding: "utf8" });
+    const rows = reference.split("\n").filter((line) => grammar.families.some((family) => line.startsWith(`${family.kind} |`)));
+    assert.equal(rows.length, grammar.families.length);
+    const byKind = new Map(rows.map((line) => {
+      const columns = line.split("|").map((value) => value.trim());
+      return [columns[0], {
+        cohorts: Number(columns[1]),
+        discoveryPass: columns[5] === "PASS",
+        confirmationCohorts: Number(columns[6]),
+        secondFilterPass: columns[9].startsWith("PASS"),
+      }];
+    }));
+    for (const family of actual.families) {
+      const expected = byKind.get(family.kind);
+      assert.ok(expected, `reference missing ${family.kind}`);
+      assert.deepEqual({
+        cohorts: family.cohorts,
+        discoveryPass: family.discoveryPass,
+        confirmationCohorts: family.confirmationCohorts,
+        secondFilterPass: family.secondFilterPass,
+      }, expected, family.kind);
+    }
   } finally {
     fs.rmSync(input.dir, { recursive: true, force: true });
   }
