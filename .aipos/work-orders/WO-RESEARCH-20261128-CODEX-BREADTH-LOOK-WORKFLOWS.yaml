@@ -8,7 +8,7 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: 9d0f7c5bcac28410060aaf887b001b083fa8c193
+validated_code_head_sha: 4683163f5e4bbbf39a128c96ffce8e965c070afa
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
 spec:
@@ -41,8 +41,11 @@ validation_evidence:
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   local:
     - "Previous pre-review head c1d2ca109489c6e74f36c14e93217e838840715c had CI run 46218225302 and five companions pass; historical only."
-    - "Review-fix node --test tests/alpha-lab-breadth-look.test.js: PASS, 21/21; synthetic candles and mocked Upbit responses only, no network. The L90 synthetic fixture changes to DEFENSIVE_ONLY_PASS with 9,819 placebo wins after matching switch count from initial cash."
+    - "Review-fix node --test tests/alpha-lab-breadth-look.test.js: PASS, 22/22; synthetic candles and mocked Upbit responses only, no network. The L90 synthetic fixture changes to DEFENSIVE_ONLY_PASS with 9,819 placebo wins after matching switch count from initial cash."
     - "node --check scripts/alpha-lab/breadth-look.js and git diff --check: PASS."
+    - "Fixed-history follow-up at code head 4683163f5e4bbbf39a128c96ffce8e965c070afa rejects a registered market response that is HTTP 200 with an empty candle array; a mocked regression test pins UPBIT_EMPTY_MARKET_HISTORY."
+    - "CI=true XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight: PASS. node scripts/validate-workflow-authority-map.js: PASS (54 workflows)."
+    - "All six exact-head workflows on code head 4683163f5e4bbbf39a128c96ffce8e965c070afa succeeded: CI 46257420492, Actual PAPER Public-Market Runtime Evidence 46257420498, Read-only Broker Credential Integration 46257420494, Restricted LIVE Capability Surface Guard 46257420462, Restricted LIVE Activation Rehearsal 46257420469, and Restricted LIVE Transport Credential Readiness 46257420484. A later AIPOS evidence-only commit requires its own exact-head checks."
     - "Five pnpm preflight components passed directly: runtime, repository portability, platform-independent tests, Android release contract, and AIPOS YAML. Workflow authority/action-pin, AIPOS provenance/drift/conformance, and architecture-truth validators also PASS."
     - "pnpm run preflight and pnpm run aipos:* could not start because the sandbox denied creating its pnpm user-data directory. Equivalent Node validators were run directly; git status showed no dependency changes. `pnpm run validate:full` was not run."
     - "First exact-head CI attempt 46241086115 on 14cf3b602 failed repository portability validation because these records contained a sandbox-specific absolute home path. The path was removed. All six exact-head workflows on validated code head 9d0f7c5bc succeeded: CI 46241321138, Actual PAPER Public-Market Runtime Evidence 46241321198, Read-only Broker Credential Integration 46241321117, Restricted LIVE Capability Surface Guard 46241321159, Restricted LIVE Activation Rehearsal 46241321075, and Restricted LIVE Transport Credential Readiness 46241321098."
@@ -53,5 +56,6 @@ review_followup:
   resolutions:
     - "P1: count all position transitions from the registered initial cash state, including the first entry, so the placebo's fixed switch count matches the transaction-cost model."
     - "P2: treat HTTP 404 for a fixed registered market as a fetch failure, never as an empty candle history that silently changes the universe."
+    - "P1: treat HTTP 200 with an empty candle array for a fixed registered market as a fetch failure instead of saving an empty file that silently shrinks the registered universe."
     - "P2: correct the stale AIPOS CI claim and record the review-fix code head with its successful exact-head CI evidence."
-  validation: "21/21 synthetic tests, node --check, diff check, all five direct preflight components, workflow authority/action pins, AIPOS YAML/provenance/drift/conformance, and architecture-truth PASS. pnpm wrappers could not initialize because the sandbox could not create its pnpm user-data directory; direct Node commands passed. First exact-head CI attempt 46241086115 failed repository portability validation because the records contained a sandbox-specific absolute home path; the path was removed. All six exact-head workflows on code head 9d0f7c5bc succeeded (run IDs in validation_evidence.local). No real fetch/look or historical candle read."
+  validation: "22/22 synthetic tests, node --check, diff check, workflow authority validation (54 workflows), and CI=true XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight PASS. Six exact-head workflows on code head 4683163f5e4bbbf39a128c96ffce8e965c070afa succeeded (CI 46257420492, Actual PAPER Public-Market Runtime Evidence 46257420498, Read-only Broker Credential Integration 46257420494, Restricted LIVE Capability Surface Guard 46257420462, Restricted LIVE Activation Rehearsal 46257420469, and Restricted LIVE Transport Credential Readiness 46257420484). An initial unconfigured pnpm invocation hit sandbox data-directory/TTY restrictions; the configured preflight passed. First exact-head CI attempt 46241086115 on 14cf3b602 failed repository portability validation because AIPOS notes contained a sandbox-specific absolute home path; the path was removed. No real fetch/look or historical candle read."
