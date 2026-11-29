@@ -680,6 +680,40 @@ test("terminal E1 verdicts and retirement stop future market-data access", async
   assert.equal(recorder.readRegistry(retired.registryPath)[0].active, false);
 });
 
+test("registry reader rejects a validly hashed later verdict when the first look is unresolved", (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const registered = JSON.parse(fs.readFileSync(fixture.registryPath, "utf8").trimEnd());
+  const body = {
+    schemaVersion: 1,
+    sequence: 2,
+    rowType: "VERDICT",
+    id: fixture.spec.id,
+    recordedAtUtc: "2027-01-20T01:00:00.000Z",
+    previousRowSha256: registered.rowSha256,
+    payload: {
+      evidenceEvaluatedAtUtc: "2027-01-20T00:30:00.000Z",
+      evidenceSha256: "a".repeat(64),
+      look: "look-2",
+      lookDate: "2027-01-20",
+      resultCode: "NO_INFORMATION_YET",
+    },
+  };
+  const row = { ...body, rowSha256: sha256(Buffer.from(recorder.canonicalJson(body), "utf8")) };
+  fs.appendFileSync(fixture.registryPath, recorder.canonicalJson(row) + "\n");
+  assert.throws(() => recorder.readRegistry(fixture.registryPath), /VERDICT_LOOK_OUT_OF_ORDER/);
+  const firstBody = {
+    ...body,
+    recordedAtUtc: "2026-12-20T01:00:00.000Z",
+    payload: { ...body.payload, look: "look-1", lookDate: "2026-12-20", evidenceEvaluatedAtUtc: "2026-12-20T00:30:00.000Z" },
+  };
+  const firstRow = { ...firstBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(firstBody), "utf8")) };
+  const secondBody = { ...body, sequence: 3, previousRowSha256: firstRow.rowSha256 };
+  const secondRow = { ...secondBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(secondBody), "utf8")) };
+  fs.writeFileSync(fixture.registryPath, [registered, firstRow, secondRow].map((entry) => recorder.canonicalJson(entry)).join("\n") + "\n");
+  assert.equal(recorder.readRegistry(fixture.registryPath)[0].verdicts.length, 2);
+});
+
 test("unsupported registered signals and observations past the last look never fetch", async (t) => {
   const root = fixtureDirectory(t);
   const unsupportedSpec = { ...specFor("unsupported-fixture-only"), signal: { kind: "not-yet-supported" } };

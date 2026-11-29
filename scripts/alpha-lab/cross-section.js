@@ -334,6 +334,8 @@ function applyRegistryRow(state, row) {
     if (typeof row.payload.evidenceSha256 !== "string" || !HASH_RE.test(row.payload.evidenceSha256)) fail("REGISTRY_VERDICT_EVIDENCE_HASH_INVALID");
     if (row.payload.lookDate < registration.firstEvaluableDate) fail("REGISTRY_VERDICT_BEFORE_FIRST_EVALUABLE");
     if (registration.verdicts.some((verdict) => verdict.look === row.payload.look)) fail("REGISTRY_DUPLICATE_LOOK_VERDICT");
+    const nextLook = registration.spec.looks.find((candidate) => !registration.verdicts.some((verdict) => verdict.look === candidate.id));
+    if (!nextLook || nextLook.id !== row.payload.look) fail("REGISTRY_VERDICT_LOOK_OUT_OF_ORDER");
     registration.verdicts.push({
       look: row.payload.look,
       lookDate: row.payload.lookDate,
