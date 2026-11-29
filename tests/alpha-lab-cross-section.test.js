@@ -262,6 +262,17 @@ test("record stores a reproducible ranked portfolio outcome and evaluate hashes 
   assert.equal(firstRows.length, 1);
   assert.equal(firstRows[0].payload.ranks[0].market, "KRW-CCC");
   assert.equal(firstRows[0].payload.weights.find((row) => row.weight > 0).market, "KRW-CCC");
+  const expectedRandomControl = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, first.signalDate);
+  assert.equal(firstRows[0].schemaVersion, 3);
+  assert.equal(firstRows[0].payload.randomControl.version, recorder.RANDOM_CONTROL_VERSION);
+  assert.equal(firstRows[0].payload.randomControl.seed, expectedRandomControl.seed);
+  assert.deepEqual(firstRows[0].payload.randomControl.ranks, expectedRandomControl.ranks);
+  assert.equal(new Set(expectedRandomControl.ranks.map((row) => row.market)).size, fixture.spec.universe.length);
+  assert.equal(firstRows[0].payload.randomControl.weights.filter((row) => row.weight > 0).length, 1);
+  assert.equal(firstRows[0].payload.randomControl.turnover, 1);
+  assert.equal(firstRows[0].payload.randomControl.transactionCost, 0.0015);
+  assert.equal(firstRows[0].payload.pairedNetExcess,
+    firstRows[0].payload.netExcess - firstRows[0].payload.randomControl.netExcess);
   assert.equal(firstRows[0].payload.turnover, 1);
   assert.equal(firstRows[0].payload.transactionCost, 0.0015);
   assert.equal(firstRows[0].payload.outcomeCloseDate, "2026-12-11");
@@ -278,13 +289,57 @@ test("record stores a reproducible ranked portfolio outcome and evaluate hashes 
   assert.equal(rows[1].payload.rebalance, false);
   assert.equal(rows[1].payload.turnover, 0);
   assert.equal(rows[1].payload.transactionCost, 0);
+  assert.equal(rows[1].payload.randomControl.turnover, 0);
+  assert.equal(rows[1].payload.randomControl.transactionCost, 0);
 
   const status = recorder.evaluateDirectory(dataDir, { registryPath: fixture.registryPath });
   const { statusSha256, ...statusBody } = status;
   assert.equal(statusSha256, sha256(Buffer.from(recorder.canonicalJson(statusBody), "utf8")));
   assert.equal(status.days, 2);
   assert.equal(status.status, "NOT_PASSED");
+  assert.equal(status.equalWeightStatus, "NOT_PASSED");
+  assert.equal(status.equalWeightFirstPassDay, status.firstPassDay);
+  assert.equal(status.compositeFirstPassDay, null);
+  assert.equal(status.matchedRandomRankingEProcess.status, "NOT_PASSED");
+  assert.equal(status.matchedRandomRankingEProcess.threshold, 1 / fixture.spec.alphaSpent);
+  assert.equal(status.method.matchedRandomControl.version, recorder.RANDOM_CONTROL_VERSION);
+  assert.match(status.method.matchedRandomControl.passPolicy, /both-equal-weight-and-matched-random-eprocesses/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, "status.json"), "utf8")).statusSha256, statusSha256);
+});
+
+test("the matched random ranking is deterministic by hypothesis, signal date, and control version", (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const first = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, "2026-12-10");
+  const repeat = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, "2026-12-10");
+  const nextDate = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, "2026-12-11");
+  assert.deepEqual(repeat, first);
+  assert.notEqual(nextDate.seed, first.seed);
+  assert.deepEqual(first.ranks.map((row) => row.rank).sort((a, b) => a - b), [1, 2, 3]);
+  assert.deepEqual(new Set(first.ranks.map((row) => row.market)), new Set(fixture.spec.universe));
+});
+
+test("a composite PASS requires both anytime-valid evidence processes to pass", () => {
+  assert.equal(recorder.combinePassStatus({ status: "PASS" }, { status: "PASS" }), "PASS");
+  assert.equal(recorder.combinePassStatus({ status: "PASS" }, { status: "NOT_PASSED" }), "NOT_PASSED");
+  assert.equal(recorder.combinePassStatus({ status: "NOT_PASSED" }, { status: "PASS" }), "NOT_PASSED");
+  assert.equal(recorder.combinePassStatus({ status: "NOT_PASSED" }, { status: "NOT_PASSED" }), "NOT_PASSED");
+  const positive = Array.from({ length: 365 }, (_, index) => Math.sin(index * 1.7) * 0.02 + (index >= 20 ? 0.01 : 0));
+  const inconclusive = Array.from({ length: 365 }, (_, index) => Math.sin(index * 1.7) * 0.02 + (index >= 20 ? 0.001 : 0));
+  const alphaSpent = 0.0125;
+  const candidatePass = recorder.evaluateEProcess(positive, alphaSpent);
+  const controlPass = recorder.evaluateEProcess(positive, alphaSpent);
+  const controlNotPassed = recorder.evaluateEProcess(inconclusive, alphaSpent);
+  assert.equal(candidatePass.status, "PASS");
+  assert.equal(controlPass.status, "PASS");
+  assert.equal(controlNotPassed.status, "NOT_PASSED");
+  assert.equal(recorder.combinePassStatus(candidatePass, controlPass), "PASS");
+  assert.equal(recorder.combinePassStatus(candidatePass, controlNotPassed), "NOT_PASSED");
+  assert.equal(recorder.compositeFirstPassDay(
+    { status: "PASS", firstPassDay: 23 },
+    { status: "PASS", firstPassDay: 41 },
+  ), 41);
+  assert.equal(recorder.compositeFirstPassDay(candidatePass, controlNotPassed), null);
 });
 
 test("hold-period weights drift with realized returns and rebalance turnover uses the drifted holdings", async (t) => {
@@ -333,6 +388,11 @@ test("hold-period weights drift with realized returns and rebalance turnover use
   assert.deepEqual(third.weights.filter((row) => row.weight > 0).map((row) => row.market), ["KRW-AAA", "KRW-CCC"]);
   assert.ok(Math.abs(third.turnover - 24 / 23) < 1e-12, "turnover is measured from the prior close's drifted weights");
   assert.ok(Math.abs(third.transactionCost - 0.0015 * 24 / 23) < 1e-12);
+  assert.equal(first.randomControl.turnover, 1);
+  assert.equal(second.randomControl.turnover, 0);
+  assert.equal(second.randomControl.transactionCost, 0);
+  assert.ok(third.randomControl.turnover >= 0);
+  assert.ok(Math.abs(third.randomControl.transactionCost - 0.0015 * third.randomControl.turnover) < 1e-12);
 });
 
 test("retries are idempotent and missed dates are never backfilled", async (t) => {
@@ -488,6 +548,24 @@ test("edited or reordered observation rows fail hash-chain validation", async (t
   fs.mkdirSync(reorderedPath);
   fs.writeFileSync(path.join(reorderedPath, recorder.RECORD_FILE), lines.reverse().join("\n") + "\n");
   assert.throws(() => recorder.readObservationChain(reorderedPath, fixture.registration, fixture.registryPath), /OBSERVATION_CHAIN_LINK_INVALID|OBSERVATION_ROW_INVALID/);
+});
+
+test("rehashed control edits are rejected by deterministic semantic validation", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataDir = path.join(root, "data", fixture.spec.id);
+  await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: syntheticFetcher(),
+  });
+  const filePath = path.join(dataDir, recorder.RECORD_FILE);
+  const row = JSON.parse(fs.readFileSync(filePath, "utf8").trimEnd());
+  row.payload.randomControl.netExcess += 0.01;
+  const { rowSha256: ignored, ...body } = row;
+  row.rowSha256 = sha256(Buffer.from(recorder.canonicalJson(body), "utf8"));
+  fs.writeFileSync(filePath, recorder.canonicalJson(row) + "\n");
+  assert.throws(() => recorder.readObservationChain(dataDir, fixture.registration, fixture.registryPath), /OBSERVATION_RANDOM_CONTROL_METRIC_MISMATCH:netExcess/);
 });
 
 test("the combined baseline/adaptive e-process matches the synthetic F2b null and alternative behavior", () => {

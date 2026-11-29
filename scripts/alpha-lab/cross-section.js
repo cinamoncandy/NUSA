@@ -27,6 +27,7 @@ const ADAPTIVE_MAX_LAMBDA = 0.99;
 const BET_BURN_IN_DAYS = 20;
 const CLIP_SD_MULTIPLIER = 4;
 const ONE_WAY_TURNOVER_COST = 0.0015;
+const RANDOM_CONTROL_VERSION = "sha256-hypothesis-date-market-rank-v1";
 const UPBIT_CANDLES_URL = "https://api.upbit.com/v1/candles/days";
 const HYPOTHESIS_KEYS = [
   "schemaVersion", "id", "shortNameKo", "kContribution", "alphaSpent",
@@ -48,7 +49,11 @@ const OBSERVATION_PAYLOAD_KEYS = [
   "rebalance", "ranks", "weights", "closingWeights", "lookbackCloseDate", "signalCloseDate",
   "outcomeCloseDate", "lookbackCloses", "signalCloses", "outcomeCloses",
   "dailyReturns", "portfolioReturn", "equalWeightReturn", "turnover",
-  "transactionCost", "grossExcess", "netExcess",
+  "transactionCost", "grossExcess", "netExcess", "randomControl", "pairedNetExcess",
+];
+const RANDOM_CONTROL_KEYS = [
+  "version", "seed", "ranks", "weights", "closingWeights", "portfolioReturn",
+  "turnover", "transactionCost", "grossExcess", "netExcess",
 ];
 
 function fail(code) {
@@ -540,6 +545,21 @@ function rankMomentum(spec, lookbackCloses, signalCloses) {
   return ranks;
 }
 
+function rankRandomControl(spec, hypothesisSha256, signalDate) {
+  const seed = sha256(Buffer.from(`${hypothesisSha256}\n${signalDate}\n${RANDOM_CONTROL_VERSION}`, "utf8"));
+  const ranks = spec.universe.map((market) => ({
+    market,
+    randomKey: sha256(Buffer.from(`${seed}\n${market}`, "utf8")),
+  })).sort((left, right) => left.randomKey < right.randomKey ? -1 : left.randomKey > right.randomKey ? 1 : left.market < right.market ? -1 : left.market > right.market ? 1 : 0)
+    .map((row, index) => ({ market: row.market, rank: index + 1 }));
+  return { version: RANDOM_CONTROL_VERSION, seed, ranks };
+}
+
+function randomRankRowsEqual(actual, expected) {
+  return Array.isArray(actual) && actual.length === expected.length && actual.every((row, index) =>
+    sameKeys(row, ["market", "rank"]) && row.market === expected[index].market && row.rank === expected[index].rank);
+}
+
 function rankRowsEqual(actual, expected) {
   return Array.isArray(actual) && actual.length === expected.length && actual.every((row, index) =>
     sameKeys(row, ["market", "score", "rank"]) && row.market === expected[index].market &&
@@ -576,6 +596,18 @@ function driftWeightsAfterReturns(universe, weights, dailyReturns, portfolioRetu
   return closingWeights;
 }
 
+function calculatePortfolioMetrics(universe, weights, previousWeights, dailyReturns, equalWeightReturn, rebalance, code) {
+  const portfolioReturn = universe.reduce((sum, market) => sum + weights.get(market) * dailyReturns.get(market), 0);
+  const closingWeights = driftWeightsAfterReturns(universe, weights, dailyReturns, portfolioReturn, code);
+  const turnover = rebalance
+    ? universe.reduce((sum, market) => sum + Math.abs(weights.get(market) - previousWeights.get(market)), 0)
+    : 0;
+  const transactionCost = ONE_WAY_TURNOVER_COST * turnover;
+  const grossExcess = portfolioReturn - equalWeightReturn;
+  const netExcess = grossExcess - transactionCost;
+  return { portfolioReturn, closingWeights, equalWeightReturn, turnover, transactionCost, grossExcess, netExcess };
+}
+
 function mapClosesToRows(universe, values) {
   return universe.map((market) => ({ market, value: values.get(market) }));
 }
@@ -607,20 +639,29 @@ function makeObservation(registration, signalDate, recordedAtUtc, sequence, prev
     : new Map(spec.universe.map((market) => [market, 0]));
   const newWeights = rebalance ? topWeightsFromRanks(ranks, spec.universe) : previousWeights;
   const dailyReturns = new Map(spec.universe.map((market) => [market, outcomeCloses.get(market) / signalCloses.get(market) - 1]));
-  const portfolioReturn = spec.universe.reduce((sum, market) => sum + newWeights.get(market) * dailyReturns.get(market), 0);
-  const closingWeights = driftWeightsAfterReturns(spec.universe, newWeights, dailyReturns, portfolioReturn, "OBSERVATION_WEIGHTS_INVALID");
   const equalWeightReturn = spec.universe.reduce((sum, market) => sum + dailyReturns.get(market), 0) / spec.universe.length;
-  const turnover = rebalance
-    ? spec.universe.reduce((sum, market) => sum + Math.abs(newWeights.get(market) - previousWeights.get(market)), 0)
-    : 0;
-  const transactionCost = ONE_WAY_TURNOVER_COST * turnover;
-  const grossExcess = portfolioReturn - equalWeightReturn;
-  const netExcess = grossExcess - transactionCost;
+  const metrics = calculatePortfolioMetrics(spec.universe, newWeights, previousWeights, dailyReturns, equalWeightReturn, rebalance, "OBSERVATION_WEIGHTS_INVALID");
+  const randomControlRanks = rankRandomControl(spec, hypothesisSha256, signalDate);
+  const previousRandomWeights = previousObservation
+    ? mapFromWeightRows(spec.universe, previousObservation.payload.randomControl.closingWeights, "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID")
+    : new Map(spec.universe.map((market) => [market, 0]));
+  const randomControlWeights = rebalance
+    ? topWeightsFromRanks(randomControlRanks.ranks, spec.universe)
+    : previousRandomWeights;
+  const randomControlMetrics = calculatePortfolioMetrics(
+    spec.universe,
+    randomControlWeights,
+    previousRandomWeights,
+    dailyReturns,
+    equalWeightReturn,
+    rebalance,
+    "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID",
+  );
   const payload = {
     rebalance,
     ranks,
     weights: mapToWeightRows(spec.universe, newWeights),
-    closingWeights: mapToWeightRows(spec.universe, closingWeights),
+    closingWeights: mapToWeightRows(spec.universe, metrics.closingWeights),
     lookbackCloseDate: lookbackDate,
     signalCloseDate: signalDate,
     outcomeCloseDate: outcomeDate,
@@ -628,15 +669,26 @@ function makeObservation(registration, signalDate, recordedAtUtc, sequence, prev
     signalCloses: mapClosesToRows(spec.universe, signalCloses),
     outcomeCloses: mapClosesToRows(spec.universe, outcomeCloses),
     dailyReturns: mapClosesToRows(spec.universe, dailyReturns),
-    portfolioReturn,
-    equalWeightReturn,
-    turnover,
-    transactionCost,
-    grossExcess,
-    netExcess,
+    portfolioReturn: metrics.portfolioReturn,
+    equalWeightReturn: metrics.equalWeightReturn,
+    turnover: metrics.turnover,
+    transactionCost: metrics.transactionCost,
+    grossExcess: metrics.grossExcess,
+    netExcess: metrics.netExcess,
+    randomControl: {
+      ...randomControlRanks,
+      weights: mapToWeightRows(spec.universe, randomControlWeights),
+      closingWeights: mapToWeightRows(spec.universe, randomControlMetrics.closingWeights),
+      portfolioReturn: randomControlMetrics.portfolioReturn,
+      turnover: randomControlMetrics.turnover,
+      transactionCost: randomControlMetrics.transactionCost,
+      grossExcess: randomControlMetrics.grossExcess,
+      netExcess: randomControlMetrics.netExcess,
+    },
+    pairedNetExcess: metrics.netExcess - randomControlMetrics.netExcess,
   };
   const body = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     sequence,
     rowType: "OBSERVATION",
     id: spec.id,
@@ -651,7 +703,7 @@ function makeObservation(registration, signalDate, recordedAtUtc, sequence, prev
 }
 
 function validateObservation(row, registration, expectedSequence, expectedPreviousHash, previousObservation) {
-  if (!sameKeys(row, OBSERVATION_KEYS) || row.schemaVersion !== 2 || row.sequence !== expectedSequence || row.rowType !== "OBSERVATION") fail("OBSERVATION_ROW_INVALID");
+  if (!sameKeys(row, OBSERVATION_KEYS) || row.schemaVersion !== 3 || row.sequence !== expectedSequence || row.rowType !== "OBSERVATION") fail("OBSERVATION_ROW_INVALID");
   if (row.id !== registration.spec.id || row.hypothesisSha256 !== registration.hypothesisSha256 || row.firstEvaluableDate !== registration.firstEvaluableDate) fail("OBSERVATION_REGISTRATION_BINDING_INVALID");
   requireDate(row.signalDate, "OBSERVATION_SIGNAL_DATE_INVALID");
   requireUtcTimestamp(row.recordedAtUtc, "OBSERVATION_TIMESTAMP_INVALID");
@@ -686,18 +738,43 @@ function validateObservation(row, registration, expectedSequence, expectedPrevio
   for (const market of spec.universe) {
     if (!nearlyEqual(dailyReturns.get(market), outcomeCloses.get(market) / signalCloses.get(market) - 1)) fail("OBSERVATION_RETURNS_INVALID");
   }
-  const portfolioReturn = spec.universe.reduce((sum, market) => sum + actualWeights.get(market) * dailyReturns.get(market), 0);
-  const expectedClosingWeights = driftWeightsAfterReturns(spec.universe, actualWeights, dailyReturns, portfolioReturn, "OBSERVATION_WEIGHTS_INVALID");
+  const signalMetrics = calculatePortfolioMetrics(spec.universe, actualWeights, previousWeights, dailyReturns,
+    spec.universe.reduce((sum, market) => sum + dailyReturns.get(market), 0) / spec.universe.length,
+    expectedRebalance, "OBSERVATION_WEIGHTS_INVALID");
   const actualClosingWeights = mapFromWeightRows(spec.universe, payload.closingWeights, "OBSERVATION_WEIGHTS_INVALID");
-  for (const market of spec.universe) if (!nearlyEqual(actualClosingWeights.get(market), expectedClosingWeights.get(market))) fail("OBSERVATION_CLOSING_WEIGHTS_INVALID");
-  const equalWeightReturn = spec.universe.reduce((sum, market) => sum + dailyReturns.get(market), 0) / spec.universe.length;
-  const turnover = expectedRebalance ? spec.universe.reduce((sum, market) => sum + Math.abs(actualWeights.get(market) - previousWeights.get(market)), 0) : 0;
-  const transactionCost = ONE_WAY_TURNOVER_COST * turnover;
-  const grossExcess = portfolioReturn - equalWeightReturn;
-  const netExcess = grossExcess - transactionCost;
-  for (const [key, expected] of Object.entries({ portfolioReturn, equalWeightReturn, turnover, transactionCost, grossExcess, netExcess })) {
+  for (const market of spec.universe) if (!nearlyEqual(actualClosingWeights.get(market), signalMetrics.closingWeights.get(market))) fail("OBSERVATION_CLOSING_WEIGHTS_INVALID");
+  for (const [key, expected] of Object.entries(signalMetrics)) {
+    if (key === "closingWeights") continue;
     const actual = requireFinite(payload[key], "OBSERVATION_METRIC_INVALID");
     if (!nearlyEqual(actual, expected)) fail("OBSERVATION_METRIC_MISMATCH:" + key);
+  }
+
+  const randomControl = payload.randomControl;
+  if (!sameKeys(randomControl, RANDOM_CONTROL_KEYS)) fail("OBSERVATION_RANDOM_CONTROL_INVALID");
+  const expectedRandomControl = rankRandomControl(spec, registration.hypothesisSha256, row.signalDate);
+  if (randomControl.version !== expectedRandomControl.version || randomControl.seed !== expectedRandomControl.seed ||
+      !randomRankRowsEqual(randomControl.ranks, expectedRandomControl.ranks)) fail("OBSERVATION_RANDOM_CONTROL_RANKS_INVALID");
+  const previousRandomWeights = previousObservation
+    ? mapFromWeightRows(spec.universe, previousObservation.payload.randomControl.closingWeights, "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID")
+    : new Map(spec.universe.map((market) => [market, 0]));
+  const expectedRandomWeights = expectedRebalance
+    ? topWeightsFromRanks(expectedRandomControl.ranks, spec.universe)
+    : previousRandomWeights;
+  const actualRandomWeights = mapFromWeightRows(spec.universe, randomControl.weights, "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID");
+  for (const market of spec.universe) if (!nearlyEqual(actualRandomWeights.get(market), expectedRandomWeights.get(market))) fail("OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID");
+  const equalWeightReturn = spec.universe.reduce((sum, market) => sum + dailyReturns.get(market), 0) / spec.universe.length;
+  const randomMetrics = calculatePortfolioMetrics(spec.universe, actualRandomWeights, previousRandomWeights, dailyReturns,
+    equalWeightReturn, expectedRebalance, "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID");
+  const actualRandomClosingWeights = mapFromWeightRows(spec.universe, randomControl.closingWeights, "OBSERVATION_RANDOM_CONTROL_WEIGHTS_INVALID");
+  for (const market of spec.universe) if (!nearlyEqual(actualRandomClosingWeights.get(market), randomMetrics.closingWeights.get(market))) fail("OBSERVATION_RANDOM_CONTROL_CLOSING_WEIGHTS_INVALID");
+  for (const [key, expected] of Object.entries(randomMetrics)) {
+    if (key === "closingWeights" || key === "equalWeightReturn") continue;
+    const actual = requireFinite(randomControl[key], "OBSERVATION_RANDOM_CONTROL_METRIC_INVALID");
+    if (!nearlyEqual(actual, expected)) fail("OBSERVATION_RANDOM_CONTROL_METRIC_MISMATCH:" + key);
+  }
+  const pairedNetExcess = signalMetrics.netExcess - randomMetrics.netExcess;
+  if (!nearlyEqual(requireFinite(payload.pairedNetExcess, "OBSERVATION_PAIRED_EXCESS_INVALID"), pairedNetExcess)) {
+    fail("OBSERVATION_PAIRED_EXCESS_MISMATCH");
   }
 }
 
@@ -912,6 +989,16 @@ function evaluateEProcess(excessValues, alphaSpent) {
   };
 }
 
+function combinePassStatus(equalWeightResult, matchedRandomResult) {
+  return equalWeightResult.status === "PASS" && matchedRandomResult.status === "PASS" ? "PASS" : "NOT_PASSED";
+}
+
+function compositeFirstPassDay(equalWeightResult, matchedRandomResult) {
+  return combinePassStatus(equalWeightResult, matchedRandomResult) === "PASS"
+    ? Math.max(equalWeightResult.firstPassDay, matchedRandomResult.firstPassDay)
+    : null;
+}
+
 function readBoundDirectory(directory, registryPath = DEFAULT_REGISTRY) {
   const recordPath = path.join(path.resolve(directory), RECORD_FILE);
   const contents = fs.readFileSync(recordPath, "utf8");
@@ -951,9 +1038,12 @@ function writeStatus(directory, status) {
 function evaluateDirectory(directory, options = {}) {
   const registryPath = options.registryPath || DEFAULT_REGISTRY;
   const { registration, observations } = readBoundDirectory(directory, registryPath);
-  const result = evaluateEProcess(observations.map((row) => row.payload.netExcess), registration.spec.alphaSpent);
+  const equalWeightResult = evaluateEProcess(observations.map((row) => row.payload.netExcess), registration.spec.alphaSpent);
+  const matchedRandomResult = evaluateEProcess(observations.map((row) => row.payload.pairedNetExcess), registration.spec.alphaSpent);
+  const compositeStatus = combinePassStatus(equalWeightResult, matchedRandomResult);
+  const compositePassDay = compositeFirstPassDay(equalWeightResult, matchedRandomResult);
   const status = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: registration.spec.id,
     shortNameKo: registration.spec.shortNameKo,
     hypothesisSha256: registration.hypothesisSha256,
@@ -965,16 +1055,25 @@ function evaluateDirectory(directory, options = {}) {
     firstSignalDate: observations[0].signalDate,
     lastSignalDate: observations[observations.length - 1].signalDate,
     recordTipSha256: observations[observations.length - 1].rowSha256,
-    eValue: result.eValue,
-    peakEValue: result.peakEValue,
-    threshold: result.threshold,
-    days: result.days,
-    burnInDays: result.burnInDays,
-    bettingDays: result.bettingDays,
-    firstPassDay: result.firstPassDay,
-    firstPassEValue: result.firstPassEValue,
-    status: result.status,
-    meanClippedNormalizedExcessAfterBurnIn: result.meanClippedNormalizedExcessAfterBurnIn,
+    eValue: equalWeightResult.eValue,
+    peakEValue: equalWeightResult.peakEValue,
+    threshold: equalWeightResult.threshold,
+    days: equalWeightResult.days,
+    burnInDays: equalWeightResult.burnInDays,
+    bettingDays: equalWeightResult.bettingDays,
+    firstPassDay: equalWeightResult.firstPassDay,
+    firstPassEValue: equalWeightResult.firstPassEValue,
+    equalWeightFirstPassDay: equalWeightResult.firstPassDay,
+    equalWeightFirstPassEValue: equalWeightResult.firstPassEValue,
+    compositeFirstPassDay: compositePassDay,
+    equalWeightStatus: equalWeightResult.status,
+    matchedRandomRankingEProcess: {
+      ...matchedRandomResult,
+      version: RANDOM_CONTROL_VERSION,
+      statistic: "candidate_net_excess_minus_matched_random_net_excess",
+    },
+    status: compositeStatus,
+    meanClippedNormalizedExcessAfterBurnIn: equalWeightResult.meanClippedNormalizedExcessAfterBurnIn,
     method: {
       id: "baseline-fixed-mixture-plus-predictable-adaptive-clip4-50-50",
       baselineLambdas: [...BASE_LAMBDAS],
@@ -982,6 +1081,14 @@ function evaluateDirectory(directory, options = {}) {
       clipSdMultiplier: CLIP_SD_MULTIPLIER,
       burnInDays: BET_BURN_IN_DAYS,
       mixtureWeights: { baseline: 0.5, adaptive: 0.5 },
+      matchedRandomControl: {
+        version: RANDOM_CONTROL_VERSION,
+        seedDerivation: "sha256(hypothesisSha256 + LF + signalDate + LF + controlVersion)",
+        ranking: "uniform-pseudorandom-hash-order-over-the-same-registered-universe",
+        holdings: "same-top-third-equal-weight-and-hold-rebalance-schedule",
+        costs: "same-turnover-cost-formula-including-buys-and-sells",
+        passPolicy: "both-equal-weight-and-matched-random-eprocesses-must-cross-1-over-alphaSpent",
+      },
     },
   };
   return writeStatus(directory, status);
@@ -1081,11 +1188,14 @@ module.exports = {
   BET_BURN_IN_DAYS,
   DEFAULT_REGISTRY,
   MIN_FETCH_AT,
+  RANDOM_CONTROL_VERSION,
   RECORD_FILE,
   STATUS_FILE,
   UPBIT_CANDLES_URL,
   canonicalJson,
   candidateSignalDate,
+  combinePassStatus,
+  compositeFirstPassDay,
   evaluateDirectory,
   evaluateEProcess,
   findRegistration,
@@ -1093,6 +1203,7 @@ module.exports = {
   readHypothesisFile,
   readObservationChain,
   readRegistry,
+  rankRandomControl,
   recordFromFile,
   recordRegistered,
   runCli,
