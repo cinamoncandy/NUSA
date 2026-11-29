@@ -159,7 +159,20 @@ function validateHypothesis(value) {
 }
 
 function emptyState() {
-  return { rows: [], hypotheses: new Map(), hashes: new Map() };
+  return { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map() };
+}
+
+function semanticHypothesisSha256(spec) {
+  // IDs, display names, alpha allocation, K, and the inspection schedule are
+  // registry metadata. They must not make the same underlying rule look new.
+  // A changed signal, universe, or hold is a distinct scientific candidate.
+  const semanticSpec = {
+    schemaVersion: spec.schemaVersion,
+    hold: spec.hold,
+    universe: spec.universe,
+    signal: spec.signal,
+  };
+  return sha256(Buffer.from(canonicalJson(semanticSpec), "utf8"));
 }
 
 function validateRowEnvelope(row, expectedSequence, previousHash) {
@@ -201,12 +214,15 @@ function applyRow(state, row) {
     });
     const canonicalHypothesisBytes = Buffer.from(`${canonicalJson(spec)}\n`, "utf8");
     if (sha256(canonicalHypothesisBytes) !== payload.hypothesisSha256) fail("HYPOTHESIS_HASH_MISMATCH");
+    const semanticSha256 = semanticHypothesisSha256(spec);
+    if (state.semanticHashes.has(semanticSha256)) fail("HYPOTHESIS_SEMANTIC_DUPLICATE");
     const registeredDate = row.recordedAtUtc.slice(0, 10);
     const earliestAllowed = addUtcDays(registeredDate, 1);
     requireDate(payload.firstEvaluableDate, "FIRST_EVALUABLE_DATE_INVALID");
     if (payload.firstEvaluableDate < earliestAllowed) fail("FIRST_EVALUABLE_DATE_TOO_EARLY");
     if (spec.looks.some((look) => look.date < payload.firstEvaluableDate)) fail("HYPOTHESIS_LOOK_BEFORE_FIRST_EVALUABLE");
     state.hashes.set(payload.hypothesisSha256, row.id);
+    state.semanticHashes.set(semanticSha256, row.id);
     state.hypotheses.set(row.id, {
       id: row.id,
       hypothesisSha256: payload.hypothesisSha256,

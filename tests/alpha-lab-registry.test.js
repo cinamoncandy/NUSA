@@ -94,16 +94,35 @@ test("registration rejects a look before first evaluable date", () => {
   assert.equal(fs.existsSync(f.registry), false);
 });
 
-test("re-registering an id is refused, while a separately frozen id may be registered", () => {
+test("re-registering the same scientific rule is refused across ids and registry metadata", () => {
   const f = fixture();
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
   const changedSameId = { ...f.spec, shortNameKo: "바뀐 이름" };
   writeCanonical(f.hypothesisFile, changedSameId);
   assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_ID_DUPLICATE/);
   const second = path.join(f.directory, "second.json");
-  const secondSpec = { ...f.spec, id: "another-id" };
+  const secondSpec = {
+    ...f.spec,
+    id: "another-id",
+    shortNameKo: "다른 표시 이름",
+    kContribution: 2,
+    alphaSpent: 0.01,
+    looks: [
+      { id: "L30-again", date: "2027-12-29" },
+      { id: "L60-again", date: "2028-01-28" },
+    ],
+  };
   writeCanonical(second, secondSpec);
+  assert.throws(
+    () => registerHypothesis(f.registry, second, { now: now() }),
+    /HYPOTHESIS_SEMANTIC_DUPLICATE/,
+  );
+  assert.equal(verifyRegistry(f.registry).rows, 1);
+
+  const genuinelyDifferent = { ...secondSpec, id: "different-rule", signal: { kind: "momentum", lookbackDays: 29 } };
+  writeCanonical(second, genuinelyDifferent);
   assert.doesNotThrow(() => registerHypothesis(f.registry, second, { now: now() }));
+  assert.equal(verifyRegistry(f.registry).rows, 2);
 });
 
 test("verdict before the declared look date is refused before opening its result file", () => {
