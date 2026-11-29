@@ -13,6 +13,7 @@ const {
   registerHypothesis,
   retireHypothesis,
   recordVerdict,
+  validateHypothesis,
   verifyRegistry,
 } = require("../scripts/alpha-lab/registry.js");
 
@@ -123,6 +124,36 @@ test("re-registering the same scientific rule is refused across ids and registry
   writeCanonical(second, genuinelyDifferent);
   assert.doesNotThrow(() => registerHypothesis(f.registry, second, { now: now() }));
   assert.equal(verifyRegistry(f.registry).rows, 2);
+});
+
+test("momentum signal cannot add ignored fields to bypass duplicate registration", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  const before = fs.readFileSync(f.registry);
+  writeCanonical(f.hypothesisFile, {
+    ...f.spec,
+    id: "renamed-momentum",
+    signal: { kind: "momentum", lookbackDays: 28, note: "same rule" },
+  });
+  assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_MOMENTUM_SIGNAL_INVALID/);
+  assert.deepEqual(fs.readFileSync(f.registry), before);
+});
+
+test("momentum signal matches the recorder's exact shape and supported lookback range", () => {
+  const { spec } = fixture();
+  for (const lookbackDays of [1, 3650]) {
+    assert.doesNotThrow(() => validateHypothesis({ ...spec, signal: { kind: "momentum", lookbackDays } }));
+  }
+  for (const signal of [
+    { kind: "momentum" },
+    { kind: "momentum", lookbackDays: 0 },
+    { kind: "momentum", lookbackDays: 3651 },
+    { kind: "momentum", lookbackDays: 1.5 },
+    { kind: "momentum", lookbackDays: "28" },
+    { kind: "momentum", lookbackDays: 28, description: "ignored" },
+  ]) {
+    assert.throws(() => validateHypothesis({ ...spec, signal }), /HYPOTHESIS_MOMENTUM_SIGNAL_INVALID/);
+  }
 });
 
 test("verdict before the declared look date is refused before opening its result file", () => {
@@ -251,7 +282,7 @@ test("append refuses a row that would exceed the readable registry limit without
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
   const originalRegistry = fs.readFileSync(f.registry);
   const limit = 16 * 1024 * 1024;
-  const oversized = { ...f.spec, id: "size-boundary", signal: { kind: "momentum", extra: "" } };
+  const oversized = { ...f.spec, id: "size-boundary", signal: { kind: "synthetic_payload", extra: "" } };
   const baseHypothesisBytes = Buffer.byteLength(canonicalJson(oversized)) + 1;
   const targetHypothesisBytes = limit - originalRegistry.length - 1;
   oversized.signal.extra = "x".repeat(targetHypothesisBytes - baseHypothesisBytes);

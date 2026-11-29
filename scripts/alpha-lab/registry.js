@@ -141,6 +141,13 @@ function validateHypothesis(value) {
   if (!isRecord(value.signal) || typeof value.signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(value.signal.kind)) {
     fail("HYPOTHESIS_SIGNAL_INVALID");
   }
+  // The cross-section recorder recognizes exactly this momentum grammar.
+  // Reject extra fields instead of treating ignored metadata as a new rule.
+  if (value.signal.kind === "momentum" &&
+      (canonicalJson(Object.keys(value.signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+       !Number.isSafeInteger(value.signal.lookbackDays) || value.signal.lookbackDays < 1 || value.signal.lookbackDays > 3650)) {
+    fail("HYPOTHESIS_MOMENTUM_SIGNAL_INVALID");
+  }
   if (!Array.isArray(value.looks) || value.looks.length === 0 || value.looks.length > 64) fail("HYPOTHESIS_LOOKS_INVALID");
   const lookIds = new Set();
   const lookDates = new Set();

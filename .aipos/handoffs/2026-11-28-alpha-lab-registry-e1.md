@@ -5,7 +5,7 @@
 - Parent work order: `WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE`, status `IN_PROGRESS`.
 - Subtask: E1 prospective hypothesis registry.
 - Branch: `codex/alpha-lab-registry-20261128`.
-- Independent-review P1 implementation commit: `7126c16f79cb3d806cc54287e038b58326ec13ba` (local; final AIPOS evidence commit and push pending).
+- Independent-review P1 implementation commit: `7126c16f79cb3d806cc54287e038b58326ec13ba`; subsequently pushed in head `3e16c5d8e1e5dcc18fe51c251eaaf48a71d2fe02`.
 - Base at PR creation: `6e908e4f9d2339775f392f9f00279192b3298f3c`.
 - Original implementation commit: `e094410a7cd149a6ea81ae524b8795c556d63978`.
 - Append-size fix commit: `0006dd68b6b3b0671a711efe2a7400f995fafe3c`.
@@ -29,7 +29,7 @@ The frozen hypothesis JSON is canonical UTF-8 with sorted keys and one final LF.
 - `node scripts/aipos-work-order-index.js --check`: PASS.
 - `git diff --check`: PASS.
 - Independent review P1 follow-up: registry replay and append validation now compute a canonical semantic fingerprint from schema version, signal, universe, and hold. Re-registration under a new ID with a changed display name or test metadata is refused as `HYPOTHESIS_SEMANTIC_DUPLICATE`. The regression leaves the original append-only row intact and permits a genuinely changed signal. Focused test remains 16/16.
-- Review-fix implementation commit `4b6588a7041c9afa0fc4bc7ca856e3d58475db57` passed exact-head CI, Actual PAPER runtime evidence, and restricted readiness checks; optional causal jobs skipped. The current semantic-duplicate fix has not yet been pushed or checked by GitHub; previous CI does not cover it.
+- Review-fix implementation commit `4b6588a7041c9afa0fc4bc7ca856e3d58475db57` passed exact-head CI, Actual PAPER runtime evidence, and restricted readiness checks; optional causal jobs skipped. A later semantic-duplicate head also passed, as recorded below; the newest momentum-grammar follow-up still needs fresh exact-head CI.
 
 ## Limits and safety
 
@@ -41,3 +41,10 @@ The frozen hypothesis JSON is canonical UTF-8 with sorted keys and one final LF.
 ## Next permitted action
 
 Keep PR #3355 Draft and verify exact-head CI and non-author review after pushing the semantic-duplicate fix. The evaluator provenance gap remains open until the design owner defines a trust contract. Do not merge or release. E2/E4/E5 are already proposed in their own Draft PRs; E3 and breadth are in separate authorized worktrees.
+
+## Supported momentum grammar follow-up — 2026-11-29
+
+- The semantic duplicate fix was pushed in `3e16c5d8e1e5dcc18fe51c251eaaf48a71d2fe02` and its six GitHub workflows passed. A new synthetic regression reproduced a remaining bypass: changing the ID and adding an ignored field inside a momentum signal caused the same trading rule to obtain a different fingerprint and be registered again.
+- E1 now accepts momentum signals only as `{kind: "momentum", lookbackDays: integer}`, with 1–3650 days, matching the existing E3 recorder grammar. Extra properties, missing lookbacks and out-of-range values fail closed before append. The oversized-row test uses a distinct synthetic signal kind so it still tests the independent registry-size guard.
+- This tightens verification as well as registration. A previously valid registry containing a momentum signal with extra fields or an unsupported lookback will fail closed; there is no migration or deletion. The implementation test fixtures are temporary; no real registry was inspected. Existing records must be checked before this reader is deployed. Other signal kinds remain open-ended, so general semantic-equivalence detection is not claimed.
+- Local registry tests 18/18 and syntax/lint/diff checks pass. Temporary synthetic integration checks with the modified registry pass for E3 recorder 19/19, E4 programme ledger 6/6 and E5 status export 4/4. No market or order data was read. New exact-head CI and non-author review remain required.
