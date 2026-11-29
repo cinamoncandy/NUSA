@@ -81,6 +81,33 @@ test("report groups tests and alpha by registration year and lists only open loo
   } finally { files.cleanup(); }
 });
 
+test("registered test count includes each hypothesis's declared K contribution", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    registerAt(files, { ...hypothesis("MULTI_A", 0.01), kContribution: 4 });
+    registerAt(files, { ...hypothesis("MULTI_B", 0.01, "2026-12-01", "2027-01-01", 8), kContribution: 3 });
+    const report = reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath });
+    assert.equal(report.years[0].hypothesesRegistered, 2);
+    assert.equal(report.years[0].testsRegistered, 7);
+    const candidatePath = files.hypothesisPath("MULTI_C");
+    writeCanonical(candidatePath, hypothesis("MULTI_C", 0.01));
+    const check = checkRegistration({ candidatePath, registryPath: files.registryPath, programmePath: files.programmePath, now: () => new Date("2026-11-28T12:00:00.000Z") });
+    assert.equal(check.hypothesesRegistered, 2);
+    assert.equal(check.testsRegistered, 7);
+  } finally { files.cleanup(); }
+});
+
+test("registered test count fails closed when K contributions exceed the safe integer range", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    registerAt(files, { ...hypothesis("LARGE_K_A", 0.01), kContribution: Number.MAX_SAFE_INTEGER });
+    registerAt(files, hypothesis("LARGE_K_B", 0.01, "2026-12-01", "2027-01-01", 8));
+    assert.throws(() => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }), /PROGRAMME_TEST_COUNT_OVERFLOW/);
+  } finally { files.cleanup(); }
+});
+
 test("budget check passes at the limit, fails closed above it, and never edits the registry", () => {
   const files = temporary();
   try {

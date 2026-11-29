@@ -117,10 +117,13 @@ function registrationsByYear(state) {
     const year = calendarYearFromTimestamp(row.recordedAtUtc);
     const entry = registrations.get(year) || {
       year,
+      hypothesesRegistered: 0,
       testsRegistered: 0,
       alphaSpentExact: decimalParts(0),
     };
-    entry.testsRegistered += 1;
+    entry.hypothesesRegistered += 1;
+    entry.testsRegistered += row.payload.kContribution;
+    if (!Number.isSafeInteger(entry.testsRegistered)) fail("PROGRAMME_TEST_COUNT_OVERFLOW");
     entry.alphaSpentExact = addDecimals(entry.alphaSpentExact, decimalParts(row.payload.alphaSpent));
     registrations.set(year, entry);
   }
@@ -148,6 +151,7 @@ function reportProgramme({ registryPath = DEFAULT_REGISTRY, programmePath = DEFA
     const entry = registrations.get(year);
     return {
       year,
+      hypothesesRegistered: entry.hypothesesRegistered,
       testsRegistered: entry.testsRegistered,
       alphaSpent: decimalNumber(entry.alphaSpentExact),
       annualAlpha: config.annualAlpha,
@@ -177,6 +181,7 @@ function checkRegistration({ candidatePath, registryPath = DEFAULT_REGISTRY, pro
   const candidate = readCanonicalJson(candidatePath, "HYPOTHESIS", 1024 * 1024).value;
   const hypothesis = validateHypothesis(candidate);
   const entry = registrationsByYear(state).get(registrationYear) || {
+    hypothesesRegistered: 0,
     testsRegistered: 0,
     alphaSpentExact: decimalParts(0),
   };
@@ -191,6 +196,7 @@ function checkRegistration({ candidatePath, registryPath = DEFAULT_REGISTRY, pro
     schemaVersion: 1,
     id: hypothesis.id,
     registrationYear,
+    hypothesesRegistered: entry.hypothesesRegistered,
     testsRegistered: entry.testsRegistered,
     alphaSpent: decimalNumber(entry.alphaSpentExact),
     requestedAlpha: hypothesis.alphaSpent,
