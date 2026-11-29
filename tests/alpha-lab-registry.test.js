@@ -181,6 +181,23 @@ test("a later look cannot skip an unresolved earlier declared look", () => {
   assert.equal(verifyRegistry(f.registry).rows, 1);
 });
 
+test("registry verification rejects an out-of-order look even with a valid row hash", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  writeCanonical(f.resultFile, { schemaVersion: 1, id: f.spec.id, look: "L30", resultCode: "NO_INFORMATION_YET", evaluatedAtUtc: "2026-12-29T00:00:00.000Z" });
+  recordVerdict(f.registry, f.spec.id, "L30", f.resultFile, { now: now("2026-12-29T00:00:00.000Z") });
+  const rows = fs.readFileSync(f.registry, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  const row = rows[1];
+  row.recordedAtUtc = "2027-01-28T00:00:00.000Z";
+  row.payload.look = "L60";
+  row.payload.lookDate = "2027-01-28";
+  row.payload.evidenceEvaluatedAtUtc = "2027-01-28T00:00:00.000Z";
+  delete row.rowSha256;
+  row.rowSha256 = sha256(Buffer.from(canonicalJson(row), "utf8"));
+  fs.writeFileSync(f.registry, `${rows.map((entry) => canonicalJson(entry)).join("\n")}\n`);
+  assert.throws(() => verifyRegistry(f.registry), /VERDICT_LOOK_OUT_OF_ORDER/);
+});
+
 test("verdict must bind id and declared look and records only a hash of the result file", () => {
   const f = fixture();
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });

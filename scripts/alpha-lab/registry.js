@@ -264,6 +264,8 @@ function applyRow(state, row) {
     if (payload.lookDate < hypothesis.firstEvaluableDate) fail("VERDICT_BEFORE_FIRST_EVALUABLE");
     if (hypothesis.verdicts.some((verdict) => verdict.look === payload.look)) fail("VERDICT_LOOK_DUPLICATE");
     if (hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))) fail("VERDICT_AFTER_TERMINAL_RESULT");
+    const nextLook = hypothesis.looks.find((candidate) => !hypothesis.verdicts.some((verdict) => verdict.look === candidate.id));
+    if (!nextLook || nextLook.id !== payload.look) fail("VERDICT_LOOK_OUT_OF_ORDER");
     hypothesis.verdicts.push({ look: payload.look, lookDate: payload.lookDate, resultCode: payload.resultCode, evidenceSha256: payload.evidenceSha256 });
     return;
   }
