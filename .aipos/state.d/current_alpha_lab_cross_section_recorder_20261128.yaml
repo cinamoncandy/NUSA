@@ -52,6 +52,6 @@ current_alpha_lab_cross_section_recorder_20261128:
     preflight: PASS
     ai_architecture_guard: PASS
     diff_check: PASS
-    exact_head_ci: PENDING_AFTER_PUSH
+    exact_head_ci: PASS_85afb5ee5_METADATA_FOLLOWUP_HEAD_CI_PENDING
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Commit and push the validated owner-approved matched-control implementation to existing PR #3361, then obtain exact-head CI and fresh non-author review; keep Draft and do not register a hypothesis or fetch market data.
+  next: Obtain fresh exact-head CI after the AIPOS scope clarification and non-author statistical review; keep Draft, do not register a hypothesis, and do not invoke the Alpha Lab candle collector.
