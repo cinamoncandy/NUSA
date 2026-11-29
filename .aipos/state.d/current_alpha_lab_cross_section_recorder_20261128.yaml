@@ -40,6 +40,6 @@ current_alpha_lab_cross_section_recorder_20261128:
     aipos_validation: PASS_YAML_AND_WORK_ORDER_INDEX
     preflight: PASS
     diff_check: PASS
-    exact_head_ci: PENDING_UPDATED_HEAD
+    exact_head_ci: SEE_LIVE_PR_3361_CURRENT_HEAD
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
   next: Obtain non-author review for the read-only artifact persistence proposal and the design owner's matched-control method; keep PR #3361 Draft and do not register a hypothesis, fetch market data, or operate host/app/release paths.
