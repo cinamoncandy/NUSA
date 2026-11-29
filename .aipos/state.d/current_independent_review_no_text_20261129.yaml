@@ -7,11 +7,19 @@ current_independent_review_no_text_20261129:
   pull_request: 3367
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3367
   pull_request_state: OPEN_DRAFT
-  published_head_before_aipos_followup: 2ff819400207274ede4b574ce9b45fb1d481ec1b
-  initial_head_ci_runs:
-    ci: 46236486681
-    actual_paper: 46236486680
-    other_companions: IN_PROGRESS
+  verified_head_before_aipos_reconciliation: ca86f939a23a5520be7ab01bde49ba32b701cf5e
+  verified_head_ci_runs:
+    ci: 46236587204
+    actual_paper: 46236587174
+    restricted_live_activation: 46236587217
+    restricted_live_capability: 46236587198
+    restricted_live_transport: 46236587197
+    readonly_broker: 46236587196
+  verified_head_ci: PASS_6_OF_6
+  latest_head_ci: PENDING_AIPOS_RECONCILIATION_COMMIT
+  independent_review: PENDING_DISTINCT_REVIEWER
+  github_reviews_recorded: 0
+  same_account_formal_review: BLOCKED_BY_GITHUB_AUTHOR_RESTRICTION
   handoff: .aipos/handoffs/2026-11-29-independent-review-no-text.md
   initial_failure:
     pr: 3359
@@ -34,5 +42,5 @@ current_independent_review_no_text_20261129:
     preflight: PASS
     embedded_workflow_shell_syntax: PASS
     diff_check: PASS
-  remaining: "PR #3367 is OPEN/Draft and mergeable; the first CI/companion runs are still running on the pre-AIPOS-update head and will be stale after the required PR-number handoff commit. Wait for fresh exact-head CI/review on that successor. No live successful API response has been observed for the revised request."
+  remaining: "PR #3367 is OPEN/Draft and mergeable; CI and all five companions pass on pre-reconciliation head ca86f939a23a5520be7ab01bde49ba32b701cf5e. This AIPOS follow-up creates a new head requiring fresh exact-head CI. A separate non-author reviewer is still required; no review submissions are recorded, and the connected GitHub identity is the PR author. No live successful API response has been observed for the revised request."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

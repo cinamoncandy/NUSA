@@ -47,4 +47,9 @@ validation_results:
   preflight: PASS_NODE_24_22_3
   embedded_workflow_shell_syntax: PASS
   aipos_yaml: PASS_844_FILES
-next_action: "Obtain exact-head CI and an independent review. Keep the PR Draft and do not trigger another paid run before merge; after protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result."
+  exact_head_before_aipos_reconciliation: ca86f939a23a5520be7ab01bde49ba32b701cf5e
+  exact_head_ci_before_aipos_reconciliation: "PASS: CI 46236587204; Actual PAPER 46236587174; LIVE activation 46236587217; LIVE capability 46236587198; LIVE transport readiness 46236587197; read-only broker 46236587196"
+  latest_head_ci: PENDING_AIPOS_RECONCILIATION_COMMIT
+  independent_review: PENDING_DISTINCT_REVIEWER
+  review_state: "GitHub review list is empty. This PR is authored by the connected account; the same-account review attempt on #3363 was rejected with HTTP 422. No review identity or permission was changed."
+  next_action: "After pushing this AIPOS reconciliation, verify exact-head CI on its new HEAD. Then obtain a review from a distinct non-author identity; keep the PR Draft and do not trigger another paid run before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result."

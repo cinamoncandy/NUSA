@@ -7,7 +7,7 @@
 - Branch: `codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT`.
 - Base: `origin/main` at `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Implementation commit: `8587168cd4cdabea6906d1435035b0a67eec1f2a`.
-- PR: [#3367](https://github.com/cinamoncandy/NUSA/pull/3367), OPEN/Draft, mergeable. The first checks started on head `2ff819400207274ede4b574ce9b45fb1d481ec1b` while this PR-number AIPOS update was still pending; that head's checks do not validate the state-update successor.
+- PR: [#3367](https://github.com/cinamoncandy/NUSA/pull/3367), OPEN/Draft, mergeable. Pre-AIPOS-reconciliation head: `ca86f939a23a5520be7ab01bde49ba32b701cf5e`; this state update will create a new head.
 
 ## Failure evidence
 
@@ -35,6 +35,8 @@
 ## Remaining gates and next action
 
 - No live successful response was observed for the revised request. After protected-main inclusion, run one owner-watched dispatch, confirm `REVIEWED` and a checked comment, and record only the sanitized result. Until that happens, this automation is not an established successful review source; the human review remains authoritative.
-- Next: commit and push this PR-number AIPOS update, then wait for exact-head CI on the resulting PR head and an independent non-author review. Do not merge, mark ready, or trigger another API call in this implementation PR.
+- Exact-head GitHub checks on pre-reconciliation head `ca86f939a23a5520be7ab01bde49ba32b701cf5e` all pass: CI (`46236587204`), Actual PAPER Public-Market Runtime Evidence (`46236587174`), Restricted LIVE Activation Rehearsal (`46236587217`), Restricted LIVE Capability Surface Guard (`46236587198`), Restricted LIVE Transport Credential Readiness (`46236587197`), and Read-only Broker Credential Integration (`46236587196`).
+- No formal review is recorded. GitHub rejected the attempt to submit `REQUEST_CHANGES` on #3363 from the connected identity because it authored that PR (HTTP 422); the same identity also authored #3367, so a distinct reviewer identity is required. No identity or permission was changed.
+- Next: commit and push this AIPOS reconciliation, then verify exact-head CI on the new HEAD. Keep #3367 Draft and obtain review from a separate non-author identity/session. After protected inclusion, perform one owner-watched manual dispatch and record only its sanitized result. Do not merge, mark ready, or trigger another API call in this implementation PR.
 
 Safety: `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
