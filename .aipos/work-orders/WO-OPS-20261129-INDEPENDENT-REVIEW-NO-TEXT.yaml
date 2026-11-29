@@ -49,9 +49,9 @@ validation_results:
   aipos_yaml: PASS_844_FILES
   exact_head_before_aipos_reconciliation: ca86f939a23a5520be7ab01bde49ba32b701cf5e
   exact_head_ci_before_aipos_reconciliation: "PASS: CI 46236587204; Actual PAPER 46236587174; LIVE activation 46236587217; LIVE capability 46236587198; LIVE transport readiness 46236587197; read-only broker 46236587196"
-  exact_head_ci_after_reconciliation: "PASS_6_OF_6_ON_88f8ca0f3ab796c737d8380f126608b30738305d: CI 46255915214; Actual PAPER 46255918158; LIVE activation 46255915209; LIVE capability 46255915283; LIVE transport readiness 46255915300; read-only broker 46255915277"
+  exact_head_ci_after_reconciliation: "PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad: CI 46259376693; Actual PAPER 46259376666; LIVE activation 46259376620; LIVE capability 46259376690; LIVE transport readiness 46259376664; read-only broker 46259376674"
   aipos_reconciliation_validation: "PASS: AIPOS YAML/provenance/drift/conformance/index, repository truth, workflow authority (52), AI zero-authority, direct preflight components, and diff check. Full pnpm run preflight attempt stopped at dependency linking with ENOSPC; no source changes were made by that attempt."
-  exact_head_ci_for_this_aipos_update: PENDING_PUSH
+  latest_recorded_exact_head_ci: PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad
   independent_review: PENDING_DISTINCT_REVIEWER
   review_state: "GitHub review list is empty. This PR is authored by the connected account; the same-account review attempt on #3363 was rejected with HTTP 422. No review identity or permission was changed."
-  next_action: "Push this AIPOS reconciliation and obtain exact-head CI for its resulting commit. Then verify the current PR head and obtain review from a distinct non-author identity; keep the PR Draft and do not trigger another paid run before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result. No host, release, or order-path action is authorized by this work order."
+  next_action: "Obtain a review from a distinct non-author identity; keep #3367 Draft and do not trigger another paid run before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result. No host, release, or order-path action is authorized by this work order."

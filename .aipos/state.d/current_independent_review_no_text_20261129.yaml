@@ -16,14 +16,14 @@ current_independent_review_no_text_20261129:
     restricted_live_transport: 46236587197
     readonly_broker: 46236587196
   verified_head_ci: PASS_6_OF_6
-  validated_aipos_reconciliation_head: 88f8ca0f3ab796c737d8380f126608b30738305d
+  validated_aipos_reconciliation_head: 181542e4fe2b214cd77276fc4cae8698aaea26ad
   validated_aipos_head_ci_runs:
-    ci: 46255915214
-    actual_paper: 46255918158
-    restricted_live_activation: 46255915209
-    restricted_live_capability: 46255915283
-    restricted_live_transport: 46255915300
-    readonly_broker: 46255915277
+    ci: 46259376693
+    actual_paper: 46259376666
+    restricted_live_activation: 46259376620
+    restricted_live_capability: 46259376690
+    restricted_live_transport: 46259376664
+    readonly_broker: 46259376674
   validated_aipos_head_ci: PASS_6_OF_6
   aipos_reconciliation_validation:
     direct_components: PASS
@@ -32,7 +32,6 @@ current_independent_review_no_text_20261129:
     diff_check: PASS
     pnpm_run_preflight: BLOCKED_ENOSPC_DURING_DEPENDENCY_LINKING
     source_changes_from_preflight_attempt: NONE
-  exact_head_ci_for_this_aipos_update: PENDING_PUSH
   independent_review: PENDING_DISTINCT_REVIEWER
   github_reviews_recorded: 0
   same_account_formal_review: BLOCKED_BY_GITHUB_AUTHOR_RESTRICTION
@@ -58,5 +57,5 @@ current_independent_review_no_text_20261129:
     preflight: PASS
     embedded_workflow_shell_syntax: PASS
     diff_check: PASS
-  remaining: "PR #3367 is OPEN/Draft and mergeable; all six exact-head workflows pass on prior AIPOS head 88f8ca0f3ab796c737d8380f126608b30738305d. This AIPOS-only follow-up passes direct component validators; the pnpm wrapper stopped at dependency linking with ENOSPC and no source changes. Exact-head CI for this update is pending push. A separate non-author reviewer is still required; GitHub review list is empty, and the connected GitHub identity is the PR author. No live successful API response has been observed for the revised request."
+  remaining: "PR #3367 is OPEN/Draft and mergeable; all six exact-head workflows pass on AIPOS reconciliation head 181542e4fe2b214cd77276fc4cae8698aaea26ad. This AIPOS-only follow-up passes direct component validators; the local pnpm wrapper stopped at dependency linking with ENOSPC, while exact-head GitHub CI preflight passed. A separate non-author reviewer is still required; GitHub review list is empty, and the connected GitHub identity is the PR author. No live successful API response has been observed for the revised request."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
