@@ -66,6 +66,85 @@ test("grammar is frozen, bounded, and K covers every declared family", () => {
   }), /WEEKDAY_HOLD_OVERLAP_INVALID/);
 });
 
+test("compression breakout accepts declared lookbacks longer than its range history", () => {
+  const input = makeInput();
+  try {
+    const family = {
+      id: "LONG_LOOKBACK_COMPRESSION",
+      kind: "VOL_COMPRESS_BREAK",
+      holdDays: 5,
+      parameters: { rangeDays: 2, historyDays: 10, quantile: 0.2, breakoutDays: 90, volumeLookbackDays: 180 },
+    };
+    const declared = singleFamilyGrammar(input, family);
+    assert.doesNotThrow(() => screen({ ...declared, inputDir: input.dir }));
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("compression breakout checks highs across the entire declared lookback", () => {
+  const input = makeInput();
+  try {
+    const template = fixtureRows(0);
+    const target = template.findIndex((row, i) => i >= 550 && (row[0] / 86_400_000) % 5 === 0);
+    for (const market of markets) {
+      const rows = template.map((row) => [row[0], 100, 100, 100, 100, 1000]);
+      rows[target - 30][2] = 200;
+      for (let i = target - 10; i <= target - 2; i++) rows[i][3] = 0.1;
+      rows[target - 1][3] = 50;
+      rows[target] = [rows[target][0], 100, 101, 50, 101, 1000];
+      fs.writeFileSync(path.join(input.dir, `${market}.json`), JSON.stringify(rows));
+    }
+    const family = {
+      id: "BREAKOUT_HISTORY",
+      kind: "VOL_COMPRESS_BREAK",
+      holdDays: 5,
+      parameters: { rangeDays: 2, historyDays: 10, quantile: 0.2, breakoutDays: 10, volumeLookbackDays: 180 },
+    };
+    const short = screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }).families[0];
+    family.parameters.breakoutDays = 90;
+    const long = screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }).families[0];
+    assert.equal(short.cohorts, 1);
+    assert.equal(long.cohorts, 0);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("compression breakout ranks using the declared volume lookback", () => {
+  const input = makeInput();
+  try {
+    const template = fixtureRows(0);
+    const target = template.findIndex((row, i) => i >= 550 && (row[0] / 86_400_000) % 5 === 0);
+    markets.forEach((market, marketIndex) => {
+      const rows = template.map((row) => [row[0], 100, 100, 100, 100, 1000]);
+      for (let i = target - 180; i < target; i++) {
+        rows[i][5] = (i >= target - 20) === (marketIndex < 5) ? 1000 : 1;
+      }
+      for (let i = target - 10; i <= target - 2; i++) rows[i][3] = 0.1;
+      rows[target - 1][3] = 50;
+      rows[target] = [rows[target][0], 100, 101, 50, 101, 100];
+      if (marketIndex < 5) rows[target + 5] = [rows[target + 5][0], 100, 120, 100, 120, 1000];
+      fs.writeFileSync(path.join(input.dir, `${market}.json`), JSON.stringify(rows));
+    });
+    const family = {
+      id: "VOLUME_HISTORY",
+      kind: "VOL_COMPRESS_BREAK",
+      holdDays: 5,
+      parameters: { rangeDays: 2, historyDays: 10, quantile: 0.2, breakoutDays: 10, volumeLookbackDays: 20 },
+    };
+    const short = screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }).families[0];
+    family.parameters.volumeLookbackDays = 180;
+    const long = screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }).families[0];
+    assert.equal(short.confirmationCohorts, 1);
+    assert.equal(long.confirmationCohorts, 1);
+    assert.ok(short.meanConfirmationExcess < 0);
+    assert.ok(long.meanConfirmationExcess > 0);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
 test("daily parser rejects the reserved date before parsing its OHLCV payload", () => {
   const ts = CUTOFF_EXCLUSIVE;
   assert.throws(() => parseRowsBeforeCutoff(`[[${ts},this-is-not-valid-json]]`), /DATA_DATE_AFTER_CUTOFF/);

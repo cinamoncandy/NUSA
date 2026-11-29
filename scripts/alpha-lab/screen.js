@@ -298,11 +298,12 @@ function scoreFamily(family, t, eligible, data) {
         break;
       }
       case "VOL_COMPRESS_BREAK": {
-        const s = segment(series, t, p.historyDays + p.rangeDays - 2);
+        const requiredLookback = Math.max(p.historyDays + p.rangeDays - 2, p.breakoutDays, p.volumeLookbackDays);
+        const s = segment(series, t, requiredLookback);
         if (!s) break;
         const ranges = [];
         for (let d = p.historyDays - 1; d >= 0; d--) {
-          const end = p.historyDays + p.rangeDays - 2 - d;
+          const end = s.length - 1 - d;
           let hi = -Infinity, lo = Infinity;
           for (let i = end - p.rangeDays + 1; i <= end; i++) { hi = Math.max(hi, s[i][2]); lo = Math.min(lo, s[i][3]); }
           ranges.push((hi - lo) / s[end][4]);
