@@ -1,0 +1,31 @@
+current_independent_review_no_text_20261129:
+  work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  status: IN_PROGRESS
+  branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  implementation_commit: 8587168cd4cdabea6906d1435035b0a67eec1f2a
+  pull_request: pending
+  handoff: .aipos/handoffs/2026-11-29-independent-review-no-text.md
+  initial_failure:
+    pr: 3359
+    pr_head_sha: c1d2ca109489c6e74f36c14e93217e838840715c
+    workflow_run: 46234546998
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/46234546998
+    workflow_conclusion: SUCCESS
+    review_outcome: CALL_FAILED
+    sanitized_diagnostic: NO_TEXT
+    raw_api_response_retained: false
+  implementation:
+    - gpt-6-luna requests use reasoning.effort=none; no other model request is changed.
+    - Incomplete or non-completed Responses are rejected; only fixed status/shape codes are emitted, never the raw provider body.
+    - Successful same-head reviews skip the paid call; a successful retry may replace the bot's earlier failure comment.
+  local_validation:
+    focused_tests: 39_pass
+    workflow_authority_map: PASS_52_WORKFLOWS
+    lint_scripts: PASS_0_ERRORS_57_EXISTING_WARNINGS_NO_CHANGED_FILE_WARNINGS
+    aipos_yaml: PASS_843_FILES
+    preflight: PASS
+    embedded_workflow_shell_syntax: PASS
+    diff_check: PASS
+  remaining: "PR not yet published and exact-head CI/independent review pending. No live successful API response has been observed for the revised request. Keep Draft and manual-review gates; after protected inclusion, run one owner-watched dispatch and record the safe result."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
