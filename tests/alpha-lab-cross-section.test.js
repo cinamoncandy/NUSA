@@ -518,18 +518,29 @@ test("the workflow readiness query is a no-op without a registered hypothesis an
   });
 });
 
-test("the hosted workflow is scheduled after close, main-ref-only, and limited to contents write", () => {
+test("the hosted workflow is schedule-only, main-ref-only, and cannot write repository content", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/research-cross-section.yml"), "utf8").replace(/\r\n/g, "\n");
   assert.match(workflow, /schedule:[\s\S]*cron: "17 0 \* \* \*"/);
-  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/, "a manually selected non-main ref could supply an edited workflow file");
   assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /permissions: \{\}/);
-  assert.match(workflow, /record:[\s\S]*permissions:\n\s+contents: write/);
-  assert.match(workflow, /DATA_BRANCH: alpha-lab-cross-section-data/);
-  assert.match(workflow, /refs\/heads\/\$DATA_BRANCH/);
+  assert.match(workflow, /record:[\s\S]*permissions:\n\s+actions: read\n\s+contents: read/);
+  assert.doesNotMatch(workflow, /:\s*write\b/);
+  assert.match(workflow, /workflows\/research-cross-section\.yml\/runs\?branch=main&status=success/);
+  assert.match(workflow, /head_branch == "main" and \.conclusion == "success"/);
+  assert.match(workflow, /Latest successful main run .* has no unexpired recorder checkpoint; refusing to reset history\./);
+  assert.match(workflow, /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
+  assert.match(workflow, /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
+  assert.match(workflow, /Verify restored checkpoint provenance/);
+  assert.match(workflow, /RECORDER_CHECKPOINT_PROVENANCE_INVALID/);
+  assert.match(workflow, /protocol: 'main-run-artifact-v1'/);
+  assert.match(workflow, /retention-days: 90/);
+  assert.doesNotMatch(workflow, /DATA_BRANCH|refs\/heads\/alpha-lab-cross-section-data|git push/);
   assert.match(workflow, /scripts\/alpha-lab\/cross-section\.js', 'ready/);
   assert.doesNotMatch(workflow, /self-hosted|wrangler|deploy|release|secrets\./i);
   assert.match(workflow, /actions\/checkout@11d5960a326750d5838078e36cf38b85af677262/);
   assert.match(workflow, /actions\/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020/);
+  assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /persist-credentials: false/);
 });

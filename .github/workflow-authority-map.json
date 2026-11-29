@@ -354,9 +354,7 @@
       "environment": null
     },
     "research-cross-section.yml:record": {
-      "write": [
-        "contents"
-      ],
+      "write": [],
       "secrets": false,
       "environment": null
     }

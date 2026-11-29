@@ -21,6 +21,7 @@ current_alpha_lab_cross_section_recorder_20261128:
     transaction_cost: "0.0015 * sum(abs(newWeight - oldWeight)) at rebalance"
     eprocess: baseline_adaptive_50_50_clip4_burnin20
     pass_threshold: "1 / alphaSpent"
+    persistence_proposal: main_run_artifact_v1_no_repository_write
   safety:
     paper_only: true
     liveAuthority: NONE
@@ -31,14 +32,14 @@ current_alpha_lab_cross_section_recorder_20261128:
     fail_closed: true
   verification:
     focused_tests: PASS_14_OF_14_SYNTHETIC_NO_NETWORK
-    workflow_regression_tests: PASS_32_OF_32
+    workflow_and_authority_tests: PASS_30_OF_30
     hold_weight_drift_regression: PASS_SCHEMA_V2_AND_REBALANCE_TURNOVER
     node_check: PASS
     lint: PASS
-    workflow_validation: PASS_YAML_PINS_INPUTS_AUTHORITY_MAP
+    workflow_validation: PASS_YAML_BASH_PINS_INPUTS_AUTHORITY_MAP
     aipos_validation: PASS_YAML_AND_WORK_ORDER_INDEX
     preflight: PASS
     diff_check: PASS
-    exact_head_ci: SEE_LIVE_PR_3361_CURRENT_HEAD
+    exact_head_ci: PENDING_UPDATED_HEAD
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Verify the live exact-head checks for Draft PR #3361 and leave it for independent review; do not merge, register a hypothesis, fetch market data, or operate host/app/release paths.
+  next: Obtain non-author review for the read-only artifact persistence proposal and the design owner's matched-control method; keep PR #3361 Draft and do not register a hypothesis, fetch market data, or operate host/app/release paths.

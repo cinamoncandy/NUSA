@@ -3,7 +3,6 @@ name: Alpha Lab cross-section recorder
 on:
   schedule:
     - cron: "17 0 * * *"
-  workflow_dispatch:
 
 permissions: {}
 
@@ -16,14 +15,15 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      actions: read
+      contents: read
     timeout-minutes: 20
     steps:
       - name: Check out main source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: main
-          persist-credentials: true
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -43,18 +43,61 @@ jobs:
           process.stdout.write(JSON.stringify({ eligible, reason: result.reason }) + '\n');
           NODE
 
-      - name: Load the dedicated cumulative data branch
-        if: steps.eligibility.outputs.eligible == 'true'
+      - name: Prepare the cumulative data directory
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/alpha-lab-cross-section-data"
+
+      - name: Find the latest successful main-run checkpoint
+        id: previous
         shell: bash
         env:
-          DATA_BRANCH: alpha-lab-cross-section-data
+          GH_TOKEN: ${{ github.token }}
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
         run: |
-          mkdir -p "$DATA_DIR"
-          if git ls-remote --exit-code origin "refs/heads/$DATA_BRANCH" >/dev/null 2>&1; then
-            git fetch --no-tags --depth=1 origin "+refs/heads/$DATA_BRANCH:refs/remotes/origin/$DATA_BRANCH"
-            git archive "refs/remotes/origin/$DATA_BRANCH" | tar -x -C "$DATA_DIR"
+          set -euo pipefail
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-cross-section.yml/runs?branch=main&status=success&per_page=100")"
+          previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"
+          if [ -z "$previous" ]; then
+            echo "No previous successful main run; initializing the first checkpoint."
+            exit 0
           fi
+          run_id="$(jq -r '.id' <<< "$previous")"
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
+          artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cross-section-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"
+          if [ -z "$artifact" ]; then
+            echo "Latest successful main run $run_id has no unexpired recorder checkpoint; refusing to reset history."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the previous checkpoint
+        if: steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: alpha-lab-cross-section-data
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/alpha-lab-cross-section-data
+
+      - name: Verify restored checkpoint provenance
+        if: steps.previous.outputs.run_id != ''
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const manifest = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), 'utf8'));
+          if (manifest.schemaVersion !== 1 || manifest.protocol !== 'main-run-artifact-v1' || manifest.runId !== process.env.PREVIOUS_RUN_ID) {
+            throw new Error('RECORDER_CHECKPOINT_PROVENANCE_INVALID');
+          }
+          if (!Number.isSafeInteger(manifest.runAttempt) || manifest.runAttempt < 1 || !/^[a-f0-9]{40}$/.test(manifest.headSha)) {
+            throw new Error('RECORDER_CHECKPOINT_METADATA_INVALID');
+          }
+          NODE
 
       - name: Record eligible registered hypotheses and recompute status
         if: steps.eligibility.outputs.eligible == 'true'
@@ -63,27 +106,31 @@ jobs:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
         run: node scripts/alpha-lab/cross-section.js run-registered "$DATA_DIR"
 
-      - name: Persist only the cumulative data branch
-        if: steps.eligibility.outputs.eligible == 'true'
+      - name: Write the run checkpoint manifest
         shell: bash
         env:
-          DATA_BRANCH: alpha-lab-cross-section-data
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
-          INDEX_FILE: ${{ runner.temp }}/alpha-lab-cross-section-index
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
         run: |
-          export GIT_INDEX_FILE="$INDEX_FILE"
-          git read-tree --empty
-          git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$DATA_DIR" add -A -- .
-          if git diff --cached --quiet; then
-            echo "No new observation or status; data branch unchanged."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          parent_args=()
-          if git rev-parse --verify "refs/remotes/origin/$DATA_BRANCH" >/dev/null 2>&1; then
-            parent_args=(-p "refs/remotes/origin/$DATA_BRANCH")
-          fi
-          tree=$(git write-tree)
-          commit=$(git commit-tree "$tree" "${parent_args[@]}" -m "research: append Alpha Lab cross-section evidence")
-          git push origin "$commit:refs/heads/$DATA_BRANCH"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const manifest = {
+            schemaVersion: 1,
+            protocol: 'main-run-artifact-v1',
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            headSha: process.env.GITHUB_SHA,
+            previousMainRunId: process.env.PREVIOUS_RUN_ID || null,
+            createdAtUtc: new Date().toISOString(),
+          };
+          fs.writeFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), JSON.stringify(manifest) + '\n', { flag: 'w', mode: 0o600 });
+          NODE
+
+      - name: Persist the cumulative data as a run-scoped artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cross-section-data
+          path: ${{ runner.temp }}/alpha-lab-cross-section-data
+          if-no-files-found: error
+          retention-days: 90
