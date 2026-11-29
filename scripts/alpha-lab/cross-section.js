@@ -117,6 +117,12 @@ function addUtcDays(dateString, amount) {
   return date.toISOString().slice(0, 10);
 }
 
+function firstRecordableSignalDate(registration) {
+  const earliestBlindSafeDate = addUtcDays(MIN_ALLOWED_LOOKBACK_DATE, registration.spec.signal.lookbackDays);
+  const earliestFetchableSignalDate = candidateSignalDate(new Date(MIN_FETCH_AT + DAILY_CLOSE_SETTLE_MS));
+  return [registration.firstEvaluableDate, earliestBlindSafeDate, earliestFetchableSignalDate].sort().at(-1);
+}
+
 function utcDate(now) {
   const value = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(value.getTime())) fail("CLOCK_INVALID");
@@ -712,7 +718,7 @@ function closeMapForDate(candlesByMarket, universe, date) {
 function makeObservation(registration, signalDate, recordedAtUtc, sequence, previousHash, candlesByMarket, previousObservation) {
   const { spec, firstEvaluableDate, hypothesisSha256 } = registration;
   requireDate(signalDate, "OBSERVATION_SIGNAL_DATE_INVALID");
-  if (signalDate < firstEvaluableDate) fail("OBSERVATION_BEFORE_FIRST_EVALUABLE_DATE");
+  if (signalDate < firstRecordableSignalDate(registration)) fail("OBSERVATION_BEFORE_FIRST_EVALUABLE_DATE");
   const lookbackDate = addUtcDays(signalDate, -spec.signal.lookbackDays);
   const outcomeDate = addUtcDays(signalDate, 1);
   const lookbackCloses = closeMapForDate(candlesByMarket, spec.universe, lookbackDate);
@@ -794,9 +800,10 @@ function validateObservation(row, registration, expectedSequence, expectedPrevio
   if (row.id !== registration.spec.id || row.hypothesisSha256 !== registration.hypothesisSha256 || row.firstEvaluableDate !== registration.firstEvaluableDate) fail("OBSERVATION_REGISTRATION_BINDING_INVALID");
   requireDate(row.signalDate, "OBSERVATION_SIGNAL_DATE_INVALID");
   requireUtcTimestamp(row.recordedAtUtc, "OBSERVATION_TIMESTAMP_INVALID");
-  if (row.signalDate < registration.firstEvaluableDate) fail("OBSERVATION_BEFORE_FIRST_EVALUABLE_DATE");
+  const firstSignalDate = firstRecordableSignalDate(registration);
+  if (row.signalDate < firstSignalDate) fail("OBSERVATION_BEFORE_FIRST_EVALUABLE_DATE");
   if (row.signalDate >= registration.spec.looks[registration.spec.looks.length - 1].date) fail("OBSERVATION_AFTER_DECLARED_LOOK_WINDOW");
-  if (expectedSequence === 1 && row.signalDate !== registration.firstEvaluableDate) fail("OBSERVATION_FIRST_DATE_MISMATCH");
+  if (expectedSequence === 1 && row.signalDate !== firstSignalDate) fail("OBSERVATION_FIRST_DATE_MISMATCH");
   if (previousObservation && row.signalDate !== addUtcDays(previousObservation.signalDate, 1)) fail("OBSERVATION_DATE_GAP_OR_REORDER");
   if (row.previousRowSha256 !== expectedPreviousHash || typeof row.rowSha256 !== "string" || !HASH_RE.test(row.rowSha256)) fail("OBSERVATION_CHAIN_LINK_INVALID");
   const { rowSha256, ...body } = row;
@@ -932,9 +939,11 @@ function appendObservation(directory, row, registration) {
 function resolveSignalAndOutcomeDates(data, registration, previousRows, now) {
   const candidate = data.commonDates[data.commonDates.length - 1];
   const signalDate = addUtcDays(candidate, -1);
+  const firstSignalDate = firstRecordableSignalDate(registration);
   if (signalDate < registration.firstEvaluableDate) return { noop: true, reason: "FIRST_EVALUABLE_DATE_NOT_REACHED" };
+  if (signalDate < firstSignalDate) return { noop: true, reason: "BLIND_LOOKBACK_WINDOW_NOT_CLEARED" };
   if (signalDate >= registration.spec.looks[registration.spec.looks.length - 1].date) return { noop: true, reason: "DECLARED_LOOK_WINDOW_CLOSED" };
-  if (previousRows.length === 0 && signalDate !== registration.firstEvaluableDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
+  if (previousRows.length === 0 && signalDate !== firstSignalDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
   if (previousRows.length > 0) {
     const lastDate = previousRows[previousRows.length - 1].signalDate;
     if (signalDate <= lastDate) return { noop: true, reason: "OBSERVATION_ALREADY_CURRENT" };
@@ -961,7 +970,8 @@ async function recordRegistered(registration, directory, options = {}) {
   if (!registration.supported) return { recorded: false, reason: "HYPOTHESIS_SIGNAL_OR_UNIVERSE_UNSUPPORTED" };
   const possibleSignalDate = candidateSignalDate(now);
   if (possibleSignalDate < registration.firstEvaluableDate) return { recorded: false, reason: "FIRST_EVALUABLE_DATE_NOT_REACHED" };
-  if (addUtcDays(possibleSignalDate, -registration.spec.signal.lookbackDays) < MIN_ALLOWED_LOOKBACK_DATE) {
+  const firstSignalDate = firstRecordableSignalDate(registration);
+  if (possibleSignalDate < firstSignalDate) {
     return { recorded: false, reason: "BLIND_LOOKBACK_WINDOW_NOT_CLEARED" };
   }
   if (possibleSignalDate >= registration.spec.looks[registration.spec.looks.length - 1].date) return { recorded: false, reason: "DECLARED_LOOK_WINDOW_CLOSED" };
@@ -969,7 +979,7 @@ async function recordRegistered(registration, directory, options = {}) {
   if (previousRows.length > 0 && possibleSignalDate <= previousRows[previousRows.length - 1].signalDate) {
     return { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" };
   }
-  if (previousRows.length === 0 && possibleSignalDate > registration.firstEvaluableDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
+  if (previousRows.length === 0 && possibleSignalDate > firstSignalDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
   if (previousRows.length > 0 && possibleSignalDate !== addUtcDays(previousRows[previousRows.length - 1].signalDate, 1)) fail("OBSERVATION_GAP_NO_BACKFILL");
   const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
   const candles = await fetchUniverseCandles(registration.spec, now, fetcher);
@@ -1140,6 +1150,7 @@ function evaluateDirectory(directory, options = {}) {
     hypothesisSha256: registration.hypothesisSha256,
     registrationRowSha256: registration.registrationRowSha256,
     firstEvaluableDate: registration.firstEvaluableDate,
+    firstRecordableSignalDate: firstRecordableSignalDate(registration),
     alphaSpent: registration.spec.alphaSpent,
     hold: registration.spec.hold,
     observationCount: observations.length,
@@ -1193,8 +1204,7 @@ function listReadyRegistrations(registryPath = DEFAULT_REGISTRY, now = new Date(
   assertAnnualAlphaBudget(registrations, registryPath, programmePath);
   const ready = registrations.filter((registration) =>
     registration.active && registration.supported &&
-    registration.firstEvaluableDate <= latestPotentialDate &&
-    addUtcDays(latestPotentialDate, -registration.spec.signal.lookbackDays) >= MIN_ALLOWED_LOOKBACK_DATE &&
+    firstRecordableSignalDate(registration) <= latestPotentialDate &&
     latestPotentialDate < registration.spec.looks[registration.spec.looks.length - 1].date);
   return { ready, reason: ready.length ? null : "NO_ELIGIBLE_REGISTERED_HYPOTHESIS" };
 }

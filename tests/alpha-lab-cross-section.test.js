@@ -244,6 +244,44 @@ test("date and first-evaluable guards prevent fetching early or before registrat
   assert.equal(requests, 0);
 });
 
+test("first observation starts on the first fetchable signal date when registration predates the blind window", async (t) => {
+  const root = fixtureDirectory(t);
+  const spec = specFor("pre-blind-window-fixture-only");
+  const fixture = writeRegisteredFixture(root, spec, "2026-11-29", "2026-11-28T23:00:00.000Z");
+  let requests = 0;
+  const fetcher = async (market, count, to) => {
+    requests += 1;
+    const marketIndex = spec.universe.indexOf(market);
+    const lastDate = new Date(Date.parse(to.slice(0, 10) + "T00:00:00.000Z") - 86_400_000);
+    return Array.from({ length: count }, (_, index) => {
+      const date = new Date(lastDate.getTime() - index * 86_400_000).toISOString().slice(0, 10);
+      const elapsed = Math.round((Date.parse(date + "T00:00:00.000Z") - Date.parse("2026-12-07T00:00:00.000Z")) / 86_400_000);
+      return {
+        candle_date_time_utc: date + "T00:00:00",
+        trade_price: 100 + marketIndex * 10 + elapsed * (marketIndex + 1),
+      };
+    });
+  };
+
+  assert.deepEqual(await recorder.recordFromFile(fixture.hypothesisPath, path.join(root, "data"), {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-09T00:20:00.000Z"),
+    fetcher,
+  }), { recorded: false, reason: "FETCH_DATE_NOT_REACHED" });
+  assert.equal(requests, 0);
+
+  const first = await recorder.recordFromFile(fixture.hypothesisPath, path.join(root, "data"), {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-10T00:20:00.000Z"),
+    fetcher,
+  });
+  assert.equal(first.recorded, true);
+  assert.equal(first.signalDate, "2026-12-08");
+  const status = recorder.evaluateDirectory(path.join(root, "data"), { registryPath: fixture.registryPath });
+  assert.equal(status.firstEvaluableDate, "2026-11-29");
+  assert.equal(status.firstRecordableSignalDate, "2026-12-08");
+});
+
 test("blind-window lookbacks make zero requests until the entire exact range is permitted", async (t) => {
   const root = fixtureDirectory(t);
   const blindSpec = {
@@ -266,8 +304,8 @@ test("blind-window lookbacks make zero requests until the entire exact range is 
   const forward = writeRegisteredFixture(
     path.join(root, "forward"),
     forwardSpec,
-    "2026-12-16",
-    "2026-12-15T23:00:00.000Z",
+    "2026-12-10",
+    "2026-12-09T23:00:00.000Z",
   );
   const forwardCalls = [];
   const fetcher = async (market, count, to) => {
@@ -289,7 +327,7 @@ test("blind-window lookbacks make zero requests until the entire exact range is 
     now: new Date("2026-12-17T00:20:00.000Z"),
     fetcher,
   });
-  assert.deepEqual(beforeFullRange, { recorded: false, reason: "FIRST_EVALUABLE_DATE_NOT_REACHED" });
+  assert.deepEqual(beforeFullRange, { recorded: false, reason: "BLIND_LOOKBACK_WINDOW_NOT_CLEARED" });
   assert.equal(forwardCalls.length, 0);
 
   const afterFullRange = await recorder.recordFromFile(forward.hypothesisPath, path.join(root, "forward-data"), {
@@ -301,6 +339,14 @@ test("blind-window lookbacks make zero requests until the entire exact range is 
   assert.equal(afterFullRange.signalDate, "2026-12-16");
   assert.equal(forwardCalls.length, forwardSpec.universe.length);
   assert.ok(forwardCalls.every((call) => call.count === 12 && call.to === "2026-12-18T00:00:00Z"));
+  const firstObservation = recorder.readObservationChain(
+    path.join(root, "forward-data"),
+    forward.registration,
+    forward.registryPath,
+  )[0];
+  assert.equal(firstObservation.signalDate, "2026-12-16");
+  assert.equal(firstObservation.firstEvaluableDate, "2026-12-10");
+  assert.equal(recorder.evaluateDirectory(path.join(root, "forward-data"), { registryPath: forward.registryPath }).firstRecordableSignalDate, "2026-12-16");
 });
 
 test("an incomplete exact candle range fails closed without paging further back", async (t) => {
