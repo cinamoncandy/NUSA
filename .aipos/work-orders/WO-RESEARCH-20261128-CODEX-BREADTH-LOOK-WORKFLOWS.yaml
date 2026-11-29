@@ -8,7 +8,7 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: null
+validated_code_head_sha: 885ab35c5fbe5966432498e6ba0fd185d28b42e8
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
 spec:

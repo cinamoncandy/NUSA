@@ -4,7 +4,7 @@ current_research_breadth_look_workflows_20261128:
   pull_request: 3359
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
   pull_request_state: OPEN_DRAFT
-  validated_code_commit_sha: null
+  validated_code_commit_sha: 885ab35c5fbe5966432498e6ba0fd185d28b42e8
   main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
   exact_head_ci: PENDING_NEW_REVIEW_FIX_HEAD
   branch: codex/breadth-look-workflows-20261128
