@@ -11,6 +11,7 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
+const DEFAULT_PROGRAMME = path.join(ROOT, "research/alpha-lab/programme.json");
 const RECORD_FILE = "observations.jsonl";
 const STATUS_FILE = "status.json";
 const ZERO_SHA256 = "0".repeat(64);
@@ -202,6 +203,92 @@ function registrationPayloadToSpec(id, payload, recordedAtUtc, rowSha256) {
     active: true,
     supported: supportsCrossSection(spec),
   };
+}
+
+function normalizeDecimal(value) {
+  let { coefficient, scale } = value;
+  while (scale > 0 && coefficient % 10n === 0n) {
+    coefficient /= 10n;
+    scale -= 1;
+  }
+  return { coefficient, scale };
+}
+
+function decimalParts(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) fail("ANNUAL_ALPHA_VALUE_INVALID");
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(value));
+  if (!match) fail("ANNUAL_ALPHA_VALUE_INVALID");
+  const fraction = match[3] || "";
+  const exponent = Number(match[4] || 0);
+  let coefficient = BigInt(`${match[1]}${match[2]}${fraction}`);
+  let scale = fraction.length - exponent;
+  if (scale < 0) {
+    coefficient *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
+  return normalizeDecimal({ coefficient, scale });
+}
+
+function addDecimals(left, right) {
+  const scale = Math.max(left.scale, right.scale);
+  return normalizeDecimal({
+    coefficient: left.coefficient * 10n ** BigInt(scale - left.scale) +
+      right.coefficient * 10n ** BigInt(scale - right.scale),
+    scale,
+  });
+}
+
+function compareDecimals(left, right) {
+  const scale = Math.max(left.scale, right.scale);
+  const alignedLeft = left.coefficient * 10n ** BigInt(scale - left.scale);
+  const alignedRight = right.coefficient * 10n ** BigInt(scale - right.scale);
+  return alignedLeft < alignedRight ? -1 : alignedLeft > alignedRight ? 1 : 0;
+}
+
+function annualAlphaFromFile(programmePath) {
+  const bytes = readRegularBytes(programmePath, "PROGRAMME", 64 * 1024);
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    fail("PROGRAMME_UTF8_INVALID");
+  }
+  if (text.includes("\r")) fail("PROGRAMME_NEWLINES_INVALID");
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch {
+    fail("PROGRAMME_JSON_INVALID");
+  }
+  if (!sameKeys(config, ["annualAlpha", "schemaVersion"]) ||
+      config.schemaVersion !== 1 || typeof config.annualAlpha !== "number" ||
+      !Number.isFinite(config.annualAlpha) || config.annualAlpha <= 0 || config.annualAlpha >= 1 ||
+      text !== canonicalJson(config) + "\n") {
+    fail("PROGRAMME_CONFIG_INVALID");
+  }
+  return decimalParts(config.annualAlpha);
+}
+
+function programmePathFor(registryPath, programmePath) {
+  if (programmePath) return path.resolve(programmePath);
+  const resolvedRegistry = path.resolve(registryPath);
+  if (resolvedRegistry !== path.resolve(DEFAULT_REGISTRY)) {
+    return path.join(path.dirname(resolvedRegistry), "programme.json");
+  }
+  return DEFAULT_PROGRAMME;
+}
+
+function assertAnnualAlphaBudget(registrations, registryPath, programmePath) {
+  if (registrations.length === 0) return;
+  const annualAlpha = annualAlphaFromFile(programmePathFor(registryPath, programmePath));
+  const spentByYear = new Map();
+  for (const registration of registrations) {
+    requireUtcTimestamp(registration.registeredAtUtc, "REGISTRY_TIMESTAMP_INVALID");
+    const year = registration.registeredAtUtc.slice(0, 4);
+    const spent = addDecimals(spentByYear.get(year) || decimalParts(0), decimalParts(registration.spec.alphaSpent));
+    if (compareDecimals(spent, annualAlpha) > 0) fail("ANNUAL_ALPHA_BUDGET_EXCEEDED:" + year);
+    spentByYear.set(year, spent);
+  }
 }
 
 function validateRegistryRow(row, expectedSequence, expectedPreviousHash) {
@@ -862,7 +949,9 @@ async function recordRegistered(registration, directory, options = {}) {
   const fetchWindow = assertFetchWindow(now);
   if (!fetchWindow.allowed) return { recorded: false, reason: fetchWindow.reason };
   const registryPath = options.registryPath || DEFAULT_REGISTRY;
-  const currentRegistration = readRegistry(registryPath).find((item) => item.spec.id === registration.spec.id);
+  const registrations = readRegistry(registryPath);
+  assertAnnualAlphaBudget(registrations, registryPath, options.programmePath);
+  const currentRegistration = registrations.find((item) => item.spec.id === registration.spec.id);
   if (!currentRegistration) fail("HYPOTHESIS_NOT_REGISTERED:" + registration.spec.id);
   if (currentRegistration.hypothesisSha256 !== registration.hypothesisSha256 || canonicalJson(currentRegistration.spec) !== canonicalJson(registration.spec)) {
     fail("HYPOTHESIS_REGISTRATION_HASH_OR_CONTENT_MISMATCH");
@@ -999,7 +1088,7 @@ function compositeFirstPassDay(equalWeightResult, matchedRandomResult) {
     : null;
 }
 
-function readBoundDirectory(directory, registryPath = DEFAULT_REGISTRY) {
+function readBoundDirectory(directory, registryPath = DEFAULT_REGISTRY, programmePath) {
   const recordPath = path.join(path.resolve(directory), RECORD_FILE);
   const contents = fs.readFileSync(recordPath, "utf8");
   const firstLine = contents.split("\n", 1)[0];
@@ -1009,7 +1098,9 @@ function readBoundDirectory(directory, registryPath = DEFAULT_REGISTRY) {
   } catch {
     fail("OBSERVATION_JSON_INVALID_AT_LINE:1");
   }
-  const registration = readRegistry(registryPath).find((item) => item.spec.id === firstRow.id);
+  const registrations = readRegistry(registryPath);
+  assertAnnualAlphaBudget(registrations, registryPath, programmePath);
+  const registration = registrations.find((item) => item.spec.id === firstRow.id);
   if (!registration) fail("HYPOTHESIS_NOT_REGISTERED:" + firstRow.id);
   const observations = readObservationChain(directory, registration);
   if (observations.length === 0) fail("NO_OBSERVATIONS");
@@ -1037,7 +1128,7 @@ function writeStatus(directory, status) {
 
 function evaluateDirectory(directory, options = {}) {
   const registryPath = options.registryPath || DEFAULT_REGISTRY;
-  const { registration, observations } = readBoundDirectory(directory, registryPath);
+  const { registration, observations } = readBoundDirectory(directory, registryPath, options.programmePath);
   const equalWeightResult = evaluateEProcess(observations.map((row) => row.payload.netExcess), registration.spec.alphaSpent);
   const matchedRandomResult = evaluateEProcess(observations.map((row) => row.payload.pairedNetExcess), registration.spec.alphaSpent);
   const compositeStatus = combinePassStatus(equalWeightResult, matchedRandomResult);
@@ -1094,11 +1185,13 @@ function evaluateDirectory(directory, options = {}) {
   return writeStatus(directory, status);
 }
 
-function listReadyRegistrations(registryPath = DEFAULT_REGISTRY, now = new Date()) {
+function listReadyRegistrations(registryPath = DEFAULT_REGISTRY, now = new Date(), programmePath) {
   const fetchWindow = assertFetchWindow(now);
   if (!fetchWindow.allowed) return { ready: [], reason: fetchWindow.reason };
   const latestPotentialDate = candidateSignalDate(now);
-  const ready = readRegistry(registryPath).filter((registration) =>
+  const registrations = readRegistry(registryPath);
+  assertAnnualAlphaBudget(registrations, registryPath, programmePath);
+  const ready = registrations.filter((registration) =>
     registration.active && registration.supported &&
     registration.firstEvaluableDate <= latestPotentialDate &&
     addUtcDays(latestPotentialDate, -registration.spec.signal.lookbackDays) >= MIN_ALLOWED_LOOKBACK_DATE &&
@@ -1109,14 +1202,14 @@ function listReadyRegistrations(registryPath = DEFAULT_REGISTRY, now = new Date(
 async function runRegistered(dataRoot, options = {}) {
   const now = options.now || (() => new Date())();
   const registryPath = options.registryPath || DEFAULT_REGISTRY;
-  const { ready, reason } = listReadyRegistrations(registryPath, now);
+  const { ready, reason } = listReadyRegistrations(registryPath, now, options.programmePath);
   if (ready.length === 0) return { run: "NOOP", reason };
   const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
   const results = [];
   for (const registration of ready) {
     const directory = path.join(path.resolve(dataRoot), registration.spec.id);
     const recordResult = await recordRegistered(registration, directory, { ...options, fetcher, now, registryPath });
-    if (recordResult.recorded) results.push({ ...recordResult, evaluation: evaluateDirectory(directory, { registryPath }) });
+    if (recordResult.recorded) results.push({ ...recordResult, evaluation: evaluateDirectory(directory, { registryPath, programmePath: options.programmePath }) });
     else results.push(recordResult);
   }
   return { run: "RECORDED", results };

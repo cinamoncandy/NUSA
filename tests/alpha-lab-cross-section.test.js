@@ -61,7 +61,35 @@ function writeRegisteredFixture(directory, spec = specFor(), firstEvaluableDate 
   const hypothesisPath = path.join(directory, "hypothesis.json");
   fs.writeFileSync(registryPath, recorder.canonicalJson(row) + "\n", { mode: 0o600 });
   fs.writeFileSync(hypothesisPath, hypothesisText, { mode: 0o600 });
+  fs.writeFileSync(path.join(directory, "programme.json"), recorder.canonicalJson({ annualAlpha: 0.05, schemaVersion: 1 }) + "\n", { mode: 0o600 });
   return { spec, registryPath, hypothesisPath, registration: recorder.readRegistry(registryPath)[0] };
+}
+
+function appendRegisteredFixture(registryPath, spec, firstEvaluableDate = "2026-12-10", recordedAtUtc = "2026-12-09T23:00:00.000Z") {
+  const rows = fs.readFileSync(registryPath, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  const hypothesisSha256 = sha256(Buffer.from(recorder.canonicalJson(spec) + "\n", "utf8"));
+  const payload = {
+    hypothesisSha256,
+    kContribution: spec.kContribution,
+    alphaSpent: spec.alphaSpent,
+    hold: spec.hold,
+    universe: spec.universe,
+    firstEvaluableDate,
+    shortNameKo: spec.shortNameKo,
+    signal: spec.signal,
+    looks: spec.looks,
+  };
+  const body = {
+    schemaVersion: 1,
+    sequence: rows.length + 1,
+    rowType: "REGISTERED",
+    id: spec.id,
+    recordedAtUtc,
+    previousRowSha256: rows.at(-1).rowSha256,
+    payload,
+  };
+  const row = { ...body, rowSha256: sha256(Buffer.from(recorder.canonicalJson(body), "utf8")) };
+  fs.appendFileSync(registryPath, recorder.canonicalJson(row) + "\n");
 }
 
 function syntheticFetcher() {
@@ -140,6 +168,61 @@ test("unregistered hypotheses fail before any public-data request", async (t) =>
     /HYPOTHESIS_NOT_REGISTERED/,
   );
   assert.equal(requests, 0);
+});
+
+test("annual alpha budget violations and missing policy fail before collection", async (t) => {
+  const root = fixtureDirectory(t);
+  const highAlphaSpec = { ...specFor("over-budget-alpha-fixture"), alphaSpent: 0.9 };
+  const highAlpha = writeRegisteredFixture(path.join(root, "high-alpha"), highAlphaSpec);
+  let requests = 0;
+  await assert.rejects(recorder.recordFromFile(highAlpha.hypothesisPath, path.join(root, "high-alpha-data"), {
+    registryPath: highAlpha.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: async () => { requests += 1; return []; },
+  }), /ANNUAL_ALPHA_BUDGET_EXCEEDED:2026/);
+  assert.equal(requests, 0, "over-budget alpha must be rejected before public candle requests");
+
+  const combined = writeRegisteredFixture(path.join(root, "combined"), {
+    ...specFor("first-alpha-allocation-fixture"),
+    alphaSpent: 0.03,
+  });
+  appendRegisteredFixture(combined.registryPath, {
+    ...specFor("second-alpha-allocation-fixture"),
+    alphaSpent: 0.02,
+  });
+  assert.equal(recorder.listReadyRegistrations(
+    combined.registryPath,
+    new Date("2026-12-12T00:20:00.000Z"),
+  ).ready.length, 2, "allocations exactly at the annual limit remain valid");
+  appendRegisteredFixture(combined.registryPath, {
+    ...specFor("third-alpha-allocation-fixture"),
+    alphaSpent: 0.0001,
+  });
+  assert.throws(() => recorder.listReadyRegistrations(
+    combined.registryPath,
+    new Date("2026-12-12T00:20:00.000Z"),
+  ), /ANNUAL_ALPHA_BUDGET_EXCEEDED:2026/);
+
+  const evaluation = writeRegisteredFixture(path.join(root, "evaluation"));
+  const dataDir = path.join(root, "evaluation-data");
+  await recorder.recordFromFile(evaluation.hypothesisPath, dataDir, {
+    registryPath: evaluation.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: syntheticFetcher(),
+  });
+  appendRegisteredFixture(evaluation.registryPath, {
+    ...specFor("late-over-budget-allocation-fixture"),
+    alphaSpent: 0.9,
+  });
+  assert.throws(() => recorder.evaluateDirectory(dataDir, { registryPath: evaluation.registryPath }), /ANNUAL_ALPHA_BUDGET_EXCEEDED:2026/);
+
+  fs.rmSync(path.join(path.dirname(highAlpha.registryPath), "programme.json"), { force: true });
+  await assert.rejects(recorder.recordFromFile(highAlpha.hypothesisPath, path.join(root, "missing-policy-data"), {
+    registryPath: highAlpha.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: async () => { requests += 1; return []; },
+  }), /PROGRAMME_FILE_NOT_FOUND/);
+  assert.equal(requests, 0, "missing annual policy must fail closed before public candle requests");
 });
 
 test("date and first-evaluable guards prevent fetching early or before registration eligibility", async (t) => {
