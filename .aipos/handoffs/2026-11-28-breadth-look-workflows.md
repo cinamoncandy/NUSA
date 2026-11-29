@@ -3,9 +3,9 @@
 ## Current work
 
 - Work order: `WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS`
-- Status: Draft PR open; awaiting fresh exact-head CI and independent review.
+- Status: Draft PR open; CI passed on code-validation head `a3390bcf8028b6df9bacacb71d75ee5853eb4fc9`. AIPOS evidence-only follow-up creates a new head that must receive fresh exact-head CI before independent review.
 - Branch: `codex/breadth-look-workflows-20261128`
-- Implementation base: `6e908e4f9d2339775f392f9f00279192b3298f3c`.
+- Implementation base: `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Draft PR: [#3359](https://github.com/cinamoncandy/NUSA/pull/3359), opened from code commit `39acf818a503dd4c58f5095fafe58b1df55e0b53`. Main was `859d218a8477f5f24c149d58dc64d392dc974e24` when the PR was opened.
 - The AIPOS follow-up commit advances the PR head and requires fresh exact-head CI.
 
@@ -49,6 +49,7 @@ Current local validation on the P1 follow-up:
 - `node --check scripts/alpha-lab/breadth-look.js`: PASS.
 - Workflow authority, action-input and action-pin validators; AIPOS YAML/provenance; platform-independent-test, repository-portability, Android-release-contract and runtime preflight validators: PASS.
 - The five component commands in `preflight` were run directly and all passed. `pnpm run preflight` was not run because pnpm 11.25 tried to purge the existing `node_modules` without a TTY and aborted before dependency changes. `pnpm run validate:full` was not rerun for this follow-up.
-- `git diff --check`: PASS. Exact-head CI is pending push.
+- `git diff --check`: PASS. Exact-head CI was pending before the implementation push; see the post-push result below.
+- After this implementation commit, exact-head CI run `46217472474` passed on `a3390bcf8028b6df9bacacb71d75ee5853eb4fc9`; all six associated workflows succeeded, including public-market PAPER runtime evidence run `46217472573`. The AIPOS record update is metadata-only and requires a fresh CI check on its resulting PR head.
 
 No real fetch/look or historical candle-value read was run. The durable ledger stores the result and manifest hash, not the raw candle files/full manifest; independent raw-input replay remains a follow-up limitation. PR #3359 stays Draft; do not merge, release, access a host, or change order/authority behavior.

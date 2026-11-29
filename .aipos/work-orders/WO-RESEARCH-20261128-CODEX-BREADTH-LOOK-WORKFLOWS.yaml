@@ -8,7 +8,7 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: 885ab35c5fbe5966432498e6ba0fd185d28b42e8
+validated_code_head_sha: a3390bcf8028b6df9bacacb71d75ee5853eb4fc9
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
 spec:
@@ -44,5 +44,6 @@ validation_evidence:
     - "node --check scripts/alpha-lab/breadth-look.js: PASS."
     - "Workflow authority map, workflow action-input, workflow action-pin, AIPOS YAML, AIPOS provenance, platform-independent-test, repository-portability, Android-release-contract, runtime preflight, and git diff checks: PASS."
     - "All five commands in the repository preflight script were run directly and passed. `pnpm run preflight` was not run: the environment's pnpm 11.25 attempted to remove the existing node_modules directory without a TTY after package-manager-version switching was disabled; the attempt aborted before changing dependencies. `pnpm run validate:full` was not rerun for this follow-up."
+    - "GitHub exact-head CI run 46217472474 PASS on a3390bcf8028b6df9bacacb71d75ee5853eb4fc9; all six PR-associated workflows succeeded, including Actual PAPER Public-Market Runtime Evidence run 46217472573. An AIPOS evidence-only commit follows, so its new PR head requires fresh CI before independent review."
   data_boundary: "No historical daily-candle fetch or breadth look has been run; the run-time guards remain in place. A separate Actual PAPER runtime CI may query a current public ticker; it is not study input."
-  next: "Validate the stage/ledger logic with synthetic tests, verify workflow permission isolation and exact-head CI on draft PR #3359, and retain the 90-day fail-closed fallback. Do not run a fetch/look, merge, release, or host/app work."
+  next: "Push the AIPOS evidence-only follow-up and confirm exact-head CI on that latest SHA, then obtain independent review on Draft PR #3359. Do not run a fetch/look, merge, release, or host/app work."

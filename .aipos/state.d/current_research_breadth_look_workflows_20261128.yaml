@@ -1,16 +1,16 @@
 current_research_breadth_look_workflows_20261128:
   work_order: WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS
-  status: LOCAL_VALIDATED_PENDING_PUSH_AND_EXACT_HEAD_CI
+  status: CODE_HEAD_EXACT_CI_PASS_AIPOS_HEAD_CI_PENDING
   pull_request: 3359
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
   pull_request_state: OPEN_DRAFT
   validated_code_commit_sha: 885ab35c5fbe5966432498e6ba0fd185d28b42e8
   main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
-  exact_head_ci: PENDING_NEW_REVIEW_FIX_HEAD
+  exact_head_ci: "PASS on a3390bcf8028b6df9bacacb71d75ee5853eb4fc9; run 46217472474, all six associated workflows succeeded. The AIPOS evidence-only follow-up creates a new PR head requiring fresh CI."
   branch: codex/breadth-look-workflows-20261128
-  base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  validation: "P1 follow-up: focused synthetic tests 18/18 PASS; node --check PASS; workflow authority/action-input/action-pin, AIPOS YAML/provenance, platform-independent-test, repository-portability, Android-release-contract, runtime preflight, and diff checks PASS. All five preflight component commands ran directly. pnpm run preflight was not run because pnpm 11.25 attempted to purge existing node_modules without a TTY and aborted before dependency changes; validate:full was not rerun. Exact-head CI is pending push. No network."
+  base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  validation: "P1 follow-up: focused synthetic tests 18/18 PASS; node --check PASS; workflow authority/action-input/action-pin, AIPOS YAML/provenance, platform-independent-test, repository-portability, Android-release-contract, runtime preflight, and diff checks PASS. All five preflight component commands ran directly. pnpm run preflight was not run because pnpm 11.25 attempted to purge existing node_modules without a TTY and aborted before dependency changes; validate:full was not rerun. GitHub exact-head CI run 46217472474 PASS on a3390bcf8028b6df9bacacb71d75ee5853eb4fc9; the following AIPOS-only head requires fresh CI. No network."
   replay_guard: "Owner-approved default-branch workflow_run ledger appends result/INDETERMINATE records to existing PR #3359 with issues:write as the sole write scope. Dispatch job stays read-only. Result payload survives artifact expiry; repository admins can edit/delete comments. Same-main run history blocks unledgered compute attempts while retained; after 90 days without an archived record, the guard fails closed and refuses the look."
   data_boundary: "Only registered market symbols were extracted. No historical daily-candle values were read or used for this study; no breadth fetch/look has run. Separate Actual PAPER runtime CI may query a current public ticker, which is not study input."
-  next: "Push this validated follow-up to existing Draft PR #3359, verify exact-head CI, then obtain independent review. No real fetch/look, merge, release, host, or app work."
+  next: "Push the AIPOS evidence-only follow-up, verify exact-head CI on that latest SHA, then obtain independent review. No real fetch/look, merge, release, host, or app work."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
