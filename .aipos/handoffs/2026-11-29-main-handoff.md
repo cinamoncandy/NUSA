@@ -25,6 +25,6 @@
 
 - `node --test tests/alpha-lab-breadth-look.test.js`: PASS, 21/21; synthetic candles and mocked Upbit responses only.
 - `node --check`, `git diff --check`, all five direct `preflight` component scripts, workflow authority/action-pin, AIPOS YAML/provenance/drift/conformance, and architecture-truth validators: PASS.
-- `pnpm run preflight` and `pnpm run aipos:*` could not initialize because the sandbox denied creation of `/home/agent/.local/share/pnpm`; equivalent Node scripts passed directly. `validate:full` was not run.
-- Exact-head CI for the review-fix commit: pending push.
+- `pnpm run preflight` and `pnpm run aipos:*` could not initialize because the sandbox denied creation of its pnpm user-data directory; equivalent Node scripts passed directly. `validate:full` was not run.
+- The first exact-head CI attempt failed repository portability validation because the AIPOS notes contained a sandbox-specific absolute home path. That path has been removed; the corrected follow-up head needs fresh exact-head CI.
 - Keep PR #3359 Draft until fresh non-author review; no merge, release, or host action.
