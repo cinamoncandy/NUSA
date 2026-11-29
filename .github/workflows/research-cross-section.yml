@@ -134,3 +134,13 @@ jobs:
           path: ${{ runner.temp }}/alpha-lab-cross-section-data
           if-no-files-found: error
           retention-days: 90
+
+      # Diagnostic evidence is never selected as a successful checkpoint.
+      - name: Preserve failed-run diagnostic evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cross-section-failed-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/alpha-lab-cross-section-data
+          if-no-files-found: ignore
+          retention-days: 90

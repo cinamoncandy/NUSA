@@ -554,6 +554,39 @@ test("retries are idempotent and missed dates are never backfilled", async (t) =
   }), /OBSERVATION_GAP_BEFORE_FIRST_RECORD/);
 });
 
+test("a later hypothesis failure leaves earlier completed observations available for diagnostics", async (t) => {
+  const root = fixtureDirectory(t);
+  const firstSpec = specFor("partial-first-fixture");
+  const fixture = writeRegisteredFixture(root, firstSpec);
+  const secondSpec = { ...specFor("partial-second-fixture"), signal: { kind: "momentum", lookbackDays: 2 } };
+  appendRegisteredFixture(fixture.registryPath, secondSpec);
+  const dataRoot = path.join(root, "data");
+  const normalFetcher = syntheticFetcher();
+  let requests = 0;
+  const fetcher = async (...args) => {
+    requests += 1;
+    if (requests > firstSpec.universe.length) throw new Error("SYNTHETIC_SECOND_HYPOTHESIS_FAILURE");
+    return normalFetcher(...args);
+  };
+  await assert.rejects(recorder.runRegistered(dataRoot, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher,
+  }), /SYNTHETIC_SECOND_HYPOTHESIS_FAILURE/);
+  const observations = recorder.readObservationChain(path.join(dataRoot, firstSpec.id), fixture.registration);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].signalDate, "2026-12-10");
+  assert.equal(fs.existsSync(path.join(dataRoot, secondSpec.id, recorder.RECORD_FILE)), false);
+  const retry = await recorder.runRegistered(dataRoot, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:25:00.000Z"),
+    fetcher: normalFetcher,
+  });
+  assert.deepEqual(retry.results[0], { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" });
+  assert.equal(retry.results[1].recorded, true);
+  assert.equal(recorder.readObservationChain(path.join(dataRoot, firstSpec.id), fixture.registration).length, 1);
+});
+
 test("terminal E1 verdicts and retirement stop future market-data access", async (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
@@ -742,6 +775,8 @@ test("the hosted workflow is schedule-only, main-ref-only, and cannot write repo
   assert.match(workflow, /Latest successful main run .* has no unexpired recorder checkpoint; refusing to reset history\./);
   assert.match(workflow, /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093/);
   assert.match(workflow, /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
+  assert.match(workflow, /name: Preserve failed-run diagnostic evidence\s+if: failure\(\)\s+uses: actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
+  assert.match(workflow, /name: alpha-lab-cross-section-failed-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /Verify restored checkpoint provenance/);
   assert.match(workflow, /RECORDER_CHECKPOINT_PROVENANCE_INVALID/);
   assert.match(workflow, /protocol: 'main-run-artifact-v1'/);
