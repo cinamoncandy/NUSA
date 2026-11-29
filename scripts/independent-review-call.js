@@ -6,7 +6,7 @@
  * and an error message never contains it. The model name comes from a repository variable and is validated.
  *
  *   NUSA_REVIEW_API_KEY=... NUSA_REVIEW_MODEL=... node scripts/independent-review-call.js <prompt-file> <out-file>
- * exit 0: out-file holds the model's text. exit 3: out-file empty and one short reason code printed (NO_API_KEY, NO_MODEL, BAD_MODEL, HTTP_<status>, NETWORK, NO_TEXT, PROMPT_TOO_LARGE).
+ * exit 0: out-file holds the model's text. exit 3: out-file empty and one fixed reason code printed (configuration/network/HTTP codes or a NO_TEXT_* response-shape/status code).
  */
 const fs = require("node:fs");
 
@@ -27,6 +27,28 @@ function extractText(body) {
   return parts.join("\n");
 }
 
+// Diagnostics are deliberately reduced to fixed codes. Never print or persist the raw provider
+// response: it can contain user input, model output, or provider-specific error details.
+function emptyTextReason(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return "NO_TEXT_BAD_RESPONSE";
+  if (typeof body.status !== "string") return "NO_TEXT_MISSING_STATUS";
+  if (body.status === "incomplete") {
+    if (body.incomplete_details?.reason === "max_output_tokens") return "NO_TEXT_MAX_OUTPUT_TOKENS";
+    if (body.incomplete_details?.reason === "content_filter") return "NO_TEXT_CONTENT_FILTER";
+    return "NO_TEXT_INCOMPLETE";
+  }
+  if (body.status === "failed") return "NO_TEXT_RESPONSE_FAILED";
+  if (body.status !== "completed") return "NO_TEXT_UNEXPECTED_STATUS";
+
+  const output = Array.isArray(body.output) ? body.output : [];
+  const messages = output.filter((item) => item !== null && typeof item === "object" && item.type === "message");
+  const content = messages.flatMap((item) => Array.isArray(item.content) ? item.content : []);
+  if (content.some((item) => item !== null && typeof item === "object" && item.type === "refusal")) return "NO_TEXT_REFUSAL";
+  if (output.length === 0) return "NO_TEXT_EMPTY_OUTPUT";
+  if (messages.length === 0) return "NO_TEXT_NO_MESSAGE";
+  return "NO_TEXT_NO_OUTPUT_TEXT";
+}
+
 async function callReview({ apiKey, model, prompt, fetchImpl = globalThis.fetch }) {
   if (typeof apiKey !== "string" || apiKey.trim() === "") return { ok: false, reason: "NO_API_KEY" };
   if (typeof model !== "string" || model.trim() === "") return { ok: false, reason: "NO_MODEL" };
@@ -35,6 +57,11 @@ async function callReview({ apiKey, model, prompt, fetchImpl = globalThis.fetch 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let response;
+  const requestBody = { model, input: prompt, max_output_tokens: MAX_OUTPUT_TOKENS, store: false };
+  // gpt-6-luna is the configured low-cost reviewer. Its default is medium reasoning, which
+  // consumes the same output-token budget as visible text; none keeps this bounded review cheap
+  // and leaves the token budget for the required verdict and findings.
+  if (model === "gpt-6-luna") requestBody.reasoning = { effort: "none" };
   try {
     // No `tools`, no `tool_choice`, no `previous_response_id`, no `stream`. `store: false` ASKS the provider not to store the response; it does not guarantee that
     // no processing, log or retention path exists on the provider's side. The prompt carries only the public diff of a public repository, and the provider's data
@@ -42,7 +69,7 @@ async function callReview({ apiKey, model, prompt, fetchImpl = globalThis.fetch 
     response = await fetchImpl(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, input: prompt, max_output_tokens: MAX_OUTPUT_TOKENS, store: false }),
+      body: JSON.stringify(requestBody),
       signal: controller.signal,
     });
   } catch {
@@ -52,12 +79,15 @@ async function callReview({ apiKey, model, prompt, fetchImpl = globalThis.fetch 
   }
   if (!response.ok) return { ok: false, reason: `HTTP_${Number.isInteger(response.status) ? response.status : "UNKNOWN"}` };
   let body;
-  try { body = await response.json(); } catch { return { ok: false, reason: "NO_TEXT" }; }
+  try { body = await response.json(); } catch { return { ok: false, reason: "NO_TEXT_INVALID_JSON" }; }
+  if (body === null || typeof body !== "object" || body.status !== "completed") {
+    return { ok: false, reason: emptyTextReason(body) };
+  }
   const text = extractText(body);
-  return text.trim() === "" ? { ok: false, reason: "NO_TEXT" } : { ok: true, text };
+  return text.trim() === "" ? { ok: false, reason: emptyTextReason(body) } : { ok: true, text };
 }
 
-module.exports = { callReview, extractText, ENDPOINT, MAX_PROMPT_BYTES, MAX_OUTPUT_TOKENS };
+module.exports = { callReview, extractText, emptyTextReason, ENDPOINT, MAX_PROMPT_BYTES, MAX_OUTPUT_TOKENS };
 
 if (require.main === module) {
   (async () => {

@@ -1,0 +1,50 @@
+id: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+title: Diagnose empty independent-review Responses and keep the low-cost retry usable
+status: IN_PROGRESS
+created: 2026-11-29
+implementation_branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+source_work_order: WO-OPS-20261114-INDEPENDENT-REVIEW-R2
+authority_impact: review-api-request-and-comment-retry
+owner_decision: "Owner selected the lowest-cost model, configured the review API credentials in GitHub settings, and dispatched the first run. The source work order explicitly requires correcting the Responses extractor after NO_TEXT. Owner delegation permits non-LIVE implementation; the workflow remains manual and advice-only."
+objective: "Make the configured low-cost independent review return visible text reliably, preserve safe diagnosis when it does not, and permit a successful retry on the same PR head without duplicate comments or wasted calls after success."
+evidence:
+  source_work_order: .aipos/work-orders/WO-OPS-20261114-INDEPENDENT-REVIEW-R2.yaml
+  source_design: docs/INDEPENDENT_REVIEW_AUTOMATION_DESIGN_2026-11-14.md
+  workflow: .github/workflows/independent-review.yml
+  caller: scripts/independent-review-call.js
+  tests: tests/independent-review.test.js
+  failed_run: "Owner-triggered run for PR #3359 returned CALL_FAILED; the sanitized output artifact contained NO_TEXT. No raw API response was saved, so the exact response status/shape is unverified."
+scope:
+  - scripts/independent-review-call.js: request gpt-6-luna at reasoning.effort none; classify empty/invalid response with fixed codes only.
+  - .github/workflows/independent-review.yml: skip a paid call when this head already has a successful bot review; replace the bot's prior failure comment only after a successful retry; expose only a fixed diagnostic code.
+  - tests/independent-review.test.js and docs/INDEPENDENT_REVIEW_AUTOMATION_DESIGN_2026-11-14.md.
+  - AIPOS state and handoff evidence for this implementation.
+exclusions:
+  - No API key, GitHub permission, workflow trigger, reviewer authority, approval, merge, draft, Audit, Release, production, trading, Risk, or capital changes.
+  - No raw provider response, prompt text, model output, usage payload, or secret may be printed or stored in diagnostics.
+  - No automatic API call from PR CI; real-service validation is one manual dispatch after the code is on protected main.
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+acceptance:
+  - gpt-6-luna requests explicitly use reasoning.effort=none; other configured models retain the existing request shape.
+  - Responses with no extractable text return a fixed diagnostic code derived only from a small allowlist of status/shape facts; no provider-controlled text is exposed.
+  - A same-head successful review is detected before the API call and remains unchanged; an unsuccessful bot comment can be replaced by a successful result for that same head.
+  - Workflow remains workflow_dispatch-only, makes at most one API POST per attempted review, and does not change token permissions or create review events.
+  - Focused tests, workflow-authority validation, repository preflight, and exact-head CI pass.
+  - Post-merge manual dispatch proves the real configured model response shape and a checked review comment; until then the first-run operational gate remains open.
+validation:
+  - node --test tests/independent-review.test.js tests/workflow-authority-map.test.js
+  - node scripts/validate-workflow-authority-map.js
+  - pnpm run lint:scripts
+  - pnpm run preflight
+validation_results:
+  focused_tests: PASS_39_OF_39
+  workflow_authority_map: PASS_52_WORKFLOWS
+  lint_scripts: PASS_0_ERRORS_57_EXISTING_WARNINGS_NO_CHANGED_FILE_WARNINGS
+  preflight: PASS_NODE_24_22_3
+  embedded_workflow_shell_syntax: PASS
+  aipos_yaml: PASS_842_FILES
+next_action: "Obtain exact-head CI and an independent review. Keep the PR Draft and do not trigger another paid run before merge; after protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result."

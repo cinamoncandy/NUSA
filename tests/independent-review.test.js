@@ -7,7 +7,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const yaml = require("js-yaml");
 const { check, render, MAX_TOTAL, MAX_LINE, MAX_LINES } = require("../scripts/independent-review-sanitize.js");
-const { callReview, extractText, ENDPOINT, MAX_PROMPT_BYTES, MAX_OUTPUT_TOKENS } = require("../scripts/independent-review-call.js");
+const { callReview, extractText, emptyTextReason, ENDPOINT, MAX_PROMPT_BYTES, MAX_OUTPUT_TOKENS } = require("../scripts/independent-review-call.js");
 
 const root = path.join(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8").replace(/\r\n/g, "\n");
@@ -59,7 +59,18 @@ test("workflow: the select job reads the PR as data (main checkout only, title n
   assert.match(workflowText, /head repository must be this repository/);
   assert.match(workflowText, /base must be main/);
   assert.match(workflowText, /-gt 150000/);
-  assert.doesNotMatch(select, /\.body\b/);
+  assert.doesNotMatch(select, /json[^\n]*jq -r '\.body'/);
+  assert.match(select, /jq -r '\.title'/);
+  assert.match(select, /already_reviewed/);
+  assert.match(select, /github-actions\[bot\]/);
+  assert.doesNotMatch(select, /--slurp/);
+});
+
+test("workflow: successful exact-head reviews skip paid calls and failed comments can be replaced by success", () => {
+  assert.match(workflowText, /already_reviewed != 'true'/);
+  assert.match(workflowText, /VERDICT: \(ACCEPT WITH P2\|ACCEPT\|REJECT\)/);
+  assert.match(workflowText, /--method PATCH "repos\/\$GITHUB_REPOSITORY\/issues\/comments\/\$existing"/);
+  assert.match(workflowText, /successful review comment already exists/);
 });
 
 test("workflow: the raw model text is deleted and never uploaded or printed; only the checked file is uploaded", () => {
@@ -155,7 +166,7 @@ test("checker command line: writes the checked text or one fixed line, exit 0 or
 });
 
 const KEY = "test-key-should-never-leak-0123456789";
-const okResponse = (text) => ({ ok: true, status: 200, json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text }] }] }) });
+const okResponse = (text) => ({ ok: true, status: 200, json: async () => ({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text }] }] }) });
 
 test("API call: one POST to the fixed endpoint, the key only in the Authorization header, no tools and nothing stored", async () => {
   const calls = [];
@@ -177,6 +188,14 @@ test("API call: one POST to the fixed endpoint, the key only in the Authorizatio
   for (const forbidden of ["tools", "tool_choice", "previous_response_id", "stream", "background"]) assert.equal(forbidden in body, false, forbidden);
 });
 
+test("API call: gpt-6-luna explicitly uses no reasoning tokens for low-cost review", async () => {
+  let sent;
+  const result = await callReview({ apiKey: KEY, model: "gpt-6-luna", prompt: "PROMPT TEXT", fetchImpl: async (_url, init) => { sent = JSON.parse(init.body); return okResponse("VERDICT: ACCEPT"); } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(sent.reasoning, { effort: "none" });
+  assert.deepEqual(Object.keys(sent).sort(), ["input", "max_output_tokens", "model", "reasoning", "store"]);
+});
+
 test("API call: every failure gives a short code and none of them contains the key", async () => {
   const cases = [
     [{ apiKey: "", model: "m", prompt: "p" }, "NO_API_KEY"],
@@ -185,8 +204,8 @@ test("API call: every failure gives a short code and none of them contains the k
     [{ apiKey: KEY, model: "m", prompt: "x".repeat(MAX_PROMPT_BYTES + 1) }, "PROMPT_TOO_LARGE"],
     [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => { throw new Error(`boom ${KEY}`); } }, "NETWORK"],
     [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ error: KEY }) }) }, "HTTP_401"],
-    [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ output: [] }) }) }, "NO_TEXT"],
-    [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error("bad json"); } }) }, "NO_TEXT"],
+    [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ status: "completed", output: [] }) }) }, "NO_TEXT_EMPTY_OUTPUT"],
+    [{ apiKey: KEY, model: "m", prompt: "p", fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error(`bad json ${KEY}`); } }) }, "NO_TEXT_INVALID_JSON"],
   ];
   for (const [input, reason] of cases) {
     const result = await callReview(input);
@@ -194,6 +213,37 @@ test("API call: every failure gives a short code and none of them contains the k
     assert.equal(result.reason, reason);
     assert.doesNotMatch(JSON.stringify(result), new RegExp(KEY));
   }
+});
+
+test("API call: empty responses use fixed safe diagnostics, never provider text", () => {
+  const cases = [
+    [{ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] }, "NO_TEXT_MAX_OUTPUT_TOKENS"],
+    [{ status: "incomplete", incomplete_details: { reason: "content_filter" }, output: [] }, "NO_TEXT_CONTENT_FILTER"],
+    [{ status: "incomplete", incomplete_details: { reason: KEY }, output: [] }, "NO_TEXT_INCOMPLETE"],
+    [{ status: "failed", error: { message: KEY }, output: [] }, "NO_TEXT_RESPONSE_FAILED"],
+    [{ status: "queued", output: [] }, "NO_TEXT_UNEXPECTED_STATUS"],
+    [{ output: [] }, "NO_TEXT_MISSING_STATUS"],
+    [{ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: KEY }] }] }, "NO_TEXT_REFUSAL"],
+    [{ status: "completed", output: [] }, "NO_TEXT_EMPTY_OUTPUT"],
+    [{ status: "completed", output: [{ type: "reasoning", content: [{ type: "reasoning_text", text: KEY }] }] }, "NO_TEXT_NO_MESSAGE"],
+    [{ status: "completed", output: [{ type: "message", content: [{ type: "other", text: KEY }] }] }, "NO_TEXT_NO_OUTPUT_TEXT"],
+  ];
+  for (const [body, reason] of cases) {
+    const actual = emptyTextReason(body);
+    assert.equal(actual, reason);
+    assert.doesNotMatch(actual, new RegExp(KEY));
+  }
+  assert.equal(emptyTextReason(null), "NO_TEXT_BAD_RESPONSE");
+});
+
+test("API call: non-completed response text is rejected instead of treated as a complete review", async () => {
+  const result = await callReview({
+    apiKey: KEY,
+    model: "m",
+    prompt: "p",
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [{ type: "message", content: [{ type: "output_text", text: "partial" }] }] }) }),
+  });
+  assert.deepEqual(result, { ok: false, reason: "NO_TEXT_MAX_OUTPUT_TOKENS" });
 });
 
 test("API call: only message output text is read, tool items and other content types are ignored", () => {
