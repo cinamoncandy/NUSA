@@ -56,6 +56,6 @@ current_alpha_lab_cross_section_recorder_20261128:
     diff_check: PASS
     annual_alpha_budget_guard: FAIL_CLOSED_BY_UTC_REGISTRATION_YEAR_AGAINST_CANONICAL_PROGRAMME_JSON
     e1_registry_compatibility_smoke: PASS_0_9_REJECTED_AGAINST_0_05_PROGRAMME_ALPHA
-    exact_head_ci: PENDING_AFTER_FIRST_RECORDABLE_DATE_FIX
+    exact_head_ci: PENDING_E1_FIXTURE_COMPATIBILITY
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Commit and push the first-recordable-date fix to existing Draft PR #3361, then verify exact-head CI and obtain a fresh non-author statistical review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
+  next: Commit and push the synthetic fixture compatibility fix to existing Draft PR #3361, then verify exact-head CI and obtain a fresh non-author statistical review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.

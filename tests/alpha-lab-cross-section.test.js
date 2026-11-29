@@ -188,6 +188,7 @@ test("annual alpha budget violations and missing policy fail before collection",
   });
   appendRegisteredFixture(combined.registryPath, {
     ...specFor("second-alpha-allocation-fixture"),
+    signal: { kind: "momentum", lookbackDays: 2 },
     alphaSpent: 0.02,
   });
   assert.equal(recorder.listReadyRegistrations(
@@ -196,6 +197,7 @@ test("annual alpha budget violations and missing policy fail before collection",
   ).ready.length, 2, "allocations exactly at the annual limit remain valid");
   appendRegisteredFixture(combined.registryPath, {
     ...specFor("third-alpha-allocation-fixture"),
+    signal: { kind: "momentum", lookbackDays: 3 },
     alphaSpent: 0.0001,
   });
   assert.throws(() => recorder.listReadyRegistrations(
@@ -212,6 +214,7 @@ test("annual alpha budget violations and missing policy fail before collection",
   });
   appendRegisteredFixture(evaluation.registryPath, {
     ...specFor("late-over-budget-allocation-fixture"),
+    signal: { kind: "momentum", lookbackDays: 2 },
     alphaSpent: 0.9,
   });
   assert.throws(() => recorder.evaluateDirectory(dataDir, { registryPath: evaluation.registryPath }), /ANNUAL_ALPHA_BUDGET_EXCEEDED:2026/);
