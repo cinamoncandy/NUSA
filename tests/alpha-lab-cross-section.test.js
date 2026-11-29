@@ -737,6 +737,13 @@ test("registry reader rejects a validly hashed later verdict when the first look
   assert.equal(recorder.readRegistry(fixture.registryPath)[0].verdicts.length, 2);
 });
 
+test("registry reader rejects a validly hashed event timestamp earlier than its predecessor", (t) => {
+  const fixture = writeRegisteredFixture(fixtureDirectory(t));
+  const other = { ...specFor("different-fixture"), signal: { kind: "momentum", lookbackDays: 2 } };
+  appendRegisteredFixture(fixture.registryPath, other, "2026-12-10", "2026-12-09T22:59:59.999Z");
+  assert.throws(() => recorder.readRegistry(fixture.registryPath), /REGISTRY_TIMESTAMP_REGRESSED/);
+});
+
 test("unsupported registered signals and observations past the last look never fetch", async (t) => {
   const root = fixtureDirectory(t);
   const unsupportedSpec = { ...specFor("unsupported-fixture-only"), signal: { kind: "not-yet-supported" } };

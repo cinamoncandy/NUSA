@@ -313,6 +313,8 @@ function validateRegistryRow(row, expectedSequence, expectedPreviousHash) {
 }
 
 function applyRegistryRow(state, row) {
+  const previousRow = state.rows.at(-1);
+  if (previousRow && row.recordedAtUtc < previousRow.recordedAtUtc) fail("REGISTRY_TIMESTAMP_REGRESSED");
   const registration = state.hypotheses.get(row.id);
   if (!isRecord(row.payload)) fail("REGISTRY_PAYLOAD_INVALID");
   if (row.rowType === "REGISTERED") {

@@ -45,7 +45,8 @@ current_alpha_lab_cross_section_recorder_20261128:
   verification:
     focused_tests: PASS_19_OF_19_SYNTHETIC_NO_NETWORK
     workflow_and_authority_tests: PASS_16_OF_16
-    combined_targeted_tests: PASS_35_OF_35
+    combined_targeted_tests: PASS_42_OF_42_SYNTHETIC_AND_WORKFLOW_AUTHORITY
+    combined_e1_e3_e4_e5_tests: PASS_59_OF_59_SYNTHETIC
     control_and_composite_gate_tests: PASS
     node_check: PASS
     lint: PASS
@@ -56,6 +57,6 @@ current_alpha_lab_cross_section_recorder_20261128:
     diff_check: PASS
     annual_alpha_budget_guard: FAIL_CLOSED_BY_UTC_REGISTRATION_YEAR_AGAINST_CANONICAL_PROGRAMME_JSON
     e1_registry_compatibility_smoke: PASS_0_9_REJECTED_AGAINST_0_05_PROGRAMME_ALPHA
-    exact_head_ci: PENDING_E1_FIXTURE_COMPATIBILITY
+    exact_head_ci: PENDING_TIMESTAMP_FOLLOW_UP
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Commit and push the synthetic fixture compatibility fix to existing Draft PR #3361, then verify exact-head CI and obtain a fresh non-author statistical review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
+  next: Publish the timestamp compatibility fix to existing Draft PR #3361, then verify exact-head CI and obtain a fresh non-author statistical review; investigate the prior PAPER runtime failure without loosening gates; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
