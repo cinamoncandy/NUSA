@@ -135,7 +135,7 @@ test("weekday discovery cohorts cannot use outcomes that cross into the confirma
   }
 });
 
-test("a missing exit candle removes the whole cohort instead of changing its market membership", () => {
+test("a missing exit candle is disclosed and blocks forward eligibility instead of silently changing the sample", () => {
   const input = makeInput();
   try {
     const extraMarket = "KRW-M20";
@@ -160,6 +160,14 @@ test("a missing exit candle removes the whole cohort instead of changing its mar
     const incomplete = screen({ ...declared, inputDir: input.dir }).families[0];
     assert.equal(missingExitTs, btcRows[106][0] + 86_400_000);
     assert.equal(complete.cohorts - incomplete.cohorts, 1);
+    assert.equal(incomplete.incompleteDiscoveryCohorts + incomplete.incompleteConfirmationCohorts, 1);
+    assert.equal(incomplete.incompleteOutcomeCohorts.length, 1);
+    assert.equal(incomplete.incompleteOutcomeCohorts[0].exitDate, new Date(missingExitTs).toISOString().slice(0, 10));
+    assert.ok(incomplete.incompleteOutcomeCohorts[0].missingMarkets.includes("KRW-BTC"));
+    assert.equal(incomplete.completeOutcomeCoverage, false);
+    assert.equal(incomplete.eligibleForForwardRegistration, false);
+    const result = screen({ ...declared, inputDir: input.dir });
+    assert.match(result.disclosures.incompleteOutcomePolicy, /prevent forward-registration eligibility/);
   } finally {
     fs.rmSync(input.dir, { recursive: true, force: true });
   }

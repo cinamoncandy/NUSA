@@ -327,6 +327,7 @@ function runFamily(family, grammar, data) {
   const last = dates.at(-1);
   const cut = last - 365 * DAY;
   const cohorts = [];
+  const incompleteOutcomeCohorts = [];
   for (const t of dates) {
     const weekday = family.kind === "WEEKDAY_XS";
     if (weekday) {
@@ -338,15 +339,24 @@ function runFamily(family, grammar, data) {
     if (eligible.length < 20) continue;
     const picks = scoreFamily(family, t, eligible, data);
     if (!picks.length) continue;
+    const missingOutcomeMarkets = eligible.filter((market) => dailyReturn(data, market, t, exit, BASE_FEE) === null);
+    if (missingOutcomeMarkets.length > 0) {
+      // Do not silently remove incomplete outcomes from a historical screen:
+      // missing exits can be related to delisting or failure. Keep the cohort
+      // out of the arithmetic, disclose it, and make the family ineligible.
+      const period = exit <= cut ? "discovery" : t >= cut ? "confirmation" : null;
+      if (period) incompleteOutcomeCohorts.push({
+        date: new Date(t).toISOString().slice(0, 10),
+        exitDate: new Date(exit).toISOString().slice(0, 10),
+        period,
+        missingMarkets: missingOutcomeMarkets,
+      });
+      continue;
+    }
     const picked = picks.map((x) => x.market);
-    const average = (markets, fee) => {
-      const returns = markets.map((m) => dailyReturn(data, m, t, exit, fee));
-      if (returns.some((value) => value === null)) return null;
-      return returns.length ? mean(returns) : null;
-    };
+    const average = (markets, fee) => mean(markets.map((market) => dailyReturn(data, market, t, exit, fee)));
     const pickNet = average(picked, BASE_FEE), universeNet = average(eligible, BASE_FEE);
     const pickStress = average(picked, STRESS_FEE), universeStress = average(eligible, STRESS_FEE);
-    if (pickNet === null || universeNet === null || pickStress === null || universeStress === null) continue;
     cohorts.push({ date: t, exitDate: exit, excess: pickNet - universeNet, stressExcess: pickStress - universeStress, benchmark: universeNet });
   }
   // Keep every discovery outcome wholly inside discovery. Signals before the
@@ -365,19 +375,26 @@ function runFamily(family, grammar, data) {
     });
   }
   const up = windows.filter((x) => x.benchmarkUp), down = windows.filter((x) => !x.benchmarkUp);
-  const discoveryPass = size >= 10 && windows.filter((x) => x.meanExcess > 0).length >= 4 &&
+  const incompleteDiscoveryCohorts = incompleteOutcomeCohorts.filter((cohort) => cohort.period === "discovery").length;
+  const incompleteConfirmationCohorts = incompleteOutcomeCohorts.filter((cohort) => cohort.period === "confirmation").length;
+  const completeOutcomeCoverage = incompleteOutcomeCohorts.length === 0;
+  const discoveryPass = completeOutcomeCoverage && size >= 10 && windows.filter((x) => x.meanExcess > 0).length >= 4 &&
     up.length > 0 && down.length > 0 && mean(up.map((x) => x.meanExcess)) > 0 &&
     mean(down.map((x) => x.meanExcess)) > 0 && windows.filter((x) => x.meanStressExcess > 0).length >= 4;
   const excess = confirm.map((c) => c.excess), m = mean(excess), sd = sampleStd(excess);
   const p = sd > 0 ? normalSf(m / (sd / Math.sqrt(excess.length))) : 1;
   const stressMean = mean(confirm.map((c) => c.stressExcess));
-  const secondPass = confirm.length >= 30 && m > 0 && p < 0.05 / grammar.k && stressMean > 0;
+  const secondPass = completeOutcomeCoverage && confirm.length >= 30 && m > 0 && p < 0.05 / grammar.k && stressMean > 0;
   return {
     id: family.id,
     kind: family.kind,
     cohorts: cohorts.length,
     discoveryCohorts: discovery.length,
     confirmationCohorts: confirm.length,
+    incompleteDiscoveryCohorts,
+    incompleteConfirmationCohorts,
+    incompleteOutcomeCohorts,
+    completeOutcomeCoverage,
     discoveryWindows: windows.map((w) => ({ count: w.count, meanExcess: w.meanExcess, meanStressExcess: w.meanStressExcess, benchmarkUp: w.benchmarkUp })),
     meanConfirmationExcess: m,
     oneSidedNormalP: p,
@@ -409,6 +426,7 @@ function screen({ grammar, grammarBytes, inputDir }) {
       historyWasAlreadyRead: true,
       currentMarketUniverseSurvivorshipBias: true,
       fillAtSignalCloseIsOptimistic: true,
+      incompleteOutcomePolicy: "incomplete eligible-universe exits are excluded from arithmetic, counted per family and evaluation period, and prevent forward-registration eligibility",
       costModel: "15 bp per side; stress 30 bp per side",
       confirmationPValue: "one-sided normal approximation; Bonferroni threshold 0.05/K",
       historyCutoff: "No daily row on or after 2026-11-05 is accepted; order-book data is not read.",
