@@ -46,5 +46,5 @@ validation_results:
   lint_scripts: PASS_0_ERRORS_57_EXISTING_WARNINGS_NO_CHANGED_FILE_WARNINGS
   preflight: PASS_NODE_24_22_3
   embedded_workflow_shell_syntax: PASS
-  aipos_yaml: PASS_843_FILES
+  aipos_yaml: PASS_844_FILES
 next_action: "Obtain exact-head CI and an independent review. Keep the PR Draft and do not trigger another paid run before merge; after protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result."

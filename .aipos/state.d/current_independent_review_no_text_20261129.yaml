@@ -23,7 +23,7 @@ current_independent_review_no_text_20261129:
     focused_tests: 39_pass
     workflow_authority_map: PASS_52_WORKFLOWS
     lint_scripts: PASS_0_ERRORS_57_EXISTING_WARNINGS_NO_CHANGED_FILE_WARNINGS
-    aipos_yaml: PASS_843_FILES
+    aipos_yaml: PASS_844_FILES
     preflight: PASS
     embedded_workflow_shell_syntax: PASS
     diff_check: PASS
