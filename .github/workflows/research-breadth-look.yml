@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
   actions: read
+  issues: read
 
 concurrency:
   group: research-breadth-look-${{ inputs.look }}
@@ -23,7 +24,7 @@ concurrency:
 
 jobs:
   look:
-    name: Fetch and evaluate one registered look
+    name: Breadth look ${{ inputs.look }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -58,30 +59,35 @@ jobs:
             exit 1
           fi
 
-      - name: Refuse a look with an existing result artifact
+      - name: Validate the staged ledger and reject any repeated computation
         env:
           GH_TOKEN: ${{ github.token }}
           LOOK: ${{ inputs.look }}
         run: |
           set -euo pipefail
-          artifact_name="breadth-look-${LOOK}"
-          artifact_run_ids="$(gh api --paginate --jq ".artifacts[] | select(.name == \"${artifact_name}\" and .expired == false and .workflow_run.head_branch == \"main\" and .workflow_run.repository_id == .workflow_run.head_repository_id) | .workflow_run.id" "/repos/${GITHUB_REPOSITORY}/actions/artifacts")"
-          if [[ -n "$artifact_run_ids" ]]; then
-            while IFS= read -r run_id; do
-              run_json="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
-              if jq -e --arg repository "$GITHUB_REPOSITORY" '
-                .event == "workflow_dispatch" and
-                .path == ".github/workflows/research-breadth-look.yml" and
-                .name == "Registered breadth staged look" and
-                .head_branch == "main" and
-                .head_repository.full_name == $repository and
-                .conclusion == "success"
-              ' <<<"$run_json" >/dev/null; then
-                echo "BREADTH_LOOK_RESULT_ALREADY_EXISTS"
-                exit 1
-              fi
-            done <<< "$artifact_run_ids"
-          fi
+          comments_file="$RUNNER_TEMP/breadth-ledger-comments.json"
+          runs_jsonl="$RUNNER_TEMP/breadth-look-runs.jsonl"
+          runs_file="$RUNNER_TEMP/breadth-look-runs.json"
+          guard_input="$RUNNER_TEMP/breadth-look-guard.json"
+
+          gh api --paginate --jq '.[]' \
+            "/repos/${GITHUB_REPOSITORY}/issues/3359/comments?per_page=100" | jq -s '.' > "$comments_file"
+
+          : > "$runs_jsonl"
+          run_ids="$(gh api --paginate --jq '.workflow_runs[].id' \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/research-breadth-look.yml/runs?branch=main&event=workflow_dispatch&per_page=100")"
+          while IFS= read -r run_id; do
+            [[ -n "$run_id" ]] || continue
+            [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "INVALID_WORKFLOW_RUN_ID"; exit 1; }
+            run_json="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}")"
+            jobs_json="$(gh api --paginate --jq '.jobs[]' \
+              "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" | jq -s '.')"
+            jq -cn --argjson run "$run_json" --argjson jobs "$jobs_json" '{run:$run,jobs:$jobs}' >> "$runs_jsonl"
+          done <<< "$run_ids"
+          jq -s '.' "$runs_jsonl" > "$runs_file"
+          jq -n --slurpfile comments "$comments_file" --slurpfile runs "$runs_file" \
+            '{comments:$comments[0],runs:$runs[0]}' > "$guard_input"
+          node scripts/alpha-lab/breadth-look.js guard "$LOOK" "$guard_input" "$GITHUB_RUN_ID"
 
       - name: Fetch registered daily candles
         run: node scripts/alpha-lab/breadth-look.js fetch "$RUNNER_TEMP/nusa-breadth-look"

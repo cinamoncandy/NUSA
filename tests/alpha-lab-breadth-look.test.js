@@ -15,12 +15,19 @@ const {
   addDays,
   assertLookTime,
   buildSeries,
+  createIndeterminateLedgerRecord,
+  createResultLedgerRecord,
   drawSchedule,
   evaluateLook,
+  formatLedgerComment,
   hashedEnvelope,
+  parseLedgerComments,
   runLook,
   serializeJson,
   sha256,
+  validateLookProgress,
+  validatePriorComputations,
+  validateSourceRun,
 } = require("../scripts/alpha-lab/breadth-look.js");
 
 function makeReturns(parts) {
@@ -69,6 +76,41 @@ function makeLookFixture(directory, fetchedAt, candlesByMarket) {
   }
   const manifest = hashedEnvelope({ schemaVersion: 1, fetchedAt, source: "synthetic-test", files });
   fs.writeFileSync(path.join(directory, "manifest.json"), serializeJson(manifest));
+}
+
+function makeSourceRun(runId, { branch = "main", path = ".github/workflows/research-breadth-look.yml", event = "workflow_dispatch" } = {}) {
+  return {
+    id: Number(runId),
+    event,
+    path,
+    name: "Registered breadth staged look",
+    head_branch: branch,
+    head_repository: { full_name: "cinamoncandy/NUSA" },
+    head_sha: String(runId).padStart(40, "0"),
+    status: "completed",
+    conclusion: "success",
+  };
+}
+
+function makeLedgerRecord(lookName, outcome, runId = 1) {
+  const manifestEnvelope = hashedEnvelope({ schemaVersion: 1, files: [] });
+  const resultEnvelope = hashedEnvelope({
+    schemaVersion: 1,
+    study: "RESEARCH_PREREG_BREADTH_FILTER_2026-11-25",
+    look: lookName,
+    outcome,
+    runAt: LOOKS[lookName].runAt,
+    computedAt: LOOKS[lookName].runAt,
+    manifestSha256: manifestEnvelope.sha256,
+    metrics: { syntheticFixture: true },
+  });
+  return createResultLedgerRecord({
+    lookName,
+    manifestEnvelope,
+    resultEnvelope,
+    sourceRun: makeSourceRun(runId),
+    recordedAt: new Date(Date.parse(LOOKS[lookName].runAt) + 60000).toISOString(),
+  });
 }
 
 test("registered market set is fixed and unique", () => {
@@ -123,16 +165,108 @@ test("a second look in the same data directory is refused", (t) => {
   }
 });
 
-test("workflow replay guard accepts prior results only from a successful main-branch dispatch", () => {
-  const workflowPath = path.resolve(__dirname, "../.github/workflows/research-breadth-look.yml");
-  const workflow = fs.readFileSync(workflowPath, "utf8");
-  assert.match(workflow, /workflow_run\.head_branch == \\\"main\\\"/);
-  assert.match(workflow, /workflow_run\.repository_id == \.workflow_run\.head_repository_id/);
-  assert.match(workflow, /\.event == "workflow_dispatch"/);
-  assert.match(workflow, /\.path == "\.github\/workflows\/research-breadth-look\.yml"/);
-  assert.match(workflow, /\.head_branch == "main"/);
-  assert.match(workflow, /\.head_repository\.full_name == \$repository/);
-  assert.match(workflow, /\.conclusion == "success"/);
+test("staged ledger allows only the registered next look and preserves accepted outcomes", () => {
+  const l30 = makeLedgerRecord("L30", "CONTINUE", 30);
+  const l60 = makeLedgerRecord("L60", "NO_INFORMATION_YET", 60);
+  const l90 = makeLedgerRecord("L90", "NOT_INFORMATIVE", 90);
+  assert.equal(validateLookProgress("L60", [l30], Date.parse(LOOKS.L60.runAt)).allowed, true);
+  assert.equal(validateLookProgress("L90", [l30, l60], Date.parse(LOOKS.L90.runAt)).allowed, true);
+  assert.equal(validateLookProgress("L183", [l30, l60, l90], Date.parse(LOOKS.L183.runAt)).allowed, true);
+});
+
+test("terminal early FAIL and L90 FAIL stop every later look", () => {
+  const l30Fail = makeLedgerRecord("L30", "FAIL_EARLY", 31);
+  assert.throws(() => validateLookProgress("L60", [l30Fail], Date.parse(LOOKS.L60.runAt)), /PRIOR_LOOK_TERMINATED/);
+
+  const l30 = makeLedgerRecord("L30", "NO_INFORMATION_YET", 32);
+  const l60Fail = makeLedgerRecord("L60", "FAIL_EARLY", 33);
+  assert.throws(() => validateLookProgress("L90", [l30, l60Fail], Date.parse(LOOKS.L90.runAt)), /PRIOR_LOOK_TERMINATED/);
+
+  const l60 = makeLedgerRecord("L60", "CONTINUE", 34);
+  const l90Fail = makeLedgerRecord("L90", "FAIL", 35);
+  assert.throws(() => validateLookProgress("L183", [l30, l60, l90Fail], Date.parse(LOOKS.L183.runAt)), /PRIOR_LOOK_TERMINATED/);
+});
+
+test("missing, duplicate, corrupt and indeterminate ledger entries fail closed", () => {
+  const l60 = makeLedgerRecord("L60", "CONTINUE", 61);
+  assert.throws(() => validateLookProgress("L90", [l60], Date.parse(LOOKS.L90.runAt)), /STAGE_GAP/);
+  const l30 = makeLedgerRecord("L30", "CONTINUE", 62);
+  assert.throws(() => validateLookProgress("L60", [l30, l30], Date.parse(LOOKS.L60.runAt)), /DUPLICATE_LOOK/);
+  const sameRunDifferentStage = makeLedgerRecord("L60", "CONTINUE", 62);
+  assert.throws(() => validateLookProgress("L60", [l30, sameRunDifferentStage], Date.parse(LOOKS.L60.runAt)), /DUPLICATE_LOOK_OR_RUN/);
+  assert.throws(() => validateLookProgress("L30", [l30], Date.parse(LOOKS.L30.runAt)), /RESULT_ALREADY_EXISTS/);
+
+  const sourceRun = makeSourceRun(63);
+  const unknown = createIndeterminateLedgerRecord({ lookName: "L30", sourceRun, reason: "RESULT_ARTIFACT_MISSING" });
+  assert.throws(() => validateLookProgress("L60", [unknown], Date.parse(LOOKS.L60.runAt)), /INDETERMINATE_BLOCKS/);
+
+  const json = JSON.parse(formatLedgerComment(l30).split("<!-- NUSA_BREADTH_LOOK_LEDGER_V1\n")[1].split("\nNUSA_BREADTH_LOOK_LEDGER_V1 -->")[0]);
+  json.outcome = "FAIL_EARLY";
+  const tampered = formatLedgerComment(l30).replace(/<!-- NUSA_BREADTH_LOOK_LEDGER_V1\r?\n[\s\S]*\r?\nNUSA_BREADTH_LOOK_LEDGER_V1 -->/, `<!-- NUSA_BREADTH_LOOK_LEDGER_V1\n${JSON.stringify(json)}\nNUSA_BREADTH_LOOK_LEDGER_V1 -->`);
+  assert.throws(() => parseLedgerComments([{ user: { login: "github-actions[bot]" }, body: tampered }]), /LEDGER_RESULT_INVALID/);
+  assert.deepEqual(parseLedgerComments([{ user: { login: "human" }, body: formatLedgerComment(l30) }]), []);
+});
+
+test("an unarchived look cannot be rerun after the artifact/history retention window", () => {
+  const deadline = Date.parse(LOOKS.L30.runAt) + 90 * 24 * 60 * 60 * 1000;
+  assert.throws(() => validateLookProgress("L30", [], deadline), /ARCHIVE_WINDOW_CLOSED/);
+});
+
+test("a prior successful computation blocks replay while a fetch-only failure can retry", () => {
+  const run = makeSourceRun(71);
+  const completed = [{
+    run,
+    jobs: [{
+      name: "Breadth look L30",
+      status: "completed",
+      steps: [{ name: "Compute the registered look once", status: "completed", conclusion: "success" }],
+    }],
+  }];
+  assert.throws(() => validatePriorComputations("L30", completed, 99), /NEEDS_LEDGER/);
+  const uncertainComputeFailure = [{
+    run: makeSourceRun(74),
+    jobs: [{ name: "Breadth look L30", status: "completed", steps: [{ name: "Compute the registered look once", status: "completed", conclusion: "failure" }] }],
+  }];
+  assert.throws(() => validatePriorComputations("L30", uncertainComputeFailure, 99), /NEEDS_LEDGER/);
+  const failedBeforeCompute = [{
+    run: makeSourceRun(72),
+    jobs: [{ name: "Breadth look L30", status: "completed", steps: [
+      { name: "Fetch registered daily candles", status: "completed", conclusion: "failure" },
+      { name: "Compute the registered look once", status: "completed", conclusion: "skipped" },
+    ] }],
+  }];
+  assert.equal(validatePriorComputations("L30", failedBeforeCompute, 99), true);
+  const computeStepUnknown = [{ run: makeSourceRun(77), jobs: [{ name: "Breadth look L30", status: "completed", steps: [] }] }];
+  assert.throws(() => validatePriorComputations("L30", computeStepUnknown, 99), /STEP_UNKNOWN/);
+  assert.throws(() => validatePriorComputations("L30", [{ ...completed[0], run: makeSourceRun(73, { branch: "topic" }) }], 99), /PROVENANCE_INVALID/);
+});
+
+test("durable writer is main workflow_run only; dispatch path has no write authority", () => {
+  const dispatchWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-look.yml"), "utf8").replace(/\r\n/g, "\n");
+  const writerWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-ledger.yml"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(dispatchWorkflow, /workflow_dispatch:/);
+  assert.match(dispatchWorkflow, /pull-requests:\s*read|issues:\s*read/);
+  assert.doesNotMatch(dispatchWorkflow, /(?:issues|pull-requests|contents|actions):\s*write/);
+  assert.match(dispatchWorkflow, /issues\/3359\/comments/);
+  assert.match(dispatchWorkflow, /research-breadth-look\.yml\/runs/);
+  assert.match(writerWorkflow, /workflow_run:/);
+  assert.match(writerWorkflow, /branches:\s*\[main\]/);
+  assert.match(writerWorkflow, /permissions:\s*\{\}/);
+  assert.doesNotMatch(writerWorkflow, /workflow_dispatch:/);
+  assert.match(writerWorkflow, /issues:\s*write/);
+  assert.doesNotMatch(writerWorkflow, /pull-requests:\s*write|contents:\s*write|actions:\s*write/);
+  assert.match(writerWorkflow, /\.head_repository\.full_name == \$repository/);
+  assert.match(writerWorkflow, /\.path == "\.github\/workflows\/research-breadth-look\.yml"/);
+  assert.match(writerWorkflow, /persist-credentials: false/);
+  assert.match(writerWorkflow, /ref: main/);
+  assert.doesNotMatch(writerWorkflow, /secrets\.[A-Z_]+/);
+  assert.doesNotThrow(() => validateSourceRun(makeSourceRun(75)));
+  assert.throws(() => validateSourceRun(makeSourceRun(76, { event: "pull_request" })), /PROVENANCE_INVALID/);
+});
+
+test("workflow authority baseline records only the ledger writer's issue-write scope", () => {
+  const baseline = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../.github/workflow-authority-map.json"), "utf8"));
+  assert.deepEqual(baseline.jobs["research-breadth-ledger.yml:record"].write, ["issues"]);
 });
 
 test("synthetic L90 path pins all seven registered conditions and the fixed placebo count", (t) => {

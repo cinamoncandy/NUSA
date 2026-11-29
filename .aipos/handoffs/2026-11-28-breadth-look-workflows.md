@@ -36,3 +36,19 @@ Review fix `60dc3088e0966a44d1c44a96b5bd7b518666ac9a` removes conditioning the p
 **Replay limitation:** artifacts expire after 90 days or can be deleted. Once absent, this workflow cannot know a result existed. Do not rerun a look after its artifact expires; a durable replay marker would require separately approved persistent-write scope. The workflow is read-only, so a dispatch from a non-main ref cannot write official artifacts or host state; however that ref runs its own editable workflow guard, and only same-repository main artifacts count as official prior results. No real fetch/look has been run.
 
 Keep PR #3359 in Draft and obtain independent review after exact-head CI. Do not run a real fetch/look, merge, release, access a host, or change safety authority.
+
+## Owner-approved P1 follow-up (2026-11-29)
+
+The owner approved closing both P1s from the independent review on the existing Draft PR #3359. The follow-up keeps the dispatch workflow read-only and adds `.github/workflows/research-breadth-ledger.yml`, a default-branch `workflow_run` handler. Its `record` job is the only job with `issues:write`; the scope is repository-level, recorded in `.github/workflow-authority-map.json`, and the code posts only to the fixed comment endpoint for PR #3359. It has no `contents`, `actions`, or `pull-requests` write scope. Repository administrators can edit/delete comments, so the ledger is described as append-only by the workflow, not immutable.
+
+The staged guard now enforces L30 → L60 → L90 → L183, stops after early/L90 failure, rejects duplicate or indeterminate entries, and consults same-repository `main` run history while available. The ledger carries the validated result payload after artifact expiry. A computation attempt with a missing/invalid artifact becomes `INDETERMINATE`; absence of a result after the 90-day recovery window fails closed rather than permitting a rerun. A failed/cancelled compute step without a ledger blocks retry; a fetch failure with compute explicitly skipped can retry.
+
+Current local validation on the P1 follow-up:
+
+- `node --test tests/alpha-lab-breadth-look.test.js`: 18/18 PASS; synthetic-only, no network.
+- `node --check scripts/alpha-lab/breadth-look.js`: PASS.
+- Workflow authority, action-input and action-pin validators; AIPOS YAML/provenance; platform-independent-test, repository-portability, Android-release-contract and runtime preflight validators: PASS.
+- The five component commands in `preflight` were run directly and all passed. `pnpm run preflight` was not run because pnpm 11.25 tried to purge the existing `node_modules` without a TTY and aborted before dependency changes. `pnpm run validate:full` was not rerun for this follow-up.
+- `git diff --check`: PASS. Exact-head CI is pending push.
+
+No real fetch/look or historical candle-value read was run. The durable ledger stores the result and manifest hash, not the raw candle files/full manifest; independent raw-input replay remains a follow-up limitation. PR #3359 stays Draft; do not merge, release, access a host, or change order/authority behavior.

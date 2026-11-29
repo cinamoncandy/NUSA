@@ -20,6 +20,15 @@ const SEED = 20261206;
 const PLACEBO_SCHEDULES = 10000;
 const COST_RATE = 0.0015;
 const STRESS_COST_RATE = 0.003;
+const LOOK_ORDER = Object.freeze(["L30", "L60", "L90", "L183"]);
+const LEDGER_MARKER_START = "<!-- NUSA_BREADTH_LOOK_LEDGER_V1";
+const LEDGER_MARKER_END = "NUSA_BREADTH_LOOK_LEDGER_V1 -->";
+const LEDGER_REPOSITORY = "cinamoncandy/NUSA";
+const BREADTH_WORKFLOW_PATH = ".github/workflows/research-breadth-look.yml";
+const BREADTH_WORKFLOW_NAME = "Registered breadth staged look";
+const BREADTH_JOB_PREFIX = "Breadth look ";
+const BREADTH_COMPUTE_STEP = "Compute the registered look once";
+const RESULT_RETENTION_MS = 90 * DAY_MS;
 
 // Static membership copied from the registered discovery/forward pool union,
 // with KRW-BTC added as required by the pre-registration.
@@ -65,6 +74,252 @@ function verifyEnvelope(envelope, label) {
   const actual = sha256(serializeJson(envelope.payload));
   if (typeof envelope.sha256 !== "string" || actual !== envelope.sha256) throw new Error(`${label}_HASH_MISMATCH`);
   return envelope.payload;
+}
+
+function isSha256(value) {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function validateSourceRun(run, repository = LEDGER_REPOSITORY) {
+  if (!run || typeof run !== "object") throw new Error("BREADTH_SOURCE_RUN_INVALID");
+  if (run.event !== "workflow_dispatch"
+    || run.path !== BREADTH_WORKFLOW_PATH
+    || run.name !== BREADTH_WORKFLOW_NAME
+    || run.head_branch !== "main"
+    || run.head_repository?.full_name !== repository
+    || run.status !== "completed"
+    || !Number.isSafeInteger(run.id)
+    || run.id <= 0
+    || typeof run.head_sha !== "string"
+    || !/^[0-9a-f]{40}$/i.test(run.head_sha)
+    || typeof run.conclusion !== "string") {
+    throw new Error("BREADTH_SOURCE_RUN_PROVENANCE_INVALID");
+  }
+  return run;
+}
+
+function validOutcomeForLook(lookName, outcome) {
+  if (lookName === "L30" || lookName === "L60") {
+    return ["NO_INFORMATION_YET", "CONTINUE", "FAIL_EARLY"].includes(outcome);
+  }
+  return ["PASS", "DEFENSIVE_ONLY_PASS", "NOT_INFORMATIVE", "FAIL"].includes(outcome);
+}
+
+function createResultLedgerRecord({ lookName, manifestEnvelope, resultEnvelope, sourceRun, recordedAt = new Date().toISOString() }) {
+  assertLookName(lookName);
+  validateSourceRun(sourceRun);
+  const manifest = verifyEnvelope(manifestEnvelope, "LEDGER_MANIFEST");
+  const result = verifyEnvelope(resultEnvelope, "LEDGER_RESULT");
+  if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.files)) throw new Error("BREADTH_LEDGER_MANIFEST_INVALID");
+  if (result.schemaVersion !== 1
+    || result.study !== "RESEARCH_PREREG_BREADTH_FILTER_2026-11-25"
+    || result.look !== lookName
+    || result.runAt !== LOOKS[lookName].runAt
+    || result.manifestSha256 !== manifestEnvelope.sha256
+    || !validOutcomeForLook(lookName, result.outcome)) {
+    throw new Error("BREADTH_LEDGER_RESULT_CONTRACT_INVALID");
+  }
+  const record = {
+    schemaVersion: 1,
+    state: "RESULT",
+    study: "RESEARCH_PREREG_BREADTH_FILTER_2026-11-25",
+    look: lookName,
+    outcome: result.outcome,
+    sourceRunId: String(sourceRun.id),
+    sourceRunConclusion: sourceRun.conclusion,
+    sourceHeadSha: sourceRun.head_sha,
+    sourceHeadBranch: sourceRun.head_branch,
+    sourceRepository: sourceRun.head_repository.full_name,
+    sourceWorkflowPath: sourceRun.path,
+    sourceWorkflowName: sourceRun.name,
+    recordedAt,
+    manifestSha256: manifestEnvelope.sha256,
+    resultSha256: sha256(serializeJson(result)),
+    result,
+  };
+  validateLedgerRecord(record);
+  return record;
+}
+
+function createIndeterminateLedgerRecord({ lookName, sourceRun, reason, recordedAt = new Date().toISOString() }) {
+  assertLookName(lookName);
+  validateSourceRun(sourceRun);
+  if (!["RESULT_ARTIFACT_MISSING", "RESULT_ARTIFACT_INVALID"].includes(reason)) {
+    throw new Error("BREADTH_LEDGER_INDETERMINATE_REASON_INVALID");
+  }
+  const record = {
+    schemaVersion: 1,
+    state: "INDETERMINATE",
+    study: "RESEARCH_PREREG_BREADTH_FILTER_2026-11-25",
+    look: lookName,
+    outcome: "UNKNOWN",
+    reason,
+    sourceRunId: String(sourceRun.id),
+    sourceRunConclusion: sourceRun.conclusion,
+    sourceHeadSha: sourceRun.head_sha,
+    sourceHeadBranch: sourceRun.head_branch,
+    sourceRepository: sourceRun.head_repository.full_name,
+    sourceWorkflowPath: sourceRun.path,
+    sourceWorkflowName: sourceRun.name,
+    recordedAt,
+  };
+  validateLedgerRecord(record);
+  return record;
+}
+
+function validateLedgerRecord(record) {
+  if (!record || typeof record !== "object" || record.schemaVersion !== 1
+    || record.study !== "RESEARCH_PREREG_BREADTH_FILTER_2026-11-25"
+    || !Object.prototype.hasOwnProperty.call(LOOKS, record.look)
+    || typeof record.sourceRunId !== "string"
+    || !/^[1-9][0-9]*$/.test(record.sourceRunId)
+    || !Number.isSafeInteger(Number(record.sourceRunId))
+    || typeof record.sourceRunConclusion !== "string"
+    || !/^[0-9a-f]{40}$/i.test(record.sourceHeadSha ?? "")
+    || record.sourceHeadBranch !== "main"
+    || record.sourceRepository !== LEDGER_REPOSITORY
+    || record.sourceWorkflowPath !== BREADTH_WORKFLOW_PATH
+    || record.sourceWorkflowName !== BREADTH_WORKFLOW_NAME
+    || !Number.isFinite(Date.parse(record.recordedAt))) {
+    throw new Error("BREADTH_LEDGER_RECORD_INVALID");
+  }
+  if (record.state === "INDETERMINATE") {
+    if (record.outcome !== "UNKNOWN"
+      || !["RESULT_ARTIFACT_MISSING", "RESULT_ARTIFACT_INVALID"].includes(record.reason)) {
+      throw new Error("BREADTH_LEDGER_INDETERMINATE_INVALID");
+    }
+    return record;
+  }
+  if (record.state !== "RESULT"
+    || !validOutcomeForLook(record.look, record.outcome)
+    || !record.result || typeof record.result !== "object"
+    || record.result.look !== record.look
+    || record.result.outcome !== record.outcome
+    || record.result.runAt !== LOOKS[record.look].runAt
+    || record.result.manifestSha256 !== record.manifestSha256
+    || !isSha256(record.manifestSha256)
+    || !isSha256(record.resultSha256)
+    || sha256(serializeJson(record.result)) !== record.resultSha256) {
+    throw new Error("BREADTH_LEDGER_RESULT_INVALID");
+  }
+  return record;
+}
+
+function parseLedgerComments(comments) {
+  if (!Array.isArray(comments)) throw new Error("BREADTH_LEDGER_COMMENTS_INVALID");
+  const records = [];
+  for (const comment of comments) {
+    if (comment?.user?.login !== "github-actions[bot]" || typeof comment.body !== "string") continue;
+    const start = comment.body.indexOf(LEDGER_MARKER_START);
+    if (start < 0) continue;
+    if (comment.body.indexOf(LEDGER_MARKER_START, start + LEDGER_MARKER_START.length) >= 0) {
+      throw new Error("BREADTH_LEDGER_COMMENT_DUPLICATE_MARKER");
+    }
+    const jsonStart = comment.body.indexOf("\n", start + LEDGER_MARKER_START.length);
+    const end = comment.body.indexOf(`\n${LEDGER_MARKER_END}`, jsonStart + 1);
+    if (jsonStart < 0 || end < 0) throw new Error("BREADTH_LEDGER_COMMENT_MARKER_INVALID");
+    let record;
+    try {
+      record = JSON.parse(comment.body.slice(jsonStart + 1, end));
+    } catch {
+      throw new Error("BREADTH_LEDGER_COMMENT_JSON_INVALID");
+    }
+    records.push(validateLedgerRecord(record));
+  }
+  return records;
+}
+
+function validateLookProgress(lookName, records, now = Date.now()) {
+  assertLookName(lookName);
+  if (!Array.isArray(records)) throw new Error("BREADTH_LEDGER_RECORDS_INVALID");
+  const byLook = new Map();
+  const bySourceRun = new Set();
+  for (const rawRecord of records) {
+    const record = validateLedgerRecord(rawRecord);
+    if (byLook.has(record.look) || bySourceRun.has(record.sourceRunId)) {
+      throw new Error("BREADTH_LEDGER_DUPLICATE_LOOK_OR_RUN");
+    }
+    byLook.set(record.look, record);
+    bySourceRun.add(record.sourceRunId);
+  }
+
+  for (let index = 0; index < LOOK_ORDER.length; index += 1) {
+    const priorLook = LOOK_ORDER[index];
+    const prior = byLook.get(priorLook);
+    if (!prior) {
+      if (LOOK_ORDER.slice(index + 1).some((laterLook) => byLook.has(laterLook))) {
+        throw new Error("BREADTH_LEDGER_STAGE_GAP");
+      }
+      break;
+    }
+    if (prior.state === "INDETERMINATE") throw new Error("BREADTH_LEDGER_INDETERMINATE_BLOCKS_STUDY");
+    const allowedToContinue = index < 2
+      ? ["NO_INFORMATION_YET", "CONTINUE"].includes(prior.outcome)
+      : index === 2
+        ? ["PASS", "DEFENSIVE_ONLY_PASS", "NOT_INFORMATIVE"].includes(prior.outcome)
+        : false;
+    if (!allowedToContinue && index < LOOK_ORDER.length - 1) throw new Error("BREADTH_LEDGER_PRIOR_LOOK_TERMINATED_STUDY");
+  }
+
+  if (byLook.has(lookName)) throw new Error("BREADTH_LOOK_RESULT_ALREADY_EXISTS");
+  const nextLook = LOOK_ORDER.find((candidate) => !byLook.has(candidate));
+  if (nextLook !== lookName) throw new Error("BREADTH_LOOK_PREVIOUS_STAGE_REQUIRED");
+  if (Number(now) >= Date.parse(LOOKS[lookName].runAt) + RESULT_RETENTION_MS) {
+    throw new Error("BREADTH_LOOK_LEDGER_ARCHIVE_WINDOW_CLOSED");
+  }
+  return { look: lookName, allowed: true, priorResults: [...byLook.keys()] };
+}
+
+function validatePriorComputations(lookName, runs, currentRunId) {
+  assertLookName(lookName);
+  if (!Array.isArray(runs)) throw new Error("BREADTH_WORKFLOW_RUNS_INVALID");
+  for (const entry of runs) {
+    const run = entry?.run;
+    if (!run || String(run.id) === String(currentRunId)) continue;
+    const matchingJobs = (Array.isArray(entry.jobs) ? entry.jobs : [])
+      .filter((job) => job.name === `${BREADTH_JOB_PREFIX}${lookName}`);
+    if (matchingJobs.length === 0) continue;
+    validateSourceRun(run);
+    if (matchingJobs.length > 1) throw new Error("BREADTH_PRIOR_COMPUTATION_JOB_DUPLICATE");
+    const job = matchingJobs[0];
+    if (job.status === "queued" || job.status === "in_progress") throw new Error("BREADTH_PRIOR_COMPUTATION_STILL_ACTIVE");
+    if (!Array.isArray(job.steps)) throw new Error("BREADTH_PRIOR_COMPUTATION_STEPS_UNKNOWN");
+    const compute = job.steps.find((step) => step.name === BREADTH_COMPUTE_STEP);
+    if (!compute) throw new Error("BREADTH_PRIOR_COMPUTATION_STEP_UNKNOWN");
+    // Once the compute step was entered, its outcome may be uncertain unless
+    // the writer has archived a result or an INDETERMINATE record. A failed or
+    // cancelled compute step must not be treated like a pre-compute fetch
+    // failure; the ledger writer will record UNKNOWN if no valid artifact exists.
+    if (compute.conclusion !== "skipped") {
+      throw new Error("BREADTH_PRIOR_COMPUTATION_NEEDS_LEDGER");
+    }
+  }
+  return true;
+}
+
+function formatLedgerComment(record) {
+  validateLedgerRecord(record);
+  const statusText = record.state === "RESULT"
+    ? `**Outcome:** \`${record.outcome}\`\n\n**Result SHA-256:** \`${record.resultSha256}\``
+    : `**Outcome:** \`UNKNOWN\` (fail closed)\n\n**Reason:** \`${record.reason}\``;
+  return [
+    `Breadth staged-look record for \`${record.look}\`. This append-only record gates later looks and survives run-artifact expiry. Repository administrators can edit or delete PR comments; guards fail closed on detectable corruption, gaps or duplicates, and refuse an unarchived look after the 90-day recovery window.`,
+    "",
+    statusText,
+    "",
+    `**Source run:** https://github.com/${record.sourceRepository}/actions/runs/${record.sourceRunId} (head \`${record.sourceHeadSha}\`, conclusion \`${record.sourceRunConclusion}\`)`,
+    `**Manifest SHA-256:** \`${record.manifestSha256 ?? "unavailable"}\``,
+    "",
+    `${LEDGER_MARKER_START}\n${JSON.stringify(record)}\n${LEDGER_MARKER_END}`,
+  ].join("\n");
+}
+
+function readJsonFile(filePath, label) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    throw new Error(`${label}_JSON_INVALID`);
+  }
 }
 
 function dateMs(date) {
@@ -535,6 +790,44 @@ function runLook(directory, lookName) {
 }
 
 async function main(argv = process.argv.slice(2)) {
+  if (argv[0] === "guard" && argv.length === 4) {
+    const lookName = argv[1];
+    const input = readJsonFile(argv[2], "BREADTH_GUARD_INPUT");
+    if (!input || typeof input !== "object") throw new Error("BREADTH_GUARD_INPUT_INVALID");
+    const records = parseLedgerComments(input.comments);
+    const progress = validateLookProgress(lookName, records);
+    validatePriorComputations(lookName, input.runs, argv[3]);
+    process.stdout.write(`BREADTH_LOOK_ALLOWED ${progress.look}\n`);
+    return;
+  }
+  if (argv[0] === "ledger-result" && argv.length === 6) {
+    const record = createResultLedgerRecord({
+      lookName: argv[1],
+      manifestEnvelope: readJsonFile(argv[2], "BREADTH_LEDGER_MANIFEST"),
+      resultEnvelope: readJsonFile(argv[3], "BREADTH_LEDGER_RESULT"),
+      sourceRun: readJsonFile(argv[4], "BREADTH_LEDGER_SOURCE_RUN"),
+    });
+    fs.writeFileSync(argv[5], formatLedgerComment(record), { flag: "wx" });
+    process.stdout.write(`BREADTH_LEDGER_RECORD_READY ${record.look} run=${record.sourceRunId}\n`);
+    return;
+  }
+  if (argv[0] === "ledger-indeterminate" && argv.length === 5) {
+    const record = createIndeterminateLedgerRecord({
+      lookName: argv[1],
+      sourceRun: readJsonFile(argv[2], "BREADTH_LEDGER_SOURCE_RUN"),
+      reason: argv[3],
+    });
+    fs.writeFileSync(argv[4], formatLedgerComment(record), { flag: "wx" });
+    process.stdout.write(`BREADTH_LEDGER_INDETERMINATE ${record.look} run=${record.sourceRunId}\n`);
+    return;
+  }
+  if (argv[0] === "ledger-run-status" && argv.length === 3) {
+    const comments = readJsonFile(argv[2], "BREADTH_LEDGER_COMMENTS");
+    const records = parseLedgerComments(comments);
+    const found = records.some((record) => record.sourceRunId === argv[1]);
+    process.stdout.write(`${found ? "RECORDED" : "NOT_RECORDED"}\n`);
+    return;
+  }
   if (argv[0] === "fetch" && argv.length === 2) {
     const result = await fetchDataset(path.resolve(argv[1]));
     process.stdout.write(`BREADTH_FETCH_WRITTEN ${result.manifestPath} sha256=${result.manifestSha256} fetchedAt=${result.fetchedAt}\n`);
@@ -545,7 +838,7 @@ async function main(argv = process.argv.slice(2)) {
     process.stdout.write(serializeJson(result.envelope));
     return;
   }
-  throw new Error("USAGE: fetch <dir> | look <L30|L60|L90|L183> <dir>");
+  throw new Error("USAGE: fetch <dir> | look <L30|L60|L90|L183> <dir> | guard <look> <guard-input.json> <run-id> | ledger-result <look> <manifest.json> <result.json> <source-run.json> <comment.md> | ledger-indeterminate <look> <source-run.json> <reason> <comment.md> | ledger-run-status <run-id> <comments.json>");
 }
 
 if (require.main === module) {
@@ -563,10 +856,18 @@ module.exports = {
   addDays,
   assertLookTime,
   buildSeries,
+  createIndeterminateLedgerRecord,
+  createResultLedgerRecord,
   drawSchedule,
   evaluateLook,
+  formatLedgerComment,
   hashedEnvelope,
+  parseLedgerComments,
   runLook,
   serializeJson,
   sha256,
+  validateLedgerRecord,
+  validateLookProgress,
+  validatePriorComputations,
+  validateSourceRun,
 };
