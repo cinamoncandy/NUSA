@@ -4,7 +4,7 @@ current_alpha_lab_registry_e1_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-registry-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  implementation_sha: 4b6588a7041c9afa0fc4bc7ca856e3d58475db57
+  implementation_sha: 7126c16f79cb3d806cc54287e038b58326ec13ba
   pull_request: 3355
   pull_request_state: DRAFT
   scope: offline_prospective_hypothesis_registry_only
@@ -21,18 +21,18 @@ current_alpha_lab_registry_e1_20261128:
     order_book_data_read: false
   verification:
     node_check: PASS
-    focused_tests: "16/16 PASS; later declared look cannot skip an unresolved earlier look; oversized append rejected without changing prior rows"
+    focused_tests: "16/16 PASS; semantic duplicate refused across changed ID/name/alpha/K/look schedule; distinct signal accepted; later look sequencing and oversized append guards pass"
     aipos_truth: "PASS; generated from current branch through node scripts/generate-aipos-current-truth.js --stdout"
     aipos_yaml: "PASS (841 files)"
     work_order_index: PASS
     preflight: PASS
     prior_exact_head_ci: "PASS at 7f8aaf0d749b6bab8d82a49b23633dbc0ee31767; required checks green, optional causal jobs skipped"
     prior_review_fix_head_ci: "PASS at 4b6588a7041c9afa0fc4bc7ca856e3d58475db57; CI, PAPER runtime evidence, and restricted readiness checks PASS; optional causal jobs skipped"
-    exact_head_ci: PENDING_AIPOS_UPDATE_HEAD
+    exact_head_ci: PENDING_FINAL_AIPOS_COMMIT
     independent_review: PENDING
   limitations:
     - "A VERDICT result file is structurally bound and hashed, but the registry does not recompute the statistical result or authenticate its producer. PASS is a recorded claim, not an independently verified statistical conclusion; the work order provides no evaluator trust anchor."
     - "Local UTC system time is not trusted-time attestation."
     - "A full history rewrite with recomputed hashes cannot be detected by a hash chain alone."
-  next: "Keep PR #3355 Draft. Exact-head CI is pending after the AIPOS follow-up. Design-owner approval of an evaluator provenance contract is required before PASS claims can be treated as validated evidence; do not merge or release."
+  next: "Keep PR #3355 Draft. Semantic duplicate fix is committed locally; push the code and AIPOS evidence, then obtain exact-head CI plus non-author review. Evaluator provenance remains an independent open limitation; do not merge or release."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
