@@ -178,6 +178,17 @@ test("a fixed-market HTTP 404 fails the fetch instead of silently omitting that 
   );
 });
 
+test("an empty successful response fails instead of silently omitting a fixed market", async () => {
+  await assert.rejects(
+    () => fetchMarketCandles(MARKETS[0], "2027-01-05T04:00:00.000Z", async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    })),
+    /UPBIT_EMPTY_MARKET_HISTORY/,
+  );
+});
+
 test("date guard refuses each registered look until its run time", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LOOKS.L30.runAt) - 1 });
   for (const [lookName, look] of Object.entries(LOOKS)) {

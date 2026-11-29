@@ -741,6 +741,7 @@ async function fetchMarketCandles(market, fetchedAt, fetchImpl = globalThis.fetc
     previousOldest = oldestDate;
     cursor = `${oldestDate}T00:00:00.000Z`;
   }
+  if (candles.size === 0) throw new Error("UPBIT_EMPTY_MARKET_HISTORY");
   return [...candles.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, close]) => ({ date, close }));
 }
 
