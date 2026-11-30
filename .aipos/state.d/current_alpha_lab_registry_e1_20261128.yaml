@@ -4,7 +4,7 @@ current_alpha_lab_registry_e1_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-registry-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
-  implementation_sha: 7126c16f79cb3d806cc54287e038b58326ec13ba
+  implementation_sha: 34af2ad99e15afd8df28ec2a49f62260a5c2908e
   pull_request: 3355
   pull_request_state: DRAFT
   scope: offline_prospective_hypothesis_registry_only
@@ -16,26 +16,30 @@ current_alpha_lab_registry_e1_20261128:
       - scripts/alpha-lab/registry.js
       - research/alpha-lab/registry/.gitkeep
       - tests/alpha-lab-registry.test.js
+      - docs/ALPHA_LAB_COMPLETION_ROADMAP_2026-11-26.md
     production_hypotheses_created: false
     market_data_read: false
     order_book_data_read: false
   verification:
     node_check: PASS
-    focused_tests: "22/22 PASS; includes unverified verdict output; 60/60 combined synthetic E1/E3/E4/E5 tests pass"
-    aipos_truth: "PASS; generated from current branch through node scripts/generate-aipos-current-truth.js --stdout"
-    aipos_yaml: "PASS (841 files)"
+    focused_tests: "27/27 PASS; strict-signal replay and CLI row-hash regression coverage added; two strict-signal regressions fail on reviewed pre-fix head 19de40a5544eb3626d6d90164f5cc93330f19d29"
+    aipos_truth: "PASS; pnpm run aipos:truth generated local .aipos/CURRENT_TRUTH.md"
+    aipos_yaml: "PASS (843 files)"
     work_order_index: PASS
+    work_order_provenance: PASS
     preflight: PASS
     prior_exact_head_ci: "PASS at 7f8aaf0d749b6bab8d82a49b23633dbc0ee31767; required checks green, optional causal jobs skipped"
     prior_review_fix_head_ci: "PASS at 4b6588a7041c9afa0fc4bc7ca856e3d58475db57; CI, PAPER runtime evidence, and restricted readiness checks PASS; optional causal jobs skipped"
-    exact_head_ci: PENDING_VERDICT_VERIFICATION_MARKER
+    previous_branch_head_ci: "PASS at 050dc58d710ac8fed8a0b504edd575259859bcb7; all six GitHub workflows, including CI and Actual PAPER Runtime Evidence, succeeded"
+    exact_head_ci: PENDING_FINAL_PUSH
     independent_review: PENDING
   limitations:
-    - "A VERDICT result file is structurally bound and hashed, but the registry does not recompute the statistical result or authenticate its producer. PASS is a recorded claim, not an independently verified statistical conclusion; the work order provides no evaluator trust anchor."
-    - "E1 output explicitly marks verdicts as not verified by the registry, but E5's fixed export currently drops this marker and the phone panel displays PASS as a successful test. E5/contracts/UI need a coordinated design-owner fix; do not claim this closes the downstream issue."
+    - "A VERDICT result file is structurally bound and hashed, but the registry does not recompute the statistical result or authenticate its producer. CLAIMED_PASS and CLAIMED_FAIL are recorded claims, not independently verified statistical conclusions; no evaluator trust anchor exists."
+    - "The roadmap now requires the E5/phone display to say '기록된 주장'. The separate phone integration does not yet accept CLAIMED_* states or use this wording; no app code is in this PR."
+    - "Programme alpha 0.05 remains an owner-changeable assumption, not an adopted or configured policy. No programme.json was created; registration fails closed until the owner supplies the intended policy file."
     - "Local UTC system time is not trusted-time attestation."
     - "Existing histories with regressed event timestamps will fail closed; investigate without deleting or rewriting records. No production registry was inspected."
-    - "A full history rewrite with recomputed hashes cannot be detected by a hash chain alone."
-    - "Momentum records with extra fields or lookbacks outside 1..3650 that were previously accepted will fail registry verification; no production registry has been verified or migrated. Other signal kinds remain open-ended and do not have a general semantic-equivalence guarantee."
-  next: "Publish the verdict-verification marker to Draft PR #3355, verify fresh exact-head CI and obtain non-author review. Coordinate E5/contracts/UI handling with the design owner; annual alpha admission, evaluator provenance and unsupported-signal equivalence remain open."
+    - "A full history rewrite with recomputed hashes cannot be detected by a hash chain alone. CLI append output prints rowSha256, but no external tip anchor is implemented here."
+    - "Previously accepted registry histories with unsupported signal kinds or extra signal fields now fail closed under the strict per-kind replay grammar; no production registry has been verified or migrated."
+  next: "Push the repaired head and verify its exact-head GitHub workflows. Keep PR #3355 Draft pending a fresh non-author review. Ask the design owner to clarify whether the work-order phrase 'test id, alpha' means stable semantic fields; do not weaken duplicate prevention by hashing registry IDs or alpha allocations."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
