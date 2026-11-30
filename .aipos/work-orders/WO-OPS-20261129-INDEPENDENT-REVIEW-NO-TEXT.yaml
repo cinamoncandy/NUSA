@@ -117,5 +117,7 @@ review_followup_owner_report_64addfd_20261130:
   exact_head_ci_for_new_followup:
     reviewed_parent_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
     reviewed_parent_ci: PASS_6_OF_6
-    new_test_commit_ci: PENDING_PUSH
-  next_action: "Push the locally validated regression tests and AIPOS evidence on the existing branch, verify exact-head CI, keep #3367 Draft, and obtain a fresh non-author review. Keep the post-inclusion API observation for later."
+    code_and_test_head: 224a581360e5cda27ca07c91cb62b03364c35390
+    code_and_test_head_ci: PASS_6_OF_6
+    code_and_test_head_runs: "CI 46430796549; Actual PAPER 46430796778; LIVE activation 46430796548; LIVE capability 46430796568; LIVE transport 46430798007; read-only broker 46430796614"
+  next_action: "Keep #3367 Draft and obtain a fresh non-author review of the latest PR head. Keep the post-inclusion API observation for later; do not make a paid API call before protected-main inclusion."

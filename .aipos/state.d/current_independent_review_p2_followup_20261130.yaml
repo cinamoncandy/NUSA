@@ -1,10 +1,11 @@
 current_independent_review_p2_followup_20261130:
   work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
-  status: LOCAL_VALIDATED_PENDING_PUSH
+  status: PUSHED_VALIDATED_PENDING_FRESH_REVIEW
   branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
   pull_request: 3367
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3367
   pull_request_state: OPEN_DRAFT
+  latest_code_head: 224a581360e5cda27ca07c91cb62b03364c35390
   reviewed_parent_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
   owner_provided_review:
     verdict: ACCEPT_WITH_P2
@@ -32,6 +33,13 @@ current_independent_review_p2_followup_20261130:
     restricted_live_capability: 46423127571
     restricted_live_transport: 46423127624
     read_only_broker: 46423127663
-  new_followup_exact_head_ci: PENDING_PUSH
-  next: "Validate the added AIPOS entry, push the regression tests and evidence on the same branch, verify exact-head CI, keep #3367 Draft, and obtain a fresh non-author review. Do not make a paid API call before protected-main inclusion."
+  latest_code_head_exact_ci:
+    status: PASS_6_OF_6
+    ci: 46430796549
+    actual_paper: 46430796778
+    restricted_live_activation: 46430796548
+    restricted_live_capability: 46430796568
+    restricted_live_transport: 46430798007
+    read_only_broker: 46430796614
+  next: "Keep #3367 Draft and obtain a fresh non-author review of the latest PR head. Do not make a paid API call before protected-main inclusion."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
