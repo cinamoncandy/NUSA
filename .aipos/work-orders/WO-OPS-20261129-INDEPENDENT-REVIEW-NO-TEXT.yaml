@@ -54,4 +54,21 @@ validation_results:
   latest_recorded_exact_head_ci: PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad
   independent_review: PENDING_DISTINCT_REVIEWER
   review_state: "GitHub review list is empty. This PR is authored by the connected account; the same-account review attempt on #3363 was rejected with HTTP 422. No review identity or permission was changed."
-  next_action: "Obtain a review from a distinct non-author identity; keep #3367 Draft and do not trigger another paid run before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record the sanitized result. No host, release, or order-path action is authorized by this work order."
+review_followup_2026_11_30:
+  source: "Owner-provided read-only subagent report on PR #3367 HEAD b846fe1f10c8417433b204ec4036e51689b8e3e9; advisory report only, no GitHub review was submitted."
+  reported_verdict: ACCEPT_WITH_MINOR_FINDINGS
+  findings_and_disposition:
+    - "Confirmed: an OUTCOME=REVIEWED result whose post-job renderer rejects the checked text could replace an existing failure comment. The workflow now sets rendered_success only after render succeeds and only then patches an existing comment. An executable workflow-step regression test covers both the rejected-render refusal and the successful replacement."
+    - "Corrected: the gpt-6-luna source comment no longer states an unverified default reasoning mode or token-budget cause; it records that the first NO_TEXT cause is unknown."
+    - "Confirmed and corrected: the select job exposed ok=true before rejecting an over-limit diff. Since the post job uses always(), it could emit a NOT_RUN comment after a failed selection. ok=true is now written only after prompt collection, or for a previously reviewed exact head; tests exercise oversized and bounded diffs."
+    - "AIPOS evidence was stale relative to the reported HEAD; this follow-up records the review, current implementation SHA, and current exact-head checks after they are verified."
+  local_validation:
+    focused_tests: PASS_43_OF_43_WITH_NODE_PATH
+    workflow_authority_map: PASS_52_WORKFLOWS
+    aipos_yaml: PASS_844_FILES
+    direct_preflight_components: PASS
+    git_diff_check: PASS
+    node_check: PASS
+    pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
+    lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
+  next_action: "Keep #3367 Draft. Push the tested follow-up on the existing branch, verify all required workflows on the resulting exact head, record exact SHAs and run IDs, then obtain a fresh distinct non-author review of that changed head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."

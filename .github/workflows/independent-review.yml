@@ -69,10 +69,13 @@ jobs:
           marker="<!-- nusa-independent-review sha=$sha -->"
           matches="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" --jq ".[] | select(.user.login == \"github-actions[bot]\") | select((.body // \"\") | contains(\"$marker\")) | [.id, ((.body // \"\") | test(\"VERDICT: (ACCEPT WITH P2|ACCEPT|REJECT)\"))] | @tsv")"
           already_reviewed="$(printf '%s\n' "$matches" | awk -F '\t' '$2 == "true" { found = 1 } END { print found ? "true" : "false" }')"
-          echo "head_sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "already_reviewed=$already_reviewed" >> "$GITHUB_OUTPUT"
-          echo "ok=true" >> "$GITHUB_OUTPUT"
-          if [ "$already_reviewed" = "true" ]; then echo "a successful review already exists for this head; skipping the paid model call"; exit 0; fi
+          if [ "$already_reviewed" = "true" ]; then
+            echo "head_sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "already_reviewed=true" >> "$GITHUB_OUTPUT"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "a successful review already exists for this head; skipping the paid model call"
+            exit 0
+          fi
           mkdir -p review-input
           # Title only (capped), never the PR body. Everything below the marker is untrusted data for the reviewer.
           title="$(printf '%s' "$json" | jq -r '.title' | tr -d '\r\n' | cut -c1-200)"
@@ -81,6 +84,9 @@ jobs:
           bytes="$(wc -c < review-input/pr.diff)"
           if [ "$bytes" -gt 150000 ]; then echo "diff is $bytes bytes; over the 150000 byte limit, no partial review is made"; exit 1; fi
           { cat scripts/independent-review-prompt.md; echo; echo "=== UNTRUSTED PR DATA ==="; echo "Expected head sha for the HEAD line: $sha"; cat review-input/meta.txt; echo "--- diff ---"; cat review-input/pr.diff; } > review-input/prompt.txt
+          echo "head_sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "already_reviewed=false" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.pr.outputs.ok == 'true' && steps.pr.outputs.already_reviewed != 'true'
         with:
@@ -181,6 +187,7 @@ jobs:
           existing_success="$(printf '%s\n' "$matches" | awk -F '\t' '$2 == "true" { found = 1 } END { print found ? "true" : "false" }')"
           if [ "$existing_success" = "true" ]; then echo "a successful review comment already exists; keeping it unchanged"; exit 0; fi
           detail=""
+          rendered_success=false
           if [ -s review-out/checked.txt ]; then
             diagnostic="$(head -n 1 review-out/checked.txt)"
             if [[ "$diagnostic" =~ ^REVIEW_OUTPUT_REJECTED\ reason=([A-Z0-9_]{1,40})$ ]]; then detail=" reason=${BASH_REMATCH[1]}"; fi
@@ -196,6 +203,7 @@ jobs:
             if [ "$OUTCOME" = "REVIEWED" ] && [ -s review-out/checked.txt ] \
                && node scripts/independent-review-sanitize.js render "$HEAD_SHA" review-out/checked.txt rendered.md; then
               cat rendered.md
+              rendered_success=true
             else
               echo "No review result was produced: $OUTCOME$detail."
               echo
@@ -203,7 +211,7 @@ jobs:
             fi
           } > comment.md
           if [ -n "$existing" ]; then
-            if [ "$OUTCOME" != "REVIEWED" ]; then echo "an existing failure comment is kept until a successful result is available"; exit 0; fi
+            if [ "$rendered_success" != "true" ]; then echo "an existing failure comment is kept until a successfully rendered result is available"; exit 0; fi
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@comment.md >/dev/null
           else
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -F body=@comment.md >/dev/null

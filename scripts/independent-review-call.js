@@ -58,9 +58,8 @@ async function callReview({ apiKey, model, prompt, fetchImpl = globalThis.fetch 
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let response;
   const requestBody = { model, input: prompt, max_output_tokens: MAX_OUTPUT_TOKENS, store: false };
-  // gpt-6-luna is the configured low-cost reviewer. Its default is medium reasoning, which
-  // consumes the same output-token budget as visible text; none keeps this bounded review cheap
-  // and leaves the token budget for the required verdict and findings.
+  // The first live NO_TEXT result did not retain the raw response, so its cause is unknown.
+  // Keep this selected reasoning setting explicit without treating it as a proven fix.
   if (model === "gpt-6-luna") requestBody.reasoning = { effort: "none" };
   try {
     // No `tools`, no `tool_choice`, no `previous_response_id`, no `stream`. `store: false` ASKS the provider not to store the response; it does not guarantee that

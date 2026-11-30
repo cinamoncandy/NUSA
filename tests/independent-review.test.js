@@ -19,6 +19,73 @@ const H = "a".repeat(40);
 const scope = "SCOPE: static review of the given diff only; no tests were run.";
 const good = (extra = "P2: runtime.ts:12 the guard ignores a typo.") => `VERDICT: ACCEPT WITH P2\nHEAD: ${H}\n${extra}\n${scope}\n`;
 
+function runWorkflowStep(jobName, stepId, { checkedText = null, existingComment = "failure", diffBytes = 16 } = {}) {
+  const workflowJob = workflow.jobs[jobName];
+  const step = workflowJob.steps.find((candidate) => candidate.id === stepId || candidate.name === stepId);
+  assert.ok(step, `missing ${jobName}.${stepId} workflow step`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-review-step-"));
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  const scripts = path.join(dir, "scripts");
+  fs.mkdirSync(scripts);
+  for (const file of ["independent-review-prompt.md", "independent-review-sanitize.js"]) {
+    fs.copyFileSync(path.join(root, "scripts", file), path.join(scripts, file));
+  }
+  const output = path.join(dir, "github-output");
+  const mutations = path.join(dir, "mutations");
+  const gh = `#!/bin/sh
+printf '%s\\n' "$*" >> "$GH_CALL_LOG"
+case "$*" in
+  *"pulls/7 --jq .head.sha"*) printf '%s\\n' "$CURRENT_HEAD" ;;
+  *"application/vnd.github.v3.diff"*) head -c "$DIFF_BYTES" /dev/zero | tr '\\000' x ;;
+  *"pulls/7"*) printf '%s\\n' "$PR_JSON" ;;
+  *"comments?per_page=100"*)
+    case "$EXISTING_COMMENT" in
+      failure) printf '123\\tfalse\\n' ;;
+      success) printf '123\\ttrue\\n' ;;
+      none) : ;;
+    esac
+    ;;
+  *"--method PATCH"*) printf 'PATCH\\n' >> "$GH_MUTATIONS" ;;
+  *"issues/7/comments"*) printf 'POST\\n' >> "$GH_MUTATIONS" ;;
+  *) echo 'unexpected gh invocation' >&2; exit 99 ;;
+esac
+`;
+  fs.writeFileSync(path.join(bin, "gh"), gh, { mode: 0o755 });
+  const env = {
+    ...process.env,
+    PATH: `${bin}${path.delimiter}${process.env.PATH || ""}`,
+    GH_CALL_LOG: path.join(dir, "gh-calls"),
+    GH_MUTATIONS: mutations,
+    GITHUB_OUTPUT: output,
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    PR_NUMBER: "7",
+    HEAD_SHA: H,
+    CURRENT_HEAD: H,
+    PR_JSON: JSON.stringify({ state: "open", base: { ref: "main" }, head: { repo: { full_name: "cinamoncandy/NUSA" }, sha: H }, title: "test" }),
+    EXISTING_COMMENT: existingComment,
+    DIFF_BYTES: String(diffBytes),
+    GH_TOKEN: "test-token",
+    OUTCOME: "REVIEWED",
+    RUN_URL: "https://example.invalid/run/1",
+  };
+  if (jobName === "post") {
+    fs.mkdirSync(path.join(dir, "review-out"));
+    fs.writeFileSync(path.join(dir, "review-out", "checked.txt"), checkedText ?? good());
+  }
+  try {
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", step.run], { cwd: dir, env, encoding: "utf8" });
+    return {
+      ...result,
+      output: fs.existsSync(output) ? fs.readFileSync(output, "utf8") : "",
+      mutations: fs.existsSync(mutations) ? fs.readFileSync(mutations, "utf8") : "",
+      calls: fs.existsSync(env.GH_CALL_LOG) ? fs.readFileSync(env.GH_CALL_LOG, "utf8") : "",
+    };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 test("workflow: dispatch only, so the definition is always the one on main", () => {
   assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
   assert.doesNotMatch(workflowText, /^\s*(pull_request|pull_request_target|workflow_run|schedule|issue_comment|push)\s*:/m);
@@ -71,6 +138,36 @@ test("workflow: successful exact-head reviews skip paid calls and failed comment
   assert.match(workflowText, /VERDICT: \(ACCEPT WITH P2\|ACCEPT\|REJECT\)/);
   assert.match(workflowText, /--method PATCH "repos\/\$GITHUB_REPOSITORY\/issues\/comments\/\$existing"/);
   assert.match(workflowText, /successful review comment already exists/);
+});
+
+test("workflow: an oversized diff cannot mark the select job successful", () => {
+  const result = runWorkflowStep("select", "pr", { diffBytes: 150001 });
+  assert.equal(result.status, 1);
+  assert.match(result.output, /^ok=false$/m);
+  assert.doesNotMatch(result.output, /^ok=true$/m);
+});
+
+test("workflow: a fully collected bounded diff marks the select job successful", () => {
+  const result = runWorkflowStep("select", "pr", { diffBytes: 16 });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.output, /^ok=true$/m);
+  assert.match(result.output, /^already_reviewed=false$/m);
+});
+
+test("workflow: a REVIEWED outcome with failed post-render cannot replace an existing failure comment", () => {
+  const result = runWorkflowStep("post", "Post the checked result", {
+    checkedText: "REVIEW_OUTPUT_REJECTED reason=LINE_GRAMMAR\n",
+    existingComment: "failure",
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.mutations, "");
+  assert.match(result.stdout, /kept until a successfully rendered result is available/);
+});
+
+test("workflow: only a successfully rendered retry replaces an existing failure comment", () => {
+  const result = runWorkflowStep("post", "Post the checked result", { checkedText: good(), existingComment: "failure" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.mutations, "PATCH\n");
 });
 
 test("workflow: the raw model text is deleted and never uploaded or printed; only the checked file is uploaded", () => {
