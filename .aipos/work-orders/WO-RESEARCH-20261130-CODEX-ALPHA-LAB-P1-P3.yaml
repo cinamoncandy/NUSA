@@ -1,0 +1,25 @@
+id: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+title: "Codex: Alpha Lab expansion X1-X3 (candle data check, pure CRT and candle-pattern detectors, declared exploration report); X4-X6 only after owner decisions E1-E4"
+status: READY_FOR_REVIEW
+created: 2026-11-30
+assignee: codex
+reviewer: claude
+design: docs/ALPHA_LAB_P1_P3_EXPANSION_DESIGN_2026-11-30.md
+owner_decision: "2026-11-30: the owner asked for CRT (P1), candle patterns (P2) and TimesFM (P3) inside the existing Research Factory and Alpha Lab. Conflict check against open PRs, work orders and state.d found no owner of these topics."
+rules:
+  - "Reuse the existing registry, screener, forward recorder and the bounded-loss e-process. No new strategy engine, no auto-development system. Research only: nothing under apps/cloud, apps/mobile, deploy or any release path imports the new code (add a test that greps the import graph)."
+  - "PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED. No gate, threshold, limit, capital or authority change. No price from 2026-11-05..2026-12-05 and no order-book value from 2026-11-25T19:00Z before 2026-12-10."
+  - "One task, one branch, one draft PR per step (X1, X2, X3); non-author review before ready. Run tests from dist (npx tsc -p tsconfig.json; node -r ./tests/register-dist.cjs --test <file>) and pnpm run preflight where possible."
+steps:
+  - id: X1
+    what: "Report 5m and 1h candle coverage and gaps per KRW market from the existing manifests, excluding blind-window days. Output a short research note and a machine-readable summary; no new data fetch unless the existing candle collector already covers it."
+  - id: X2
+    what: "Pure detectors in scripts/alpha-lab/: CRT (1h CRH/CRL, 5m sweep and range-return, market-structure and Fibonacci filters), and candle patterns (Hammer, Hanging Man, Gravestone Doji, Bullish/Bearish Engulfing, Morning/Evening Star) as functions of a closed-candle array. All thresholds are named constants taken from the design/pre-registration, none tuned on data."
+    tests: "no-look-ahead: truncated vs extended arrays give identical output on the common prefix; a 1h reference is used by 5m bars only after the hour has closed; entry at the next bar; shuffled-future test; each pattern on hand-built cases (positive, near-miss, negative)."
+  - id: X3
+    what: "Exploration report on allowed history for H-CRT and H-CANDLE: signal counts, gross and net (15 bp per side) bar-matched excess, look count declared. Exploration only; it is never confirmation and must say so."
+blocked_until_owner:
+  - "X4 pre-registrations (needs E1 alpha budget/date and E2 gatekeeping)"
+  - "X5 registry allowlist and recorder support for the new signal kinds"
+  - "X6 TimesFM harness (needs E3 weights source, licence and runner)"
+report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data was touched."
