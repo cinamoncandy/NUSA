@@ -8,17 +8,17 @@ const STATE_LABEL: Readonly<Record<string, string>> = Object.freeze({
   REGISTERED: "등록됨",
   OPEN_WITH_VERDICTS: "확인 진행 중",
   RETIRED: "종료",
-  PASS: "검정 통과",
-  FAIL: "기각",
-  FAIL_EARLY: "조기 기각",
+  CLAIMED_PASS: "통과 주장 · 확인 전",
+  CLAIMED_FAIL: "기각 주장 · 확인 전",
+  CLAIMED_FAIL_EARLY: "조기 기각 주장 · 확인 전",
 });
 
 const VERDICT_LABEL: Readonly<Record<string, string>> = Object.freeze({
-  PASS: "검정 통과",
-  FAIL: "기각",
-  FAIL_EARLY: "조기 기각",
-  NOT_INFORMATIVE: "판별 불충분",
-  NO_INFORMATION_YET: "정보 대기",
+  CLAIMED_PASS: "기록된 주장 · 통과 (확인 전)",
+  CLAIMED_FAIL: "기록된 주장 · 기각 (확인 전)",
+  CLAIMED_FAIL_EARLY: "기록된 주장 · 조기 기각 (확인 전)",
+  CLAIMED_NOT_INFORMATIVE: "기록된 주장 · 판별 불충분",
+  CLAIMED_NO_INFORMATION_YET: "기록된 주장 · 정보 대기",
 });
 
 export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<{
@@ -43,7 +43,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
             {hypothesis.lastVerdictCode == null ? null : <Text style={[styles.meta, { color: theme.colors.textMuted }]}>마지막 확인 · {VERDICT_LABEL[hypothesis.lastVerdictCode] ?? "확인 필요"}</Text>}
           </View>)}
         </View>}
-    <Text style={[styles.note, { color: theme.colors.textMuted }]}>연구 기록만 표시합니다. 전략 승격이나 주문 권한은 없습니다.</Text>
+    <Text style={[styles.note, { color: theme.colors.textMuted }]}>기록된 주장만 표시합니다. 서버가 검증한 결과가 아니며, 전략 승격이나 주문 권한은 없습니다.</Text>
   </View>;
 }
 

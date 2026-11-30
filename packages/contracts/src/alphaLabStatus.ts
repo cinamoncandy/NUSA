@@ -1,19 +1,23 @@
 /** Public Lab-tab projection. This contract deliberately contains no measurements or authority fields. */
+/**
+ * Every outcome the registry records is a claim recorded by whoever ran the study, never a verified result: the export
+ * prefixes it with CLAIMED_ and the phone accepts nothing else, so a bare PASS can never be shown as a verified pass.
+ */
 export const ALPHA_LAB_LAST_VERDICT_CODES = Object.freeze([
-  "PASS",
-  "FAIL",
-  "FAIL_EARLY",
-  "NOT_INFORMATIVE",
-  "NO_INFORMATION_YET",
+  "CLAIMED_PASS",
+  "CLAIMED_FAIL",
+  "CLAIMED_FAIL_EARLY",
+  "CLAIMED_NOT_INFORMATIVE",
+  "CLAIMED_NO_INFORMATION_YET",
 ] as const);
 
 export const ALPHA_LAB_STATES = Object.freeze([
   "REGISTERED",
   "OPEN_WITH_VERDICTS",
   "RETIRED",
-  "PASS",
-  "FAIL",
-  "FAIL_EARLY",
+  "CLAIMED_PASS",
+  "CLAIMED_FAIL",
+  "CLAIMED_FAIL_EARLY",
 ] as const);
 
 export type AlphaLabLastVerdictCode = (typeof ALPHA_LAB_LAST_VERDICT_CODES)[number];
@@ -78,7 +82,7 @@ export function validateAlphaLabStatusSnapshot(value: unknown): AlphaLabStatusSn
     if (state === "REGISTERED" && (verdict !== null || entry.nextLookDate === null)) throw new Error("ALPHA_LAB_STATUS_STATE_INCONSISTENT");
     if (state === "OPEN_WITH_VERDICTS" && verdict === null) throw new Error("ALPHA_LAB_STATUS_STATE_INCONSISTENT");
     if (state === "RETIRED" && entry.nextLookDate !== null) throw new Error("ALPHA_LAB_STATUS_STATE_INCONSISTENT");
-    if ((state === "PASS" || state === "FAIL" || state === "FAIL_EARLY") && (verdict !== state || entry.nextLookDate !== null)) {
+    if ((state === "CLAIMED_PASS" || state === "CLAIMED_FAIL" || state === "CLAIMED_FAIL_EARLY") && (verdict !== state || entry.nextLookDate !== null)) {
       throw new Error("ALPHA_LAB_STATUS_STATE_INCONSISTENT");
     }
     return Object.freeze({

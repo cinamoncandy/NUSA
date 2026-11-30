@@ -25,5 +25,18 @@ test("rejects duplicate identities, unsupported states, verdicts, and invalid da
   assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, lastVerdictCode: "MAYBE" }] }));
   assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, nextLookDate: "2026-02-30" }] }));
   assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state: "OPEN_WITH_VERDICTS" }] }));
-  assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state: "PASS", lastVerdictCode: "FAIL", nextLookDate: null }] }));
+  assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state: "CLAIMED_PASS", lastVerdictCode: "CLAIMED_FAIL", nextLookDate: null }] }));
+});
+
+test("every recorded outcome is a CLAIMED_ claim: bare PASS/FAIL codes are refused, claims are accepted", () => {
+  const entry = valid().hypotheses[0];
+  for (const code of ["PASS", "FAIL", "FAIL_EARLY", "NOT_INFORMATIVE", "NO_INFORMATION_YET"]) {
+    assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state: "OPEN_WITH_VERDICTS", lastVerdictCode: code }] }));
+  }
+  for (const state of ["PASS", "FAIL", "FAIL_EARLY"]) {
+    assert.throws(() => validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state, lastVerdictCode: state, nextLookDate: null }] }));
+  }
+  const claimed = validateAlphaLabStatusSnapshot({ schemaVersion: 1, hypotheses: [{ ...entry, state: "CLAIMED_PASS", lastVerdictCode: "CLAIMED_PASS", nextLookDate: null }, { ...entry, id: "h-2", state: "OPEN_WITH_VERDICTS", lastVerdictCode: "CLAIMED_NO_INFORMATION_YET" }] });
+  assert.equal(claimed.hypotheses[0]?.state, "CLAIMED_PASS");
+  assert.equal(claimed.hypotheses[1]?.lastVerdictCode, "CLAIMED_NO_INFORMATION_YET");
 });
