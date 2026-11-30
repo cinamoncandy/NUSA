@@ -21,4 +21,17 @@ test("Lab tab (UI v9): corner sphere in the head, Alpha Lab status before the ol
   assert.ok(tiles < view.indexOf("</> : null}", legacyBlock), "the result tiles are inside the folded block");
   assert.ok(study > view.indexOf("</> : null}", legacyBlock), "the order-book study timeline stays outside the fold");
   assert.match(view, /과거 모의투자 기록/);
+  // The risk-block notice is safety text: it must be OUTSIDE the fold and before the toggle.
+  const narrow = view.indexOf("model.narrowest ?");
+  assert.ok(narrow > 0 && narrow < toggle, "the risk-block line stays visible above the fold toggle");
+  assert.equal(view.split("model.narrowest ?").length - 1, 1, "shown once, not duplicated inside the fold");
+  // Every old PAPER panel is inside the fold; the toggle is an accessible, large-enough button.
+  const foldEnd = view.indexOf("</> : null}", legacyBlock);
+  for (const panel of ["<LoopChainStrip", "<CostWaterfall", "<NullComparison", "<PaperResultBars", "<OverfitGate"]) {
+    const at = view.indexOf(panel, legacyBlock);
+    assert.ok(at > legacyBlock && at < foldEnd, `${panel} sits inside the fold`);
+  }
+  assert.match(view, /accessibilityRole="button" accessibilityState=\{\{ expanded: legacyOpen \}\}/);
+  assert.match(view, /fold: \{[^}]*minHeight: 52/);
+  assert.match(view, /<View style=\{styles\.heroSphere\} pointerEvents="none"><CornerSphere testID="lab-head-sphere" \/>/);
 });

@@ -70,13 +70,14 @@ export function LearningView(props: Props) {
     <PressScale accessibilityRole="button" onPress={() => setDetails(true)} style={styles.fold} testID="learning-details">
       <Text style={styles.foldText}>자세히 보기 (운영 · 학습 · 재현 · 실계좌)</Text><Text style={styles.foldText}>›</Text>
     </PressScale>
+    {/* A risk block (가장 좁아지는 곳: 안전) is a safety notice and must stay visible even while the old PAPER record is folded. */}
+    {model.narrowest ? <Text style={styles.narrow}>{model.narrowest}</Text> : null}
     <PressScale accessibilityRole="button" accessibilityState={{ expanded: legacyOpen }} onPress={() => setLegacyOpen((open) => !open)} style={styles.fold} testID="learning-legacy-toggle">
-      <Text style={styles.foldText}>과거 모의투자 기록{model.periodLabel ? ` · ${model.periodLabel}` : ""}</Text><Text style={styles.foldText}>{legacyOpen ? "⌃" : "⌄"}</Text>
+      <Text style={styles.foldText}>과거 모의투자 기록{model.periodLabel ? ` · ${model.periodLabel}` : ""}</Text><Text style={styles.foldText} importantForAccessibility="no" accessibilityElementsHidden>{legacyOpen ? "⌃" : "⌄"}</Text>
     </PressScale>
     {legacyOpen ? <>
     <View style={styles.labelWrap}><SectionLabel left="PAPER 연계 · 모의투자" right={`${model.steps.filter((x) => x.state === "DONE").length} / ${model.steps.length}`} /></View>
     <LoopChainStrip steps={model.steps} />
-    {model.narrowest ? <Text style={styles.narrow}>{model.narrowest}</Text> : null}
     {model.rows.length === 0 ? null : <View style={styles.labelWrap}><SectionLabel left="성과 · 모의투자" right={`${model.rows.length}`} /></View>}
     {model.rows.length === 0 || model.periodLabel == null ? null : <Text style={styles.period} testID="learning-result-period">{model.periodLabel}</Text>}
     <View style={styles.list}><Reveal index={2} reducedMotion={reduced}><CalmTiles rows={model.rows} testID="learning-result-tiles" /></Reveal></View>
