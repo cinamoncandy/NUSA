@@ -67,6 +67,7 @@ function validateGrammar(grammar) {
     if (!isRecord(family) || canonicalJson(Object.keys(family).sort()) !== canonicalJson(["id", "kind", "holdDays", "parameters"].sort())) fail("FAMILY_KEYS_INVALID");
     if (typeof family.id !== "string" || !ID_RE.test(family.id) || ids.has(family.id)) fail("FAMILY_ID_INVALID");
     if (typeof family.kind !== "string" || !KINDS.has(family.kind)) fail("FAMILY_KIND_INVALID");
+    if (family.kind === "BTC_BETA_ROT" && !grammar.universe.includes("KRW-BTC")) fail("BTC_BETA_REQUIRES_BTC");
     integer(family.holdDays, 1, 90, "FAMILY_HOLD_INVALID");
     if (!isRecord(family.parameters)) fail("FAMILY_PARAMETERS_INVALID");
     validateParameters(family);

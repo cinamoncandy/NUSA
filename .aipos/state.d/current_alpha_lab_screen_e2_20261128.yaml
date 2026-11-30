@@ -26,16 +26,16 @@ current_alpha_lab_screen_e2_20261128:
     production_or_trading_effect: false
   verification:
     branch_created_from_current_main: PASS
-    tests: "10/10 PASS (synthetic fixtures only); missing entry, interior, exit and trailing daily observations are disclosed and prevent eligibility; dates before a market's first supplied row are not inferred"
+    tests: "16/16 PASS (synthetic fixtures only); includes rejection of a BTC beta grammar without its required BTC benchmark before input access"
     node_check: PASS
     aipos_yaml: "PASS (841 files)"
     preflight: PASS
-    exact_head_ci: PENDING_INPUT_COVERAGE_FIX
+    exact_head_ci: PENDING_BTC_BENCHMARK_FIX
     independent_review: PENDING
   known_limits:
     - "The checked-in repository contains no daily desk-batch raw OHLCV input directory; exact recorded batch reproduction may remain unverifiable without an authorized pre-cutoff fixture or input artifact."
     - "Post-cutoff rows are rejected from their timestamp before their OHLCV tokens are parsed; no historical screen has been run in this branch."
     - "Synthetic tests establish validation and deterministic hashing, not the recorded 141-rule result."
     - "The conservative coverage gate cannot prove listing dates or find entirely omitted historical markets; survivorship bias remains disclosed. It blocks every family pass when a declared market has a missing daily row after its first supplied date, including a trailing gap."
-  next: "Commit and push the conservative input-coverage fix to existing Draft PR #3357, then verify exact-head CI and obtain non-author review. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
+  next: "Publish the BTC benchmark input validation to existing Draft PR #3357, verify exact-head CI and obtain non-author review. The required 141-rule historical reproduction remains unverified because permitted raw daily inputs are absent; do not read post-cutoff market data."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

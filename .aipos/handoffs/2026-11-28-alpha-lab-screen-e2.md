@@ -1,5 +1,10 @@
 # AIPOS handoff — Alpha Lab E2 screen runner (2026-11-28)
 
+## BTC benchmark validation follow-up
+
+- BTC_BETA_ROT requires KRW-BTC data for the registered BTC trend and beta. A synthetic grammar lacking BTC previously passed validation and could produce no beta cohorts instead of identifying the impossible input. Validation now refuses it before any input file is opened; families that do not require BTC remain valid without it.
+- Synthetic focused tests 16/16, syntax, scoped lint, preflight, AIPOS index and diff checks pass. Fresh exact-head CI and non-author review are needed. No historical market data was accessed, and the recorded 141-rule result remains unreproduced.
+
 ## Current work
 
 - Parent work order: `WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE`.

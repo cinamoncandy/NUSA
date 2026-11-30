@@ -67,6 +67,16 @@ test("grammar is frozen, bounded, and K covers every declared family", () => {
   }), /WEEKDAY_HOLD_OVERLAP_INVALID/);
 });
 
+test("BTC beta rotation requires BTC in the declared universe before any data is opened", () => {
+  const withoutBtc = { ...grammar, universe: grammar.universe.filter((market) => market !== "KRW-BTC") };
+  const bytes = Buffer.from(`${canonicalJson(withoutBtc)}\n`, "utf8");
+  assert.throws(() => validateGrammar(withoutBtc), /BTC_BETA_REQUIRES_BTC/);
+  const missingInput = path.join(os.tmpdir(), "nusa-nonexistent-alpha-lab-input");
+  assert.throws(() => screen({ grammar: withoutBtc, grammarBytes: bytes, inputDir: missingInput }), /BTC_BETA_REQUIRES_BTC/);
+  const unrelated = { ...withoutBtc, k: 1, families: [withoutBtc.families.find((family) => family.kind === "DOWNVOL_LOW")] };
+  assert.doesNotThrow(() => validateGrammar(unrelated));
+});
+
 test("compression breakout accepts declared lookbacks longer than its range history", () => {
   const input = makeInput();
   try {
@@ -212,7 +222,7 @@ test("synthetic desk-family outcomes agree with the existing offline reference s
 test("input market list must exactly match the declared sorted universe", () => {
   const input = makeInput();
   try {
-    const wrongUniverse = { ...input.grammar, universe: input.grammar.universe.slice(1) };
+    const wrongUniverse = { ...input.grammar, universe: input.grammar.universe.slice(0, -1) };
     const wrongUniverseBytes = Buffer.from(`${canonicalJson(wrongUniverse)}\n`, "utf8");
     assert.throws(() => screen({ grammar: wrongUniverse, grammarBytes: wrongUniverseBytes, inputDir: input.dir }), /DATA_UNIVERSE_MISMATCH/);
   } finally {
