@@ -550,12 +550,13 @@ test("hold-period weights drift with realized returns and rebalance turnover use
   assert.ok(Math.abs(third.randomControl.transactionCost - 0.0015 * third.randomControl.turnover) < 1e-12);
 });
 
-test("retries are idempotent and missed dates are never backfilled", async (t) => {
+test("retries are idempotent and missed dates recover from fetched closes", async (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
   const dataDir = path.join(root, "data", fixture.spec.id);
   let requests = 0;
-  const fetcher = async (...args) => { requests += 1; return syntheticFetcher()(...args); };
+  const requested = [];
+  const fetcher = async (...args) => { requests += 1; requested.push(args); return syntheticFetcher()(...args); };
   const first = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
     registryPath: fixture.registryPath,
     now: new Date("2026-12-12T00:20:00.000Z"),
@@ -570,11 +571,15 @@ test("retries are idempotent and missed dates are never backfilled", async (t) =
   });
   assert.deepEqual(retry, { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" });
   assert.equal(requests, callsBeforeRetry);
-  await assert.rejects(recorder.recordFromFile(fixture.hypothesisPath, path.join(root, "missed"), {
+  const missedDir = path.join(root, "missed");
+  const recovered = await recorder.recordFromFile(fixture.hypothesisPath, missedDir, {
     registryPath: fixture.registryPath,
     now: new Date("2026-12-13T00:20:00.000Z"),
     fetcher,
-  }), /OBSERVATION_GAP_BEFORE_FIRST_RECORD/);
+  });
+  assert.equal(recovered.recorded, true);
+  assert.ok(requested.slice(callsBeforeRetry).every(([, count, to]) => count === 4 && to.startsWith("2026-12-13")));
+  assert.deepEqual(recorder.readObservationChain(missedDir, fixture.registration).map((row) => row.signalDate), ["2026-12-10", "2026-12-11"]);
 });
 
 test("a same-day retry rebuilds a missing status from an existing observation without fetching", async (t) => {
@@ -996,7 +1001,7 @@ test("missed days recover only from stored closes and retry without duplication"
   assert.equal(recorder.readObservationChain(dataDir, fixture.registration).length, 2);
 });
 
-test("missing saved close refuses the entire staged recovery", async (t) => {
+test("incomplete provider response refuses the entire staged recovery", async (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
   const dataDir = path.join(root, "data", fixture.spec.id);
@@ -1010,7 +1015,7 @@ test("missing saved close refuses the entire staged recovery", async (t) => {
   await assert.rejects(recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
     registryPath: fixture.registryPath,
     now: new Date("2026-12-14T00:20:00.000Z"),
-    fetcher: async () => { throw new Error("UNEXPECTED_FETCH"); },
-  }), /OBSERVATION_GAP_BEFORE_FIRST_RECORD/);
+    fetcher: async () => [],
+  }), /UPBIT_CANDLE_PAGE_INCOMPLETE/);
   assert.equal(fs.existsSync(path.join(dataDir, recorder.RECORD_FILE)), false);
 });

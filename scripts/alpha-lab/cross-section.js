@@ -557,11 +557,13 @@ function createRateLimitedFetcher(fetchImpl = globalThis.fetch, clock = () => Da
   };
 }
 
-async function fetchUniverseCandles(spec, now, fetcher = createRateLimitedFetcher()) {
+async function fetchUniverseCandles(spec, now, fetcher = createRateLimitedFetcher(), firstSignalDate = candidateSignalDate(now)) {
   const todayUtc = utcDate(now);
   const signalDate = candidateSignalDate(now);
   const outcomeDate = addUtcDays(signalDate, 1);
-  const earliestRequiredDate = addUtcDays(signalDate, -spec.signal.lookbackDays);
+  requireDate(firstSignalDate, "RECOVERY_SIGNAL_DATE_INVALID");
+  if (firstSignalDate > signalDate) fail("RECOVERY_SIGNAL_DATE_INVALID");
+  const earliestRequiredDate = addUtcDays(firstSignalDate, -spec.signal.lookbackDays);
   if (earliestRequiredDate < MIN_ALLOWED_LOOKBACK_DATE) fail("BLIND_LOOKBACK_WINDOW_NOT_CLEARED");
   const requiredDates = [];
   for (let date = earliestRequiredDate; date <= outcomeDate; date = addUtcDays(date, 1)) requiredDates.push(date);
@@ -1053,8 +1055,11 @@ async function recordRegistered(registration, directory, options = {}) {
     if (possibleSignalDate === lastDate) return { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" };
   }
   const nextSignalDate = previousRows.length ? addUtcDays(previousRows[previousRows.length - 1].signalDate, 1) : firstSignalDate;
+  const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
+  const candles = await fetchUniverseCandles(registration.spec, now, fetcher, nextSignalDate);
+  const savedCloses = persistCloses(directory, candles.candlesByMarket, new Date(now).toISOString());
+  candles.candlesByMarket = savedCloses;
   if (nextSignalDate < possibleSignalDate) {
-    const savedCloses = persistCloses(directory, new Map(), new Date(now).toISOString());
     const recovered = [];
     let prior = previousRows.at(-1) || null;
     for (let signalDate = nextSignalDate; signalDate < possibleSignalDate; signalDate = addUtcDays(signalDate, 1)) {
@@ -1077,9 +1082,6 @@ async function recordRegistered(registration, directory, options = {}) {
       previousRows.push(observation);
     }
   }
-  const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
-  const candles = await fetchUniverseCandles(registration.spec, now, fetcher);
-  candles.candlesByMarket = persistCloses(directory, candles.candlesByMarket, new Date(now).toISOString());
   const dates = resolveSignalAndOutcomeDates(candles, registration, previousRows, now);
   if (dates.noop) return { recorded: false, reason: dates.reason };
   const observation = makeObservation(
