@@ -375,25 +375,132 @@ test("blind-window lookbacks make zero requests until the entire exact range is 
   assert.equal(recorder.evaluateDirectory(path.join(root, "forward-data"), { registryPath: forward.registryPath }).firstRecordableSignalDate, "2026-12-16");
 });
 
-test("an incomplete exact candle range fails closed without paging further back", async (t) => {
+test("fewer than twenty eligible markets append NO_DATA and later data resumes without backfill", async (t) => {
   const root = fixtureDirectory(t);
   const spec = { ...specFor("incomplete-range-fixture-only"), signal: { kind: "momentum", lookbackDays: 2 } };
   const fixture = writeRegisteredFixture(root, spec);
   const calls = [];
-  await assert.rejects(recorder.recordFromFile(fixture.hypothesisPath, path.join(root, "data"), {
+  const dataDir = path.join(root, "data");
+  const first = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
     registryPath: fixture.registryPath,
     now: new Date("2026-12-12T00:20:00.000Z"),
     fetcher: async (market, count, to) => {
       calls.push({ market, count, to });
-      const dates = ["2026-12-11", "2026-12-10", "2026-12-08", "2026-12-07"];
+      const marketIndex = fixture.spec.universe.indexOf(market);
+      const dates = ["2026-12-11", ...(marketIndex >= 19 ? [] : ["2026-12-10"]), "2026-12-09", "2026-12-08"];
       return dates.map((date) => ({
         candle_date_time_utc: date + "T00:00:00",
-        trade_price: 100 + fixture.spec.universe.indexOf(market),
+        trade_price: 100 + marketIndex + (date === "2026-12-11" ? 3 : 0),
       }));
     },
-  }), /UPBIT_CANDLE_RANGE_INCOMPLETE_OR_OUT_OF_RANGE/);
-  assert.ok(calls.length >= 1 && calls.length <= 4);
+  });
+  assert.equal(first.recorded, true);
+  const noDataRow = recorder.readObservationChain(dataDir, fixture.registration)[0];
+  assert.equal(noDataRow.rowType, "NO_DATA");
+  assert.equal(noDataRow.payload.eligibleMarkets.length, 19);
+  assert.equal(noDataRow.payload.reason, "FEWER_THAN_20_ELIGIBLE_MARKETS");
+  assert.equal(recorder.evaluateDirectory(dataDir, { registryPath: fixture.registryPath }).status, "NO_DATA");
+  const resumed = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-13T00:20:00.000Z"),
+    fetcher: syntheticFetcher(),
+  });
+  assert.equal(resumed.recorded, true);
+  const rows = recorder.readObservationChain(dataDir, fixture.registration);
+  assert.deepEqual(rows.map((row) => row.rowType), ["NO_DATA", "OBSERVATION"]);
+  assert.equal(recorder.evaluateDirectory(dataDir, { registryPath: fixture.registryPath }).noDataDays, 1);
+  assert.equal(calls.length, fixture.spec.universe.length);
   assert.ok(calls.every((call) => call.count === 4 && call.to === "2026-12-12T00:00:00Z"));
+});
+
+test("a held and basket market carries for three missed closes and is valued at zero on the fourth", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root, specFor("held-market-gap-fixture-only", 20));
+  const dataDir = path.join(root, "data");
+  const missingMarket = "KRW-X17";
+  const fetcher = async (market, count, to) => {
+    const index = fixture.spec.universe.indexOf(market);
+    const toDate = to.slice(0, 10);
+    const rows = [];
+    for (let day = 8; day < Number(toDate.slice(-2)); day += 1) {
+      const date = `2026-12-${String(day).padStart(2, "0")}`;
+      if (market === missingMarket && day >= 11 && day <= 14) continue;
+      rows.push({
+        candle_date_time_utc: date + "T00:00:00",
+        trade_price: 100 + index * 20 + (day - 8) * (index + 1),
+      });
+    }
+    return rows.reverse().slice(0, count);
+  };
+  const dates = [
+    ["2026-12-12T00:20:00.000Z", "2026-12-10"],
+    ["2026-12-13T00:20:00.000Z", "2026-12-11"],
+    ["2026-12-14T00:20:00.000Z", "2026-12-12"],
+    ["2026-12-15T00:20:00.000Z", "2026-12-13"],
+  ];
+  for (const [now, signalDate] of dates) {
+    const result = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+      registryPath: fixture.registryPath,
+      now: new Date(now),
+      fetcher,
+    });
+    assert.equal(result.recorded, true);
+    assert.equal(result.signalDate, signalDate);
+  }
+  const rows = recorder.readObservationChain(dataDir, fixture.registration);
+  assert.equal(rows.length, 4);
+  assert.ok(rows[0].payload.weights.find((row) => row.market === missingMarket).weight > 0);
+  assert.ok(rows[0].payload.basketWeights.find((row) => row.market === missingMarket).weight > 0);
+  assert.deepEqual(rows.map((row) => row.payload.marketState.find((state) => state.market === missingMarket).missingDays), [1, 2, 3, 4]);
+  assert.deepEqual(rows.map((row) => row.payload.dailyReturns.find((value) => value.market === missingMarket).value), [0, 0, 0, -1]);
+  assert.equal(rows[3].payload.marketState.find((state) => state.market === missingMarket).lastClose, 0);
+  assert.equal(rows[3].payload.closingWeights.find((row) => row.market === missingMarket).weight, 0);
+  assert.equal(rows[3].payload.droppedMarkets, 1);
+  assert.equal(rows[3].payload.gapMarketDays, 4);
+});
+
+test("missing data for a market outside every held basket does not count as held gap or drop it", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root, specFor("unheld-market-gap-fixture-only", 20));
+  const dataDir = path.join(root, "data");
+  const missingMarket = "KRW-X17";
+  const feed = (to, unavailableDates) => async (market, count) => {
+    const index = fixture.spec.universe.indexOf(market);
+    const lastDay = Number(to.slice(8, 10)) - 1;
+    const rows = [];
+    for (let day = 8; day <= lastDay; day += 1) {
+      if (market === missingMarket && unavailableDates.has(day)) continue;
+      rows.push({
+        candle_date_time_utc: `2026-12-${String(day).padStart(2, "0")}T00:00:00`,
+        trade_price: 100 + index * 20 + (day - 8) * (index + 1),
+      });
+    }
+    return rows.reverse().slice(0, count);
+  };
+  await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: feed("2026-12-12T00:00:00Z", new Set([10])),
+  });
+  const second = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-13T00:20:00.000Z"),
+    fetcher: feed("2026-12-13T00:00:00Z", new Set([10, 11, 12])),
+  });
+  assert.equal(second.recorded, true);
+  const rows = recorder.readObservationChain(dataDir, fixture.registration);
+  assert.equal(rows[0].payload.eligibleMarkets.length, fixture.spec.universe.length - 1);
+  assert.equal(rows[0].payload.weights.find((row) => row.market === missingMarket).weight, 0);
+  assert.equal(rows[1].payload.marketState.find((row) => row.market === missingMarket).missingDays, 0);
+  assert.equal(rows[1].payload.marketState.find((row) => row.market === missingMarket).dropped, false);
+  assert.equal(rows[1].payload.gapMarketDays, 0);
+  assert.equal(rows[1].payload.droppedMarkets, 0);
+});
+
+test("a PASS with any NO_DATA row is always held for review", () => {
+  assert.equal(recorder.withMissingDataReview("PASS", 0), "PASS");
+  assert.equal(recorder.withMissingDataReview("PASS", 1), "PASS_PENDING_REVIEW");
+  assert.equal(recorder.withMissingDataReview("NOT_PASSED", 1), "NOT_PASSED");
 });
 
 test("record stores a reproducible ranked portfolio outcome and evaluate hashes its projection", async (t) => {
@@ -418,7 +525,7 @@ test("record stores a reproducible ranked portfolio outcome and evaluate hashes 
   assert.equal(firstRows[0].payload.ranks[0].market, "KRW-X17");
   assert.equal(firstRows[0].payload.weights.filter((row) => row.weight > 0).length, 7);
   const expectedRandomControl = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, first.signalDate);
-  assert.equal(firstRows[0].schemaVersion, 3);
+  assert.equal(firstRows[0].schemaVersion, 4);
   assert.equal(firstRows[0].payload.randomControl.version, recorder.RANDOM_CONTROL_VERSION);
   assert.equal(firstRows[0].payload.randomControl.seed, expectedRandomControl.seed);
   assert.deepEqual(firstRows[0].payload.randomControl.ranks, expectedRandomControl.ranks);
@@ -904,22 +1011,69 @@ test("the hosted workflow is schedule-only, main-ref-only, and cannot write repo
   assert.match(workflow, /persist-credentials: false/);
 });
 
-test("bounded-loss process with skewed null never auto-passes floored paths", () => {
-  for (const [probability, loss, days] of [[0.02, 0.5, 400], [0.01, 1, 500], [0.01, 1, 1000], [0.05, 0.2, 400]]) {
-    let passed = 0;
-    const random = mulberry32(1083);
+test("bounded-loss process controls skewed nulls separately for both evidence streams", () => {
+  const scenarios = [
+    { probability: 0.02, loss: 0.5, days: 400 },
+    { probability: 0.01, loss: 1, days: 500 },
+    { probability: 0.01, loss: 1, days: 1000 },
+    { probability: 0.05, loss: 0.2, days: 400 },
+    // This distribution remains inside the registered -0.1 loss bound, so its
+    // empirical crossing rate tests the betting process itself, not the review gate.
+    { probability: 0.05, loss: 0.09, days: 1000 },
+  ];
+  const replications = 1000;
+  const alpha = 0.05;
+  for (const [scenarioIndex, { probability, loss, days }] of scenarios.entries()) {
     const gain = probability * loss / (1 - probability);
-    for (let seed = 0; seed < 500; seed += 1) {
-      const values = Array.from({ length: days }, () => random() < probability ? -loss : gain);
-      if (recorder.evaluateEProcess(values, 0.05).status === "PASS") passed += 1;
+    const autoPasses = { equalWeight: 0, pairedRandom: 0 };
+    const crossings = { equalWeight: 0, pairedRandom: 0 };
+    let flooredEqualWeight = 0;
+    let flooredPairedRandom = 0;
+    for (let seed = 0; seed < replications; seed += 1) {
+      // Independent deterministic streams model the two separately tested
+      // components and avoid treating a shared result as two confirmations.
+      const equalRandom = mulberry32(1083 + scenarioIndex * 100003 + seed * 2);
+      const pairedRandom = mulberry32(1084 + scenarioIndex * 100003 + seed * 2);
+      const equalValues = Array.from({ length: days }, () => equalRandom() < probability ? -loss : gain);
+      const pairedValues = Array.from({ length: days }, () => pairedRandom() < probability ? -loss : gain);
+      const equalResult = recorder.evaluateEProcess(equalValues, alpha);
+      const pairedResult = recorder.evaluateEProcess(pairedValues, alpha);
+      if (equalResult.firstPassDay !== null) crossings.equalWeight += 1;
+      if (pairedResult.firstPassDay !== null) crossings.pairedRandom += 1;
+      if (equalResult.status === "PASS") autoPasses.equalWeight += 1;
+      if (pairedResult.status === "PASS") autoPasses.pairedRandom += 1;
+      if (equalResult.flooredDays > 0) flooredEqualWeight += 1;
+      if (pairedResult.flooredDays > 0) flooredPairedRandom += 1;
     }
-    assert.ok(passed <= 25, `false pass count ${passed}`);
+    const maxPasses = Math.floor(replications * alpha);
+    assert.ok(autoPasses.equalWeight <= maxPasses,
+      `equal-weight automatic false-pass count ${autoPasses.equalWeight}/${replications} for ${JSON.stringify({ probability, loss, days })}`);
+    assert.ok(autoPasses.pairedRandom <= maxPasses,
+      `paired-random automatic false-pass count ${autoPasses.pairedRandom}/${replications} for ${JSON.stringify({ probability, loss, days })}`);
+    if (loss <= 0.1) {
+      assert.ok(crossings.equalWeight <= maxPasses,
+        `equal-weight empirical crossing count ${crossings.equalWeight}/${replications} exceeds alpha for in-bound null`);
+      assert.ok(crossings.pairedRandom <= maxPasses,
+        `paired-random empirical crossing count ${crossings.pairedRandom}/${replications} exceeds alpha for in-bound null`);
+      assert.equal(flooredEqualWeight, 0);
+      assert.equal(flooredPairedRandom, 0);
+    } else {
+      assert.ok(flooredEqualWeight > 0, "equal-weight samples must exercise the below-bound review path");
+      assert.ok(flooredPairedRandom > 0, "paired-random samples must exercise the below-bound review path");
+      assert.ok(autoPasses.equalWeight <= crossings.equalWeight);
+      assert.ok(autoPasses.pairedRandom <= crossings.pairedRandom);
+    }
   }
-  const adversarial = [...Array(20).fill(0.00001), -1, ...Array(400).fill(0.01)];
-  const result = recorder.evaluateEProcess(adversarial, 0.05);
-  assert.equal(result.flooredDays, 1);
-  assert.equal(result.status, "PASS_PENDING_REVIEW");
-  assert.equal(recorder.combinePassStatus(result, { status: "PASS" }), "PASS_PENDING_REVIEW");
+
+  const adversarial = [...Array.from({ length: 20 }, (_, index) => index % 2 ? -0.00001 : 0.00001), -1, ...Array(400).fill(0.01)];
+  const equalResult = recorder.evaluateEProcess(adversarial, alpha);
+  const pairedResult = recorder.evaluateEProcess([...adversarial], alpha);
+  for (const result of [equalResult, pairedResult]) {
+    assert.equal(result.flooredDays, 1);
+    assert.notEqual(result.firstPassDay, null, "the post-shock gains should exercise an otherwise crossing path");
+    assert.equal(result.status, "PASS_PENDING_REVIEW");
+  }
+  assert.equal(recorder.combinePassStatus(equalResult, pairedResult), "PASS_PENDING_REVIEW");
 });
 
 test("observation timestamp cannot precede the settled outcome close", async (t) => {
@@ -1010,7 +1164,7 @@ test("missed days recover only from stored closes and retry without duplication"
   assert.equal(recorder.readObservationChain(dataDir, fixture.registration).length, 2);
 });
 
-test("incomplete provider response refuses the entire staged recovery", async (t) => {
+test("malformed provider response refuses the entire staged recovery", async (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
   const dataDir = path.join(root, "data", fixture.spec.id);
@@ -1024,8 +1178,8 @@ test("incomplete provider response refuses the entire staged recovery", async (t
   await assert.rejects(recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
     registryPath: fixture.registryPath,
     now: new Date("2026-12-14T00:20:00.000Z"),
-    fetcher: async () => [],
-  }), /UPBIT_CANDLE_PAGE_INCOMPLETE/);
+    fetcher: async () => ({}),
+  }), /UPBIT_CANDLE_PAGE_INVALID/);
   assert.equal(fs.existsSync(path.join(dataDir, recorder.RECORD_FILE)), false);
 });
 
@@ -1074,4 +1228,23 @@ test("fewer than 20 registered markets cannot trigger a recorder fetch", async (
   assert.equal(requests, 0);
   assert.equal(fixture.registration.supported, false);
   assert.doesNotThrow(() => recorder.validateHypothesis({ ...spec, universe: specFor().universe.slice(0, 20) }));
+});
+
+test("a missing market carries its last close for three days then loses its value", () => {
+  let state = { lastClose: 100, missingDays: 0 };
+  for (let day = 1; day <= 3; day++) {
+    state = recorder.valueMarketClose(state.lastClose, null, state.missingDays);
+    assert.equal(state.dailyReturn, 0);
+    assert.equal(state.lastClose, 100);
+    assert.equal(state.missingDays, day);
+    assert.equal(state.dropped, false);
+  }
+  const recovered = recorder.valueMarketClose(state.lastClose, 80, state.missingDays);
+  assert.ok(Math.abs(recovered.dailyReturn + 0.2) < 1e-12);
+  assert.equal(recovered.missingDays, 0);
+  const dropped = recorder.valueMarketClose(state.lastClose, null, state.missingDays);
+  assert.equal(dropped.dailyReturn, -1);
+  assert.equal(dropped.dropped, true);
+  assert.throws(() => recorder.valueMarketClose(dropped.lastClose, 90, dropped.missingDays), /MARKET_ALREADY_DROPPED/);
+  assert.throws(() => recorder.valueMarketClose(100, 0, 0), /MARKET_CLOSE_INVALID/);
 });
