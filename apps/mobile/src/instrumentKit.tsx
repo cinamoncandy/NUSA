@@ -4,7 +4,7 @@ import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { calmColors } from "./uiKitModel";
 import { HERO_FONT_SIZE, heroFontSize } from "./learningScreenModel";
 import { fieldFonts } from "./fieldFonts";
-import { aiIslandMotion, readableFont } from "./designSystem";
+import { aiIslandMotion, latticePalette, readableFont } from "./designSystem";
 
 /**
  * Instrument kit (redesign 2026-10-20, owner-chosen "계기판" direction): hairline panels with corner ticks, mono section labels,
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   label: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingBottom: 4 },
   labelRightRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   labelLine: { height: StyleSheet.hairlineWidth, backgroundColor: calmColors.line },
-  pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: calmColors.order },
+  pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: latticePalette.ice },
   labelLeft: { flexShrink: 1, color: calmColors.muted, fontSize: readableFont(13), fontWeight: "500" },
   labelRight: { color: calmColors.text, fontSize: readableFont(13), fontWeight: "500" },
   panel: { borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, padding: 14 },
