@@ -973,3 +973,44 @@ test("stored closes reject partial writes and concurrent writers", (t) => {
   assert.throws(() => recorder.persistCloses(root, fetched, "2026-12-10T00:20:00.000Z"), /CLOSES_WRITER_LOCKED/);
   assert.equal(fs.readFileSync(path.join(root, "closes.lock"), "utf8"), "occupied");
 });
+
+test("missed days recover only from stored closes and retry without duplication", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataDir = path.join(root, "data", fixture.spec.id);
+  const prices = new Map();
+  for (const [index, market] of fixture.spec.universe.entries()) {
+    const days = new Map();
+    for (let day = 8; day <= 12; day++) days.set(`2026-12-${String(day).padStart(2, "0")}`, 100 + index * 30 + (day - 8) * (index + 1));
+    prices.set(market, days);
+  }
+  recorder.persistCloses(dataDir, prices, "2026-12-13T00:20:00.000Z");
+  const now = new Date("2026-12-13T00:20:00.000Z");
+  const first = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, { registryPath: fixture.registryPath, now, fetcher: syntheticFetcher() });
+  assert.equal(first.recorded, true);
+  const rows = recorder.readObservationChain(dataDir, fixture.registration);
+  assert.deepEqual(rows.map((row) => row.signalDate), ["2026-12-10", "2026-12-11"]);
+  assert.equal(rows[0].recordedAtUtc, now.toISOString());
+  const retry = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, { registryPath: fixture.registryPath, now, fetcher: async () => { throw new Error("UNEXPECTED_FETCH"); } });
+  assert.equal(retry.reason, "OBSERVATION_ALREADY_CURRENT");
+  assert.equal(recorder.readObservationChain(dataDir, fixture.registration).length, 2);
+});
+
+test("missing saved close refuses the entire staged recovery", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataDir = path.join(root, "data", fixture.spec.id);
+  const prices = new Map();
+  for (const [index, market] of fixture.spec.universe.entries()) {
+    const days = new Map();
+    for (let day = 8; day <= 11; day++) days.set(`2026-12-${String(day).padStart(2, "0")}`, 100 + index * 30 + (day - 8) * (index + 1));
+    prices.set(market, days);
+  }
+  recorder.persistCloses(dataDir, prices, "2026-12-12T00:20:00.000Z");
+  await assert.rejects(recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-14T00:20:00.000Z"),
+    fetcher: async () => { throw new Error("UNEXPECTED_FETCH"); },
+  }), /OBSERVATION_GAP_BEFORE_FIRST_RECORD/);
+  assert.equal(fs.existsSync(path.join(dataDir, recorder.RECORD_FILE)), false);
+});

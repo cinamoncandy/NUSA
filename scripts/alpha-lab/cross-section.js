@@ -1052,8 +1052,31 @@ async function recordRegistered(registration, directory, options = {}) {
     if (possibleSignalDate < lastDate) fail("OBSERVATION_CLOCK_REGRESSION");
     if (possibleSignalDate === lastDate) return { recorded: false, reason: "OBSERVATION_ALREADY_CURRENT" };
   }
-  if (previousRows.length === 0 && possibleSignalDate > firstSignalDate) fail("OBSERVATION_GAP_BEFORE_FIRST_RECORD");
-  if (previousRows.length > 0 && possibleSignalDate !== addUtcDays(previousRows[previousRows.length - 1].signalDate, 1)) fail("OBSERVATION_GAP_NO_BACKFILL");
+  const nextSignalDate = previousRows.length ? addUtcDays(previousRows[previousRows.length - 1].signalDate, 1) : firstSignalDate;
+  if (nextSignalDate < possibleSignalDate) {
+    const savedCloses = persistCloses(directory, new Map(), new Date(now).toISOString());
+    const recovered = [];
+    let prior = previousRows.at(-1) || null;
+    for (let signalDate = nextSignalDate; signalDate < possibleSignalDate; signalDate = addUtcDays(signalDate, 1)) {
+      let observation;
+      try {
+        observation = makeObservation(registration, signalDate, new Date(now).toISOString(),
+          previousRows.length + recovered.length + 1, prior ? prior.rowSha256 : ZERO_SHA256, savedCloses, prior);
+      } catch (error) {
+        if (error.message.startsWith("UPBIT_CLOSE_MISSING:")) {
+          fail(previousRows.length ? "OBSERVATION_GAP_NO_BACKFILL" : "OBSERVATION_GAP_BEFORE_FIRST_RECORD");
+        }
+        throw error;
+      }
+      validateObservation(observation, registration, observation.sequence, prior ? prior.rowSha256 : ZERO_SHA256, prior);
+      recovered.push(observation);
+      prior = observation;
+    }
+    for (const observation of recovered) {
+      appendObservation(directory, observation, registration);
+      previousRows.push(observation);
+    }
+  }
   const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
   const candles = await fetchUniverseCandles(registration.spec, now, fetcher);
   candles.candlesByMarket = persistCloses(directory, candles.candlesByMarket, new Date(now).toISOString());
