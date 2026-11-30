@@ -40,6 +40,8 @@ validation:
   - node scripts/validate-workflow-authority-map.js
   - pnpm run lint:scripts
   - pnpm run preflight
+# Historical: these are the first implementation results from 2026-11-29, not the latest
+# follow-up validation. Current review and exact-head evidence is recorded below.
 validation_results:
   focused_tests: PASS_39_OF_39
   workflow_authority_map: PASS_52_WORKFLOWS
@@ -80,5 +82,40 @@ review_followup_2026_11_30:
     aipos_head_before_repair_result: FAIL_CI_PREFLIGHT_REPOSITORY_PORTABILITY
     aipos_head_before_repair_failure: "The handoff contained a machine-specific absolute sandbox path; it has been removed. Actual PAPER was still in progress at last lookup; four other workflows passed."
     aipos_head_before_repair_runs: "CI 46422202492 failed; Actual PAPER 46422202480 was in progress; LIVE activation 46422202474; LIVE capability 46422202457; LIVE transport 46422202518; read-only broker 46422202485"
-    repair_head_exact_ci: PENDING_PUSH_AND_VERIFICATION
-  next_action: "Push the handoff portability repair and verify all six workflows on the exact new head; then keep #3367 Draft and obtain a fresh distinct non-author review. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
+    repaired_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    repaired_head_exact_ci: PASS_6_OF_6
+    repaired_head_runs: "CI 46423127643; Actual PAPER 46423127686; LIVE activation 46423127897; LIVE capability 46423127571; LIVE transport 46423127624; read-only broker 46423127663"
+  next_action: "Keep #3367 Draft. Obtain a fresh distinct non-author review of the latest PR head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
+
+review_followup_owner_report_64addfd_20261130:
+  source: "Owner-provided read-only independent review; no GitHub review was submitted."
+  reviewed_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+  reported_verdict: ACCEPT_WITH_P2
+  reported_findings:
+    - P2_A_EXECUTION_TESTS: "The exact-head paid-call skip, preservation of an existing success comment, and first comment creation were covered only by source-text assertions."
+    - P2_B_STALE_TOP_LEVEL_VALIDATION: "The top-level validation block still showed the first 39/39 run and an old CI head; preserve it as historical and surface the latest evidence clearly."
+    - P2_C_LIVE_RESPONSE_SHAPE: "Missing response status is fail-closed; actual provider behavior is unverified and remains for the watched post-inclusion dispatch."
+    - P2_D_OLD_FAILURE_COMMENT: "A previous failure diagnostic remains when a retry fails; accepted as intentional because it avoids replacing known evidence with a new unvalidated message."
+  disposition:
+    - "P2-a: added execution tests that run the workflow's actual select and post Bash blocks for an existing successful exact-head comment, preservation of a successful comment, and creation when no comment exists. The select test verifies the resulting outputs suppress diff collection and the declared paid-review job condition evaluates false."
+    - "P2-b: explicitly labeled the original validation_results block as historical. The latest review block records the reviewed head's six exact-head CI run IDs, and this follow-up records the new focused test results and validation state."
+    - "P2-c: deferred per the work-order gate; no paid API call before protected-main inclusion."
+    - "P2-d: no change; preserving the old failure comment on another failed retry is intentional and covered by the existing execution test."
+  local_validation:
+    focused_tests: PASS_46_OF_46
+    focused_test_command: "NODE_PATH=existing-pnpm-js-yaml-and-yaml-packages node --test tests/independent-review.test.js tests/workflow-authority-map.test.js"
+    authority_map: PASS_52_WORKFLOWS
+    syntax_and_diff_check: PASS
+    exact_head_ci_for_reviewed_parent: PASS_6_OF_6_ON_64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    direct_preflight_components: PASS_NODE_24_22_3
+    aipos_yaml_with_followup: PASS_846_FILES
+    aipos_provenance_drift_cross_ai: PASS
+    repository_truth_zero_authority_authority_map: PASS
+    pnpm_run_preflight: BLOCKED_ENOSPC_DURING_PNPM_AUTOMATIC_DEPENDENCY_LINKING
+    lint_scripts: BLOCKED_LOCAL_ESLINT_BINARY_MISSING_AFTER_PNPM_ENOSPC
+    source_changes_from_pnpm_attempt: NONE
+  exact_head_ci_for_new_followup:
+    reviewed_parent_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    reviewed_parent_ci: PASS_6_OF_6
+    new_test_commit_ci: PENDING_PUSH
+  next_action: "Push the locally validated regression tests and AIPOS evidence on the existing branch, verify exact-head CI, keep #3367 Draft, and obtain a fresh non-author review. Keep the post-inclusion API observation for later."

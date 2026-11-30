@@ -46,3 +46,17 @@ The implementation head `58e372771aca5504eb34b36ef1fc32da0c203950` passed all si
 2. Do not make another paid API call before protected-main inclusion. After inclusion, one owner-watched manual dispatch may verify the real response shape; until then human review remains authoritative.
 
 No host, release, service, order-path, trading, risk, capital, or authority action was performed. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
+
+## Follow-up: independent review of head 64addfd (2026-11-30)
+
+- Owner-provided independent read-only review of `64addfd1f9a1c3b77dd3e1770efca3106b1b246e`: `ACCEPT WITH P2`; P0/P1 none. It was not a GitHub review event.
+- P2-a: added three execution tests using `runWorkflowStep` against the workflow's actual Bash blocks. They cover an existing exact-head success skipping diff collection and the declared paid-review gate, preserving a successful comment without PATCH/POST, and creating a comment when no same-head comment exists.
+- P2-b: labeled the original top-level validation block as historical. The latest report section records the reviewed parent head's exact-head CI runs; the new local test and AIPOS validation evidence is recorded separately below and in `state.d`.
+- P2-c remains deferred: no real provider call before protected-main inclusion; after that, the owner-watched manual dispatch must verify the actual response shape.
+- P2-d remains intentional: a failed retry does not replace the previous failure comment, preserving existing diagnostic evidence.
+- Latest local focused validation: `tests/independent-review.test.js` plus `tests/workflow-authority-map.test.js`, 46/46; authority map 52 workflows; direct preflight components, AIPOS provenance/drift/cross-AI conformance, repository truth, zero-authority and portability checks pass. The state entry raises the tracked AIPOS YAML count to 846.
+- `pnpm run preflight` could not complete: pnpm attempted automatic dependency linking and exhausted the sandbox's 237 MB free disk. No tracked source changes resulted from the package-link attempt. The equivalent direct preflight components passed. Local script lint was not run because the same package-linking prerequisite was blocked.
+- The reviewed parent head `64addfd1f9a1c3b77dd3e1770efca3106b1b246e` had all six workflows PASS: CI `46423127643`, Actual PAPER `46423127686`, LIVE activation `46423127897`, LIVE capability `46423127571`, LIVE transport `46423127624`, and read-only broker `46423127663`.
+- Current working changes are regression tests and AIPOS evidence only. They are locally validated and not yet pushed; exact-head CI for their commit is pending. Keep #3367 OPEN/Draft and obtain a distinct non-author review of the pushed head. Do not make a paid API call before protected-main inclusion.
+
+No service, release, API, or trading action was performed. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.

@@ -154,6 +154,22 @@ test("workflow: a fully collected bounded diff marks the select job successful",
   assert.match(result.output, /^already_reviewed=false$/m);
 });
 
+test("workflow: an existing successful exact-head comment skips diff collection and the paid review job", () => {
+  const result = runWorkflowStep("select", "pr", { existingComment: "success", diffBytes: 150001 });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const outputs = Object.fromEntries(result.output.trim().split("\n").map((line) => line.split("=")));
+  assert.equal(outputs.ok, "true");
+  assert.equal(outputs.already_reviewed, "true");
+  assert.equal(outputs.head_sha, H);
+  assert.doesNotMatch(result.calls, /application\/vnd\.github\.v3\.diff/);
+
+  // Exercise the declarative GitHub job condition using the output of the real select Bash block.
+  const reviewGate = workflow.jobs.review.if;
+  assert.equal(reviewGate, "needs.select.outputs.ok == 'true' && needs.select.outputs.already_reviewed != 'true'");
+  const reviewJobWouldRun = outputs.ok === "true" && outputs.already_reviewed !== "true";
+  assert.equal(reviewJobWouldRun, false);
+});
+
 test("workflow: a REVIEWED outcome with failed post-render cannot replace an existing failure comment", () => {
   const result = runWorkflowStep("post", "Post the checked result", {
     checkedText: "REVIEW_OUTPUT_REJECTED reason=LINE_GRAMMAR\n",
@@ -168,6 +184,19 @@ test("workflow: only a successfully rendered retry replaces an existing failure 
   const result = runWorkflowStep("post", "Post the checked result", { checkedText: good(), existingComment: "failure" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.equal(result.mutations, "PATCH\n");
+});
+
+test("workflow: an existing successful comment is kept without PATCH or duplicate POST", () => {
+  const result = runWorkflowStep("post", "Post the checked result", { checkedText: good(), existingComment: "success" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.mutations, "");
+  assert.match(result.stdout, /successful review comment already exists; keeping it unchanged/);
+});
+
+test("workflow: a valid rendered result creates a comment when no same-head comment exists", () => {
+  const result = runWorkflowStep("post", "Post the checked result", { checkedText: good(), existingComment: "none" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(result.mutations, "POST\n");
 });
 
 test("workflow: the raw model text is deleted and never uploaded or printed; only the checked file is uploaded", () => {
