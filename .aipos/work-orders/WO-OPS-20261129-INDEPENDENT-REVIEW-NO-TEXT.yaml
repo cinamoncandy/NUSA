@@ -65,19 +65,20 @@ review_followup_2026_11_30:
   local_validation:
     focused_tests: PASS_43_OF_43_WITH_NODE_PATH
     workflow_authority_map: PASS_52_WORKFLOWS
-    aipos_yaml: PASS_844_FILES
-    direct_preflight_components: PASS
+    aipos_yaml_before_latest_handoff_repair: PASS_844_FILES
+    latest_aipos_yaml: PASS_845_FILES
+    latest_repository_portability: PASS
     git_diff_check: PASS
     node_check: PASS
     pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
     lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
   exact_head_ci:
-    head: 58e372771aca5504eb34b36ef1fc32da0c203950
-    result: PASS_6_OF_6
-    ci: 46420911285
-    actual_paper: 46420911153
-    restricted_live_activation: 46420911143
-    restricted_live_capability: 46420911129
-    restricted_live_transport: 46420911762
-    readonly_broker: 46420911667
-  next_action: "Keep #3367 Draft and obtain a fresh distinct non-author review of the changed exact head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
+    implementation_head: 58e372771aca5504eb34b36ef1fc32da0c203950
+    implementation_head_result: PASS_6_OF_6
+    implementation_head_runs: "CI 46420911285; Actual PAPER 46420911153; LIVE activation 46420911143; LIVE capability 46420911129; LIVE transport 46420911762; read-only broker 46420911667"
+    aipos_head_before_repair: d2f9a32aea39732a2f43420cb2d787c1116d6bd2
+    aipos_head_before_repair_result: FAIL_CI_PREFLIGHT_REPOSITORY_PORTABILITY
+    aipos_head_before_repair_failure: "The handoff contained a machine-specific absolute sandbox path; it has been removed. Actual PAPER was still in progress at last lookup; four other workflows passed."
+    aipos_head_before_repair_runs: "CI 46422202492 failed; Actual PAPER 46422202480 was in progress; LIVE activation 46422202474; LIVE capability 46422202457; LIVE transport 46422202518; read-only broker 46422202485"
+    repair_head_exact_ci: PENDING_PUSH_AND_VERIFICATION
+  next_action: "Push the handoff portability repair and verify all six workflows on the exact new head; then keep #3367 Draft and obtain a fresh distinct non-author review. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."

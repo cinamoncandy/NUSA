@@ -26,13 +26,24 @@ current_independent_review_retry_guard_20261130:
     pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
     lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
   exact_head_ci:
-    head: 58e372771aca5504eb34b36ef1fc32da0c203950
-    status: PASS_6_OF_6
-    ci: 46420911285
-    actual_paper: 46420911153
-    restricted_live_activation: 46420911143
-    restricted_live_capability: 46420911129
-    restricted_live_transport: 46420911762
-    readonly_broker: 46420911667
-  next: "Request a fresh non-author review of exact head 58e372771aca5504eb34b36ef1fc32da0c203950; keep the PR Draft. Do not trigger a paid API dispatch before protected-main inclusion."
+    last_completed_head: 58e372771aca5504eb34b36ef1fc32da0c203950
+    last_completed_status: PASS_6_OF_6
+    last_completed_runs:
+      ci: 46420911285
+      actual_paper: 46420911153
+      restricted_live_activation: 46420911143
+      restricted_live_capability: 46420911129
+      restricted_live_transport: 46420911762
+      readonly_broker: 46420911667
+    latest_head_before_repair: d2f9a32aea39732a2f43420cb2d787c1116d6bd2
+    latest_head_before_repair_status: FAIL_PREFLIGHT_PORTABILITY_ABSOLUTE_SANDBOX_PATH_IN_HANDOFF
+    latest_head_before_repair_runs:
+      ci: 46422202492
+      actual_paper: 46422202480
+      restricted_live_activation: 46422202474
+      restricted_live_capability: 46422202457
+      restricted_live_transport: 46422202518
+      readonly_broker: 46422202485
+    repair: HANDOFF_PATH_REMOVED; LOCAL_PORTABILITY_AND_AIPOS_YAML_VALIDATION_PASS; PUSH_AND_EXACT_HEAD_CI_PENDING
+  next: "Push the handoff portability repair, verify all six exact-head workflows, then obtain a fresh non-author review of that exact head; keep the PR Draft and do not trigger a paid API dispatch before protected-main inclusion."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
