@@ -22,3 +22,13 @@ test("지금 (UI v9): the head keeps clear of the status strip (topGap), other t
   assert.match(read("apps/mobile/src/instrumentNow.tsx"), /<InstrumentHero index="01 \/ 지금" topGap=\{20\}/);
   assert.match(read("apps/mobile/src/instrumentKit.tsx"), /topGap > 0 \? \{ paddingTop: 12 \+ topGap \} : null/);
 });
+
+test("작은 회색 구체 (UI v9): the legible lift applies only below 130 px and only when not live", () => {
+  const sphere = read("apps/mobile/src/latticeSphere.tsx");
+  assert.match(sphere, /export const SMALL_SPHERE_PX = 130;/);
+  assert.match(sphere, /const legible = !live && size < SMALL_SPHERE_PX;/);
+  assert.match(sphere, /opacity=\{live \? 0\.35 : legible \? 0\.5 : 0\.2\}/);
+  assert.match(sphere, /opacity=\{live \? 0\.5 : legible \? 0\.7 : 0\.22\}/);
+  assert.match(sphere, /opacity=\{live \? 0\.13 : legible \? 0\.2 : 0\.1\}/);
+  assert.match(sphere, /Math\.max\(0\.75, nodeOpacity\(BUCKETS\[b\]!\.z, live\)\)/);
+});

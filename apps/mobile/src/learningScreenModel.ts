@@ -116,7 +116,7 @@ export const HERO_FONT_SIZE = 40;
 const HERO_MIN_FONT_SIZE = 30;
 
 /**
- * One font size for every hero line so the widest line fits the given width on one line (a 7-glyph Korean line at 54 px is
+ * One font size for every hero line so the widest line fits the given width on one line (a 7-glyph Korean line at the old 54 px is
  * wider than a 390 px phone and used to drop its last syllable onto a line of its own). Never grows above the designed size
  * and never shrinks below 36 px; below that the line may wrap. Widths are estimated: a full-width glyph is 1 em, an ASCII
  * glyph 0.62 em, a space 0.3 em, each with the designed tracking (-2 px at 54 px, scaled).
