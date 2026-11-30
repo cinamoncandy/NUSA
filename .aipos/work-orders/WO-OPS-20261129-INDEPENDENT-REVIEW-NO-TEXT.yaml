@@ -71,4 +71,13 @@ review_followup_2026_11_30:
     node_check: PASS
     pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
     lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
-  next_action: "Keep #3367 Draft. Push the tested follow-up on the existing branch, verify all required workflows on the resulting exact head, record exact SHAs and run IDs, then obtain a fresh distinct non-author review of that changed head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
+  exact_head_ci:
+    head: 58e372771aca5504eb34b36ef1fc32da0c203950
+    result: PASS_6_OF_6
+    ci: 46420911285
+    actual_paper: 46420911153
+    restricted_live_activation: 46420911143
+    restricted_live_capability: 46420911129
+    restricted_live_transport: 46420911762
+    readonly_broker: 46420911667
+  next_action: "Keep #3367 Draft and obtain a fresh distinct non-author review of the changed exact head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
