@@ -23,3 +23,21 @@ tests:
   - "Stubbed gh and synthetic JSON, no real data: (1) empty list + marker UNINITIALIZED -> exit 0; (2) empty list + marker INITIALIZED, no confirmation -> exit non-zero with the named code; (3) empty list + old registration + no marker/confirmation -> exit non-zero; (4) newest run missing, older run present (previousMainRunId mismatch or stale created_at) -> exit non-zero; (5) FIRST_RUN_CONFIRMED works only for workflow_dispatch, never schedule; (6) missing or malformed marker -> exit non-zero; (7) existing cases (expired artifact, 5xx, malformed JSON, ambiguous anchor) still fail closed; (8) empty data dir with a non-empty anchor fails verifyCheckpointTips."
   - "Run the real Bash block of the YAML step through the stub (as tests/independent-review.test.js does), not regex assertions only."
 report_in_pr: "what changed, tests run, what was not verified (no real scheduled run, artifact restore, Environment approval or run deletion was exercised), and that no real record, market data or server was touched. A non-author reviews the exact head before Ready; no merge before that."
+followup_after_review_of_5fe20e68:
+  date: 2026-11-30
+  result: "Independent review of #3361 head 5fe20e68ca26d1e8290794ec237f5153a9a9bd28: ACCEPT WITH P2. The P1 (empty previous-run list started an empty chain) is fixed: genesis marker research/alpha-lab/cross-section-genesis.json, run_number must equal current-1, attempt must be 1, first run only while UNINITIALIZED; all lost-history cases fail closed. CI 14 success / 3 skipped / 0 failed; 41 tests pass."
+  owner_decision: "2026-11-30: the owner said to proceed with the reviewer's recommendation."
+  remaining_findings:
+    - id: P2-1
+      what: "Any single failed run, or a run on an ineligible day, permanently blocks the chain (predecessor must be N-1 and attempt must be 1, so a re-run is rejected as RECORDER_UNEXPECTED_RUN). If run 1 fails, no marker can name a valid genesis run; if run 1 succeeds but the INITIALIZED marker PR is not merged before the next 00:17 run, run 2 fails and the chain is dead. There is no workflow_dispatch, no owner re-baseline and no documented recovery."
+      fix: "Add an owner-confirmed re-baseline: either (a) a documented procedure plus a marker state (e.g. REBASELINED with the failed run ids, reason, ownerApprovedAtUtc, new genesisRunId) committed by an owner-approved PR that the guard accepts only when the registry and the stored records are verified intact, or (b) allow a re-run of the failed attempt in order (as #3363 does) with continuity still enforced. Never a silent reset. State which, and the retention limit (artifacts about 90 days). Test: failed run N then N+1 blocked; the documented recovery unblocks; a re-baseline without owner marker still fails closed."
+    - id: P2-2
+      what: "registryHeadSha256 and registrySequence in the marker are only format-checked and never compared to the real registry; the registry tripwire in this work order is not implemented. The fields are inert."
+      fix: "Either implement the comparison (marker head must match the registry's recorded head at INITIALIZED time and the registry must not hold registrations older than the marker) or remove the claim: say plainly in the handoff and docs that the fields are informational only. No document may say a registry tripwire exists unless it is implemented and tested."
+    - id: P2-3
+      what: "No workflow_dispatch input; owner confirmation is only through the merged marker PR."
+      fix: "Acceptable under the Git-only design; record the deviation from this work order in the PR body and handoff."
+    - id: P3
+      what: "Genesis check relies on GITHUB_RUN_NUMBER == 1; if the workflow file already ran on main, a legitimate first run cannot satisfy it."
+      fix: "Check the workflow's run history on main before the first scheduled day (read-only) and record the result; if earlier runs exist, set the marker genesis run explicitly in the owner-approved marker PR."
+  rules: "Fix on the existing #3361 branch; PR stays Draft; no gate, threshold, authority or blind-window change; synthetic data only; a non-author reviews the exact new head before Ready."
