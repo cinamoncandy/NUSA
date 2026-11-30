@@ -19,6 +19,11 @@ const MARKET_RE = /^KRW-[A-Z0-9]{2,12}$/;
 const ROW_TYPES = new Set(["REGISTERED", "VERDICT", "RETIRED"]);
 const RESULT_CODES = new Set(["PASS", "FAIL", "FAIL_EARLY", "NOT_INFORMATIVE", "NO_INFORMATION_YET"]);
 const TERMINAL_RESULTS = new Set(["PASS", "FAIL", "FAIL_EARLY"]);
+const FIXED_SIGNAL_LOOKBACKS = Object.freeze({
+  long_term_reversal: 28,
+  short_term_reversal: 1,
+  low_volatility: 20,
+});
 const MAX_REGISTRY_BYTES = 16 * 1024 * 1024;
 const EVENT_KEYS = ["schemaVersion", "sequence", "rowType", "id", "recordedAtUtc", "previousRowSha256", "payload", "rowSha256"];
 
@@ -71,6 +76,26 @@ function requireUtcTimestamp(value, code) {
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed) || new Date(parsed).toISOString() !== value) fail(code);
   return value;
+}
+
+function validateSignal(signal) {
+  if (!isRecord(signal) || typeof signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(signal.kind)) {
+    fail("HYPOTHESIS_SIGNAL_INVALID");
+  }
+  if (signal.kind === "momentum") {
+    if (canonicalJson(Object.keys(signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+        !Number.isSafeInteger(signal.lookbackDays) || signal.lookbackDays < 1 || signal.lookbackDays > 3650) {
+      fail("HYPOTHESIS_MOMENTUM_SIGNAL_INVALID");
+    }
+    return signal;
+  }
+  if (!Object.hasOwn(FIXED_SIGNAL_LOOKBACKS, signal.kind)) fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
+  const expectedLookback = FIXED_SIGNAL_LOOKBACKS[signal.kind];
+  if (canonicalJson(Object.keys(signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+      signal.lookbackDays !== expectedLookback) {
+    fail("HYPOTHESIS_SIGNAL_GRAMMAR_INVALID");
+  }
+  return signal;
 }
 
 function utcDate(now) {
@@ -139,16 +164,7 @@ function validateHypothesis(value) {
   if (markets.some((market) => typeof market !== "string" || !MARKET_RE.test(market))) fail("HYPOTHESIS_MARKET_INVALID");
   if (new Set(markets).size !== markets.length) fail("HYPOTHESIS_MARKET_DUPLICATE");
   if (markets.some((market, index) => index > 0 && markets[index - 1] >= market)) fail("HYPOTHESIS_UNIVERSE_NOT_SORTED");
-  if (!isRecord(value.signal) || typeof value.signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(value.signal.kind)) {
-    fail("HYPOTHESIS_SIGNAL_INVALID");
-  }
-  // The cross-section recorder recognizes exactly this momentum grammar.
-  // Reject extra fields instead of treating ignored metadata as a new rule.
-  if (value.signal.kind === "momentum" &&
-      (canonicalJson(Object.keys(value.signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
-       !Number.isSafeInteger(value.signal.lookbackDays) || value.signal.lookbackDays < 1 || value.signal.lookbackDays > 3650)) {
-    fail("HYPOTHESIS_MOMENTUM_SIGNAL_INVALID");
-  }
+  validateSignal(value.signal);
   if (!Array.isArray(value.looks) || value.looks.length === 0 || value.looks.length > 64) fail("HYPOTHESIS_LOOKS_INVALID");
   const lookIds = new Set();
   const lookDates = new Set();
@@ -404,13 +420,6 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
 function registerHypothesis(registryPath, hypothesisFile, options = {}) {
   const { value, bytes } = readCanonicalJsonFile(path.resolve(hypothesisFile), "HYPOTHESIS");
   const spec = validateHypothesis(value);
-  const fixedSignalWindows = { long_term_reversal: 28, short_term_reversal: 1, low_volatility: 20 };
-  if (spec.signal.kind !== "momentum") {
-    const expectedWindow = fixedSignalWindows[spec.signal.kind];
-    if (expectedWindow === undefined) fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
-    if (canonicalJson(Object.keys(spec.signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
-        spec.signal.lookbackDays !== expectedWindow) fail("HYPOTHESIS_SIGNAL_GRAMMAR_INVALID");
-  }
   const now = options.now || (() => new Date());
   const recordedAt = now();
   if (!(recordedAt instanceof Date) || !Number.isFinite(recordedAt.getTime())) fail("REGISTRY_CLOCK_INVALID");
@@ -516,27 +525,28 @@ function usage() {
   ].join("\n");
 }
 
-function runCli(argv = process.argv.slice(2), io = process) {
+function runCli(argv = process.argv.slice(2), io = process, options = {}) {
   const [command, ...args] = argv;
+  const registryPath = options.registryPath || DEFAULT_REGISTRY;
   try {
     if (command === "register" && args.length === 1) {
-      io.stdout.write(`${JSON.stringify(registerHypothesis(DEFAULT_REGISTRY, args[0]))}\n`);
+      io.stdout.write(`${JSON.stringify(registerHypothesis(registryPath, args[0], options))}\n`);
       return 0;
     }
     if (command === "verdict" && args.length === 3) {
-      io.stdout.write(`${JSON.stringify(recordVerdict(DEFAULT_REGISTRY, args[0], args[1], args[2]))}\n`);
+      io.stdout.write(`${JSON.stringify(recordVerdict(registryPath, args[0], args[1], args[2], options))}\n`);
       return 0;
     }
     if (command === "retire" && args.length === 2) {
-      io.stdout.write(`${JSON.stringify(retireHypothesis(DEFAULT_REGISTRY, args[0], args[1]))}\n`);
+      io.stdout.write(`${JSON.stringify(retireHypothesis(registryPath, args[0], args[1], options))}\n`);
       return 0;
     }
     if (command === "list" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(DEFAULT_REGISTRY)), null, 2)}\n`);
+      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(registryPath)), null, 2)}\n`);
       return 0;
     }
     if (command === "verify" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(verifyRegistry(DEFAULT_REGISTRY))}\n`);
+      io.stdout.write(`${JSON.stringify(verifyRegistry(registryPath))}\n`);
       return 0;
     }
     io.stderr.write(`${usage()}\n`);

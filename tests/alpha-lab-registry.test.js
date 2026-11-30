@@ -13,6 +13,7 @@ const {
   registerHypothesis: registerWithBudget,
   retireHypothesis,
   recordVerdict,
+  runCli,
   validateHypothesis,
   verifyRegistry,
 } = require("../scripts/alpha-lab/registry.js");
@@ -59,6 +60,17 @@ function sha256(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
+function replaceRegisteredSignalAndReseal(registry, spec, signal) {
+  const rows = fs.readFileSync(registry, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  const row = rows[0];
+  const changedSpec = { ...spec, signal };
+  row.payload.signal = signal;
+  row.payload.hypothesisSha256 = sha256(Buffer.from(`${canonicalJson(changedSpec)}\n`, "utf8"));
+  delete row.rowSha256;
+  row.rowSha256 = sha256(Buffer.from(canonicalJson(row), "utf8"));
+  fs.writeFileSync(registry, `${rows.map((entry) => canonicalJson(entry)).join("\n")}\n`);
+}
+
 test("empty registry verifies without creating a hypothesis", () => {
   const { registry } = fixture();
   assert.deepEqual(verifyRegistry(registry), { valid: true, rows: 0, hypotheses: 0 });
@@ -77,7 +89,32 @@ test("registration freezes canonical input, records required fields, and starts 
   assert.equal(row.payload.hold, 20);
   assert.deepEqual(row.payload.universe, ["KRW-BTC", "KRW-ETH"]);
   assert.equal(row.payload.firstEvaluableDate, "2026-11-29");
+  assert.match(row.rowSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 1, hypotheses: 1 });
+});
+
+test("every CLI append prints its new row hash for external anchoring", () => {
+  const f = fixture();
+  const output = [];
+  const errors = [];
+  const io = { stdout: { write: (value) => output.push(value) }, stderr: { write: (value) => errors.push(value) } };
+  const append = (args, at) => {
+    output.length = 0;
+    const status = runCli(args, io, {
+      registryPath: f.registry,
+      programmePath: path.join(f.directory, "programme.json"),
+      now: now(at),
+    });
+    assert.equal(status, 0, errors.join(""));
+    const row = JSON.parse(output.join(""));
+    assert.match(row.rowSha256, /^[a-f0-9]{64}$/);
+    return row;
+  };
+
+  assert.equal(append(["register", f.hypothesisFile], "2026-11-28T12:00:00.000Z").rowType, "REGISTERED");
+  writeCanonical(f.resultFile, { schemaVersion: 1, id: f.spec.id, look: "L30", resultCode: "PASS", evaluatedAtUtc: "2026-12-29T00:00:00.000Z" });
+  assert.equal(append(["verdict", f.spec.id, "L30", f.resultFile], "2026-12-29T00:00:00.000Z").rowType, "VERDICT");
+  assert.equal(append(["retire", f.spec.id, "done"], "2026-12-29T00:00:00.000Z").rowType, "RETIRED");
 });
 
 test("a regressed clock cannot append a registration or retirement before the last registry event", () => {
@@ -362,10 +399,30 @@ test("append refuses a row that would exceed the readable registry limit without
 });
 
 test("new unsupported signal kinds cannot bypass semantic duplicate detection", () => {
-  const f = fixture();
-  for (const signal of [{ kind: "reversal", lookbackDays: 5 }, { kind: "rev", lookbackDays: 5, note: "same" }]) {
-    writeCanonical(f.hypothesisFile, { ...f.spec, signal });
+  for (const [signal, index] of [
+    [{ kind: "reversal", lookbackDays: 5 }, 0],
+    [{ kind: "rev", lookbackDays: 1 }, 1],
+    [{ kind: "rev", lookbackDays: 1, note: "same" }, 2],
+  ]) {
+    const f = fixture();
+    writeCanonical(f.hypothesisFile, { ...f.spec, signal: { kind: "short_term_reversal", lookbackDays: 1 } });
+    registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+    const before = fs.readFileSync(f.registry);
+    writeCanonical(f.hypothesisFile, { ...f.spec, id: `alias-${index}`, signal });
     assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_UNSUPPORTED/);
+    assert.deepEqual(fs.readFileSync(f.registry), before);
+  }
+});
+
+test("registry replay rejects unknown and extra signal fields even in a rehashed row", () => {
+  for (const [signal, expected] of [
+    [{ kind: "rev", lookbackDays: 1, note: "same rule" }, /HYPOTHESIS_SIGNAL_UNSUPPORTED/],
+    [{ kind: "short_term_reversal", lookbackDays: 1, note: "ignored" }, /HYPOTHESIS_SIGNAL_GRAMMAR_INVALID/],
+  ]) {
+    const f = fixture();
+    registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+    replaceRegisteredSignalAndReseal(f.registry, f.spec, signal);
+    assert.throws(() => verifyRegistry(f.registry), expected);
   }
 });
 
