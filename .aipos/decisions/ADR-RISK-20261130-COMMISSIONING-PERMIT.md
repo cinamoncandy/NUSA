@@ -1,6 +1,6 @@
 # ADR-RISK-20261130-COMMISSIONING-PERMIT
 
-Status: ADOPTED BY OWNER (message "승인", 2026-11-30 KST), scope limited as below.
+Status: ADOPTED, EFFECTIVE ONLY AFTER A CLEAN FINAL REVIEW (owner message "승인", 2026-11-30 KST), scope limited as below.
 
 ## Adopted
 - D1: the commissioning rule of `docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md` sections 2-5, as a separate class that never weakens PERMIT. It amends owner decision 1 (2026-11-16) and the V5/C4 invariant: `PAPER_ORDERS` stays unrepresentable unless a valid commissioning or statistical grant exists.
