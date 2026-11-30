@@ -884,6 +884,11 @@ test("the hosted workflow is schedule-only, main-ref-only, and cannot write repo
   assert.match(workflow, /name: alpha-lab-cross-section-failed-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /Verify restored checkpoint provenance/);
   assert.match(workflow, /RECORDER_CHECKPOINT_PROVENANCE_INVALID/);
+  assert.match(workflow, /gh run view "\$PREVIOUS_RUN_ID" --log/);
+  assert.match(workflow, /verifyCheckpointTips\(process\.env\.DATA_DIR/);
+  assert.match(workflow, /GITHUB_STEP_SUMMARY/);
+  assert.ok(workflow.indexOf("Verify external anchor from the previous run") < workflow.indexOf("Record eligible registered hypotheses"));
+  assert.ok(workflow.indexOf("Publish the checkpoint anchor") < workflow.indexOf("Persist the cumulative data"));
   assert.match(workflow, /protocol: 'main-run-artifact-v1'/);
   assert.match(workflow, /retention-days: 90/);
   assert.doesNotMatch(workflow, /DATA_BRANCH|refs\/heads\/alpha-lab-cross-section-data|git push/);
@@ -1018,4 +1023,24 @@ test("incomplete provider response refuses the entire staged recovery", async (t
     fetcher: async () => [],
   }), /UPBIT_CANDLE_PAGE_INCOMPLETE/);
   assert.equal(fs.existsSync(path.join(dataDir, recorder.RECORD_FILE)), false);
+});
+
+test("external checkpoint anchor rejects a deleted tail and altered close store", (t) => {
+  const root = fixtureDirectory(t);
+  const directory = path.join(root, "hypothesis");
+  fs.mkdirSync(directory);
+  const record = path.join(directory, "observations.jsonl");
+  const first = { signalDate: "2026-12-10", rowSha256: "a".repeat(64) };
+  const second = { signalDate: "2026-12-11", rowSha256: "b".repeat(64) };
+  fs.writeFileSync(record, JSON.stringify(first) + "\n" + JSON.stringify(second) + "\n");
+  fs.writeFileSync(path.join(directory, "closes.jsonl"), "original\n");
+  const anchor = recorder.checkpointTips(root);
+  assert.equal(anchor.hypothesis.recordTipSha256, "b".repeat(64));
+  assert.equal(anchor.hypothesis.lastSignalDate, "2026-12-11");
+  assert.doesNotThrow(() => recorder.verifyCheckpointTips(root, anchor));
+  fs.writeFileSync(record, JSON.stringify(first) + "\n");
+  assert.throws(() => recorder.verifyCheckpointTips(root, anchor), /CHECKPOINT_EXTERNAL_ANCHOR_MISMATCH/);
+  fs.writeFileSync(record, JSON.stringify(first) + "\n" + JSON.stringify(second) + "\n");
+  fs.writeFileSync(path.join(directory, "closes.jsonl"), "altered\n");
+  assert.throws(() => recorder.verifyCheckpointTips(root, anchor), /CHECKPOINT_EXTERNAL_ANCHOR_MISMATCH/);
 });

@@ -1299,6 +1299,47 @@ async function runRegistered(dataRoot, options = {}) {
   return { run: "RECORDED", results };
 }
 
+// This snapshot is published outside the uploaded artifact in the job summary
+// and run log. It binds each checkpoint to the previously successful run.
+function checkpointTips(dataRoot) {
+  const root = path.resolve(dataRoot);
+  const result = {};
+  for (const entry of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory()) continue;
+    requireId(entry.name, "CHECKPOINT_DIRECTORY_INVALID");
+    const directory = path.join(root, entry.name);
+    const files = {};
+    for (const name of [RECORD_FILE, "closes.jsonl", "revisions.jsonl", STATUS_FILE]) {
+      const file = path.join(directory, name);
+      if (!assertRegularFileOrMissing(file, "CHECKPOINT")) continue;
+      const bytes = fs.readFileSync(file);
+      files[name] = sha256(bytes);
+    }
+    const recordPath = path.join(directory, RECORD_FILE);
+    let recordTipSha256 = null;
+    let lastSignalDate = null;
+    if (Object.hasOwn(files, RECORD_FILE)) {
+      const contents = fs.readFileSync(recordPath, "utf8");
+      if (!contents.endsWith("\n") || contents === "") fail("CHECKPOINT_RECORD_INVALID");
+      let last;
+      try { last = JSON.parse(contents.trimEnd().split("\n").at(-1)); }
+      catch { fail("CHECKPOINT_RECORD_INVALID"); }
+      if (!HASH_RE.test(last.rowSha256 || "")) fail("CHECKPOINT_RECORD_INVALID");
+      requireDate(last.signalDate, "CHECKPOINT_DATE_INVALID");
+      recordTipSha256 = last.rowSha256;
+      lastSignalDate = last.signalDate;
+    }
+    result[entry.name] = { recordTipSha256, lastSignalDate, files };
+  }
+  return result;
+}
+
+function verifyCheckpointTips(dataRoot, expected) {
+  if (!isRecord(expected) || canonicalJson(checkpointTips(dataRoot)) !== canonicalJson(expected)) {
+    fail("CHECKPOINT_EXTERNAL_ANCHOR_MISMATCH");
+  }
+}
+
 function requireArg(value, name) {
   if (typeof value !== "string" || value.length === 0) fail("CLI_ARGUMENT_REQUIRED:" + name);
   return value;
@@ -1371,6 +1412,7 @@ module.exports = {
   UPBIT_CANDLES_URL,
   canonicalJson,
   candidateSignalDate,
+  checkpointTips,
   combinePassStatus,
   compositeFirstPassDay,
   evaluateDirectory,
@@ -1387,4 +1429,5 @@ module.exports = {
   runCli,
   runRegistered,
   validateHypothesis,
+  verifyCheckpointTips,
 };

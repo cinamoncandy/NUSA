@@ -99,6 +99,28 @@ jobs:
           }
           NODE
 
+      - name: Verify external anchor from the previous run
+        if: steps.previous.outputs.run_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          gh run view "$PREVIOUS_RUN_ID" --log > "$RUNNER_TEMP/previous-cross-section.log"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const recorder = require('./scripts/alpha-lab/cross-section.js');
+          const log = fs.readFileSync(process.env.RUNNER_TEMP + '/previous-cross-section.log', 'utf8');
+          const matches = [...log.matchAll(/NUSA_CROSS_SECTION_ANCHOR_V1 ([A-Za-z0-9+/=]+)/g)];
+          if (matches.length !== 1) throw new Error('RECORDER_EXTERNAL_ANCHOR_MISSING_OR_AMBIGUOUS');
+          const encoded = matches[0][1];
+          const bytes = Buffer.from(encoded, 'base64');
+          if (bytes.toString('base64') !== encoded) throw new Error('RECORDER_EXTERNAL_ANCHOR_INVALID');
+          recorder.verifyCheckpointTips(process.env.DATA_DIR, JSON.parse(bytes.toString('utf8')));
+          NODE
+
       - name: Record eligible registered hypotheses and recompute status
         if: steps.eligibility.outputs.eligible == 'true'
         shell: bash
@@ -125,6 +147,21 @@ jobs:
             createdAtUtc: new Date().toISOString(),
           };
           fs.writeFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), JSON.stringify(manifest) + '\n', { flag: 'w', mode: 0o600 });
+          NODE
+
+      - name: Publish the checkpoint anchor
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const recorder = require('./scripts/alpha-lab/cross-section.js');
+          const tips = recorder.checkpointTips(process.env.DATA_DIR);
+          const encoded = Buffer.from(recorder.canonicalJson(tips), 'utf8').toString('base64');
+          const marker = 'NUSA_CROSS_SECTION_ANCHOR_V1 ' + encoded;
+          console.log(marker);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## Recorder checkpoint anchor\n\n' + marker + '\n');
           NODE
 
       - name: Persist the cumulative data as a run-scoped artifact
