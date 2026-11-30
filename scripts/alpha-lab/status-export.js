@@ -12,9 +12,10 @@ function buildStatus(registryPath = DEFAULT_REGISTRY) {
   const hypotheses = projectRegistry(readRegistry(registryPath)).map((entry) => ({
     id: entry.id,
     shortNameKo: entry.shortNameKo,
-    state: entry.state,
+    state: ["PASS", "FAIL", "FAIL_EARLY"].includes(entry.state) ? "CLAIMED_" + entry.state : entry.state,
     nextLookDate: entry.nextLookDate,
-    lastVerdictCode: entry.lastVerdictCode,
+    lastVerdictCode: entry.lastVerdictCode && !entry.lastVerdictCode.startsWith("CLAIMED_")
+      ? "CLAIMED_" + entry.lastVerdictCode : entry.lastVerdictCode,
   }));
   return { schemaVersion: SCHEMA_VERSION, hypotheses };
 }
@@ -23,13 +24,13 @@ function serializeStatus(status) {
   return `${JSON.stringify(status, null, 2)}\n`;
 }
 
-function runCli(argv = process.argv.slice(2), io = process) {
+function runCli(argv = process.argv.slice(2), io = process, options = {}) {
   if (argv.length !== 0) {
     io.stderr.write("Usage: node scripts/alpha-lab/status-export.js\n");
     return 2;
   }
   try {
-    io.stdout.write(serializeStatus(buildStatus()));
+    io.stdout.write(serializeStatus(buildStatus(options.registryPath)));
     return 0;
   } catch (error) {
     io.stderr.write(`${error.message}\n`);

@@ -13,6 +13,7 @@ function fixture() {
   const registry = path.join(directory, "registry", "events.jsonl");
   const hypothesisFile = path.join(directory, "hypothesis.json");
   const resultFile = path.join(directory, "result.json");
+  const programmePath = path.join(directory, "programme.json");
   const spec = {
     schemaVersion: 1,
     id: "status-test-001",
@@ -29,11 +30,12 @@ function fixture() {
   };
   fs.mkdirSync(path.dirname(hypothesisFile), { recursive: true });
   fs.writeFileSync(hypothesisFile, `${canonicalJson(spec)}\n`);
-  return { directory, registry, hypothesisFile, resultFile, spec };
+  fs.writeFileSync(programmePath, `${canonicalJson({ schemaVersion: 1, annualAlpha: 0.05 })}\n`);
+  return { directory, registry, hypothesisFile, resultFile, programmePath, spec };
 }
 
 function register(f) {
-  return registerHypothesis(f.registry, f.hypothesisFile, { now: () => new Date("2026-11-28T12:00:00.000Z") });
+  return registerHypothesis(f.registry, f.hypothesisFile, { programmePath: f.programmePath, now: () => new Date("2026-11-28T12:00:00.000Z") });
 }
 
 function record(f, look, resultCode, evaluatedAtUtc) {
@@ -83,23 +85,30 @@ test("a nonterminal verdict advances the next date and exports only its code", (
   const item = buildStatus(f.registry).hypotheses[0];
   assert.equal(item.state, "OPEN_WITH_VERDICTS");
   assert.equal(item.nextLookDate, "2027-01-28");
-  assert.equal(item.lastVerdictCode, "NO_INFORMATION_YET");
+  assert.equal(item.lastVerdictCode, "CLAIMED_NO_INFORMATION_YET");
   assertNoNumericFields(item);
   assert.doesNotMatch(JSON.stringify(item), /123\.45|evidenceSha256/);
 });
 
-test("terminal verdict has no next look and the CLI emits a JSON-only status", () => {
+test("terminal verdict has no next look and the CLI emits a JSON-only isolated status", () => {
   const f = fixture();
   register(f);
   record(f, "L30", "PASS", "2026-12-29T00:00:00.000Z");
   const item = buildStatus(f.registry).hypotheses[0];
-  assert.equal(item.state, "PASS");
+  assert.equal(item.state, "CLAIMED_PASS");
+  assert.equal(item.lastVerdictCode, "CLAIMED_PASS");
   assert.equal(item.nextLookDate, null);
 
   let stdout = "";
   let stderr = "";
-  const code = runCli([], { stdout: { write: (text) => { stdout += text; } }, stderr: { write: (text) => { stderr += text; } } });
+  const emptyCliRegistry = path.join(f.directory, "empty-cli", "events.jsonl");
+  const code = runCli(
+    [],
+    { stdout: { write: (text) => { stdout += text; } }, stderr: { write: (text) => { stderr += text; } } },
+    { registryPath: emptyCliRegistry },
+  );
   assert.equal(code, 0);
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { schemaVersion: 1, hypotheses: [] });
+  assert.equal(fs.existsSync(emptyCliRegistry), false);
 });

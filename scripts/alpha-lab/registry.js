@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
+const DEFAULT_PROGRAMME = path.join(ROOT, "research/alpha-lab/programme.json");
 const ZERO_HASH = "0".repeat(64);
 const HASH_RE = /^[a-f0-9]{64}$/;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -18,6 +19,11 @@ const MARKET_RE = /^KRW-[A-Z0-9]{2,12}$/;
 const ROW_TYPES = new Set(["REGISTERED", "VERDICT", "RETIRED"]);
 const RESULT_CODES = new Set(["PASS", "FAIL", "FAIL_EARLY", "NOT_INFORMATIVE", "NO_INFORMATION_YET"]);
 const TERMINAL_RESULTS = new Set(["PASS", "FAIL", "FAIL_EARLY"]);
+const FIXED_SIGNAL_LOOKBACKS = Object.freeze({
+  long_term_reversal: 28,
+  short_term_reversal: 1,
+  low_volatility: 20,
+});
 const MAX_REGISTRY_BYTES = 16 * 1024 * 1024;
 const EVENT_KEYS = ["schemaVersion", "sequence", "rowType", "id", "recordedAtUtc", "previousRowSha256", "payload", "rowSha256"];
 
@@ -70,6 +76,26 @@ function requireUtcTimestamp(value, code) {
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed) || new Date(parsed).toISOString() !== value) fail(code);
   return value;
+}
+
+function validateSignal(signal) {
+  if (!isRecord(signal) || typeof signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(signal.kind)) {
+    fail("HYPOTHESIS_SIGNAL_INVALID");
+  }
+  if (signal.kind === "momentum") {
+    if (canonicalJson(Object.keys(signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+        !Number.isSafeInteger(signal.lookbackDays) || signal.lookbackDays < 1 || signal.lookbackDays > 3650) {
+      fail("HYPOTHESIS_MOMENTUM_SIGNAL_INVALID");
+    }
+    return signal;
+  }
+  if (!Object.hasOwn(FIXED_SIGNAL_LOOKBACKS, signal.kind)) fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
+  const expectedLookback = FIXED_SIGNAL_LOOKBACKS[signal.kind];
+  if (canonicalJson(Object.keys(signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+      signal.lookbackDays !== expectedLookback) {
+    fail("HYPOTHESIS_SIGNAL_GRAMMAR_INVALID");
+  }
+  return signal;
 }
 
 function utcDate(now) {
@@ -138,9 +164,7 @@ function validateHypothesis(value) {
   if (markets.some((market) => typeof market !== "string" || !MARKET_RE.test(market))) fail("HYPOTHESIS_MARKET_INVALID");
   if (new Set(markets).size !== markets.length) fail("HYPOTHESIS_MARKET_DUPLICATE");
   if (markets.some((market, index) => index > 0 && markets[index - 1] >= market)) fail("HYPOTHESIS_UNIVERSE_NOT_SORTED");
-  if (!isRecord(value.signal) || typeof value.signal.kind !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(value.signal.kind)) {
-    fail("HYPOTHESIS_SIGNAL_INVALID");
-  }
+  validateSignal(value.signal);
   if (!Array.isArray(value.looks) || value.looks.length === 0 || value.looks.length > 64) fail("HYPOTHESIS_LOOKS_INVALID");
   const lookIds = new Set();
   const lookDates = new Set();
@@ -159,7 +183,20 @@ function validateHypothesis(value) {
 }
 
 function emptyState() {
-  return { rows: [], hypotheses: new Map(), hashes: new Map() };
+  return { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map() };
+}
+
+function semanticHypothesisSha256(spec) {
+  // IDs, display names, alpha allocation, K, and the inspection schedule are
+  // registry metadata. They must not make the same underlying rule look new.
+  // A changed signal, universe, or hold is a distinct scientific candidate.
+  const semanticSpec = {
+    schemaVersion: spec.schemaVersion,
+    hold: spec.hold,
+    universe: spec.universe,
+    signal: spec.signal,
+  };
+  return sha256(Buffer.from(canonicalJson(semanticSpec), "utf8"));
 }
 
 function validateRowEnvelope(row, expectedSequence, previousHash) {
@@ -179,6 +216,8 @@ function validateRowEnvelope(row, expectedSequence, previousHash) {
 }
 
 function applyRow(state, row) {
+  const previousRow = state.rows.at(-1);
+  if (previousRow && row.recordedAtUtc < previousRow.recordedAtUtc) fail("REGISTRY_TIMESTAMP_REGRESSED");
   const hypothesis = state.hypotheses.get(row.id);
   const payload = row.payload;
   if (!isRecord(payload)) fail("REGISTRY_PAYLOAD_INVALID");
@@ -199,12 +238,17 @@ function applyRow(state, row) {
       signal: payload.signal,
       looks: payload.looks,
     });
+    const canonicalHypothesisBytes = Buffer.from(`${canonicalJson(spec)}\n`, "utf8");
+    if (sha256(canonicalHypothesisBytes) !== payload.hypothesisSha256) fail("HYPOTHESIS_HASH_MISMATCH");
+    const semanticSha256 = semanticHypothesisSha256(spec);
+    if (state.semanticHashes.has(semanticSha256)) fail("HYPOTHESIS_SEMANTIC_DUPLICATE");
     const registeredDate = row.recordedAtUtc.slice(0, 10);
     const earliestAllowed = addUtcDays(registeredDate, 1);
     requireDate(payload.firstEvaluableDate, "FIRST_EVALUABLE_DATE_INVALID");
     if (payload.firstEvaluableDate < earliestAllowed) fail("FIRST_EVALUABLE_DATE_TOO_EARLY");
     if (spec.looks.some((look) => look.date < payload.firstEvaluableDate)) fail("HYPOTHESIS_LOOK_BEFORE_FIRST_EVALUABLE");
     state.hashes.set(payload.hypothesisSha256, row.id);
+    state.semanticHashes.set(semanticSha256, row.id);
     state.hypotheses.set(row.id, {
       id: row.id,
       hypothesisSha256: payload.hypothesisSha256,
@@ -239,6 +283,8 @@ function applyRow(state, row) {
     if (payload.lookDate < hypothesis.firstEvaluableDate) fail("VERDICT_BEFORE_FIRST_EVALUABLE");
     if (hypothesis.verdicts.some((verdict) => verdict.look === payload.look)) fail("VERDICT_LOOK_DUPLICATE");
     if (hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))) fail("VERDICT_AFTER_TERMINAL_RESULT");
+    const nextLook = hypothesis.looks.find((candidate) => !hypothesis.verdicts.some((verdict) => verdict.look === candidate.id));
+    if (!nextLook || nextLook.id !== payload.look) fail("VERDICT_LOOK_OUT_OF_ORDER");
     hypothesis.verdicts.push({ look: payload.look, lookDate: payload.lookDate, resultCode: payload.resultCode, evidenceSha256: payload.evidenceSha256 });
     return;
   }
@@ -303,6 +349,35 @@ function buildRow(state, rowType, id, payload, now) {
   return { ...body, rowSha256: sha256(Buffer.from(canonicalJson(body), "utf8")) };
 }
 
+function decimalUnits(value) {
+  const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(value));
+  if (!match) fail("PROGRAMME_ALPHA_INVALID");
+  const fraction = match[2] || "";
+  const scale = fraction.length - Number(match[3] || 0);
+  return { units: BigInt(match[1] + fraction), scale };
+}
+
+function assertRegistrationBudget(state, row, programmePath) {
+  let programme;
+  try {
+    programme = readCanonicalJsonFile(programmePath, "PROGRAMME").value;
+  } catch (error) {
+    if (error.code === "ENOENT") fail("PROGRAMME_FILE_MISSING");
+    throw error;
+  }
+  if (!isRecord(programme) || canonicalJson(Object.keys(programme).sort()) !== canonicalJson(["annualAlpha", "schemaVersion"]) ||
+      programme.schemaVersion !== 1 || typeof programme.annualAlpha !== "number" ||
+      !Number.isFinite(programme.annualAlpha) || programme.annualAlpha <= 0 || programme.annualAlpha >= 1) fail("PROGRAMME_ALPHA_INVALID");
+  const year = row.recordedAtUtc.slice(0, 4);
+  const amounts = state.rows.filter((event) => event.rowType === "REGISTERED" && event.recordedAtUtc.slice(0, 4) === year)
+    .map((event) => decimalUnits(event.payload.alphaSpent));
+  amounts.push(decimalUnits(row.payload.alphaSpent));
+  const limit = decimalUnits(programme.annualAlpha);
+  const scale = Math.max(0, limit.scale, ...amounts.map((amount) => amount.scale));
+  const scaled = (amount) => amount.units * 10n ** BigInt(scale - amount.scale);
+  if (amounts.reduce((sum, amount) => sum + scaled(amount), 0n) > scaled(limit)) fail("PROGRAMME_ALPHA_EXCEEDED");
+}
+
 function appendRow(registryPath, rowType, id, payload, options = {}) {
   const resolved = path.resolve(registryPath);
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
@@ -322,6 +397,7 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
     const state = readRegistry(resolved);
     const row = buildRow(state, rowType, id, payload, options.now || (() => new Date()));
     applyRow(state, row);
+    if (rowType === "REGISTERED") assertRegistrationBudget(state, row, options.programmePath || DEFAULT_PROGRAMME);
     const canonicalLine = `${canonicalJson(row)}\n`;
     const canonicalBuffer = Buffer.from(canonicalLine, "utf8");
     const registryFd = fs.openSync(resolved, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
@@ -392,6 +468,9 @@ function recordVerdict(registryPath, id, lookId, resultFile, options = {}) {
   if (look.date > today) fail("VERDICT_BEFORE_LOOK_DATE");
   if (look.date < hypothesis.firstEvaluableDate) fail("VERDICT_BEFORE_FIRST_EVALUABLE");
   if (hypothesis.verdicts.some((verdict) => verdict.look === lookId)) fail("VERDICT_LOOK_DUPLICATE");
+  const nextLook = hypothesis.looks.find((candidate) =>
+    !hypothesis.verdicts.some((verdict) => verdict.look === candidate.id));
+  if (!nextLook || nextLook.id !== lookId) fail("VERDICT_LOOK_OUT_OF_ORDER");
   const result = readResultFile(resultFile, id, lookId, look.date, now);
   return appendRow(registryPath, "VERDICT", id, {
     look: lookId,
@@ -419,12 +498,13 @@ function projectRegistry(state) {
     universe: hypothesis.universe,
     firstEvaluableDate: hypothesis.firstEvaluableDate,
     looks: hypothesis.looks,
-    lastVerdictCode: hypothesis.verdicts.length ? hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode : null,
+    lastVerdictCode: hypothesis.verdicts.length ? "CLAIMED_" + hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode : null,
+    verdictVerification: hypothesis.verdicts.length ? "NOT_VERIFIED_BY_REGISTRY" : null,
     nextLookDate: hypothesis.retired || hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))
       ? null
       : (hypothesis.looks.find((look) => !hypothesis.verdicts.some((verdict) => verdict.look === look.id)) || {}).date || null,
     state: hypothesis.retired ? "RETIRED" : hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))
-      ? hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode
+      ? "CLAIMED_" + hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode
       : hypothesis.verdicts.length ? "OPEN_WITH_VERDICTS" : "REGISTERED",
   }));
 }
@@ -445,27 +525,28 @@ function usage() {
   ].join("\n");
 }
 
-function runCli(argv = process.argv.slice(2), io = process) {
+function runCli(argv = process.argv.slice(2), io = process, options = {}) {
   const [command, ...args] = argv;
+  const registryPath = options.registryPath || DEFAULT_REGISTRY;
   try {
     if (command === "register" && args.length === 1) {
-      io.stdout.write(`${JSON.stringify(registerHypothesis(DEFAULT_REGISTRY, args[0]))}\n`);
+      io.stdout.write(`${JSON.stringify(registerHypothesis(registryPath, args[0], options))}\n`);
       return 0;
     }
     if (command === "verdict" && args.length === 3) {
-      io.stdout.write(`${JSON.stringify(recordVerdict(DEFAULT_REGISTRY, args[0], args[1], args[2]))}\n`);
+      io.stdout.write(`${JSON.stringify(recordVerdict(registryPath, args[0], args[1], args[2], options))}\n`);
       return 0;
     }
     if (command === "retire" && args.length === 2) {
-      io.stdout.write(`${JSON.stringify(retireHypothesis(DEFAULT_REGISTRY, args[0], args[1]))}\n`);
+      io.stdout.write(`${JSON.stringify(retireHypothesis(registryPath, args[0], args[1], options))}\n`);
       return 0;
     }
     if (command === "list" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(DEFAULT_REGISTRY)), null, 2)}\n`);
+      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(registryPath)), null, 2)}\n`);
       return 0;
     }
     if (command === "verify" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(verifyRegistry(DEFAULT_REGISTRY))}\n`);
+      io.stdout.write(`${JSON.stringify(verifyRegistry(registryPath))}\n`);
       return 0;
     }
     io.stderr.write(`${usage()}\n`);
