@@ -1,51 +1,144 @@
-name: Research Alpha Lab cohort 1 recorder
-
-# Daily forward recorder for docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md. GitHub-hosted, public Upbit daily candles only,
-# no secret, no host access, no order path. Writes append-only rows to the branch alpha-lab-records (cohort1/).
+name: Alpha Lab cohort 1 recorder
 
 on:
   schedule:
     - cron: "40 0 * * *"
-  workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
-  group: research-alpha-lab-cohort1
+  group: alpha-lab-cohort1-recorder
   cancel-in-progress: false
 
 jobs:
   record:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - name: Check out main source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
-      - name: Self-test
-        run: node scripts/alpha-lab/cohort1.js self-test
-      - name: Check out the records branch
+
+      - name: Prepare the cumulative data directory
         shell: bash
         run: |
+          mkdir -p "${{ runner.temp }}/alpha-lab-cohort1-data"
+
+      - name: Find the latest successful main-run checkpoint
+        id: previous
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+        run: |
           set -euo pipefail
-          if git ls-remote --exit-code --heads origin alpha-lab-records >/dev/null; then
-            git fetch --depth 1 origin alpha-lab-records
-            git worktree add "$RUNNER_TEMP/records" FETCH_HEAD
-          else
-            git worktree add --detach "$RUNNER_TEMP/records"
-            (cd "$RUNNER_TEMP/records" && git checkout --orphan alpha-lab-records && git rm -rq . || true)
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&status=success&per_page=100")"
+          previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"
+          if [ -z "$previous" ]; then
+            if [ "$(date -u +%s)" -ge 1796688000 ]; then
+              echo "No checkpoint after the first outcome is available; refusing to initialize."
+              exit 1
+            fi
+            echo "Initializing the first checkpoint before outcomes are available."
+            exit 0
           fi
-      - name: Record
-        run: node scripts/alpha-lab/cohort1.js record "$RUNNER_TEMP/records/cohort1"
-      - name: Commit the rows
+          run_id="$(jq -r '.id' <<< "$previous")"
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
+          artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"
+          if [ -z "$artifact" ]; then
+            echo "Latest successful main run $run_id has no unexpired recorder checkpoint; refusing to reset history."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          jq -r '"head_sha=" + .head_sha' <<< "$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the previous checkpoint
+        if: steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: alpha-lab-cohort1-data
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+
+      - name: Verify restored checkpoint provenance
+        if: steps.previous.outputs.run_id != ''
         shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+          PREVIOUS_HEAD_SHA: ${{ steps.previous.outputs.head_sha }}
         run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/records"
-          [ -d cohort1 ] || { echo "nothing recorded yet"; exit 0; }
-          git add cohort1
-          if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git -c user.name="nusa-alpha-lab-recorder" -c user.email="nusa-alpha-lab-recorder@users.noreply.github.com" commit -q -m "alpha-lab cohort1: rows through $(date -u -d yesterday +%F)"
-          git push origin HEAD:alpha-lab-records
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const recorder = require('./scripts/alpha-lab/cohort1.js');
+          const registration = fs.readFileSync('docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md');
+          const manifest = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), 'utf8'));
+          if (manifest.schemaVersion !== 1 || manifest.protocol !== 'cohort1-scheduled-main-artifact-v2' || manifest.runId !== process.env.PREVIOUS_RUN_ID || manifest.headSha !== process.env.PREVIOUS_HEAD_SHA) {
+            throw new Error('RECORDER_CHECKPOINT_PROVENANCE_INVALID');
+          }
+          if (!Number.isSafeInteger(manifest.runAttempt) || manifest.runAttempt < 1 || !/^[a-f0-9]{40}$/.test(manifest.headSha)) {
+            throw new Error('RECORDER_CHECKPOINT_METADATA_INVALID');
+          }
+          recorder.verifyCheckpointContents(process.env.DATA_DIR, registration, manifest.contents);
+          NODE
+
+      - name: Record the closed cohort outcomes and recompute status
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+        run: node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+
+      - name: Write the run checkpoint manifest
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const recorder = require('./scripts/alpha-lab/cohort1.js');
+          const registration = fs.readFileSync('docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md');
+          const manifest = {
+            schemaVersion: 1,
+            protocol: 'cohort1-scheduled-main-artifact-v2',
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            headSha: process.env.GITHUB_SHA,
+            previousMainRunId: process.env.PREVIOUS_RUN_ID || null,
+            createdAtUtc: new Date().toISOString(),
+            contents: recorder.checkpointContents(process.env.DATA_DIR, registration),
+          };
+          fs.writeFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), JSON.stringify(manifest) + '\n', { flag: 'w', mode: 0o600 });
+          NODE
+
+      - name: Persist the cumulative data as a run-scoped artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cohort1-data
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+          if-no-files-found: error
+          retention-days: 90
+
+      # Diagnostic evidence is never selected as a successful checkpoint.
+      - name: Preserve failed-run diagnostic evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cohort1-failed-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+          if-no-files-found: ignore
+          retention-days: 90

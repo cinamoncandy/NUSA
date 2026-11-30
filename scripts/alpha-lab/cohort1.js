@@ -9,7 +9,7 @@
 // already stored is never overwritten (a different value from Upbit is logged in revisions.jsonl). All rows are recomputed from the
 // store, so a past row can only change if the store changed, which the store never does.
 // Commands:
-//   node scripts/alpha-lab/cohort1.js record <recordsDir>   (hosted runner; needs research/alpha-lab/cohort1-holdout-cleared on main)
+//   node scripts/alpha-lab/cohort1.js record <dataDir>   (hosted runner; needs the S2-S4 holdout release receipt on main)
 //   node scripts/alpha-lab/cohort1.js self-test             (synthetic checks only, no network)
 // OFFLINE / hosted runner only. No host access, no order path, no secret. PAPER_ONLY, aiAuthority=ZERO_AUTHORITY.
 const fs = require("node:fs");
@@ -20,7 +20,6 @@ const DAY_MS = 86_400_000;
 const ROOT = path.resolve(__dirname, "../..");
 const UNIVERSE_FILE = "docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json";
 const UNIVERSE_SHA256 = "8c145fed3cd2e0d88919418ff7c2c3af0fd1a62e02efa6c1a9c3872211ea330d";
-const HOLDOUT_CLEARED_FILE = "research/alpha-lab/cohort1-holdout-cleared";
 const FIRST_SIGNAL_DAY = Date.UTC(2026, 11, 6); // 2026-12-06 close
 const LOOKBACK_DAYS = 30;
 const COST = 0.0015, ALPHA = 0.0125, BURN_IN = 20, LOSS_BOUND = 0.1, MIN_MARKETS = 20, MAX_GAP_DAYS = 3, REFETCH_DAYS = 3;
@@ -171,20 +170,48 @@ function mergeStore(store, fetched) {
   return { appended, revisions };
 }
 
-async function fetchDays(market, fromDay, throughDay) {
-  const closes = new Map(); let to = throughDay + DAY_MS;
-  for (let page = 0; page < 3; page += 1) {
-    const q = new URLSearchParams({ market, count: "200", to: new Date(to).toISOString().slice(0, 19) + "Z" });
-    let res, attempt = 0;
-    for (;;) { res = await fetch("https://api.upbit.com/v1/candles/days?" + q, { headers: { Accept: "application/json", "User-Agent": "NUSA-Alpha-Lab-Cohort1/1.0" }, signal: AbortSignal.timeout(20000) }); if (res.ok || attempt >= 3 || (res.status !== 429 && res.status < 500)) break; attempt += 1; await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt)); }
-    if (!res.ok) return { closes, error: "HTTP_" + res.status }; // one market's 4xx/5xx is "no candle", logged, not fatal
-    const batch = await res.json(); if (!Array.isArray(batch) || batch.length === 0) break;
-    let oldest = Infinity;
-    for (const c of batch) { const d = Date.parse(c.candle_date_time_utc + "Z"); if (d <= throughDay && d >= fromDay && c.trade_price > 0 && c.market === market) closes.set(d, Number(c.trade_price)); oldest = Math.min(oldest, d); }
-    if (oldest <= fromDay || batch.length < 200) break; to = oldest;
-    await new Promise((r) => setTimeout(r, 150));
+async function fetchCloses(universe, throughDay, fetchImpl = globalThis.fetch, fromDayByMarket = () => FIRST_SIGNAL_DAY - LOOKBACK_DAYS * DAY_MS) {
+  const byMarket = new Map(), errors = [];
+  // Rebuild the archived prefix to detect upstream revisions. The longest
+  // registered signal needs the close 28 days before the first signal.
+  for (const m of universe) {
+    const from = fromDayByMarket(m);
+    const closes = new Map();
+    let to = throughDay + DAY_MS;
+    while (to > from) {
+      const count = Math.min(200, (to - from) / DAY_MS);
+      const q = new URLSearchParams({ market: m, count: String(count), to: new Date(to).toISOString() });
+      let response;
+      for (let attempt = 0; ; attempt += 1) {
+        response = await fetchImpl("https://api.upbit.com/v1/candles/days?" + q, {
+          headers: { Accept: "application/json", "User-Agent": "NUSA-Alpha-Lab-Cohort1/1.0" },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (response.ok || attempt >= 3 || (response.status !== 429 && response.status < 500)) break;
+        await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt));
+      }
+      if (!response.ok) { errors.push({ m, error: "HTTP_" + response.status }); break; } // one market failing is logged, not fatal
+      const batch = await response.json();
+      if (!Array.isArray(batch) || batch.length > count) throw new Error("UPBIT_CANDLE_PAGE_INVALID:" + m);
+      if (batch.length === 0) break;
+      let oldest = to;
+      for (const candle of batch) {
+        const day = Date.parse(candle?.candle_date_time_utc + "Z");
+        if (!Number.isSafeInteger(day) || day % DAY_MS !== 0 || day < from || day >= to ||
+            candle.market !== m || closes.has(day)) throw new Error("UPBIT_CANDLE_RANGE_INVALID:" + m);
+        const price = candle.trade_price;
+        if (!Number.isFinite(price) || price <= 0) throw new Error("UPBIT_CLOSE_INVALID:" + m);
+        closes.set(day, price);
+        oldest = Math.min(oldest, day);
+      }
+      to = oldest;
+      if (batch.length < count) break;
+      if (to > from) await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    byMarket.set(m, closes);
   }
-  return { closes, error: null };
+  byMarket.errors = errors;
+  return byMarket;
 }
 
 function loadUniverse() {
@@ -194,28 +221,110 @@ function loadUniverse() {
   return [...new Set([...d.discoveryPool, ...d.forwardPool, "KRW-BTC"])].sort();
 }
 
-async function record(dir) {
-  const now = Date.now(), lastClosedDay = Math.floor(now / DAY_MS) * DAY_MS - DAY_MS;
-  if (!fs.existsSync(path.join(ROOT, HOLDOUT_CLEARED_FILE))) { console.log("COHORT1 WAITING: " + HOLDOUT_CLEARED_FILE + " is not on main yet (S2-S4 result not merged); nothing is read"); return; }
-  if (lastClosedDay < FIRST_SIGNAL_DAY + DAY_MS) { console.log("COHORT1 WAITING: the first row needs the close of " + iso(FIRST_SIGNAL_DAY + DAY_MS)); return; }
+function summarizeRows(rows, lastHash) {
+  const valid = rows.filter((row) => row.status === "OK");
+  const noDataDays = rows.length - valid.length;
+  const ep = eProcess(valid.map((row) => row.net));
+  // A pass with any NO_DATA day or any loss beyond the registered bound is not automatic: it needs an independent review.
+  const verdict = ep.passDayIndex == null ? "OPEN" : (noDataDays > 0 || ep.flooredDays > 0) ? "PASS_PENDING_REVIEW" : "PASS";
+  return {
+    okDays: valid.length, noDataDays, evaluatedDays: ep.evaluatedDays, eValue: +ep.value.toFixed(6), threshold: 1 / ALPHA, verdict,
+    flooredDays: ep.flooredDays, gapMarketDays: valid.reduce((a, r) => a + r.gapMarkets, 0), droppedMarkets: valid.reduce((a, r) => a + r.droppedMarkets, 0), lastHash,
+  };
+}
+
+const HOLDOUT_RELEASE_RECEIPT = path.join(ROOT, "docs/research-ledger/s2-s4-holdout-release.json");
+
+function checkHoldoutRelease(file, now) {
+  const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (receipt?.schemaVersion !== 1 || receipt.evaluation !== "S2-S4" ||
+      receipt.firstDayUtc !== "2026-11-05" || receipt.lastDayUtc !== "2026-12-05" ||
+      receipt.status !== "FINALIZED_AND_RELEASED" ||
+      !/^[a-f0-9]{64}$/.test(receipt.resultSha256 ?? "") ||
+      !/^[a-f0-9]{64}$/.test(receipt.reviewSha256 ?? "")) throw new Error("HOLDOUT_RELEASE_INVALID");
+  const releasedAt = Date.parse(receipt.releasedAtUtc);
+  if (!Number.isFinite(releasedAt) || new Date(releasedAt).toISOString() !== receipt.releasedAtUtc ||
+      releasedAt < FIRST_SIGNAL_DAY || releasedAt > now) throw new Error("HOLDOUT_RELEASE_TIME_INVALID");
+}
+
+function readPrefix(dir) {
+  return HYPOTHESES.map(({ id }) => {
+    const file = path.join(dir, id + ".jsonl");
+    let stored;
+    try { stored = fs.readFileSync(file, "utf8"); }
+    catch (err) { if (err.code === "ENOENT") return []; throw err; }
+    if (stored === "") return [];
+    if (!stored.endsWith("\n")) throw new Error("CHECKPOINT_TRUNCATED:" + id);
+    const lines = stored.slice(0, -1).split("\n");
+    const rows = lines.map((line, index) => {
+      const { prev: _prev, hash: _hash, ...row } = JSON.parse(line);
+      if (row.day !== iso(FIRST_SIGNAL_DAY + index * DAY_MS)) throw new Error("INDETERMINATE_DATA_GAP");
+      return row;
+    });
+    if (chain(rows).some((row, index) => JSON.stringify(row) !== lines[index])) throw new Error("CHECKPOINT_CHAIN_INVALID:" + id);
+    return lines;
+  });
+}
+
+function checkpointContents(dir, registrationBytes) {
+  const prefix = readPrefix(dir);
+  const days = prefix[0].length;
+  if (prefix.some((lines) => lines.length !== days)) throw new Error("CHECKPOINT_LENGTH_MISMATCH");
+  const files = days === 0 ? [] : [...HYPOTHESES.map(({ id }) => id + ".jsonl"), "status.json", "closes.jsonl", ...(fs.existsSync(path.join(dir, "revisions.jsonl")) ? ["revisions.jsonl"] : [])];
+  return {
+    registrationSha256: sha256(registrationBytes),
+    lastObservationDay: days === 0 ? null : iso(FIRST_SIGNAL_DAY + (days - 1) * DAY_MS),
+    files: Object.fromEntries(files.map((file) => [file, sha256(fs.readFileSync(path.join(dir, file)))])),
+  };
+}
+
+function verifyCheckpointContents(dir, registrationBytes, expected) {
+  const actual = checkpointContents(dir, registrationBytes);
+  if (!expected || actual.registrationSha256 !== expected.registrationSha256 ||
+      actual.lastObservationDay !== expected.lastObservationDay || !expected.files ||
+      Object.keys(actual.files).length !== Object.keys(expected.files).length ||
+      Object.entries(actual.files).some(([name, digest]) => expected.files[name] !== digest)) {
+    throw new Error("CHECKPOINT_CONTENTS_MISMATCH");
+  }
+}
+
+async function record(dir, {
+  now = Date.now(),
+  receiptFile = HOLDOUT_RELEASE_RECEIPT,
+  loadMarkets = loadUniverse,
+  fetchMarkets = fetchCloses,
+} = {}) {
+  if (!Number.isSafeInteger(now)) throw new Error("INVALID_CLOCK");
+  const lastClosedDay = Math.floor(now / DAY_MS) * DAY_MS - DAY_MS;
+  if (lastClosedDay < FIRST_SIGNAL_DAY + DAY_MS) return "WAITING_FIRST_CLOSED_OUTCOME";
+  const prefix = readPrefix(dir);
+  const lastIndex = (lastClosedDay - DAY_MS - FIRST_SIGNAL_DAY) / DAY_MS;
+  if (prefix.some((lines) => lines.length !== prefix[0].length)) throw new Error("CHECKPOINT_LENGTH_MISMATCH");
+  if (prefix[0].length === lastIndex + 1) return "ALREADY_RECORDED";
+  if (prefix[0].length > lastIndex + 1) throw new Error("CHECKPOINT_AHEAD_OF_CLOCK");
+  // The scheduled workflow loads this receipt only from its protected-main source checkout.
+  checkHoldoutRelease(receiptFile, now);
   fs.mkdirSync(dir, { recursive: true });
-  const storeFile = path.join(dir, "closes.jsonl"), store = readStore(storeFile);
-  const universe = loadUniverse(), fetched = new Map(), errors = [];
-  const firstRun = store.size === 0;
-  const fromDay = firstRun ? FIRST_SIGNAL_DAY - LOOKBACK_DAYS * DAY_MS : lastClosedDay - REFETCH_DAYS * DAY_MS;
-  for (const m of universe) { const f = await fetchDays(m, fromDay, lastClosedDay); fetched.set(m, f.closes); if (f.error) errors.push({ m, error: f.error }); }
+  // Closes come from the recorder's own append-only store; only days after each market's last stored close are fetched (a missed
+  // run is caught up). A stored day is never overwritten; a different value from Upbit is logged as a revision.
+  const storeFile = path.join(dir, "closes.jsonl"), store = readStore(storeFile), universe = loadMarkets();
+  const fromFor = (m) => { const s = store.get(m); if (!s || s.size === 0) return FIRST_SIGNAL_DAY - LOOKBACK_DAYS * DAY_MS; return Math.max(...s.keys()) - REFETCH_DAYS * DAY_MS; };
+  const fetched = await fetchMarkets(universe, lastClosedDay, globalThis.fetch, fromFor);
   const { appended, revisions } = mergeStore(store, fetched);
   if (appended.length) fs.appendFileSync(storeFile, appended.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  const errors = fetched.errors || [];
   if (revisions.length || errors.length) fs.appendFileSync(path.join(dir, "revisions.jsonl"), JSON.stringify({ at: new Date(now).toISOString(), revisions, fetchErrors: errors }) + "\n");
   const rows = buildRows(universe, store, lastClosedDay);
-  const status = { schemaVersion: 1, cohort: "ALPHA_LAB_COHORT1", recordedAt: new Date(now).toISOString(), lastClosedDay: iso(lastClosedDay), storedCloses: [...store.values()].reduce((a, s) => a + s.size, 0), revisionsThisRun: revisions.length, fetchErrorsThisRun: errors.length, hypotheses: {} };
-  for (const hy of HYPOTHESES) {
-    const file = path.join(dir, hy.id + ".jsonl"), chained = chain(rows[hy.id]);
-    const old = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-    for (let i = 0; i < old.length; i += 1) if (old[i] !== JSON.stringify(chained[i])) throw new Error("PAST_ROW_CHANGED:" + hy.id + ":" + i);
-    fs.writeFileSync(file, chained.map((r) => JSON.stringify(r)).join("\n") + (chained.length ? "\n" : ""));
-    const ok = rows[hy.id].filter((r) => r.status === "OK"), ep = eProcess(ok.map((r) => r.net));
-    status.hypotheses[hy.id] = { okDays: ok.length, noDataDays: rows[hy.id].length - ok.length, evaluatedDays: ep.evaluatedDays, eValue: +ep.value.toFixed(6), threshold: 1 / ALPHA, verdict: ep.passDayIndex == null ? "OPEN" : ep.flooredDays > 0 ? "PASS_PENDING_REVIEW" : "PASS", flooredDays: ep.flooredDays, gapMarketDays: ok.reduce((a, r) => a + r.gapMarkets, 0), droppedMarkets: ok.reduce((a, r) => a + r.droppedMarkets, 0), lastHash: chained.length ? chained[chained.length - 1].hash : null };
+  const staged = HYPOTHESES.map((hy, index) => {
+    const chained = chain(rows[hy.id]);
+    if (chained.length !== lastIndex + 1) throw new Error("OBSERVATION_COUNT_INVALID:" + hy.id);
+    if (prefix[index].some((line, i) => line !== JSON.stringify(chained[i]))) throw new Error("PAST_ROW_CHANGED:" + hy.id);
+    return { id: hy.id, chained, from: prefix[index].length };
+  });
+  const status = { schemaVersion: 1, cohort: "ALPHA_LAB_COHORT1", recordedAt: new Date(now).toISOString(), lastClosedDay: iso(lastClosedDay), revisionsThisRun: revisions.length, fetchErrorsThisRun: errors.length, hypotheses: {} };
+  for (const { id, chained, from } of staged) {
+    fs.appendFileSync(path.join(dir, id + ".jsonl"), chained.slice(from).map((r) => JSON.stringify(r)).join("\n") + "\n");
+    status.hypotheses[id] = summarizeRows(rows[id], chained.at(-1).hash);
   }
   fs.writeFileSync(path.join(dir, "status.json"), JSON.stringify(status, null, 2) + "\n");
   console.log("COHORT1 " + JSON.stringify(status));
@@ -258,8 +367,8 @@ function selfTest() {
 
 if (require.main === module) {
   const [cmd, dir] = process.argv.slice(2);
-  if (cmd === "record" && dir) record(dir).catch((e) => { console.error("COHORT1_FAILED " + (e && e.message)); process.exit(1); });
+  if (cmd === "record" && dir) record(dir).then((state) => { if (state) console.log(state); }).catch((e) => { console.error("COHORT1_FAILED " + (e && e.message)); process.exit(1); });
   else if (cmd === "self-test") selfTest();
   else { console.error("usage: cohort1.js record <dir> | self-test"); process.exit(2); }
 }
-module.exports = { HYPOTHESES, FIRST_SIGNAL_DAY, MAX_GAP_DAYS, signalValue, selectAt, buildRows, eProcess, chain, mergeStore, selfTest };
+module.exports = { HYPOTHESES, FIRST_SIGNAL_DAY, MAX_GAP_DAYS, signalValue, selectAt, buildRows, eProcess, chain, mergeStore, readStore, selfTest, summarizeRows, record, fetchCloses, checkpointContents, verifyCheckpointContents };
