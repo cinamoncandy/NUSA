@@ -177,8 +177,13 @@ test("same declared grammar and bounded inputs produce identical hashed summarie
     assert.equal(first.disclosures.historyWasAlreadyRead, true);
     assert.equal(first.disclosures.currentMarketUniverseSurvivorshipBias, true);
     assert.equal(first.disclosures.fillAtSignalCloseIsOptimistic, true);
+    assert.match(first.disclosures.reproductionDeviations[0], /reducing discovery cohorts/);
+    assert.match(first.disclosures.reproductionDeviations[1], /lexicographically by market name/);
+    assert.match(first.disclosures.reproductionDeviations[2], /singleton samples sampleStd returns zero.*reference.*NaN/);
+    assert.match(first.disclosures.reproductionDeviations[3], /blocks every family/);
     assert.deepEqual(first.missingInputDays, []);
     assert.ok(first.families.every((family) => family.completeInputCoverage));
+    assert.ok(first.families.every((family) => family.verdict === (family.discoveryPass && family.secondFilterPass ? "PASS" : "FAIL")));
     const { outputSha256, ...content } = first;
     const expected = crypto.createHash("sha256").update(`${canonicalJson(content)}\n`).digest("hex");
     assert.equal(outputSha256, expected);
@@ -302,6 +307,7 @@ test("a missing exit candle is disclosed and blocks forward eligibility instead 
     assert.equal(incomplete.verdict, "INDETERMINATE_INCOMPLETE_DATA");
     assert.equal(incomplete.meanConfirmationExcess, null);
     assert.equal(incomplete.oneSidedNormalP, null);
+    assert.equal(incomplete.meanConfirmationStressExcess, null);
     assert.equal(incomplete.eligibleForForwardRegistration, false);
     const result = screen({ ...declared, inputDir: input.dir });
     assert.match(result.disclosures.incompleteOutcomePolicy, /prevent forward-registration eligibility/);
@@ -333,6 +339,10 @@ test("a missing signal-day candle cannot silently shrink the research universe",
     assert.equal(screened.completeOutcomeCoverage, true, "the missing signal day is not an exit-day gap");
     assert.equal(screened.completeInputCoverage, false);
     assert.equal(screened.eligibleForForwardRegistration, false);
+    assert.equal(screened.verdict, "INDETERMINATE_INCOMPLETE_DATA");
+    assert.equal(screened.meanConfirmationExcess, null);
+    assert.equal(screened.oneSidedNormalP, null);
+    assert.equal(screened.meanConfirmationStressExcess, null);
     assert.ok(result.missingInputDays.some((gap) =>
       gap.market === "KRW-BTC" && gap.firstMissingDateUtc === missingDate && gap.missingDays === 1));
   } finally {
@@ -374,21 +384,30 @@ test("missing dates before a market's first supplied row are not inferred as pri
   }
 });
 
-test("compression-break scoring requires the reference 140-row history", () => {
-  const { scoreFamily } = require("../scripts/alpha-lab/screen.js");
-  const family = grammar.families.find((item) => item.kind === "VOL_COMPRESS_BREAK");
-  const day = 86_400_000;
-  const rows = new Map();
-  for (let index = 0; index < 140; index += 1) {
-    const close = index === 139 ? 101 : 100;
-    const high = index === 139 ? 101.1 : index < 129 ? 110 : 100.5;
-    const low = index < 129 ? 90 : 99.5;
-    rows.set(index * day, [index * day, 100, high, low, close, 1000]);
+test("compression-break screen waits for the reference 140-row history", () => {
+  const input = makeInput();
+  try {
+    const day = 86_400_000;
+    for (const market of markets) {
+      const rows = Array.from({ length: 240 }, (_, index) => {
+        const ts = Date.parse("2025-01-01T00:00:00.000Z") + index * day;
+        return [ts, 100, 110, 90, 100, 1000];
+      });
+      for (let index = 118; index <= 127; index += 1) rows[index] = [rows[index][0], 100, 100, 99, 100, 1000];
+      rows[128] = [rows[128][0], 101, 101, 100.5, 101, 1000];
+      fs.writeFileSync(path.join(input.dir, `${market}.json`), `${JSON.stringify(rows)}\n`);
+    }
+    const family = {
+      id: "EARLY_COMPRESSION_BREAK",
+      kind: "VOL_COMPRESS_BREAK",
+      holdDays: 1,
+      parameters: { rangeDays: 10, historyDays: 120, quantile: 0.2, breakoutDays: 10, volumeLookbackDays: 20 },
+    };
+    const result = screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }).families[0];
+    assert.equal(result.cohorts, 0, "a candidate requiring only 129 rows must not be screened before the reference's 140-row history is present");
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
   }
-  const data = { byMarket: new Map([["KRW-BTC", rows]]) };
-  assert.equal(scoreFamily(family, 139 * day, ["KRW-BTC"], data).length, 1);
-  rows.delete(0);
-  assert.equal(scoreFamily(family, 139 * day, ["KRW-BTC"], data).length, 0);
 });
 
 test("missing outcomes for cohorts crossing the discovery cut are disclosed", () => {

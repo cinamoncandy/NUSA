@@ -403,6 +403,7 @@ function runFamily(family, grammar, data) {
   const incompleteConfirmationCohorts = incompleteOutcomeCohorts.filter((cohort) => cohort.period === "confirmation").length;
   const completeOutcomeCoverage = incompleteOutcomeCohorts.length === 0;
   const completeInputCoverage = data.missingInputDays.length === 0;
+  const completeCoverage = completeInputCoverage && completeOutcomeCoverage;
   const discoveryPass = completeInputCoverage && completeOutcomeCoverage && size >= 10 && windows.filter((x) => x.meanExcess > 0).length >= 4 &&
     up.length > 0 && down.length > 0 && mean(up.map((x) => x.meanExcess)) > 0 &&
     mean(down.map((x) => x.meanExcess)) > 0 && windows.filter((x) => x.meanStressExcess > 0).length >= 4;
@@ -422,11 +423,11 @@ function runFamily(family, grammar, data) {
     completeOutcomeCoverage,
     completeInputCoverage,
     discoveryWindows: windows.map((w) => ({ count: w.count, meanExcess: w.meanExcess, meanStressExcess: w.meanStressExcess, benchmarkUp: w.benchmarkUp })),
-    verdict: !completeInputCoverage || !completeOutcomeCoverage ? "INDETERMINATE_INCOMPLETE_DATA" : discoveryPass && secondPass ? "PASS" : "FAIL",
-    meanConfirmationExcess: completeInputCoverage && completeOutcomeCoverage ? m : null,
-    oneSidedNormalP: completeInputCoverage && completeOutcomeCoverage ? p : null,
+    verdict: !completeCoverage ? "INDETERMINATE_INCOMPLETE_DATA" : discoveryPass && secondPass ? "PASS" : "FAIL",
+    meanConfirmationExcess: completeCoverage ? m : null,
+    oneSidedNormalP: completeCoverage ? p : null,
     bonferroniAlpha: 0.05 / grammar.k,
-    meanConfirmationStressExcess: stressMean,
+    meanConfirmationStressExcess: completeCoverage ? stressMean : null,
     discoveryPass,
     secondFilterPass: secondPass,
     eligibleForForwardRegistration: discoveryPass && secondPass,
@@ -454,8 +455,8 @@ function screen({ grammar, grammarBytes, inputDir }) {
       historyWasAlreadyRead: true,
       reproductionDeviations: [
         "Purged discovery uses exit date at or before the cut; boundary-straddling signals are excluded, reducing discovery cohorts versus signal-date splitting.",
-        "SIZE_REV breaks tied scores by market name, which may change tied selections versus source order.",
-        "Zero-variance sample standard deviation is zero, which can change degenerate cases versus NaN.",
+        "SIZE_REV resolves tied turnover and return scores lexicographically by market name instead of retaining the reference filesystem order; tied selections can differ when directory order differs.",
+        "For singleton samples sampleStd returns zero, while the reference's sample formula returns NaN; supported families require at least two observations, so this edge case is outside their accepted inputs.",
         "Any input gap blocks every family, a conservative rule which can leave all results indeterminate.",
       ],
       currentMarketUniverseSurvivorshipBias: true,
@@ -488,4 +489,4 @@ function main(argv) {
 }
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { CUTOFF_EXCLUSIVE, canonicalJson, parseRowsBeforeCutoff, screen, scoreFamily, validateGrammar };
+module.exports = { CUTOFF_EXCLUSIVE, canonicalJson, parseRowsBeforeCutoff, screen, validateGrammar };
