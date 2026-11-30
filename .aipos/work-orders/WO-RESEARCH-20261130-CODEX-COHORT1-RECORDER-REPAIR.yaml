@@ -25,3 +25,6 @@ acceptance:
   - "Independent non-author review of exact head required before protected inclusion. PR stays Draft."
   - "Before collection, a reviewed S2–S4 completion and holdout-release receipt must exist on protected main. The repair contains no receipt and does not establish that the underlying study ran."
   - "Artifact restore verified locally with synthetic data. Real hosted restore and actual cohort results remain unverified."
+follow_up:
+  - "Require independent review for every threshold crossing. Preserve registered e-process, exposure and turnover. Report compounded strategy net return, benchmark and difference for complete periods."
+  - "Require the preceding numbered successful run and verify the restored manifest against its digest in that run attempt's log. Publish observation day and digest in Actions summary. Missing history requires operator review."

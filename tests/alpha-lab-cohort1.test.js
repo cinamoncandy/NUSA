@@ -32,14 +32,17 @@ test("the recorder workflow is scheduled on main and stores records without repo
   assert.doesNotMatch(wf, /push origin (HEAD:)?main/);
 });
 
-test("a pass with any NO_DATA day is not automatic: it needs review", () => {
+test("threshold crossing requires review even without a missing day or observed tail loss", () => {
   const rows = Array.from({ length: 365 }, (_, index) => ({
-    status: "OK", net: 0.02 + (index % 2 === 0 ? 0.01 : -0.01), gapMarkets: 0, droppedMarkets: 0,
+    status: "OK", strategyNet: -0.01, benchmarkReturn: -0.02, net: 0.02 + (index % 2 === 0 ? 0.01 : -0.01), gapMarkets: 0, droppedMarkets: 0,
   }));
-  assert.equal(c.summarizeRows(rows, null).verdict, "PASS");
+  const summary = c.summarizeRows(rows, null);
+  assert.equal(summary.verdict, "PASS_PENDING_REVIEW");
+  assert.ok(summary.strategyNetReturn < 0 && summary.excessReturn > 0);
   const status = c.summarizeRows([...rows, { status: "NO_DATA" }], null);
   assert.equal(status.verdict, "PASS_PENDING_REVIEW");
   assert.equal(status.noDataDays, 1);
+  assert.equal(status.excessReturn, null);
 });
 
 test("missing release evidence stops before any fetch; a missed day is caught up from the store; a tampered row is refused", async (t) => {

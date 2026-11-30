@@ -115,7 +115,7 @@ function buildRows(universe, closesByMarket, lastClosedDay) {
       if (tilt == null) { rows.push({ day: iso(t), status: "NO_DATA" }); continue; }
       const a = stepBook(tilt, closesByMarket, t), b = stepBook(basket, closesByMarket, t);
       const gross = a.r - b.r, net = gross - COST * turnover;
-      rows.push({ day: iso(t), status: "OK", rebalance, holdings: Object.keys(tilt.values).sort(), basketSize: Object.keys(basket.values).length, gross: +gross.toFixed(8), net: +net.toFixed(8), turnover: +turnover.toFixed(6), gapMarkets: a.gaps + b.gaps, droppedMarkets: a.drops + b.drops });
+      rows.push({ day: iso(t), status: "OK", rebalance, holdings: Object.keys(tilt.values).sort(), basketSize: Object.keys(basket.values).length, strategyNet: a.r - COST * turnover, benchmarkReturn: b.r, gross: +gross.toFixed(8), net: +net.toFixed(8), turnover: +turnover.toFixed(6), gapMarkets: a.gaps + b.gaps, droppedMarkets: a.drops + b.drops });
     }
     out[hy.id] = rows;
   }
@@ -225,9 +225,15 @@ function summarizeRows(rows, lastHash) {
   const valid = rows.filter((row) => row.status === "OK");
   const noDataDays = rows.length - valid.length;
   const ep = eProcess(valid.map((row) => row.net));
-  // A pass with any NO_DATA day or any loss beyond the registered bound is not automatic: it needs an independent review.
-  const verdict = ep.passDayIndex == null ? "OPEN" : (noDataDays > 0 || ep.flooredDays > 0) ? "PASS_PENDING_REVIEW" : "PASS";
+  // The population loss bound cannot be established from the observed sample.
+  const verdict = ep.passDayIndex == null ? "OPEN" : "PASS_PENDING_REVIEW";
+  const complete = valid.length > 0 && noDataDays === 0;
+  const compound = (field) => valid.reduce((wealth, row) => wealth * (1 + row[field]), 1) - 1;
+  const strategy = complete ? compound("strategyNet") : null;
+  const benchmark = complete ? compound("benchmarkReturn") : null;
   return {
+    strategyNetReturn: strategy, benchmarkReturn: benchmark,
+    excessReturn: complete ? strategy - benchmark : null,
     okDays: valid.length, noDataDays, evaluatedDays: ep.evaluatedDays, eValue: +ep.value.toFixed(6), threshold: 1 / ALPHA, verdict,
     flooredDays: ep.flooredDays, gapMarketDays: valid.reduce((a, r) => a + r.gapMarkets, 0), droppedMarkets: valid.reduce((a, r) => a + r.droppedMarkets, 0), lastHash,
   };

@@ -53,6 +53,10 @@ jobs:
             echo "Initializing the first checkpoint before outcomes are available."
             exit 0
           fi
+          if [[ "$(jq -r '.run_number' <<< "$previous")" != "$((GITHUB_RUN_NUMBER - 1))" ]]; then
+            echo "::error::Recorder continuity requires review: previous scheduled run is missing or failed."
+            exit 1
+          fi
           run_id="$(jq -r '.id' <<< "$previous")"
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
           artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"
@@ -60,6 +64,10 @@ jobs:
             echo "Latest successful main run $run_id has no unexpired recorder checkpoint; refusing to reset history."
             exit 1
           fi
+          logs="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --attempt "$(jq -r '.run_attempt' <<< "$previous")" --log)"
+          anchor="$(sed -nE 's/.*[[:space:]]COHORT1_CHECKPOINT ([a-f0-9]{64})$/\1/p' <<< "$logs")"
+          [[ "$anchor" =~ ^[a-f0-9]{64}$ ]]
+          echo "anchor=$anchor" >> "$GITHUB_OUTPUT"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           jq -r '"head_sha=" + .head_sha' <<< "$previous" >> "$GITHUB_OUTPUT"
 
@@ -78,6 +86,7 @@ jobs:
         env:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
           PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+          CHECKPOINT_ANCHOR: ${{ steps.previous.outputs.anchor }}
           PREVIOUS_HEAD_SHA: ${{ steps.previous.outputs.head_sha }}
         run: |
           node <<'NODE'
@@ -85,6 +94,8 @@ jobs:
           const path = require('node:path');
           const recorder = require('./scripts/alpha-lab/cohort1.js');
           const registration = fs.readFileSync('docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md');
+          const digest = require("node:crypto").createHash("sha256").update(fs.readFileSync(path.join(process.env.DATA_DIR, "checkpoint.json"))).digest("hex");
+          if (digest !== process.env.CHECKPOINT_ANCHOR) throw new Error("CHECKPOINT_ANCHOR_MISMATCH");
           const manifest = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), 'utf8'));
           if (manifest.schemaVersion !== 1 || manifest.protocol !== 'cohort1-scheduled-main-artifact-v2' || manifest.runId !== process.env.PREVIOUS_RUN_ID || manifest.headSha !== process.env.PREVIOUS_HEAD_SHA) {
             throw new Error('RECORDER_CHECKPOINT_PROVENANCE_INVALID');
@@ -124,6 +135,10 @@ jobs:
           };
           fs.writeFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), JSON.stringify(manifest) + '\n', { flag: 'w', mode: 0o600 });
           NODE
+
+          digest="$(sha256sum "$DATA_DIR/checkpoint.json" | cut -d" " -f1)"
+          echo "COHORT1_CHECKPOINT $digest"
+          jq -r --arg digest "$digest" '"연속 기록 확인 · 마지막 관측일 " + (.contents.lastObservationDay // "준비 중") + " · 체크포인트 " + $digest' "$DATA_DIR/checkpoint.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Persist the cumulative data as a run-scoped artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
