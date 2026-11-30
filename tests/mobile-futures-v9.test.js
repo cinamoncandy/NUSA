@@ -17,3 +17,8 @@ test("지금 (UI v9): the server-signal bar and the live dot are lattice ice, no
   assert.match(read("apps/mobile/src/heartbeatPulse.tsx"), /rest: \{ \.\.\.StyleSheet\.absoluteFill, backgroundColor: latticePalette\.ice/);
   assert.match(read("apps/mobile/src/instrumentKit.tsx"), /pulse: \{ width: 6, height: 6, borderRadius: 3, backgroundColor: latticePalette\.ice \}/);
 });
+
+test("지금 (UI v9): the head keeps clear of the status strip (topGap), other tabs unchanged", () => {
+  assert.match(read("apps/mobile/src/instrumentNow.tsx"), /<InstrumentHero index="01 \/ 지금" topGap=\{20\}/);
+  assert.match(read("apps/mobile/src/instrumentKit.tsx"), /topGap > 0 \? \{ paddingTop: 12 \+ topGap \} : null/);
+});
