@@ -299,6 +299,9 @@ test("a missing exit candle is disclosed and blocks forward eligibility instead 
     assert.equal(incomplete.incompleteOutcomeCohorts[0].exitDate, new Date(missingExitTs).toISOString().slice(0, 10));
     assert.ok(incomplete.incompleteOutcomeCohorts[0].missingMarkets.includes("KRW-BTC"));
     assert.equal(incomplete.completeOutcomeCoverage, false);
+    assert.equal(incomplete.verdict, "INDETERMINATE_INCOMPLETE_DATA");
+    assert.equal(incomplete.meanConfirmationExcess, null);
+    assert.equal(incomplete.oneSidedNormalP, null);
     assert.equal(incomplete.eligibleForForwardRegistration, false);
     const result = screen({ ...declared, inputDir: input.dir });
     assert.match(result.disclosures.incompleteOutcomePolicy, /prevent forward-registration eligibility/);
@@ -366,6 +369,46 @@ test("missing dates before a market's first supplied row are not inferred as pri
     assert.ok(result.families.every((family) => family.completeInputCoverage));
     assert.equal(result.disclosures.currentMarketUniverseSurvivorshipBias, true);
     assert.match(result.disclosures.incompleteInputPolicy, /earlier history.*not verified/);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
+test("compression-break scoring requires the reference 140-row history", () => {
+  const { scoreFamily } = require("../scripts/alpha-lab/screen.js");
+  const family = grammar.families.find((item) => item.kind === "VOL_COMPRESS_BREAK");
+  const day = 86_400_000;
+  const rows = new Map();
+  for (let index = 0; index < 140; index += 1) {
+    const close = index === 139 ? 101 : 100;
+    const high = index === 139 ? 101.1 : index < 129 ? 110 : 100.5;
+    const low = index < 129 ? 90 : 99.5;
+    rows.set(index * day, [index * day, 100, high, low, close, 1000]);
+  }
+  const data = { byMarket: new Map([["KRW-BTC", rows]]) };
+  assert.equal(scoreFamily(family, 139 * day, ["KRW-BTC"], data).length, 1);
+  rows.delete(0);
+  assert.equal(scoreFamily(family, 139 * day, ["KRW-BTC"], data).length, 0);
+});
+
+test("missing outcomes for cohorts crossing the discovery cut are disclosed", () => {
+  const input = makeInput();
+  try {
+    const extraMarket = "KRW-M20";
+    fs.writeFileSync(path.join(input.dir, `${extraMarket}.json`), `${JSON.stringify(fixtureRows(20))}\n`);
+    const expanded = { ...input, grammar: { ...input.grammar, universe: [...input.grammar.universe, extraMarket].sort() } };
+    const day = 86_400_000;
+    const rows = fixtureRows(0);
+    const cut = rows.at(-1)[0] - 365 * day;
+    const signal = cut - day;
+    const family = { ...grammar.families.find((item) => item.kind === "WEEKDAY_XS"), holdDays: 7,
+      parameters: { ...grammar.families.find((item) => item.kind === "WEEKDAY_XS").parameters, utcWeekday: new Date(signal).getUTCDay() } };
+    const btcPath = path.join(input.dir, "KRW-BTC.json");
+    const btcRows = JSON.parse(fs.readFileSync(btcPath, "utf8")).filter((row) => row[0] !== signal + 7 * day);
+    fs.writeFileSync(btcPath, `${JSON.stringify(btcRows)}\n`);
+    const result = screen({ ...singleFamilyGrammar(expanded, family), inputDir: input.dir }).families[0];
+    assert.ok(result.incompleteOutcomeCohorts.some((cohort) => cohort.period === "straddling" && cohort.date === new Date(signal).toISOString().slice(0, 10)));
+    assert.equal(result.verdict, "INDETERMINATE_INCOMPLETE_DATA");
   } finally {
     fs.rmSync(input.dir, { recursive: true, force: true });
   }

@@ -300,7 +300,7 @@ function scoreFamily(family, t, eligible, data) {
         break;
       }
       case "VOL_COMPRESS_BREAK": {
-        const requiredLookback = Math.max(p.historyDays + p.rangeDays - 2, p.breakoutDays, p.volumeLookbackDays);
+        const requiredLookback = Math.max(Math.max(p.historyDays + p.volumeLookbackDays - 1, p.historyDays + p.rangeDays - 2), p.breakoutDays, p.volumeLookbackDays);
         const s = segment(series, t, requiredLookback);
         if (!s) break;
         const ranges = [];
@@ -368,8 +368,8 @@ function runFamily(family, grammar, data) {
       // Do not silently remove incomplete outcomes from a historical screen:
       // missing exits can be related to delisting or failure. Keep the cohort
       // out of the arithmetic, disclose it, and make the family ineligible.
-      const period = exit <= cut ? "discovery" : t >= cut ? "confirmation" : null;
-      if (period) incompleteOutcomeCohorts.push({
+      const period = exit <= cut ? "discovery" : t >= cut ? "confirmation" : "straddling";
+      incompleteOutcomeCohorts.push({
         date: new Date(t).toISOString().slice(0, 10),
         exitDate: new Date(exit).toISOString().slice(0, 10),
         period,
@@ -422,8 +422,9 @@ function runFamily(family, grammar, data) {
     completeOutcomeCoverage,
     completeInputCoverage,
     discoveryWindows: windows.map((w) => ({ count: w.count, meanExcess: w.meanExcess, meanStressExcess: w.meanStressExcess, benchmarkUp: w.benchmarkUp })),
-    meanConfirmationExcess: m,
-    oneSidedNormalP: p,
+    verdict: !completeInputCoverage || !completeOutcomeCoverage ? "INDETERMINATE_INCOMPLETE_DATA" : discoveryPass && secondPass ? "PASS" : "FAIL",
+    meanConfirmationExcess: completeInputCoverage && completeOutcomeCoverage ? m : null,
+    oneSidedNormalP: completeInputCoverage && completeOutcomeCoverage ? p : null,
     bonferroniAlpha: 0.05 / grammar.k,
     meanConfirmationStressExcess: stressMean,
     discoveryPass,
@@ -451,6 +452,12 @@ function screen({ grammar, grammarBytes, inputDir }) {
     eligibleCount: families.filter((x) => x.eligibleForForwardRegistration).length,
     disclosures: {
       historyWasAlreadyRead: true,
+      reproductionDeviations: [
+        "Purged discovery uses exit date at or before the cut; boundary-straddling signals are excluded, reducing discovery cohorts versus signal-date splitting.",
+        "SIZE_REV breaks tied scores by market name, which may change tied selections versus source order.",
+        "Zero-variance sample standard deviation is zero, which can change degenerate cases versus NaN.",
+        "Any input gap blocks every family, a conservative rule which can leave all results indeterminate.",
+      ],
       currentMarketUniverseSurvivorshipBias: true,
       fillAtSignalCloseIsOptimistic: true,
       incompleteOutcomePolicy: "incomplete eligible-universe exits are excluded from arithmetic, counted per family and evaluation period, and prevent forward-registration eligibility",
@@ -481,4 +488,4 @@ function main(argv) {
 }
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { CUTOFF_EXCLUSIVE, canonicalJson, parseRowsBeforeCutoff, screen, validateGrammar };
+module.exports = { CUTOFF_EXCLUSIVE, canonicalJson, parseRowsBeforeCutoff, screen, scoreFamily, validateGrammar };
