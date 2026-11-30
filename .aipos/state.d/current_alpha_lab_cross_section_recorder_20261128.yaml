@@ -4,7 +4,7 @@ current_alpha_lab_cross_section_recorder_20261128:
   branch: codex/cross-section-recorder-20261128
   pull_request: 3361
   pr_creation_commit: b8466ada98fa51f85a009576a9cfdbe28f9cf225
-  implementation_sha: 8489423d64e66ef05f2d34ffd1f284b417b4e1eb
+  implementation_sha: 9c66b224272ffa7ac6781b11b706f2ece525c538
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   scope: registered_hypothesis_only_forward_cross_section_recording_and_eprocess
   registered_hypotheses: 0
@@ -63,4 +63,4 @@ current_alpha_lab_cross_section_recorder_20261128:
     e1_registry_compatibility_smoke: PASS_0_9_REJECTED_AGAINST_0_05_PROGRAMME_ALPHA
     exact_head_ci: PENDING_REVIEW_FIX_PUSH
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Commit and push the R3361-2 missing-data fix to the existing Draft PR #3361; run exact-head CI and triage the prior PAPER runtime evidence check if it fails; obtain a fresh non-author review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
+  next: Push the validated R3361-1/R3361-2 repairs to existing Draft PR #3361; inspect exact-head CI and read any renewed PAPER runtime evidence failure log as R3361-6 requires; obtain a fresh non-author review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
