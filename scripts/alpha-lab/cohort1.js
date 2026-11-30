@@ -116,21 +116,43 @@ function buildRows(universe, closesByMarket, lastClosedDay) {
 
 function chain(rows) { let prev = "0".repeat(64); return rows.map((r) => { const body = JSON.stringify({ ...r, prev }); prev = sha256(body); return { ...r, prev, hash: prev }; }); }
 
-async function fetchCloses(universe, throughDay) {
+async function fetchCloses(universe, throughDay, fetchImpl = globalThis.fetch) {
   const byMarket = new Map();
-  const from = FIRST_SIGNAL_DAY - 40 * DAY_MS;
+  // Rebuild the archived prefix to detect upstream revisions. The longest
+  // registered signal needs the close 28 days before the first signal.
+  const from = FIRST_SIGNAL_DAY - 28 * DAY_MS;
   for (const m of universe) {
-    const closes = new Map(); let to = throughDay + DAY_MS;
-    for (let page = 0; page < 5; page += 1) {
-      const q = new URLSearchParams({ market: m, count: "200", to: new Date(to).toISOString().slice(0, 19) });
-      let res, attempt = 0;
-      for (;;) { res = await fetch("https://api.upbit.com/v1/candles/days?" + q, { headers: { Accept: "application/json", "User-Agent": "NUSA-Alpha-Lab-Cohort1/1.0" }, signal: AbortSignal.timeout(20000) }); if (res.ok || attempt >= 3 || (res.status !== 429 && res.status < 500)) break; attempt += 1; await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt)); }
-      if (!res.ok) throw new Error("UPBIT_HTTP_" + res.status + ":" + m);
-      const batch = await res.json(); if (!Array.isArray(batch) || batch.length === 0) break;
-      let oldest = Infinity;
-      for (const c of batch) { const d = Date.parse(c.candle_date_time_utc + "Z"); if (d <= throughDay && d >= from && c.trade_price > 0) closes.set(d, Number(c.trade_price)); oldest = Math.min(oldest, d); }
-      if (oldest <= from || batch.length < 200) break; to = oldest;
-      await new Promise((r) => setTimeout(r, 150));
+    const closes = new Map();
+    let to = throughDay + DAY_MS;
+    while (to > from) {
+      const count = Math.min(200, (to - from) / DAY_MS);
+      const q = new URLSearchParams({ market: m, count: String(count), to: new Date(to).toISOString() });
+      let response;
+      for (let attempt = 0; ; attempt += 1) {
+        response = await fetchImpl("https://api.upbit.com/v1/candles/days?" + q, {
+          headers: { Accept: "application/json", "User-Agent": "NUSA-Alpha-Lab-Cohort1/1.0" },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (response.ok || attempt >= 3 || (response.status !== 429 && response.status < 500)) break;
+        await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt));
+      }
+      if (!response.ok) throw new Error("UPBIT_HTTP_" + response.status + ":" + m);
+      const batch = await response.json();
+      if (!Array.isArray(batch) || batch.length > count) throw new Error("UPBIT_CANDLE_PAGE_INVALID:" + m);
+      if (batch.length === 0) break;
+      let oldest = to;
+      for (const candle of batch) {
+        const day = Date.parse(candle?.candle_date_time_utc + "Z");
+        if (!Number.isSafeInteger(day) || day % DAY_MS !== 0 || day < from || day >= to ||
+            candle.market !== m || closes.has(day)) throw new Error("UPBIT_CANDLE_RANGE_INVALID:" + m);
+        const price = candle.trade_price;
+        if (!Number.isFinite(price) || price <= 0) throw new Error("UPBIT_CLOSE_INVALID:" + m);
+        closes.set(day, price);
+        oldest = Math.min(oldest, day);
+      }
+      to = oldest;
+      if (batch.length < count) break;
+      if (to > from) await new Promise((resolve) => setTimeout(resolve, 150));
     }
     byMarket.set(m, closes);
   }
@@ -276,4 +298,4 @@ if (require.main === module) {
   else if (cmd === "self-test") selfTest();
   else { console.error("usage: cohort1.js record <dir> | self-test"); process.exit(2); }
 }
-module.exports = { HYPOTHESES, FIRST_SIGNAL_DAY, signalValue, holdingsAt, dayExcess, eProcess, buildRows, chain, selfTest, summarizeRows, record, checkpointContents, verifyCheckpointContents };
+module.exports = { HYPOTHESES, FIRST_SIGNAL_DAY, signalValue, holdingsAt, dayExcess, eProcess, buildRows, chain, selfTest, summarizeRows, record, fetchCloses, checkpointContents, verifyCheckpointContents };

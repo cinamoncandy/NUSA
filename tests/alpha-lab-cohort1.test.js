@@ -91,3 +91,24 @@ test("a restored checkpoint is bound to registration, date and every required fi
   for (const file of files.slice(1)) fs.rmSync(file);
   assert.throws(() => c.verifyCheckpointContents(dir, registration, manifest), /CHECKPOINT_CONTENTS_MISMATCH/);
 });
+
+test("fetch requests only the first cohort's required window and rejects an out-of-window candle", async () => {
+  const market = "KRW-TEST";
+  const through = c.FIRST_SIGNAL_DAY + D;
+  const earliest = c.FIRST_SIGNAL_DAY - 28 * D;
+  const data = Array.from({ length: 30 }, (_, i) => ({
+    market,
+    candle_date_time_utc: new Date(through - i * D).toISOString().slice(0, 19),
+    trade_price: 100 + i,
+  }));
+  const fetcher = async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("count"), "30");
+    assert.equal(params.get("to"), new Date(through + D).toISOString());
+    return { ok: true, json: async () => data };
+  };
+  const candles = await c.fetchCloses([market], through, fetcher);
+  assert.equal(candles.get(market).get(earliest), 129);
+  data.at(-1).candle_date_time_utc = new Date(earliest - D).toISOString().slice(0, 19);
+  await assert.rejects(c.fetchCloses([market], through, fetcher), /UPBIT_CANDLE_RANGE_INVALID/);
+});

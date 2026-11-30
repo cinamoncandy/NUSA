@@ -20,6 +20,7 @@ validation:
   - "node --test tests/alpha-lab-cohort1*.test.js tests/workflow-authority-map.test.js"
   - "node scripts/validate-workflow-authority-map.js and workflow action pin/input validators"
   - "Repository preflight and diff checks"
+  - "Synthetic market fixtures verify the initial 30-day request and reject any out-of-window candle before recording."
 acceptance:
   - "Independent non-author review of exact head required before protected inclusion. PR stays Draft."
   - "Before collection, a reviewed S2–S4 completion and holdout-release receipt must exist on protected main. The repair contains no receipt and does not establish that the underlying study ran."
