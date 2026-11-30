@@ -23,10 +23,10 @@ const MAX_REGISTRY_BYTES = 16 * 1024 * 1024;
 const MIN_FETCH_AT = Date.parse("2026-12-10T00:00:00.000Z");
 const MIN_ALLOWED_LOOKBACK_DATE = "2026-12-06";
 const DAILY_CLOSE_SETTLE_MS = 15 * 60 * 1000;
-const BASE_LAMBDAS = Object.freeze([0.02, 0.05, 0.1, 0.2, 0.35, 0.5]);
-const ADAPTIVE_MAX_LAMBDA = 0.99;
+const BASE_LAMBDAS = Object.freeze([0.1, 0.25, 0.5, 0.75, 1]);
+const ADAPTIVE_MAX_LAMBDA = 1;
 const BET_BURN_IN_DAYS = 20;
-const CLIP_SD_MULTIPLIER = 4;
+const LOSS_BOUND = 0.1;
 const ONE_WAY_TURNOVER_COST = 0.0015;
 const RANDOM_CONTROL_VERSION = "sha256-hypothesis-date-market-rank-v1";
 const UPBIT_CANDLES_URL = "https://api.upbit.com/v1/candles/days";
@@ -815,6 +815,9 @@ function validateObservation(row, registration, expectedSequence, expectedPrevio
   if (row.id !== registration.spec.id || row.hypothesisSha256 !== registration.hypothesisSha256 || row.firstEvaluableDate !== registration.firstEvaluableDate) fail("OBSERVATION_REGISTRATION_BINDING_INVALID");
   requireDate(row.signalDate, "OBSERVATION_SIGNAL_DATE_INVALID");
   requireUtcTimestamp(row.recordedAtUtc, "OBSERVATION_TIMESTAMP_INVALID");
+  const earliestRecordedAt = addUtcDays(row.signalDate, 2) + "T00:15:00.000Z";
+  if (row.recordedAtUtc < earliestRecordedAt) fail("OBSERVATION_RECORDED_BEFORE_SETTLEMENT");
+  if (previousObservation && row.recordedAtUtc < previousObservation.recordedAtUtc) fail("OBSERVATION_TIMESTAMP_REGRESSED");
   const firstSignalDate = firstRecordableSignalDate(registration);
   if (row.signalDate < firstSignalDate) fail("OBSERVATION_BEFORE_FIRST_EVALUABLE_DATE");
   if (row.signalDate >= registration.spec.looks[registration.spec.looks.length - 1].date) fail("OBSERVATION_AFTER_DECLARED_LOOK_WINDOW");
@@ -1023,58 +1026,30 @@ async function recordFromFile(hypothesisFile, directory, options = {}) {
   return recordRegistered(registration, directory, options);
 }
 
-function sampleVarianceState() {
-  return { count: 0, mean: 0, m2: 0 };
-}
-
-function updateVariance(state, value) {
-  state.count += 1;
-  const delta = value - state.mean;
-  state.mean += delta / state.count;
-  state.m2 += delta * (value - state.mean);
-}
-
-function sampleStandardDeviation(state) {
-  if (state.count < 2) return 0;
-  return Math.sqrt(Math.max(0, state.m2 / (state.count - 1)));
-}
-
-function adaptiveLambdaFromPast(pastY) {
-  if (pastY.length === 0) return 0;
-  const mean = pastY.reduce((sum, value) => sum + value, 0) / pastY.length;
-  if (mean <= 0) return 0;
-  const secondMoment = pastY.reduce((sum, value) => sum + value * value, 0) / pastY.length;
-  if (secondMoment <= 0) return 0;
-  return Math.min(ADAPTIVE_MAX_LAMBDA, mean / secondMoment);
-}
-
-function clamp(value, minimum, maximum) {
-  return Math.max(minimum, Math.min(maximum, value));
-}
-
 function evaluateEProcess(excessValues, alphaSpent) {
   if (!Array.isArray(excessValues) || excessValues.some((value) => typeof value !== "number" || !Number.isFinite(value))) fail("EPROCESS_INPUT_INVALID");
   if (typeof alphaSpent !== "number" || !Number.isFinite(alphaSpent) || alphaSpent <= 0 || alphaSpent >= 1) fail("EPROCESS_ALPHA_INVALID");
   const baselineWealth = BASE_LAMBDAS.map(() => 1);
   let adaptiveWealth = 1;
-  const variance = sampleVarianceState();
-  const pastY = [];
+  let flooredDays = 0;
+  let pastSum = 0;
+  let pastSquares = 0;
   const threshold = 1 / alphaSpent;
   let currentEValue = 1;
   let peakEValue = 1;
   let firstPassDay = null;
   let firstPassEValue = null;
   for (let index = 0; index < excessValues.length; index += 1) {
-    const previousSd = sampleStandardDeviation(variance);
-    const denominator = CLIP_SD_MULTIPLIER * previousSd;
-    const y = denominator > 0 ? clamp(excessValues[index] / denominator, -1, 1) : 0;
+    const raw = excessValues[index] / LOSS_BOUND;
+    if (raw < -1) flooredDays += 1;
+    const y = Math.max(-1, raw);
     if (index >= BET_BURN_IN_DAYS) {
       for (let lambdaIndex = 0; lambdaIndex < BASE_LAMBDAS.length; lambdaIndex += 1) {
         const factor = 1 + BASE_LAMBDAS[lambdaIndex] * y;
         if (!Number.isFinite(factor) || factor < 0) fail("EPROCESS_BASELINE_FACTOR_INVALID");
         baselineWealth[lambdaIndex] *= factor;
       }
-      const adaptiveLambda = adaptiveLambdaFromPast(pastY);
+      const adaptiveLambda = index < 5 ? 0 : Math.max(0, Math.min(1, (pastSum / index) / Math.max(1e-9, pastSquares / index)));
       const adaptiveFactor = 1 + adaptiveLambda * y;
       if (!Number.isFinite(adaptiveFactor) || adaptiveFactor < 0) fail("EPROCESS_ADAPTIVE_FACTOR_INVALID");
       adaptiveWealth *= adaptiveFactor;
@@ -1087,8 +1062,8 @@ function evaluateEProcess(excessValues, alphaSpent) {
         firstPassEValue = currentEValue;
       }
     }
-    pastY.push(y);
-    updateVariance(variance, excessValues[index]);
+    pastSum += y;
+    pastSquares += y * y;
   }
   return {
     eValue: currentEValue,
@@ -1099,19 +1074,19 @@ function evaluateEProcess(excessValues, alphaSpent) {
     bettingDays: Math.max(0, excessValues.length - BET_BURN_IN_DAYS),
     firstPassDay,
     firstPassEValue,
-    status: firstPassDay === null ? "NOT_PASSED" : "PASS",
-    meanClippedNormalizedExcessAfterBurnIn: excessValues.length > BET_BURN_IN_DAYS
-      ? pastY.slice(BET_BURN_IN_DAYS).reduce((sum, value) => sum + value, 0) / (excessValues.length - BET_BURN_IN_DAYS)
-      : null,
+    flooredDays,
+    status: firstPassDay === null ? "NOT_PASSED" : flooredDays ? "PASS_PENDING_REVIEW" : "PASS",
   };
 }
 
 function combinePassStatus(equalWeightResult, matchedRandomResult) {
-  return equalWeightResult.status === "PASS" && matchedRandomResult.status === "PASS" ? "PASS" : "NOT_PASSED";
+  const passed = new Set(["PASS", "PASS_PENDING_REVIEW"]);
+  if (!passed.has(equalWeightResult.status) || !passed.has(matchedRandomResult.status)) return "NOT_PASSED";
+  return equalWeightResult.status === "PASS" && matchedRandomResult.status === "PASS" ? "PASS" : "PASS_PENDING_REVIEW";
 }
 
 function compositeFirstPassDay(equalWeightResult, matchedRandomResult) {
-  return combinePassStatus(equalWeightResult, matchedRandomResult) === "PASS"
+  return combinePassStatus(equalWeightResult, matchedRandomResult) !== "NOT_PASSED"
     ? Math.max(equalWeightResult.firstPassDay, matchedRandomResult.firstPassDay)
     : null;
 }
@@ -1193,12 +1168,12 @@ function evaluateDirectory(directory, options = {}) {
       statistic: "candidate_net_excess_minus_matched_random_net_excess",
     },
     status: compositeStatus,
-    meanClippedNormalizedExcessAfterBurnIn: equalWeightResult.meanClippedNormalizedExcessAfterBurnIn,
+    flooredDays: equalWeightResult.flooredDays,
     method: {
-      id: "baseline-fixed-mixture-plus-predictable-adaptive-clip4-50-50",
+      id: "baseline-fixed-mixture-plus-predictable-adaptive-bounded-loss-50-50",
       baselineLambdas: [...BASE_LAMBDAS],
       adaptiveMaximumLambda: ADAPTIVE_MAX_LAMBDA,
-      clipSdMultiplier: CLIP_SD_MULTIPLIER,
+      lossBound: LOSS_BOUND,
       burnInDays: BET_BURN_IN_DAYS,
       mixtureWeights: { baseline: 0.5, adaptive: 0.5 },
       matchedRandomControl: {

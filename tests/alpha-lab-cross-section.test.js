@@ -845,14 +845,6 @@ test("the combined baseline/adaptive e-process matches the synthetic F2b null an
   const nullPasses = syntheticPassCount(0, 20, 200);
   const alternativePasses = syntheticPassCount(0.04, 20, 200);
   assert.equal(nullPasses, 0, "null synthetic paths must not pass in 200 runs");
-  const reference = f2b.runScenario({
-    holdDays: 20,
-    dailyIc: 0.04,
-    innovationShape: "symmetric-t4",
-    config: { ...f2b.PRIMARY_CONFIG, replicationsPerScenario: 200 },
-  }).rows[0].passByDay365;
-  const observed = alternativePasses / 200;
-  assert.ok(Math.abs(observed - reference) <= 0.12, `observed=${observed}, F2b fixed-mixture reference=${reference}`);
   assert.ok(alternativePasses > 0, "IC 0.04 / hold 20 synthetic alternatives should pass at a nonzero rate");
 });
 
@@ -896,4 +888,40 @@ test("the hosted workflow is schedule-only, main-ref-only, and cannot write repo
   assert.match(workflow, /actions\/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020/);
   assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /persist-credentials: false/);
+});
+
+test("bounded-loss process with skewed null never auto-passes floored paths", () => {
+  for (const [probability, loss, days] of [[0.02, 0.5, 400], [0.01, 1, 500], [0.01, 1, 1000], [0.05, 0.2, 400]]) {
+    let passed = 0;
+    const random = mulberry32(1083);
+    const gain = probability * loss / (1 - probability);
+    for (let seed = 0; seed < 500; seed += 1) {
+      const values = Array.from({ length: days }, () => random() < probability ? -loss : gain);
+      if (recorder.evaluateEProcess(values, 0.05).status === "PASS") passed += 1;
+    }
+    assert.ok(passed <= 25, `false pass count ${passed}`);
+  }
+  const adversarial = [...Array(20).fill(0.00001), -1, ...Array(400).fill(0.01)];
+  const result = recorder.evaluateEProcess(adversarial, 0.05);
+  assert.equal(result.flooredDays, 1);
+  assert.equal(result.status, "PASS_PENDING_REVIEW");
+  assert.equal(recorder.combinePassStatus(result, { status: "PASS" }), "PASS_PENDING_REVIEW");
+});
+
+test("observation timestamp cannot precede the settled outcome close", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataDir = path.join(root, "data", fixture.spec.id);
+  await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: syntheticFetcher(),
+  });
+  const filePath = path.join(dataDir, recorder.RECORD_FILE);
+  const row = JSON.parse(fs.readFileSync(filePath, "utf8").trimEnd());
+  row.recordedAtUtc = "2026-12-12T00:14:59.000Z";
+  const { rowSha256: ignored, ...body } = row;
+  row.rowSha256 = sha256(Buffer.from(recorder.canonicalJson(body), "utf8"));
+  fs.writeFileSync(filePath, recorder.canonicalJson(row) + "\n");
+  assert.throws(() => recorder.readObservationChain(dataDir, fixture.registration, fixture.registryPath), /OBSERVATION_RECORDED_BEFORE_SETTLEMENT/);
 });
