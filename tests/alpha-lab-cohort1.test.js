@@ -20,10 +20,74 @@ test("the self-test passes and no row is built before the first signal day", () 
   for (const k of Object.keys(rows)) assert.equal(rows[k][0].day, "2026-12-06");
 });
 
-test("the recorder workflow is daily, secret-free and writes only the records branch", () => {
+test("the recorder workflow is scheduled on main and stores records without repository write authority", () => {
   const wf = fs.readFileSync(".github/workflows/research-alpha-lab-cohort1.yml", "utf8");
   assert.match(wf, /cron: "40 0 \* \* \*"/);
   assert.doesNotMatch(wf, /secrets\./);
-  assert.match(wf, /git push origin HEAD:alpha-lab-records/);
+  assert.match(wf, /contents: read/);
+  assert.match(wf, /persist-credentials: false/);
+  assert.match(wf, /actions\/upload-artifact@/);
+  assert.match(wf, /actions\/download-artifact@/);
+  assert.doesNotMatch(wf, /contents: write|workflow_dispatch|git push/);
   assert.doesNotMatch(wf, /push origin (HEAD:)?main/);
+});
+
+test("missing observations suppress a verdict even if the usable prefix would pass", () => {
+  const rows = Array.from({ length: 365 }, (_, index) => ({
+    status: "OK", net: 0.02 + (index % 2 === 0 ? 0.01 : -0.01),
+  }));
+  assert.equal(c.summarizeRows(rows, null).verdict, "PASS");
+  const status = c.summarizeRows([...rows, { status: "NO_DATA" }], null);
+  assert.equal(status.verdict, "INDETERMINATE_DATA_GAP");
+  assert.equal(status.eValue, null);
+});
+
+test("missing release evidence and missed observation days stop before any fetch", async (t) => {
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "cohort1-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const receiptFile = require("node:path").join(dir, "release.json");
+  let requests = 0;
+  const opts = { now: c.FIRST_SIGNAL_DAY + 2 * D, receiptFile, loadMarkets: () => [],
+    fetchMarkets: async () => { requests += 1; return new Map(); } };
+  await assert.rejects(c.record(dir, opts), { code: "ENOENT" });
+  fs.writeFileSync(receiptFile, "{}");
+  await assert.rejects(c.record(dir, opts), /HOLDOUT_RELEASE_INVALID/);
+  await assert.rejects(c.record(dir, { ...opts, now: opts.now + D }), /INDETERMINATE_DATA_GAP/);
+  assert.equal(requests, 0);
+  fs.writeFileSync(receiptFile, JSON.stringify({
+    schemaVersion: 1, evaluation: "S2-S4", firstDayUtc: "2026-11-05", lastDayUtc: "2026-12-05",
+    status: "FINALIZED_AND_RELEASED", releasedAtUtc: new Date(c.FIRST_SIGNAL_DAY).toISOString(),
+    resultSha256: "a".repeat(64), reviewSha256: "b".repeat(64),
+  }));
+  await c.record(dir, opts);
+  assert.equal(requests, 1);
+  assert.equal(await c.record(dir, opts), "ALREADY_RECORDED");
+  assert.equal(requests, 1);
+  const file = require("node:path").join(dir, c.HYPOTHESES[0].id + ".jsonl");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("NO_DATA", "OK"));
+  await assert.rejects(c.record(dir, opts), /CHECKPOINT_CHAIN_INVALID/);
+  assert.equal(requests, 1);
+});
+
+test("a restored checkpoint is bound to registration, date and every required file", (t) => {
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "cohort1-restore-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const registration = Buffer.from("synthetic registration");
+  const files = c.HYPOTHESES.map(({ id }) => require("node:path").join(dir, id + ".jsonl"));
+  const row = JSON.stringify(c.chain([{ day: "2026-12-06", status: "NO_DATA" }])[0]) + "\n";
+  for (const file of files) fs.writeFileSync(file, row);
+  const statusFile = require("node:path").join(dir, "status.json");
+  fs.writeFileSync(statusFile, "{}");
+  const manifest = c.checkpointContents(dir, registration);
+
+  assert.equal(manifest.lastObservationDay, "2026-12-06");
+  assert.equal(Object.keys(manifest.files).length, 4);
+  assert.doesNotThrow(() => c.verifyCheckpointContents(dir, registration, manifest));
+  assert.throws(() => c.verifyCheckpointContents(dir, Buffer.from("changed"), manifest), /CHECKPOINT_CONTENTS_MISMATCH/);
+  fs.writeFileSync(statusFile, "{ }");
+  assert.throws(() => c.verifyCheckpointContents(dir, registration, manifest), /CHECKPOINT_CONTENTS_MISMATCH/);
+  fs.rmSync(files[0]);
+  assert.throws(() => c.verifyCheckpointContents(dir, registration, manifest), /CHECKPOINT_LENGTH_MISMATCH/);
+  for (const file of files.slice(1)) fs.rmSync(file);
+  assert.throws(() => c.verifyCheckpointContents(dir, registration, manifest), /CHECKPOINT_CONTENTS_MISMATCH/);
 });
