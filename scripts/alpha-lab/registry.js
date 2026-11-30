@@ -373,6 +373,8 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
 function registerHypothesis(registryPath, hypothesisFile, options = {}) {
   const { value, bytes } = readCanonicalJsonFile(path.resolve(hypothesisFile), "HYPOTHESIS");
   const spec = validateHypothesis(value);
+  // Only the momentum grammar has a defined semantic identity.
+  if (spec.signal.kind !== "momentum") fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
   const now = options.now || (() => new Date());
   const recordedAt = now();
   if (!(recordedAt instanceof Date) || !Number.isFinite(recordedAt.getTime())) fail("REGISTRY_CLOCK_INVALID");
@@ -457,7 +459,7 @@ function projectRegistry(state) {
       ? null
       : (hypothesis.looks.find((look) => !hypothesis.verdicts.some((verdict) => verdict.look === look.id)) || {}).date || null,
     state: hypothesis.retired ? "RETIRED" : hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))
-      ? hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode
+      ? "CLAIMED_" + hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode
       : hypothesis.verdicts.length ? "OPEN_WITH_VERDICTS" : "REGISTERED",
   }));
 }

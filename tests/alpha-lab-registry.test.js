@@ -246,7 +246,7 @@ test("a recorded PASS is explicitly marked unverified by the registry", () => {
   writeCanonical(f.resultFile, { schemaVersion: 1, id: f.spec.id, look: "L30", resultCode: "PASS", evaluatedAtUtc: "2026-12-29T00:00:00.000Z" });
   recordVerdict(f.registry, f.spec.id, "L30", f.resultFile, { now: now("2026-12-29T00:00:00.000Z") });
   item = projectRegistry(readRegistry(f.registry))[0];
-  assert.equal(item.state, "PASS");
+  assert.equal(item.state, "CLAIMED_PASS");
   assert.equal(item.lastVerdictCode, "PASS");
   assert.equal(item.verdictVerification, "NOT_VERIFIED_BY_REGISTRY");
   retireHypothesis(f.registry, f.spec.id, "finished", { now: now("2026-12-29T00:00:00.000Z") });
@@ -341,10 +341,10 @@ test("append refuses a row that would exceed the readable registry limit without
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
   const originalRegistry = fs.readFileSync(f.registry);
   const limit = 16 * 1024 * 1024;
-  const oversized = { ...f.spec, id: "size-boundary", signal: { kind: "synthetic_payload", extra: "" } };
+  const oversized = { ...f.spec, id: "size-boundary", hold: f.spec.hold + 1, looks: [{ ...f.spec.looks[0], padding: "" }] };
   const baseHypothesisBytes = Buffer.byteLength(canonicalJson(oversized)) + 1;
   const targetHypothesisBytes = limit - originalRegistry.length - 1;
-  oversized.signal.extra = "x".repeat(targetHypothesisBytes - baseHypothesisBytes);
+  oversized.looks[0].padding = "x".repeat(targetHypothesisBytes - baseHypothesisBytes);
   const oversizedPath = path.join(f.directory, "size-boundary.json");
   writeCanonical(oversizedPath, oversized);
   assert.equal(fs.statSync(oversizedPath).size, targetHypothesisBytes);
@@ -353,4 +353,12 @@ test("append refuses a row that would exceed the readable registry limit without
   assert.deepEqual(fs.readFileSync(f.registry), originalRegistry);
   assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 1, hypotheses: 1 });
   assert.equal(fs.existsSync(`${f.registry}.lock`), false);
+});
+
+test("new unsupported signal kinds cannot bypass semantic duplicate detection", () => {
+  const f = fixture();
+  for (const signal of [{ kind: "reversal", lookbackDays: 5 }, { kind: "rev", lookbackDays: 5, note: "same" }]) {
+    writeCanonical(f.hypothesisFile, { ...f.spec, signal });
+    assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_UNSUPPORTED/);
+  }
 });
