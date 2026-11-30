@@ -237,6 +237,24 @@ test("verdict must bind id and declared look and records only a hash of the resu
   assert.throws(() => recordVerdict(f.registry, f.spec.id, "L30", f.resultFile, { now: now("2026-12-29T00:00:00.000Z") }), /VERDICT_LOOK_DUPLICATE/);
 });
 
+test("a recorded PASS is explicitly marked unverified by the registry", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  let item = projectRegistry(readRegistry(f.registry))[0];
+  assert.equal(item.lastVerdictCode, null);
+  assert.equal(item.verdictVerification, null);
+  writeCanonical(f.resultFile, { schemaVersion: 1, id: f.spec.id, look: "L30", resultCode: "PASS", evaluatedAtUtc: "2026-12-29T00:00:00.000Z" });
+  recordVerdict(f.registry, f.spec.id, "L30", f.resultFile, { now: now("2026-12-29T00:00:00.000Z") });
+  item = projectRegistry(readRegistry(f.registry))[0];
+  assert.equal(item.state, "PASS");
+  assert.equal(item.lastVerdictCode, "PASS");
+  assert.equal(item.verdictVerification, "NOT_VERIFIED_BY_REGISTRY");
+  retireHypothesis(f.registry, f.spec.id, "finished", { now: now("2026-12-29T00:00:00.000Z") });
+  item = projectRegistry(readRegistry(f.registry))[0];
+  assert.equal(item.state, "RETIRED");
+  assert.equal(item.verdictVerification, "NOT_VERIFIED_BY_REGISTRY");
+});
+
 test("invalid result codes, unknown looks, and cross-hypothesis result reuse are refused", () => {
   const f = fixture();
   registerHypothesis(f.registry, f.hypothesisFile, { now: now() });

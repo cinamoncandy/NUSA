@@ -452,6 +452,7 @@ function projectRegistry(state) {
     firstEvaluableDate: hypothesis.firstEvaluableDate,
     looks: hypothesis.looks,
     lastVerdictCode: hypothesis.verdicts.length ? hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode : null,
+    verdictVerification: hypothesis.verdicts.length ? "NOT_VERIFIED_BY_REGISTRY" : null,
     nextLookDate: hypothesis.retired || hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))
       ? null
       : (hypothesis.looks.find((look) => !hypothesis.verdicts.some((verdict) => verdict.look === look.id)) || {}).date || null,

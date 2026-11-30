@@ -21,20 +21,21 @@ current_alpha_lab_registry_e1_20261128:
     order_book_data_read: false
   verification:
     node_check: PASS
-    focused_tests: "21/21 PASS; includes rejection of regressed append and validly rehashed replay timestamps; 59/59 combined synthetic E1/E3/E4/E5 tests pass"
+    focused_tests: "22/22 PASS; includes unverified verdict output; 60/60 combined synthetic E1/E3/E4/E5 tests pass"
     aipos_truth: "PASS; generated from current branch through node scripts/generate-aipos-current-truth.js --stdout"
     aipos_yaml: "PASS (841 files)"
     work_order_index: PASS
     preflight: PASS
     prior_exact_head_ci: "PASS at 7f8aaf0d749b6bab8d82a49b23633dbc0ee31767; required checks green, optional causal jobs skipped"
     prior_review_fix_head_ci: "PASS at 4b6588a7041c9afa0fc4bc7ca856e3d58475db57; CI, PAPER runtime evidence, and restricted readiness checks PASS; optional causal jobs skipped"
-    exact_head_ci: PENDING_TIMESTAMP_FOLLOW_UP
+    exact_head_ci: PENDING_VERDICT_VERIFICATION_MARKER
     independent_review: PENDING
   limitations:
     - "A VERDICT result file is structurally bound and hashed, but the registry does not recompute the statistical result or authenticate its producer. PASS is a recorded claim, not an independently verified statistical conclusion; the work order provides no evaluator trust anchor."
+    - "E1 output explicitly marks verdicts as not verified by the registry, but E5's fixed export currently drops this marker and the phone panel displays PASS as a successful test. E5/contracts/UI need a coordinated design-owner fix; do not claim this closes the downstream issue."
     - "Local UTC system time is not trusted-time attestation."
     - "Existing histories with regressed event timestamps will fail closed; investigate without deleting or rewriting records. No production registry was inspected."
     - "A full history rewrite with recomputed hashes cannot be detected by a hash chain alone."
     - "Momentum records with extra fields or lookbacks outside 1..3650 that were previously accepted will fail registry verification; no production registry has been verified or migrated. Other signal kinds remain open-ended and do not have a general semantic-equivalence guarantee."
-  next: "Publish the timestamp follow-up to Draft PR #3355, verify fresh exact-head CI and obtain non-author review. Inspect any existing registry for incompatible records without altering evidence before deployment. Evaluator provenance remains an independent open limitation."
+  next: "Publish the verdict-verification marker to Draft PR #3355, verify fresh exact-head CI and obtain non-author review. Coordinate E5/contracts/UI handling with the design owner; annual alpha admission, evaluator provenance and unsupported-signal equivalence remain open."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

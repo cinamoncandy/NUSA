@@ -1,5 +1,11 @@
 # AIPOS handoff — Alpha Lab E1 registry (2026-11-28)
 
+## Owner-supplied review follow-up
+
+- The owner supplied a non-author `ACCEPT WITH P2` review for head `543e2d47ef9d7ba59b49a6ce555969f0627ea46c`. The registry now emits `verdictVerification: NOT_VERIFIED_BY_REGISTRY` for every recorded verdict and `null` when there is none. The unchanged `state` and verdict code are recorded claims; this field neither authenticates the evaluator nor verifies its mathematics.
+- This is partial: E5's fixed five-field export drops the marker, and the phone draft's PASS label says the test passed. The design owner must coordinate E5, shared contracts and UI before consumers can distinguish the claim. The annual budget remains a non-atomic advisory precheck and unsupported signal kinds have no general semantic duplicate guarantee. No gates, alpha policy, runtime or UI were changed.
+- Local registry tests 22/22 and combined synthetic E1/E3/E4/E5 tests 60/60 passed; syntax, scoped lint, preflight, AIPOS index and diff checks pass. The first combined-test setup omitted the recorder workflow and failed with ENOENT; restoring that fixture made the complete rerun pass. Fresh exact-head CI and non-author review are required; no real data was read.
+
 ## Event timestamp regression follow-up
 
 - A synthetic regressed clock allowed a new registration or retirement to receive an earlier timestamp than the previous event. Replay also accepted such a validly rehashed chain. E1 now rejects both cases before append or during replay, while equal timestamps remain allowed. The same rule is prepared in E3's local fallback reader; its prior PAPER CI failure remains unresolved.
