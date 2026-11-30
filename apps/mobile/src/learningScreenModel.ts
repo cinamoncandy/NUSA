@@ -111,9 +111,9 @@ export function splitHeroLines(text: string): readonly string[] {
   return Object.freeze([chars.slice(0, best).join("").trim(), chars.slice(best + 1).join("").trim()].filter((line) => line !== ""));
 }
 
-/** The hero type as designed: 54 px with -2 px tracking. */
-export const HERO_FONT_SIZE = 54;
-const HERO_MIN_FONT_SIZE = 36;
+/** The hero type as designed (UI v9): 40 px with -1.5 px tracking, so the statement no longer takes a third of the screen. */
+export const HERO_FONT_SIZE = 40;
+const HERO_MIN_FONT_SIZE = 30;
 
 /**
  * One font size for every hero line so the widest line fits the given width on one line (a 7-glyph Korean line at 54 px is
@@ -126,7 +126,7 @@ export function heroFontSize(lines: readonly string[], availableWidth: number): 
   let widestEm = 0;
   for (const line of lines) {
     let em = 0;
-    for (const ch of Array.from(line)) em += (/\s/.test(ch) ? 0.3 : ch.charCodeAt(0) < 0x80 && ch.length === 1 ? 0.62 : 1) - 2 / HERO_FONT_SIZE;
+    for (const ch of Array.from(line)) em += (/\s/.test(ch) ? 0.3 : ch.charCodeAt(0) < 0x80 && ch.length === 1 ? 0.62 : 1) - 1.5 / HERO_FONT_SIZE;
     if (em > widestEm) widestEm = em;
   }
   if (widestEm <= 0) return HERO_FONT_SIZE;

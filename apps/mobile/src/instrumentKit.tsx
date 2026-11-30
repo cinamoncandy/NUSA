@@ -190,7 +190,7 @@ export function Reveal({ index = 0, reducedMotion, children, style }: { readonly
 
 export const instrumentType = StyleSheet.create({
   index: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 0.2 },
-  heroLine: { color: calmColors.text, fontSize: 54, lineHeight: 58, fontWeight: "700", letterSpacing: -2 },
+  heroLine: { color: calmColors.text, fontSize: 40, lineHeight: 44, fontWeight: "700", letterSpacing: -1.5 },
   sub: { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21, marginTop: 10, maxWidth: 320 },
 });
 
@@ -217,7 +217,7 @@ export function InstrumentHero({ index, lines, label, reserve = 0 }: { /** Pixel
   // Shrink all lines together until the widest fits the screen, so no syllable is left alone on an extra line.
   const { width } = useWindowDimensions();
   const size = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
-  const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 58 / HERO_FONT_SIZE), letterSpacing: -2 * size / HERO_FONT_SIZE };
+  const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 44 / HERO_FONT_SIZE), letterSpacing: -1.5 * size / HERO_FONT_SIZE };
   return <View style={[heroStyles.wrap, reserve > 0 ? { paddingRight: 20 + reserve } : null]}>
     <Text style={instrumentType.index}>{index}</Text>
     <View style={heroStyles.lines} accessible accessibilityRole="header" accessibilityLabel={label ?? lines.map((l) => l.text).join(" ")}>
