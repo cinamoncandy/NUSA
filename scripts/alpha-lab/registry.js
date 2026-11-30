@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
+const DEFAULT_PROGRAMME = path.join(ROOT, "research/alpha-lab/programme.json");
 const ZERO_HASH = "0".repeat(64);
 const HASH_RE = /^[a-f0-9]{64}$/;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -332,6 +333,35 @@ function buildRow(state, rowType, id, payload, now) {
   return { ...body, rowSha256: sha256(Buffer.from(canonicalJson(body), "utf8")) };
 }
 
+function decimalUnits(value) {
+  const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(value));
+  if (!match) fail("PROGRAMME_ALPHA_INVALID");
+  const fraction = match[2] || "";
+  const scale = fraction.length - Number(match[3] || 0);
+  return { units: BigInt(match[1] + fraction), scale };
+}
+
+function assertRegistrationBudget(state, row, programmePath) {
+  let programme;
+  try {
+    programme = readCanonicalJsonFile(programmePath, "PROGRAMME").value;
+  } catch (error) {
+    if (error.code === "ENOENT") fail("PROGRAMME_FILE_MISSING");
+    throw error;
+  }
+  if (!isRecord(programme) || canonicalJson(Object.keys(programme).sort()) !== canonicalJson(["annualAlpha", "schemaVersion"]) ||
+      programme.schemaVersion !== 1 || typeof programme.annualAlpha !== "number" ||
+      !Number.isFinite(programme.annualAlpha) || programme.annualAlpha <= 0 || programme.annualAlpha >= 1) fail("PROGRAMME_ALPHA_INVALID");
+  const year = row.recordedAtUtc.slice(0, 4);
+  const amounts = state.rows.filter((event) => event.rowType === "REGISTERED" && event.recordedAtUtc.slice(0, 4) === year)
+    .map((event) => decimalUnits(event.payload.alphaSpent));
+  amounts.push(decimalUnits(row.payload.alphaSpent));
+  const limit = decimalUnits(programme.annualAlpha);
+  const scale = Math.max(0, limit.scale, ...amounts.map((amount) => amount.scale));
+  const scaled = (amount) => amount.units * 10n ** BigInt(scale - amount.scale);
+  if (amounts.reduce((sum, amount) => sum + scaled(amount), 0n) > scaled(limit)) fail("PROGRAMME_ALPHA_EXCEEDED");
+}
+
 function appendRow(registryPath, rowType, id, payload, options = {}) {
   const resolved = path.resolve(registryPath);
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
@@ -351,6 +381,7 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
     const state = readRegistry(resolved);
     const row = buildRow(state, rowType, id, payload, options.now || (() => new Date()));
     applyRow(state, row);
+    if (rowType === "REGISTERED") assertRegistrationBudget(state, row, options.programmePath || DEFAULT_PROGRAMME);
     const canonicalLine = `${canonicalJson(row)}\n`;
     const canonicalBuffer = Buffer.from(canonicalLine, "utf8");
     const registryFd = fs.openSync(resolved, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
@@ -373,8 +404,13 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
 function registerHypothesis(registryPath, hypothesisFile, options = {}) {
   const { value, bytes } = readCanonicalJsonFile(path.resolve(hypothesisFile), "HYPOTHESIS");
   const spec = validateHypothesis(value);
-  // Only the momentum grammar has a defined semantic identity.
-  if (spec.signal.kind !== "momentum") fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
+  const fixedSignalWindows = { long_term_reversal: 28, short_term_reversal: 1, low_volatility: 20 };
+  if (spec.signal.kind !== "momentum") {
+    const expectedWindow = fixedSignalWindows[spec.signal.kind];
+    if (expectedWindow === undefined) fail("HYPOTHESIS_SIGNAL_UNSUPPORTED");
+    if (canonicalJson(Object.keys(spec.signal).sort()) !== canonicalJson(["kind", "lookbackDays"]) ||
+        spec.signal.lookbackDays !== expectedWindow) fail("HYPOTHESIS_SIGNAL_GRAMMAR_INVALID");
+  }
   const now = options.now || (() => new Date());
   const recordedAt = now();
   if (!(recordedAt instanceof Date) || !Number.isFinite(recordedAt.getTime())) fail("REGISTRY_CLOCK_INVALID");
@@ -453,7 +489,7 @@ function projectRegistry(state) {
     universe: hypothesis.universe,
     firstEvaluableDate: hypothesis.firstEvaluableDate,
     looks: hypothesis.looks,
-    lastVerdictCode: hypothesis.verdicts.length ? hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode : null,
+    lastVerdictCode: hypothesis.verdicts.length ? "CLAIMED_" + hypothesis.verdicts[hypothesis.verdicts.length - 1].resultCode : null,
     verdictVerification: hypothesis.verdicts.length ? "NOT_VERIFIED_BY_REGISTRY" : null,
     nextLookDate: hypothesis.retired || hypothesis.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))
       ? null

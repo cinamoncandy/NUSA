@@ -10,12 +10,17 @@ const {
   canonicalJson,
   projectRegistry,
   readRegistry,
-  registerHypothesis,
+  registerHypothesis: registerWithBudget,
   retireHypothesis,
   recordVerdict,
   validateHypothesis,
   verifyRegistry,
 } = require("../scripts/alpha-lab/registry.js");
+
+function registerHypothesis(registry, hypothesisFile, options = {}) {
+  const programmePath = options.programmePath || path.join(path.dirname(path.dirname(registry)), "programme.json");
+  return registerWithBudget(registry, hypothesisFile, { ...options, programmePath });
+}
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-alpha-registry-"));
@@ -37,6 +42,7 @@ function fixture() {
     ],
   };
   writeCanonical(hypothesisFile, spec);
+  writeCanonical(path.join(directory, "programme.json"), { schemaVersion: 1, annualAlpha: 0.9 });
   return { directory, registry, hypothesisFile, resultFile, spec };
 }
 
@@ -247,7 +253,7 @@ test("a recorded PASS is explicitly marked unverified by the registry", () => {
   recordVerdict(f.registry, f.spec.id, "L30", f.resultFile, { now: now("2026-12-29T00:00:00.000Z") });
   item = projectRegistry(readRegistry(f.registry))[0];
   assert.equal(item.state, "CLAIMED_PASS");
-  assert.equal(item.lastVerdictCode, "PASS");
+  assert.equal(item.lastVerdictCode, "CLAIMED_PASS");
   assert.equal(item.verdictVerification, "NOT_VERIFIED_BY_REGISTRY");
   retireHypothesis(f.registry, f.spec.id, "finished", { now: now("2026-12-29T00:00:00.000Z") });
   item = projectRegistry(readRegistry(f.registry))[0];
@@ -360,5 +366,31 @@ test("new unsupported signal kinds cannot bypass semantic duplicate detection", 
   for (const signal of [{ kind: "reversal", lookbackDays: 5 }, { kind: "rev", lookbackDays: 5, note: "same" }]) {
     writeCanonical(f.hypothesisFile, { ...f.spec, signal });
     assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_UNSUPPORTED/);
+  }
+});
+
+test("registration enforces the exact yearly budget and fails closed without a programme", () => {
+  const f = fixture();
+  const programme = path.join(f.directory, "programme.json");
+  fs.unlinkSync(programme);
+  assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /PROGRAMME_FILE_MISSING/);
+  writeCanonical(programme, { schemaVersion: 1, annualAlpha: 0.025 });
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  writeCanonical(f.hypothesisFile, { ...f.spec, id: "second", signal: { kind: "momentum", lookbackDays: 29 } });
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  writeCanonical(f.hypothesisFile, { ...f.spec, id: "third", signal: { kind: "momentum", lookbackDays: 30 }, alphaSpent: 0.000000000000000001 });
+  assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /PROGRAMME_ALPHA_EXCEEDED/);
+  assert.equal(readRegistry(f.registry).rows.length, 2);
+});
+
+test("known cohort signals use exact registered windows and reject extra keys", () => {
+  const f = fixture();
+  for (const [index, kind, lookbackDays] of [[1, "long_term_reversal", 28], [2, "short_term_reversal", 1], [3, "low_volatility", 20]]) {
+    writeCanonical(f.hypothesisFile, { ...f.spec, id: "kind-" + index, signal: { kind, lookbackDays } });
+    assert.doesNotThrow(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }));
+    writeCanonical(f.hypothesisFile, { ...f.spec, id: "extra-" + index, signal: { kind, lookbackDays, note: "duplicate" } });
+    assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_GRAMMAR_INVALID/);
+    writeCanonical(f.hypothesisFile, { ...f.spec, id: "window-" + index, signal: { kind, lookbackDays: lookbackDays + 1 } });
+    assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_GRAMMAR_INVALID/);
   }
 });
