@@ -52,16 +52,32 @@ jobs:
         id: previous
         shell: bash
         env:
+          ELIGIBLE: ${{ steps.eligibility.outputs.eligible }}
           GH_TOKEN: ${{ github.token }}
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
         run: |
           set -euo pipefail
+          marker=research/alpha-lab/cross-section-genesis.json
+          state="$(jq -er '.state' "$marker")"
+          if [[ "$state" == UNINITIALIZED ]]; then
+            jq -e '. == {"state":"UNINITIALIZED"}' "$marker" >/dev/null
+            [[ "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ATTEMPT" == 1 && "$ELIGIBLE" == false ]] || { echo RECORDER_GENESIS_APPROVAL_REQUIRED; exit 1; }
+          else
+            jq -e '.state == "INITIALIZED" and .schemaVersion == 1 and (.genesisRunId | test("^[1-9][0-9]*$")) and (.workflowId | test("^[1-9][0-9]*$")) and (.repositoryId == env.GITHUB_REPOSITORY_ID) and (.registryHeadSha256 | test("^[a-f0-9]{64}$")) and (.registrySequence | type == "number" and . >= 0 and floor == .) and (.ownerApprovedAtUtc | fromdateiso8601 > 0)' "$marker" >/dev/null
+          fi
           runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-cross-section.yml/runs?branch=main&status=success&per_page=100")"
           previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"
+          jq -e '.workflow_runs | type == "array"' <<< "$runs" >/dev/null
           if [ -z "$previous" ]; then
+            [[ "$state" == UNINITIALIZED ]] || { echo RECORDER_NO_PREVIOUS_RUN_BUT_GENESIS_EXISTS; exit 1; }
             echo "No previous successful main run; initializing the first checkpoint."
             exit 0
           fi
+          [[ "$state" == INITIALIZED && "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo RECORDER_UNEXPECTED_RUN; exit 1; }
+          jq -e --argjson current "$GITHUB_RUN_NUMBER" --slurpfile genesis "$marker" '
+            .run_number == ($current - 1) and (.workflow_id | tostring) == $genesis[0].workflowId and
+            (.run_number != 1 or (.id | tostring) == $genesis[0].genesisRunId)
+          ' <<< "$previous" >/dev/null || { echo RECORDER_PREDECESSOR_MISSING; exit 1; }
           run_id="$(jq -r '.id' <<< "$previous")"
           artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
           artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cross-section-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"

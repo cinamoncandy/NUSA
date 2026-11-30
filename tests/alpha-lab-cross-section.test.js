@@ -1248,3 +1248,34 @@ test("a missing market carries its last close for three days then loses its valu
   assert.throws(() => recorder.valueMarketClose(dropped.lastClose, 90, dropped.missingDays), /MARKET_ALREADY_DROPPED/);
   assert.throws(() => recorder.valueMarketClose(100, 0, 0), /MARKET_CLOSE_INVALID/);
 });
+
+test("checkpoint selection rejects lost history before artifact restore", { skip: process.platform === "win32" }, (t) => {
+  const { spawnSync } = require("node:child_process");
+  const workflow = require("js-yaml").load(fs.readFileSync(path.join(__dirname, "../.github/workflows/research-cross-section.yml"), "utf8"));
+  const script = workflow.jobs.record.steps.find((step) => step.id === "previous").run;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "checkpoint-choice-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const marker = path.join(root, "research/alpha-lab/cross-section-genesis.json");
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.writeFileSync(path.join(root, "gh"), '#!/bin/sh\ncase "$2" in *artifacts*) echo "$ARTIFACTS";; *) echo "$RUNS";; esac\n', { mode: 0o700 });
+  const boot = { state: "UNINITIALIZED" };
+  const pinned = { state: "INITIALIZED", schemaVersion: 1, repositoryId: "42", workflowId: "7", genesisRunId: "10", registrySequence: 0, registryHeadSha256: ZERO_SHA256, ownerApprovedAtUtc: "2026-12-01T00:00:00Z" };
+  const prev = { id: 10, workflow_id: 7, run_number: 1, head_branch: "main", conclusion: "success" };
+  function select(mark, number, runs, eligible = "false") {
+    fs.writeFileSync(marker, JSON.stringify(mark));
+    return spawnSync("bash", ["-c", script], { cwd: root, env: { ...process.env,
+      PATH: root + path.delimiter + process.env.PATH, GITHUB_RUN_ID: "20", GITHUB_RUN_NUMBER: String(number),
+      GITHUB_RUN_ATTEMPT: "1", GITHUB_REPOSITORY_ID: "42", GITHUB_REPOSITORY: "test/test",
+      GITHUB_OUTPUT: path.join(root, "output"), ELIGIBLE: eligible,
+      RUNS: JSON.stringify({ workflow_runs: runs }), ARTIFACTS: JSON.stringify({ artifacts: [{ name: "alpha-lab-cross-section-data", expired: false }] }),
+    } }).status;
+  }
+  assert.equal(select(boot, 1, []), 0);
+  assert.notEqual(select(boot, 1, [], "true"), 0);
+  assert.notEqual(select(boot, 2, []), 0);
+  assert.notEqual(select(pinned, 2, []), 0);
+  assert.equal(select(pinned, 2, [prev]), 0);
+  assert.notEqual(select(pinned, 3, [prev]), 0);
+  assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]), 0);
+  assert.notEqual(select({}, 1, []), 0);
+});
