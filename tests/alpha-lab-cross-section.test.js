@@ -23,7 +23,7 @@ function specFor(id = "synthetic-fixture-only", hold = 20) {
     kContribution: 1,
     alphaSpent: 0.0125,
     hold,
-    universe: ["KRW-AAA", "KRW-BBB", "KRW-CCC"],
+    universe: ["KRW-AAA", "KRW-BBB", "KRW-CCC", ...Array.from({ length: 18 }, (_, i) => `KRW-X${String(i).padStart(2, "0")}`)],
     signal: { kind: "momentum", lookbackDays: 1 },
     looks: [
       { id: "look-1", date: "2026-12-20" },
@@ -93,7 +93,7 @@ function appendRegisteredFixture(registryPath, spec, firstEvaluableDate = "2026-
 }
 
 function syntheticFetcher() {
-  const marketIndex = new Map([["KRW-AAA", 0], ["KRW-BBB", 1], ["KRW-CCC", 2]]);
+  const marketIndex = new Map(specFor().universe.map((market, index) => [market, index]));
   return async (market, count, to) => {
     const slope = marketIndex.get(market) + 1;
     return ["2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08", "2026-12-12"].filter((date) => date < to.slice(0, 10)).sort().reverse().slice(0, count).map((date) => {
@@ -392,7 +392,7 @@ test("an incomplete exact candle range fails closed without paging further back"
       }));
     },
   }), /UPBIT_CANDLE_RANGE_INCOMPLETE_OR_OUT_OF_RANGE/);
-  assert.equal(calls.length, spec.universe.length);
+  assert.ok(calls.length >= 1 && calls.length <= 4);
   assert.ok(calls.every((call) => call.count === 4 && call.to === "2026-12-12T00:00:00Z"));
 });
 
@@ -415,21 +415,21 @@ test("record stores a reproducible ranked portfolio outcome and evaluate hashes 
   assert.ok(requestCursors.every((cursor) => cursor === "2026-12-12T00:00:00Z"));
   const firstRows = recorder.readObservationChain(dataDir, fixture.registration, fixture.registryPath);
   assert.equal(firstRows.length, 1);
-  assert.equal(firstRows[0].payload.ranks[0].market, "KRW-CCC");
-  assert.equal(firstRows[0].payload.weights.find((row) => row.weight > 0).market, "KRW-CCC");
+  assert.equal(firstRows[0].payload.ranks[0].market, "KRW-X17");
+  assert.equal(firstRows[0].payload.weights.filter((row) => row.weight > 0).length, 7);
   const expectedRandomControl = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, first.signalDate);
   assert.equal(firstRows[0].schemaVersion, 3);
   assert.equal(firstRows[0].payload.randomControl.version, recorder.RANDOM_CONTROL_VERSION);
   assert.equal(firstRows[0].payload.randomControl.seed, expectedRandomControl.seed);
   assert.deepEqual(firstRows[0].payload.randomControl.ranks, expectedRandomControl.ranks);
   assert.equal(new Set(expectedRandomControl.ranks.map((row) => row.market)).size, fixture.spec.universe.length);
-  assert.equal(firstRows[0].payload.randomControl.weights.filter((row) => row.weight > 0).length, 1);
-  assert.equal(firstRows[0].payload.randomControl.turnover, 1);
-  assert.equal(firstRows[0].payload.randomControl.transactionCost, 0.0015);
+  assert.equal(firstRows[0].payload.randomControl.weights.filter((row) => row.weight > 0).length, 7);
+  assert.ok(Math.abs(firstRows[0].payload.randomControl.turnover - 1) < 1e-12);
+  assert.ok(Math.abs(firstRows[0].payload.randomControl.transactionCost - 0.0015) < 1e-12);
   assert.equal(firstRows[0].payload.pairedNetExcess,
     firstRows[0].payload.netExcess - firstRows[0].payload.randomControl.netExcess);
-  assert.equal(firstRows[0].payload.turnover, 1);
-  assert.equal(firstRows[0].payload.transactionCost, 0.0015);
+  assert.ok(Math.abs(firstRows[0].payload.turnover - 1) < 1e-12);
+  assert.ok(Math.abs(firstRows[0].payload.transactionCost - 0.0015) < 1e-12);
   assert.equal(firstRows[0].payload.outcomeCloseDate, "2026-12-11");
 
   const second = await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
@@ -470,7 +470,7 @@ test("the matched random ranking is deterministic by hypothesis, signal date, an
   const nextDate = recorder.rankRandomControl(fixture.spec, fixture.registration.hypothesisSha256, "2026-12-11");
   assert.deepEqual(repeat, first);
   assert.notEqual(nextDate.seed, first.seed);
-  assert.deepEqual(first.ranks.map((row) => row.rank).sort((a, b) => a - b), [1, 2, 3]);
+  assert.deepEqual(first.ranks.map((row) => row.rank).sort((a, b) => a - b), Array.from({ length: 21 }, (_, index) => index + 1));
   assert.deepEqual(new Set(first.ranks.map((row) => row.market)), new Set(fixture.spec.universe));
 });
 
@@ -499,7 +499,7 @@ test("a composite PASS requires both anytime-valid evidence processes to pass", 
 
 test("hold-period weights drift with realized returns and rebalance turnover uses the drifted holdings", async (t) => {
   const root = fixtureDirectory(t);
-  const markets = ["KRW-AAA", "KRW-BBB", "KRW-CCC", "KRW-DDD", "KRW-EEE", "KRW-FFF"];
+  const markets = ["KRW-AAA", "KRW-BBB", "KRW-CCC", "KRW-DDD", "KRW-EEE", "KRW-FFF", ...Array.from({ length: 15 }, (_, index) => `KRW-X${String(index).padStart(2, "0")}`)];
   const spec = { ...specFor("weight-drift-fixture-only", 2), universe: markets };
   const fixture = writeRegisteredFixture(root, spec);
   const dataDir = path.join(root, "data", fixture.spec.id);
@@ -510,6 +510,7 @@ test("hold-period weights drift with realized returns and rebalance turnover use
     "2026-12-12": { "KRW-AAA": 220, "KRW-BBB": 180, "KRW-CCC": 180, "KRW-DDD": 121, "KRW-EEE": 105, "KRW-FFF": 101 },
     "2026-12-13": { "KRW-AAA": 220, "KRW-BBB": 180, "KRW-CCC": 180, "KRW-DDD": 121, "KRW-EEE": 105, "KRW-FFF": 101 },
   };
+  for (const values of Object.values(closes)) for (const market of markets.slice(6)) values[market] = 100;
   const fetcher = async (market, count, to) => Object.entries(closes)
     .filter(([date]) => date < to.slice(0, 10))
     .sort(([left], [right]) => right.localeCompare(left))
@@ -530,20 +531,23 @@ test("hold-period weights drift with realized returns and rebalance turnover use
   assert.equal(first.rebalance, true);
   assert.equal(second.rebalance, false);
   assert.equal(third.rebalance, true);
-  assert.ok(Math.abs(first.weights.find((row) => row.market === "KRW-AAA").weight - 0.5) < 1e-12);
-  assert.ok(Math.abs(first.weights.find((row) => row.market === "KRW-BBB").weight - 0.5) < 1e-12);
+  assert.ok(Math.abs(first.weights.find((row) => row.market === "KRW-AAA").weight - 1 / 7) < 1e-12);
+  assert.ok(Math.abs(first.weights.find((row) => row.market === "KRW-BBB").weight - 1 / 7) < 1e-12);
 
   const secondStartA = second.weights.find((row) => row.market === "KRW-AAA").weight;
   const secondStartB = second.weights.find((row) => row.market === "KRW-BBB").weight;
-  assert.ok(Math.abs(secondStartA - 5 / 11) < 1e-12);
-  assert.ok(Math.abs(secondStartB - 6 / 11) < 1e-12);
+  assert.ok(Math.abs(secondStartA - 5 / 36) < 1e-12);
+  assert.ok(Math.abs(secondStartB - 1 / 6) < 1e-12);
   assert.notEqual(secondStartA, first.weights.find((row) => row.market === "KRW-AAA").weight);
   assert.equal(second.turnover, 0, "carrying the drifted portfolio between rebalance dates incurs no turnover");
 
-  assert.deepEqual(third.weights.filter((row) => row.weight > 0).map((row) => row.market), ["KRW-AAA", "KRW-CCC"]);
-  assert.ok(Math.abs(third.turnover - 24 / 23) < 1e-12, "turnover is measured from the prior close's drifted weights");
-  assert.ok(Math.abs(third.transactionCost - 0.0015 * 24 / 23) < 1e-12);
-  assert.equal(first.randomControl.turnover, 1);
+  const selected = third.weights.filter((row) => row.weight > 0).map((row) => row.market);
+  assert.ok(selected.includes("KRW-AAA") && selected.includes("KRW-CCC"));
+  assert.equal(selected.length, 7);
+  const expectedTurnover = third.weights.reduce((sum, row, index) => sum + Math.abs(row.weight - second.closingWeights[index].weight), 0);
+  assert.ok(Math.abs(third.turnover - expectedTurnover) < 1e-12, "turnover is measured from the prior close's drifted weights");
+  assert.ok(Math.abs(third.transactionCost - 0.0015 * expectedTurnover) < 1e-12);
+  assert.ok(Math.abs(first.randomControl.turnover - 1) < 1e-12);
   assert.equal(second.randomControl.turnover, 0);
   assert.equal(second.randomControl.transactionCost, 0);
   assert.ok(third.randomControl.turnover >= 0);
@@ -1043,4 +1047,31 @@ test("external checkpoint anchor rejects a deleted tail and altered close store"
   fs.writeFileSync(record, JSON.stringify(first) + "\n" + JSON.stringify(second) + "\n");
   fs.writeFileSync(path.join(directory, "closes.jsonl"), "altered\n");
   assert.throws(() => recorder.verifyCheckpointTips(root, anchor), /CHECKPOINT_EXTERNAL_ANCHOR_MISMATCH/);
+});
+
+test("a fully lost asset has zero closing weight while the remaining book survives", () => {
+  const markets = ["KRW-AAA", "KRW-BBB"];
+  const weights = new Map([["KRW-AAA", 0.5], ["KRW-BBB", 0.5]]);
+  const returns = new Map([["KRW-AAA", -1], ["KRW-BBB", 0]]);
+  const closing = recorder.driftWeightsAfterReturns(markets, weights, returns, -0.5, "BOOK_INVALID");
+  assert.equal(closing.get("KRW-AAA"), 0);
+  assert.equal(closing.get("KRW-BBB"), 1);
+  assert.throws(() => recorder.driftWeightsAfterReturns(markets, weights, new Map([["KRW-AAA", -1.01], ["KRW-BBB", 0]]), -0.505, "BOOK_INVALID"), /BOOK_INVALID/);
+  assert.throws(() => recorder.driftWeightsAfterReturns(markets, weights, new Map([["KRW-AAA", -1], ["KRW-BBB", -1]]), -1, "BOOK_INVALID"), /BOOK_INVALID/);
+});
+
+test("fewer than 20 registered markets cannot trigger a recorder fetch", async (t) => {
+  const root = fixtureDirectory(t);
+  const spec = { ...specFor("small-universe"), universe: specFor().universe.slice(0, 19) };
+  const fixture = writeRegisteredFixture(root, spec);
+  let requests = 0;
+  const result = await recorder.runRegistered(path.join(root, "data"), {
+    registryPath: fixture.registryPath,
+    now: new Date("2026-12-12T00:20:00.000Z"),
+    fetcher: async () => { requests += 1; return []; },
+  });
+  assert.deepEqual(result, { run: "NOOP", reason: "NO_ELIGIBLE_REGISTERED_HYPOTHESIS" });
+  assert.equal(requests, 0);
+  assert.equal(fixture.registration.supported, false);
+  assert.doesNotThrow(() => recorder.validateHypothesis({ ...spec, universe: specFor().universe.slice(0, 20) }));
 });

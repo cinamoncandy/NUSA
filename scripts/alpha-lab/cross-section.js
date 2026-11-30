@@ -139,7 +139,7 @@ function nearlyEqual(left, right, tolerance = 1e-12) {
 }
 
 function supportsCrossSection(spec) {
-  return Array.isArray(spec.universe) && spec.universe.length >= 3 && spec.universe.length <= 56 &&
+  return Array.isArray(spec.universe) && spec.universe.length >= 20 && spec.universe.length <= 56 &&
     sameKeys(spec.signal, ["kind", "lookbackDays"]) && spec.signal.kind === "momentum" &&
     Number.isSafeInteger(spec.signal.lookbackDays) && spec.signal.lookbackDays >= 1 && spec.signal.lookbackDays <= 3650;
 }
@@ -748,7 +748,7 @@ function driftWeightsAfterReturns(universe, weights, dailyReturns, portfolioRetu
   let total = 0;
   for (const market of universe) {
     const assetGrowth = 1 + dailyReturns.get(market);
-    if (!Number.isFinite(assetGrowth) || assetGrowth <= 0) fail(code);
+    if (!Number.isFinite(assetGrowth) || assetGrowth < 0) fail(code);
     const weight = weights.get(market) * assetGrowth / portfolioGrowth;
     if (!Number.isFinite(weight) || weight < 0 || weight > 1) fail(code);
     closingWeights.set(market, weight);
@@ -1415,6 +1415,7 @@ module.exports = {
   checkpointTips,
   combinePassStatus,
   compositeFirstPassDay,
+  driftWeightsAfterReturns,
   evaluateDirectory,
   evaluateEProcess,
   findRegistration,
