@@ -1,0 +1,85 @@
+id: WO-RESEARCH-20261130-CODEX-REVIEW-FIXES-E1-E2-E3
+title: "Codex: fix the independent-review findings on the Alpha Lab engine PRs #3355 (registry), #3357 (screener) and #3361 (cross-section recorder)"
+status: READY_FOR_REVIEW
+created: 2026-11-30
+assignee: codex
+reviewer: claude
+owner_decision: "2026-11-30: the owner asked for the findings as a work order. Three non-author reviews of the exact heads below found no authority or blind-window breach, but one statistical P1 and several P2s. Priority order: 3361 first."
+reviewed_heads:
+  "#3355": 19de40a5544eb3626d6d90164f5cc93330f19d29
+  "#3357": dfcde7c66e2a291741163a3b5c1ce3b83278ee15
+  "#3361": 3d206cd2bc67b77ba06c35b2b943fff2466ba45d
+rules:
+  - "Fix on the existing branches (one commit series per PR); the PRs stay Draft. Touch only the paths each PR already owns plus the tests and docs named here. No gate, threshold, authority or blind-window change; no market data from 2026-11-05..2026-12-05 and no order-book value after 2026-11-25T19:00Z."
+  - "Each fix needs a regression test that fails on the old code. Report in the PR body: what changed, tests run, what was not verified."
+order:
+  - pr: "#3361"
+    priority: 1
+    findings:
+      - id: R3361-1
+        severity: P1
+        what: "evaluateEProcess (cross-section.js ~1053-1105) clips y at 4 sd of the past (CLIP_SD_MULTIPLIER = 4, lambda grid 0.02-0.5, adaptive cap 0.99). This is the clipped-sd e-process shown to be invalid for skewed zero-mean excess. Reviewer reproduction (zero-mean skewed excess, nominal 5 percent): p=0.02 L=0.5 400 days 23.8 percent false PASS; p=0.01 L=1 500 days 36.3 percent; p=0.01 L=1 1000 days 66.5 percent. The same code runs on pairedNetExcess, so requiring both processes does not repair it."
+        fix: "Replace with bounded-loss betting exactly as in scripts/alpha-lab/cohort1.js eProcess on branch claude/alpha-lab-cohort1 (PR #3363): y = x / 0.1 floored at -1 (floored days counted and disclosed), gains never cut, lambda grid {0.1, 0.25, 0.5, 0.75, 1}, adaptive bet (past mean over past mean square, capped at 1) used only before today's day is added, 0.5/0.5 average. Remove the clip4 method id and status fields clipSdMultiplier and meanClippedNormalizedExcessAfterBurnIn; state the exact null in the design note (E[excess | past] <= 0 above the -10 percent bound). A PASS with any floored day is PASS_PENDING_REVIEW."
+        tests: "skewed zero-mean null (several (p, L, days) incl. the three above, many seeds) must not pass above alpha for BOTH the equal-weight and the paired component; an adversarial case with 20 tiny-variance days then a large loss; symmetric null and a strong-drift positive control still behave."
+      - id: R3361-2
+        severity: P2
+        what: "A missing candle in any market throws and nothing is recorded; every later run then fails (OBSERVATION_GAP_NO_BACKFILL); a skipped cron kills the hypothesis; the universe minimum is 3 not 20; there is no NO_DATA row."
+        fix: "Adopt the cohort 1 rules: minimum 20 eligible markets for a selection day; a held or basket market without a close is carried at its last close for up to 3 consecutive days, then valued at zero and dropped; a hash-chained NO_DATA row type only when no position exists and fewer than 20 markets are eligible; counters gapMarketDays and droppedMarkets in status; a PASS with any NO_DATA or floored day is PASS_PENDING_REVIEW. A missed scheduled run is caught up from stored closes (an append-only closes store as in cohort1.js), never guessed; a stored close is never overwritten, a differing Upbit value goes to a revisions log."
+      - id: R3361-3
+        severity: P2
+        what: "assertAnnualAlphaBudget (~290-301) only guards execution; programme.json is absent; 0.05 is not stated as an owner-changeable assumption."
+        fix: "Document the 0.05 default and that only the owner changes it (work order and design note). The admission check belongs to the registry (R3355-3) and is a blocking dependency of the first registration; keep the execution guard as a second line. Do not add programme.json with a real number unless the owner approves."
+      - id: R3361-4
+        severity: P2
+        what: "validateObservation checks recordedAtUtc format only."
+        fix: "Require recordedAtUtc >= outcomeDate + 1 day 00:15Z and non-decreasing across rows."
+      - id: R3361-5
+        severity: P2
+        what: "No external anchor for the tip hash; run-scoped artifacts expire after 90 days; a failed run between append and upload could resume from older data."
+        fix: "Write recordTipSha256 and the last row date to the job summary and compare against the previous run's summary value on restore (fail closed on mismatch). Disclose that a determined rewrite with a consistent chain is only detectable through this external value."
+      - id: R3361-6
+        severity: nit
+        what: "CI check actual-paper-runtime failed on the reviewed head and was not triaged."
+        fix: "Re-run once; if it fails again, read the log and say whether it is this PR's; do not skip it."
+  - pr: "#3355"
+    priority: 2
+    findings:
+      - id: R3355-1
+        severity: P1/P2
+        what: "The semantic-duplicate guard holds only for signal.kind == momentum (registry.js 141-150, 172-183): {kind: reversal, lookbackDays: 5} registers again with an extra key note or the kind spelled rev."
+        fix: "Allowlist the signal kinds the recorder supports (at least momentum, long_term_reversal, short_term_reversal, low_volatility, with the exact formulas of scripts/alpha-lab/cohort1.js) with a strict per-kind key grammar; reject unknown kinds and any extra key for every kind. Hash the normalised per-kind fields (kind, lookbackDays or window, direction, hold, universe, test id, alpha). Tests: same unknown kind plus an extra field refused; a renamed kind refused; extra key on a known kind refused; a genuinely different hypothesis registers."
+      - id: R3355-2
+        severity: P2
+        what: "list projects state PASS/FAIL with the NOT_VERIFIED_BY_REGISTRY marker in a separate droppable field (registry.js 451-461)."
+        fix: "Project the claimed outcome as CLAIMED_PASS / CLAIMED_FAIL inside state itself and as lastVerdictCode; keep the marker field. Update the E5 status export design note and any UI wording to read 'recorded claim'."
+      - id: R3355-3
+        severity: P2
+        what: "No annual alpha budget check at admission; tail truncation is undetected."
+        fix: "Add an admission check that sums alphaSpent for the registration's UTC year (exact decimal arithmetic) against the programme alpha from research/alpha-lab/programme.json (assumption 0.05, owner-changeable; fail closed when the file is missing or malformed; the file itself is created only with the owner's approval, tests use a temp file). For truncation: print the head hash on every append and document that it must be anchored externally (job summary or a committed pointer file reviewed by PR)."
+  - pr: "#3357"
+    priority: 3
+    findings:
+      - id: R3357-1
+        severity: P2
+        what: "VOL_COMPRESS_BREAK requires 128 history days (requiredLookback) where offline-desk-a-screen.js requires 140 rows (139); the discovery set uses exitDate <= cut where the reference uses t < cut; SIZE_REV ties break by name; zero-variance sampleStd is 0 not NaN. None is disclosed as a reproduction deviation."
+        fix: "Match the reference for the desk grammar (139) or make it an explicit parameter; list every remaining deviation in the result note as a reproduction deviation with its direction; keep the purged discovery cut but say so."
+      - id: R3357-2
+        severity: P2
+        what: "The E2 check 'reproduces desk batch 1 (141 rules, none eligible) byte for byte' is not met and cannot be verified: 141 is a cumulative count (97+12+6+6+8=129 plus 12 desk rules), the runner supports only the 6 desk A kinds, the raw OHLCV inputs are absent, and the output is a hashed JSON."
+        fix: "Amend the acceptance text to 'reproduces the recorded desk A verdicts on the original files (owner runs it)' and record E2 as PARTIAL until then; add a documented command to run it; fix the stale head 8ee8798 in the work order note (line ~58)."
+      - id: R3357-3
+        severity: P2
+        what: "A blocked family looks like a fail: discoveryPass and secondFilterPass are plain false and the mean and p of the surviving cohorts are still printed."
+        fix: "Add verdict: PASS | FAIL | INDETERMINATE_INCOMPLETE_DATA; null out meanConfirmationExcess and oneSidedNormalP when the verdict is INDETERMINATE; keep the reason fields."
+      - id: R3357-4
+        severity: nit
+        what: "One gap anywhere blocks every family, so a real 56-market run may only ever return INDETERMINATE; incompleteOutcomeCohorts records no period for cohorts straddling the cut."
+        fix: "Disclose the first as a known conservative limit in the result note; record the cohort day for straddling cohorts."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+acceptance:
+  - "A fresh non-author review of each exact head after the fixes; merge only through the release path or the owner. 3361 must not merge with R3361-1 open."
