@@ -25,7 +25,7 @@ current_alpha_lab_status_export_e5_20261128:
     host_or_app_modified: false
   verification:
     node_check: PASS
-    focused_tests: "4/4 PASS (synthetic temporary registries)"
+    focused_tests: "31/31 PASS (E1 and E5 synthetic temporary registries and programme policies)"
     isolated_cli_empty_export: PASS
     preflight: PASS
     aipos_yaml: PASS
@@ -35,6 +35,7 @@ current_alpha_lab_status_export_e5_20261128:
     exact_head_ci: PENDING_NEW_HEAD
     independent_review: PENDING
   limitations:
+    - "E5 verdicts use CLAIMED_ labels; the separate phone/server integration must be updated by its owner."
     - "CLI emits JSON on stdout; separate host/app integration chooses the destination and is outside this work order."
     - "No real registry data was inspected; missing registry produces the empty state, while invalid registry data fails without an export."
   next: "Keep PR #3360 Draft and verify fresh exact-head CI after push; await independent review."

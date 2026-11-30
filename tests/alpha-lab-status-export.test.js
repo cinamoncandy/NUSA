@@ -13,6 +13,7 @@ function fixture() {
   const registry = path.join(directory, "registry", "events.jsonl");
   const hypothesisFile = path.join(directory, "hypothesis.json");
   const resultFile = path.join(directory, "result.json");
+  const programmePath = path.join(directory, "programme.json");
   const spec = {
     schemaVersion: 1,
     id: "status-test-001",
@@ -29,11 +30,12 @@ function fixture() {
   };
   fs.mkdirSync(path.dirname(hypothesisFile), { recursive: true });
   fs.writeFileSync(hypothesisFile, `${canonicalJson(spec)}\n`);
-  return { directory, registry, hypothesisFile, resultFile, spec };
+  fs.writeFileSync(programmePath, `${canonicalJson({ schemaVersion: 1, annualAlpha: 0.05 })}\n`);
+  return { directory, registry, hypothesisFile, resultFile, programmePath, spec };
 }
 
 function register(f) {
-  return registerHypothesis(f.registry, f.hypothesisFile, { now: () => new Date("2026-11-28T12:00:00.000Z") });
+  return registerHypothesis(f.registry, f.hypothesisFile, { programmePath: f.programmePath, now: () => new Date("2026-11-28T12:00:00.000Z") });
 }
 
 function record(f, look, resultCode, evaluatedAtUtc) {
