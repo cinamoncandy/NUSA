@@ -271,9 +271,11 @@ function scoreFamily(family, t, eligible, data) {
         if (!s) break;
         const closes = s.map((r) => r[4]);
         const vol = sampleStd(logReturns(closes));
-        // Preserve the reference screen's IEEE sort behavior for zero-volatility
-        // candidates (its result note discloses the possible non-finite score).
-        candidates.push({ market, score: (closes.at(-1) / closes[0] - 1) / vol });
+        // Refuse undefined rankings instead of sorting NaN or infinity.
+        if (!(vol > 0)) fail("LISTING_AGE_ZERO_VOLATILITY");
+        const score = (closes.at(-1) / closes[0] - 1) / vol;
+        if (!Number.isFinite(score)) fail("LISTING_AGE_SCORE_NONFINITE");
+        candidates.push({ market, score });
         break;
       }
       case "WEEKDAY_XS": {
@@ -458,6 +460,7 @@ function screen({ grammar, grammarBytes, inputDir }) {
         "SIZE_REV resolves tied turnover and return scores lexicographically by market name instead of retaining the reference filesystem order; tied selections can differ when directory order differs.",
         "For singleton samples sampleStd returns zero, while the reference's sample formula returns NaN; supported families require at least two observations, so this edge case is outside their accepted inputs.",
         "Any input gap blocks every family, a conservative rule which can leave all results indeterminate.",
+        "LISTING_AGE refuses zero-volatility or non-finite scores instead of using the reference's undefined ranking.",
       ],
       currentMarketUniverseSurvivorshipBias: true,
       fillAtSignalCloseIsOptimistic: true,

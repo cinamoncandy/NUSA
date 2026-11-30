@@ -33,6 +33,7 @@ current_alpha_lab_screen_e2_20261128:
     exact_head_ci: "PASS on code-bearing PR SHA 180da8f394d813bec97981c7204f0427aa08eb6c: CI and all five companion workflows succeeded; optional causal jobs skipped"
     independent_review: PENDING
   known_limits:
+    - "LISTING_AGE now refuses zero-volatility or non-finite rankings; this changes reference behavior in that edge case. Fresh review and exact-head CI are required."
     - "The checked-in repository contains no daily desk-batch raw OHLCV input directory; exact recorded batch reproduction may remain unverifiable without an authorized pre-cutoff fixture or input artifact."
     - "Post-cutoff rows are rejected from their timestamp before their OHLCV tokens are parsed; no historical screen has been run in this branch."
     - "Synthetic tests establish validation and deterministic hashing, not the recorded 141-rule result."

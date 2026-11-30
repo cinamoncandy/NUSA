@@ -56,6 +56,18 @@ function singleFamilyGrammar(input, family) {
   return { grammar: value, grammarBytes: bytes };
 }
 
+test("listing age refuses a zero-volatility candidate instead of sorting NaN", () => {
+  const input = makeInput();
+  try {
+    const rows = fixtureRows(0).map((row) => [row[0], 100, 100, 100, 100, row[5]]);
+    fs.writeFileSync(path.join(input.dir, `${markets[0]}.json`), JSON.stringify(rows));
+    const family = input.grammar.families.find((item) => item.kind === "LISTING_AGE");
+    assert.throws(() => screen({ ...singleFamilyGrammar(input, family), inputDir: input.dir }), /LISTING_AGE_ZERO_VOLATILITY/);
+  } finally {
+    fs.rmSync(input.dir, { recursive: true, force: true });
+  }
+});
+
 test("grammar is frozen, bounded, and K covers every declared family", () => {
   assert.equal(validateGrammar(grammar), grammar);
   assert.throws(() => validateGrammar({ ...grammar, k: 0 }), /GRAMMAR_K_INVALID/);
