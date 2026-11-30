@@ -601,6 +601,58 @@ async function fetchUniverseCandles(spec, now, fetcher = createRateLimitedFetche
   return { candlesByMarket: result, commonDates };
 }
 
+// Stored closes are append-only. A changed upstream value is recorded separately;
+// the original value remains the input used to compute existing observations.
+function persistCloses(directory, fetched, recordedAtUtc) {
+  const target = path.resolve(directory);
+  fs.mkdirSync(target, { recursive: true });
+  const lockPath = path.join(target, "closes.lock");
+  let lock;
+  try {
+    try { lock = fs.openSync(lockPath, "wx", 0o600); }
+    catch (error) { if (error.code === "EEXIST") fail("CLOSES_WRITER_LOCKED"); throw error; }
+    const file = path.join(target, "closes.jsonl");
+    const revisionsFile = path.join(target, "revisions.jsonl");
+    const store = new Map();
+    if (assertRegularFileOrMissing(file, "CLOSES")) {
+      const contents = fs.readFileSync(file, "utf8");
+      if (contents && !contents.endsWith("\n")) fail("CLOSES_STORE_TRUNCATED");
+      for (const line of contents.split("\n").filter(Boolean)) {
+        let row;
+        try { row = JSON.parse(line); } catch { fail("CLOSES_STORE_INVALID"); }
+        if (!sameKeys(row, ["market", "date", "close"]) || !MARKET_RE.test(row.market) ||
+            canonicalJson(row) !== line || typeof row.close !== "number" || !Number.isFinite(row.close) || row.close <= 0) fail("CLOSES_STORE_INVALID");
+        requireDate(row.date, "CLOSES_STORE_DATE_INVALID");
+        if (row.date < MIN_ALLOWED_LOOKBACK_DATE) fail("CLOSES_STORE_BEFORE_BLIND_WINDOW");
+        if (!store.has(row.market)) store.set(row.market, new Map());
+        if (store.get(row.market).has(row.date)) fail("CLOSES_STORE_DUPLICATE");
+        store.get(row.market).set(row.date, row.close);
+      }
+    }
+    const additions = [], revisions = [];
+    for (const [market, values] of fetched) {
+      if (!store.has(market)) store.set(market, new Map());
+      const saved = store.get(market);
+      for (const [date, close] of values) {
+        if (!saved.has(date)) {
+          saved.set(date, close);
+          additions.push({ market, date, close });
+        } else if (saved.get(date) !== close) {
+          revisions.push({ market, date, storedClose: saved.get(date), observedClose: close, recordedAtUtc });
+        }
+      }
+    }
+    if (additions.length) fs.appendFileSync(file, additions.map(canonicalJson).join("\n") + "\n", { mode: 0o600 });
+    if (revisions.length) fs.appendFileSync(revisionsFile, revisions.map(canonicalJson).join("\n") + "\n", { mode: 0o600 });
+    return store;
+  } finally {
+    if (lock !== undefined) {
+      fs.closeSync(lock);
+      fs.unlinkSync(lockPath);
+    }
+  }
+}
+
 function candidateSignalDate(now) {
   const value = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(value.getTime())) fail("CLOCK_INVALID");
@@ -1004,6 +1056,7 @@ async function recordRegistered(registration, directory, options = {}) {
   if (previousRows.length > 0 && possibleSignalDate !== addUtcDays(previousRows[previousRows.length - 1].signalDate, 1)) fail("OBSERVATION_GAP_NO_BACKFILL");
   const fetcher = options.fetcher || createRateLimitedFetcher(options.fetchImpl || globalThis.fetch, options.clock);
   const candles = await fetchUniverseCandles(registration.spec, now, fetcher);
+  candles.candlesByMarket = persistCloses(directory, candles.candlesByMarket, new Date(now).toISOString());
   const dates = resolveSignalAndOutcomeDates(candles, registration, previousRows, now);
   if (dates.noop) return { recorded: false, reason: dates.reason };
   const observation = makeObservation(
@@ -1299,6 +1352,7 @@ module.exports = {
   evaluateEProcess,
   findRegistration,
   listReadyRegistrations,
+  persistCloses,
   readHypothesisFile,
   readObservationChain,
   readRegistry,

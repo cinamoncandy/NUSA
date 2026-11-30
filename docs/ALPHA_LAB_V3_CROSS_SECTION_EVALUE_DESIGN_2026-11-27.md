@@ -1,5 +1,8 @@
 # Alpha Lab v3: cross-section evidence with anytime-valid tests, and the F2 check (DESIGN PROPOSAL + RESULT, 2026-11-27)
 
+> **2026-11-30 recorder correction under review.** The standard-deviation clipping procedure described in the historical proposal below can inflate false passes for skewed zero-mean excess. The proposed recorder now uses the bounded-loss mixture in PR #3361. Its null is conditional expected excess at most zero, for excess bounded below by -0.1. An observation below that bound is counted and any otherwise passing result becomes PASS_PENDING_REVIEW. The proposed annual programme alpha of 0.05 is an owner-changeable assumption. Registration must fail closed without an approved programme configuration. No actual programme configuration is supplied here. The gap recovery and external checkpoint anchor remain incomplete and require separate verification.
+
+
 Korean summary (한 줄): 사장님 지시("니가 할 수 있는 최고로", 권장대로 진행)로 알파랩을 **횡단면(56종목 순위) + 언제 봐도 되는 검정(e-값)** 구조로 재설계했다. 합성 자료 실험(F2) 결과: 횡단면은 **같은 예측력에서 샤프를 크게 올리지만**, **수수료가 매일 교체를 망가뜨리고**, 현실적인 순샤프(1~3)는 **1년 안에도 통과가 드물다**(최대 약 22%). 주 1회 교체가 매일 교체보다 나은지는 이 실험이 **보여 주지 못했다**(예측력 정의가 기간마다 달랐다). 기다림을 줄이는 마법은 없다.
 
 Status: **PROPOSAL (design) + RESULT (offline synthetic script), independent review applied (2026-11-27).** PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`, FAIL_CLOSED. Owner delegation 2026-11-26: the AI proceeds on its own recommendation and the owner amends afterwards; this never covers Stage B, risk limits, capital, live authority, host releases or release-control merges. Builds on `docs/ALPHA_LAB_2_SMALL_FARM_AND_TRACK_R_DESIGN_2026-11-26.md` and the F1 note. Server-code PRs frozen until 2026-11-28 15:00 KST.

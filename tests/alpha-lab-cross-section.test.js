@@ -925,3 +925,51 @@ test("observation timestamp cannot precede the settled outcome close", async (t)
   fs.writeFileSync(filePath, recorder.canonicalJson(row) + "\n");
   assert.throws(() => recorder.readObservationChain(dataDir, fixture.registration, fixture.registryPath), /OBSERVATION_RECORDED_BEFORE_SETTLEMENT/);
 });
+
+test("observation chain rejects a regressed recording timestamp", async (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const dataDir = path.join(root, "data", fixture.spec.id);
+  for (const date of ["2026-12-12T00:20:00.000Z", "2026-12-13T00:20:00.000Z"]) {
+    await recorder.recordFromFile(fixture.hypothesisPath, dataDir, {
+      registryPath: fixture.registryPath,
+      now: new Date(date),
+      fetcher: syntheticFetcher(),
+    });
+  }
+  const filePath = path.join(dataDir, recorder.RECORD_FILE);
+  const rows = fs.readFileSync(filePath, "utf8").trimEnd().split("\n").map(JSON.parse);
+  rows[0].recordedAtUtc = "2026-12-14T00:20:00.000Z";
+  const { rowSha256: firstHash, ...firstBody } = rows[0];
+  rows[0].rowSha256 = sha256(Buffer.from(recorder.canonicalJson(firstBody), "utf8"));
+  rows[1].previousRowSha256 = rows[0].rowSha256;
+  const { rowSha256: secondHash, ...secondBody } = rows[1];
+  rows[1].rowSha256 = sha256(Buffer.from(recorder.canonicalJson(secondBody), "utf8"));
+  fs.writeFileSync(filePath, rows.map(recorder.canonicalJson).join("\n") + "\n");
+  assert.throws(() => recorder.readObservationChain(dataDir, fixture.registration, fixture.registryPath), /OBSERVATION_TIMESTAMP_REGRESSED/);
+});
+
+test("stored closes stay immutable when upstream revises a value", (t) => {
+  const root = fixtureDirectory(t);
+  const first = new Map([["KRW-BTC", new Map([["2026-12-06", 100]])]]);
+  recorder.persistCloses(root, first, "2026-12-10T00:20:00.000Z");
+  const original = fs.readFileSync(path.join(root, "closes.jsonl"), "utf8");
+  const changed = new Map([["KRW-BTC", new Map([["2026-12-06", 101], ["2026-12-07", 102]])]]);
+  const stored = recorder.persistCloses(root, changed, "2026-12-11T00:20:00.000Z");
+  assert.equal(stored.get("KRW-BTC").get("2026-12-06"), 100);
+  assert.ok(fs.readFileSync(path.join(root, "closes.jsonl"), "utf8").startsWith(original));
+  const revision = JSON.parse(fs.readFileSync(path.join(root, "revisions.jsonl"), "utf8").trim());
+  assert.equal(revision.storedClose, 100);
+  assert.equal(revision.observedClose, 101);
+});
+
+test("stored closes reject partial writes and concurrent writers", (t) => {
+  const root = fixtureDirectory(t);
+  const fetched = new Map([["KRW-BTC", new Map([["2026-12-06", 100]])]]);
+  fs.writeFileSync(path.join(root, "closes.jsonl"), "{");
+  assert.throws(() => recorder.persistCloses(root, fetched, "2026-12-10T00:20:00.000Z"), /CLOSES_STORE_TRUNCATED/);
+  fs.unlinkSync(path.join(root, "closes.jsonl"));
+  fs.writeFileSync(path.join(root, "closes.lock"), "occupied");
+  assert.throws(() => recorder.persistCloses(root, fetched, "2026-12-10T00:20:00.000Z"), /CLOSES_WRITER_LOCKED/);
+  assert.equal(fs.readFileSync(path.join(root, "closes.lock"), "utf8"), "occupied");
+});
