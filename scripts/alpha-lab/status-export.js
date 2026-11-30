@@ -12,9 +12,10 @@ function buildStatus(registryPath = DEFAULT_REGISTRY) {
   const hypotheses = projectRegistry(readRegistry(registryPath)).map((entry) => ({
     id: entry.id,
     shortNameKo: entry.shortNameKo,
-    state: entry.state,
+    state: ["PASS", "FAIL", "FAIL_EARLY"].includes(entry.state) ? "CLAIMED_" + entry.state : entry.state,
     nextLookDate: entry.nextLookDate,
-    lastVerdictCode: entry.lastVerdictCode,
+    lastVerdictCode: entry.lastVerdictCode && !entry.lastVerdictCode.startsWith("CLAIMED_")
+      ? "CLAIMED_" + entry.lastVerdictCode : entry.lastVerdictCode,
   }));
   return { schemaVersion: SCHEMA_VERSION, hypotheses };
 }

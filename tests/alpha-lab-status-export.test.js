@@ -83,7 +83,7 @@ test("a nonterminal verdict advances the next date and exports only its code", (
   const item = buildStatus(f.registry).hypotheses[0];
   assert.equal(item.state, "OPEN_WITH_VERDICTS");
   assert.equal(item.nextLookDate, "2027-01-28");
-  assert.equal(item.lastVerdictCode, "NO_INFORMATION_YET");
+  assert.equal(item.lastVerdictCode, "CLAIMED_NO_INFORMATION_YET");
   assertNoNumericFields(item);
   assert.doesNotMatch(JSON.stringify(item), /123\.45|evidenceSha256/);
 });
@@ -93,7 +93,8 @@ test("terminal verdict has no next look and the CLI emits a JSON-only isolated s
   register(f);
   record(f, "L30", "PASS", "2026-12-29T00:00:00.000Z");
   const item = buildStatus(f.registry).hypotheses[0];
-  assert.equal(item.state, "PASS");
+  assert.equal(item.state, "CLAIMED_PASS");
+  assert.equal(item.lastVerdictCode, "CLAIMED_PASS");
   assert.equal(item.nextLookDate, null);
 
   let stdout = "";
