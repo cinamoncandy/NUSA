@@ -191,6 +191,17 @@ export function sheenSweep(now: number, ambient: boolean): number | null {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * Geometry of the band for a sweep position s in 0..1 (fractions of the ball radius R). The band centre travels along x from
+ * -SHEEN_TRAVEL to +SHEEN_TRAVEL: its 45 degree gradient axis puts the ball at +-R in (x+y)/sqrt2 and the band reaches 0.7071 R
+ * either side of its centre, so a travel of 2.5 R keeps the band fully outside the ball at both ends. The alpha envelope
+ * sin(pi s) is 0 at both ends, so the band fades in and out instead of popping.
+ */
+export const LATTICE_SHEEN_TRAVEL = 2.5;
+export const LATTICE_SHEEN_HALF_WIDTH = 0.5;
+export function sheenCentre(s: number): number { return (2 * s - 1) * LATTICE_SHEEN_TRAVEL; }
+export function sheenAlpha(s: number): number { return Math.sin(Math.PI * Math.min(1, Math.max(0, s))); }
+
 /** Rim light orbiting the sphere, in unit-sphere coordinates (x right, y up, both within 0.8); null when not ambient. */
 export function rimGlint(now: number, ambient: boolean): { readonly x: number; readonly y: number } | null {
   if (!ambient || !Number.isFinite(now)) return null;

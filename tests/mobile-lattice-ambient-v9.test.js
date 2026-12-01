@@ -76,3 +76,25 @@ test("UI v11 sheen: a soft diagonal band sweeps once and rests, only when ambien
   assert.ok(sphere.indexOf("scene.sheen == null") < sphere.indexOf("scene.plain.map"), "the sheen is drawn before the nodes");
   assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("Glass sheen (UI v11)")[1].split("Rim light orbiting")[0], /nodeLight|pulse/i);
 });
+
+test("UI v11 sheen geometry: the band is fully outside the ball at both ends and fades in and out (review fix)", () => {
+  const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  assert.equal(m.LATTICE_SHEEN_SWEEP, 0.5, "the band crosses for the first half of the cycle");
+  assert.equal(m.LATTICE_SHEEN_MS, 7000);
+  // 45 degree axis: the ball spans +-1 R in (x+y)/sqrt2; the band reaches half-width * sqrt2 / 2 * 2 = 0.7071 R either side of its centre.
+  const reach = m.LATTICE_SHEEN_HALF_WIDTH * Math.SQRT2;
+  for (const s of [0, 1]) assert.ok(Math.abs(m.sheenCentre(s)) / Math.SQRT2 - reach >= 1, `band fully outside the ball at s=${s}`);
+  assert.equal(m.sheenCentre(0.5), 0, "the middle of the sweep is the middle of the ball");
+  assert.ok(m.sheenCentre(0.25) < 0 && m.sheenCentre(0.75) > 0, "it travels left to right");
+  assert.ok(Math.abs(m.sheenAlpha(0)) < 1e-12 && Math.abs(m.sheenAlpha(1)) < 1e-9, "alpha is 0 at both ends");
+  assert.ok(m.sheenAlpha(0.5) > 0.999, "full strength in the middle");
+  assert.equal(m.sheenAlpha(-1), 0);
+  const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
+  assert.match(sphere, /\* sheenAlpha\(scene\.sheen\)\}>/);
+  assert.match(sphere, /sheenCentre\(scene\.sheen\) \* scene\.R - LATTICE_SHEEN_HALF_WIDTH \* scene\.R/);
+  assert.match(sphere, /const sheen = sheenSweep\(now, ambient\);/, "the ambient flag is passed, never a constant");
+  assert.match(sphere, /const clip = sheen == null \? null : Skia\.Path\.Make\(\);/);
+  assert.doesNotMatch(sphere, /null as any/);
+  const model = fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8");
+  assert.match(model, /\(\(now % LATTICE_SHEEN_MS\) \+ LATTICE_SHEEN_MS\) % LATTICE_SHEEN_MS/, "double modulo for negative time");
+});

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { sheenSweep, rimAngle, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { sheenAlpha, sheenCentre, sheenSweep, LATTICE_SHEEN_HALF_WIDTH, rimAngle, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -161,9 +161,9 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
       </Circle>
-      {scene.sheen == null || scene.clip == null ? null : <Group clip={scene.clip} opacity={live ? 1 : legible ? 0.6 : 0.3}>
+      {scene.sheen == null || scene.clip == null ? null : <Group clip={scene.clip} opacity={(live ? 1 : legible ? 0.6 : 0.3) * sheenAlpha(scene.sheen)}>
         <Rect x={0} y={0} width={size} height={size}>
-          <LinearGradient start={vec(scene.cx - scene.R + scene.sheen * 2 * scene.R - 0.5 * scene.R, scene.cy - scene.R * 0.5)} end={vec(scene.cx - scene.R + scene.sheen * 2 * scene.R + 0.5 * scene.R, scene.cy + scene.R * 0.5)} colors={["transparent", "rgba(191,233,255,0.30)", "transparent"]} positions={[0, 0.5, 1]} />
+          <LinearGradient start={vec(scene.cx + sheenCentre(scene.sheen) * scene.R - LATTICE_SHEEN_HALF_WIDTH * scene.R, scene.cy - LATTICE_SHEEN_HALF_WIDTH * scene.R)} end={vec(scene.cx + sheenCentre(scene.sheen) * scene.R + LATTICE_SHEEN_HALF_WIDTH * scene.R, scene.cy + LATTICE_SHEEN_HALF_WIDTH * scene.R)} colors={["transparent", "rgba(191,233,255,0.30)", "transparent"]} positions={[0, 0.5, 1]} />
         </Rect>
       </Group>}
       {scene.glint ? <Circle cx={scene.cx + scene.glint.x * scene.R} cy={scene.cy - scene.glint.y * scene.R} r={scene.R * 0.5} opacity={0.26}>
