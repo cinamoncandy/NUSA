@@ -8,8 +8,8 @@ const { DEFAULT_REGISTRY, projectRegistry, readRegistry } = require("./registry.
 const SCHEMA_VERSION = 1;
 const EXPORT_KEYS = Object.freeze(["id", "shortNameKo", "state", "nextLookDate", "lastVerdictCode"]);
 
-function buildStatus(registryPath = DEFAULT_REGISTRY) {
-  const hypotheses = projectRegistry(readRegistry(registryPath)).map((entry) => ({
+function buildStatusFromRegistry(registryState) {
+  const hypotheses = projectRegistry(registryState).map((entry) => ({
     id: entry.id,
     shortNameKo: entry.shortNameKo,
     state: ["PASS", "FAIL", "FAIL_EARLY"].includes(entry.state) ? "CLAIMED_" + entry.state : entry.state,
@@ -18,6 +18,10 @@ function buildStatus(registryPath = DEFAULT_REGISTRY) {
       ? "CLAIMED_" + entry.lastVerdictCode : entry.lastVerdictCode,
   }));
   return { schemaVersion: SCHEMA_VERSION, hypotheses };
+}
+
+function buildStatus(registryPath = DEFAULT_REGISTRY) {
+  return buildStatusFromRegistry(readRegistry(registryPath));
 }
 
 function serializeStatus(status) {
@@ -40,4 +44,4 @@ function runCli(argv = process.argv.slice(2), io = process, options = {}) {
 
 if (require.main === module) process.exitCode = runCli();
 
-module.exports = { EXPORT_KEYS, SCHEMA_VERSION, buildStatus, runCli, serializeStatus };
+module.exports = { EXPORT_KEYS, SCHEMA_VERSION, buildStatus, buildStatusFromRegistry, runCli, serializeStatus };
