@@ -4,7 +4,7 @@ import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { calmColors } from "./uiKitModel";
 import { HERO_FONT_SIZE, heroFontSize } from "./learningScreenModel";
 import { fieldFonts } from "./fieldFonts";
-import { aiIslandMotion, readableFont } from "./designSystem";
+import { aiIslandMotion, latticePalette, readableFont } from "./designSystem";
 
 /**
  * Instrument kit (redesign 2026-10-20, owner-chosen "계기판" direction): hairline panels with corner ticks, mono section labels,
@@ -190,7 +190,7 @@ export function Reveal({ index = 0, reducedMotion, children, style }: { readonly
 
 export const instrumentType = StyleSheet.create({
   index: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 0.2 },
-  heroLine: { color: calmColors.text, fontSize: 54, lineHeight: 58, fontWeight: "700", letterSpacing: -2 },
+  heroLine: { color: calmColors.text, fontSize: 40, lineHeight: 44, fontWeight: "700", letterSpacing: -1.5 },
   sub: { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21, marginTop: 10, maxWidth: 320 },
 });
 
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   label: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingBottom: 4 },
   labelRightRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   labelLine: { height: StyleSheet.hairlineWidth, backgroundColor: calmColors.line },
-  pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: calmColors.order },
+  pulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: latticePalette.ice },
   labelLeft: { flexShrink: 1, color: calmColors.muted, fontSize: readableFont(13), fontWeight: "500" },
   labelRight: { color: calmColors.text, fontSize: readableFont(13), fontWeight: "500" },
   panel: { borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, padding: 14 },
@@ -212,13 +212,13 @@ const styles = StyleSheet.create({
 });
 
 /** Screen opener of the instrument design: a mono index ("03 / 안전") over a large two-line statement. */
-export function InstrumentHero({ index, lines, label, reserve = 0 }: { /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
+export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0 }: { /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
   const reduced = useReducedMotion();
   // Shrink all lines together until the widest fits the screen, so no syllable is left alone on an extra line.
   const { width } = useWindowDimensions();
   const size = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
-  const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 58 / HERO_FONT_SIZE), letterSpacing: -2 * size / HERO_FONT_SIZE };
-  return <View style={[heroStyles.wrap, reserve > 0 ? { paddingRight: 20 + reserve } : null]}>
+  const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 44 / HERO_FONT_SIZE), letterSpacing: -1.5 * size / HERO_FONT_SIZE };
+  return <View style={[heroStyles.wrap, reserve > 0 ? { paddingRight: 20 + reserve } : null, topGap > 0 ? { paddingTop: 12 + topGap } : null]}>
     <Text style={instrumentType.index}>{index}</Text>
     <View style={heroStyles.lines} accessible accessibilityRole="header" accessibilityLabel={label ?? lines.map((l) => l.text).join(" ")}>
       {lines.map((l, order) => <HeroLine key={`${order}:${l.text}`} text={l.text} reduced={reduced} order={order} style={[instrumentType.heroLine, fit, l.amber ? { color: calmColors.attention } : l.color ? { color: l.color } : null]} />)}

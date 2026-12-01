@@ -50,24 +50,24 @@ test("a long Korean hero sentence splits at a space near the middle and short te
   for (const t of ["모의투자 연계가 돌고 있어요", "PAPER 연계가 잠시 쉬고 있어요", "PAPER 연계에 오류가 있어요"]) assert.equal(splitHeroLines(t).join(" "), t);
 });
 
-test("hero lines share one font size that fits the widest line and never exceed the designed 54 px", () => {
+test("hero lines share one font size that fits the widest line and never exceed the designed 40 px", () => {
   const { heroFontSize, splitHeroLines, HERO_FONT_SIZE } = require("../dist/apps/mobile/src/learningScreenModel.js");
-  assert.equal(HERO_FONT_SIZE, 54);
+  assert.equal(HERO_FONT_SIZE, 40);
   // short lines keep the designed size on a 390 px phone (350 px inside the 20 px margins)
-  assert.equal(heroFontSize(["모두", "정상이에요"], 350), 54);
-  assert.equal(heroFontSize(["오늘의", "로그"], 350), 54);
-  // "배우는 중이에요" is 7 glyphs and a space: at 54 px it is wider than 350 px, so every line shrinks together
-  const fitted = heroFontSize(splitHeroLines("모의투자로 배우는 중이에요"), 350);
-  assert.ok(fitted < 54 && fitted >= 44, `fitted ${fitted}`);
-  const widthAt = (text, size) => Array.from(text).reduce((sum, ch) => sum + (/\s/.test(ch) ? 0.3 : ch.charCodeAt(0) < 0x80 ? 0.62 : 1) * size - 2 * size / 54, 0);
-  assert.ok(widthAt("배우는 중이에요", fitted) <= 350);
-  // narrower phones shrink further but stop at 36 px; a missing or zero width keeps the designed size
-  assert.ok(heroFontSize(["배우는 중이에요"], 320) < fitted);
-  assert.equal(heroFontSize(["가나다라마바사아자차카타파하"], 200), 36);
-  assert.equal(heroFontSize(["멈춤"], 0), 54);
-  assert.equal(heroFontSize([""], 350), 54);
+  assert.equal(heroFontSize(["모두", "정상이에요"], 350), 40);
+  assert.equal(heroFontSize(["오늘의", "로그"], 350), 40);
+  // "배우는 중이에요" is 7 glyphs and a space: at 40 px it is wider than 350 px, so every line shrinks together
+  const fitted = heroFontSize(splitHeroLines("모의투자로 배우는 중이에요"), 240);
+  assert.ok(fitted < 40 && fitted >= 30, `fitted ${fitted}`);
+  const widthAt = (text, size) => Array.from(text).reduce((sum, ch) => sum + (/\s/.test(ch) ? 0.3 : ch.charCodeAt(0) < 0x80 ? 0.62 : 1) * size - 1.5 * size / 40, 0);
+  assert.ok(widthAt("배우는 중이에요", fitted) <= 240);
+  // narrower phones shrink further but stop at 30 px; a missing or zero width keeps the designed size
+  assert.ok(heroFontSize(["배우는 중이에요"], 200) < fitted);
+  assert.equal(heroFontSize(["가나다라마바사아자차카타파하"], 200), 30);
+  assert.equal(heroFontSize(["멈춤"], 0), 40);
+  assert.equal(heroFontSize([""], 350), 40);
   // Latin text is narrower than Korean at the same size
-  assert.equal(heroFontSize(["NUSA를", "깨우는 중"], 350), 54);
+  assert.equal(heroFontSize(["NUSA를", "깨우는 중"], 350), 40);
 });
 
 // UI/UX v6 phase 1 (docs/NUSA_MOBILE_UIUX_V6_CALM_FIELD.md): a paused loop in COLLECT_ONLY is the designed state, and results carry their span.
