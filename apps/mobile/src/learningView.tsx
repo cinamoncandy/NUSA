@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { PaperShadowMonitorView } from "./paperShadowMonitorView";
 import { buildLearningScreen, splitHeroLines } from "./learningScreenModel";
 import { buildLearningFunnel } from "./learningFunnelModel";
@@ -12,8 +12,14 @@ import { calmColors, calmToneColor } from "./uiKitModel";
 import { latticePalette, readableFont } from "./designSystem";
 import { chainLinePercents, loopChain } from "./loopChainModel";
 import { CostWaterfall, NullComparison, OverfitGate, PaperResultBars, StudyTimeline } from "./learningPanels";
+import { loadAlphaLabStatus, type AlphaLabStatusLoadResult } from "./alphaLabStatusClient";
+import { AlphaLabStatusPanel } from "./alphaLabStatusPanel";
+import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
-type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server heartbeat learningFunnel (display only); null when stale or absent. */ readonly learningFunnel?: unknown; /** Server heartbeat learningLoop (display only): measured numbers for the panels; null when absent. */ readonly learningLoop?: unknown; /** Server heartbeat orderBookStudy (display only): the pre-registered study result; null when absent. */ readonly orderBookStudy?: unknown; /** The server is healthy with no order path (COLLECT_ONLY): a paused loop is worded as the designed state. */ readonly collectOnly?: boolean };
+type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server heartbeat learningFunnel (display only); null when stale or absent. */ readonly learningFunnel?: unknown; /** Server heartbeat learningLoop (display only): measured numbers for the panels; null when absent. */ readonly learningLoop?: unknown; /** Server heartbeat orderBookStudy (display only): the pre-registered study result; null when absent. */ readonly orderBookStudy?: unknown; /** The server is healthy with no order path (COLLECT_ONLY): a paused loop is worded as the designed state. */ readonly collectOnly?: boolean; /** The already configured dashboard endpoint and its in-memory credential provider. */ readonly alphaLabBaseUrl?: string; readonly alphaLabCredentialProvider?: DashboardCredentialProvider };
+
+const NO_ALPHA_LAB_CREDENTIAL: DashboardCredentialProvider = async () => null;
+const INITIAL_ALPHA_LAB_STATUS: AlphaLabStatusLoadResult = Object.freeze({ status: "NOT_CONFIGURED", reason: "Lab 상태를 아직 불러오지 않았습니다." });
 
 /**
  * "학습" — calm redesign of the PAPER tab. The summary is new; the full read-only monitors
@@ -22,18 +28,40 @@ type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server 
 export function LearningView(props: Props) {
   const [details, setDetails] = useState(false);
   const reduced = useReducedMotion();
-  const { learningFunnel, learningLoop, orderBookStudy, collectOnly, ...monitorProps } = props;
+  const { learningFunnel, learningLoop, orderBookStudy, collectOnly, alphaLabBaseUrl, alphaLabCredentialProvider, ...monitorProps } = props;
+  const [alphaLabStatus, setAlphaLabStatus] = useState<AlphaLabStatusLoadResult>(INITIAL_ALPHA_LAB_STATUS);
+  const [alphaLabRefreshing, setAlphaLabRefreshing] = useState(false);
+  const alphaLabRequest = useRef(0);
+  const refreshAlphaLab = useCallback(async () => {
+    const requestId = ++alphaLabRequest.current;
+    setAlphaLabRefreshing(true);
+    setAlphaLabStatus({ status: "UNAVAILABLE", reason: "Lab 상태를 확인하는 중입니다." });
+    try {
+      const result = await loadAlphaLabStatus({ baseUrl: alphaLabBaseUrl ?? "", credentialProvider: alphaLabCredentialProvider ?? NO_ALPHA_LAB_CREDENTIAL });
+      if (requestId === alphaLabRequest.current) setAlphaLabStatus(result);
+    } finally {
+      if (requestId === alphaLabRequest.current) setAlphaLabRefreshing(false);
+    }
+  }, [alphaLabBaseUrl, alphaLabCredentialProvider]);
+  useEffect(() => {
+    void refreshAlphaLab();
+    return () => { alphaLabRequest.current += 1; };
+  }, [alphaLabRequest, refreshAlphaLab]);
+  const refreshVisibleData = useCallback(() => {
+    void Promise.allSettled([Promise.resolve().then(() => monitorProps.onRefresh()), refreshAlphaLab()]);
+  }, [monitorProps.onRefresh, refreshAlphaLab]);
   const model = buildLearningScreen(props.paper, { collectOnly: collectOnly === true });
   const funnel = buildLearningFunnel(learningFunnel);
   if (details) return <AiShell chip={plainScreenChip("LEARN")}><View style={styles.screen}>
     <Pressable accessibilityRole="button" onPress={() => setDetails(false)} style={styles.back} testID="learning-summary-back"><Text style={styles.backText}>‹ Lab 요약</Text></Pressable>
     <PaperShadowMonitorView {...monitorProps} embedded />
   </View></AiShell>;
-  return <AiShell chip={plainScreenChip("LEARN")}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="learning-view">
+  return <AiShell chip={plainScreenChip("LEARN")}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="learning-view" refreshControl={<RefreshControl refreshing={props.refreshing || alphaLabRefreshing} onRefresh={refreshVisibleData} />}>
     {funnel ? <LearningFunnel model={funnel} /> : <>
       <InstrumentHero index="02 / Lab" lines={splitHeroLines(model.headline).map((text) => ({ text, color: calmToneColor(model.tone) }))} label={model.headline} />
       {model.sub ? <Reveal index={1} reducedMotion={reduced}><Text style={styles.sub}>{model.sub}</Text></Reveal> : null}
     </>}
+    <AlphaLabStatusPanel result={alphaLabStatus} refreshing={alphaLabRefreshing} onRefresh={() => { void refreshAlphaLab(); }} />
     <PressScale accessibilityRole="button" onPress={() => setDetails(true)} style={styles.fold} testID="learning-details">
       <Text style={styles.foldText}>자세히 보기 (운영 · 학습 · 재현 · 실계좌)</Text><Text style={styles.foldText}>›</Text>
     </PressScale>

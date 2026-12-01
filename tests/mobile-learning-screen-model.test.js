@@ -128,5 +128,5 @@ test("App and the learning view pass the COLLECT_ONLY fact from the server snaps
   const view = read("apps/mobile/src/learningView.tsx");
   assert.match(view, /buildLearningScreen\(props\.paper, \{ collectOnly: collectOnly === true \}\)/);
   assert.match(view, /testID="learning-result-period"/);
-  assert.match(view, /collectOnly, \.\.\.monitorProps/, "the flag is not forwarded to the monitor");
+  assert.match(view, /collectOnly,[^}]*\.\.\.monitorProps/, "the flag is not forwarded to the monitor");
 });
