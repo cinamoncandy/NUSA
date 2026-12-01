@@ -1,0 +1,51 @@
+id: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
+title: "Codex: Alpha Lab status v2 exporter (recording state, gated evaluation, review scope), synthetic tests only"
+status: READY_FOR_REVIEW
+created: 2026-12-01
+assignee: codex
+reviewer: claude
+design: docs/ALPHA_LAB_PHONE_STATUS_V2_DESIGN_2026-12-01.md
+authority_impact: none
+owner_request: "2026-12-01: write the prerequisite design and a work order for Codex covering scripts/alpha-lab status export and synthetic tests. Claude owns the data contract, server, phone and screens."
+rules:
+  - "Read the design first and implement exactly sections 2 to 6 and 9. If a point is unclear or seems wrong, stop and ask in the draft PR instead of choosing."
+  - "scripts/alpha-lab/cohort1.js is PINNED by hash in the pre-registration (docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md section 1). Do NOT edit it. Use only its exports (summarizeRows, chain, readStore, checkpointContents, verifyCheckpointContents, FIRST_SIGNAL_DAY, HYPOTHESES). If something you need is not exported, STOP and report it; changing cohort1.js means a new registration and is an owner decision."
+  - "The existing v1 export (scripts/alpha-lab/status-export.js, tests/alpha-lab-status-export.test.js) must stay byte-identical in output; v2 is a separate builder and output."
+  - "No market data, price, order-book value or protected window is read, fetched or embedded: no network, no Upbit call. Every test builds synthetic registries, observation rows, chains, schedules and review ledgers in temp directories."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate, threshold, limit, capital or authority change. No change under apps/, packages/ or deploy/ (those are Claude's steps)."
+  - "One branch, one draft PR; a non-author review of the exact head before Ready; no merge before that. Merging happens only through the release path."
+allowed_paths:
+  - "scripts/alpha-lab/status-export-v2.js (new)"
+  - "scripts/alpha-lab/status-export.js (only to export a shared helper; its output must not change)"
+  - "tests/alpha-lab-status-export-v2*.test.js (new)"
+  - "tests/fixtures/alpha-lab-status-v2/** (new, synthetic only)"
+  - "docs/ALPHA_LAB_PHONE_STATUS_V2_DESIGN_2026-12-01.md (only to record a deviation, with the reason)"
+  - ".aipos/handoffs/ and .aipos/state.d/ entries for this work"
+forbidden_paths:
+  - "scripts/alpha-lab/cohort1.js, scripts/alpha-lab/registry.js (read via exports only)"
+  - ".github/workflows/** (the publisher workflow is a later step after owner decision D2)"
+  - "apps/**, packages/**, deploy/**, research/alpha-lab/evaluation-schedule.json and docs/research-ledger/** real files (owner-approved PRs later; tests use temp copies)"
+deliverables:
+  - id: X1
+    what: "buildStatusV2({ registryPath, observationDir or injected rows, schedulePath, reviewLedgerPath, scheduleSha256Pinned, today, runEvent }) returning the v2 snapshot of design section 6, plus a CLI that prints it. Pure and deterministic for a given input; 'today' is injected (never read from the system clock inside the builder) so tests control it."
+    details: "research block = the five v1 fields unchanged. recording block per section 2 (status NOT_STARTED, RECORDING, STALE, INTERRUPTED, UNKNOWN; lastGoodObservationDay = last day of the VERIFIED chain; okDays, noDataDays; interruption only with reasonCode from the fixed list and a numeric runId taken from the injected runEvent, never from text). evaluation block per section 3 (NOT_DUE has NO return keys at all; WITHHELD carries only a reasonCode from the fixed list; PUBLISHED carries the three figures from summarizeRows over exactly windowFromDay..evaluationDay). review block per section 5 (observationsSinceReview, currentTipMatches recomputed from the chain at reviewedThroughDay; a mismatch does not count as a review)."
+  - id: X2
+    what: "Schedule and review-ledger readers with strict validation: evaluation-schedule.json is canonical JSON whose sha256 must equal the pinned value and whose registeredAtUtc is earlier than the first observation row's recordedAtUtc; the review ledger is hash-chained (prevRowSha256), append-only, closed enums, one hypothesis id per row, reviewedThroughDay not after the last observation. Any failure makes evaluation WITHHELD (SCHEDULE_UNVERIFIED) or the review absent, never a guess."
+  - id: X3
+    what: "Output serializer that CANNOT emit a return key unless evaluation.status === 'PUBLISHED' (a single choke point with a test that tries to bypass it), finite and bounded numbers, closed enums, exact keys at every level, fixed number precision rule documented in the test."
+acceptance_tests:
+  - "A1 before evaluationDay: no return key anywhere in the serialized snapshot (assert on the parsed object and on the raw string)."
+  - "A2 recorder interrupted (injected failed run event): snapshot still carries the research block and lastGoodObservationDay; recording.status INTERRUPTED with the numeric runId only; never RECORDING."
+  - "A3 strategy -19%, control -36%: two OK rows per hypothesis built so the compounded values are exactly -0.19 and -0.36 (for example each day -0.0513167... or use rows with strategyNet -0.1 and benchmarkReturn -0.2 for two days: 0.9*0.9-1 = -0.19, 0.8*0.8-1 = -0.36); PUBLISHED result has strategyNetReturn -0.19, benchmarkReturn -0.36, excessReturn +0.17 within 1e-9, same fromDay and toDay for all three."
+  - "A4 review at reviewedThroughDay D, then more observations appended: observationsSinceReview equals the number of later rows and currentTipMatches stays true; alter one row at or before D: currentTipMatches false and the review is not reported as covering."
+  - "A5 withheld, never published: a NO_DATA day, gap markets above the schedule limit, unverified chain or anchor, unknown or unparsable today, today earlier than the last observation, schedule hash mismatch or missing file, okDays below minimumOkDays, summary not finite: each yields evaluation WITHHELD with its own reasonCode and no return key."
+  - "A6 the v1 output is byte-identical to the current export for the same registry (snapshot test against a saved fixture)."
+  - "A7 a boundary example: excessReturn computed from two values stays equal to strategyNetReturn - benchmarkReturn within 1e-9; a window with a NO_DATA day yields no figure."
+  - "A8 no network and no fs write outside the temp directory (the builder takes injected paths; a test spies on the http/https modules and on fs write functions)."
+  - "A9 determinism: the same input twice gives byte-identical output."
+validation_to_run: "node --test tests/alpha-lab-status-export-v2*.test.js tests/alpha-lab-status-export.test.js tests/alpha-lab-registry.test.js tests/alpha-lab-cohort1*.test.js; node --check on the new scripts; pnpm run preflight where possible. Report exactly what was run and what was not."
+report_in_pr: "what changed, tests run, what was not verified, deviations from the design with reasons, and that no market data, network or protected value was used."
+blocked_until_owner:
+  - "Real evaluation-schedule.json and its pinned hash (decision D1 on evaluation days) before 2026-12-08"
+  - "The publisher workflow and the status branch (decision D2)"
+  - "Review ledger rows (written by owner-approved or reviewed pull requests)"

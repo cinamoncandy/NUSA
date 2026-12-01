@@ -1,0 +1,97 @@
+# Alpha Lab phone status v2: recording state, gated evaluation, review scope (DESIGN, 2026-12-01)
+
+Korean summary (한 줄): 폰 알파랩 화면이 지금은 가설 이름, 등록 상태, 다음 확인일, 기록된 판정 다섯 가지만 받는다. 이 설계는 (1) **기록 상태와 연구 판정을 따로** 보내고, (2) **평가일 전에는 수익률을 아예 내보내지 않으며**, (3) 공개 결과에는 **같은 기간의 전략·대조군·차이 세 수치**를 함께 담고, (4) **검토를 관측 범위(마지막 검토일 + 기록 해시)에 묶고**, (5) 기존 5필드 계약을 깨지 않는 **전환 순서**를 정한다. 코드·권한·한도 변경 없음, 효과 없음.
+
+Status: **DESIGN, docs and work order only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`, FAIL_CLOSED. Protected market data (S2-S4 prices 2026-11-05..2026-12-05, order book from 2026-11-25T19:00Z) is not used in this design; every test is synthetic. Nothing here changes `scripts/alpha-lab/cohort1.js` (its sha256 is pinned by the pre-registration; a change there is a new registration).
+
+## 1. Where things stand (verified on main, 2026-12-01)
+| Piece | State |
+|---|---|
+| Registry (#3355), screener (#3357), status export (#3360), phone status (#3366), cohort 1 recorder (#3363) | merged |
+| Phone contract `packages/contracts/src/alphaLabStatus.ts` | exactly five fields per hypothesis (`id`, `shortNameKo`, `state`, `nextLookDate`, `lastVerdictCode`), every outcome `CLAIMED_*`, extra fields refused (`ALPHA_LAB_STATUS_ENTRY_INVALID`) |
+| Recorder summary (`summarizeRows`, cohort1.js) | already computes `strategyNetReturn`, `benchmarkReturn`, `excessReturn` (compounded over OK days, all `null` when any NO_DATA day), `okDays`, `noDataDays`, `flooredDays`, `gapMarketDays`, `droppedMarkets`, `verdict` (`OPEN` or `PASS_PENDING_REVIEW`), `lastHash` |
+| Recorder run state | rows and closes live in a **GitHub Actions artifact** (hash-chained, checkpoint anchor in the run log), **not on the host**; the host registry file holds only registrations and claims |
+| Gap | the phone receives neither the recording state nor any return, and nothing ties a review to what was reviewed |
+
+**Consequence for the design:** the data the phone needs (recording state, returns) is produced outside the host, so the design must also fix **how it reaches the phone** (section 8).
+
+## 2. Two tracks, never merged (item 1)
+A hypothesis carries two independent blocks, so a broken recorder never erases a research verdict and a verdict never hides a broken recorder.
+- **`research`** (today's five fields, unchanged in meaning): registration state, next look date, the recorded claim (`CLAIMED_*`). Source: the registry.
+- **`recording`** (new): the health of the daily observation chain.
+  - `status`: `NOT_STARTED` (before the first signal day), `RECORDING` (last good day is current), `STALE` (last good day older than expected, no failure seen), `INTERRUPTED` (a failed scheduled run is the latest event), `UNKNOWN` (source unreadable or too old to judge).
+  - `lastGoodObservationDay` (`YYYY-MM-DD` or `null`): the last day of the **verified** chain (chain, anchor and checkpoint all pass), never the last day a run tried.
+  - `okDays`, `noDataDays` (integers).
+  - `interruption` (`null` or `{ sinceDay, reasonCode, runId }`): `reasonCode` from a fixed list (`RUN_FAILED`, `PREDECESSOR_MISSING`, `ANCHOR_MISMATCH`, `ARTIFACT_EXPIRED`, `GENESIS_BLOCKED`, `OTHER`). Never free text from a log.
+  - **Run link source:** only the numeric `runId` is stored. It comes from the trusted GitHub event (`github.event.workflow_run.id` of a tiny publisher workflow that runs `on: workflow_run` of the recorder, section 8), never from log text. The phone builds the link itself as `https://github.com/cinamoncandy/NUSA/actions/runs/<runId>` from a constant prefix; an arbitrary URL is never accepted or opened.
+- A hypothesis with `recording.status != RECORDING` still shows its `research` block unchanged, plus an explicit "기록 끊김 · 마지막 정상 관측일 …" line. `INTERRUPTED`, `STALE` and `UNKNOWN` are never rendered as normal, verified or green.
+
+## 3. Evaluation is gated, and withheld means no numbers (item 2)
+- **Pre-registered evaluation rule.** A new committed file `research/alpha-lab/evaluation-schedule.json` (canonical JSON, one entry per registered hypothesis id: `evaluationDay`, `windowFromDay`, `minimumOkDays`, `maxNoDataDays` (0), `maxGapMarketDays`) is committed by an **owner-approved PR before the first observation day (2026-12-08)**. Its sha256 is written into the pre-registration document (a new section) in the same PR; the exporter refuses to publish any number unless the file's hash equals that pinned hash and the file's `registeredAtUtc` is earlier than the first observation row's `recordedAtUtc`. This keeps the evaluation rule fixed before data exists and inside Git, with no change to `cohort1.js`.
+- **Window rule.** The published result covers exactly `windowFromDay..evaluationDay`, never later days; later observations keep accumulating but are not part of the published figure (no peeking at a longer run).
+- **Status values** (`evaluation.status`):
+  - `NOT_DUE`: today (UTC date of the exporter) is before `evaluationDay`, or the observation chain has not reached it. **No return field is present at all** (the keys are absent, not zero or null-with-hint).
+  - `WITHHELD`: due, but any of these holds: date unknown or unparsable (`DATE_UNKNOWN`), exporter clock earlier than the last observation (`CLOCK_INVALID`), schedule hash mismatch or file missing (`SCHEDULE_UNVERIFIED`), chain or anchor not verified (`CHAIN_UNVERIFIED`), `okDays < minimumOkDays` (`TOO_FEW_DAYS`), any NO_DATA day (`NO_DATA_DAYS`), gap markets above the pre-registered limit (`GAP_MARKETS`), stale recording at the evaluation day (`RECORDING_STALE`), flooded or invalid summary (`SUMMARY_INVALID`). Carries only `reasonCode`; **no return field**.
+  - `PUBLISHED`: every check above passed; carries the three figures (section 4).
+- **Default is no numbers.** Any code path that is not an explicit `PUBLISHED` produces no figure; a test pins that the serializer cannot emit a return key unless `status === "PUBLISHED"`.
+
+## 4. The published result: three figures, one period (item 3)
+`evaluation.result = { fromDay, toDay, okDays, strategyNetReturn, benchmarkReturn, excessReturn }`, all computed by the **recorder's own `summarizeRows` fields** over the same OK days (cost-net strategy, the basket control, and their difference in percentage points; the difference is the difference of the two cumulative returns, which is what the recorder already computes). The contract requires `excessReturn == strategyNetReturn - benchmarkReturn` within 1e-9 and the same window for all three.
+- **Phone rendering rule (loss stays a loss).** Figures are shown as three labelled values side by side: `전략 −19.0% · 대조군 −36.0% · 차이 +17.0%p`. A negative `strategyNetReturn` is drawn with the loss colour, an explicit minus sign and the word "손실"; the positive difference is neutral and reads "대조군보다 17.0%p 덜 잃었어요", never green and never labelled profit. A positive strategy return is shown plainly without a "success" label. The three numbers never appear without the period (`from..to`) and the line "기록된 주장 · 서버가 검증한 결과 아님".
+- Percent formatting uses a fixed rule (one decimal, true minus sign U+2212, tabular figures); the figures are never rounded into a sign change (a value in (-0.05%, 0) renders `−0.0%`, not `0.0%`).
+
+## 5. Reviews bound to the observation range (item 4)
+- **Review record** (append-only, hash-chained, added by pull request so merging is the authentication): `docs/research-ledger/alpha-lab-reviews.jsonl`, each row `{ hypothesisId, reviewedThroughDay, recordTipSha256, observationCount, verdictCode (CONFIRMED | REJECTED | NEEDS_MORE_DATA), reviewerKind ("independent-review"), reference (PR number or commit sha), reviewedAtUtc, prevRowSha256 }`. `recordTipSha256` is the observation chain hash **at** `reviewedThroughDay`.
+- **Scope computation (exporter, from the chain):** `review.coversThroughDay`, `review.observationsSinceReview` (OK or NO_DATA rows after that day), `review.currentTipMatches` (true only when the recomputed chain hash at `reviewedThroughDay` equals the stored `recordTipSha256` **and** that day is still in the verified chain). The phone shows "검토 12-20까지 확인 · 이후 관측 9일은 검토 범위 밖" whenever `observationsSinceReview > 0`, and never shows an unscoped "검토 완료". A mismatched tip is shown as "검토한 기록과 지금 기록이 달라요" and does not count as a review.
+- A review never changes `research` or `evaluation`; it is displayed beside them. `CONFIRMED` is still labelled as a recorded independent review, not as a live permission or a PAPER admission.
+
+## 6. Contract v2 (shape)
+`schemaVersion: 2`; per hypothesis `{ id, shortNameKo, research:{state,nextLookDate,lastVerdictCode}, recording:{…}, evaluation:{status, reasonCode?, evaluationDay, windowFromDay, result?}, review: null | {…} }`, exact keys at every level, every enum closed, dates `YYYY-MM-DD`, numbers finite and bounded (returns in [-1, 100]), strings from fixed lists only. `result` and any return key are permitted **only** when `evaluation.status === "PUBLISHED"`; `reasonCode` only when `WITHHELD`; `interruption` only when `INTERRUPTED`/`STALE`. The validator in `packages/contracts` is the single gate on both server and phone.
+
+## 7. Compatibility and rollout order (item 5)
+The v1 phone contract rejects extra fields, so nothing may start sending v2 to a v1 reader.
+1. **Exporter (Codex, scripts/alpha-lab):** emits the v2 snapshot as a **separate file/output** and keeps emitting the unchanged v1 snapshot. No consumer changes yet.
+2. **Contracts + server (Claude):** add the v2 validator beside v1; the route serves v1 by default and v2 only when the request asks for it (`?schema=2`); an unknown value is a 400, never a guess. Both validators run on every response.
+3. **Phone (Claude):** the client requests `schema=2` and **falls back to v1** on a 400/406 or a v2 validation failure, showing the v1 five-field view with a plain "새 정보를 아직 못 받았어요" note; never a partial v2.
+4. **Switch:** after the app with step 3 is the installed version and a v2 snapshot has been served successfully, a later change may make v2 the default; v1 is removed only by a separate, later PR.
+Each step is its own draft PR with a non-author review; a step is mergeable alone without breaking the previous one.
+
+## 8. How the data reaches the phone (decision needed)
+The recorder state is in GitHub Actions, not on the host. Options and the recommendation:
+| Option | Idea | Notes |
+|---|---|---|
+| **A (recommended)** | The recorder workflow and a tiny `workflow_run` publisher (separate file; fires on success **and** failure, so a failed run still reports `INTERRUPTED` with its trusted `runId`) write a sanitized `status-v2.json` to a dedicated branch `alpha-lab-status` (one file, history kept as tamper evidence). The host reads it on a timer over HTTPS from the public repo, validates it with the v2 contract, caches it, and serves it. | needs the host's outbound allow-list to include the repository's raw-content host (an owner network decision); a stale cache older than 36 hours turns `recording` into `UNKNOWN` |
+| B | The recorder opens a daily pull request with the snapshot | one PR a day, noisy, slow |
+| C | The host runs the recorder | rejected: puts research compute and a price fetch on the 1-vCPU PAPER host |
+The branch is display-only data (counts, dates, run ids, returns after publication); no secret, price series or protected value is ever written to it. Authenticity is "written by this repository's own workflow"; the phone labels everything a recorded claim.
+
+## 9. Required acceptance tests (synthetic data only)
+1. Before `evaluationDay`, the exported v2 contains **no** return key (absent, not null) and the validator rejects a snapshot that has one with `NOT_DUE`.
+2. With the chain broken (run failed), the snapshot still carries `research` and `lastGoodObservationDay`; the phone model renders both, and the recording is never shown as normal.
+3. Strategy −19%, control −36%, difference +17%p: the phone model renders the strategy as a loss (minus, loss colour, "손실"), the difference neutral and worded "덜 잃었어요".
+4. After a review at `reviewedThroughDay = D`, adding observations makes `observationsSinceReview > 0` and the screen states the review's scope; a changed chain at D (mismatched tip) makes the review not count.
+5. Missing, errored or stale data (NO_DATA day, gap markets, chain unverified, date unknown, clock earlier than the last observation, schedule hash mismatch, snapshot older than 36 hours) yields `WITHHELD`/`UNKNOWN`/`STALE`, never `PUBLISHED` and never a "normal/verified" label.
+6. v1 snapshot is byte-identical to today's export; a v1 reader never receives a v2 shape; a v2 snapshot containing an extra key is refused by both validators.
+7. The loss example also holds at the boundaries: −0.04% renders `−0.0%`, not `0.0%`; a window with a NO_DATA day yields no figure.
+
+## 10. Work split
+- **Codex** (work order `WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT`): the exporter side only, under `scripts/alpha-lab/`: build the v2 snapshot from the registry, the recorder's exported summary and chain-reading functions (read-only; no edit of `cohort1.js`), the evaluation schedule and the review ledger; the publisher workflow files are a separate, later step after owner decision D2.
+- **Claude:** contract v2 validator, server route and cache reader, phone client, Lab-tab screens and their tests, the evaluation-schedule and review-ledger formats, independent review of Codex's PR.
+- **Owner:** the decisions below.
+
+## 11. Owner decisions (recommendations first; none taken here)
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | Evaluation day per hypothesis (the pre-registered public evaluation) | first public evaluation after **120 OK observation days** (about four months), then no earlier peek; commit the schedule before 2026-12-08 |
+| D2 | Transport A (status branch + host read) and allowing the host to reach the repository's raw-content host | A; start with the exporter and server steps, enable the host read last |
+| D3 | Review ledger written by pull request (merge is the authentication) | adopt |
+| D4 | Rollout order of section 7 | adopt |
+
+## 12. Honest limits
+- Returns shown after `PUBLISHED` are still a recorded claim of this repository's own recorder, not a third-party audit; the labels say so.
+- The review is only as strong as the chain it is tied to; a complete consistent rewrite of the chain is detectable only through the external anchors (job summary, Git history of the status branch).
+- A single-owner app has no phased fleet rollout; the fallback in step 3 exists so a stale app never breaks.
+- Nothing here claims any strategy works.
+
+## 13. Not done here
+No code, workflow, schedule file, review record, contract, route, screen or data change. No protected data was read.
