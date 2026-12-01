@@ -136,6 +136,7 @@ function evaluatePoint(point, index, schedule, rows, conditions) {
 function findReview(reviewLedgerRows, hypothesisId, observations, chainVerified) {
   if (!chainVerified || !Array.isArray(reviewLedgerRows)) return null;
   let previous = "0".repeat(64);
+  let previousTimestamp = 0;
   let selected = null;
   for (const row of reviewLedgerRows) {
     const keys = ["hypothesisId", "reviewedThroughDay", "recordTipSha256", "observationCount",
@@ -147,9 +148,15 @@ function findReview(reviewLedgerRows, hypothesisId, observations, chainVerified)
         !Number.isSafeInteger(row.observationCount) || row.observationCount < 1 ||
         !cohort.HYPOTHESES.some((hypothesis) => hypothesis.id === row.hypothesisId) ||
         typeof row.reviewedThroughDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.reviewedThroughDay) ||
-        typeof row.reviewedAtUtc !== "string" || !Number.isFinite(Date.parse(row.reviewedAtUtc)) ||
+        !Number.isFinite(Date.parse(row.reviewedThroughDay + "T00:00:00Z")) ||
+        new Date(row.reviewedThroughDay + "T00:00:00Z").toISOString().slice(0, 10) !== row.reviewedThroughDay ||
+        typeof row.reviewedAtUtc !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(row.reviewedAtUtc) ||
+        !Number.isFinite(Date.parse(row.reviewedAtUtc)) || Date.parse(row.reviewedAtUtc) < previousTimestamp ||
+        new Date(Date.parse(row.reviewedAtUtc)).toISOString() !== row.reviewedAtUtc.replace(/Z$/, row.reviewedAtUtc.includes(".") ? "Z" : ".000Z") ||
+        Date.parse(row.reviewedAtUtc) < Date.parse(row.reviewedThroughDay + "T00:00:00Z") ||
         !((Number.isSafeInteger(row.reference) && row.reference > 0) ||
           (typeof row.reference === "string" && /^[a-f0-9]{40}$/.test(row.reference)))) return null;
+    previousTimestamp = Date.parse(row.reviewedAtUtc);
     previous = crypto.createHash("sha256").update(canonical(row) + "\n").digest("hex");
     if (row.hypothesisId === hypothesisId) selected = row;
   }
