@@ -238,3 +238,21 @@ test("review claim cannot cover a mismatched observation tip", () => {
     observationsSinceReview: 0, currentTipMatches: false};
   assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_REVIEW_INVALID/);
 });
+
+test("builder performs no network requests or file writes for injected inputs", (t) => {
+  const fs = require("node:fs"), http = require("node:http"), https = require("node:https");
+  const { buildStatusV2, canonical } = require("../scripts/alpha-lab/status-export-v2");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const crypto = require("node:crypto");
+  const entry = {maxNoDataDays: 0, maxGapMarketDays: 0, evaluationPoints: [
+    {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]};
+  const scheduleBytes = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
+    hypotheses: Object.fromEntries(HYPOTHESES.map(({id}) => [id, entry]))}) + "\n";
+  for (const [object, method] of [[fs, "writeFileSync"], [fs, "appendFileSync"], [http, "request"], [https, "request"]]) {
+    t.mock.method(object, method, () => { throw new Error("unexpected side effect"); });
+  }
+  const result = buildStatusV2({registryPath: "/nonexistent/isolated-registry", scheduleBytes,
+    scheduleSha256Pinned: crypto.createHash("sha256").update(scheduleBytes).digest("hex"),
+    today: "2026-12-07", observation: null});
+  assert.deepEqual(result, {schemaVersion: 2, hypotheses: []});
+});
