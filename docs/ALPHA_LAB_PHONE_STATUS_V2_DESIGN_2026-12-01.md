@@ -57,10 +57,12 @@ A hypothesis carries two independent blocks, so a broken recorder never erases a
   "recording": { "status": "NOT_STARTED"|"RECORDING"|"STALE"|"INTERRUPTED"|"UNKNOWN",
                  "lastGoodObservationDay": date|null, "okDays": int>=0, "noDataDays": int>=0,
                  "interruption": null | { "sinceDay": date, "reasonCode": "RUN_FAILED"|"PREDECESSOR_MISSING"|"ANCHOR_MISMATCH"|"ARTIFACT_EXPIRED"|"GENESIS_BLOCKED"|"OTHER", "runId": positive int } },
-  "evaluation": { "points": [ <EvaluationPoint>, ... ] },      // 1 to 4 entries, ordered by pointIndex, one per pre-registered point
+  "evaluation": { "points": [ <EvaluationPoint>, ... ] },      // 1 to 4 entries when schedule is verified
   "review": null | { "reviewedThroughDay": date, "recordTipSha256": 64 hex, "observationCount": int, "verdictCode": "CONFIRMED"|"REJECTED"|"NEEDS_MORE_DATA", "coversThroughDay": date|null, "observationsSinceReview": int>=0, "currentTipMatches": boolean } }
 ```
 `interruption` is required (non-null, with `reasonCode` and `runId`) when `recording.status` is `INTERRUPTED`, and must be null for `STALE` (stale = no failure seen) and for `RECORDING`/`UNKNOWN`; `runId` is only a number, the phone builds the link from a constant prefix (section 2).
+
+If the evaluation schedule is missing, malformed, or fails its pinned-hash/evidence check, there are no trusted point dates to serialize. In that case the exact `evaluation` shape is `{ "status": "WITHHELD", "reasonCode": "SCHEDULE_UNVERIFIED", "points": [] }`. It contains no dates and no return keys. With a verified schedule, the exact shape remains `{ "points": [one to four EvaluationPoint objects] }`. The server and phone validators must implement this tagged union; the exporter must not invent fallback dates.
 
 **EvaluationPoint** (one object per pre-registered point, so a hypothesis with points at 20 and 40 OK days has two entries; the phone and the server validate this same shape)
 ```
@@ -81,7 +83,9 @@ A hypothesis carries two independent blocks, so a broken recorder never erases a
 - Example for the owner's choice (20 and 40 OK days), at day 25: point 1 `PUBLISHED` with `lowSample: true` and a `result`, point 2 `NOT_DUE` with no `result`.
 
 ## 6.1 Exact inputs of the pure exporter (so server, publisher and exporter agree)
-The exporter is a pure function: no clock, no network, no file discovery. Everything below is passed in; a missing or malformed input yields the stated `WITHHELD`/`UNKNOWN` result, never a guess.
+The exporter is a pure function: no clock, no network, no file discovery. Everything below is passed in; a missing or malformed input yields the stated `WITHHELD`/`UNKNOWN` result, never a guess. The top-level input fields are exactly `registryState`, `cohortUniverseBytes`, `scheduleBytes`, `scheduleSha256Pinned`, `observation`, `today`, `scheduleCommit`, `firstObservationRun`, `scheduleIsAncestorOfFirstRun`, `runEvent`, and `reviewLedgerRows`.
+
+**Registry state** `registryState` is the already-validated object returned by `registry.readRegistry()` by the caller. The builder derives the existing five-field research projection through `buildStatusFromRegistry()`; it takes no path and performs no filesystem reads. The CLI may read the explicit registry path outside the builder, then inject the parsed state.
 
 **A. Evaluation schedule file** `research/alpha-lab/evaluation-schedule.json`
 - Bytes: UTF-8, **canonical form** = JSON with keys sorted recursively, no insignificant whitespace, exactly one trailing LF (the registry's canonical form). The file is valid only if re-canonicalising its parsed value reproduces its bytes exactly; its sha256 (over those bytes) must equal the value the publisher passes as `scheduleSha256Pinned`, which is read from the pre-registration document by the single line rule: exactly one line matching `^- Evaluation schedule: \`research/alpha-lab/evaluation-schedule\.json\`, sha256 \`([0-9a-f]{64})\`` (zero or two matches is `SCHEDULE_UNVERIFIED`).
@@ -111,6 +115,10 @@ Additional binding rules for B (review 2026-12-01):
 
 **D. Other injected inputs:** `today` (the publisher's UTC date `YYYY-MM-DD`; absent or invalid gives `DATE_UNKNOWN`; earlier than the last observation day gives `CLOCK_INVALID`); `scheduleSha256Pinned`; `scheduleCommit = { sha, committedAtUtc }`, `firstObservationRun = { id, headSha, createdAtUtc }`, `scheduleIsAncestorOfFirstRun` (section 3); `runEvent = null | { runId: int>0, conclusion: "success"|"failure"|"cancelled"|"timed_out", createdAtUtc, reasonCode: <closed interruption list>|null }` (from the trusted `workflow_run` event, never from log text); `reviewLedgerRows` (parsed rows of the review ledger, verified inside the exporter by their `prevRowSha256` chain).
 
+**E. Frozen cohort universe** `cohortUniverseBytes` is the UTF-8 byte content of `docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json`, injected by the caller (the pure builder does not read the path). Its SHA-256 must equal `8c145fed3cd2e0d88919418ff7c2c3af0fd1a62e02efa6c1a9c3872211ea330d`, the value pinned by the unchanged `cohort1.js`; parse the 56-member set as `discoveryPool ∪ forwardPool ∪ {KRW-BTC}`. Every registered cohort hypothesis must have a `universe` array exactly equal to this set, with no extra, missing, or duplicate market. Any missing, malformed, or mismatched universe fails the build with `COHORT_UNIVERSE_UNVERIFIED` or `COHORT_REGISTRY_MISMATCH`; it can never produce a status snapshot for a different universe. This pin exists because `cohort1.js` intentionally does not export its internal universe loader.
+
+**F. Review-ledger row hash** The first row's `prevRowSha256` is 64 zeroes. For each row, compute its row hash as `SHA256(canonical JSON of the complete row, including prevRowSha256, followed by one LF)`; the next row's `prevRowSha256` must equal that hash. Validate the entire ledger in order before selecting a review. Any invalid row makes the review absent (`null`); it never invalidates or changes the research or evaluation blocks.
+
 ## 7. Compatibility and rollout order (item 5)
 The v1 phone contract rejects extra fields, so nothing may start sending v2 to a v1 reader.
 1. **Exporter (Codex, scripts/alpha-lab):** emits the v2 snapshot as a **separate file/output** and keeps emitting the unchanged v1 snapshot. No consumer changes yet.
@@ -134,7 +142,7 @@ The branch is display-only data (counts, dates, run ids, returns after publicati
 3. Strategy −19%, control −36%, difference +17%p: the phone model renders the strategy as a loss (minus, loss colour, "손실"), the difference neutral and worded "덜 잃었어요".
 4. After a review at `reviewedThroughDay = D`, adding observations makes `observationsSinceReview > 0` and the screen states the review's scope; a changed chain at D (mismatched tip) makes the review not count.
 5. Missing, errored or stale data (NO_DATA day, gap markets, chain unverified, date unknown, clock earlier than the last observation, schedule hash mismatch, snapshot older than 36 hours) yields `WITHHELD`/`UNKNOWN`/`STALE`, never `PUBLISHED` and never a "normal/verified" label.
-6. v1 snapshot is byte-identical to today's export; a v1 reader never receives a v2 shape; a v2 snapshot containing an extra key is refused by both validators.
+6. v1 snapshot is byte-identical to today's export; a v1 reader never receives a v2 shape; a v2 snapshot containing an extra key is refused by both validators. A missing or invalid schedule yields the exact schedule-withheld union form from section 6 and never invents point dates.
 7. The loss example also holds at the boundaries: −0.04% renders `−0.0%`, not `0.0%`; a window with a NO_DATA day yields no figure.
 
 ## 10. Work split
@@ -160,3 +168,9 @@ The branch is display-only data (counts, dates, run ids, returns after publicati
 
 ## 13. Not done here
 No code, workflow, schedule file, review record, contract, route, screen or data change. No protected data was read.
+
+## 14. Exporter contract clarifications (Codex implementation, 2026-12-01)
+
+Following the owner's instruction to continue and choose recommendations autonomously, the exporter implementation uses the fail-closed decisions specified in section 6/6.1: the pure builder receives validated registry state and pinned cohort-universe bytes as explicit inputs; unavailable schedules use the date-free schedule-withheld union form; review-ledger hashes use canonical JSON plus LF. These are interface clarifications for the display-only exporter. They do not alter the cohort, registry, thresholds, evaluation dates, review verdicts, or any authority. Server/phone validators and the publisher must adopt the same contract in their separate work orders.
+
+**E1 compatibility follow-up (resolved on current main):** the original check was made against merge base `30fda89d`, where the E1 registry rejected the pinned market `KRW-A`. PR #3382 later merged as `3ea89f9a0ea0f5b999f1946e69773a2c5853191b`; current main `358fa133a340f1ab5b56375d3024f72b4ab28cf0` accepts one-character market IDs via `^KRW-[A-Z0-9]{1,12}$`. The v2 tests now use a synthetic temporary registry to register and read back the exact pinned 56-market universe, including `KRW-A`. This confirms schema and writer/reader compatibility only; no real registry or market data was read. The pinned cohort and registry source remain unchanged in this exporter PR.
