@@ -75,6 +75,8 @@ function verifyObservation(observation) {
         !checkpoint.actual.files || typeof checkpoint.actual.files !== "object" ||
         !Object.values(checkpoint.actual.files).every((hash) => /^[a-f0-9]{64}$/.test(hash)) ||
         Object.keys(observation.rows).sort().join(",") !== ids.slice().sort().join(",")) return false;
+    if (Object.keys(checkpoint.actual).sort().join("|") !== "files|lastObservationDay|registrationSha256" ||
+        Array.isArray(checkpoint.actual.files)) return false;
     let rowCount = null;
     for (const id of ids) {
       const rows = observation.rows[id];
@@ -238,6 +240,7 @@ function serializeStatusV2(snapshot) {
       snapshot.schemaVersion !== 2 || !Array.isArray(snapshot.hypotheses)) {
     throw new Error("ALPHA_LAB_STATUS_V2_INVALID");
   }
+  const ids = new Set();
   for (const hypothesis of snapshot.hypotheses) {
     const exact = (object, keys) => object && typeof object === "object" && !Array.isArray(object)
       && Object.keys(object).sort().join("|") === keys.sort().join("|");
@@ -245,12 +248,15 @@ function serializeStatusV2(snapshot) {
         !exact(hypothesis.research, ["state", "nextLookDate", "lastVerdictCode"]) ||
         !exact(hypothesis.recording, ["status", "lastGoodObservationDay", "okDays", "noDataDays", "interruption"]) ||
         !exact(hypothesis.evaluation, ["points"])) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
+    if (ids.has(hypothesis.id)) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
+    ids.add(hypothesis.id);
     const research = hypothesis.research;
     const researchStates = ["REGISTERED", "OPEN_WITH_VERDICTS", "RETIRED", "CLAIMED_PASS", "CLAIMED_FAIL", "CLAIMED_FAIL_EARLY"];
     const verdictCodes = ["CLAIMED_PASS", "CLAIMED_FAIL", "CLAIMED_FAIL_EARLY", "CLAIMED_NOT_INFORMATIVE", "CLAIMED_NO_INFORMATION_YET"];
     if (typeof hypothesis.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(hypothesis.id) ||
         typeof hypothesis.shortNameKo !== "string" || hypothesis.shortNameKo.length < 1 ||
-        hypothesis.shortNameKo.length > 80 || researchStates.includes(research.state) === false ||
+        hypothesis.shortNameKo.trim() !== hypothesis.shortNameKo ||
+        /[\u0000-\u001f\u007f]/.test(hypothesis.shortNameKo) || hypothesis.shortNameKo.length > 80 || researchStates.includes(research.state) === false ||
         (research.lastVerdictCode !== null && !verdictCodes.includes(research.lastVerdictCode))) {
       throw new Error("ALPHA_LAB_RESEARCH_INVALID");
     }
@@ -265,7 +271,8 @@ function serializeStatusV2(snapshot) {
         (research.state.startsWith("CLAIMED_") && research.lastVerdictCode !== research.state)) {
       throw new Error("ALPHA_LAB_RESEARCH_INVALID");
     }
-    if (!["NOT_STARTED", "RECORDING", "STALE", "INTERRUPTED", "UNKNOWN"].includes(recording.status) ||
+    if ((recording.status === "INTERRUPTED") !== (recording.interruption !== null) ||
+        !["NOT_STARTED", "RECORDING", "STALE", "INTERRUPTED", "UNKNOWN"].includes(recording.status) ||
         (recording.lastGoodObservationDay !== null && !day(recording.lastGoodObservationDay)) ||
         !Number.isSafeInteger(recording.okDays) || recording.okDays < 0 ||
         !Number.isSafeInteger(recording.noDataDays) || recording.noDataDays < 0 ||

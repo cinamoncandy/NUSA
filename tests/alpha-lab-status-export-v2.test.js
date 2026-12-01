@@ -312,3 +312,12 @@ test("research verdict claims cannot appear as verified outcomes", () => {
   value.hypotheses[0].research.state = "PASS";
   assert.throws(() => serializeStatusV2(value), /ALPHA_LAB_RESEARCH_INVALID/);
 });
+
+test("duplicate hypotheses and interrupted status without run details are rejected", () => {
+  const entry = snapshot(point("NOT_DUE"));
+  entry.hypotheses.push(structuredClone(entry.hypotheses[0]));
+  assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_HYPOTHESIS_INVALID/);
+  entry.hypotheses.pop();
+  entry.hypotheses[0].recording.status = "INTERRUPTED";
+  assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_RECORDING_INVALID/);
+});
