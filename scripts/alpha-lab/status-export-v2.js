@@ -137,11 +137,15 @@ function findReview(reviewLedgerRows, hypothesisId, observations, chainVerified)
   let previous = "0".repeat(64);
   let selected = null;
   for (const row of reviewLedgerRows) {
-    if (!row || row.prevRowSha256 !== previous || row.reviewerKind !== "independent-review" ||
+    const keys = ["hypothesisId", "reviewedThroughDay", "recordTipSha256", "observationCount",
+      "verdictCode", "reviewerKind", "reference", "reviewedAtUtc", "prevRowSha256"];
+    if (!row || Object.keys(row).sort().join("|") !== keys.sort().join("|") ||
+        row.prevRowSha256 !== previous || row.reviewerKind !== "independent-review" ||
         !["CONFIRMED", "REJECTED", "NEEDS_MORE_DATA"].includes(row.verdictCode) ||
         !/^[a-f0-9]{64}$/.test(row.recordTipSha256 || "") ||
         !Number.isSafeInteger(row.observationCount) || row.observationCount < 1 ||
-        typeof row.hypothesisId !== "string" || typeof row.reviewedThroughDay !== "string" ||
+        !cohort.HYPOTHESES.some((hypothesis) => hypothesis.id === row.hypothesisId) ||
+        typeof row.reviewedThroughDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.reviewedThroughDay) ||
         typeof row.reviewedAtUtc !== "string" || !Number.isFinite(Date.parse(row.reviewedAtUtc)) ||
         !((Number.isSafeInteger(row.reference) && row.reference > 0) ||
           (typeof row.reference === "string" && /^[a-f0-9]{40}$/.test(row.reference)))) return null;

@@ -91,16 +91,17 @@ test("schedule evidence requires ancestry and an earlier valid timestamp", () =>
 
 test("a review covers only its matching chain prefix", () => {
   const { findReview } = require("../scripts/alpha-lab/status-export-v2");
+  const id = require("../scripts/alpha-lab/cohort1").HYPOTHESES[0].id;
   const observations = [{day: "2026-12-06", hash: "a".repeat(64)}, {day: "2026-12-07", hash: "b".repeat(64)}];
-  const ledger = [{hypothesisId: "h", reviewedThroughDay: "2026-12-06", recordTipSha256: "a".repeat(64),
+  const ledger = [{hypothesisId: id, reviewedThroughDay: "2026-12-06", recordTipSha256: "a".repeat(64),
     observationCount: 1, verdictCode: "CONFIRMED", reviewerKind: "independent-review", reference: 1,
     reviewedAtUtc: "2026-12-08T00:00:00Z", prevRowSha256: "0".repeat(64)}];
-  assert.equal(findReview(ledger, "h", observations, true).observationsSinceReview, 1);
-  assert.equal(findReview(ledger, "h", observations, true).currentTipMatches, true);
+  assert.equal(findReview(ledger, id, observations, true).observationsSinceReview, 1);
+  assert.equal(findReview(ledger, id, observations, true).currentTipMatches, true);
   observations[0].hash = "c".repeat(64);
-  assert.equal(findReview(ledger, "h", observations, true).coversThroughDay, null);
+  assert.equal(findReview(ledger, id, observations, true).coversThroughDay, null);
   ledger[0].prevRowSha256 = "f".repeat(64);
-  assert.equal(findReview(ledger, "h", observations, true), null);
+  assert.equal(findReview(ledger, id, observations, true), null);
 });
 
 test("CLI refuses a missing schedule without emitting a snapshot", () => {
