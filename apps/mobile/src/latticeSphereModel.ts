@@ -174,15 +174,33 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
  * Ambient motion of a LIVE, moving sphere (UI v9). It is surface light only: it carries no data and never lights a node, so a
  * lit node still means a real event. A grey, still or reduced-motion sphere gets neither.
  */
-export const LATTICE_BREATH_MS = 4200;
 export const LATTICE_GLINT_MS = 9000;
-export const LATTICE_BREATH_DEPTH = 0.18;
 
-/** Halo strength factor (1 +- depth) breathing slowly; exactly 1 when the sphere is not live and moving. */
-export function breathScale(now: number, ambient: boolean): number {
-  if (!ambient || !Number.isFinite(now)) return 1;
-  return 1 + LATTICE_BREATH_DEPTH * Math.sin((2 * Math.PI * now) / LATTICE_BREATH_MS);
+/**
+ * Glass sheen (UI v11): a soft diagonal band of light that sweeps once across a live, moving sphere and then rests, so there is
+ * no pulsing or expanding circle. Returns the sweep position in 0..1 while the band is crossing, or null while it rests or when
+ * the sphere is not ambient. Surface light only: it never lights a node.
+ */
+export const LATTICE_SHEEN_MS = 7000;
+export const LATTICE_SHEEN_SWEEP = 0.5;
+export function sheenSweep(now: number, ambient: boolean): number | null {
+  if (!ambient || !Number.isFinite(now)) return null;
+  const phase = (((now % LATTICE_SHEEN_MS) + LATTICE_SHEEN_MS) % LATTICE_SHEEN_MS) / LATTICE_SHEEN_MS;
+  if (phase >= LATTICE_SHEEN_SWEEP) return null;
+  const t = phase / LATTICE_SHEEN_SWEEP;
+  return t * t * (3 - 2 * t);
 }
+
+/**
+ * Geometry of the band for a sweep position s in 0..1 (fractions of the ball radius R). The band centre travels along x from
+ * -SHEEN_TRAVEL to +SHEEN_TRAVEL: its 45 degree gradient axis puts the ball at +-R in (x+y)/sqrt2 and the band reaches 0.7071 R
+ * either side of its centre, so a travel of 2.5 R keeps the band fully outside the ball at both ends. The alpha envelope
+ * sin(pi s) is 0 at both ends, so the band fades in and out instead of popping.
+ */
+export const LATTICE_SHEEN_TRAVEL = 2.5;
+export const LATTICE_SHEEN_HALF_WIDTH = 0.5;
+export function sheenCentre(s: number): number { return (2 * s - 1) * LATTICE_SHEEN_TRAVEL; }
+export function sheenAlpha(s: number): number { return Math.sin(Math.PI * Math.min(1, Math.max(0, s))); }
 
 /** Rim light orbiting the sphere, in unit-sphere coordinates (x right, y up, both within 0.8); null when not ambient. */
 export function rimGlint(now: number, ambient: boolean): { readonly x: number; readonly y: number } | null {
@@ -198,16 +216,4 @@ export function rimAngle(now: number, ambient: boolean): number {
   if (!ambient || !Number.isFinite(now)) return LATTICE_RIM_REST;
   const t = ((now % LATTICE_RIM_TURN_MS) + LATTICE_RIM_TURN_MS) % LATTICE_RIM_TURN_MS;
   return LATTICE_RIM_REST + (2 * Math.PI * t) / LATTICE_RIM_TURN_MS;
-}
-
-/** Three soft rings that swell out of the core and fade (radius as a fraction of the sphere radius, alpha 0..1); empty unless ambient. Surface light only: never lights a node. */
-export const LATTICE_RING_MS = 5000;
-export function scanRings(now: number, ambient: boolean): readonly { readonly r: number; readonly a: number }[] {
-  if (!ambient || !Number.isFinite(now)) return Object.freeze([]);
-  const out: { r: number; a: number }[] = [];
-  for (const offset of [0, 1 / 3, 2 / 3]) {
-    const t = ((((now / LATTICE_RING_MS) + offset) % 1) + 1) % 1;
-    out.push({ r: 0.15 + 1.0 * t, a: Math.sin(Math.PI * t) * 0.9 });
-  }
-  return Object.freeze(out);
 }

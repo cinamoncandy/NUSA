@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
-import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
+import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { breathScale, rimAngle, rimGlint, scanRings, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { sheenAlpha, sheenCentre, sheenSweep, LATTICE_SHEEN_HALF_WIDTH, rimAngle, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -138,7 +138,11 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       }
     }
     const ambient = live && moving && !still;
-    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount, breath: breathScale(now, ambient), glint: rimGlint(now, ambient), rim: rimAngle(now, ambient), rings: scanRings(now, ambient) };
+    // The sheen is clipped to the ball; the clip path exists only while the band is crossing.
+    const sheen = sheenSweep(now, ambient);
+    const clip = sheen == null ? null : Skia.Path.Make();
+    if (clip != null) clip.addCircle(cx, cy, R);
+    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount, glint: rimGlint(now, ambient), rim: rimAngle(now, ambient), sheen, clip };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -150,17 +154,21 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       {/* UI v11: a wide two-tone halo (ice into deep blue) whose radius is exactly the canvas half-size (scene.cx), so it can never be clipped, then a lit volume inside the ball. */}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={(live ? 0.95 : legible ? 0.5 : 0.25) * scene.breath}>
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
         <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={["rgba(143,211,242,0.34)", "rgba(110,150,255,0.14)", "transparent"]} positions={[0.62, 0.84, 1]} />
       </Circle>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
       </Circle>
+      {scene.sheen == null || scene.clip == null ? null : <Group clip={scene.clip} opacity={(live ? 1 : legible ? 0.6 : 0.3) * sheenAlpha(scene.sheen)}>
+        <Rect x={0} y={0} width={size} height={size}>
+          <LinearGradient start={vec(scene.cx + sheenCentre(scene.sheen) * scene.R - LATTICE_SHEEN_HALF_WIDTH * scene.R, scene.cy - LATTICE_SHEEN_HALF_WIDTH * scene.R)} end={vec(scene.cx + sheenCentre(scene.sheen) * scene.R + LATTICE_SHEEN_HALF_WIDTH * scene.R, scene.cy + LATTICE_SHEEN_HALF_WIDTH * scene.R)} colors={["transparent", "rgba(191,233,255,0.30)", "transparent"]} positions={[0, 0.5, 1]} />
+        </Rect>
+      </Group>}
       {scene.glint ? <Circle cx={scene.cx + scene.glint.x * scene.R} cy={scene.cy - scene.glint.y * scene.R} r={scene.R * 0.5} opacity={0.26}>
         <RadialGradient c={vec(scene.cx + scene.glint.x * scene.R, scene.cy - scene.glint.y * scene.R)} r={scene.R * 0.5} colors={["rgba(191,233,255,0.9)", "transparent"]} positions={[0, 1]} />
       </Circle> : null}
-      {scene.rings.map((g, i) => <Circle key={`ring${i}`} cx={scene.cx} cy={scene.cy} r={g.r * scene.R} style="stroke" strokeWidth={1.8} color={latticePalette.ice} opacity={g.a * 0.8} />)}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rim }]} opacity={live ? 0.95 : legible ? 0.6 : 0.3}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={2.4} strokeCap="round">
