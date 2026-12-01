@@ -185,7 +185,13 @@ test("builder exposes no future returns with a synthetic preregistered registry"
       scheduleCommit: {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"},
       firstObservationRun: {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"},
       scheduleIsAncestorOfFirstRun: true};
-    const full = buildStatusV2(inputs);
+    const mock = require("node:test").mock;
+    const http = require("node:http"), https = require("node:https");
+    const spies = [[fs, "writeFileSync"], [fs, "appendFileSync"], [http, "request"], [https, "request"], [globalThis, "fetch"]]
+      .map(([object, method]) => mock.method(object, method, () => { throw new Error("unexpected side effect"); }));
+    let full;
+    try { full = buildStatusV2(inputs); }
+    finally { for (const spy of spies) spy.mock.restore(); }
     assert.equal(serializeStatusV2(buildStatusV2(inputs)), serializeStatusV2(full));
     assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
     assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
