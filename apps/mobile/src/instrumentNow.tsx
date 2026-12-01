@@ -33,7 +33,7 @@ export function InstrumentNow({ tone, headline, sub, dim, decisionCount, orderCo
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
   return <View style={dim ? styles.dim : undefined} testID="now-hero">
-    <InstrumentHero index="01 / 지금" lines={splitHeroLines(headline).map((text) => ({ text, color: calmToneColor(tone) }))} label={headline} />
+    <InstrumentHero index="01 / 지금" topGap={20} lines={splitHeroLines(headline).map((text) => ({ text, color: calmToneColor(tone) }))} label={headline} />
     {sub ? <Reveal index={1} reducedMotion={reduced}><Text style={[instrumentSub, styles.sub]}>{sub}</Text></Reveal> : null}
     <Reveal index={2} reducedMotion={reduced} style={styles.countWrap}>
       <SectionLabel left="판단 · 오늘" right={live ? "서버 집계" : "—"} live={live} />
