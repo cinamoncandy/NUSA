@@ -190,9 +190,13 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
     const lastGoodObservationDay = rows.at(-1)?.day || null;
     const reasonCodes = ["RUN_FAILED", "PREDECESSOR_MISSING", "ANCHOR_MISMATCH", "ARTIFACT_EXPIRED", "GENESIS_BLOCKED", "OTHER"];
     const eventTime = runEvent && typeof runEvent.createdAtUtc === "string" ? Date.parse(runEvent.createdAtUtc) : NaN;
+    const eventIso = Number.isFinite(eventTime) ? new Date(eventTime).toISOString() : null;
+    const originalIso = runEvent && typeof runEvent.createdAtUtc === "string"
+      ? runEvent.createdAtUtc.replace(/Z$/, runEvent.createdAtUtc.includes(".") ? "Z" : ".000Z") : null;
     const eventValid = runEvent && Number.isSafeInteger(runEvent.runId) && runEvent.runId > 0 &&
       ["success", "failure", "cancelled", "timed_out"].includes(runEvent.conclusion) &&
       Number.isFinite(eventTime) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(runEvent.createdAtUtc) &&
+      eventIso === originalIso && (!validDate || eventIso.slice(0, 10) <= today) &&
       (runEvent.reasonCode === null || reasonCodes.includes(runEvent.reasonCode));
     const isFailed = eventValid && runEvent.conclusion !== "success";
     const status = isFailed ? "INTERRUPTED" : !eventValid || !chainVerified || !validDate ? "UNKNOWN"
