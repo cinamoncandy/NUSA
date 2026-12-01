@@ -188,6 +188,18 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
     assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
     assert.doesNotThrow(() => serializeStatusV2(full));
+    const untrustedSchedule = buildStatusV2({registryPath, scheduleBytes: newSchedule,
+      scheduleSha256Pinned: crypto.createHash("sha256").update(newSchedule).digest("hex"),
+      observation, today: "2026-12-26",
+      runEvent: {runId: 1, conclusion: "success", createdAtUtc: "2026-12-26T00:40:00Z", reasonCode: null},
+      scheduleCommit: {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"},
+      firstObservationRun: {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"},
+      scheduleIsAncestorOfFirstRun: false});
+    assert.equal(untrustedSchedule.hypotheses[0].evaluation.points[0].reasonCode, "SCHEDULE_UNVERIFIED");
+    assert.doesNotMatch(serializeStatusV2(untrustedSchedule), /strategyNetReturn|benchmarkReturn|excessReturn/);
+    const changedObservation = structuredClone(observation);
+    changedObservation.rawJsonl[HYPOTHESES[0].id] += " ";
+    assert.equal(verifyObservation(changedObservation), false);
     const failed = buildStatusV2({registryPath, scheduleBytes: newSchedule,
       scheduleSha256Pinned: crypto.createHash("sha256").update(newSchedule).digest("hex"),
       observation, today: "2026-12-26",
