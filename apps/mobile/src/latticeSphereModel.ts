@@ -169,3 +169,24 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   const ordered = [...chosen].sort((a, b) => angle(a.p) - angle(b.p) || a.i - b.i);
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
+
+/**
+ * Ambient motion of a LIVE, moving sphere (UI v9). It is surface light only: it carries no data and never lights a node, so a
+ * lit node still means a real event. A grey, still or reduced-motion sphere gets neither.
+ */
+export const LATTICE_BREATH_MS = 4200;
+export const LATTICE_GLINT_MS = 9000;
+export const LATTICE_BREATH_DEPTH = 0.18;
+
+/** Halo strength factor (1 +- depth) breathing slowly; exactly 1 when the sphere is not live and moving. */
+export function breathScale(now: number, ambient: boolean): number {
+  if (!ambient || !Number.isFinite(now)) return 1;
+  return 1 + LATTICE_BREATH_DEPTH * Math.sin((2 * Math.PI * now) / LATTICE_BREATH_MS);
+}
+
+/** Rim light orbiting the sphere, in unit-sphere coordinates (x right, y up, both within 0.8); null when not ambient. */
+export function rimGlint(now: number, ambient: boolean): { readonly x: number; readonly y: number } | null {
+  if (!ambient || !Number.isFinite(now)) return null;
+  const a = (2 * Math.PI * (((now % LATTICE_GLINT_MS) + LATTICE_GLINT_MS) % LATTICE_GLINT_MS)) / LATTICE_GLINT_MS;
+  return Object.freeze({ x: Math.cos(a) * 0.8, y: Math.sin(a) * 0.8 });
+}

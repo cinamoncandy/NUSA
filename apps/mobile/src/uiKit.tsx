@@ -45,7 +45,7 @@ export function CalmTiles({ rows, testID }: Readonly<{ rows: readonly { label: s
     {rows.map((row, i) => <View key={`${i}-${row.label}`} style={[styles.tileCell, rows.length % 2 === 1 && i === rows.length - 1 && styles.tileFull]}>
       <View style={styles.tile} accessible accessibilityLabel={`${row.label}. ${row.value}.${row.hint ? ` ${row.hint}` : ""}`}>
         <Text style={styles.tileLabel}>{row.label}</Text>
-        <Text style={[styles.tileValue, fieldFonts.monoMedium, { color: calmToneColor(row.tone ?? "NORMAL") }]}>{row.value}</Text>
+        <Text style={[styles.tileValue, fieldFonts.display, { color: calmToneColor(row.tone ?? "NORMAL") }]}>{row.value}</Text>
         {row.hint ? <Text style={styles.tileHint}>{row.hint}</Text> : null}
       </View>
     </View>)}
@@ -77,9 +77,11 @@ const styles = StyleSheet.create({
   // The equal-width rule sits on the cell (a plain View), the same way as the 기록 tiles.
   tileCell: { width: "48%", flexGrow: 1 },
   tileFull: { width: "100%" },
-  tile: { minHeight: 96, padding: 14, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, borderRadius: 16 },
+  // Glass tile (UI v9): a faint lit surface, a thin ice border and a brighter top edge give depth without a gradient library.
+  tile: { minHeight: 104, padding: 16, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(191,233,255,0.16)", borderTopColor: "rgba(255,255,255,0.26)", backgroundColor: "rgba(255,255,255,0.035)", borderRadius: 22 },
   tileLabel: { color: calmColors.muted, fontSize: readableFont(12) },
-  tileValue: { fontSize: readableFont(20), lineHeight: 28 },
+  // Display face with tabular figures: the mono face spread the comma of a amount like ₩6,925 too wide.
+  tileValue: { fontSize: readableFont(24), lineHeight: 32, letterSpacing: -0.4, fontVariant: ["tabular-nums"] },
   tileHint: { color: calmColors.muted, fontSize: readableFont(12), lineHeight: 17 },
   title: { color: calmColors.text, fontSize: 30, lineHeight: 38, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
 });
