@@ -8,7 +8,7 @@ Status: **PLAN, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMutati
 Already present, to extend and not rewrite: `scripts/run-walk-forward.js`, `scripts/lib/walk-forward-verifier.js`, `scripts/lib/parameter-robustness-runner.js`, `scripts/lib/cross-market-validation-runner.js`, `scripts/offline-daily-screen.js`, `scripts/offline-breakout-walkforward.js`, the Alpha Lab registry/screener/recorder PRs (#3351/#3355/#3357/#3361/#3363) and the bounded-loss e-process. No existing EMA/MACD/RSI/Bollinger/Supertrend/CRT/pattern implementation was found. Open Alpha Lab PRs own registry, screener, recorder, ledger and the phone status; this plan adds only the missing pieces and rebases on them.
 
 ## 2. The central statistical rule (the reason for two stages)
-About 20 candidate families, several parameter choices and 7 exit policies are hundreds of implicit looks. The annual alpha budget (assumption 0.05 per UTC year, owner-changeable) is 0.0375 spent by cohort 1. Therefore:
+About 20 candidate families, several parameter choices and 7 exit policies are hundreds of implicit looks. The annual alpha budget (assumption 0.05 per UTC year, owner-changeable) is 0.0375 spent by cohort 1, so **0.0125 is left for 2026**. Blind windows that every stage respects: S2-S4 holdout prices 2026-11-05..2026-12-05, and order-book values from 2026-11-25T19:00Z before 2026-12-10. Therefore:
 - **Stage 1, Gauntlet (exploration).** All candidates run under identical conditions on allowed history. Every look is declared and counted; results are ranked **with a family-wise correction** (a pre-declared Holm/BH over the declared look count, plus a data-snooping control such as a reality-check/bootstrap against the best of N). A Stage 1 result **never** counts as confirmation and never as "PASS".
 - **Stage 2, Forward confirmation.** Only the few Stage 1 survivors the owner approves are pre-registered (rules frozen, numbers fixed, expected signals and power stated) and confirmed by the forward bounded-loss e-process, spending alpha one hypothesis at a time. Candidates beyond the budget wait for the next year or for the owner's budget decision.
 - **Exit policies (position management)** are compared on one fixed entry signal and are exploration; at most **one** exit policy per registered hypothesis, chosen before registration. Seven policies times many entries is never registered as seven confirmations.
@@ -45,7 +45,7 @@ Candidate approval for PAPER requires: Stage 2 e-process PASS (PAPER-only shadow
 | # | Decision | Recommendation |
 |---|---|---|
 | G1 | Two-stage rule (exploration vs forward confirmation) and the annual alpha budget 0.05 | Adopt; keep 0.05 |
-| G2 | How many Stage 1 survivors enter Stage 2 | At most 2 per quarter, ranked after correction |
+| G2 | How many Stage 1 survivors enter Stage 2 | Budget-bound: at most the number the remaining alpha allows (0.0125 per hypothesis, so 1 for the rest of 2026), never more than 2 per quarter, ranked after correction |
 | G3 | Which P4 candidates are worth a slot | CORE ranks; owner may veto |
 | G4 | Earlier E1-E4 (2027-01-02 registration, gatekeeping, TimesFM weights, declared exploration) | As recommended |
 

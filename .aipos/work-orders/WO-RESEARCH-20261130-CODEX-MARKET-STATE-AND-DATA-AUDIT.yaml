@@ -9,7 +9,7 @@ related: [WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3]
 owner_decision: "2026-11-30: owner master instruction P1-P6 (market state, market-structure data, structured AI judgement, AI forecast value test, role separation, position-size study). This work order covers only what needs no external call and no owner decision."
 rules:
   - "Reuse first: marketStateEngine.ts, marketRegimeEngine.ts, featureRegistry.ts, dataFeaturePipeline.ts, probabilityEngine.ts, regimePolicy.ts, regime-analysis-runner.js, fetch-futures-history.js. Build only audited gaps, as pure offline functions in the research tree; do not wire anything into apps/cloud, apps/mobile, deploy or a release path (add an import-graph test)."
-  - "PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED. No external network call, model call, data pull, gate, threshold, limit, capital or authority change. No blind-window data (prices 2026-11-05..2026-12-05; order-book values from 2026-11-25T19:00Z)."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No external network call, model call, data pull, gate, threshold, limit, capital or authority change. No blind-window data (prices 2026-11-05..2026-12-05; order-book values from 2026-11-25T19:00Z before 2026-12-10). Do not edit scripts/alpha-lab/cohort1.js (pinned by hash; a change is a new registration). All tests use synthetic data only."
   - "One step, one branch, one draft PR, non-author review before ready."
 steps:
   - id: M1

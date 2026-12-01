@@ -9,7 +9,8 @@ secondary_design: docs/ALPHA_LAB_P1_P3_EXPANSION_DESIGN_2026-11-30.md
 owner_decision: "2026-11-30: the owner asked for CRT (P1), candle patterns (P2) and TimesFM (P3) inside the existing Research Factory and Alpha Lab. Conflict check against open PRs, work orders and state.d found no owner of these topics."
 rules:
   - "Reuse the existing registry, screener, forward recorder and the bounded-loss e-process. No new strategy engine, no auto-development system. Research only: nothing under apps/cloud, apps/mobile, deploy or any release path imports the new code (add a test that greps the import graph)."
-  - "PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED. No gate, threshold, limit, capital or authority change. No price from 2026-11-05..2026-12-05 and no order-book value from 2026-11-25T19:00Z before 2026-12-10."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate, threshold, limit, capital or authority change. No price from 2026-11-05..2026-12-05 and no order-book value from 2026-11-25T19:00Z before 2026-12-10."
+  - "Do not edit scripts/alpha-lab/cohort1.js: its sha256 is pinned by the pre-registration and a change there is a new registration. Step ids here (P1 = Gauntlet core) follow the Gauntlet master plan, which supersedes the CRT/candle numbering of the P1-P3 design. All tests use synthetic data only; X1 and X3 may read real history only up to 2026-11-04 (nothing from 2026-11-05..2026-12-05, no order-book value from 2026-11-25T19:00Z before 2026-12-10). New hypotheses added to the recorder need their own evaluation schedule and pre-registration (status v2 design section 6.1)."
   - "One task, one branch, one draft PR per step (X1, X2, X3); non-author review before ready. Run tests from dist (npx tsc -p tsconfig.json; node -r ./tests/register-dist.cjs --test <file>) and pnpm run preflight where possible."
 steps:
   - id: P1
