@@ -321,3 +321,22 @@ test("duplicate hypotheses and interrupted status without run details are reject
   entry.hypotheses[0].recording.status = "INTERRUPTED";
   assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_RECORDING_INVALID/);
 });
+
+test("a later evaluation point does not change the earlier published result", () => {
+  const { evaluatePoint } = require("../scripts/alpha-lab/status-export-v2");
+  const { FIRST_SIGNAL_DAY } = require("../scripts/alpha-lab/cohort1");
+  const rows = Array.from({length: 40}, (_, i) => ({
+    day: new Date(FIRST_SIGNAL_DAY + i * 86400000).toISOString().slice(0, 10),
+    status: "OK", strategyNet: i < 20 ? 0.001 : -0.005,
+    benchmarkReturn: 0, net: i < 20 ? 0.001 : -0.005, gapMarkets: 0, droppedMarkets: 0,
+  }));
+  const schedule = {windowFromDay: "2026-12-06"};
+  const conditions = {validDate: true, scheduleVerified: true, chainVerified: true,
+    today: "2027-01-15", recordingStale: false, maxGapMarketDays: 0};
+  const first = {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true};
+  const second = {evaluationDay: "2027-01-14", minimumOkDays: 40, lowSample: false};
+  const earlier = evaluatePoint(first, 0, schedule, rows.slice(0, 20), conditions);
+  const after = evaluatePoint(first, 0, schedule, rows, conditions);
+  assert.deepEqual(after.result, earlier.result);
+  assert.equal(evaluatePoint(second, 1, schedule, rows, conditions).status, "PUBLISHED");
+});
