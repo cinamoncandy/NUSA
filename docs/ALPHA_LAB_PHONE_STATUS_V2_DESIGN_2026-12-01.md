@@ -80,6 +80,33 @@ A hypothesis carries two independent blocks, so a broken recorder never erases a
 - No return key (`strategyNetReturn`, `benchmarkReturn`, `excessReturn`, or any numeric performance key) may appear anywhere except inside `result` of a `PUBLISHED` point; the validator rejects a snapshot that has one elsewhere, including under `NOT_DUE` and `WITHHELD`.
 - Example for the owner's choice (20 and 40 OK days), at day 25: point 1 `PUBLISHED` with `lowSample: true` and a `result`, point 2 `NOT_DUE` with no `result`.
 
+## 6.1 Exact inputs of the pure exporter (so server, publisher and exporter agree)
+The exporter is a pure function: no clock, no network, no file discovery. Everything below is passed in; a missing or malformed input yields the stated `WITHHELD`/`UNKNOWN` result, never a guess.
+
+**A. Evaluation schedule file** `research/alpha-lab/evaluation-schedule.json`
+- Bytes: UTF-8, **canonical form** = JSON with keys sorted recursively, no insignificant whitespace, exactly one trailing LF (the registry's canonical form). The file is valid only if re-canonicalising its parsed value reproduces its bytes exactly; its sha256 (over those bytes) must equal the value the publisher passes as `scheduleSha256Pinned`, which is read from the pre-registration document by the single line rule: exactly one line matching `^- Evaluation schedule: \`research/alpha-lab/evaluation-schedule\.json\`, sha256 \`([0-9a-f]{64})\`` (zero or two matches is `SCHEDULE_UNVERIFIED`).
+- Top-level structure (keys shown in canonical, alphabetical order):
+```
+{ "cohort": "alpha-lab-cohort-1",
+  "hypotheses": { "<hypothesisId>": { "evaluationPoints": [ { "evaluationDay": "YYYY-MM-DD", "lowSample": boolean, "minimumOkDays": int }, ... ],
+                                      "maxGapMarketDays": int>=0, "maxNoDataDays": 0 }, ... },
+  "schemaVersion": 1,
+  "windowFromDay": "2026-12-06" }
+```
+- Validity rules: `hypotheses` has exactly the ids in cohort1's `HYPOTHESES` (no more, no fewer); 1 to 4 points; `minimumOkDays` strictly increasing; `windowFromDay` equals `FIRST_SIGNAL_DAY` as an ISO date (2026-12-06); each `evaluationDay` equals `windowFromDay + (minimumOkDays - 1)` days (a row's `day` is its signal day and one row is recorded per day, so the Nth row has that day). For the owner's 20 and 40: `2026-12-25` and `2027-01-14`. There is **no timestamp field** in the file; its pre-observation proof comes only from GitHub evidence (section 3).
+
+**B. Observation input** `observation`
+```
+{ "rows":  { "<hypothesisId>": [ <chained row as stored in <id>.jsonl, with prev and hash>, ... ] },
+  "checkpoint": { "expected": <Checkpoint>, "actual": <Checkpoint> },
+  "anchorRunId": int|null }
+```
+`<Checkpoint>` is exactly the object cohort1's `checkpointContents` returns: `{ registrationSha256: 64 hex, lastObservationDay: date|null, files: { "<file name>": 64 hex, ... } }`. `expected` is the anchor taken from the previous run's job summary by the publisher; `actual` is recomputed by the publisher from the restored files (using cohort1's own function, not re-implemented). The exporter sets `chainVerified = true` only when (1) `expected` deep-equals `actual`, (2) every hypothesis' rows recompute their own hash chain (via cohort1's `chain` over the rows without `prev`/`hash`), (3) every hypothesis has the same number of rows and that number matches `lastObservationDay` (`FIRST_SIGNAL_DAY + (n-1)` days); otherwise `chainVerified = false`, `lastGoodObservationDay` is the last day for which all three held (or `null`), and every evaluation point whose window needs an unverified row is `WITHHELD` (`CHAIN_UNVERIFIED`).
+
+**C. Per-point calculation** (separate from the e-process): the window rows are the rows with `windowFromDay <= day <= evaluationDay`. The point is `PUBLISHED` only if there are exactly `minimumOkDays` rows, all `OK` (`maxNoDataDays` = 0), `sum(gapMarkets) <= maxGapMarketDays`, `chainVerified`, and the other gates of section 3; the three figures come from cohort1's `summarizeRows` over those window rows only. The e-process fields (`BURN_IN`, `evaluatedDays`) are never used to gate or compute a point; the point's gate is only the schedule.
+
+**D. Other injected inputs:** `today` (the publisher's UTC date `YYYY-MM-DD`; absent or invalid gives `DATE_UNKNOWN`; earlier than the last observation day gives `CLOCK_INVALID`); `scheduleSha256Pinned`; `scheduleCommit = { sha, committedAtUtc }`, `firstObservationRun = { id, headSha, createdAtUtc }`, `scheduleIsAncestorOfFirstRun` (section 3); `runEvent = null | { runId: int>0, conclusion: "success"|"failure"|"cancelled"|"timed_out", createdAtUtc, reasonCode: <closed interruption list>|null }` (from the trusted `workflow_run` event, never from log text); `reviewLedgerRows` (parsed rows of the review ledger, verified inside the exporter by their `prevRowSha256` chain).
+
 ## 7. Compatibility and rollout order (item 5)
 The v1 phone contract rejects extra fields, so nothing may start sending v2 to a v1 reader.
 1. **Exporter (Codex, scripts/alpha-lab):** emits the v2 snapshot as a **separate file/output** and keeps emitting the unchanged v1 snapshot. No consumer changes yet.
@@ -114,7 +141,7 @@ The branch is display-only data (counts, dates, run ids, returns after publicati
 ## 11. Owner decisions (recommendations first; none taken here)
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Evaluation points per hypothesis (the pre-registered public evaluations) | **two points: after 20 OK observation days (about 2026-12-27, labelled low sample) and after 40 (about 2027-01-16)**; 20 is the shortest point that matches one full hold of the 20-day strategies (a design choice, see section 12), nothing earlier; commit the schedule before 2026-12-08. Owner rejected 120 and then 30 days as too long on 2026-12-01 and asked for the shortest |
+| D1 | Evaluation points per hypothesis (the pre-registered public evaluations) | **two points: after 20 OK observation days (the 20th row has day 2026-12-25, so the figure is available about 2026-12-27; labelled low sample) and after 40 (the 40th row has day 2027-01-14, available about 2027-01-16)**; 20 is the shortest point that matches one full hold of the 20-day strategies (a design choice, see section 12), nothing earlier; commit the schedule before 2026-12-08. Owner rejected 120 and then 30 days as too long on 2026-12-01 and asked for the shortest |
 | D2 | Transport A (status branch + host read) and allowing the host to reach the repository's raw-content host | A; start with the exporter and server steps, enable the host read last |
 | D3 | Review ledger written by pull request (merge is the authentication) | adopt |
 | D4 | Rollout order of section 7 | adopt |
