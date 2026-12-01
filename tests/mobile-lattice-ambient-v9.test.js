@@ -42,15 +42,15 @@ test("UI v11: two-tone halo, lit volume and a sweep rim light, all static and dr
   assert.doesNotMatch(sphere, /pink[^\n]*SweepGradient|SweepGradient[^\n]*pink/i, "pink stays reserved for orders");
 });
 
-test("UI v11 motion: the rim turns and two rings swell only when ambient, and never feed nodes", () => {
+test("UI v11 motion: the rim turns and three rings swell only when ambient, and never feed nodes", () => {
   const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
   assert.equal(m.rimAngle(5000, false), m.LATTICE_RIM_REST);
   assert.ok(Math.abs(m.rimAngle(m.LATTICE_RIM_TURN_MS, true) - m.LATTICE_RIM_REST) < 1e-9, "one full turn returns to the rest angle");
   assert.notEqual(m.rimAngle(3000, true), m.LATTICE_RIM_REST);
   assert.equal(m.scanRings(1000, false).length, 0);
   const rings = m.scanRings(1000, true);
-  assert.equal(rings.length, 2);
-  for (const g of rings) { assert.ok(g.a >= 0 && g.a <= 0.6 && g.r > 0.1 && g.r < 1.2); }
+  assert.equal(rings.length, 3);
+  for (const g of rings) { assert.ok(g.a >= 0 && g.a <= 0.9 && g.r > 0.1 && g.r < 1.2); }
   assert.equal(m.scanRings(Number.NaN, true).length, 0);
   const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
   assert.ok(sphere.indexOf("scene.rings.map") < sphere.indexOf("scene.plain.map"), "rings are drawn before the nodes");

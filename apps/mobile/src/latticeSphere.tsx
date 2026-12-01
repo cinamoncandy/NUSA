@@ -157,13 +157,13 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
       </Circle>
-      {scene.glint ? <Circle cx={scene.cx + scene.glint.x * scene.R} cy={scene.cy - scene.glint.y * scene.R} r={scene.R * 0.42} opacity={0.16}>
-        <RadialGradient c={vec(scene.cx + scene.glint.x * scene.R, scene.cy - scene.glint.y * scene.R)} r={scene.R * 0.42} colors={["rgba(191,233,255,0.9)", "transparent"]} positions={[0, 1]} />
+      {scene.glint ? <Circle cx={scene.cx + scene.glint.x * scene.R} cy={scene.cy - scene.glint.y * scene.R} r={scene.R * 0.5} opacity={0.26}>
+        <RadialGradient c={vec(scene.cx + scene.glint.x * scene.R, scene.cy - scene.glint.y * scene.R)} r={scene.R * 0.5} colors={["rgba(191,233,255,0.9)", "transparent"]} positions={[0, 1]} />
       </Circle> : null}
-      {scene.rings.map((g, i) => <Circle key={`ring${i}`} cx={scene.cx} cy={scene.cy} r={g.r * scene.R} style="stroke" strokeWidth={1.4} color={latticePalette.ice} opacity={g.a * 0.5} />)}
+      {scene.rings.map((g, i) => <Circle key={`ring${i}`} cx={scene.cx} cy={scene.cy} r={g.r * scene.R} style="stroke" strokeWidth={1.8} color={latticePalette.ice} opacity={g.a * 0.8} />)}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rim }]} opacity={live ? 0.95 : legible ? 0.6 : 0.3}>
-        <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1.8} strokeCap="round">
+        <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={2.4} strokeCap="round">
           <SweepGradient c={vec(scene.cx, scene.cy)} colors={["transparent", "rgba(191,233,255,0.95)", "transparent", "transparent"]} positions={[0, 0.16, 0.34, 1]} />
         </Circle>
       </Group>

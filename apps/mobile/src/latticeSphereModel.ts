@@ -192,7 +192,7 @@ export function rimGlint(now: number, ambient: boolean): { readonly x: number; r
 }
 
 /** UI v11: the rim light of a live, moving sphere turns once every LATTICE_RIM_TURN_MS; the resting angle is the still sphere's. */
-export const LATTICE_RIM_TURN_MS = 12000;
+export const LATTICE_RIM_TURN_MS = 8000;
 export const LATTICE_RIM_REST = -0.9;
 export function rimAngle(now: number, ambient: boolean): number {
   if (!ambient || !Number.isFinite(now)) return LATTICE_RIM_REST;
@@ -200,14 +200,14 @@ export function rimAngle(now: number, ambient: boolean): number {
   return LATTICE_RIM_REST + (2 * Math.PI * t) / LATTICE_RIM_TURN_MS;
 }
 
-/** Two soft rings that swell out of the core and fade (radius as a fraction of the sphere radius, alpha 0..1); empty unless ambient. Surface light only: never lights a node. */
-export const LATTICE_RING_MS = 6500;
+/** Three soft rings that swell out of the core and fade (radius as a fraction of the sphere radius, alpha 0..1); empty unless ambient. Surface light only: never lights a node. */
+export const LATTICE_RING_MS = 5000;
 export function scanRings(now: number, ambient: boolean): readonly { readonly r: number; readonly a: number }[] {
   if (!ambient || !Number.isFinite(now)) return Object.freeze([]);
   const out: { r: number; a: number }[] = [];
-  for (const offset of [0, 0.5]) {
+  for (const offset of [0, 1 / 3, 2 / 3]) {
     const t = ((((now / LATTICE_RING_MS) + offset) % 1) + 1) % 1;
-    out.push({ r: 0.15 + 1.0 * t, a: Math.sin(Math.PI * t) * 0.6 });
+    out.push({ r: 0.15 + 1.0 * t, a: Math.sin(Math.PI * t) * 0.9 });
   }
   return Object.freeze(out);
 }
