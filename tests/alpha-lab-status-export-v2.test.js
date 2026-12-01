@@ -383,3 +383,28 @@ test("review ledger verifies each link and rejects temporal regression", () => {
   assert.equal(findReview([first, {...second, reviewedAtUtc: "2026-12-07T01:00:00Z"}], id, rows, true), null);
   assert.equal(findReview([first, {...second, prevRowSha256: "f".repeat(64)}], id, rows, true), null);
 });
+
+test("schedule proof rejects equal commit and observation timestamps and malformed identities", () => {
+  const { verifyScheduleEvidence } = require("../scripts/alpha-lab/status-export-v2");
+  const commit = {sha: "a".repeat(40), committedAtUtc: "2026-12-08T00:00:00Z"};
+  const run = {id: 12, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"};
+  assert.equal(verifyScheduleEvidence(commit, run, true), false);
+  assert.equal(verifyScheduleEvidence({...commit, committedAtUtc: "2026-12-07T00:00:00Z"},
+    {...run, headSha: "invalid"}, true), false);
+  assert.equal(verifyScheduleEvidence({...commit, committedAtUtc: "2026-12-07T00:00:00Z"},
+    {...run, id: 0}, true), false);
+});
+
+test("points must be ordered and cannot publish after an unready earlier point", () => {
+  const earlier = point("NOT_DUE");
+  const later = {...point("PUBLISHED"), pointIndex: 2, evaluationDay: "2027-01-14",
+    minimumOkDays: 40, result: {fromDay: "2026-12-06", toDay: "2027-01-14", okDays: 40,
+      strategyNetReturn: 0.1, benchmarkReturn: 0, excessReturn: 0.1}};
+  const value = snapshot(earlier);
+  value.hypotheses[0].evaluation.points.push(later);
+  assert.throws(() => serializeStatusV2(value), /ALPHA_LAB_POINT_ORDER_INVALID/);
+  later.status = "NOT_DUE";
+  delete later.result;
+  later.pointIndex = 3;
+  assert.throws(() => serializeStatusV2(value), /ALPHA_LAB_POINT_INVALID/);
+});
