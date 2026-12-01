@@ -83,13 +83,14 @@ The branch is display-only data (counts, dates, run ids, returns after publicati
 ## 11. Owner decisions (recommendations first; none taken here)
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Evaluation points per hypothesis (the pre-registered public evaluations) | **two points: after 30 OK observation days (about six weeks, labelled low sample) and after 60 (about three months)**, nothing earlier; commit the schedule before 2026-12-08. Owner rejected 120 days as too long on 2026-12-01 |
+| D1 | Evaluation points per hypothesis (the pre-registered public evaluations) | **two points: after 20 OK observation days (about 2026-12-27, labelled low sample) and after 40 (about 2027-01-16)**; 20 is the shortest defensible figure (see section 12), nothing earlier; commit the schedule before 2026-12-08. Owner rejected 120 and then 30 days as too long on 2026-12-01 and asked for the shortest |
 | D2 | Transport A (status branch + host read) and allowing the host to reach the repository's raw-content host | A; start with the exporter and server steps, enable the host read last |
 | D3 | Review ledger written by pull request (merge is the authentication) | adopt |
 | D4 | Rollout order of section 7 | adopt |
 
 ## 12. Honest limits
-- A short evaluation point is noisy: 30 days is only one and a half holds for the 20-day strategies (28-day reversal, low volatility) and six for the 5-day one. The figures at that point say little about skill; this is why they are labelled low sample, are display only and never feed the e-process, which stays the only test and needs far more days (burn-in 20 days) to pass.
+- **Why 20 days is the floor.** The e-process has a 20-day burn-in (it evaluates nothing before that) and the two 20-day-hold strategies complete exactly one holding period by day 20; the 5-day one completes four. Any earlier figure would describe a position that has not finished its first hold. 20 days is therefore the shortest point that is not a half-finished trade.
+- A short evaluation point is noisy: 20 days is one holding period for the 20-day strategies (28-day reversal, low volatility) and four for the 5-day one, so the figure is close to a single outcome. The figures at that point say little about skill; this is why they are labelled low sample, are display only and never feed the e-process, which stays the only test and needs far more days (burn-in 20 days) to pass.
 - Returns shown after `PUBLISHED` are still a recorded claim of this repository's own recorder, not a third-party audit; the labels say so.
 - The review is only as strong as the chain it is tied to; a complete consistent rewrite of the chain is detectable only through the external anchors (job summary, Git history of the status branch).
 - A single-owner app has no phased fleet rollout; the fallback in step 3 exists so a stale app never breaks.
