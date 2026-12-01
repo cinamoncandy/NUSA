@@ -59,11 +59,16 @@ test("UI v11 back light: two crossing streaks replace the concentric halo, tied 
   assert.doesNotMatch(sphere, /scene\.R \* 1\.19|scene\.breath|breathScale|scanRings/);
   assert.match(sphere, /\[0, LATTICE_BACKGLOW_CROSS\]\.map\(\(offset, i\)/, "two streaks");
   assert.match(sphere, /transform=\{\[\{ scaleY: 0\.3 \}\]\}/, "each streak is a flat ellipse, not a circle");
-  assert.match(sphere, /<Circle cx=\{scene\.cx\} cy=\{scene\.cy\} r=\{scene\.cx\}>/, "long radius is the canvas half-size");
+  assert.match(sphere, /<Circle cx=\{scene\.cx\} cy=\{scene\.cy\} r=\{scene\.cx\} opacity=\{live \? 0\.95 : legible \? 0\.5 : 0\.25\}>/, "long radius is the canvas half-size; opacity sits on the circle, not on a layer Group");
+  assert.match(sphere, /positions=\{\[0\.45, 0\.78, 1\]\}/, "the streak fades smoothly to nothing; no disc edge");
+  assert.match(sphere, /"rgba\(110,150,255,0\)"\]/, "the tail fades to a transparent of its own colour, not black");
+  assert.doesNotMatch(sphere, /rotate: scene\.backglow \+ offset \}\]\} opacity=/, "no opacity on the rotating Group (it would force an offscreen layer)");
   assert.ok(sphere.indexOf("scene.backglow + offset") < sphere.indexOf('color="rgba(14,18,22,0.55)"'), "streaks are drawn behind the ball");
   assert.equal(m.backglowAngle(5000, false), m.LATTICE_BACKGLOW_REST, "still, grey or reduce-motion sphere: fixed angle");
   assert.equal(m.backglowAngle(Number.NaN, true), m.LATTICE_BACKGLOW_REST);
   assert.ok(Math.abs(m.backglowAngle(m.LATTICE_BACKGLOW_TURN_MS, true) - m.LATTICE_BACKGLOW_REST) < 1e-9, "one full turn returns to the rest angle");
+  assert.equal(m.LATTICE_BACKGLOW_TURN_MS, 30000, "one turn takes 30 seconds");
+  assert.equal(m.LATTICE_BACKGLOW_REST, 0.5, "the fixed angle of a still sphere");
   assert.notEqual(m.backglowAngle(7000, true), m.LATTICE_BACKGLOW_REST);
   assert.equal(m.backglowAngle(-1000, true), m.backglowAngle(m.LATTICE_BACKGLOW_TURN_MS - 1000, true), "negative time wraps");
   assert.ok(m.LATTICE_BACKGLOW_CROSS > 0.5 && m.LATTICE_BACKGLOW_CROSS < 2.6, "the two streaks cross at an angle");

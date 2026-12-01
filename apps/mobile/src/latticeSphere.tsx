@@ -154,10 +154,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       {/* UI v11 back light: two long streaks cross behind the ball and turn slowly (no concentric circle). Their long radius is the canvas half-size (scene.cx), so they are never clipped. */}
-      {[0, LATTICE_BACKGLOW_CROSS].map((offset, i) => <Group key={`streak${i}`} origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.backglow + offset }]} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
+      {[0, LATTICE_BACKGLOW_CROSS].map((offset, i) => <Group key={`streak${i}`} origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.backglow + offset }]}>
         <Group origin={vec(scene.cx, scene.cy)} transform={[{ scaleY: 0.3 }]}>
-          <Circle cx={scene.cx} cy={scene.cy} r={scene.cx}>
-            <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={[i === 0 ? "rgba(143,211,242,0.42)" : "rgba(110,150,255,0.34)", "rgba(110,150,255,0.12)", "transparent"]} positions={[0.45, 0.78, 1]} />
+          <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
+            <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={[i === 0 ? "rgba(143,211,242,0.42)" : "rgba(110,150,255,0.34)", "rgba(110,150,255,0.12)", "rgba(110,150,255,0)"]} positions={[0.45, 0.78, 1]} />
           </Circle>
         </Group>
       </Group>)}
