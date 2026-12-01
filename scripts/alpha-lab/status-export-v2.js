@@ -17,11 +17,21 @@ function canonical(value) {
 
 function parseCohortUniverse(bytes) {
   const raw = Buffer.isBuffer(bytes) ? bytes : typeof bytes === "string" ? Buffer.from(bytes, "utf8") : null;
-  if (!raw || crypto.createHash("sha256").update(raw).digest("hex") !== COHORT_UNIVERSE_SHA256) {
+  if (!raw) throw new Error("COHORT_UNIVERSE_UNVERIFIED");
+  let text;
+  try { text = new TextDecoder("utf-8", {fatal: true}).decode(raw); }
+  catch { throw new Error("COHORT_UNIVERSE_UNVERIFIED"); }
+  const withoutCrLf = text.replace(/\r\n/g, "");
+  if (/\r/.test(withoutCrLf) || (text.includes("\r\n") && /\n/.test(withoutCrLf))) {
+    throw new Error("COHORT_UNIVERSE_UNVERIFIED");
+  }
+  const canonicalText = text.replace(/\r\n/g, "\n");
+  const canonicalBytes = Buffer.from(canonicalText, "utf8");
+  if (crypto.createHash("sha256").update(canonicalBytes).digest("hex") !== COHORT_UNIVERSE_SHA256) {
     throw new Error("COHORT_UNIVERSE_UNVERIFIED");
   }
   let document;
-  try { document = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(raw)); }
+  try { document = JSON.parse(canonicalText); }
   catch { throw new Error("COHORT_UNIVERSE_UNVERIFIED"); }
   if (!document || typeof document !== "object" || Array.isArray(document) ||
       !Array.isArray(document.discoveryPool) || !Array.isArray(document.forwardPool) ||

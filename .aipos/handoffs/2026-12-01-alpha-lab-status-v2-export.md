@@ -25,3 +25,11 @@ The pinned universe contains `KRW-A`, while the current E1 registry validator us
 - Exact-head GitHub CI and independent non-author review are pending. No real schedule, review ledger, publisher, hosted artifact restore, server, phone, host, or market-price inputs were exercised.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`. No merge, approval, Ready transition, deployment, or research-market request was performed.
+
+## 2026-12-01 CI follow-up
+
+The failed exact-head CI run `46625865740` was caused by the Windows checkout converting the pinned JSON file's LF line endings to CRLF. The previous test hashed those checkout bytes directly (`b8d27c…`) against the canonical LF hash (`8c145f…`), and the parser then failed closed. This CI failure was not caused by the separate E1 `KRW-A` registry incompatibility.
+
+The v2 parser now accepts either canonical LF bytes or a uniform CRLF checkout by normalizing CRLF to LF before hashing the already-pinned canonical bytes. Mixed line endings, bare carriage returns, invalid UTF-8, and any content change remain rejected. The synthetic test now covers uniform CRLF acceptance and the rejection cases. Focused tests, syntax, scoped lint and `git diff --check` pass locally; exact-head CI for the fix is pending.
+
+The E1 integration blocker remains unchanged: the pinned cohort includes `KRW-A`, which the current E1 registry schema rejects. This work order forbids changing that schema, so no real registration or non-empty E1-backed export is claimed. The direct `pnpm run preflight` wrapper still cannot create its default pnpm store in this sandbox; the five component checks pass when run directly, with `NODE_PATH` set for AIPOS YAML validation. No protected prices, network data, host, or server were used.

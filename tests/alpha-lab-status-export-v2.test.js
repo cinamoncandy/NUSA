@@ -46,9 +46,18 @@ const snapshot = (entry) => ({schemaVersion: 2, hypotheses: [{id: "h", shortName
 test("cohort universe input is hash-pinned and exactly 56 markets", () => {
   const { COHORT_UNIVERSE_SHA256, parseCohortUniverse } = require("../scripts/alpha-lab/status-export-v2");
   const crypto = require("node:crypto");
-  assert.equal(crypto.createHash("sha256").update(COHORT_UNIVERSE_BYTES).digest("hex"), COHORT_UNIVERSE_SHA256);
+  const lfText = COHORT_UNIVERSE_BYTES.toString("utf8").replace(/\r\n/g, "\n");
+  const canonicalBytes = Buffer.from(lfText, "utf8");
+  assert.equal(crypto.createHash("sha256").update(canonicalBytes).digest("hex"), COHORT_UNIVERSE_SHA256);
   assert.deepEqual(parseCohortUniverse(COHORT_UNIVERSE_BYTES), COHORT_UNIVERSE);
-  const changed = Buffer.from(COHORT_UNIVERSE_BYTES);
+  const crlf = Buffer.from(lfText.replace(/\n/g, "\r\n"), "utf8");
+  assert.notEqual(crypto.createHash("sha256").update(crlf).digest("hex"), COHORT_UNIVERSE_SHA256);
+  assert.deepEqual(parseCohortUniverse(crlf), COHORT_UNIVERSE);
+  const mixedEndings = Buffer.from(lfText.replace("\n", "\r\n"), "utf8");
+  assert.throws(() => parseCohortUniverse(mixedEndings), /COHORT_UNIVERSE_UNVERIFIED/);
+  const bareCarriageReturn = Buffer.from(lfText.replace("\n", "\r"), "utf8");
+  assert.throws(() => parseCohortUniverse(bareCarriageReturn), /COHORT_UNIVERSE_UNVERIFIED/);
+  const changed = Buffer.from(canonicalBytes);
   changed[changed.length - 2] ^= 1;
   assert.throws(() => parseCohortUniverse(changed), /COHORT_UNIVERSE_UNVERIFIED/);
 });
