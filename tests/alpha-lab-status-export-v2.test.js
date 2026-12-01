@@ -47,7 +47,9 @@ test("observation requires matching checkpoint and unchanged chains", () => {
   const files = Object.fromEntries(Object.entries(rows).map(([id, values]) => [id + ".jsonl",
     crypto.createHash("sha256").update(values.map((row) => JSON.stringify(row)).join("\n") + "\n").digest("hex")]));
   const checkpoint = { registrationSha256: "a".repeat(64), lastObservationDay: "2026-12-06", files };
-  const observation = { rows, checkpoint: { expected: structuredClone(checkpoint), actual: structuredClone(checkpoint) }, anchorRunId: 12 };
+  const observation = { rows, rawJsonl: Object.fromEntries(Object.entries(rows).map(([id, values]) =>
+    [id, values.map((row) => JSON.stringify(row)).join("\n") + "\n"])),
+    checkpoint: { expected: structuredClone(checkpoint), actual: structuredClone(checkpoint) }, anchorRunId: 12 };
   assert.equal(verifyObservation(observation), true);
   observation.rows[HYPOTHESES[0].id][0].status = "OK";
   assert.equal(verifyObservation(observation), false);
@@ -169,7 +171,9 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     const files = Object.fromEntries(Object.entries(rows).map(([id, entries]) => [id + ".jsonl",
       crypto.createHash("sha256").update(entries.map((row) => JSON.stringify(row)).join("\n") + "\n").digest("hex")]));
     const checkpoint = {registrationSha256: "a".repeat(64), lastObservationDay: "2026-12-25", files};
-    const observation = {rows, checkpoint: {actual: checkpoint, expected: structuredClone(checkpoint)}, anchorRunId: 1};
+    const observation = {rows, rawJsonl: Object.fromEntries(Object.entries(rows).map(([id, entries]) =>
+      [id, entries.map((row) => JSON.stringify(row)).join("\n") + "\n"])),
+      checkpoint: {actual: checkpoint, expected: structuredClone(checkpoint)}, anchorRunId: 1};
     assert.equal(verifyObservation(observation), true);
     entry.evaluationPoints.push({evaluationDay: "2027-01-14", minimumOkDays: 40, lowSample: false});
     const newSchedule = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",

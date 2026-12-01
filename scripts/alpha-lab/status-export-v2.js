@@ -81,7 +81,8 @@ function verifyObservation(observation) {
       if (!Array.isArray(rows) || (rowCount !== null && rows.length !== rowCount)) return false;
       rowCount = rows.length;
       if (rows.length > 0) {
-        const bytes = rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+        const bytes = observation.rawJsonl?.[id];
+        if (typeof bytes !== "string" || bytes !== rows.map((row) => JSON.stringify(row)).join("\n") + "\n") return false;
         const digest = crypto.createHash("sha256").update(bytes).digest("hex");
         if (checkpoint.actual.files[id + ".jsonl"] !== digest) return false;
       }
