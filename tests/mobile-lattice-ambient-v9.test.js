@@ -56,3 +56,13 @@ test("UI v11 motion: the rim turns and three rings swell only when ambient, and 
   assert.ok(sphere.indexOf("scene.rings.map") < sphere.indexOf("scene.plain.map"), "rings are drawn before the nodes");
   assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("UI v11: the rim light")[1], /nodeLight|pulse/i);
 });
+
+test("UI v11: the halo radius is the canvas half-size, tied to scene.cx not to a magic ratio", () => {
+  const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
+  assert.match(sphere, /<Circle cx=\{scene\.cx\} cy=\{scene\.cy\} r=\{scene\.cx\} opacity=/);
+  assert.match(sphere, /RadialGradient c=\{vec\(scene\.cx, scene\.cy\)\} r=\{scene\.cx\} colors=\{\["rgba\(143,211,242,0\.34\)"/);
+  assert.doesNotMatch(sphere, /scene\.R \* 1\.19/);
+  const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  for (const now of [0, 1234, -5000, 1e9]) { assert.ok(m.scanRings(now, true).every((g) => g.r <= 1.15)); assert.ok(Number.isFinite(m.rimAngle(now, true))); }
+  assert.ok(Number.isFinite(m.rimAngle(Number.NaN, true)));
+});

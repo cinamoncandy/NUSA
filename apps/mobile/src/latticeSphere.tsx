@@ -149,9 +149,9 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   const tone = live || legible ? latticePalette.edge : wavePalette.idle;
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
-      {/* UI v11: a wide two-tone halo (ice into deep blue) that fills the canvas, then a lit volume inside the ball. */}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.19} opacity={(live ? 0.95 : legible ? 0.5 : 0.25) * scene.breath}>
-        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.R * 1.19} colors={["rgba(143,211,242,0.34)", "rgba(110,150,255,0.14)", "transparent"]} positions={[0.62, 0.84, 1]} />
+      {/* UI v11: a wide two-tone halo (ice into deep blue) whose radius is exactly the canvas half-size (scene.cx), so it can never be clipped, then a lit volume inside the ball. */}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={(live ? 0.95 : legible ? 0.5 : 0.25) * scene.breath}>
+        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={["rgba(143,211,242,0.34)", "rgba(110,150,255,0.14)", "transparent"]} positions={[0.62, 0.84, 1]} />
       </Circle>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
