@@ -64,6 +64,17 @@ function syntheticObservation(dayCount = 1, status = "OK") {
   return {rows, rawJsonl, checkpoint: {expected: structuredClone(checkpoint), actual: structuredClone(checkpoint)}, anchorRunId: 12};
 }
 
+function refreshObservationFileAndCheckpoint(observation, id) {
+  const crypto = require("node:crypto");
+  const bytes = observation.rows[id].map((row) => JSON.stringify(row)).join("\n") + "\n";
+  observation.rawJsonl[id] = bytes;
+  const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+  for (const checkpoint of [observation.checkpoint.expected, observation.checkpoint.actual]) {
+    checkpoint.files[id + ".jsonl"] = digest;
+  }
+  return digest;
+}
+
 function syntheticScheduleBytes() {
   const {HYPOTHESES, FIRST_SIGNAL_DAY} = require("../scripts/alpha-lab/cohort1");
   const {canonical} = require("../scripts/alpha-lab/status-export-v2");
@@ -77,26 +88,34 @@ function syntheticScheduleBytes() {
     windowFromDay: new Date(FIRST_SIGNAL_DAY).toISOString().slice(0, 10)}) + "\n", "utf8");
 }
 
-function syntheticStatusInputs({dayCount = 1, today = "2026-12-08", runEvent = null} = {}) {
-  const crypto = require("node:crypto");
+function syntheticCohortRegistryState(universe = COHORT_UNIVERSE) {
   const {HYPOTHESES} = require("../scripts/alpha-lab/cohort1");
-  const {buildStatusV2} = require("../scripts/alpha-lab/status-export-v2");
   const signalSpecs = {
     low_volatility_20d: {kind: "low_volatility", lookbackDays: 20},
     long_term_reversal_28d: {kind: "long_term_reversal", lookbackDays: 28},
     short_term_reversal_1d: {kind: "short_term_reversal", lookbackDays: 1},
   };
-  const registryState = syntheticRegistryState(HYPOTHESES.map(({id, signal, hold}) => ({id,
-    shortNameKo: id, hold, universe: COHORT_UNIVERSE, signal: signalSpecs[signal]})));
+  return syntheticRegistryState(HYPOTHESES.map(({id, signal, hold}) => ({id,
+    shortNameKo: id, hold, universe, signal: signalSpecs[signal]})));
+}
+
+function syntheticStatusInput({dayCount = 1, today = "2026-12-08", runEvent = null,
+  observation = syntheticObservation(dayCount), registryState = syntheticCohortRegistryState()} = {}) {
+  const crypto = require("node:crypto");
   const scheduleBytes = syntheticScheduleBytes();
   const scheduleSha256Pinned = crypto.createHash("sha256").update(scheduleBytes).digest("hex");
-  return buildStatusV2({registryState, cohortUniverseBytes: COHORT_UNIVERSE_BYTES, scheduleBytes,
-    scheduleSha256Pinned, observation: syntheticObservation(dayCount), today,
+  return {registryState, cohortUniverseBytes: COHORT_UNIVERSE_BYTES, scheduleBytes,
+    scheduleSha256Pinned, observation, today,
     scheduleCommit: {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"},
     firstObservationRun: {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-06T00:00:00Z"},
     scheduleIsAncestorOfFirstRun: true,
     runEvent: runEvent || {runId: 12, conclusion: "success", createdAtUtc: `${today}T00:40:00Z`, reasonCode: null},
-    reviewLedgerRows: []});
+    reviewLedgerRows: []};
+}
+
+function syntheticStatusInputs(options = {}) {
+  const {buildStatusV2} = require("../scripts/alpha-lab/status-export-v2");
+  return buildStatusV2(syntheticStatusInput(options));
 }
 
 test("cohort universe input is hash-pinned and exactly 56 markets", () => {
@@ -635,11 +654,26 @@ test("E1 registry round-trips the pinned cohort universe including KRW-A", () =>
   }
 });
 
-test("checkpoint digest mismatch is rejected even when both digests are well formed", () => {
+test("checkpoint registrationSha256 mismatch is rejected even when both digests are well formed", () => {
   const {verifyObservation} = require("../scripts/alpha-lab/status-export-v2");
   const observation = syntheticObservation(1);
   observation.checkpoint.actual.registrationSha256 = "b".repeat(64);
   assert.equal(verifyObservation(observation), false);
+});
+
+test("matching checkpoint objects still reject a wrong per-file JSONL digest as CHAIN_UNVERIFIED", () => {
+  const observation = syntheticObservation(20);
+  const fileKey = "C1_LOWVOL20_H20.jsonl";
+  for (const checkpoint of [observation.checkpoint.expected, observation.checkpoint.actual]) {
+    checkpoint.files[fileKey] = "f".repeat(64);
+  }
+  assert.deepEqual(observation.checkpoint.expected, observation.checkpoint.actual);
+  assert.notEqual(observation.checkpoint.actual.files[fileKey],
+    require("node:crypto").createHash("sha256").update(observation.rawJsonl.C1_LOWVOL20_H20).digest("hex"));
+
+  const result = syntheticStatusInputs({dayCount: 20, today: "2026-12-26", observation});
+  assert.ok(result.hypotheses.every(({evaluation}) => evaluation.points.every((entry) =>
+    entry.status === "WITHHELD" && entry.reasonCode === "CHAIN_UNVERIFIED")));
 });
 
 test("checkpoint lastObservationDay must equal the final chained row day", () => {
@@ -648,6 +682,30 @@ test("checkpoint lastObservationDay must equal the final chained row day", () =>
   observation.checkpoint.expected.lastObservationDay = "2026-12-07";
   observation.checkpoint.actual.lastObservationDay = "2026-12-07";
   assert.equal(verifyObservation(observation), false);
+});
+
+test("observation rejects rehashed file edits unless row chains and canonical row days also verify", () => {
+  const {verifyObservation} = require("../scripts/alpha-lab/status-export-v2");
+  const {chain} = require("../scripts/alpha-lab/cohort1");
+  const id = "C1_LOWVOL20_H20";
+
+  const editedValue = syntheticObservation(2);
+  editedValue.rows[id][0].strategyNet = 0.123;
+  const editedDigest = refreshObservationFileAndCheckpoint(editedValue, id);
+  assert.deepEqual(editedValue.checkpoint.expected, editedValue.checkpoint.actual);
+  assert.equal(editedValue.checkpoint.actual.files[id + ".jsonl"], editedDigest);
+  assert.equal(editedValue.rawJsonl[id], editedValue.rows[id].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  assert.equal(verifyObservation(editedValue), false);
+
+  const editedDay = syntheticObservation(2);
+  const plain = editedDay.rows[id].map(({prev, hash, ...row}) => row);
+  plain[0].day = "2026-12-05";
+  editedDay.rows[id] = chain(plain);
+  const rehashedDigest = refreshObservationFileAndCheckpoint(editedDay, id);
+  assert.deepEqual(editedDay.checkpoint.expected, editedDay.checkpoint.actual);
+  assert.equal(editedDay.checkpoint.actual.files[id + ".jsonl"], rehashedDigest);
+  assert.equal(editedDay.rows[id][0].hash, chain(plain)[0].hash);
+  assert.equal(verifyObservation(editedDay), false);
 });
 
 test("schedule digest mismatch is rejected", () => {
@@ -691,6 +749,16 @@ test("published result rejects a toDay that differs from the pinned evaluation d
     strategyNetReturn: 0.1, benchmarkReturn: 0, excessReturn: 0.1};
   assert.throws(() => serializeStatusV2(snapshot({...point("PUBLISHED"), result})),
     /ALPHA_LAB_RESULT_INVALID/);
+});
+
+test("published result rejects an incorrect fromDay or okDays", () => {
+  const base = {fromDay: "2026-12-06", toDay: "2026-12-27", okDays: 20,
+    strategyNetReturn: 0.1, benchmarkReturn: 0, excessReturn: 0.1};
+  assert.doesNotThrow(() => serializeStatusV2(snapshot({...point("PUBLISHED"), result: base})));
+  assert.throws(() => serializeStatusV2(snapshot({...point("PUBLISHED"),
+    result: {...base, fromDay: "2026-12-07"}})), /ALPHA_LAB_RESULT_INVALID/);
+  assert.throws(() => serializeStatusV2(snapshot({...point("PUBLISHED"),
+    result: {...base, okDays: 19}})), /ALPHA_LAB_RESULT_INVALID/);
 });
 
 test("return escape guard rejects a result on a non-PUBLISHED point", () => {
@@ -746,6 +814,23 @@ test("parseable tampering of the 56-market universe is refused by the pinned has
   assert.notEqual(require("node:crypto").createHash("sha256").update(tamperedBytes).digest("hex"),
     COHORT_UNIVERSE_SHA256);
   assert.throws(() => parseCohortUniverse(tamperedBytes), /COHORT_UNIVERSE_UNVERIFIED/);
+});
+
+test("registry rejects a same-length cohort universe with one market replaced", () => {
+  const {buildStatusV2} = require("../scripts/alpha-lab/status-export-v2");
+  const registryState = syntheticCohortRegistryState();
+  const id = "C1_LOWVOL20_H20";
+  const registered = registryState.hypotheses.get(id);
+  const changedUniverse = registered.universe.filter((market) => market !== "KRW-BTC");
+  changedUniverse.push("KRW-ZZZTEST");
+  changedUniverse.sort();
+  assert.equal(changedUniverse.length, registered.universe.length);
+  assert.equal(new Set(changedUniverse).size, registered.universe.length);
+  assert.deepEqual(changedUniverse.filter((market) => !registered.universe.includes(market)), ["KRW-ZZZTEST"]);
+  assert.deepEqual(registered.universe.filter((market) => !changedUniverse.includes(market)), ["KRW-BTC"]);
+  registryState.hypotheses.set(id, {...registered, universe: changedUniverse});
+
+  assert.throws(() => buildStatusV2(syntheticStatusInput({registryState})), /COHORT_REGISTRY_MISMATCH/);
 });
 
 test("run-event reason codes preserve known non-OTHER values and reject unknown values", () => {
