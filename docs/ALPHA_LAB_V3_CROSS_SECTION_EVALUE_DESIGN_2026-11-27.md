@@ -57,3 +57,11 @@ What it does not show: real data, real cross-market correlation beyond one facto
 
 ## 6. Not done here
 No code on the host, no workflow, no market data read, no release, no gate or policy value. No strategy is claimed.
+
+## Recorder continuity and recovery
+
+The scheduled recorder requires an owner-approved genesis marker and a contiguous sequence of successful main-branch runs. The initialized marker binds a historical registry sequence and row hash. Later registrations whose recorded time is earlier than marker approval are refused. The registration timestamp comes from the writer's clock and is not independent proof of time. An intentional marker update must be reviewed against the registry history.
+
+When a scheduled run fails, is cancelled or times out, a later run cannot skip it. In GitHub Actions, rerun the oldest unsuccessful run first, then rerun each later blocked run in order. The guard verifies that the immediately preceding attempt failed, was cancelled or timed out and that the prior successful run number is contiguous. The first run can be retried only while its marker is UNINITIALIZED and no hypothesis is eligible. The transition to INITIALIZED needs the reviewed marker before the next scheduled run.
+
+This recovery needs the previous runs, their anchor logs and their unexpired artifacts to remain available. If any of them is unavailable, or a scheduled run cannot be rerun, the recorder stops. An owner-reviewed recovery decision and a separately reviewed implementation are needed before any new baseline; a marker alone does not reconstruct lost data. Actions artifacts are configured for 90-day retention, while the availability of the run and log must be checked separately. The real hosted retry and artifact restoration path has not yet been exercised.
