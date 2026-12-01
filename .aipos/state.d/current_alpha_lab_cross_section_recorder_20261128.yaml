@@ -4,7 +4,7 @@ current_alpha_lab_cross_section_recorder_20261128:
   branch: codex/cross-section-recorder-20261128
   pull_request: 3361
   pr_creation_commit: b8466ada98fa51f85a009576a9cfdbe28f9cf225
-  implementation_sha: 9c66b224272ffa7ac6781b11b706f2ece525c538
+  implementation_sha: 887f971b21302334d657b1d3a94e413bf2a6a286
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   scope: registered_hypothesis_only_forward_cross_section_recording_and_eprocess
   registered_hypotheses: 0
@@ -61,6 +61,11 @@ current_alpha_lab_cross_section_recorder_20261128:
     diff_check: PASS
     annual_alpha_budget_guard: FAIL_CLOSED_BY_UTC_REGISTRATION_YEAR_AGAINST_CANONICAL_PROGRAMME_JSON
     e1_registry_compatibility_smoke: PASS_0_9_REJECTED_AGAINST_0_05_PROGRAMME_ALPHA
-    exact_head_ci: PENDING_REVIEW_FIX_PUSH
+    exact_head_ci: PASS_RUN_46611893861
+    exact_head_ci_companions: PASS_RUNS_46611893798_46611881604_46611893854_46611893924_46611893849_46611893732
+    exact_head_ci_skipped_optional: CAUSAL_REGRESSION_CONTRACT_AND_ATTESTATION
+    actual_paper_runtime_evidence: PASS_46611893798_PUBLIC_TICKER_E2E_NOT_RECORDER_OR_HOST
+    non_author_review: PENDING
+    hosted_recorder_schedule_and_artifact_restore: NOT_VERIFIED
   evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
-  next: Push the validated R3361-1/R3361-2 repairs to existing Draft PR #3361; inspect exact-head CI and read any renewed PAPER runtime evidence failure log as R3361-6 requires; obtain a fresh non-author review; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
+  next: Keep Draft PR #3361 blocked until fresh non-author review and owner-reviewed checkpoint recovery disposition; hosted schedule and artifact restore remain unverified; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.
