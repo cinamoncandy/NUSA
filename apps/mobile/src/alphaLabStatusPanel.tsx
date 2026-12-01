@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { AlphaLabStatusLoadResult } from "./alphaLabStatusClient";
-import { fieldRadii, labelFont } from "./designSystem";
+import { glassSurface, labelFont } from "./designSystem";
 import { useTheme } from "./ThemeProvider";
 
 const STATE_LABEL: Readonly<Record<string, string>> = Object.freeze({
@@ -27,7 +27,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
   onRefresh: () => void;
 }>) {
   const { theme } = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]} testID="alpha-lab-status-panel">
+  return <View style={styles.card} testID="alpha-lab-status-panel">
     <View style={styles.header}>
       <View><Text style={[styles.kicker, { color: theme.colors.aiSignalEnd }]}>ALPHA LAB · 읽기 전용</Text><Text style={[styles.title, { color: theme.colors.text }]}>가설 확인 일정</Text></View>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: refreshing }} disabled={refreshing} onPress={onRefresh} testID="alpha-lab-status-refresh">
@@ -48,7 +48,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 20, marginTop: 14, marginBottom: 8, padding: 16, borderWidth: 1, borderRadius: fieldRadii.lg, gap: 12 },
+  card: { marginHorizontal: 20, marginTop: 14, marginBottom: 8, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius, gap: 12 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   kicker: { fontSize: labelFont(10), fontWeight: "600", letterSpacing: 1.1 },
   title: { marginTop: 4, fontSize: 18, lineHeight: 24, fontWeight: "600" },

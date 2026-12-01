@@ -345,6 +345,16 @@ export const fieldHero = Object.freeze({
 
 /** Card / control corner radii for presenters that style in a static StyleSheet. Same values as the active theme's radii. */
 export const fieldRadii = Object.freeze({ md: 12, lg: 18, xl: 24 } as const);
+/**
+ * Glass surface (UI v9): the one look of a card or tile on the dark ground: a faint lit fill, a thin ice border and a brighter top edge.
+ * Shared so the tiles of every tab, the 기록 tiles and the Lab status card read as one family. No gradient library is needed.
+ */
+export const glassSurface = Object.freeze({
+  fill: "rgba(255,255,255,0.035)",
+  border: "rgba(191,233,255,0.16)",
+  topEdge: "rgba(255,255,255,0.26)",
+  radius: 22,
+} as const);
 
 export const fieldMotion = Object.freeze({
   settleMs: 500,
