@@ -862,7 +862,7 @@ test("registry reader rejects a validly hashed event timestamp earlier than its 
 
 test("unsupported registered signals and observations past the last look never fetch", async (t) => {
   const root = fixtureDirectory(t);
-  const unsupportedSpec = { ...specFor("unsupported-fixture-only"), signal: { kind: "not-yet-supported" } };
+  const unsupportedSpec = { ...specFor("unsupported-fixture-only"), signal: { kind: "low_volatility", lookbackDays: 20 } };
   const unsupported = writeRegisteredFixture(root, unsupportedSpec);
   assert.equal(unsupported.registration.supported, false);
   const firstRow = JSON.parse(fs.readFileSync(unsupported.registryPath, "utf8").trimEnd());
