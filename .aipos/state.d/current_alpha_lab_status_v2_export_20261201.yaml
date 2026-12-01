@@ -2,13 +2,14 @@ current_alpha_lab_status_v2_export_20261201:
   work_order: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
   pull_request: 3377
   branch: codex/alpha-lab-status-v2-20261201
-  status: GUARD_TESTS_LOCAL_VALIDATED_PENDING_PUSH
+  status: GUARD_TESTS_PUSHED_CI_PENDING
+  test_commit: c8076250b2f7330bc45a4c42123705d180b96d3c
   base_sha: 358fa133a340f1ab5b56375d3024f72b4ab28cf0
   local_sync_commit: de310d4742481e8fdd733cd12861a43249bce080
   last_checked_main_sha: 9d9d201f81fd4c62ac884ac85e9bf60a802a42b0
   validation: "Current-main synced exporter/v1/registry/cohort command 82/82 PASS, including the 11 owner-requested guard-negative tests; 13/13 isolated guard-removal mutations were killed by the associated test. Node checks and git diff --check pass. Prior AIPOS YAML/provenance/drift/conformance, CURRENT_TRUTH, workflow-authority, zero-authority, runtime, portability, platform-independent and Android-contract checks remain passing. pnpm preflight not retried after the recorded ENOSPC/npm failure."
   resolved_blocker: "Main includes #3361 and #3382; current E1 MARKET_RE accepts KRW-A. A temp-directory test now registers and reads back the full synthetic 56-market universe. No real registration or market data used."
-  test_followup: "Added checkpoint digest/day, schedule digest/canonical bytes, evaluation-day/stale boundaries, published toDay, direct return-placement, STALE interruption, [-1,100] result bounds, pinned-universe tampering, and runEvent reason-code negatives. PR remains at the prior pushed head until the local test commit is pushed."
-  next: "Commit/push the guard-negative tests to this PR branch, update the PR validation note, then verify exact-head check metadata without opening artifacts. Keep Draft and request a fresh non-author review."
+  test_followup: "Added checkpoint digest/day, schedule digest/canonical bytes, evaluation-day/stale boundaries, published toDay, direct return-placement, STALE interruption, [-1,100] result bounds, pinned-universe tampering, and runEvent reason-code negatives. Commit c8076250 was pushed to the existing PR branch; 13/13 guard-removal mutations were killed."
+  next: "AIPOS evidence-only follow-up commit will start a new check set. Verify that final PR head's check metadata without opening artifacts, then obtain a fresh non-author review. Keep Draft."
   owner_authorization: "Standard PR push may trigger the existing WO-0059 public-ticker workflow once; owner explicitly allowed that run and prohibited opening CI artifacts."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

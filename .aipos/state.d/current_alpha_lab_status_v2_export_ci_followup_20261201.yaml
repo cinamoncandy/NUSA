@@ -3,7 +3,8 @@ current_alpha_lab_status_v2_export_ci_followup_20261201:
   pull_request: 3377
   branch: codex/alpha-lab-status-v2-20261201
   prior_head: 62ac382c67f03f42cb8f95ba7fc03f5fd24ecd15
-  status: GUARD_TESTS_LOCAL_VALIDATED_PENDING_PUSH
+  status: GUARD_TESTS_PUSHED_CI_PENDING
+  test_commit: c8076250b2f7330bc45a4c42123705d180b96d3c
   former_base_sha: 30fda89d40f1e8ba950381ba0a741348f0fd6820
   synced_base_sha: 358fa133a340f1ab5b56375d3024f72b4ab28cf0
   last_checked_main_sha: 9d9d201f81fd4c62ac884ac85e9bf60a802a42b0
@@ -19,5 +20,5 @@ current_alpha_lab_status_v2_export_ci_followup_20261201:
   aipos_validation_after_sync: "AIPOS YAML 864 files; provenance, drift, conformance, CURRENT_TRUTH 6/6, workflow authority 54, zero-authority, runtime, portability, platform-independent and Android-contract checks all PASS."
   preflight: "Not retried. Earlier run contacted npm during dependency installation and failed with ENOSPC; the work order said not to retry."
   owner_authorization: "The standard WO-0059 public ticker workflow triggered by the push is explicitly authorized by owner; inspect run/check metadata only and do not open artifacts."
-  next: "Commit and push the tests to the existing PR branch, update the validation note, then verify fresh exact-head check metadata without opening artifacts. Keep PR #3377 Draft and obtain non-author review. No real registry, schedule, ledger, host, server or research candles used."
+  next: "An AIPOS evidence-only follow-up commit will start a new check set. Verify that final PR head's check metadata without opening artifacts, then obtain non-author review. Keep PR #3377 Draft. No real registry, schedule, ledger, host, server or research candles used."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
