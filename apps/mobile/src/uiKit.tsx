@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { fieldFonts } from "./fieldFonts";
-import { labelFont, readableFont } from "./designSystem";
+import { glassSurface, labelFont, readableFont } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 
 /** One status sentence with a single dot. Replaces banners, chips and status cards. */
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   tileCell: { width: "48%", flexGrow: 1 },
   tileFull: { width: "100%" },
   // Glass tile (UI v9): a faint lit surface, a thin ice border and a brighter top edge give depth without a gradient library.
-  tile: { minHeight: 104, padding: 16, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(191,233,255,0.16)", borderTopColor: "rgba(255,255,255,0.26)", backgroundColor: "rgba(255,255,255,0.035)", borderRadius: 22 },
+  tile: { minHeight: 104, padding: 16, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius },
   tileLabel: { color: calmColors.muted, fontSize: readableFont(12) },
   // Display face with tabular figures: the mono face spread the comma of a amount like ₩6,925 too wide.
   tileValue: { fontSize: readableFont(24), lineHeight: 32, letterSpacing: -0.4, fontVariant: ["tabular-nums"] },

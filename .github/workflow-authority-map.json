@@ -352,6 +352,11 @@
       ],
       "secrets": false,
       "environment": null
+    },
+    "research-cross-section.yml:record": {
+      "write": [],
+      "secrets": false,
+      "environment": null
     }
   },
   "acknowledgedDebt": {}
