@@ -2,11 +2,13 @@ current_alpha_lab_status_v2_export_20261201:
   work_order: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
   pull_request: 3377
   branch: codex/alpha-lab-status-v2-20261201
-  status: SYNCED_LOCAL_VALIDATED_DRAFT_REVIEW_PENDING
+  status: GUARD_TESTS_LOCAL_VALIDATED_PENDING_PUSH
   base_sha: 358fa133a340f1ab5b56375d3024f72b4ab28cf0
   local_sync_commit: de310d4742481e8fdd733cd12861a43249bce080
-  validation: "After syncing current main, 71/71 focused exporter/v1/registry/cohort tests PASS; A12 burn-in/public-evaluation independence passes; synthetic E1 writer/read-back round-trip preserves all 56 pinned markets including KRW-A; node --check, git diff --check, AIPOS YAML/provenance/drift/conformance, CURRENT_TRUTH 6/6, workflow authority (54), zero-authority, runtime, portability, platform-independent, Android-contract checks pass. pnpm preflight not retried per prior work-order instruction after the ENOSPC/npm failure."
+  last_checked_main_sha: 9d9d201f81fd4c62ac884ac85e9bf60a802a42b0
+  validation: "Current-main synced exporter/v1/registry/cohort command 82/82 PASS, including the 11 owner-requested guard-negative tests; 13/13 isolated guard-removal mutations were killed by the associated test. Node checks and git diff --check pass. Prior AIPOS YAML/provenance/drift/conformance, CURRENT_TRUTH, workflow-authority, zero-authority, runtime, portability, platform-independent and Android-contract checks remain passing. pnpm preflight not retried after the recorded ENOSPC/npm failure."
   resolved_blocker: "Main includes #3361 and #3382; current E1 MARKET_RE accepts KRW-A. A temp-directory test now registers and reads back the full synthetic 56-market universe. No real registration or market data used."
-  next: "Before non-author review, verify exact-head CI/check metadata on GitHub without opening artifacts; then request the named reviewer. Keep PR #3377 Draft. No schedule, review ledger, host restore, server, or market candles were read."
+  test_followup: "Added checkpoint digest/day, schedule digest/canonical bytes, evaluation-day/stale boundaries, published toDay, direct return-placement, STALE interruption, [-1,100] result bounds, pinned-universe tampering, and runEvent reason-code negatives. PR remains at the prior pushed head until the local test commit is pushed."
+  next: "Commit/push the guard-negative tests to this PR branch, update the PR validation note, then verify exact-head check metadata without opening artifacts. Keep Draft and request a fresh non-author review."
   owner_authorization: "Standard PR push may trigger the existing WO-0059 public-ticker workflow once; owner explicitly allowed that run and prohibited opening CI artifacts."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

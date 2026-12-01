@@ -3,9 +3,10 @@ current_alpha_lab_status_v2_export_ci_followup_20261201:
   pull_request: 3377
   branch: codex/alpha-lab-status-v2-20261201
   prior_head: 62ac382c67f03f42cb8f95ba7fc03f5fd24ecd15
-  status: SYNCED_LOCAL_VALIDATED_DRAFT_REVIEW_PENDING
+  status: GUARD_TESTS_LOCAL_VALIDATED_PENDING_PUSH
   former_base_sha: 30fda89d40f1e8ba950381ba0a741348f0fd6820
   synced_base_sha: 358fa133a340f1ab5b56375d3024f72b4ab28cf0
+  last_checked_main_sha: 9d9d201f81fd4c62ac884ac85e9bf60a802a42b0
   local_sync_commit: de310d4742481e8fdd733cd12861a43249bce080
   previous_ci_head: df49e26d4738b0c3699a71751203d97772188001
   previous_ci_runs: "CI 46637778738; Actual PAPER 46637778818; LIVE activation 46637778739; LIVE capability 46637778752; LIVE transport 46637778783; read-only broker 46637778745; all success. Artifacts not opened."
@@ -14,9 +15,9 @@ current_alpha_lab_status_v2_export_ci_followup_20261201:
   change: "Normalize uniform CRLF to LF before hashing/parsing the pinned static universe; reject mixed endings, bare CR, invalid UTF-8, and content changes."
   validation: "71/71 focused alpha-lab exporter/registry/cohort tests PASS; node --check; scoped ESLint; git diff --check; runtime, portability, platform-independent, Android contract, AIPOS YAML (NODE_PATH=/tmp/nusa-e1/node_modules), AIPOS drift/conformance/provenance/index, workflow authority map, and CURRENT_TRUTH tests pass. pnpm run preflight failed after automatic workspace dependency installation contacted npm and partially fetched packages, then hit ENOSPC; generated pnpm store and node_modules/.pnpm were removed."
   resolved_blocker: "#3361 and #3382 are merged on main; current registry accepts KRW-A. The replacement synthetic E1 test writes and reads back the complete pinned 56-market cohort universe."
-  validation_after_sync: "Node test command from the work order: 71/71 PASS; A12 explicitly covers 19/20 public days separately from cohort e-process burn-in; node --check both exporter scripts; git diff --check."
+  validation_after_sync: "After owner-requested guard-negative additions, work-order focused command: 82/82 PASS; A12 is unchanged. Thirteen isolated guard-removal mutations were all killed by their corresponding tests. node --check test and exporter; git diff --check pass."
   aipos_validation_after_sync: "AIPOS YAML 864 files; provenance, drift, conformance, CURRENT_TRUTH 6/6, workflow authority 54, zero-authority, runtime, portability, platform-independent and Android-contract checks all PASS."
   preflight: "Not retried. Earlier run contacted npm during dependency installation and failed with ENOSPC; the work order said not to retry."
   owner_authorization: "The standard WO-0059 public ticker workflow triggered by the push is explicitly authorized by owner; inspect run/check metadata only and do not open artifacts."
-  next: "Verify fresh exact-head check metadata on GitHub without opening artifacts, then obtain non-author review. Keep PR #3377 Draft and do not merge. No real registry, schedule, ledger, host, server or research candles used."
+  next: "Commit and push the tests to the existing PR branch, update the validation note, then verify fresh exact-head check metadata without opening artifacts. Keep PR #3377 Draft and obtain non-author review. No real registry, schedule, ledger, host, server or research candles used."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
