@@ -31,24 +31,54 @@ A hypothesis carries two independent blocks, so a broken recorder never erases a
 - **Proof that the schedule predates observation (corrected 2026-12-01).** The first version of this design relied on a `recordedAtUtc` on the first observation row; **cohort 1 rows have no such field** (the cohort 1 row carries only `day`, `status` and the computed values), so that check cannot exist. The evidence is instead taken from GitHub, never from a timestamp inside the schedule file or the rows, and is **injected** into the pure exporter by the publisher step: (1) `scheduleCommit = { sha, committedAtUtc }`, the last commit on main that touched `research/alpha-lab/evaluation-schedule.json` (`git log -1 --format=%H%x09%cI -- <file>`, the committer time GitHub sets when the PR merges); (2) `firstObservationRun = { id, headSha, createdAtUtc }`, the earliest successful run of the recorder workflow whose checkpoint manifest shows at least one observation day, read from the Actions REST API (trusted run metadata); (3) `scheduleIsAncestorOfFirstRun`, the result of `git merge-base --is-ancestor <scheduleCommit.sha> <firstObservationRun.headSha>` computed by the publisher. **Primary test is the ancestry (clock-free):** the schedule's commit must be an ancestor of the commit the first observation run executed on. **Secondary test:** `scheduleCommit.committedAtUtc` is earlier than `firstObservationRun.createdAtUtc`. If any input is missing, malformed, or either test fails, evaluation is `WITHHELD` with `SCHEDULE_UNVERIFIED`; the exporter never infers it. The file's content hash is also checked to equal the value pinned in the pre-registration document, and any later edit of the schedule file (a newer last commit that is not an ancestor of the first run) is itself `SCHEDULE_UNVERIFIED`.
 - **Several fixed points, each published once.** Each evaluation point is a pre-registered day; a point is published once, covers exactly `windowFromDay..evaluationDay`, and a later point does not rewrite an earlier one. Early points are labelled **low sample** on the phone ("중간 결과 · 표본 적음") and never change the e-process or any claim.
 - **Window rule.** The published result covers exactly `windowFromDay..evaluationDay` of its point, never later days; later observations keep accumulating but are not part of the published figure (no peeking at a longer run).
-- **Status values** (`evaluation.status`):
+- **Status values** (`evaluation.points[].status`, one object per pre-registered point, exact shape in section 6):
   - `NOT_DUE`: today (UTC date of the exporter) is before `evaluationDay`, or the observation chain has not reached it. **No return field is present at all** (the keys are absent, not zero or null-with-hint).
   - `WITHHELD`: due, but any of these holds: date unknown or unparsable (`DATE_UNKNOWN`), exporter clock earlier than the last observation (`CLOCK_INVALID`), schedule hash mismatch or file missing (`SCHEDULE_UNVERIFIED`), chain or anchor not verified (`CHAIN_UNVERIFIED`), `okDays < minimumOkDays` (`TOO_FEW_DAYS`), any NO_DATA day (`NO_DATA_DAYS`), gap markets above the pre-registered limit (`GAP_MARKETS`), stale recording at the evaluation day (`RECORDING_STALE`), flooded or invalid summary (`SUMMARY_INVALID`). Carries only `reasonCode`; **no return field**.
   - `PUBLISHED`: every check above passed; carries the three figures (section 4).
 - **Default is no numbers.** Any code path that is not an explicit `PUBLISHED` produces no figure; a test pins that the serializer cannot emit a return key unless `status === "PUBLISHED"`.
 
 ## 4. The published result: three figures, one period (item 3)
-`evaluation.result = { fromDay, toDay, okDays, strategyNetReturn, benchmarkReturn, excessReturn }`, all computed by the **recorder's own `summarizeRows` fields** over the same OK days (cost-net strategy, the basket control, and their difference in percentage points; the difference is the difference of the two cumulative returns, which is what the recorder already computes). The contract requires `excessReturn == strategyNetReturn - benchmarkReturn` within 1e-9 and the same window for all three.
+`evaluation.points[].result = { fromDay, toDay, okDays, strategyNetReturn, benchmarkReturn, excessReturn }`, all computed by the **recorder's own `summarizeRows` fields** over the same OK days (cost-net strategy, the basket control, and their difference in percentage points; the difference is the difference of the two cumulative returns, which is what the recorder already computes). The contract requires `excessReturn == strategyNetReturn - benchmarkReturn` within 1e-9 and the same window for all three.
 - **Phone rendering rule (loss stays a loss).** Figures are shown as three labelled values side by side: `전략 −19.0% · 대조군 −36.0% · 차이 +17.0%p`. A negative `strategyNetReturn` is drawn with the loss colour, an explicit minus sign and the word "손실"; the positive difference is neutral and reads "대조군보다 17.0%p 덜 잃었어요", never green and never labelled profit. A positive strategy return is shown plainly without a "success" label. The three numbers never appear without the period (`from..to`) and the line "기록된 주장 · 서버가 검증한 결과 아님".
 - Percent formatting uses a fixed rule (one decimal, true minus sign U+2212, tabular figures); the figures are never rounded into a sign change (a value in (-0.05%, 0) renders `−0.0%`, not `0.0%`).
 
 ## 5. Reviews bound to the observation range (item 4)
 - **Review record** (append-only, hash-chained, added by pull request so merging is the authentication): `docs/research-ledger/alpha-lab-reviews.jsonl`, each row `{ hypothesisId, reviewedThroughDay, recordTipSha256, observationCount, verdictCode (CONFIRMED | REJECTED | NEEDS_MORE_DATA), reviewerKind ("independent-review"), reference (PR number or commit sha), reviewedAtUtc, prevRowSha256 }`. `recordTipSha256` is the observation chain hash **at** `reviewedThroughDay`.
 - **Scope computation (exporter, from the chain):** `review.coversThroughDay`, `review.observationsSinceReview` (OK or NO_DATA rows after that day), `review.currentTipMatches` (true only when the recomputed chain hash at `reviewedThroughDay` equals the stored `recordTipSha256` **and** that day is still in the verified chain). The phone shows "검토 12-20까지 확인 · 이후 관측 9일은 검토 범위 밖" whenever `observationsSinceReview > 0`, and never shows an unscoped "검토 완료". A mismatched tip is shown as "검토한 기록과 지금 기록이 달라요" and does not count as a review.
-- A review never changes `research` or `evaluation`; it is displayed beside them. `CONFIRMED` is still labelled as a recorded independent review, not as a live permission or a PAPER admission.
+- A review never changes `research` or `evaluation.points`; it is displayed beside them. `CONFIRMED` is still labelled as a recorded independent review, not as a live permission or a PAPER admission.
 
-## 6. Contract v2 (shape)
-`schemaVersion: 2`; per hypothesis `{ id, shortNameKo, research:{state,nextLookDate,lastVerdictCode}, recording:{…}, evaluation:{status, reasonCode?, evaluationDay, windowFromDay, result?}, review: null | {…} }`, exact keys at every level, every enum closed, dates `YYYY-MM-DD`, numbers finite and bounded (returns in [-1, 100]), strings from fixed lists only. `result` and any return key are permitted **only** when `evaluation.status === "PUBLISHED"`; `reasonCode` only when `WITHHELD`; `interruption` only when `INTERRUPTED`/`STALE`. The validator in `packages/contracts` is the single gate on both server and phone.
+## 6. Contract v2 (exact shape)
+`schemaVersion: 2`, `hypotheses`: array. Every object below has **exactly** the listed keys (no more, no fewer unless a key is marked conditional), every enum is closed, dates are `YYYY-MM-DD`, numbers are finite, strings come from fixed lists only.
+
+**Hypothesis**
+```
+{ "id": string, "shortNameKo": string,
+  "research":  { "state": <v1 state>, "nextLookDate": date|null, "lastVerdictCode": <v1 CLAIMED_* code>|null },
+  "recording": { "status": "NOT_STARTED"|"RECORDING"|"STALE"|"INTERRUPTED"|"UNKNOWN",
+                 "lastGoodObservationDay": date|null, "okDays": int>=0, "noDataDays": int>=0,
+                 "interruption": null | { "sinceDay": date, "reasonCode": "RUN_FAILED"|"PREDECESSOR_MISSING"|"ANCHOR_MISMATCH"|"ARTIFACT_EXPIRED"|"GENESIS_BLOCKED"|"OTHER", "runId": positive int } },
+  "evaluation": { "points": [ <EvaluationPoint>, ... ] },      // 1 to 4 entries, ordered by pointIndex, one per pre-registered point
+  "review": null | { "reviewedThroughDay": date, "recordTipSha256": 64 hex, "observationCount": int, "verdictCode": "CONFIRMED"|"REJECTED"|"NEEDS_MORE_DATA", "coversThroughDay": date|null, "observationsSinceReview": int>=0, "currentTipMatches": boolean } }
+```
+`interruption` is non-null only when `recording.status` is `INTERRUPTED` or `STALE`; `runId` is only a number, the phone builds the link from a constant prefix (section 2).
+
+**EvaluationPoint** (one object per pre-registered point, so a hypothesis with points at 20 and 40 OK days has two entries; the phone and the server validate this same shape)
+```
+{ "pointIndex": int>=1,                  // 1, 2, ... in schedule order, contiguous
+  "evaluationDay": date,                 // from the pinned schedule, never from the data
+  "minimumOkDays": int>=1,
+  "windowFromDay": date,
+  "lowSample": boolean,                  // true for the early point(s) as set by the schedule
+  "status": "NOT_DUE"|"WITHHELD"|"PUBLISHED",
+  "reasonCode": ...,                     // present ONLY when status == "WITHHELD"
+  "result": { ... } }                    // present ONLY when status == "PUBLISHED"
+```
+- `status == "NOT_DUE"`: the object has exactly `pointIndex, evaluationDay, minimumOkDays, windowFromDay, lowSample, status`. **No `reasonCode`, no `result`, no return key anywhere in the object.**
+- `status == "WITHHELD"`: the NOT_DUE keys plus `reasonCode` from the closed list `DATE_UNKNOWN, CLOCK_INVALID, SCHEDULE_UNVERIFIED, CHAIN_UNVERIFIED, TOO_FEW_DAYS, NO_DATA_DAYS, GAP_MARKETS, RECORDING_STALE, SUMMARY_INVALID`. **No `result`, no return key.**
+- `status == "PUBLISHED"`: the NOT_DUE keys plus `result = { "fromDay": date, "toDay": date, "okDays": int, "strategyNetReturn": number, "benchmarkReturn": number, "excessReturn": number }`. `toDay` equals `evaluationDay`; `fromDay` equals `windowFromDay`; the three figures cover the same window and `excessReturn == strategyNetReturn - benchmarkReturn` within 1e-9; each return is in [-1, 100].
+- **Ordering and immutability rules** (validated by both server and phone): `pointIndex` values are 1..n with no gap; `evaluationDay` strictly increases with `pointIndex`; a later point can be `PUBLISHED` only if all earlier points are `PUBLISHED` or `WITHHELD` (never `NOT_DUE` before a later published one); an earlier point's `result` is never changed by a later point (the exporter computes each from its own window).
+- No return key (`strategyNetReturn`, `benchmarkReturn`, `excessReturn`, or any numeric performance key) may appear anywhere except inside `result` of a `PUBLISHED` point; the validator rejects a snapshot that has one elsewhere, including under `NOT_DUE` and `WITHHELD`.
+- Example for the owner's choice (20 and 40 OK days), at day 25: point 1 `PUBLISHED` with `lowSample: true` and a `result`, point 2 `NOT_DUE` with no `result`.
 
 ## 7. Compatibility and rollout order (item 5)
 The v1 phone contract rejects extra fields, so nothing may start sending v2 to a v1 reader.
