@@ -1,0 +1,55 @@
+id: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT
+title: "Codex: reconcile AIPOS record for merged Alpha Lab market compatibility fix"
+status: IN_PROGRESS
+created: 2026-12-01
+assignee: codex
+reviewer: claude
+authority_impact: none
+related:
+  - WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
+  - WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE
+owner_request: "2026-12-01: reconcile the AIPOS record for the Alpha Lab market-identifier compatibility change after PR #3382 merged. Preserve the registered universe; do not remove or substitute a market."
+record_note: "This work order and handoff are retrospective. They were prepared after PR #3382 merged and do not claim that the work order or a pre-merge independent review preceded implementation. The closed PR must remain closed."
+objective: "Record the provenance, scope, verification, and review limitation for the already-merged Alpha Lab market-identifier compatibility change without changing its code."
+implementation_scope:
+  merged_pr: 3382
+  merged_code_head: 38de0e9d32944ed573569b5ef61e4a74529ead2d
+  merge_commit: 3ea89f9a0ea0f5b999f1946e69773a2c5853191b
+  pattern: "^KRW-[A-Z0-9]{1,12}$"
+  files:
+    - scripts/alpha-lab/registry.js
+    - scripts/alpha-lab/screen.js
+    - scripts/alpha-lab/cross-section.js
+    - tests/alpha-lab-market-pattern.test.js
+rules:
+  - "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY. This is a symbol-format compatibility fix only; no order, account, risk, capital, threshold, evaluation-gate, or authority behavior may change."
+  - "The pinned 56-market universe remains byte-for-byte unchanged. Do not edit scripts/alpha-lab/cohort1.js or its pre-registration/hash; do not drop, replace, or reorder a market to hide the incompatibility."
+  - "PR #3382 is already merged. Do not reopen it, push to its old branch, change its code, or create a replacement code PR."
+  - "This follow-up changes only AIPOS records. It records that the required pre-merge non-author review was not present in the PR review API when checked; do not represent this post-merge record as satisfying that gate."
+  - "No network calls, exchange calls, candles, prices, order-book values, or protected-window values are used by this documentation reconciliation or its local tests. Tests use synthetic values plus the checked-in identifier-only cohort universe."
+  - "Do not inspect or use Actual PAPER companion output or artifacts as Alpha Lab evidence."
+allowed_paths:
+  - .aipos/work-orders/WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT.yaml
+  - .aipos/state.d/current_alpha_lab_market_id_compat_20261201.yaml
+  - .aipos/handoffs/2026-12-01-alpha-lab-market-id-compat.md
+acceptance_tests:
+  - "The exact merged code head and merge commit are recorded accurately and PR #3382 is not reopened or altered."
+  - "The current local run of the five focused test files passes all 101 tests; node --check passes for the three validators."
+  - "AIPOS YAML, work-order provenance, work-order index, and diff checks pass for this documentation-only follow-up."
+  - "The absent pre-merge PR review is disclosed; no formal approval or independent-review event is claimed."
+  - "No market data, order-book data, protected-window values, authority, risk, threshold, capital, gate, hypothesis, or production registry changes are present."
+validation_to_run: "Run the five focused Node test files with the repository js-yaml dependency on NODE_PATH if required by the sandbox; run node --check separately for registry.js, screen.js, and cross-section.js; run node scripts/validate-aipos-yaml.js, node scripts/validate-aipos-work-order-provenance.js, node scripts/aipos-work-order-index.js, and git diff --check. Verify PR #3382's merged state and exact code-head CI without opening Actual PAPER logs or artifacts."
+current_evidence:
+  implementation_pr: "https://github.com/cinamoncandy/NUSA/pull/3382"
+  pr_state: MERGED
+  merged_at_utc: "2026-12-01T12:11:48Z"
+  merged_code_head: 38de0e9d32944ed573569b5ef61e4a74529ead2d
+  merge_commit: 3ea89f9a0ea0f5b999f1946e69773a2c5853191b
+  code_head_ci: "14 successful checks, 3 skipped, 0 failed on the exact PR head before merge; the Actual PAPER companion run was not inspected."
+  local_test_execution_by_codex: "PASS: 101/101 focused tests, after adding the repository js-yaml package to NODE_PATH."
+  syntax_checks_by_codex: "PASS: node --check on registry.js, screen.js, and cross-section.js."
+  formal_pr_reviews: "None returned by the GitHub PR reviews endpoint; no pre-merge non-author review event was verified."
+  post_merge_code_read: "Read-only examination of the bounded PR diff and focused tests; not a GitHub review event or retroactive approval."
+  current_pr_state: DOCS_FOLLOWUP_NOT_YET_OPENED
+next: "Keep PR #3382 closed. Open this AIPOS-only reconciliation as its own documentation branch and draft PR; do not claim it retroactively satisfied the pre-merge review gate."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
