@@ -1,0 +1,40 @@
+id: WO-RISK-20261201-CODEX-COMMISSIONING-CP3-EVIDENCE-EXCLUSION
+title: "Codex: commissioning permit CP3, evidence exclusion first (class field, fail-closed read filter, per-consumer tests, phone label), orders stay OFF"
+status: READY_FOR_REVIEW
+created: 2026-12-01
+assignee: codex
+reviewer: claude
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+adr: .aipos/decisions/ADR-RISK-20261130-COMMISSIONING-PERMIT.md
+authority_impact: none
+owner_request: "2026-12-01 (시작해): start the commissioning work. Order is fixed by the design: CP3 lands and is released before any order can be enabled. This work order creates NO order path and enables nothing."
+rules:
+  - "Read design section 5 and the ADR first. If a point is unclear, stop and ask in the draft PR."
+  - "This PR adds the evidence-isolation layer ONLY. It must not add the commissioning authority, the grant, the controller verb, an order path or any permit store row (CP1, CP2 are separate). Orders stay OFF; collect-only unchanged."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No threshold, limit, capital, gate or model-version change."
+  - "Isolation design: the fail-closed read-layer filter (design section 5 fallback, owner decision D3 not yet taken). A row that carries permitClass=COMMISSIONING, or that lacks the class field where one is required, is DROPPED by every evidence consumer, never counted. If a separate PAPER account turns out cheap, record that in the PR as a note, do not switch."
+  - "Synthetic data only. No market data, order-book value or protected window (S2-S4 holdout prices to 2026-12-05, order-book values from 2026-11-25T19:00Z before 2026-12-10)."
+  - "One branch, one draft PR, non-author review of the exact head before Ready; no merge by the author. Merging only through the release path. Re-grep for new consumers at the time of work (design section 5 list is a floor, not a ceiling)."
+allowed_paths:
+  - "apps/cloud/src/ (the evidence consumers listed in design section 5 and one shared helper, e.g. permitClassFilter.ts)"
+  - "apps/mobile/src/localPaperLearningProjection.ts, localPaperLedger.ts and the one phone label component (text only)"
+  - "tests/ (new tests per consumer)"
+  - ".aipos/handoffs/ and .aipos/state.d/ entries for this work"
+forbidden_paths:
+  - "apps/cloud/src/cloudPaperExecutionBoundary.ts and any permit, risk, gate or controller code (CP1/CP2)"
+  - ".github/workflows/**, deploy/**, packages/contracts risk schemas"
+deliverables:
+  - id: C1
+    what: "One shared helper: isStrategyEvidence(row) returning true only when the row has an explicit non-COMMISSIONING permitClass or the existing strategy class; COMMISSIONING and a missing class where required both return false. Typed, pure, no I/O."
+  - id: C2
+    what: "Every consumer in design section 5 (paperOutcomeCalibration, paperDecisionOutcome, paperCanonicalOutcomeReconciliation, opportunityAttribution, paperExecutionCostAttribution, canonicalPaperCandidatePerformance*, closedLearning*, evolutionLearningSupervisorProjection, learningLoopVerdict, learningPipelineStage, paperAutoLearningRuntime, paperAccountingLedger, paperLedgerFingerprint, liveReadinessProjection, alpha/, alphaEvidenceRegistry, complianceReport) filters through the helper before counting."
+  - id: C3
+    what: "Phone: the text '시운전 · 전략 증거 아님' wherever a COMMISSIONING order, fill or P&L could appear; mobile projections drop commissioning rows from strategy views."
+acceptance_tests:
+  - "T1 per consumer: a synthetic COMMISSIONING row fed to it changes none of its outputs (counts, sums, fingerprints, verdicts); the same test fails if the filter is removed."
+  - "T2 a row with no class field is dropped where a class is required (fail closed), and a normal strategy row is still counted exactly as before (existing tests unchanged and green)."
+  - "T3 paperLedgerFingerprint of a ledger with and without commissioning rows is identical."
+  - "T4 a grep test lists consumers of the paper ledger and fails if a new one is not covered."
+  - "T5 phone label present for a commissioning row; strategy views never show it."
+out_of_scope:
+  - "CP1 grant-orders verb, CP2 authority and boundary check, CP4 dry run, CP5 Stage B, any order, any grant."
