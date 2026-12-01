@@ -274,3 +274,29 @@ test("an extra root object cannot impersonate a published evaluation", () => {
     result: {strategyNetReturn: 0.2}}};
   assert.throws(() => serializeStatusV2(injected), /ALPHA_LAB_STATUS_V2_INVALID/);
 });
+
+test("incomplete or invalid evaluation windows never publish a return", () => {
+  const { evaluatePoint } = require("../scripts/alpha-lab/status-export-v2");
+  const point = {evaluationDay: "2026-12-07", minimumOkDays: 2, lowSample: true};
+  const schedule = {windowFromDay: "2026-12-06"};
+  const rows = ["2026-12-06", "2026-12-07"].map((day) => ({day, status: "OK", strategyNet: -0.1,
+    benchmarkReturn: -0.2, net: 0.1, gapMarkets: 0, droppedMarkets: 0}));
+  const base = {today: "2026-12-08", validDate: true, scheduleVerified: true,
+    chainVerified: true, recordingStale: false, maxGapMarketDays: 0};
+  const cases = [
+    [{...base, validDate: false}, rows, "DATE_UNKNOWN"],
+    [{...base, today: "2026-12-05"}, rows, "CLOCK_INVALID"],
+    [{...base, scheduleVerified: false}, rows, "SCHEDULE_UNVERIFIED"],
+    [{...base, chainVerified: false}, rows, "CHAIN_UNVERIFIED"],
+    [{...base, recordingStale: true}, rows, "RECORDING_STALE"],
+    [base, [{...rows[0], status: "NO_DATA"}, rows[1]], "NO_DATA_DAYS"],
+    [base, [{...rows[0], gapMarkets: 1}, rows[1]], "GAP_MARKETS"],
+    [base, [{...rows[0], strategyNet: NaN}, rows[1]], "SUMMARY_INVALID"],
+  ];
+  for (const [conditions, inputRows, reason] of cases) {
+    const result = evaluatePoint(point, 0, schedule, inputRows, conditions);
+    assert.equal(result.status, "WITHHELD");
+    assert.equal(result.reasonCode, reason);
+    assert.equal(Object.hasOwn(result, "result"), false);
+  }
+});
