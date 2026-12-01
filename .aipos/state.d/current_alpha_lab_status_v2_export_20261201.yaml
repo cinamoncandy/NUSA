@@ -1,0 +1,9 @@
+current_alpha_lab_status_v2_export_20261201:
+  work_order: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
+  pull_request: 3377
+  branch: codex/alpha-lab-status-v2-20261201
+  status: LOCAL_VALIDATED_BLOCKED_REGISTRY_COMPATIBILITY
+  validation: "71/71 focused alpha-lab exporter/registry/cohort tests PASS; node --check; scoped ESLint (0 errors, 0 warnings); git diff --check; runtime, portability, platform-independent, Android contract, AIPOS YAML/drift/conformance validators PASS. pnpm preflight itself blocked before dependency installation by ENOENT creating its default user store directory."
+  blocker: "Pinned cohort universe includes KRW-A but the unmodified E1 registry validator rejects one-character market symbols. Registry edits are forbidden in this work order; matching positive exporter tests inject structural registry-state fixtures and do not prove writer/reader integration."
+  next: "Keep PR Draft. Resolve E1 universe-schema incompatibility in a separate reviewed work order, then run exact-head CI and obtain fresh non-author review. No real schedule, ledger, host restore or market candles were read."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

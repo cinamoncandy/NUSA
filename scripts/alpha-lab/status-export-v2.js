@@ -3,6 +3,9 @@
 
 const crypto = require("node:crypto");
 const cohort = require("./cohort1.js");
+const { buildStatusFromRegistry } = require("./status-export.js");
+const COHORT_UNIVERSE_SHA256 = "8c145fed3cd2e0d88919418ff7c2c3af0fd1a62e02efa6c1a9c3872211ea330d";
+const MARKET_RE = /^KRW-[A-Z0-9]+$/;
 
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
@@ -10,6 +13,27 @@ function canonical(value) {
     return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}";
   }
   return JSON.stringify(value);
+}
+
+function parseCohortUniverse(bytes) {
+  const raw = Buffer.isBuffer(bytes) ? bytes : typeof bytes === "string" ? Buffer.from(bytes, "utf8") : null;
+  if (!raw || crypto.createHash("sha256").update(raw).digest("hex") !== COHORT_UNIVERSE_SHA256) {
+    throw new Error("COHORT_UNIVERSE_UNVERIFIED");
+  }
+  let document;
+  try { document = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(raw)); }
+  catch { throw new Error("COHORT_UNIVERSE_UNVERIFIED"); }
+  if (!document || typeof document !== "object" || Array.isArray(document) ||
+      !Array.isArray(document.discoveryPool) || !Array.isArray(document.forwardPool) ||
+      document.discoveryPool.some((market) => typeof market !== "string" || !MARKET_RE.test(market)) ||
+      document.forwardPool.some((market) => typeof market !== "string" || !MARKET_RE.test(market)) ||
+      new Set(document.discoveryPool).size !== document.discoveryPool.length ||
+      new Set(document.forwardPool).size !== document.forwardPool.length) {
+    throw new Error("COHORT_UNIVERSE_UNVERIFIED");
+  }
+  const markets = [...new Set([...document.discoveryPool, ...document.forwardPool, "KRW-BTC"])].sort();
+  if (markets.length !== 56) throw new Error("COHORT_UNIVERSE_UNVERIFIED");
+  return markets;
 }
 
 function parseSchedule(bytes, pinnedHash) {
@@ -172,11 +196,22 @@ function findReview(reviewLedgerRows, hypothesisId, observations, chainVerified)
     observationsSinceReview: observations.length - index - 1, currentTipMatches };
 }
 
-function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, observation, today,
-  scheduleCommit, firstObservationRun, scheduleIsAncestorOfFirstRun, runEvent, reviewLedgerRows }) {
-  const { buildStatus } = require("./status-export.js");
-  const researchEntries = buildStatus(registryPath).hypotheses;
-  const registry = require("./registry.js").readRegistry(registryPath);
+const BUILDER_INPUT_KEYS = Object.freeze([
+  "registryState", "cohortUniverseBytes", "scheduleBytes", "scheduleSha256Pinned", "observation", "today",
+  "scheduleCommit", "firstObservationRun", "scheduleIsAncestorOfFirstRun", "runEvent", "reviewLedgerRows",
+]);
+
+function buildStatusV2(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).sort().join("|") !== BUILDER_INPUT_KEYS.slice().sort().join("|")) {
+    throw new Error("STATUS_V2_INPUT_INVALID");
+  }
+  const { registryState, cohortUniverseBytes, scheduleBytes, scheduleSha256Pinned, observation, today,
+    scheduleCommit, firstObservationRun, scheduleIsAncestorOfFirstRun, runEvent, reviewLedgerRows } = input;
+  if (!registryState || !(registryState.hypotheses instanceof Map)) throw new Error("REGISTRY_STATE_INVALID");
+  const researchEntries = buildStatusFromRegistry(registryState).hypotheses;
+  const registry = registryState;
+  const cohortMarkets = parseCohortUniverse(cohortUniverseBytes);
   const signals = {
     C1_LOWVOL20_H20: { kind: "low_volatility", lookbackDays: 20, hold: 20 },
     C1_REV28_H20: { kind: "long_term_reversal", lookbackDays: 28, hold: 20 },
@@ -189,6 +224,10 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
         registered.signal?.lookbackDays !== expected.lookbackDays || registered.hold !== expected.hold) {
       throw new Error("COHORT_REGISTRY_MISMATCH");
     }
+    if (!Array.isArray(registered.universe) || registered.universe.length !== cohortMarkets.length ||
+        registered.universe.some((market, index) => market !== cohortMarkets[index])) {
+      throw new Error("COHORT_REGISTRY_MISMATCH");
+    }
   }
   let schedule = null;
   try { schedule = parseSchedule(scheduleBytes, scheduleSha256Pinned); } catch { /* Withhold all figures. */ }
@@ -197,8 +236,6 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
   const validDate = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) &&
     Number.isFinite(Date.parse(today + "T00:00:00Z")) &&
     new Date(today + "T00:00:00Z").toISOString().slice(0, 10) === today;
-  // Without a trusted schedule there are no trustworthy point dates to serialize.
-  if (!schedule) throw new Error("SCHEDULE_UNVERIFIED");
   const hypotheses = researchEntries.map(({ id, shortNameKo, ...research }) => {
     const rows = chainVerified ? observation.rows[id] || [] : [];
     const lastGoodObservationDay = rows.at(-1)?.day || null;
@@ -225,11 +262,13 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
       okDays: rows.filter((row) => row.status === "OK").length,
       noDataDays: rows.filter((row) => row.status === "NO_DATA").length, interruption };
     const entry = schedule?.hypotheses[id];
-    const points = entry ? entry.evaluationPoints.map((point, index) => evaluatePoint(point, index, schedule, rows, {
-      today, validDate, scheduleVerified, chainVerified, recordingStale: status !== "RECORDING",
-      maxGapMarketDays: entry.maxGapMarketDays,
-    })) : [];
-    return { id, shortNameKo, research, recording, evaluation: { points }, review: findReview(reviewLedgerRows, id, rows, chainVerified) };
+    const evaluation = !schedule || !scheduleVerified
+      ? { status: "WITHHELD", reasonCode: "SCHEDULE_UNVERIFIED", points: [] }
+      : { points: entry ? entry.evaluationPoints.map((point, index) => evaluatePoint(point, index, schedule, rows, {
+        today, validDate, scheduleVerified, chainVerified, recordingStale: status !== "RECORDING",
+        maxGapMarketDays: entry.maxGapMarketDays,
+      })) : [] };
+    return { id, shortNameKo, research, recording, evaluation, review: findReview(reviewLedgerRows, id, rows, chainVerified) };
   });
   return { schemaVersion: 2, hypotheses };
 }
@@ -264,8 +303,14 @@ function serializeStatusV2(snapshot) {
       && Object.keys(object).sort().join("|") === keys.sort().join("|");
     if (!exact(hypothesis, ["id", "shortNameKo", "research", "recording", "evaluation", "review"]) ||
         !exact(hypothesis.research, ["state", "nextLookDate", "lastVerdictCode"]) ||
-        !exact(hypothesis.recording, ["status", "lastGoodObservationDay", "okDays", "noDataDays", "interruption"]) ||
-        !exact(hypothesis.evaluation, ["points"])) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
+        !exact(hypothesis.recording, ["status", "lastGoodObservationDay", "okDays", "noDataDays", "interruption"])) {
+      throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
+    }
+    const noSchedule = exact(hypothesis.evaluation, ["status", "reasonCode", "points"]) &&
+      hypothesis.evaluation.status === "WITHHELD" && hypothesis.evaluation.reasonCode === "SCHEDULE_UNVERIFIED" &&
+      Array.isArray(hypothesis.evaluation.points) && hypothesis.evaluation.points.length === 0;
+    const scheduledEvaluation = exact(hypothesis.evaluation, ["points"]);
+    if (!noSchedule && !scheduledEvaluation) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
     if (ids.has(hypothesis.id)) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
     ids.add(hypothesis.id);
     const research = hypothesis.research;
@@ -313,7 +358,7 @@ function serializeStatusV2(snapshot) {
       throw new Error("ALPHA_LAB_REVIEW_INVALID");
     }
     const points = hypothesis.evaluation.points;
-    if (!Array.isArray(points) || points.length < 1 || points.length > 4) {
+    if (!Array.isArray(points) || (scheduledEvaluation && (points.length < 1 || points.length > 4))) {
       throw new Error("ALPHA_LAB_POINTS_INVALID");
     }
     let previousDay = "";
@@ -363,10 +408,22 @@ function runCli(argv = process.argv.slice(2), io = process) {
   try {
     const fs = require("node:fs");
     const inputs = JSON.parse(fs.readFileSync(argv[0], "utf8"));
-    if (typeof inputs.schedulePath !== "string") throw new Error("SCHEDULE_UNVERIFIED");
-    try { inputs.scheduleBytes = fs.readFileSync(inputs.schedulePath); }
-    catch { throw new Error("SCHEDULE_UNVERIFIED"); }
-    io.stdout.write(serializeStatusV2(buildStatusV2(inputs)));
+    if (typeof inputs.registryPath !== "string" || typeof inputs.cohortUniversePath !== "string") {
+      throw new Error("STATUS_V2_INPUT_PATH_REQUIRED");
+    }
+    const { readRegistry } = require("./registry.js");
+    const { registryPath, cohortUniversePath, schedulePath, ...builderInputs } = inputs;
+    let scheduleBytes = null;
+    if (typeof schedulePath === "string") {
+      try { scheduleBytes = fs.readFileSync(schedulePath); } catch { /* The builder emits SCHEDULE_UNVERIFIED. */ }
+    }
+    const normalizedInputs = {
+      ...builderInputs,
+      registryState: readRegistry(registryPath),
+      cohortUniverseBytes: fs.readFileSync(cohortUniversePath),
+      scheduleBytes,
+    };
+    io.stdout.write(serializeStatusV2(buildStatusV2(normalizedInputs)));
     return 0;
   } catch (error) {
     io.stderr.write((error.message || "STATUS_V2_ERROR") + "\n");
@@ -376,4 +433,5 @@ function runCli(argv = process.argv.slice(2), io = process) {
 
 if (require.main === module) process.exitCode = runCli();
 
-module.exports = { runCli, assertNoReturnsOutsidePublished, canonical, parseSchedule, verifyScheduleEvidence, verifyObservation, evaluatePoint, findReview, buildStatusV2, serializeStatusV2 };
+module.exports = { BUILDER_INPUT_KEYS, COHORT_UNIVERSE_SHA256, runCli, assertNoReturnsOutsidePublished, canonical, parseCohortUniverse,
+  parseSchedule, verifyScheduleEvidence, verifyObservation, evaluatePoint, findReview, buildStatusV2, serializeStatusV2 };
