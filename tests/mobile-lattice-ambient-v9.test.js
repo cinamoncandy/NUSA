@@ -27,9 +27,17 @@ test("ambient sphere motion (UI v9): never lights a node and only for live + mov
   const sphere = read("apps/mobile/src/latticeSphere.tsx");
   assert.match(sphere, /const ambient = live && moving && !still;/);
   assert.match(sphere, /breath: breathScale\(now, ambient\), glint: rimGlint\(now, ambient\)/);
-  assert.match(sphere, /opacity=\{\(live \? 0\.5 : 0\.18\) \* scene\.breath\}/);
+  assert.match(sphere, /opacity=\{\(live \? 0\.95 : legible \? 0\.5 : 0\.25\) \* scene\.breath\}/);
   assert.match(sphere, /\{scene\.glint \? <Circle/);
   // The glint is drawn once, before the lattice lines and nodes; it never feeds nodeLight.
   assert.ok(sphere.indexOf("scene.glint ?") < sphere.indexOf("scene.front"));
   assert.doesNotMatch(read("apps/mobile/src/latticeSphereModel.ts").split("Ambient motion of a LIVE")[1], /nodeLight|pulse/i);
+});
+
+test("UI v11: two-tone halo, lit volume and a sweep rim light, all static and drawn before the nodes", () => {
+  const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
+  assert.match(sphere, /SweepGradient/);
+  assert.match(sphere, /rgba\(110,150,255,0\.14\)/);
+  assert.ok(sphere.indexOf("SweepGradient c=") < sphere.indexOf("scene.plain.map"), "rim light is drawn before the nodes");
+  assert.doesNotMatch(sphere, /pink[^\n]*SweepGradient|SweepGradient[^\n]*pink/i, "pink stays reserved for orders");
 });
