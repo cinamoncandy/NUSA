@@ -16,7 +16,7 @@ test("withheld and future points cannot serialize returns", () => {
 
 test("unrelated fields cannot carry returns", () => {
   assert.throws(() => serializeStatusV2({...snapshot(point("NOT_DUE")), strategyNetReturn: 0.1}),
-    /ALPHA_LAB_RETURN_OUTSIDE_PUBLISHED_RESULT/);
+    /ALPHA_LAB_STATUS_V2_INVALID/);
 });
 
 test("future point serializes without result", () => {
@@ -255,4 +255,10 @@ test("builder performs no network requests or file writes for injected inputs", 
     scheduleSha256Pinned: crypto.createHash("sha256").update(scheduleBytes).digest("hex"),
     today: "2026-12-07", observation: null});
   assert.deepEqual(result, {schemaVersion: 2, hypotheses: []});
+});
+
+test("an extra root object cannot impersonate a published evaluation", () => {
+  const injected = {...snapshot(point("NOT_DUE")), forged: {status: "PUBLISHED",
+    result: {strategyNetReturn: 0.2}}};
+  assert.throws(() => serializeStatusV2(injected), /ALPHA_LAB_STATUS_V2_INVALID/);
 });

@@ -233,7 +233,9 @@ function assertNoReturnsOutsidePublished(value, publishedResult = false) {
 }
 
 function serializeStatusV2(snapshot) {
-  if (!snapshot || snapshot.schemaVersion !== 2 || !Array.isArray(snapshot.hypotheses)) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+      Object.keys(snapshot).sort().join("|") !== "hypotheses|schemaVersion" ||
+      snapshot.schemaVersion !== 2 || !Array.isArray(snapshot.hypotheses)) {
     throw new Error("ALPHA_LAB_STATUS_V2_INVALID");
   }
   for (const hypothesis of snapshot.hypotheses) {
