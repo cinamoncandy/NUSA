@@ -21,8 +21,8 @@ test("ambient sphere motion: the orbiting rim light exists only for a live, movi
 test("ambient sphere motion (UI v9): never lights a node and only for live + moving + not still", () => {
   const sphere = read("apps/mobile/src/latticeSphere.tsx");
   assert.match(sphere, /const ambient = live && moving && !still;/);
-  assert.match(sphere, /glint: rimGlint\(now, ambient\), rim: rimAngle\(now, ambient\), sheen, clip/);
-  assert.match(sphere, /r=\{scene\.cx\} opacity=\{live \? 0\.95 : legible \? 0\.5 : 0\.25\}>/);
+  assert.match(sphere, /glint: rimGlint\(now, ambient\), rim: rimAngle\(now, ambient\), backglow: backglowAngle\(now, ambient\), sheen, clip/);
+  assert.match(sphere, /opacity=\{live \? 0\.95 : legible \? 0\.5 : 0\.25\}>/);
   assert.doesNotMatch(sphere, /scene\.breath|breathScale/);
   assert.match(sphere, /\{scene\.glint \? <Circle/);
   // The glint is drawn once, before the lattice lines and nodes; it never feeds nodeLight.
@@ -30,10 +30,10 @@ test("ambient sphere motion (UI v9): never lights a node and only for live + mov
   assert.doesNotMatch(read("apps/mobile/src/latticeSphereModel.ts").split("Ambient motion of a LIVE")[1], /nodeLight|pulse/i);
 });
 
-test("UI v11: two-tone halo, lit volume and a sweep rim light, all static and drawn before the nodes", () => {
+test("UI v11: back light streaks, lit volume and a sweep rim light, all drawn before the nodes", () => {
   const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
   assert.match(sphere, /SweepGradient/);
-  assert.match(sphere, /rgba\(110,150,255,0\.14\)/);
+  assert.match(sphere, /rgba\(110,150,255,0\.12\)/, "the streaks keep the ice-into-deep-blue tone");
   assert.ok(sphere.indexOf("SweepGradient c=") < sphere.indexOf("scene.plain.map"), "rim light is drawn before the nodes");
   assert.doesNotMatch(sphere, /pink[^\n]*SweepGradient|SweepGradient[^\n]*pink/i, "pink stays reserved for orders");
 });
@@ -51,14 +51,24 @@ test("UI v11 motion: the rim turns only when ambient, and there are no expanding
   assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("UI v11: the rim light")[1], /nodeLight|pulse/i);
 });
 
-test("UI v11: the halo radius is the canvas half-size, tied to scene.cx not to a magic ratio", () => {
+test("UI v11 back light: two crossing streaks replace the concentric halo, tied to the canvas half-size, turning only when ambient", () => {
   const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
-  assert.match(sphere, /<Circle cx=\{scene\.cx\} cy=\{scene\.cy\} r=\{scene\.cx\} opacity=/);
-  assert.match(sphere, /RadialGradient c=\{vec\(scene\.cx, scene\.cy\)\} r=\{scene\.cx\} colors=\{\["rgba\(143,211,242,0\.34\)"/);
-  assert.doesNotMatch(sphere, /scene\.R \* 1\.19/);
   const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
-  for (const now of [0, 1234, -5000, 1e9]) { assert.ok(Number.isFinite(m.rimAngle(now, true))); }
-  assert.ok(Number.isFinite(m.rimAngle(Number.NaN, true)));
+  // Owner 2026-12-01 (twice): the round effect behind the sphere looked wrong. There must be no concentric halo circle any more.
+  assert.doesNotMatch(sphere, /positions=\{\[0\.62, 0\.84, 1\]\}/);
+  assert.doesNotMatch(sphere, /scene\.R \* 1\.19|scene\.breath|breathScale|scanRings/);
+  assert.match(sphere, /\[0, LATTICE_BACKGLOW_CROSS\]\.map\(\(offset, i\)/, "two streaks");
+  assert.match(sphere, /transform=\{\[\{ scaleY: 0\.3 \}\]\}/, "each streak is a flat ellipse, not a circle");
+  assert.match(sphere, /<Circle cx=\{scene\.cx\} cy=\{scene\.cy\} r=\{scene\.cx\}>/, "long radius is the canvas half-size");
+  assert.ok(sphere.indexOf("scene.backglow + offset") < sphere.indexOf('color="rgba(14,18,22,0.55)"'), "streaks are drawn behind the ball");
+  assert.equal(m.backglowAngle(5000, false), m.LATTICE_BACKGLOW_REST, "still, grey or reduce-motion sphere: fixed angle");
+  assert.equal(m.backglowAngle(Number.NaN, true), m.LATTICE_BACKGLOW_REST);
+  assert.ok(Math.abs(m.backglowAngle(m.LATTICE_BACKGLOW_TURN_MS, true) - m.LATTICE_BACKGLOW_REST) < 1e-9, "one full turn returns to the rest angle");
+  assert.notEqual(m.backglowAngle(7000, true), m.LATTICE_BACKGLOW_REST);
+  assert.equal(m.backglowAngle(-1000, true), m.backglowAngle(m.LATTICE_BACKGLOW_TURN_MS - 1000, true), "negative time wraps");
+  assert.ok(m.LATTICE_BACKGLOW_CROSS > 0.5 && m.LATTICE_BACKGLOW_CROSS < 2.6, "the two streaks cross at an angle");
+  for (const now of [0, 1234, -5000, 1e9]) { assert.ok(Number.isFinite(m.rimAngle(now, true))); assert.ok(Number.isFinite(m.backglowAngle(now, true))); }
+  assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("UI v11 back light")[1], /nodeLight|pulse/i);
 });
 
 test("UI v11 sheen: a soft diagonal band sweeps once and rests, only when ambient, clipped to the ball, never lighting a node", () => {

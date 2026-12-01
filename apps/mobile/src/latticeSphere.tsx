@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { sheenAlpha, sheenCentre, sheenSweep, LATTICE_SHEEN_HALF_WIDTH, rimAngle, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { backglowAngle, sheenAlpha, sheenCentre, sheenSweep, LATTICE_BACKGLOW_CROSS, LATTICE_SHEEN_HALF_WIDTH, rimAngle, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -142,7 +142,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const sheen = sheenSweep(now, ambient);
     const clip = sheen == null ? null : Skia.Path.Make();
     if (clip != null) clip.addCircle(cx, cy, R);
-    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount, glint: rimGlint(now, ambient), rim: rimAngle(now, ambient), sheen, clip };
+    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount, glint: rimGlint(now, ambient), rim: rimAngle(now, ambient), backglow: backglowAngle(now, ambient), sheen, clip };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -153,10 +153,14 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   const tone = live || legible ? latticePalette.edge : wavePalette.idle;
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
-      {/* UI v11: a wide two-tone halo (ice into deep blue) whose radius is exactly the canvas half-size (scene.cx), so it can never be clipped, then a lit volume inside the ball. */}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
-        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={["rgba(143,211,242,0.34)", "rgba(110,150,255,0.14)", "transparent"]} positions={[0.62, 0.84, 1]} />
-      </Circle>
+      {/* UI v11 back light: two long streaks cross behind the ball and turn slowly (no concentric circle). Their long radius is the canvas half-size (scene.cx), so they are never clipped. */}
+      {[0, LATTICE_BACKGLOW_CROSS].map((offset, i) => <Group key={`streak${i}`} origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.backglow + offset }]} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
+        <Group origin={vec(scene.cx, scene.cy)} transform={[{ scaleY: 0.3 }]}>
+          <Circle cx={scene.cx} cy={scene.cy} r={scene.cx}>
+            <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={[i === 0 ? "rgba(143,211,242,0.42)" : "rgba(110,150,255,0.34)", "rgba(110,150,255,0.12)", "transparent"]} positions={[0.45, 0.78, 1]} />
+          </Circle>
+        </Group>
+      </Group>)}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
