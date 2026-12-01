@@ -72,3 +72,10 @@ test("the addendum states the safety principles and adds no authority", () => {
   for (const text of ["PAPER_ONLY", "liveAuthority=NONE", "productionMutationAllowed=false", "aiAuthority=ZERO_AUTHORITY"]) assert.ok(doc.includes(text), text);
   assert.match(doc, /reads no market data/);
 });
+
+test(".gitattributes keeps the two hash-pinned files LF on every platform (a Windows checkout rewrote line endings of such files before: #3381)", () => {
+  const attrs = fs.readFileSync(".gitattributes", "utf8").split(/\r?\n/);
+  for (const file of [FILE, REGISTRATION]) {
+    assert.ok(attrs.includes(`${file} text eol=lf`), `${file} must be pinned LF in .gitattributes`);
+  }
+});
