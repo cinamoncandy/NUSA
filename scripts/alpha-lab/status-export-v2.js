@@ -245,10 +245,26 @@ function serializeStatusV2(snapshot) {
         !exact(hypothesis.research, ["state", "nextLookDate", "lastVerdictCode"]) ||
         !exact(hypothesis.recording, ["status", "lastGoodObservationDay", "okDays", "noDataDays", "interruption"]) ||
         !exact(hypothesis.evaluation, ["points"])) throw new Error("ALPHA_LAB_HYPOTHESIS_INVALID");
+    const research = hypothesis.research;
+    const researchStates = ["REGISTERED", "OPEN_WITH_VERDICTS", "RETIRED", "CLAIMED_PASS", "CLAIMED_FAIL", "CLAIMED_FAIL_EARLY"];
+    const verdictCodes = ["CLAIMED_PASS", "CLAIMED_FAIL", "CLAIMED_FAIL_EARLY", "CLAIMED_NOT_INFORMATIVE", "CLAIMED_NO_INFORMATION_YET"];
+    if (typeof hypothesis.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(hypothesis.id) ||
+        typeof hypothesis.shortNameKo !== "string" || hypothesis.shortNameKo.length < 1 ||
+        hypothesis.shortNameKo.length > 80 || researchStates.includes(research.state) === false ||
+        (research.lastVerdictCode !== null && !verdictCodes.includes(research.lastVerdictCode))) {
+      throw new Error("ALPHA_LAB_RESEARCH_INVALID");
+    }
     const recording = hypothesis.recording;
     const day = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
       Number.isFinite(Date.parse(value + "T00:00:00Z")) &&
       new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
+    if ((research.nextLookDate !== null && !day(research.nextLookDate)) ||
+        (research.state === "REGISTERED" && (research.lastVerdictCode !== null || research.nextLookDate === null)) ||
+        (research.state === "OPEN_WITH_VERDICTS" && research.lastVerdictCode === null) ||
+        (["RETIRED", "CLAIMED_PASS", "CLAIMED_FAIL", "CLAIMED_FAIL_EARLY"].includes(research.state) && research.nextLookDate !== null) ||
+        (research.state.startsWith("CLAIMED_") && research.lastVerdictCode !== research.state)) {
+      throw new Error("ALPHA_LAB_RESEARCH_INVALID");
+    }
     if (!["NOT_STARTED", "RECORDING", "STALE", "INTERRUPTED", "UNKNOWN"].includes(recording.status) ||
         (recording.lastGoodObservationDay !== null && !day(recording.lastGoodObservationDay)) ||
         !Number.isSafeInteger(recording.okDays) || recording.okDays < 0 ||

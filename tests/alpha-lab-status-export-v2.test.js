@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
 const point = (status) => ({pointIndex: 1, evaluationDay: "2026-12-27", minimumOkDays: 20, windowFromDay: "2026-12-06", lowSample: true, status});
 const snapshot = (entry) => ({schemaVersion: 2, hypotheses: [{id: "h", shortNameKo: "가설",
-  research: {state: "REGISTERED", nextLookDate: null, lastVerdictCode: null},
+  research: {state: "REGISTERED", nextLookDate: "2026-12-29", lastVerdictCode: null},
   recording: {status: "UNKNOWN", lastGoodObservationDay: null, okDays: 0, noDataDays: 0, interruption: null},
   evaluation: {points: [entry]}, review: null}]});
 
@@ -304,4 +304,11 @@ test("incomplete or invalid evaluation windows never publish a return", () => {
     assert.equal(result.reasonCode, reason);
     assert.equal(Object.hasOwn(result, "result"), false);
   }
+});
+
+
+test("research verdict claims cannot appear as verified outcomes", () => {
+  const value = snapshot(point("NOT_DUE"));
+  value.hypotheses[0].research.state = "PASS";
+  assert.throws(() => serializeStatusV2(value), /ALPHA_LAB_RESEARCH_INVALID/);
 });
