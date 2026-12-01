@@ -456,3 +456,21 @@ test("all three synthetic cohort registrations are projected", () => {
     assert.ok(output.hypotheses.every(({evaluation}) => evaluation.points[0].status === "WITHHELD"));
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
+
+test("a matching cohort ID with a different signal cannot receive cohort results", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const { canonicalJson, registerHypothesis } = require("../scripts/alpha-lab/registry");
+  const { buildStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-v2-mismatch-"));
+  try {
+    const registryPath = path.join(dir, "events.jsonl"), policy = path.join(dir, "policy.json");
+    const spec = path.join(dir, "spec.json");
+    fs.writeFileSync(policy, canonicalJson({schemaVersion: 1, annualAlpha: 0.05}) + "\n");
+    fs.writeFileSync(spec, canonicalJson({schemaVersion: 1, id: HYPOTHESES[0].id, shortNameKo: "다른 가설",
+      kContribution: 1, alphaSpent: 0.0125, hold: 20, universe: ["KRW-BTC", "KRW-ETH"],
+      signal: {kind: "momentum", lookbackDays: 28}, looks: [{id: "L20", date: "2026-12-26"}]}) + "\n");
+    registerHypothesis(registryPath, spec, {programmePath: policy, now: () => new Date("2026-11-28T12:00:00Z")});
+    assert.throws(() => buildStatusV2({registryPath}), /COHORT_REGISTRY_MISMATCH/);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
