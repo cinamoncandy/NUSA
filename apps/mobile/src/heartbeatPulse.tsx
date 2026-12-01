@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { calmColors } from "./uiKitModel";
-import { readableFont } from "./designSystem";
+import { latticePalette, readableFont } from "./designSystem";
 import { restingGlow, shouldPulse } from "./heartbeatPulseModel";
 
 const SWEEP_MS = 650;
@@ -46,6 +46,6 @@ export function HeartbeatPulse({ lastHeartbeatAt, width, reducedMotion }: { read
 const styles = StyleSheet.create({
   caption: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 6 },
   track: { height: 3, marginTop: 14, overflow: "hidden", alignSelf: "center", borderRadius: 2, backgroundColor: calmColors.line },
-  rest: { ...StyleSheet.absoluteFill, backgroundColor: calmColors.order },
+  rest: { ...StyleSheet.absoluteFill, backgroundColor: latticePalette.ice, opacity: 0.55 },
   beam: { position: "absolute", top: 0, bottom: 0, width: BEAM, borderRadius: 2, backgroundColor: calmColors.text },
 });

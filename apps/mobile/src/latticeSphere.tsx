@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { breathScale, rimGlint, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -18,6 +18,8 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
  * highlight at the origin instead of a travelling ring. Without data it is grey, dim and still. `still` keeps it from turning
  * (an ornament on a screen that has no health signal). Presentation only: it reads no data of its own and invents nothing.
  */
+/** Below this drawn width a grey (not live) sphere is lifted to stay legible. */
+export const SMALL_SPHERE_PX = 130;
 export function LatticeSphere({ decisionCount, orderCount, fillCount = null, live, width, reducedMotion, still = false, testID = "now-core" }: {
   readonly decisionCount: number | null;
   readonly orderCount: number | null;
@@ -135,27 +137,33 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
         glowCount += 1;
       }
     }
-    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount };
+    const ambient = live && moving && !still;
+    return { cx, cy, R, front, back, plain, lit, glowIce, glowPink, glowCount, breath: breathScale(now, ambient), glint: rimGlint(now, ambient) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
   const validCount = decisionCount != null && Number.isSafeInteger(decisionCount);
   const label = `판단 구. ${validCount ? `오늘 판단 ${decisionCount.toLocaleString("en-US")}번` : "판단 수를 받지 못했어요"}${orderCount == null || !Number.isSafeInteger(orderCount) ? "" : `, 모의 주문 ${orderCount.toLocaleString("en-US")}번`}. 구의 빛은 새 판단(하늘색), 주문(분홍), 체결(흰색)이 생길 때만 켜져요`;
-  const tone = live ? latticePalette.edge : wavePalette.idle;
+  // A small grey sphere (corner of a screen head) must stay readable: its lines and nodes are lifted so a dense lattice does not collapse into a dark blob.
+  const legible = !live && size < SMALL_SPHERE_PX;
+  const tone = live || legible ? latticePalette.edge : wavePalette.idle;
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.12} opacity={live ? 0.5 : 0.18}>
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.12} opacity={(live ? 0.5 : 0.18) * scene.breath}>
         <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.R * 1.12} colors={["rgba(159,180,200,0.18)", "transparent"]} positions={[0.55, 1]} />
       </Circle>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : 0.2} />
-      <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : 0.1} />
-      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : 0.22} />
+      {scene.glint ? <Circle cx={scene.cx + scene.glint.x * scene.R} cy={scene.cy - scene.glint.y * scene.R} r={scene.R * 0.42} opacity={0.16}>
+        <RadialGradient c={vec(scene.cx + scene.glint.x * scene.R, scene.cy - scene.glint.y * scene.R)} r={scene.R * 0.42} colors={["rgba(191,233,255,0.9)", "transparent"]} positions={[0, 1]} />
+      </Circle> : null}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
+      <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1} />
+      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
       {scene.glowCount > 0 ? <>
         <Path path={scene.glowIce} style="stroke" strokeWidth={1.3} strokeCap="round" color={latticePalette.ice} opacity={0.7} />
         <Path path={scene.glowPink} style="stroke" strokeWidth={1.3} strokeCap="round" color={wavePalette.pink} opacity={0.7} />
       </> : null}
-      {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={nodeOpacity(BUCKETS[b]!.z, live)} />)}
+      {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)} />)}
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={3 + 5 * n.l} color={n.pink ? wavePalette.pink : latticePalette.ice} opacity={0.35 * n.l} />
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />

@@ -11,6 +11,7 @@ test("anonymous observation is default-off and explicitly opt-in", () => {
 
 test("anonymous observation allowlist excludes control and REAL surfaces", () => {
   assert.ok(ANONYMOUS_OBSERVATION_ROUTES.includes("/api/paper-operations"));
+  assert.equal(ANONYMOUS_OBSERVATION_ROUTES.includes("/api/alpha-lab/status"), false, "hypothesis state must require an authenticated dashboard read");
   for (const route of ANONYMOUS_OBSERVATION_ROUTES) {
     assert.ok(!route.startsWith("/api/operator/"));
     assert.ok(!route.startsWith("/v1/mobile/"));
