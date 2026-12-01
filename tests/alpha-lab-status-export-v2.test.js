@@ -3,12 +3,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const COHORT_UNIVERSE_PATH = path.resolve(__dirname, "../docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json");
 const COHORT_UNIVERSE_BYTES = fs.readFileSync(COHORT_UNIVERSE_PATH);
 const COHORT_UNIVERSE_DOC = JSON.parse(COHORT_UNIVERSE_BYTES.toString("utf8"));
 const COHORT_UNIVERSE = [...new Set([...COHORT_UNIVERSE_DOC.discoveryPool, ...COHORT_UNIVERSE_DOC.forwardPool, "KRW-BTC"])].sort();
-// Structural pure-builder fixture only. The E1 validator currently rejects KRW-A in this pinned universe.
+// The pure-builder fixture is structural; a separate synthetic writer/reader test below verifies
+// that the current E1 registry can persist the pinned cohort universe, including KRW-A.
 function syntheticRegistryState(specs = []) {
   const hypotheses = new Map(specs.map((spec) => [spec.id, {
     id: spec.id, shortNameKo: spec.shortNameKo, hypothesisSha256: "a".repeat(64),
@@ -349,7 +351,7 @@ test("invalid observation status and invalid dates are refused", () => {
     /ALPHA_LAB_POINT_INVALID/);
 });
 
-test("public evaluation timing is independent of the e-process burn-in", () => {
+test("A12: public evaluation timing is independent of the e-process burn-in", () => {
   const cohort = require("../scripts/alpha-lab/cohort1");
   const { evaluatePoint } = require("../scripts/alpha-lab/status-export-v2");
   const point = { evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true };
@@ -361,11 +363,16 @@ test("public evaluation timing is independent of the e-process burn-in", () => {
   }));
   const gate = { validDate: true, scheduleVerified: true, chainVerified: true,
     today: "2026-12-26", recordingStale: false, maxGapMarketDays: 0 };
-  assert.equal(evaluatePoint(point, 0, schedule, rows.slice(0, 19), gate).status, "NOT_DUE");
-  assert.equal(evaluatePoint(point, 0, schedule, rows, gate).status, "PUBLISHED");
-  assert.equal(cohort.eProcess(rows.slice(0, 19).map((row) => row.net)).evaluatedDays, 0);
-  assert.equal(cohort.eProcess(rows.map((row) => row.net)).evaluatedDays, 0);
-  assert.equal(cohort.eProcess([...rows.map((row) => row.net), 0.001]).evaluatedDays, 1);
+  const publicAt19 = evaluatePoint(point, 0, schedule, rows.slice(0, 19), gate);
+  const publicAt20 = evaluatePoint(point, 0, schedule, rows, gate);
+  const eProcessAt19 = cohort.eProcess(rows.slice(0, 19).map((row) => row.net));
+  const eProcessAt20 = cohort.eProcess(rows.map((row) => row.net));
+  const eProcessAfterBurnIn = cohort.eProcess([...rows.map((row) => row.net), 0.001]);
+  assert.equal(publicAt19.status, "NOT_DUE");
+  assert.equal(publicAt20.status, "PUBLISHED");
+  assert.equal(eProcessAt19.evaluatedDays, 0);
+  assert.equal(eProcessAt20.evaluatedDays, 0);
+  assert.equal(eProcessAfterBurnIn.evaluatedDays, 1);
 });
 
 test("review claim cannot cover a mismatched observation tip", () => {
@@ -540,11 +547,36 @@ test("a matching cohort ID with a different signal cannot receive cohort results
     runEvent: null, reviewLedgerRows: []}), /COHORT_REGISTRY_MISMATCH/);
 });
 
-test("the current registry schema rejects the pinned cohort market KRW-A", () => {
-  const { validateHypothesis } = require("../scripts/alpha-lab/registry");
-  assert.ok(COHORT_UNIVERSE.includes("KRW-A"));
-  assert.throws(() => validateHypothesis({schemaVersion: 1, id: "C1_TEST", shortNameKo: "합성",
-    kContribution: 1, alphaSpent: 0.0125, hold: 20, universe: COHORT_UNIVERSE,
-    signal: {kind: "low_volatility", lookbackDays: 20}, looks: [{id: "L20", date: "2026-12-26"}]}),
-  /HYPOTHESIS_MARKET_INVALID/);
+test("E1 registry round-trips the pinned cohort universe including KRW-A", () => {
+  const { canonicalJson, readRegistry, registerHypothesis } = require("../scripts/alpha-lab/registry");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-v2-e1-roundtrip-"));
+  const registryPath = path.join(directory, "registry", "events.jsonl");
+  const hypothesisPath = path.join(directory, "hypothesis.json");
+  const programmePath = path.join(directory, "programme.json");
+  const hypothesis = {
+    schemaVersion: 1,
+    id: HYPOTHESES[0].id,
+    shortNameKo: "합성 코호트 검증",
+    kContribution: 1,
+    alphaSpent: 0.0125,
+    hold: HYPOTHESES[0].hold,
+    universe: COHORT_UNIVERSE,
+    signal: {kind: "low_volatility", lookbackDays: 20},
+    looks: [{id: "L20", date: "2026-12-26"}],
+  };
+  try {
+    fs.writeFileSync(hypothesisPath, `${canonicalJson(hypothesis)}\n`);
+    fs.writeFileSync(programmePath, `${canonicalJson({schemaVersion: 1, annualAlpha: 0.025})}\n`);
+    assert.ok(COHORT_UNIVERSE.includes("KRW-A"));
+    registerHypothesis(registryPath, hypothesisPath, {
+      programmePath,
+      now: () => new Date("2026-11-28T12:00:00.000Z"),
+    });
+    const restored = readRegistry(registryPath).hypotheses.get(HYPOTHESES[0].id);
+    assert.deepEqual(restored.universe, COHORT_UNIVERSE);
+    assert.equal(restored.universe.includes("KRW-A"), true);
+  } finally {
+    fs.rmSync(directory, {recursive: true, force: true});
+  }
 });
