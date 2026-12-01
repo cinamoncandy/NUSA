@@ -32,3 +32,11 @@ test("작은 회색 구체 (UI v9): the legible lift applies only below 130 px a
   assert.match(sphere, /opacity=\{live \? 0\.13 : legible \? 0\.2 : 0\.1\}/);
   assert.match(sphere, /Math\.max\(0\.75, nodeOpacity\(BUCKETS\[b\]!\.z, live\)\)/);
 });
+
+test("타일 (UI v9): CalmTiles uses the display face with tabular figures and a glass surface, values are never cut", () => {
+  const kit = read("apps/mobile/src/uiKit.tsx");
+  assert.match(kit, /styles\.tileValue, fieldFonts\.display, \{ color: calmToneColor/);
+  assert.match(kit, /tileValue: \{ fontSize: readableFont\(24\), lineHeight: 32, letterSpacing: -0\.4, fontVariant: \["tabular-nums"\] \}/);
+  assert.match(kit, /borderTopColor: "rgba\(255,255,255,0\.26\)"/);
+  assert.match(kit, /borderRadius: 22 \}/);
+});
