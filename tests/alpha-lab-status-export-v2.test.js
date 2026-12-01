@@ -195,6 +195,23 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     assert.equal(serializeStatusV2(buildStatusV2(inputs)), serializeStatusV2(full));
     assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
     assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
+    const extendedRows = Object.fromEntries(HYPOTHESES.map(({id}) => [id, chain(Array.from({length: 40}, (_, i) => ({
+      day: new Date(FIRST_SIGNAL_DAY + i * 86400000).toISOString().slice(0, 10),
+      status: "OK", strategyNet: i < 20 ? -0.001 : 0.002,
+      benchmarkReturn: -0.002, net: i < 20 ? 0.001 : 0.004, gapMarkets: 0, droppedMarkets: 0,
+    })))]));
+    const extendedRaw = Object.fromEntries(Object.entries(extendedRows).map(([id, entries]) =>
+      [id, entries.map((row) => JSON.stringify(row)).join("\n") + "\n"]));
+    const extendedFiles = Object.fromEntries(Object.entries(extendedRaw).map(([id, bytes]) =>
+      [id + ".jsonl", crypto.createHash("sha256").update(bytes).digest("hex")]));
+    const extendedCheckpoint = {registrationSha256: "a".repeat(64), lastObservationDay: "2027-01-14", files: extendedFiles};
+    const extended = buildStatusV2({...inputs, today: "2027-01-15",
+      runEvent: {runId: 2, conclusion: "success", createdAtUtc: "2027-01-15T00:40:00Z", reasonCode: null},
+      observation: {rows: extendedRows, rawJsonl: extendedRaw, anchorRunId: 2,
+        checkpoint: {actual: extendedCheckpoint, expected: structuredClone(extendedCheckpoint)}}});
+    assert.equal(extended.hypotheses[0].evaluation.points[1].status, "PUBLISHED");
+    assert.deepEqual(extended.hypotheses[0].evaluation.points[0].result, full.hypotheses[0].evaluation.points[0].result);
+    assert.doesNotThrow(() => serializeStatusV2(extended));
     assert.doesNotThrow(() => serializeStatusV2(full));
     const schedulePath = path.join(dir, "schedule.json");
     const cliInputPath = path.join(dir, "cli-input.json");
