@@ -1,0 +1,70 @@
+id: WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION
+title: "Security gate fails every PR on advisories published after main's last green CI: find the cause from the exact-head log and fix it by patched dependency versions only, never by relaxing the gate or an exception"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-02 (relayed from Codex): on PR #3388's exact head CI the Security gate failed; main carries the picomatch owner exception to 2026-12-16. Find the cause and write a separate work order that relaxes neither the security standard nor any exception, stating the log-review scope, the allowed fix scope and the verification method."
+finding:
+  trigger: "PR #3388 (docs only: five .aipos files), exact head c174e23aed5d61986e6dc4aecc26250af0b100a4, base fc836a05. CI jobs `validation` (job 142986417288) and the aggregating gate `test` (job 142991627648) failed."
+  evidence_from_the_exact_head_log: "In job `validation`, step `security:gate` (scripts/security-gate-backports.js), 2026-12-01T20:58:37Z: status FAIL, rawHighCritical 3, ownerExceptions [] (empty), unmitigated = ws advisories 1251030, 1251031, 1251032 (all severity high), failures [\"3 unmitigated high/critical vulnerabilities\"], then ELIFECYCLE exit code 1. The `test` job holds no original error: it only reports that an upstream job failed (`[ \"failure\" = \"success\" ]`)."
+  cause: "Not the PR's content. The advisories ws 1251030 (>=8.0.0 <8.23.0, patched >=8.23.0), 1251031 (>=7.0.0 <7.5.14, patched >=7.5.14) and 1251032 (>=6.0.0 <6.2.7, patched >=6.2.7), 'memory exhaustion DoS via unbounded automatic pong responses', were published after main's last green CI (fc836a05, 2026-12-01T14:50Z). Every PR forked from that main fails the same way; the same failure was seen on #3387 (docs, a JSON file and tests). A later audit also reports tar 1251052 (>=7.5.22 <8.0.0, patched only in 8.0.0), which the gate also treats as unmitigated (neither COMPENSATED nor OWNER_EXCEPTIONS covers it)."
+  picomatch_exception: "OWNER_EXCEPTIONS in scripts/security-gate-backports.js holds one entry: picomatch 1247710, versions 2.3.2 and 4.0.7, expiresOn 2026-12-16 (owner written decision 2026-11-18 KST, extended once on 2026-11-20 KST). It is not involved in this failure (the failing run reports ownerExceptions [] and the three ws ids). It must not be touched. Its expiry on 2026-12-16 is a separate owner decision."
+  fix_vehicle: "PR #3389 (claude/fix-ws-advisory): ws and tar dependency overrides plus the declared exact ws pin. Its first head was rejected by the independent review (the declared ws 8.21.3 failed DIRECT_DEPENDENCY_NOT_LOCKED and tar was treated as unmitigated); the revised head 86af6988 is awaiting an independent review of the exact head and CI. The fix does NOT go into #3388 or any other docs PR."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. The security standard is not relaxed: no gate script, threshold, allow-list, retry count, exception, compensation or expiry is changed, added or extended by this work order."
+  - "The only accepted way to turn the gate green is that the advisory no longer applies: a patched version is installed, shown by `pnpm audit` and by the gate's own JSON."
+  - "If no patched version exists, or the patched version needs a change this work order does not allow, STOP and report; an exception is an owner-signed time-boxed decision (the picomatch precedent) and is never proposed as already approved, never written by the agent."
+  - "Do not hide a failure: no rerun to hope for green, no skipped or quarantined test, no `--no-audit`, no disabled step. One rerun of failed jobs is allowed only for a transient network error, and only once."
+  - "One task, one branch, one draft PR; a non-author independent review of the exact head before Ready; no self-approval and no merge by the author; merging only through the release path or the owner."
+log_review_scope:
+  allowed:
+    - "Only the failing job of the exact head, read through the REST API (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`, then `gh api repos/{owner}/{repo}/actions/jobs/{job_id}/logs`), and within it only the `security:gate` step output: the JSON keys status, rawHighCritical, unmitigated (id, package, severity), ownerExceptions, mitigated, failures, backports, secrets, and the closing exit-code lines. Record the job id, the step name and the line range in the PR."
+    - "The aggregating job `test` only to confirm that it reports an upstream failure."
+  forbidden:
+    - "Opening CI artifacts (including the public-ticker runtime evidence), downloading anything, or reading logs of unrelated jobs beyond locating the failing step."
+    - "Reading, printing or committing secrets, tokens, environment dumps or credentials; GraphQL; the GitHub PR porcelain."
+    - "Treating a green CI of an older head, or the local result alone, as proof for the exact head."
+allowed_paths:
+  - "pnpm-workspace.yaml (the `overrides` map: the exact vulnerable `name@version` to the patched version only)"
+  - "pnpm-lock.yaml (only as generated by `pnpm install --lockfile-only --ignore-scripts`; every changed hunk must concern the advisory's package or its references)"
+  - "package.json: the exact pin of a DIRECT dependency, only when the advisory is on a direct dependency, because the gate requires every declared direct dependency to be locked at that version (DIRECT_DEPENDENCY_NOT_LOCKED)"
+  - "the literals that hard-code that exact pin, moved in the same commit (currently scripts/validate-windows-package.js and tests/windows-packaging.test.js for ws), and nothing else in those files"
+  - "a tests/ file that pins the new behaviour, and .aipos handoff or state.d entries for this work"
+forbidden_paths:
+  - "scripts/security-gate.js, scripts/security-gate-backports.js and any file that defines COMPENSATED, OWNER_EXCEPTIONS (including the picomatch 1247710 entry and its 2026-12-16 expiry), allowedLicenses, audit retry or timeout settings"
+  - ".github/workflows/**, deploy/**, apps/**, packages/** source, risk, order, authority, gate-threshold or capital files"
+  - "any other dependency version, any unrelated lockfile hunk, `pnpm update`, a lockfile regeneration that bumps other packages"
+  - "docs PRs such as #3388: the dependency fix is not carried by them"
+steps:
+  - id: S1
+    what: "Confirm the cause from the exact-head log within the log-review scope; record the advisory ids, packages, severities and the line range."
+  - id: S2
+    what: "Reproduce locally on main: `pnpm audit --json` and the high/critical list with advisory id, vulnerable range and patched range per package. Note which of them the gate counts (read scripts/security-gate-backports.js; do not edit it)."
+  - id: S3
+    what: "For each advisory find the patched version and verify it exists in the registry (`npm view <pkg>@<ver> version dist.integrity engines license`). Who depends on the package (`pnpm why`)? Is it runtime (Cloud server sealed set in tests/oracle-paper-release-workflow.test.js, the Windows desktop package) or only development and build tooling? A major bump needs a usage check of every caller's call shape and a scratch-directory compatibility run with those exact shapes; compare against the old version, so a pre-existing limitation is not mistaken for a regression."
+  - id: S4
+    what: "Apply the overrides, regenerate the lockfile with `pnpm install --lockfile-only --ignore-scripts`, and if a direct dependency is affected change its exact pin together with the hard-coded literals in the same commit."
+  - id: S5
+    what: "Run the verification below, open one draft PR, request the independent review of the exact head."
+verification:
+  - "V1 `pnpm audit --json`: high and critical advisories list is empty, or contains only ids the gate already handles through an existing owner exception, shown unchanged."
+  - "V2 every changed lockfile hunk concerns the advisory's package or its references; no other package changed; the integrity of each new version in the lockfile equals the registry's `dist.integrity`."
+  - "V3 `node scripts/security-gate-backports.js`: unmitigated is empty and ownerExceptions is unchanged. `node scripts/security-gate.js`: no vulnerability and no dependency-integrity finding. The license step may report `license verification failed` locally because it needs a real install; compare with the same command on unmodified main and say so, and rely on the CI result for the license step."
+  - "V4 tests: tests/security-gate.test.js, tests/windows-packaging.test.js, tests/oracle-paper-release-workflow.test.js and node scripts/validate-windows-package.js (runtime dependency list unchanged) all pass; the AIPOS YAML validator passes."
+  - "V5 CI on the EXACT head of the fix PR: the security:gate step succeeds, Windows `validation` succeeds, and no check fails; a green CI on another head does not count."
+  - "V6 independent non-author review of the exact head (fresh session, read-only, worktree of its own): the gate scripts and exceptions are byte-identical to main; the diff is only the allowed paths; the V1 to V5 results are reproduced, not copied."
+  - "V7 after the fix PR merges, each blocked PR is brought up to date with main (merge commit, no history rewrite) and its CI is checked again on its new exact head; no blocked PR carries the dependency fix itself."
+acceptance:
+  - "The failing gate is explained from the exact-head log and the explanation is written in the fix PR."
+  - "The gate is green because the vulnerable versions are gone, with no change to the gate, its allow-lists, any exception or any threshold."
+  - "The picomatch exception is byte-identical (id 1247710, versions 2.3.2 and 4.0.7, expiresOn 2026-12-16)."
+  - "What was not verified is stated (for example: an Electron build with the new tar, which only a Windows CI job can run)."
+out_of_scope:
+  - "Writing, extending, renewing or removing any owner exception, including picomatch after 2026-12-16 (owner decision)."
+  - "Changing the gate, its license allow-list or its compensated list."
+  - "Upgrading any dependency that is not named by a failing advisory."
+owner_decisions:
+  - "Whether the declared ws pin and the two hard-coded contract literals should keep moving together (this work order assumes yes, because the gate requires the declared direct dependency to be locked)."
+  - "What happens to the picomatch exception on 2026-12-16 (a patched version may exist by then)."
