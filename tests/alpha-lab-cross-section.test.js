@@ -1257,6 +1257,8 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const marker = path.join(root, "research/alpha-lab/cross-section-genesis.json");
   fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.mkdirSync(path.join(root, "scripts/alpha-lab"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "../scripts/alpha-lab/cross-section.js"), path.join(root, "scripts/alpha-lab/cross-section.js"));
   fs.writeFileSync(path.join(root, "gh"), '#!/bin/sh\ncase "$2" in *artifacts*) echo "$ARTIFACTS";; */attempts/*) echo "$PRIOR_ATTEMPT";; *) echo "$RUNS";; esac\n', { mode: 0o700 });
   const boot = { state: "UNINITIALIZED" };
   const pinned = { state: "INITIALIZED", schemaVersion: 1, repositoryId: "42", workflowId: "7", genesisRunId: "10", registrySequence: 0, registryHeadSha256: ZERO_SHA256, ownerApprovedAtUtc: "2026-12-01T00:00:00Z" };
@@ -1283,4 +1285,18 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   assert.notEqual(select(pinned, 3, [prev]), 0);
   assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]), 0);
   assert.notEqual(select({}, 1, []), 0);
+});
+
+
+test("registry anchor must match a validated historical chain prefix", (t) => {
+  const root = fixtureDirectory(t);
+  const fixture = writeRegisteredFixture(root);
+  const rows = fs.readFileSync(fixture.registryPath, "utf8").trimEnd().split("\n").map(JSON.parse);
+  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 0, ZERO_SHA256), true);
+  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256), true);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, "f".repeat(64)), /REGISTRY_ANCHOR_MISMATCH/);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 2, rows[0].rowSha256), /REGISTRY_ANCHOR_MISMATCH/);
+  const corrupted = {...rows[0], payload: {...rows[0].payload, hold: 999}};
+  fs.writeFileSync(fixture.registryPath, recorder.canonicalJson(corrupted) + "\n");
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256), /REGISTRY_ROW_HASH_MISMATCH/);
 });

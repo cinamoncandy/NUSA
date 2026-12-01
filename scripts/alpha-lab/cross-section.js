@@ -486,6 +486,20 @@ function readRegistry(filePath = DEFAULT_REGISTRY) {
   return [...state.hypotheses.values()];
 }
 
+function verifyRegistryAnchor(filePath, sequence, expectedHash) {
+  if (!Number.isSafeInteger(sequence) || sequence < 0 || typeof expectedHash !== "string" || !HASH_RE.test(expectedHash)) {
+    fail("REGISTRY_ANCHOR_INVALID");
+  }
+  // Validate every row and chain link before comparing the approved historical tip.
+  readRegistry(filePath);
+  const bytes = readRegularBytes(path.resolve(filePath), "REGISTRY", MAX_REGISTRY_BYTES, true);
+  const lines = bytes === null || bytes.length === 0 ? [] : bytes.toString("utf8").trimEnd().split("\n");
+  if (sequence > lines.length) fail("REGISTRY_ANCHOR_MISMATCH");
+  const actualHash = sequence === 0 ? ZERO_SHA256 : JSON.parse(lines[sequence - 1]).rowSha256;
+  if (actualHash !== expectedHash) fail("REGISTRY_ANCHOR_MISMATCH");
+  return true;
+}
+
 function readHypothesisFile(filePath) {
   const bytes = readRegularBytes(filePath, "HYPOTHESIS", 1024 * 1024);
   let text;
@@ -1751,4 +1765,5 @@ module.exports = {
   valueMarketClose,
   withMissingDataReview,
   verifyCheckpointTips,
+  verifyRegistryAnchor,
 };
