@@ -486,7 +486,7 @@ function readRegistry(filePath = DEFAULT_REGISTRY) {
   return [...state.hypotheses.values()];
 }
 
-function verifyRegistryAnchor(filePath, sequence, expectedHash) {
+function verifyRegistryAnchor(filePath, sequence, expectedHash, approvedAtUtc) {
   if (!Number.isSafeInteger(sequence) || sequence < 0 || typeof expectedHash !== "string" || !HASH_RE.test(expectedHash)) {
     fail("REGISTRY_ANCHOR_INVALID");
   }
@@ -497,6 +497,13 @@ function verifyRegistryAnchor(filePath, sequence, expectedHash) {
   if (sequence > lines.length) fail("REGISTRY_ANCHOR_MISMATCH");
   const actualHash = sequence === 0 ? ZERO_SHA256 : JSON.parse(lines[sequence - 1]).rowSha256;
   if (actualHash !== expectedHash) fail("REGISTRY_ANCHOR_MISMATCH");
+  if (typeof approvedAtUtc !== "string" || !Number.isFinite(Date.parse(approvedAtUtc))) fail("REGISTRY_ANCHOR_INVALID");
+  for (const line of lines.slice(sequence)) {
+    const row = JSON.parse(line);
+    if (row.rowType === "REGISTERED" && Date.parse(row.recordedAtUtc) < Date.parse(approvedAtUtc)) {
+      fail("REGISTRY_ANCHOR_OLD_REGISTRATION");
+    }
+  }
   return true;
 }
 

@@ -71,7 +71,7 @@ jobs:
             [[ "$GITHUB_RUN_NUMBER" == 1 && "$ELIGIBLE" == false ]] || { echo RECORDER_GENESIS_APPROVAL_REQUIRED; exit 1; }
           else
             jq -e '.state == "INITIALIZED" and .schemaVersion == 1 and (.genesisRunId | test("^[1-9][0-9]*$")) and (.workflowId | test("^[1-9][0-9]*$")) and (.repositoryId == env.GITHUB_REPOSITORY_ID) and (.registryHeadSha256 | test("^[a-f0-9]{64}$")) and (.registrySequence | type == "number" and . >= 0 and floor == .) and (.ownerApprovedAtUtc | fromdateiso8601 > 0)' "$marker" >/dev/null
-            node -e 'const fs = require("node:fs"); const recorder = require("./scripts/alpha-lab/cross-section.js"); const marker = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); recorder.verifyRegistryAnchor(recorder.DEFAULT_REGISTRY, marker.registrySequence, marker.registryHeadSha256);' "$marker"
+            node -e 'const fs = require("node:fs"); const recorder = require("./scripts/alpha-lab/cross-section.js"); const marker = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); recorder.verifyRegistryAnchor(recorder.DEFAULT_REGISTRY, marker.registrySequence, marker.registryHeadSha256, marker.ownerApprovedAtUtc);' "$marker"
           fi
           runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-cross-section.yml/runs?branch=main&status=success&per_page=100")"
           previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"

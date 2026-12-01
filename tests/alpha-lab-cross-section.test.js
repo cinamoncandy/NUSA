@@ -1292,11 +1292,12 @@ test("registry anchor must match a validated historical chain prefix", (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
   const rows = fs.readFileSync(fixture.registryPath, "utf8").trimEnd().split("\n").map(JSON.parse);
-  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 0, ZERO_SHA256), true);
-  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256), true);
-  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, "f".repeat(64)), /REGISTRY_ANCHOR_MISMATCH/);
-  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 2, rows[0].rowSha256), /REGISTRY_ANCHOR_MISMATCH/);
+  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 0, ZERO_SHA256, "2026-12-09T00:00:00Z"), true);
+  assert.equal(recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256, "2026-12-10T00:00:00Z"), true);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 0, ZERO_SHA256, "2026-12-10T00:00:00Z"), /REGISTRY_ANCHOR_OLD_REGISTRATION/);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, "f".repeat(64), "2026-12-10T00:00:00Z"), /REGISTRY_ANCHOR_MISMATCH/);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 2, rows[0].rowSha256, "2026-12-10T00:00:00Z"), /REGISTRY_ANCHOR_MISMATCH/);
   const corrupted = {...rows[0], payload: {...rows[0].payload, hold: 999}};
   fs.writeFileSync(fixture.registryPath, recorder.canonicalJson(corrupted) + "\n");
-  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256), /REGISTRY_ROW_HASH_MISMATCH/);
+  assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256, "2026-12-10T00:00:00Z"), /REGISTRY_ROW_HASH_MISMATCH/);
 });
