@@ -190,6 +190,17 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
     assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
     assert.doesNotThrow(() => serializeStatusV2(full));
+    const schedulePath = path.join(dir, "schedule.json");
+    const cliInputPath = path.join(dir, "cli-input.json");
+    fs.writeFileSync(schedulePath, newSchedule);
+    fs.writeFileSync(cliInputPath, JSON.stringify({...inputs, schedulePath, scheduleBytes: undefined}));
+    let cliOutput = "", cliError = "";
+    const { runCli } = require("../scripts/alpha-lab/status-export-v2");
+    const exitCode = runCli([cliInputPath], {stdout: {write: (s) => {cliOutput += s;}},
+      stderr: {write: (s) => {cliError += s;}}});
+    assert.equal(exitCode, 0);
+    assert.equal(cliError, "");
+    assert.equal(cliOutput, serializeStatusV2(full));
     const firstBytes = serializeStatusV2(full);
     assert.equal(serializeStatusV2(full), firstBytes);
     assert.deepEqual(JSON.parse(firstBytes), full);
