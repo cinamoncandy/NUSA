@@ -188,6 +188,9 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
     assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
     assert.doesNotThrow(() => serializeStatusV2(full));
+    const firstBytes = serializeStatusV2(full);
+    assert.equal(serializeStatusV2(full), firstBytes);
+    assert.deepEqual(JSON.parse(firstBytes), full);
     const untrustedSchedule = buildStatusV2({registryPath, scheduleBytes: newSchedule,
       scheduleSha256Pinned: crypto.createHash("sha256").update(newSchedule).digest("hex"),
       observation, today: "2026-12-26",
