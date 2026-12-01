@@ -27,7 +27,7 @@ workflow definition is always the one on `main`.
 | A PR contains text that steers the reviewer (prompt injection) | The prompt and protocol come from `main`; the PR is data below a marker; the reviewer has no tool, no file and no credential, so the worst case is a misleading text, which a human reads as advice and the comment says is not an approval |
 | The API key leaks | It is used in exactly one step, as that step's environment; never echoed, never in the prompt, an artifact, a log or a comment; every failure code in the call script is checked to be free of the key; tests pin all of this |
 | The model's text breaks the comment markup or pings people | The text is checked (line grammar, expected head sha, verdict consistent with findings, no backtick or angle bracket, no control or bidirectional character, length caps) in the review job and AGAIN in the post job with the trusted script from `main`, and is posted inside a five-backtick fence it cannot close |
-| The post job approves, merges or un-drafts | It only calls the issue comment API: one comment per (PR, head sha); no review event, no merge, no draft change, no issue creation; tests pin this |
+| The post job approves, merges or un-drafts | It only calls the issue comment API: one successful review per (PR, head sha); an exact-head retry replaces the bot's earlier failure comment, while a successful result is preserved; no review event, merge, draft change, or issue creation; tests pin this |
 | A stale review is read as current | The comment names the head sha and carries a STALE note if the head moved; nothing acts on the verdict automatically |
 | A PR edits the review workflow to weaken it | Dispatch only, definition from `main`; a PR that changes the review workflow or its prompt is reviewed by the previous version plus the owner |
 | Cost | Manual dispatch only; diff over 150 kB refused (no partial review); 4000 output tokens |
@@ -59,5 +59,5 @@ The first run is a manual dispatch on a docs-only PR, watched by the owner.
 
 ## 8. Not claimed
 
-The reviewer is a model: it can miss defects or be steered into a misleading text. It has no CI or runtime result. The API endpoint, request body and response shape were written from knowledge of the Responses API and have not been called.
+The reviewer is a model: it can miss defects or be steered into a misleading text. It has no CI or runtime result. The API endpoint and initial response shape were written from knowledge of the Responses API; the first live response returned HTTP success but no extractable review text. The follow-up keeps the response body private, records only a fixed status/shape code, and sets `reasoning.effort=none` for `gpt-6-luna`; the successful response shape still needs a watched post-merge dispatch.
 Nothing here reduces a safety check.
