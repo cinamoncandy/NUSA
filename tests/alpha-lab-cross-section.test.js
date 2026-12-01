@@ -1285,6 +1285,13 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   assert.notEqual(select(pinned, 3, [prev]), 0);
   assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]), 0);
   assert.notEqual(select({}, 1, []), 0);
+  const fixture = writeRegisteredFixture(path.join(root, "research/alpha-lab/registry"));
+  const row = JSON.parse(fs.readFileSync(fixture.registryPath, "utf8"));
+  const anchored = {...pinned, registrySequence: 1, registryHeadSha256: row.rowSha256};
+  assert.equal(select(anchored, 2, [prev]), 0);
+  assert.notEqual(select({...anchored, registryHeadSha256: "f".repeat(64)}, 2, [prev]), 0);
+  fs.writeFileSync(fixture.registryPath, "");
+  assert.notEqual(select(anchored, 2, [prev]), 0);
 });
 
 
