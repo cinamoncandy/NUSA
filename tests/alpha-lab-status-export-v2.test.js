@@ -349,3 +349,20 @@ test("a later evaluation point does not change the earlier published result", ()
   assert.deepEqual(after.result, earlier.result);
   assert.equal(evaluatePoint(second, 1, schedule, rows, conditions).status, "PUBLISHED");
 });
+
+test("review ledger verifies each link and rejects temporal regression", () => {
+  const crypto = require("node:crypto");
+  const { findReview, canonical } = require("../scripts/alpha-lab/status-export-v2");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const id = HYPOTHESES[0].id;
+  const rows = [{day: "2026-12-06", hash: "a".repeat(64)}, {day: "2026-12-07", hash: "b".repeat(64)}];
+  const first = {hypothesisId: id, reviewedThroughDay: rows[0].day, recordTipSha256: rows[0].hash,
+    observationCount: 1, verdictCode: "NEEDS_MORE_DATA", reviewerKind: "independent-review", reference: 1,
+    reviewedAtUtc: "2026-12-08T00:00:00Z", prevRowSha256: "0".repeat(64)};
+  const second = {...first, reviewedThroughDay: rows[1].day, recordTipSha256: rows[1].hash,
+    observationCount: 2, verdictCode: "CONFIRMED", reviewedAtUtc: "2026-12-09T00:00:00Z",
+    prevRowSha256: crypto.createHash("sha256").update(canonical(first) + "\n").digest("hex")};
+  assert.equal(findReview([first, second], id, rows, true).coversThroughDay, rows[1].day);
+  assert.equal(findReview([first, {...second, reviewedAtUtc: "2026-12-07T01:00:00Z"}], id, rows, true), null);
+  assert.equal(findReview([first, {...second, prevRowSha256: "f".repeat(64)}], id, rows, true), null);
+});
