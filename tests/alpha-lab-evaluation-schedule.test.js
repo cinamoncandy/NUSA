@@ -79,3 +79,24 @@ test(".gitattributes keeps the two hash-pinned files LF on every platform (a Win
     assert.ok(attrs.includes(`${file} text eol=lf`), `${file} must be pinned LF in .gitattributes`);
   }
 });
+
+test("the real status v2 exporter accepts this schedule with the pin from the addendum and rejects tampered bytes", () => {
+  const { parseSchedule } = require("../scripts/alpha-lab/status-export-v2.js");
+  const raw = fs.readFileSync(FILE);
+  const doc = fs.readFileSync(ADDENDUM, "utf8");
+  const pin = [...doc.matchAll(/^- Evaluation schedule: `research\/alpha-lab\/evaluation-schedule\.json`, sha256 `([0-9a-f]{64})`/gm)][0][1];
+  const accepted = parseSchedule(raw, pin);
+  assert.deepEqual(Object.keys(accepted.hypotheses || accepted).sort(), cohort1.HYPOTHESES.map((h) => h.id).sort());
+  const text = raw.toString("utf8");
+  const tampered = {
+    "wrong pin": [raw, "0".repeat(64)],
+    "CRLF bytes": [Buffer.from(text.replace(/\n$/, "\r\n")), null],
+    "no trailing LF": [raw.subarray(0, raw.length - 1), null],
+    "pretty printed": [Buffer.from(`${JSON.stringify(JSON.parse(text), null, 2)}\n`), null],
+    "a changed day": [Buffer.from(text.replace("2026-12-25", "2026-12-26")), null],
+    "an extra key": [Buffer.from(text.replace('{"cohort"', '{"aaa":1,"cohort"')), null],
+  };
+  for (const [name, [bytes, fixedPin]] of Object.entries(tampered)) {
+    assert.throws(() => parseSchedule(bytes, fixedPin || sha256(bytes)), /SCHEDULE_UNVERIFIED/, name);
+  }
+});
