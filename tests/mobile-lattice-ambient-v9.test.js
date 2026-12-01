@@ -42,18 +42,16 @@ test("UI v11: two-tone halo, lit volume and a sweep rim light, all static and dr
   assert.doesNotMatch(sphere, /pink[^\n]*SweepGradient|SweepGradient[^\n]*pink/i, "pink stays reserved for orders");
 });
 
-test("UI v11 motion: the rim turns and three rings swell only when ambient, and never feed nodes", () => {
+test("UI v11 motion: the rim turns only when ambient, and there are no expanding rings behind the sphere", () => {
   const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
   assert.equal(m.rimAngle(5000, false), m.LATTICE_RIM_REST);
   assert.ok(Math.abs(m.rimAngle(m.LATTICE_RIM_TURN_MS, true) - m.LATTICE_RIM_REST) < 1e-9, "one full turn returns to the rest angle");
   assert.notEqual(m.rimAngle(3000, true), m.LATTICE_RIM_REST);
-  assert.equal(m.scanRings(1000, false).length, 0);
-  const rings = m.scanRings(1000, true);
-  assert.equal(rings.length, 3);
-  for (const g of rings) { assert.ok(g.a >= 0 && g.a <= 0.9 && g.r > 0.1 && g.r < 1.2); }
-  assert.equal(m.scanRings(Number.NaN, true).length, 0);
+  // Owner 2026-12-01: the circles swelling behind the sphere looked wrong; they are gone and must not come back.
+  assert.equal(m.scanRings, undefined);
+  assert.equal(m.LATTICE_RING_MS, undefined);
   const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
-  assert.ok(sphere.indexOf("scene.rings.map") < sphere.indexOf("scene.plain.map"), "rings are drawn before the nodes");
+  assert.doesNotMatch(sphere, /scanRings|scene\.rings|ring\$\{/);
   assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("UI v11: the rim light")[1], /nodeLight|pulse/i);
 });
 
@@ -63,6 +61,6 @@ test("UI v11: the halo radius is the canvas half-size, tied to scene.cx not to a
   assert.match(sphere, /RadialGradient c=\{vec\(scene\.cx, scene\.cy\)\} r=\{scene\.cx\} colors=\{\["rgba\(143,211,242,0\.34\)"/);
   assert.doesNotMatch(sphere, /scene\.R \* 1\.19/);
   const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
-  for (const now of [0, 1234, -5000, 1e9]) { assert.ok(m.scanRings(now, true).every((g) => g.r <= 1.15)); assert.ok(Number.isFinite(m.rimAngle(now, true))); }
+  for (const now of [0, 1234, -5000, 1e9]) { assert.ok(Number.isFinite(m.rimAngle(now, true))); }
   assert.ok(Number.isFinite(m.rimAngle(Number.NaN, true)));
 });

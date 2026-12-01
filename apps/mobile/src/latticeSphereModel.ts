@@ -199,15 +199,3 @@ export function rimAngle(now: number, ambient: boolean): number {
   const t = ((now % LATTICE_RIM_TURN_MS) + LATTICE_RIM_TURN_MS) % LATTICE_RIM_TURN_MS;
   return LATTICE_RIM_REST + (2 * Math.PI * t) / LATTICE_RIM_TURN_MS;
 }
-
-/** Three soft rings that swell out of the core and fade (radius as a fraction of the sphere radius, alpha 0..1); empty unless ambient. Surface light only: never lights a node. */
-export const LATTICE_RING_MS = 5000;
-export function scanRings(now: number, ambient: boolean): readonly { readonly r: number; readonly a: number }[] {
-  if (!ambient || !Number.isFinite(now)) return Object.freeze([]);
-  const out: { r: number; a: number }[] = [];
-  for (const offset of [0, 1 / 3, 2 / 3]) {
-    const t = ((((now / LATTICE_RING_MS) + offset) % 1) + 1) % 1;
-    out.push({ r: 0.15 + 1.0 * t, a: Math.sin(Math.PI * t) * 0.9 });
-  }
-  return Object.freeze(out);
-}
