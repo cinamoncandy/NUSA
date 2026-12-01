@@ -178,16 +178,20 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
   const hypotheses = researchEntries.map(({ id, shortNameKo, ...research }) => {
     const rows = chainVerified ? observation.rows[id] || [] : [];
     const lastGoodObservationDay = rows.at(-1)?.day || null;
-    const isFailed = runEvent && ["failure", "cancelled", "timed_out"].includes(runEvent.conclusion)
-      && Number.isSafeInteger(runEvent.runId) && runEvent.runId > 0;
-    const status = isFailed ? "INTERRUPTED" : !chainVerified || !validDate ? "UNKNOWN"
+    const reasonCodes = ["RUN_FAILED", "PREDECESSOR_MISSING", "ANCHOR_MISMATCH", "ARTIFACT_EXPIRED", "GENESIS_BLOCKED", "OTHER"];
+    const eventTime = runEvent && typeof runEvent.createdAtUtc === "string" ? Date.parse(runEvent.createdAtUtc) : NaN;
+    const eventValid = runEvent && Number.isSafeInteger(runEvent.runId) && runEvent.runId > 0 &&
+      ["success", "failure", "cancelled", "timed_out"].includes(runEvent.conclusion) &&
+      Number.isFinite(eventTime) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(runEvent.createdAtUtc) &&
+      (runEvent.reasonCode === null || reasonCodes.includes(runEvent.reasonCode));
+    const isFailed = eventValid && runEvent.conclusion !== "success";
+    const status = isFailed ? "INTERRUPTED" : !eventValid || !chainVerified || !validDate ? "UNKNOWN"
       : !lastGoodObservationDay ? "NOT_STARTED"
         : today > new Date(Date.parse(lastGoodObservationDay + "T00:00:00Z") + 2 * 86400000).toISOString().slice(0, 10)
           ? "STALE" : "RECORDING";
-    const reasonCodes = ["RUN_FAILED", "PREDECESSOR_MISSING", "ANCHOR_MISMATCH", "ARTIFACT_EXPIRED", "GENESIS_BLOCKED", "OTHER"];
-    const interruption = isFailed && validDate ? {
-      sinceDay: today, reasonCode: reasonCodes.includes(runEvent.reasonCode) ? runEvent.reasonCode : "OTHER",
-      runId: runEvent.runId,
+    const interruption = isFailed ? {
+      sinceDay: new Date(eventTime).toISOString().slice(0, 10),
+      reasonCode: runEvent.reasonCode || "OTHER", runId: runEvent.runId,
     } : null;
     const recording = { status, lastGoodObservationDay,
       okDays: rows.filter((row) => row.status === "OK").length,
