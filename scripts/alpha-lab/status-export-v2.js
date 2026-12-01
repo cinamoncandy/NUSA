@@ -176,6 +176,20 @@ function buildStatusV2({ registryPath, scheduleBytes, scheduleSha256Pinned, obse
   scheduleCommit, firstObservationRun, scheduleIsAncestorOfFirstRun, runEvent, reviewLedgerRows }) {
   const { buildStatus } = require("./status-export.js");
   const researchEntries = buildStatus(registryPath).hypotheses;
+  const registry = require("./registry.js").readRegistry(registryPath);
+  const signals = {
+    C1_LOWVOL20_H20: { kind: "low_volatility", lookbackDays: 20, hold: 20 },
+    C1_REV28_H20: { kind: "long_term_reversal", lookbackDays: 28, hold: 20 },
+    C1_STR1_H5: { kind: "short_term_reversal", lookbackDays: 1, hold: 5 },
+  };
+  for (const entry of researchEntries) {
+    const registered = registry.hypotheses.get(entry.id);
+    const expected = signals[entry.id];
+    if (!registered || !expected || registered.signal?.kind !== expected.kind ||
+        registered.signal?.lookbackDays !== expected.lookbackDays || registered.hold !== expected.hold) {
+      throw new Error("COHORT_REGISTRY_MISMATCH");
+    }
+  }
   let schedule = null;
   try { schedule = parseSchedule(scheduleBytes, scheduleSha256Pinned); } catch { /* Withhold all figures. */ }
   const chainVerified = verifyObservation(observation);

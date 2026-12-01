@@ -147,7 +147,7 @@ test("builder exposes no future returns with a synthetic preregistered registry"
     fs.writeFileSync(policy, canonicalJson({schemaVersion: 1, annualAlpha: 0.05}) + "\n");
     fs.writeFileSync(spec, canonicalJson({schemaVersion: 1, id: HYPOTHESES[0].id, shortNameKo: "합성 가설",
       kContribution: 1, alphaSpent: 0.0125, hold: 20, universe: ["KRW-BTC", "KRW-ETH"],
-      signal: {kind: "momentum", lookbackDays: 28}, looks: [{id: "L30", date: "2026-12-29"}]}) + "\n");
+      signal: {kind: "low_volatility", lookbackDays: 20}, looks: [{id: "L30", date: "2026-12-29"}]}) + "\n");
     registerHypothesis(registryPath, spec, {programmePath: policy, now: () => new Date("2026-11-28T12:00:00Z")});
     const entry = {maxNoDataDays: 0, maxGapMarketDays: 0, evaluationPoints: [
       {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]};
