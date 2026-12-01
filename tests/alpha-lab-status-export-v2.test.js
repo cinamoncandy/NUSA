@@ -211,3 +211,22 @@ test("invalid observation status and invalid dates are refused", () => {
   assert.throws(() => serializeStatusV2(snapshot({...point("NOT_DUE"), evaluationDay: "2026-02-30"})),
     /ALPHA_LAB_POINT_INVALID/);
 });
+
+test("public evaluation timing is independent of the e-process burn-in", () => {
+  const cohort = require("../scripts/alpha-lab/cohort1");
+  const { evaluatePoint } = require("../scripts/alpha-lab/status-export-v2");
+  const point = { evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true };
+  const schedule = { windowFromDay: "2026-12-06" };
+  const rows = Array.from({ length: 20 }, (_, index) => ({
+    day: new Date(cohort.FIRST_SIGNAL_DAY + index * 86400000).toISOString().slice(0, 10),
+    status: "OK", strategyNet: 0.001, benchmarkReturn: 0, net: 0.001,
+    gapMarkets: 0, droppedMarkets: 0,
+  }));
+  const gate = { validDate: true, scheduleVerified: true, chainVerified: true,
+    today: "2026-12-26", recordingStale: false, maxGapMarketDays: 0 };
+  assert.equal(evaluatePoint(point, 0, schedule, rows.slice(0, 19), gate).status, "NOT_DUE");
+  assert.equal(evaluatePoint(point, 0, schedule, rows, gate).status, "PUBLISHED");
+  assert.equal(cohort.eProcess(rows.slice(0, 19).map((row) => row.net)).evaluatedDays, 0);
+  assert.equal(cohort.eProcess(rows.map((row) => row.net)).evaluatedDays, 0);
+  assert.equal(cohort.eProcess([...rows.map((row) => row.net), 0.001]).evaluatedDays, 1);
+});
