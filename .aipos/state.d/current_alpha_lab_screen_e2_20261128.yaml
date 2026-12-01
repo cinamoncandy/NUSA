@@ -1,0 +1,42 @@
+current_alpha_lab_screen_e2_20261128:
+  work_order: WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE
+  subtask: E2
+  status: IN_PROGRESS
+  branch: codex/alpha-lab-screen-runner-20261128
+  base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
+  implementation_sha: 30932bef09f9604ddebf46df116d74539d5d5420
+  pull_request: 3357
+  pull_request_state: DRAFT
+  scope: offline_declared_daily_history_screen_only
+  design_sources:
+    - docs/ALPHA_LAB_COMPLETION_ROADMAP_2026-11-26.md
+    - docs/ALPHA_LAB_V3_CROSS_SECTION_EVALUE_DESIGN_2026-11-27.md
+    - docs/ALPHA_LAB_2_SMALL_FARM_AND_TRACK_R_DESIGN_2026-11-26.md
+    - docs/research-data/desk-batch1-prereg-a-2026-11-26.md
+    - docs/RESEARCH_DESK_BATCH1_RESULT_2026-11-26.md
+  implementation:
+    files:
+      - scripts/alpha-lab/screen.js
+      - tests/alpha-lab-screen.test.js
+    rule_kinds: [SIZE_REV, LISTING_AGE, WEEKDAY_XS, BTC_BETA_ROT, VOL_COMPRESS_BREAK, DOWNVOL_LOW]
+    costs_per_side: { base_bp: 15, stress_bp: 30 }
+    network_access: false
+    source_history_latest_allowed_date: "2026-11-04"
+    blind_window_price_values_read: false
+    production_or_trading_effect: false
+  verification:
+    branch_created_from_current_main: PASS
+    tests: "18/18 PASS (synthetic fixtures only); includes a 140-row compression-lookback regression, indeterminate verdict/withheld confirmation metrics for missing data, explicit result deviations, and straddling-cohort date; the new regression assertions fail on the pre-fix review head"
+    node_check: PASS
+    aipos_yaml: "PASS (843 files)"
+    preflight: PASS
+    exact_head_ci: "PASS on code-bearing PR SHA 180da8f394d813bec97981c7204f0427aa08eb6c: CI and all five companion workflows succeeded; optional causal jobs skipped"
+    independent_review: PENDING
+  known_limits:
+    - "LISTING_AGE now refuses zero-volatility or non-finite rankings; this changes reference behavior in that edge case. Fresh review and exact-head CI are required."
+    - "The checked-in repository contains no daily desk-batch raw OHLCV input directory; exact recorded batch reproduction may remain unverifiable without an authorized pre-cutoff fixture or input artifact."
+    - "Post-cutoff rows are rejected from their timestamp before their OHLCV tokens are parsed; no historical screen has been run in this branch."
+    - "Synthetic tests establish validation and deterministic hashing, not the recorded 141-rule result."
+    - "The conservative coverage gate cannot prove listing dates or find entirely omitted historical markets; survivorship bias remains disclosed. It blocks every family pass when a declared market has a missing daily row after its first supplied date, including a trailing gap."
+  next: "Push the review fixes to existing Draft PR #3357 and verify exact-head CI. Keep E2 PARTIAL until the owner runs the documented command on permitted original desk A inputs; none are present in this repository. Do not read post-cutoff market data."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

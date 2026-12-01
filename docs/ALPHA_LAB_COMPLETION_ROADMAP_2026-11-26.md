@@ -11,7 +11,7 @@ Status: **PROPOSAL, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMu
 | A2 | **Screen runner** | one command runs the history screen with the fixed costs (15 bp per side daily, 10 bp 5-minute, stress doubled), Bonferroni with K, six-window rule, second filter and the survivorship and fill disclosures; outputs are hashed and reproducible by an independent run |
 | A3 | **Forward registrar and evaluators** | hosted-runner workflows (dispatch-only, hash-pinned, no host, no release) that fetch with manifests, refuse to run before each registered look and read only candles up to that look: breadth filter, weekly trend, tradeflow v2 first |
 | A4 | **Shadow ledger** (fold-in plan stage S4) | append-only, no order path, with the tests of the fold-in plan; the registry feeds it |
-| A5 | **Lab tab** | the app lists registry states and the next dates from server facts only; "none yet" when empty |
+| A5 | **Lab tab** | the app lists registry states and next dates from server facts only; "none yet" when empty. Any recorded verdict is a **recorded claim** (`CLAIMED_*`), not a result recomputed or authenticated by the registry. The UI must use wording such as "기록된 주장" and must not label it as a verified test pass. |
 | A6 | **Programme accounting** | a global false-pass budget (section 3) and a running count of tests, visible in the weekly report |
 | A7 | **Weekly report** | automated (set 2026-11-26) |
 | A8 | **Review and safety** | every stage independently reviewed; no gate, bar or threshold loosened; `aiAuthority=ZERO_AUTHORITY` |
