@@ -153,10 +153,12 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   const tone = live || legible ? latticePalette.edge : wavePalette.idle;
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
-      {/* UI v11: a wide two-tone halo (ice into deep blue) whose radius is exactly the canvas half-size (scene.cx), so it can never be clipped, then a lit volume inside the ball. */}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.cx} opacity={live ? 0.95 : legible ? 0.5 : 0.25}>
-        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.cx} colors={["rgba(143,211,242,0.34)", "rgba(110,150,255,0.14)", "transparent"]} positions={[0.62, 0.84, 1]} />
-      </Circle>
+      {/* UI v11 floor light: one flat pool of light under the ball, as if it floats above a surface. Static: nothing round expands, pulses or turns behind the sphere. Its half-width is inside the canvas (0.4 * size) and its bottom is above the canvas edge. */}
+      <Group origin={vec(scene.cx, scene.cy + scene.R * 0.97)} transform={[{ scaleY: 0.14 }]}>
+        <Circle cx={scene.cx} cy={scene.cy + scene.R * 0.97} r={size * 0.4} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
+          <RadialGradient c={vec(scene.cx, scene.cy + scene.R * 0.97)} r={size * 0.4} colors={["rgba(143,211,242,0.40)", "rgba(110,150,255,0.14)", "rgba(110,150,255,0)"]} positions={[0, 0.55, 1]} />
+        </Circle>
+      </Group>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
