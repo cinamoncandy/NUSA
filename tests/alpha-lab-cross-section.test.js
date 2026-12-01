@@ -1249,7 +1249,7 @@ test("a missing market carries its last close for three days then loses its valu
   assert.throws(() => recorder.valueMarketClose(100, 0, 0), /MARKET_CLOSE_INVALID/);
 });
 
-test("checkpoint selection rejects lost history before artifact restore", { skip: process.platform === "win32" }, (t) => {
+function checkpointSelectorFixture(t) {
   const { spawnSync } = require("node:child_process");
   const workflow = require("js-yaml").load(fs.readFileSync(path.join(__dirname, "../.github/workflows/research-cross-section.yml"), "utf8"));
   const script = workflow.jobs.record.steps.find((step) => step.id === "previous").run;
@@ -1263,35 +1263,65 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   const boot = { state: "UNINITIALIZED" };
   const pinned = { state: "INITIALIZED", schemaVersion: 1, repositoryId: "42", workflowId: "7", genesisRunId: "10", registrySequence: 0, registryHeadSha256: ZERO_SHA256, ownerApprovedAtUtc: "2026-12-01T00:00:00Z" };
   const prev = { id: 10, workflow_id: 7, run_number: 1, head_branch: "main", conclusion: "success" };
-  function select(mark, number, runs, eligible = "false", attempt = 1, priorConclusion = "failure") {
+  function select(mark, number, runs, eligible = "false", attempt = 1, priorConclusion = "failure", artifacts = { artifacts: [{ name: "alpha-lab-cross-section-data", expired: false }] }) {
     fs.writeFileSync(marker, JSON.stringify(mark));
     return spawnSync("bash", ["-c", script], { cwd: root, env: { ...process.env,
       PATH: root + path.delimiter + process.env.PATH, GITHUB_RUN_ID: "20", GITHUB_RUN_NUMBER: String(number),
       GITHUB_RUN_ATTEMPT: String(attempt), PRIOR_ATTEMPT: JSON.stringify({ id: 20, run_number: number, status: "completed", conclusion: priorConclusion }), GITHUB_REPOSITORY_ID: "42", GITHUB_REPOSITORY: "test/test",
       GITHUB_OUTPUT: path.join(root, "output"), ELIGIBLE: eligible,
-      RUNS: JSON.stringify({ workflow_runs: runs }), ARTIFACTS: JSON.stringify({ artifacts: [{ name: "alpha-lab-cross-section-data", expired: false }] }),
-    } }).status;
+      RUNS: JSON.stringify({ workflow_runs: runs }), ARTIFACTS: JSON.stringify(artifacts),
+    } });
   }
-  assert.equal(select(boot, 1, []), 0);
-  assert.notEqual(select(boot, 1, [], "true"), 0);
-  assert.notEqual(select(boot, 2, []), 0);
-  assert.notEqual(select(pinned, 2, []), 0);
-  assert.equal(select(pinned, 2, [prev]), 0);
-  assert.equal(select(pinned, 2, [prev], "false", 2), 0);
-  assert.notEqual(select(pinned, 2, [prev], "false", 2, "success"), 0);
-  assert.notEqual(select(pinned, 3, [prev], "false", 2), 0);
-  assert.equal(select(boot, 1, [], "false", 2), 0);
-  assert.notEqual(select(boot, 1, [], "false", 2, "success"), 0);
-  assert.notEqual(select(pinned, 3, [prev]), 0);
-  assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]), 0);
-  assert.notEqual(select({}, 1, []), 0);
+  return { boot, pinned, prev, root, select };
+}
+
+test("checkpoint selection rejects lost history before artifact restore", { skip: process.platform === "win32" }, (t) => {
+  const { boot, pinned, prev, root, select } = checkpointSelectorFixture(t);
+  assert.equal(select(boot, 1, []).status, 0);
+  assert.notEqual(select(boot, 1, [], "true").status, 0);
+  assert.notEqual(select(boot, 2, []).status, 0);
+  assert.notEqual(select(pinned, 2, []).status, 0);
+  assert.equal(select(pinned, 2, [prev]).status, 0);
+  assert.equal(select(pinned, 2, [prev], "false", 2).status, 0);
+  assert.notEqual(select(pinned, 2, [prev], "false", 2, "success").status, 0);
+  assert.notEqual(select(pinned, 3, [prev], "false", 2).status, 0);
+  assert.equal(select(boot, 1, [], "false", 2).status, 0);
+  assert.notEqual(select(boot, 1, [], "false", 2, "success").status, 0);
+  assert.notEqual(select(pinned, 3, [prev]).status, 0);
+  assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]).status, 0);
+  assert.notEqual(select({}, 1, []).status, 0);
   const fixture = writeRegisteredFixture(path.join(root, "research/alpha-lab/registry"));
   const row = JSON.parse(fs.readFileSync(fixture.registryPath, "utf8"));
   const anchored = {...pinned, registrySequence: 1, registryHeadSha256: row.rowSha256};
-  assert.equal(select(anchored, 2, [prev]), 0);
-  assert.notEqual(select({...anchored, registryHeadSha256: "f".repeat(64)}, 2, [prev]), 0);
+  assert.equal(select(anchored, 2, [prev]).status, 0);
+  assert.notEqual(select({...anchored, registryHeadSha256: "f".repeat(64)}, 2, [prev]).status, 0);
   fs.writeFileSync(fixture.registryPath, "");
-  assert.notEqual(select(anchored, 2, [prev]), 0);
+  assert.notEqual(select(anchored, 2, [prev]).status, 0);
+});
+
+test("checkpoint selection rejects a predecessor from a different workflow id", { skip: process.platform === "win32" }, (t) => {
+  const { pinned, prev, select } = checkpointSelectorFixture(t);
+  const result = select(pinned, 2, [{ ...prev, workflow_id: 8 }]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout.toString(), /RECORDER_PREDECESSOR_MISSING/);
+});
+
+test("an uninitialized genesis marker rejects any existing successful predecessor", { skip: process.platform === "win32" }, (t) => {
+  const { boot, prev, select } = checkpointSelectorFixture(t);
+  // Run number 1 passes the UNINITIALIZED bootstrap gate, ensuring the test reaches
+  // the separate guard that forbids adopting any pre-existing successful run.
+  const result = select(boot, 1, [prev]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout.toString(), /RECORDER_UNEXPECTED_RUN/);
+});
+
+test("checkpoint selection fails closed when the immediate predecessor artifact is missing or expired", { skip: process.platform === "win32" }, (t) => {
+  const { pinned, prev, select } = checkpointSelectorFixture(t);
+  for (const artifacts of [{ artifacts: [] }, { artifacts: [{ name: "alpha-lab-cross-section-data", expired: true }] }]) {
+    const result = select(pinned, 2, [prev], "false", 1, "failure", artifacts);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout.toString(), /no unexpired recorder checkpoint; refusing to reset history/);
+  }
 });
 
 
