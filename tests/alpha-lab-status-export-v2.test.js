@@ -1,0 +1,194 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
+const point = (status) => ({pointIndex: 1, evaluationDay: "2026-12-27", minimumOkDays: 20, windowFromDay: "2026-12-06", lowSample: true, status});
+const snapshot = (entry) => ({schemaVersion: 2, hypotheses: [{id: "h", shortNameKo: "가설",
+  research: {state: "REGISTERED", nextLookDate: null, lastVerdictCode: null},
+  recording: {status: "UNKNOWN", lastGoodObservationDay: null, okDays: 0, noDataDays: 0, interruption: null},
+  evaluation: {points: [entry]}, review: null}]});
+
+test("withheld and future points cannot serialize returns", () => {
+  for (const status of ["NOT_DUE", "WITHHELD"]) {
+    assert.throws(() => serializeStatusV2(snapshot({...point(status), result: {strategyNetReturn: 0.1}})));
+  }
+});
+
+test("unrelated fields cannot carry returns", () => {
+  assert.throws(() => serializeStatusV2({...snapshot(point("NOT_DUE")), strategyNetReturn: 0.1}),
+    /ALPHA_LAB_RETURN_OUTSIDE_PUBLISHED_RESULT/);
+});
+
+test("future point serializes without result", () => {
+  assert.equal(JSON.parse(serializeStatusV2(snapshot(point("NOT_DUE")))).hypotheses[0].evaluation.points[0].status, "NOT_DUE");
+});
+
+test("schedule verifies exact canonical bytes, hash and cohort dates", () => {
+  const { canonical, parseSchedule } = require("../scripts/alpha-lab/status-export-v2");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const crypto = require("node:crypto");
+  const schedule = { cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
+    hypotheses: Object.fromEntries(HYPOTHESES.map(({id}) => [id, {maxNoDataDays: 0, maxGapMarketDays: 0,
+      evaluationPoints: [{evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]}])) };
+  const raw = canonical(schedule) + "\n";
+  const digest = crypto.createHash("sha256").update(raw).digest("hex");
+  assert.deepEqual(parseSchedule(raw, digest), schedule);
+  assert.throws(() => parseSchedule(raw + " ", digest), /SCHEDULE_UNVERIFIED/);
+  schedule.hypotheses[HYPOTHESES[0].id].evaluationPoints[0].evaluationDay = "2026-12-26";
+  const wrong = canonical(schedule) + "\n";
+  assert.throws(() => parseSchedule(wrong, crypto.createHash("sha256").update(wrong).digest("hex")), /SCHEDULE_UNVERIFIED/);
+});
+
+test("observation requires matching checkpoint and unchanged chains", () => {
+  const { verifyObservation } = require("../scripts/alpha-lab/status-export-v2");
+  const { HYPOTHESES, chain } = require("../scripts/alpha-lab/cohort1");
+  const rows = Object.fromEntries(HYPOTHESES.map(({ id }) => [id, chain([{ day: "2026-12-06", status: "NO_DATA" }])]));
+  const crypto = require("node:crypto");
+  const files = Object.fromEntries(Object.entries(rows).map(([id, values]) => [id + ".jsonl",
+    crypto.createHash("sha256").update(values.map((row) => JSON.stringify(row)).join("\n") + "\n").digest("hex")]));
+  const checkpoint = { registrationSha256: "a".repeat(64), lastObservationDay: "2026-12-06", files };
+  const observation = { rows, checkpoint: { expected: structuredClone(checkpoint), actual: structuredClone(checkpoint) }, anchorRunId: 12 };
+  assert.equal(verifyObservation(observation), true);
+  observation.rows[HYPOTHESES[0].id][0].status = "OK";
+  assert.equal(verifyObservation(observation), false);
+  observation.rows[HYPOTHESES[0].id] = chain([{ day: "2026-12-06", status: "NO_DATA" }]);
+  observation.rows[HYPOTHESES[0].id] = chain([{ day: "2026-12-06", status: "OK" }]);
+  assert.equal(verifyObservation(observation), false);
+  observation.rows[HYPOTHESES[0].id] = chain([{ day: "2026-12-06", status: "NO_DATA" }]);
+  observation.checkpoint.expected.registrationSha256 = "b".repeat(64);
+  assert.equal(verifyObservation(observation), false);
+});
+
+test("each evaluation point uses only its own completed period", () => {
+  const { evaluatePoint } = require("../scripts/alpha-lab/status-export-v2");
+  const schedule = { windowFromDay: "2026-12-06" };
+  const rows = Array.from({length: 3}, (_, i) => ({day: `2026-12-0${6+i}`, status: "OK",
+    strategyNet: -0.1, benchmarkReturn: -0.2, net: 0.1, gapMarkets: 0, droppedMarkets: 0}));
+  const conditions = {validDate: true, scheduleVerified: true, chainVerified: true,
+    today: "2026-12-09", recordingStale: false, maxGapMarketDays: 0};
+  const first = {evaluationDay: "2026-12-07", minimumOkDays: 2, lowSample: true};
+  const result = evaluatePoint(first, 0, schedule, rows, conditions);
+  assert.equal(result.status, "PUBLISHED");
+  assert.ok(Math.abs(result.result.strategyNetReturn - (-0.19)) < 1e-9);
+  assert.ok(Math.abs(result.result.benchmarkReturn - (-0.36)) < 1e-9);
+  assert.ok(Math.abs(result.result.excessReturn - 0.17) < 1e-9);
+  assert.deepEqual(evaluatePoint(first, 0, schedule, rows.slice(0, 2), conditions).result, result.result);
+  assert.equal(evaluatePoint({...first, evaluationDay: "2026-12-09", minimumOkDays: 4},
+    1, schedule, rows, conditions).status, "NOT_DUE");
+  assert.equal(evaluatePoint(first, 0, schedule, rows, {...conditions, chainVerified: false}).reasonCode, "CHAIN_UNVERIFIED");
+});
+
+test("schedule evidence requires ancestry and an earlier valid timestamp", () => {
+  const { verifyScheduleEvidence } = require("../scripts/alpha-lab/status-export-v2");
+  const commit = {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"};
+  const run = {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"};
+  assert.equal(verifyScheduleEvidence(commit, run, true), true);
+  assert.equal(verifyScheduleEvidence(commit, run, false), false);
+  assert.equal(verifyScheduleEvidence(commit, null, true), false);
+  assert.equal(verifyScheduleEvidence({...commit, committedAtUtc: "2026-12-09T00:00:00Z"}, run, true), false);
+  assert.equal(verifyScheduleEvidence({...commit, committedAtUtc: "2026-02-30T00:00:00Z"}, run, true), false);
+});
+
+test("a review covers only its matching chain prefix", () => {
+  const { findReview } = require("../scripts/alpha-lab/status-export-v2");
+  const observations = [{day: "2026-12-06", hash: "a".repeat(64)}, {day: "2026-12-07", hash: "b".repeat(64)}];
+  const ledger = [{hypothesisId: "h", reviewedThroughDay: "2026-12-06", recordTipSha256: "a".repeat(64),
+    observationCount: 1, verdictCode: "CONFIRMED", reviewerKind: "independent-review", reference: 1,
+    reviewedAtUtc: "2026-12-08T00:00:00Z", prevRowSha256: "0".repeat(64)}];
+  assert.equal(findReview(ledger, "h", observations, true).observationsSinceReview, 1);
+  assert.equal(findReview(ledger, "h", observations, true).currentTipMatches, true);
+  observations[0].hash = "c".repeat(64);
+  assert.equal(findReview(ledger, "h", observations, true).coversThroughDay, null);
+  ledger[0].prevRowSha256 = "f".repeat(64);
+  assert.equal(findReview(ledger, "h", observations, true), null);
+});
+
+test("CLI refuses a missing schedule without emitting a snapshot", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { runCli } = require("../scripts/alpha-lab/status-export-v2");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-v2-"));
+  try {
+    const input = path.join(dir, "input.json");
+    fs.writeFileSync(input, JSON.stringify({schedulePath: path.join(dir, "missing")}));
+    let output = "", error = "";
+    const result = runCli([input], {stdout: {write: (s) => { output += s; }},
+      stderr: {write: (s) => { error += s; }}});
+    assert.equal(result, 1);
+    assert.equal(output, "");
+    assert.match(error, /SCHEDULE_UNVERIFIED/);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test("published results reject mismatched returns and unexpected keys", () => {
+  const result = {fromDay: "2026-12-06", toDay: "2026-12-27", okDays: 20,
+    strategyNetReturn: -0.19, benchmarkReturn: -0.36, excessReturn: 0.17};
+  const published = {...point("PUBLISHED"), result};
+  assert.doesNotThrow(() => serializeStatusV2(snapshot(published)));
+  assert.throws(() => serializeStatusV2(snapshot({...published, result: {...result, excessReturn: 1}})),
+    /ALPHA_LAB_RESULT_INVALID/);
+  assert.throws(() => serializeStatusV2(snapshot({...published, result: {...result, extra: 1}})),
+    /ALPHA_LAB_RESULT_INVALID/);
+});
+
+test("builder exposes no future returns with a synthetic preregistered registry", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const crypto = require("node:crypto");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const { canonicalJson, registerHypothesis } = require("../scripts/alpha-lab/registry");
+  const { canonical, buildStatusV2, serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-v2-builder-"));
+  try {
+    const registryPath = path.join(dir, "events.jsonl"), spec = path.join(dir, "spec.json"), policy = path.join(dir, "policy.json");
+    fs.writeFileSync(policy, canonicalJson({schemaVersion: 1, annualAlpha: 0.05}) + "\n");
+    fs.writeFileSync(spec, canonicalJson({schemaVersion: 1, id: HYPOTHESES[0].id, shortNameKo: "합성 가설",
+      kContribution: 1, alphaSpent: 0.0125, hold: 20, universe: ["KRW-BTC", "KRW-ETH"],
+      signal: {kind: "momentum", lookbackDays: 28}, looks: [{id: "L30", date: "2026-12-29"}]}) + "\n");
+    registerHypothesis(registryPath, spec, {programmePath: policy, now: () => new Date("2026-11-28T12:00:00Z")});
+    const entry = {maxNoDataDays: 0, maxGapMarketDays: 0, evaluationPoints: [
+      {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]};
+    const scheduleBytes = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
+      hypotheses: Object.fromEntries(HYPOTHESES.map(({id}) => [id, entry]))}) + "\n";
+    const snapshot = buildStatusV2({registryPath, scheduleBytes,
+      scheduleSha256Pinned: crypto.createHash("sha256").update(scheduleBytes).digest("hex"),
+      today: "2026-12-07", observation: null,
+      scheduleCommit: {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"},
+      firstObservationRun: {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"},
+      scheduleIsAncestorOfFirstRun: true});
+    assert.equal(snapshot.hypotheses[0].evaluation.points[0].reasonCode, "CHAIN_UNVERIFIED");
+    assert.doesNotMatch(serializeStatusV2(snapshot), /strategyNetReturn|benchmarkReturn|excessReturn/);
+    const { chain, FIRST_SIGNAL_DAY } = require("../scripts/alpha-lab/cohort1");
+    const { verifyObservation } = require("../scripts/alpha-lab/status-export-v2");
+    const rows = Object.fromEntries(HYPOTHESES.map(({id}) => [id, chain(Array.from({length: 20}, (_, i) => ({
+      day: new Date(FIRST_SIGNAL_DAY + i * 86400000).toISOString().slice(0, 10),
+      status: "OK", strategyNet: -0.001, benchmarkReturn: -0.002, net: 0.001,
+      gapMarkets: 0, droppedMarkets: 0,
+    })))]));
+    const files = Object.fromEntries(Object.entries(rows).map(([id, entries]) => [id + ".jsonl",
+      crypto.createHash("sha256").update(entries.map((row) => JSON.stringify(row)).join("\n") + "\n").digest("hex")]));
+    const checkpoint = {registrationSha256: "a".repeat(64), lastObservationDay: "2026-12-25", files};
+    const observation = {rows, checkpoint: {actual: checkpoint, expected: structuredClone(checkpoint)}, anchorRunId: 1};
+    assert.equal(verifyObservation(observation), true);
+    entry.evaluationPoints.push({evaluationDay: "2027-01-14", minimumOkDays: 40, lowSample: false});
+    const newSchedule = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
+      hypotheses: Object.fromEntries(HYPOTHESES.map(({id}) => [id, entry]))}) + "\n";
+    const full = buildStatusV2({registryPath, scheduleBytes: newSchedule,
+      scheduleSha256Pinned: crypto.createHash("sha256").update(newSchedule).digest("hex"),
+      observation, today: "2026-12-26",
+      scheduleCommit: {sha: "a".repeat(40), committedAtUtc: "2026-12-05T00:00:00Z"},
+      firstObservationRun: {id: 1, headSha: "b".repeat(40), createdAtUtc: "2026-12-08T00:00:00Z"},
+      scheduleIsAncestorOfFirstRun: true});
+    assert.equal(full.hypotheses[0].evaluation.points[0].status, "PUBLISHED");
+    assert.equal(full.hypotheses[0].evaluation.points[1].status, "NOT_DUE");
+    assert.doesNotThrow(() => serializeStatusV2(full));
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
+test("invalid observation status and invalid dates are refused", () => {
+  const entry = snapshot(point("NOT_DUE"));
+  entry.hypotheses[0].recording.status = "NORMAL";
+  assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_RECORDING_INVALID/);
+  assert.throws(() => serializeStatusV2(snapshot({...point("NOT_DUE"), evaluationDay: "2026-02-30"})),
+    /ALPHA_LAB_POINT_INVALID/);
+});
