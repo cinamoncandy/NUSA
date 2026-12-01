@@ -8,6 +8,8 @@ current_alpha_lab_market_id_compat_20261201:
   merge_commit: 3ea89f9a0ea0f5b999f1946e69773a2c5853191b
   pull_request: 3382
   pull_request_state: MERGED
+  documentation_pr: 3384
+  documentation_pr_state: OPEN_DRAFT
   scope: aipos_provenance_reconciliation_only
   implementation:
     market_pattern: "^KRW-[A-Z0-9]{1,12}$"
@@ -33,5 +35,5 @@ current_alpha_lab_market_id_compat_20261201:
     work_order_added_after_code_pr_opened: true
     work_order_added_after_code_pr_merged: true
     aipos_followup_is_retrospective: true
-  next: "Keep #3382 closed. Open a separate documentation-only AIPOS reconciliation PR as Draft; this does not replace the merged code PR or satisfy a missed pre-merge review gate."
+  next: "Keep #3384 Draft for review. Keep #3382 closed; this does not replace the merged code PR or satisfy a missed pre-merge review gate."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

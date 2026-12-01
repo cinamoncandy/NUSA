@@ -50,6 +50,7 @@ current_evidence:
   syntax_checks_by_codex: "PASS: node --check on registry.js, screen.js, and cross-section.js."
   formal_pr_reviews: "None returned by the GitHub PR reviews endpoint; no pre-merge non-author review event was verified."
   post_merge_code_read: "Read-only examination of the bounded PR diff and focused tests; not a GitHub review event or retroactive approval."
-  current_pr_state: DOCS_FOLLOWUP_NOT_YET_OPENED
-next: "Keep PR #3382 closed. Open this AIPOS-only reconciliation as its own documentation branch and draft PR; do not claim it retroactively satisfied the pre-merge review gate."
+  documentation_pr: 3384
+  documentation_pr_state: OPEN_DRAFT
+next: "Keep documentation PR #3384 Draft for review. Keep merged PR #3382 closed; do not claim this documentation follow-up retroactively satisfies the pre-merge review gate."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

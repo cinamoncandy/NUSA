@@ -8,7 +8,8 @@
 - Implementation PR: [#3382](https://github.com/cinamoncandy/NUSA/pull/3382), **merged** at `2026-12-01T12:11:48Z`.
 - Exact code head: `38de0e9d32944ed573569b5ef61e4a74529ead2d`; merge commit `3ea89f9a0ea0f5b999f1946e69773a2c5853191b`.
 - This work order and AIPOS record are retrospective and were prepared after the code PR merged. They do not claim a pre-implementation work order or a pre-merge review.
-- AIPOS follow-up branch: `codex/WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT`; documentation-only PR not yet opened.
+- AIPOS follow-up branch: `codex/WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT`.
+- Documentation-only draft PR: [#3384](https://github.com/cinamoncandy/NUSA/pull/3384).
 
 ## Scope and rationale
 
@@ -29,6 +30,6 @@ The PR also adds behavioral tests for the screener and recorder, in addition to 
 
 ## Next action
 
-Keep #3382 closed; do not reopen it, push to its old branch, or create a replacement code PR. Open the AIPOS-only reconciliation from the current `main` as a documentation-only draft PR. The record does not satisfy the missed pre-merge review gate. Do not register hypotheses, edit the pinned cohort module, or request Alpha Lab market data.
+Keep #3384 Draft for review. Keep #3382 closed; do not reopen it, push to its old branch, or create a replacement code PR. This AIPOS-only record does not satisfy the missed pre-merge review gate. Do not register hypotheses, edit the pinned cohort module, or request Alpha Lab market data.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
