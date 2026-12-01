@@ -43,3 +43,39 @@ test("the pinned cohort universe is accepted in full by the registry rule", () =
   assert.equal(markets.length, 56);
   assert.doesNotThrow(() => validateHypothesis(spec(markets)));
 });
+
+// Behavioural checks for the other two validators (the review asked for more than a source-text match).
+const { validateGrammar } = require("../scripts/alpha-lab/screen.js");
+const crossSection = require("../scripts/alpha-lab/cross-section.js");
+
+const BAD_MARKETS = ["KRW-", "KRW-a", "KRW-ABCDEFGHIJKLM", "KRW-BT C", "krw-BTC", "BTC-KRW", "KRW--A", "KRW-A-B", "KRW-가", "", " KRW-A"];
+
+function grammar(universe) {
+  return {
+    schemaVersion: 1, declaredAtUtc: "2026-11-28T00:00:00.000Z", k: 1, minHistoryDays: 90, universe,
+    families: [{ id: "SIZE_REV_H7", kind: "SIZE_REV", holdDays: 7, parameters: { turnoverLookbackDays: 30, pickFraction: 0.5, returnLookbackDays: 7 } }],
+  };
+}
+
+test("screen grammar accepts KRW-A and rejects every bad market, keeping the sorted rule", () => {
+  assert.doesNotThrow(() => validateGrammar(grammar(["KRW-A", "KRW-BTC"])));
+  for (const bad of BAD_MARKETS) assert.throws(() => validateGrammar(grammar([bad])), /GRAMMAR_MARKET_INVALID/, JSON.stringify(bad));
+  assert.throws(() => validateGrammar(grammar(["KRW-BTC", "KRW-A"])), /GRAMMAR_UNIVERSE_NOT_SORTED/);
+});
+
+function crossSpec(universe) {
+  return {
+    schemaVersion: 1, id: "market-pattern-xs-001", shortNameKo: "시장 형식 시험", kContribution: 1, alphaSpent: 0.0125, hold: 20, universe,
+    signal: { kind: "momentum", lookbackDays: 1 }, looks: [{ id: "look-1", date: "2026-12-20" }, { id: "look-2", date: "2027-01-20" }],
+  };
+}
+const twenty = ["KRW-A", "KRW-AAA", "KRW-BBB", ...Array.from({ length: 17 }, (_, i) => `KRW-X${String(i).padStart(2, "0")}`)];
+
+test("cross-section hypothesis accepts KRW-A in a 20-market universe and rejects every bad market", () => {
+  assert.equal(twenty.length, 20);
+  assert.deepEqual([...twenty].sort(), twenty, "fixture is sorted");
+  assert.doesNotThrow(() => crossSection.validateHypothesis(crossSpec(twenty)));
+  for (const bad of BAD_MARKETS) {
+    assert.throws(() => crossSection.validateHypothesis(crossSpec([bad, ...twenty.slice(1)].sort())), /HYPOTHESIS_MARKET_INVALID/, JSON.stringify(bad));
+  }
+});
