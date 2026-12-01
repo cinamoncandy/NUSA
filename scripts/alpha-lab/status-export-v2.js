@@ -258,6 +258,17 @@ function serializeStatusV2(snapshot) {
             "ARTIFACT_EXPIRED", "GENESIS_BLOCKED", "OTHER"].includes(recording.interruption.reasonCode)))) {
       throw new Error("ALPHA_LAB_RECORDING_INVALID");
     }
+    const review = hypothesis.review;
+    if (review !== null && (!exact(review, ["reviewedThroughDay", "recordTipSha256", "observationCount",
+          "verdictCode", "coversThroughDay", "observationsSinceReview", "currentTipMatches"]) ||
+        !day(review.reviewedThroughDay) || !/^[a-f0-9]{64}$/.test(review.recordTipSha256 || "") ||
+        !Number.isSafeInteger(review.observationCount) || review.observationCount < 1 ||
+        !Number.isSafeInteger(review.observationsSinceReview) || review.observationsSinceReview < 0 ||
+        !["CONFIRMED", "REJECTED", "NEEDS_MORE_DATA"].includes(review.verdictCode) ||
+        typeof review.currentTipMatches !== "boolean" ||
+        review.coversThroughDay !== (review.currentTipMatches ? review.reviewedThroughDay : null))) {
+      throw new Error("ALPHA_LAB_REVIEW_INVALID");
+    }
     const points = hypothesis.evaluation.points;
     if (!Array.isArray(points) || points.length < 1 || points.length > 4) {
       throw new Error("ALPHA_LAB_POINTS_INVALID");

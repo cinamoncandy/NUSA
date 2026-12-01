@@ -230,3 +230,11 @@ test("public evaluation timing is independent of the e-process burn-in", () => {
   assert.equal(cohort.eProcess(rows.map((row) => row.net)).evaluatedDays, 0);
   assert.equal(cohort.eProcess([...rows.map((row) => row.net), 0.001]).evaluatedDays, 1);
 });
+
+test("review claim cannot cover a mismatched observation tip", () => {
+  const entry = snapshot(point("NOT_DUE"));
+  entry.hypotheses[0].review = {reviewedThroughDay: "2026-12-06", recordTipSha256: "a".repeat(64),
+    observationCount: 1, verdictCode: "CONFIRMED", coversThroughDay: "2026-12-06",
+    observationsSinceReview: 0, currentTipMatches: false};
+  assert.throws(() => serializeStatusV2(entry), /ALPHA_LAB_REVIEW_INVALID/);
+});
