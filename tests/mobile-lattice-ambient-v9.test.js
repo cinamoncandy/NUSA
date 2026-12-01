@@ -6,28 +6,24 @@ const test = require("node:test");
 
 const read = (p) => fs.readFileSync(path.join(__dirname, "..", p), "utf8").replace(/\r\n/g, "\n");
 
-test("ambient sphere motion (UI v9): breathing and the orbiting rim light exist only for a live, moving sphere", () => {
-  const { breathScale, rimGlint, LATTICE_BREATH_DEPTH } = require("../dist/apps/mobile/src/latticeSphereModel.js");
-  assert.equal(breathScale(123456, false), 1, "no breathing when not ambient");
+test("ambient sphere motion: the orbiting rim light exists only for a live, moving sphere and there is no breathing halo", () => {
+  const model = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  const { rimGlint } = model;
   assert.equal(rimGlint(123456, false), null, "no rim light when not ambient");
-  assert.equal(breathScale(Number.NaN, true), 1, "a bad clock never changes the look");
-  for (let t = 0; t < 8400; t += 70) {
-    const b = breathScale(t, true);
-    assert.ok(b >= 1 - LATTICE_BREATH_DEPTH - 1e-9 && b <= 1 + LATTICE_BREATH_DEPTH + 1e-9, `breath ${b} stays within the depth`);
-    const g = rimGlint(t, true);
-    assert.ok(Math.hypot(g.x, g.y) <= 0.8 + 1e-9, "the rim light stays on its orbit");
-  }
+  for (let t = 0; t < 9100; t += 70) assert.ok(Math.hypot(rimGlint(t, true).x, rimGlint(t, true).y) <= 0.8 + 1e-9, "the rim light stays on its orbit");
   assert.deepEqual(rimGlint(0, true), { x: 0.8, y: 0 }, "the orbit starts at the right edge");
   assert.ok(Math.abs(rimGlint(9000, true).x - 0.8) < 1e-9, "one orbit takes 9 seconds");
-  assert.equal(breathScale(0, true), 1);
-  assert.ok(breathScale(1050, true) > 1.17, "a quarter period is the top of the breath");
+  // Owner 2026-12-01: the halo breathing read as a growing circle; it is gone and must not come back.
+  assert.equal(model.breathScale, undefined);
+  assert.equal(model.LATTICE_BREATH_DEPTH, undefined);
 });
 
 test("ambient sphere motion (UI v9): never lights a node and only for live + moving + not still", () => {
   const sphere = read("apps/mobile/src/latticeSphere.tsx");
   assert.match(sphere, /const ambient = live && moving && !still;/);
-  assert.match(sphere, /breath: breathScale\(now, ambient\), glint: rimGlint\(now, ambient\)/);
-  assert.match(sphere, /opacity=\{\(live \? 0\.95 : legible \? 0\.5 : 0\.25\) \* scene\.breath\}/);
+  assert.match(sphere, /glint: rimGlint\(now, ambient\), rim: rimAngle\(now, ambient\), sheen, clip/);
+  assert.match(sphere, /r=\{scene\.cx\} opacity=\{live \? 0\.95 : legible \? 0\.5 : 0\.25\}>/);
+  assert.doesNotMatch(sphere, /scene\.breath|breathScale/);
   assert.match(sphere, /\{scene\.glint \? <Circle/);
   // The glint is drawn once, before the lattice lines and nodes; it never feeds nodeLight.
   assert.ok(sphere.indexOf("scene.glint ?") < sphere.indexOf("scene.front"));
@@ -63,4 +59,20 @@ test("UI v11: the halo radius is the canvas half-size, tied to scene.cx not to a
   const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
   for (const now of [0, 1234, -5000, 1e9]) { assert.ok(Number.isFinite(m.rimAngle(now, true))); }
   assert.ok(Number.isFinite(m.rimAngle(Number.NaN, true)));
+});
+
+test("UI v11 sheen: a soft diagonal band sweeps once and rests, only when ambient, clipped to the ball, never lighting a node", () => {
+  const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  assert.equal(m.sheenSweep(1000, false), null);
+  assert.equal(m.sheenSweep(Number.NaN, true), null);
+  assert.equal(m.sheenSweep(0, true), 0, "the sweep starts at the left edge");
+  let sweeping = 0, resting = 0;
+  for (let t = 0; t < m.LATTICE_SHEEN_MS; t += 50) { const v = m.sheenSweep(t, true); if (v == null) resting += 1; else { sweeping += 1; assert.ok(v >= 0 && v <= 1); } }
+  assert.ok(sweeping > 0 && resting > 0, "it sweeps for part of the cycle and then rests");
+  assert.ok(m.sheenSweep(m.LATTICE_SHEEN_MS * m.LATTICE_SHEEN_SWEEP * 0.5, true) > 0.45, "the middle of the sweep is the middle of the ball");
+  assert.equal(m.sheenSweep(-3500 + m.LATTICE_SHEEN_MS, true), m.sheenSweep(3500, true), "negative time wraps like positive time");
+  const sphere = fs.readFileSync("apps/mobile/src/latticeSphere.tsx", "utf8");
+  assert.match(sphere, /<Group clip=\{scene\.clip\}/);
+  assert.ok(sphere.indexOf("scene.sheen == null") < sphere.indexOf("scene.plain.map"), "the sheen is drawn before the nodes");
+  assert.doesNotMatch(fs.readFileSync("apps/mobile/src/latticeSphereModel.ts", "utf8").split("Glass sheen (UI v11)")[1].split("Rim light orbiting")[0], /nodeLight|pulse/i);
 });

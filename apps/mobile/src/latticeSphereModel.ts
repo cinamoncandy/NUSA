@@ -174,14 +174,21 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
  * Ambient motion of a LIVE, moving sphere (UI v9). It is surface light only: it carries no data and never lights a node, so a
  * lit node still means a real event. A grey, still or reduced-motion sphere gets neither.
  */
-export const LATTICE_BREATH_MS = 4200;
 export const LATTICE_GLINT_MS = 9000;
-export const LATTICE_BREATH_DEPTH = 0.18;
 
-/** Halo strength factor (1 +- depth) breathing slowly; exactly 1 when the sphere is not live and moving. */
-export function breathScale(now: number, ambient: boolean): number {
-  if (!ambient || !Number.isFinite(now)) return 1;
-  return 1 + LATTICE_BREATH_DEPTH * Math.sin((2 * Math.PI * now) / LATTICE_BREATH_MS);
+/**
+ * Glass sheen (UI v11): a soft diagonal band of light that sweeps once across a live, moving sphere and then rests, so there is
+ * no pulsing or expanding circle. Returns the sweep position in 0..1 while the band is crossing, or null while it rests or when
+ * the sphere is not ambient. Surface light only: it never lights a node.
+ */
+export const LATTICE_SHEEN_MS = 7000;
+export const LATTICE_SHEEN_SWEEP = 0.5;
+export function sheenSweep(now: number, ambient: boolean): number | null {
+  if (!ambient || !Number.isFinite(now)) return null;
+  const phase = (((now % LATTICE_SHEEN_MS) + LATTICE_SHEEN_MS) % LATTICE_SHEEN_MS) / LATTICE_SHEEN_MS;
+  if (phase >= LATTICE_SHEEN_SWEEP) return null;
+  const t = phase / LATTICE_SHEEN_SWEEP;
+  return t * t * (3 - 2 * t);
 }
 
 /** Rim light orbiting the sphere, in unit-sphere coordinates (x right, y up, both within 0.8); null when not ambient. */
