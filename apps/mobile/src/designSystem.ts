@@ -150,6 +150,9 @@ export const aiIslandPalette = Object.freeze({
   // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
   ground: "#05080D",
   groundGlow: "#0B1520",
+  /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
+  aurora: "rgba(143,211,242,0.20)",
+  auroraLow: "rgba(110,150,255,0.10)",
   grid: "rgba(191,233,255,0.05)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
@@ -345,6 +348,16 @@ export const fieldHero = Object.freeze({
 
 /** Card / control corner radii for presenters that style in a static StyleSheet. Same values as the active theme's radii. */
 export const fieldRadii = Object.freeze({ md: 12, lg: 18, xl: 24 } as const);
+/**
+ * Glass surface (UI v9): the one look of a card or tile on the dark ground: a faint lit fill, a thin ice border and a brighter top edge.
+ * Shared so the tiles of every tab, the 기록 tiles and the Lab status card read as one family. No gradient library is needed.
+ */
+export const glassSurface = Object.freeze({
+  fill: "rgba(255,255,255,0.035)",
+  border: "rgba(191,233,255,0.16)",
+  topEdge: "rgba(255,255,255,0.26)",
+  radius: 22,
+} as const);
 
 export const fieldMotion = Object.freeze({
   settleMs: 500,
