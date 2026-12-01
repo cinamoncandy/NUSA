@@ -1,6 +1,6 @@
 id: WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
 title: Reconcile the owner-watched post-merge independent-review observation
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 created: 2026-12-01
 implementation_branch: codex/WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
 source_work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
@@ -44,5 +44,17 @@ validation_results:
   pull_request: 3388
   pull_request_state: OPEN_DRAFT
   pull_request_mergeable_at_last_check: true
-  exact_head_ci: PENDING_ON_CURRENT_PR_HEAD
+  last_completed_exact_head_ci:
+    head_sha: 9e5ff88562637f81d9a2c7ad00296ad131d23885
+    result: PASS_ALL_NON_SKIPPED_CHECKS
+    workflow_runs:
+      ci: 46675510215
+      actual_paper: 46675510128
+      bridge: 46675506689
+      guard: 46675509934
+      readiness: 46675510042
+      rehearsal: 46675510115
+      verify: 46675509978
+    skipped_checks: [attest-causal-regression, causal-regression-contract, audit-dispatch-fallback]
+  note: "This AIPOS status update adds a documentation commit after the verified head; use GitHub checks for the exact current PR tip."
 unverified: "The independent-review comment's findings and the model's general accuracy were not inspected or measured. No raw provider response or artifact was read."

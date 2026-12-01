@@ -1,6 +1,6 @@
 current_independent_review_postmerge_evidence_20261201:
   work_order: WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
-  status: LOCAL_VALIDATED_PENDING_CI
+  status: READY_FOR_REVIEW
   branch: codex/WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
   base_sha: fc836a05df3cd5d5333fdba14f1eb48f6aafd7e1
   source_work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
@@ -9,6 +9,11 @@ current_independent_review_postmerge_evidence_20261201:
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3388
   pull_request_state: OPEN_DRAFT
   mergeable_at_last_check: true
+  last_completed_exact_head_ci:
+    head_sha: 9e5ff88562637f81d9a2c7ad00296ad131d23885
+    result: PASS_ALL_NON_SKIPPED_CHECKS
+    workflow_runs: [46675510215, 46675510128, 46675506689, 46675509934, 46675510042, 46675510115, 46675509978]
+    skipped_checks: [attest-causal-regression, causal-regression-contract, audit-dispatch-fallback]
   privacy: "No logs, artifacts, raw response, prompt, full findings body, usage, or credentials read or retained."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
-  next: "Check exact-head CI for Draft PR #3388 and keep it Draft pending owner review. No further paid API call is required; future calls need an owner request."
+  next: "Keep PR #3388 Draft for owner review; check the latest GitHub head status because this state-only update creates a newer tip. No further paid API call is required; future calls need an owner request."
