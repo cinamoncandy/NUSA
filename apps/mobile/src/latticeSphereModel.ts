@@ -217,17 +217,3 @@ export function rimAngle(now: number, ambient: boolean): number {
   const t = ((now % LATTICE_RIM_TURN_MS) + LATTICE_RIM_TURN_MS) % LATTICE_RIM_TURN_MS;
   return LATTICE_RIM_REST + (2 * Math.PI * t) / LATTICE_RIM_TURN_MS;
 }
-
-/**
- * UI v11 back light: two long soft light streaks cross behind the ball (an X, not a circle) and turn slowly while the sphere is live
- * and moving; at rest they stand at a fixed angle. The streak's long radius is the canvas half-size, so a turning streak never
- * leaves the canvas. Surface light only: it never lights a node.
- */
-export const LATTICE_BACKGLOW_TURN_MS = 30000;
-export const LATTICE_BACKGLOW_REST = 0.5;
-export const LATTICE_BACKGLOW_CROSS = 1.1;
-export function backglowAngle(now: number, ambient: boolean): number {
-  if (!ambient || !Number.isFinite(now)) return LATTICE_BACKGLOW_REST;
-  const t = ((now % LATTICE_BACKGLOW_TURN_MS) + LATTICE_BACKGLOW_TURN_MS) % LATTICE_BACKGLOW_TURN_MS;
-  return LATTICE_BACKGLOW_REST + (2 * Math.PI * t) / LATTICE_BACKGLOW_TURN_MS;
-}
