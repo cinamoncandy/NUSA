@@ -425,3 +425,34 @@ test("points must be ordered and cannot publish after an unready earlier point",
   later.pointIndex = 3;
   assert.throws(() => serializeStatusV2(value), /ALPHA_LAB_POINT_INVALID/);
 });
+
+test("all three synthetic cohort registrations are projected", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const crypto = require("node:crypto");
+  const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
+  const { canonicalJson, registerHypothesis } = require("../scripts/alpha-lab/registry");
+  const { canonical, buildStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-v2-three-"));
+  try {
+    const registryPath = path.join(dir, "events.jsonl"), policy = path.join(dir, "policy.json");
+    fs.writeFileSync(policy, canonicalJson({schemaVersion: 1, annualAlpha: 0.05}) + "\n");
+    const signals = [{kind: "low_volatility", lookbackDays: 20},
+      {kind: "long_term_reversal", lookbackDays: 28}, {kind: "short_term_reversal", lookbackDays: 1}];
+    HYPOTHESES.forEach((hypothesis, index) => {
+      const spec = path.join(dir, "hypothesis-" + index + ".json");
+      fs.writeFileSync(spec, canonicalJson({schemaVersion: 1, id: hypothesis.id, shortNameKo: "합성 가설 " + index,
+        kContribution: 1, alphaSpent: 0.0125, hold: hypothesis.hold, universe: ["KRW-BTC", "KRW-ETH"],
+        signal: signals[index], looks: [{id: "L20", date: "2026-12-26"}]}) + "\n");
+      registerHypothesis(registryPath, spec, {programmePath: policy, now: () => new Date("2026-11-28T12:00:00Z")});
+    });
+    const entry = {maxNoDataDays: 0, maxGapMarketDays: 0, evaluationPoints: [
+      {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]};
+    const scheduleBytes = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
+      hypotheses: Object.fromEntries(HYPOTHESES.map(({id}) => [id, entry]))}) + "\n";
+    const output = buildStatusV2({registryPath, scheduleBytes,
+      scheduleSha256Pinned: crypto.createHash("sha256").update(scheduleBytes).digest("hex"),
+      today: "2026-12-07", observation: null});
+    assert.deepEqual(output.hypotheses.map(({id}) => id).sort(), HYPOTHESES.map(({id}) => id).sort());
+    assert.ok(output.hypotheses.every(({evaluation}) => evaluation.points[0].status === "WITHHELD"));
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
