@@ -1,0 +1,49 @@
+current_independent_review_retry_guard_20261130:
+  work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  status: PUSHED_PENDING_EXACT_HEAD_CI_AND_FRESH_REVIEW
+  branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  implementation_commit: 58e372771aca5504eb34b36ef1fc32da0c203950
+  pull_request: 3367
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3367
+  pull_request_state: OPEN_DRAFT
+  mergeable: true
+  reviewer_report:
+    source: OWNER_PROVIDED_READ_ONLY_SUBAGENT
+    reviewed_head: b846fe1f10c8417433b204ec4036e51689b8e3e9
+    verdict: ACCEPT_WITH_MINOR_FINDINGS
+    formal_github_review_recorded: false
+    dispositions:
+      - "Existing failure comment is patched only after a successful second render; executable workflow-step tests cover rejected and successful render paths."
+      - "The first live NO_TEXT cause is explicitly documented as unknown; the source comment makes no causal claim."
+      - "Selection marks ok=true only after bounded diff and prompt collection, preventing an over-limit selection from being treated as successful."
+  local_validation:
+    focused_tests: PASS_43_OF_43
+    workflow_authority_map: PASS_52_WORKFLOWS
+    direct_preflight_components: PASS
+    aipos_yaml: PASS_844_FILES
+    javascript_syntax: PASS
+    git_diff_check: PASS
+    pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
+    lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
+  exact_head_ci:
+    last_completed_head: 58e372771aca5504eb34b36ef1fc32da0c203950
+    last_completed_status: PASS_6_OF_6
+    last_completed_runs:
+      ci: 46420911285
+      actual_paper: 46420911153
+      restricted_live_activation: 46420911143
+      restricted_live_capability: 46420911129
+      restricted_live_transport: 46420911762
+      readonly_broker: 46420911667
+    latest_head_before_repair: d2f9a32aea39732a2f43420cb2d787c1116d6bd2
+    latest_head_before_repair_status: FAIL_PREFLIGHT_PORTABILITY_ABSOLUTE_SANDBOX_PATH_IN_HANDOFF
+    latest_head_before_repair_runs:
+      ci: 46422202492
+      actual_paper: 46422202480
+      restricted_live_activation: 46422202474
+      restricted_live_capability: 46422202457
+      restricted_live_transport: 46422202518
+      readonly_broker: 46422202485
+    repair: HANDOFF_PATH_REMOVED; LOCAL_PORTABILITY_AND_AIPOS_YAML_VALIDATION_PASS; PUSH_AND_EXACT_HEAD_CI_PENDING
+  next: "Push the handoff portability repair, verify all six exact-head workflows, then obtain a fresh non-author review of that exact head; keep the PR Draft and do not trigger a paid API dispatch before protected-main inclusion."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

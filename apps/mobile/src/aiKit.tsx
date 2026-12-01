@@ -32,6 +32,12 @@ export function AiBackdrop({ width, height }: { readonly width: number; readonly
     <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(width / 2, 0)} r={Math.max(width, height * 0.6)} colors={[aiIslandPalette.groundGlow, "transparent"]} />
     </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width * 0.82, height * 0.12)} r={width * 0.75} colors={[aiIslandPalette.aurora, "transparent"]} />
+    </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(0, height * 0.9)} r={width * 0.9} colors={[aiIslandPalette.auroraLow, "transparent"]} />
+    </Rect>
     {/* layer: the dstIn mask must apply to the grid alone, not to the ground and glow drawn before it. */}
     <Group layer>
       <Path path={grid} style="stroke" strokeWidth={1} color={aiIslandPalette.grid} />
