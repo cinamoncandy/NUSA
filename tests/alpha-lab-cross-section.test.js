@@ -1257,15 +1257,15 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const marker = path.join(root, "research/alpha-lab/cross-section-genesis.json");
   fs.mkdirSync(path.dirname(marker), { recursive: true });
-  fs.writeFileSync(path.join(root, "gh"), '#!/bin/sh\ncase "$2" in *artifacts*) echo "$ARTIFACTS";; *) echo "$RUNS";; esac\n', { mode: 0o700 });
+  fs.writeFileSync(path.join(root, "gh"), '#!/bin/sh\ncase "$2" in *artifacts*) echo "$ARTIFACTS";; */attempts/*) echo "$PRIOR_ATTEMPT";; *) echo "$RUNS";; esac\n', { mode: 0o700 });
   const boot = { state: "UNINITIALIZED" };
   const pinned = { state: "INITIALIZED", schemaVersion: 1, repositoryId: "42", workflowId: "7", genesisRunId: "10", registrySequence: 0, registryHeadSha256: ZERO_SHA256, ownerApprovedAtUtc: "2026-12-01T00:00:00Z" };
   const prev = { id: 10, workflow_id: 7, run_number: 1, head_branch: "main", conclusion: "success" };
-  function select(mark, number, runs, eligible = "false") {
+  function select(mark, number, runs, eligible = "false", attempt = 1, priorConclusion = "failure") {
     fs.writeFileSync(marker, JSON.stringify(mark));
     return spawnSync("bash", ["-c", script], { cwd: root, env: { ...process.env,
       PATH: root + path.delimiter + process.env.PATH, GITHUB_RUN_ID: "20", GITHUB_RUN_NUMBER: String(number),
-      GITHUB_RUN_ATTEMPT: "1", GITHUB_REPOSITORY_ID: "42", GITHUB_REPOSITORY: "test/test",
+      GITHUB_RUN_ATTEMPT: String(attempt), PRIOR_ATTEMPT: JSON.stringify({ id: 20, run_number: number, status: "completed", conclusion: priorConclusion }), GITHUB_REPOSITORY_ID: "42", GITHUB_REPOSITORY: "test/test",
       GITHUB_OUTPUT: path.join(root, "output"), ELIGIBLE: eligible,
       RUNS: JSON.stringify({ workflow_runs: runs }), ARTIFACTS: JSON.stringify({ artifacts: [{ name: "alpha-lab-cross-section-data", expired: false }] }),
     } }).status;
@@ -1275,6 +1275,11 @@ test("checkpoint selection rejects lost history before artifact restore", { skip
   assert.notEqual(select(boot, 2, []), 0);
   assert.notEqual(select(pinned, 2, []), 0);
   assert.equal(select(pinned, 2, [prev]), 0);
+  assert.equal(select(pinned, 2, [prev], "false", 2), 0);
+  assert.notEqual(select(pinned, 2, [prev], "false", 2, "success"), 0);
+  assert.notEqual(select(pinned, 3, [prev], "false", 2), 0);
+  assert.equal(select(boot, 1, [], "false", 2), 0);
+  assert.notEqual(select(boot, 1, [], "false", 2, "success"), 0);
   assert.notEqual(select(pinned, 3, [prev]), 0);
   assert.notEqual(select(pinned, 2, [{ ...prev, id: 9 }]), 0);
   assert.notEqual(select({}, 1, []), 0);

@@ -57,11 +57,18 @@ jobs:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cross-section-data
         run: |
           set -euo pipefail
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then
+            prior_attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$((GITHUB_RUN_ATTEMPT - 1))")"
+            jq -e --arg run "$GITHUB_RUN_ID" --argjson number "$GITHUB_RUN_NUMBER" '
+              (.id | tostring) == $run and .run_number == $number and .status == "completed" and
+              (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+            ' <<< "$prior_attempt" >/dev/null || { echo RECORDER_RETRY_NOT_FAILED; exit 1; }
+          fi
           marker=research/alpha-lab/cross-section-genesis.json
           state="$(jq -er '.state' "$marker")"
           if [[ "$state" == UNINITIALIZED ]]; then
             jq -e '. == {"state":"UNINITIALIZED"}' "$marker" >/dev/null
-            [[ "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ATTEMPT" == 1 && "$ELIGIBLE" == false ]] || { echo RECORDER_GENESIS_APPROVAL_REQUIRED; exit 1; }
+            [[ "$GITHUB_RUN_NUMBER" == 1 && "$ELIGIBLE" == false ]] || { echo RECORDER_GENESIS_APPROVAL_REQUIRED; exit 1; }
           else
             jq -e '.state == "INITIALIZED" and .schemaVersion == 1 and (.genesisRunId | test("^[1-9][0-9]*$")) and (.workflowId | test("^[1-9][0-9]*$")) and (.repositoryId == env.GITHUB_REPOSITORY_ID) and (.registryHeadSha256 | test("^[a-f0-9]{64}$")) and (.registrySequence | type == "number" and . >= 0 and floor == .) and (.ownerApprovedAtUtc | fromdateiso8601 > 0)' "$marker" >/dev/null
           fi
@@ -73,7 +80,7 @@ jobs:
             echo "No previous successful main run; initializing the first checkpoint."
             exit 0
           fi
-          [[ "$state" == INITIALIZED && "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo RECORDER_UNEXPECTED_RUN; exit 1; }
+          [[ "$state" == INITIALIZED ]] || { echo RECORDER_UNEXPECTED_RUN; exit 1; }
           jq -e --argjson current "$GITHUB_RUN_NUMBER" --slurpfile genesis "$marker" '
             .run_number == ($current - 1) and (.workflow_id | tostring) == $genesis[0].workflowId and
             (.run_number != 1 or (.id | tostring) == $genesis[0].genesisRunId)
