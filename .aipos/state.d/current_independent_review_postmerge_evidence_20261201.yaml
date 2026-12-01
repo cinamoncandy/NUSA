@@ -5,6 +5,10 @@ current_independent_review_postmerge_evidence_20261201:
   base_sha: fc836a05df3cd5d5333fdba14f1eb48f6aafd7e1
   source_work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
   result: "Verified PR #3367 merge and owner-watched post-merge dispatch using GitHub metadata. The successful dispatch produced one checked sanitized comment for PR #3372 at historical head e109259e; fixed verdict REJECT, stale=false at creation."
+  pull_request: 3388
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3388
+  pull_request_state: OPEN_DRAFT
+  mergeable_at_last_check: true
   privacy: "No logs, artifacts, raw response, prompt, full findings body, usage, or credentials read or retained."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
-  next: "Open a Draft documentation-only PR and check its exact-head CI. No further paid API call is required; future calls need an owner request."
+  next: "Check exact-head CI for Draft PR #3388 and keep it Draft pending owner review. No further paid API call is required; future calls need an owner request."

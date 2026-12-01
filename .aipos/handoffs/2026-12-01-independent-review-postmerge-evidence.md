@@ -5,6 +5,7 @@
 - Work order: `WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE`.
 - Branch: `codex/WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE`.
 - Base at start: `fc836a05df3cd5d5333fdba14f1eb48f6aafd7e1` (`origin/main`).
+- PR: [#3388](https://github.com/cinamoncandy/NUSA/pull/3388), OPEN/Draft and mergeable at last metadata check; exact-head checks are running.
 - Scope: AIPOS record reconciliation only. No runtime, workflow, host, trading, risk, order-path, capital, or authority changes.
 
 ## Verified source-work result
@@ -24,6 +25,6 @@
 
 ## Validation and next
 
-Local validation passed: strict AIPOS YAML (864 files), work-order provenance, architecture/AIPOS drift, cross-AI conformance, repository architecture truth, and `git diff --check`. The source work order and state entry now record completion; this follow-up is `LOCAL_VALIDATED_PENDING_CI`.
+Local validation passed: strict AIPOS YAML (866 files), work-order provenance, architecture/AIPOS drift, cross-AI conformance, repository architecture truth, and `git diff --check`. The source work order and state entry now record completion; this follow-up is `LOCAL_VALIDATED_PENDING_CI`.
 
-Open this documentation-only branch as a Draft PR and keep it Draft. No approval or merge is requested from this session.
+Check exact-head CI for #3388 and keep it Draft pending owner review. No approval or merge is requested from this session.

@@ -35,11 +35,14 @@ validation:
   - node scripts/validate-repository-truth.js
   - git diff --check
 validation_results:
-  local_aipos_yaml: PASS_864_FILES
+  local_aipos_yaml: PASS_866_FILES
   work_order_provenance: PASS
   architecture_aipos_drift: PASS
   cross_ai_conformance: PASS
   repository_architecture_truth: PASS
   git_diff_check: PASS
-  exact_head_ci: PENDING_DRAFT_PR
+  pull_request: 3388
+  pull_request_state: OPEN_DRAFT
+  pull_request_mergeable_at_last_check: true
+  exact_head_ci: PENDING_ON_CURRENT_PR_HEAD
 unverified: "The independent-review comment's findings and the model's general accuracy were not inspected or measured. No raw provider response or artifact was read."
