@@ -3,15 +3,16 @@ current_post_signal_quote_comparison_20261202:
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_NON_AUTHOR_REVIEW
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
-  implementation_sha: 6e9a58995d8413d05c73829eac897677dc446406
+  implementation_sha: 97970412d802afa77c48b5de2c85bb01a41af056
+  reviewed_previous_head: d5b9513c5de1e43c2c240f16d35beed202eed6b2
   base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   main_sync_sha: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
-  validation: "Follow-up implementation commit 6e9a589: focused synthetic suite 11/11 PASS; node --check, git diff --check, check-runtime, repository portability, platform-independent test contract, Android release contract, workflow authority map (55 workflows), AIPOS provenance, drift, cross-AI conformance, and Python YAML syntax PASS. Full pnpm preflight not run; prior dependency installation hit ENOSPC and is not retried until storage is resolved. These checks are local and do not substitute for exact-head CI."
-  review: "Independent non-author review accepted exact head 5a3bd6fb97222bab7559ef1f216bde22c3358172 after all four P2 repairs. Follow-up P3 fixes and explicit caller-cap limitation were added after that review; obtain a new review at the final pushed exact head."
-  limitations: "Not connected to Alpha Lab signal generation. Supplied quote completeness/source, queue/impact, fills, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions; Number.MAX_SAFE_INTEGER effectively removes freshness protection and is surfaced in output."
-  prior_exact_head_ci: "PR head 5a3bd6fb97222bab7559ef1f216bde22c3358172 passed CI 46849199298 and required companions Actual PAPER 46849199483, read-only broker 46849199327, LIVE capability 46849199386, LIVE transport 46849199429, and LIVE rehearsal 46849199330. These results predate the follow-up implementation and do not validate it. No artifacts were opened."
-  current_exact_head_ci: "The latest branch push triggered exact-head CI and companion workflows. Query GitHub for the current PR head and verify every required result; no result is recorded here yet. Do not open artifacts."
-  next: "Verify exact-head CI and companion workflows on the latest pushed PR head, refresh the PR description with final check results, and request fresh non-author review. Keep Draft; do not approve, mark Ready, or merge as author."
+  validation: "Follow-up code commit 97970412d802afa77c48b5de2c85bb01a41af056: focused synthetic suite 11/11 PASS; implementation/test node --check, git diff --check, runtime, repository portability, platform-independent test contract, Android release contract, 55-workflow authority map, AIPOS provenance/drift/cross-AI, CURRENT_TRUTH generation/test, and Python YAML syntax all PASS after the output-flag addition. Full pnpm preflight was not run; dependency installation previously hit ENOSPC."
+  review: "Independent non-author review of d5b9513c5de1e43c2c240f16d35beed202eed6b2: ACCEPT WITH P2, P0/P1 none. P2-1 is fixed in 97970412: every result now has freshnessBoundEffectivelyDisabled true when either accepted caller delay cap equals Number.MAX_SAFE_INTEGER, false otherwise. P2-2 is resolved by recording d5b9513's exact-head checks below. Fresh review is required for the new head."
+  limitations: "Not connected to Alpha Lab signal generation. Supplied quote completeness/source, queue/impact, fills, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions; Number.MAX_SAFE_INTEGER effectively removes freshness protection and the result flag surfaces this."
+  prior_exact_head_ci: "PR head d5b9513c5de1e43c2c240f16d35beed202eed6b2: CI 46857844180 passed validation, all four core coverage shards, aggregate coverage, UI/E2E; Actual PAPER 46857844090, read-only broker 46857844125, LIVE capability 46857843942, LIVE activation rehearsal 46857843957, and LIVE transport 46857844136 all passed. No artifacts were opened. These checks validate d5b9513, not the new implementation commit."
+  current_exact_head_ci: "Pending push of implementation commit 97970412 and AIPOS evidence update; verify all required workflows against the final pushed PR head. Do not open artifacts."
+  next: "Run relevant AIPOS validation, push the existing branch, verify CI and companions for the final exact head, update PR description, and request fresh non-author review. Keep Draft; do not approve, mark Ready, or merge as author."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
