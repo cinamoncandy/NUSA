@@ -45,4 +45,7 @@ implementation:
   code_commit: 973885a637b0f274c53f863e727e9871ef44918f
   base_commit: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   exact_head_ci: "Run 46833338803 and required companion workflows passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e. Subsequent AIPOS-only evidence commit will require its own checks."
+  main_sync_commit: af10d19fa
+  sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
+  post_sync_exact_head_ci: "Run 46837753591 passed on merge commit eb713dfd6a0dec582068097ce1c57daac73cbee9, including validation, four core coverage shards, aggregate coverage, UI/E2E, and required companion checks."
   review: "No independent non-author review yet. Keep the PR Draft."

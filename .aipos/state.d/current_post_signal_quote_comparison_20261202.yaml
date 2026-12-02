@@ -6,8 +6,10 @@ current_post_signal_quote_comparison_20261202:
   implementation_sha: 973885a637b0f274c53f863e727e9871ef44918f
   base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
+  main_sync_sha: af10d19fa
+  sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
   validation: "Focused synthetic test 3/3 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML, provenance, drift, cross-AI conformance, and workflow authority checks PASS. Full pnpm preflight incomplete: attempted dependency installation hit ENOSPC after npm registry access; generated cache/node_modules removed."
   limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness, event-time provenance, actual fills, market impact, and achievable profit unverified."
   latest_ci: "Run 46835046988 and required companion workflows passed for PR head f0d4a3212b72a390709eaf935896de3f11a633a1; all coverage shards and validation passed. This state update itself requires fresh checks."
-  next: "Verify checks for the latest state-evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
+  next: "Verify checks for this AIPOS evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
