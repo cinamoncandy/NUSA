@@ -2,7 +2,7 @@
 
 Work order: `WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`
 
-PR: [#3400](https://github.com/cinamoncandy/NUSA/pull/3400), branch `codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`. Keep Draft. The author must not approve, mark Ready, or merge this PR; a fresh non-author review is required for the latest exact head.
+PR: [#3400](https://github.com/cinamoncandy/NUSA/pull/3400), branch `codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`. PR is Ready and unmerged. The author must not approve or merge; owner review and the deterministic Release path remain.
 
 ## Purpose and implementation
 
@@ -13,6 +13,8 @@ Every result identifies `TOP_OF_BOOK_QUOTE_NOT_FILL`, lists unverified capture c
 The CLI emits one JSON result, exits zero for `MEASURED`, and exits nonzero for `UNMEASURABLE`. The function remains a single-market calculator. It is not wired to registered Alpha Lab hypotheses or the recorder. Supplied quotes do not establish actual fills, complete capture, queue priority, market impact, or profitability.
 
 ## Independent review and repair
+
+- Owner-provided non-author review of exact head `2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9`: `ACCEPT`, zero P0/P1/P2. The reviewer confirmed both earlier P2 fixes and exact-head CI 6/6, but did not independently run tests or open CI artifacts. The author marked the PR Ready; no approval or merge occurred.
 
 - Non-author review of exact head `c40ba0fa5cf8241b676a0bf1414bb99081753b96` was `ACCEPT WITH P2`, with no P1. Its four P2 findings were repaired in code commit `657e0b5c187d9292356368e873be3a33df6fba7b` and re-reviewed at `5a3bd6fb97222bab7559ef1f216bde22c3358172` as `ACCEPT`.
 - A second non-author review of exact head `d5b9513c5de1e43c2c240f16d35beed202eed6b2` was `ACCEPT WITH P2`, with no P0/P1. It found that the maximum-safe delay assumption was only documented and requested an explicit output flag; that is implemented in code commit `97970412d802afa77c48b5de2c85bb01a41af056`. It also noted the AIPOS state was awaiting CI even though six exact-head workflows had passed; the actual run IDs are now recorded in state.
@@ -30,10 +32,11 @@ The CLI emits one JSON result, exits zero for `MEASURED`, and exits nonzero for 
 - Previous exact-head checks passed on PR head `5a3bd6fb97222bab7559ef1f216bde22c3358172`: CI `46849199298` and companions Actual PAPER `46849199483`, read-only broker `46849199327`, LIVE capability `46849199386`, LIVE transport `46849199429`, and LIVE rehearsal `46849199330`.
 - The latest review found all six workflows successful on PR head `d5b9513c5de1e43c2c240f16d35beed202eed6b2`: CI `46857844180` (validation, four core coverage shards, aggregate coverage, UI/E2E); Actual PAPER `46857844090`; read-only broker `46857844125`; LIVE capability `46857843942`; LIVE activation rehearsal `46857843957`; LIVE transport `46857844136`. No artifacts were opened.
 - All six exact-head GitHub workflows passed on PR head `a457c70d1de0d1fbf4ba276692e04cb1debc8fd7`: CI `46863257417`, Actual PAPER `46863257337`, read-only broker `46863257413`, LIVE capability `46863257550`, LIVE activation `46863257394`, and LIVE transport `46863257466`. No artifacts were opened. The output-flag fix is present on that head. Historical checks are SHA-bound; always compare the live GitHub PR head and all required statuses before review. Local `node scripts/validate-aipos-yaml.js` is unavailable because `js-yaml` is absent; Python syntax parsing is the local YAML evidence.
-- The latest six exact-head GitHub workflows passed on PR head `8d9273a3b8751c27d31ec802a09dd3895bbbc500`: CI `46865277557`, Actual PAPER `46865277652`, read-only broker `46865277814`, LIVE capability `46865277630`, LIVE activation `46865277560`, and LIVE transport `46865277685`. No artifacts were opened. These checks apply only to `8d9273a3`; the following AIPOS-only commit requires its own exact-head checks.
+- The latest six exact-head GitHub workflows passed on PR head `8d9273a3b8751c27d31ec802a09dd3895bbbc500`: CI `46865277557`, Actual PAPER `46865277652`, read-only broker `46865277814`, LIVE capability `46865277630`, LIVE activation `46865277560`, and LIVE transport `46865277685`. No artifacts were opened. These checks apply only to `8d9273a3`.
+- The reviewed implementation head `2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9` passed CI `46869561671`, Actual PAPER `46869561957`, read-only broker `46869561817`, LIVE capability `46869561643`, LIVE activation `46869562062`, and LIVE transport `46869561752`. No artifacts were opened. These runs apply only to the review head; this AIPOS-only status update requires its own exact-head checks.
 
 ## Safety and next action
 
 No market data, server, host, strategy threshold, capital, authority, PAPER order path, production code, or dependency was changed. This is offline research-only work. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
 
-Next: obtain fresh non-author review of the live PR head after verifying its exact-head checks. Keep Draft; do not approve, mark Ready, or merge as author.
+Next: verify all required checks on the live PR head after this AIPOS-only update. Then continue to owner review and the deterministic Release path. Do not approve or merge as author.
