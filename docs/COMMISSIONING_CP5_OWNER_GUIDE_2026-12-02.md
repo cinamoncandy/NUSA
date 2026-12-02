@@ -20,6 +20,12 @@
 - 빌드 `<빌드 sha>`를 주문이 꺼진 채로 배포하는 승인이에요.
 - 확인: 배포 뒤에도 `NUSA_RUN_MODE=COLLECT_ONLY`이고 `/run/nusa-commissioning`이 없어요.
 
+## 빌드 값 (CP6 #3418 병합 시점의 계산값)
+- 병합 커밋: `69cccfa8970e8c5511410a2344310920361a8cca`
+- `deploy/control` manifest-sha256 (install.sh 제외 11개 파일, 이 커밋 기준): `843c9e5b6ef01632287c528261fad71ac22f345cd788298ade721ecea5ef0952`
+- 이 값은 **이 커밋을 그대로 배포했을 때** 맞아요. 나중 커밋을 배포하면 `deploy/control`이 바뀌지 않은 경우에만 같은 값이고, 바뀌었으면 다시 계산해야 해요. 서버의 미리 보기가 manifest 불일치를 FAIL로 알려 줘요. 불일치하면 멈추세요.
+- 직접 계산하는 법(릴리스 폴더에서): `cd <릴리스 폴더>/deploy/control && find . -type f ! -name install.sh -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1`
+
 ### 단계 2 — 컨트롤러 직접 설치 (D4)
 - 서버에서 직접 해요. **먼저 `--apply` 없이** 실행해서 무엇이 바뀌는지만 봐요.
 - 명령 형태: `deploy/control/install.sh <빌드 sha> <manifest-sha256> --upgrade-controller`
