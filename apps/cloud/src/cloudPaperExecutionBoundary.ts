@@ -383,9 +383,12 @@ export class CloudPaperExecutionBoundary {
    * A strategy-account boundary never lets a commissioning grant continue one of its own working orders (`allowOnStrategyAccount` false there).
    */
   private commissioningSecondCheck(statistical: string | null, query: PaperTradePermissionQuery, order: CommissioningOrderShape, tick: PaperExecutionTick, riskDecision: string, allowOnStrategyAccount: boolean): PermitDecision {
-    if (statistical == null) return { refusal: null };
-    if (statistical !== COMMISSIONING_ASKED_ON) return { refusal: statistical };
     const commissioning = this.commissioning;
+    // The boundary of the commissioning account itself (no openAccount): EVERY order there is held to the grant's caps, whatever the statistical
+    // answer was, so a real PERMIT can never run a BUY in that account without the caps. A strategy-account boundary is untouched by a PERMIT.
+    const commissioningAccountBoundary = commissioning != null && commissioning.openAccount == null;
+    if (statistical == null && !commissioningAccountBoundary) return { refusal: null };
+    if (statistical != null && statistical !== COMMISSIONING_ASKED_ON) return { refusal: statistical };
     if (commissioning == null) return { refusal: statistical };
     if (!allowOnStrategyAccount && commissioning.openAccount != null) return { refusal: statistical };
     const request: CommissioningOrderRequest = { decisionId: query.decisionId, strategyId: query.strategyId, market: query.market, side: order.side, quantity: order.quantity, price: order.price, now: tick.now, killSwitchActive: tick.killSwitchActive };
@@ -393,9 +396,9 @@ export class CloudPaperExecutionBoundary {
       let outcome = commissioning.port.authorize(request);
       if (outcome.ok && riskDecision !== "PENDING") outcome = commissioning.port.reserve(outcome, request, riskDecision);
       if (outcome.ok) return { refusal: null, stamp: outcome.stamp };
-      return { refusal: outcome.verified ? `COMMISSIONING_${outcome.code}` : statistical };
+      return { refusal: outcome.verified || statistical == null ? `COMMISSIONING_${outcome.code}` : statistical };
     } catch {
-      return { refusal: statistical };
+      return { refusal: statistical ?? "COMMISSIONING_UNVERIFIABLE" };
     }
   }
 

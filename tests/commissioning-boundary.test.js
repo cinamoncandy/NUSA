@@ -220,7 +220,7 @@ for (const [label, k, kind] of SITES) {
       assert.equal(result.reason, plainReason(kind, k, make), `${label} ${code}: exactly the refusal the statistical guard gives without any commissioning option`);
       assert.notEqual(result.reason, ABSENT, `${label} ${code}`);
       assert.match(result.reason, /^PAPER_TRADE_PERMISSION_/, `${label} ${code}`);
-      assert.equal(base.r.spy.authorize, 0, `${label} ${code}: the commissioning authority is never asked`);
+      assert.ok(base.r.spy.authorize <= k, `${label} ${code}: the commissioning authority is asked at most for the ${k} earlier lookup(s) that were a real PERMIT, never for the refusal itself`);
       assert.equal(base.r.spy.reserve, 0, `${label} ${code}`);
       assert.equal(JSON.stringify(base.r.loop.snapshot()), before, `${label} ${code}: nothing changed`);
       assert.equal(result.commissioning, undefined, `${label} ${code}: no stamp`);
@@ -236,12 +236,39 @@ for (const [label, k, kind] of SITES) {
   });
 }
 
-test("T3: a PERMIT never asks the commissioning authority and carries no stamp (commissioning is not a PERMIT and never replaces one)", () => {
-  const r = commissioningBoundary(ACCEPT());
+test("a real PERMIT never lifts the grant's caps in the commissioning account: PERMIT + a commissioning position + a BUY is capped and refused", () => {
+  // Strategy-account boundary: a PERMIT never asks the commissioning authority and carries no stamp.
+  const strategy = new CloudPaperExecutionBoundary({ loop: newLoop(), riskGate: riskGate(), readP0State: () => ({ openP0: false }), tradePermissionAuthority: ACCEPT(), commissioning: { port: spyPort(dirOf(grantText(grantBody()))).port, openAccount: () => undefined } });
+  const plain = strategy.processTick(partialTick());
+  assert.equal(plain.reason, "PAPER_STRATEGY_PARTIALLY_FILLED");
+  assert.equal(plain.commissioning, undefined);
+  // Commissioning-account boundary with a PERMIT: the caps still apply.
+  const open = commissioningBoundary(ACCEPT());
+  const ok = open.boundary.processTick(partialTick());
+  assert.equal(ok.commissioning?.permitClass, "COMMISSIONING", "a small BUY is allowed and stamped");
+  // Over the notional cap (a 20 000 KRW plan, PERMIT valid): refused before the risk gate.
+  const big = commissioningBoundary(ACCEPT(), dirOf(grantText(grantBody())), { loop: newLoop() });
+  const bigTick = tick(2_000, 1_500, [decision], quote(1_900, 0.5));
+  const saved = process.env.ALLOC; void saved;
+  const overCap = { ...bigTick, portfolio: { ...bigTick.portfolio, allocations: [{ ...bigTick.portfolio.allocations[0], capital: 20_000, share: 0.2 }], deployedCapital: 20_000, cashCapital: CAPITAL - 20_000, grossShare: 0.2 }, decisions: [{ ...decision, allocation: 0.2 }] };
+  const refused = big.boundary.processTick(overCap);
+  assert.equal(refused.status, "BLOCKED");
+  assert.equal(refused.reason, "COMMISSIONING_CAP_NOTIONAL");
+  assert.equal(big.gate.calls, 0);
+  // No valid grant at all: a PERMIT order in the commissioning account is refused.
+  const none = commissioningBoundary(ACCEPT(), {});
+  assert.equal(none.boundary.processTick(partialTick()).reason, "COMMISSIONING_NO_GRANT");
+  // A BUY while the commissioning account already holds a position: CAP_OPEN_POSITION even with a PERMIT.
+  const held = commissioningBoundary(ACCEPT(), dirOf(grantText(grantBody())), { readAccount: () => ({ heldQuantity: 0.0001, openPositions: 1 }) });
+  assert.equal(held.boundary.processTick(partialTick()).reason, "COMMISSIONING_CAP_OPEN_POSITION");
+});
+
+test("the notional cap keeps 1 % headroom for the fill price (documented in commissioningAuthority.ts)", () => {
+  const r = commissioningBoundary(ABSENT_AUTH(), dirOf(grantText(grantBody({ caps: { maxOrderNotionalKrw: 9_000 } }))));
+  const at = process.env.ALLOC; assert.ok(at === undefined || Number(at) > 0);
+  // 9 000 KRW plan at the tick price exactly equals the cap, so the headroom refuses it.
   const result = r.boundary.processTick(partialTick());
-  assert.equal(result.reason, "PAPER_STRATEGY_PARTIALLY_FILLED");
-  assert.equal(r.spy.authorize, 0);
-  assert.equal(result.commissioning, undefined);
+  assert.equal(result.reason, "COMMISSIONING_CAP_NOTIONAL");
 });
 
 test("a strategy-account boundary never lets a commissioning grant continue one of ITS working orders", () => {
@@ -423,7 +450,7 @@ test("source pin: the boundary asks the commissioning authority only through the
   assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 4, "the four statistical sites are unchanged in number");
   assert.equal(src.split("this.commissioningSecondCheck(").length - 1, 4, "one call after each of the four sites");
   assert.match(src, /const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";/);
-  assert.match(src, /if \(statistical !== COMMISSIONING_ASKED_ON\) return \{ refusal: statistical \};/);
+  assert.match(src, /if \(statistical != null && statistical !== COMMISSIONING_ASKED_ON\) return \{ refusal: statistical \};/);
   assert.doesNotMatch(src, /!==\s*"PERMIT"|!= "PERMIT"/, "never 'anything but PERMIT'");
   const cp = fs.readFileSync("apps/cloud/src/commissioningAuthority.ts", "utf8");
   assert.doesNotMatch(cp, /PERMIT_|tradePermissionEngine|evaluateTradePermission/, "the commissioning module neither produces nor imitates a PERMIT");

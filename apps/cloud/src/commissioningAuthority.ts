@@ -25,6 +25,11 @@ const MAX_NOTIONAL_KRW = 10_000;
 const MIN_NOTIONAL_KRW = 5_050;
 const MAX_ORDERS = 4;
 const MAX_GRANT_FILE_BYTES = 16_384;
+/**
+ * The cap is checked against the tick price, but the simulator fills at the quote plus slippage and a fee. The check therefore keeps this
+ * documented headroom (1 %, far above the simulator's few basis points): quantity x price x 1.01 must stay within the grant's cap.
+ */
+export const COMMISSIONING_NOTIONAL_HEADROOM = 0.01;
 
 export type GrantRefusal = "NO_GRANT" | "EXPIRED" | "BUILD_MISMATCH" | "GRANT_INTEGRITY" | "CLOCK";
 export type DecisionRefusal = "CAP_NOTIONAL" | "CAP_COUNT" | "CAP_MARKET" | "CAP_OPEN_POSITION" | "NOT_BASELINE_STRATEGY" | "KILL_SWITCH" | "RISK_NOT_ALLOW" | "EXPIRED";
@@ -141,7 +146,7 @@ export function decideCommissioningOrder(
     return { ok: true, reserve: false };
   }
   if (request.side === "BUY") {
-    if (!(request.quantity * request.price <= grant.caps.maxOrderNotionalKrw)) return refuse("CAP_NOTIONAL");
+    if (!(request.quantity * request.price * (1 + COMMISSIONING_NOTIONAL_HEADROOM) <= grant.caps.maxOrderNotionalKrw)) return refuse("CAP_NOTIONAL");
     if (account.openPositions >= grant.caps.maxOpenPositions) return refuse("CAP_OPEN_POSITION");
   } else if (!(account.heldQuantity > 0 && request.quantity <= account.heldQuantity + 1e-8)) {
     return refuse("CAP_OPEN_POSITION");

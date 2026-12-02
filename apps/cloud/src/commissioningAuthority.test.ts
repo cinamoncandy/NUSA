@@ -118,7 +118,8 @@ const decide = (r: CommissioningOrderRequest, account = EMPTY, counters = ZERO, 
 
 test("decideCommissioningOrder: the allowed order, and each refusal fires alone", () => {
   assert.deepEqual(decide(R()), { ok: true, reserve: true });
-  assert.deepEqual(decide(R({ quantity: 0.0002 })), { ok: true, reserve: true }, "10 000 KRW cap: 0.0002 x 50 000 000 = 10 000 is exactly at the cap");
+  assert.deepEqual(decide(R({ quantity: 0.000198 })), { ok: true, reserve: true }, "9 900 KRW at the tick price, 9 999 with the 1 % fill headroom: inside the 10 000 cap");
+  assert.deepEqual(decide(R({ quantity: 0.0002 })), { ok: false, code: "CAP_NOTIONAL" }, "exactly 10 000 at the tick price is refused: the fill price may be higher");
   assert.deepEqual(decide(R({ quantity: 0.00020001 })), { ok: false, code: "CAP_NOTIONAL" });
   assert.deepEqual(decide(R({ market: "KRW-ETH" })), { ok: false, code: "CAP_MARKET" });
   assert.deepEqual(decide(R({ strategyId: "other" })), { ok: false, code: "NOT_BASELINE_STRATEGY" });
