@@ -1,6 +1,6 @@
 current_post_signal_quote_comparison_20261202:
   work_order: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-  status: REVIEW_FINDINGS_IN_PROGRESS
+  status: EXACT_HEAD_CI_PASS_PENDING_NON_AUTHOR_REVIEW
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
   implementation_sha: 657e0b5c187d9292356368e873be3a33df6fba7b
@@ -8,9 +8,9 @@ current_post_signal_quote_comparison_20261202:
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   main_sync_sha: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
-  validation: "Code commit 657e0b5c187d9292356368e873be3a33df6fba7b: focused synthetic suite 8/8 PASS; node syntax checks, runtime, repository portability, platform-independent tests, Android release contract, workflow authority map (55 workflows), AIPOS work-order provenance, drift, cross-AI conformance, Python YAML syntax, and git diff check PASS. Official AIPOS YAML validator could not run because js-yaml is absent. Full pnpm preflight remains incomplete; dependency install is not retried with only 37 MB free after prior ENOSPC."
+  validation: "Code commit 657e0b5c187d9292356368e873be3a33df6fba7b: focused synthetic suite 8/8 PASS; node syntax checks, runtime, repository portability, platform-independent tests, Android release contract, workflow authority map (55 workflows), AIPOS work-order provenance, drift, cross-AI conformance, Python YAML syntax, and git diff check PASS. Local official AIPOS YAML validator could not run because js-yaml is absent; the exact-head GitHub preflight later passed. Full pnpm preflight is not rerun locally; dependency install is not retried with only 37 MB free after prior ENOSPC."
   review_findings: "Four P2 findings are being addressed: caller-supplied entry/exit delay caps and STALE_QUOTE; null/malformed JSON refusal; explicit quote-not-fill basis and unverified list; per-snapshot crossed bid/ask refusal. P3 tests/documentation cover same-millisecond rejection, wrong market, exit size, and numeric/fee boundaries."
   limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness/source, execution/queue/impact, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions, not a universal latency policy."
-  latest_ci: "Prior exact-head run 46838884901 passed on c40ba0fa before review fixes. Code commit 657e0b5c1 and the final AIPOS evidence head require fresh exact-head CI and required companion checks."
-  next: "Update only PR #3400 after local direct checks, verify its new exact-head CI, then obtain fresh independent non-author review. Keep Draft."
+  latest_ci: "CI run 46846042913 passed on PR head 5efb730c612849c1f2686b7cc4cd30f3e3eddd1c with validation, all four core shards, aggregate coverage, and UI/E2E. Required companions 46846042917 (Actual PAPER), 46846042890 (read-only broker), 46846042925 (LIVE capability), 46846042961 (LIVE transport), and 46846042989 (LIVE activation rehearsal) passed. A later AIPOS-only commit, if pushed, needs its own exact-head checks."
+  next: "Obtain fresh independent non-author review of the current exact PR head; keep Draft. Do not approve, mark Ready, or merge as author."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
