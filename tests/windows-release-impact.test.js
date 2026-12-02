@@ -13,7 +13,15 @@ const {
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
-const compare = (files, status = "ahead") => [{ status, files }];
+const comparePage = (status = "ahead", files, overrides = {}) => {
+  const counts = status === "ahead"
+    ? { ahead_by: 1, behind_by: 0, total_commits: 1 }
+    : status === "identical"
+      ? { ahead_by: 0, behind_by: 0, total_commits: 0 }
+      : { ahead_by: 1, behind_by: 1, total_commits: 2 };
+  return { status, ...counts, ...(files === undefined ? {} : { files }), ...overrides };
+};
+const compare = (files, status = "ahead", overrides = {}) => [comparePage(status, files, overrides)];
 const classify = (files, overrides = {}) => classifyWindowsReleaseImpact({
   sourceSha: SHA_B,
   publishedSha: SHA_A,
@@ -95,9 +103,17 @@ test("empty or unavailable change evidence publishes", () => {
   expectPublish(classifyWindowsReleaseImpact({ sourceSha: SHA_B, publishedSha: SHA_A, comparisonPages: "not-json-list" }), "comparison_unavailable");
 });
 
+test("malformed top-level comparison inputs publish with a bounded reason", () => {
+  for (const input of [null, [], "not-an-object"]) {
+    expectPublish(classifyWindowsReleaseImpact(input), "comparison_invalid");
+  }
+});
+
 test("the workflow API-failure payload publishes without exposing API text", () => {
   const result = classifyWindowsReleaseImpact({
     sourceSha: SHA_B,
+    publishedSha: SHA_A,
+    comparisonPages: compare([{ filename: "docs/a.md", status: "modified" }]),
     apiError: "compare_api_unavailable: private response text must not be emitted"
   });
   expectPublish(result, "comparison_unavailable");
@@ -123,6 +139,43 @@ test("non-ancestor, diverged, and unknown compare statuses publish", () => {
   }
 });
 
+test("comparison counts prove strict ancestry and agree across pages", () => {
+  const docs = [{ filename: "docs/a.md", status: "modified" }];
+  for (const overrides of [
+    { ahead_by: 0, behind_by: 0, total_commits: 0 },
+    { ahead_by: 1, behind_by: 1, total_commits: 1 },
+    { ahead_by: 1, behind_by: 0, total_commits: 2 },
+    { ahead_by: 1, behind_by: 0, total_commits: 0 },
+    { ahead_by: 1.5, behind_by: 0, total_commits: 1.5 }
+  ]) {
+    expectPublish(classifyWindowsReleaseImpact({
+      sourceSha: SHA_B,
+      publishedSha: SHA_A,
+      comparisonPages: compare(docs, "ahead", overrides)
+    }), "comparison_invalid");
+  }
+
+  const inconsistentLaterPage = comparePage("ahead", undefined, { ahead_by: 2, total_commits: 2 });
+  expectPublish(classifyWindowsReleaseImpact({
+    sourceSha: SHA_B,
+    publishedSha: SHA_A,
+    comparisonPages: [comparePage("ahead", docs), inconsistentLaterPage]
+  }), "comparison_invalid");
+
+  // A well-formed commit summary cannot authorize a skip without its changed-file list.
+  expectPublish(classifyWindowsReleaseImpact({
+    sourceSha: SHA_B,
+    publishedSha: SHA_A,
+    comparisonPages: compare([])
+  }), "empty_change_list");
+
+  expectPublish(classifyWindowsReleaseImpact({
+    sourceSha: SHA_A,
+    publishedSha: SHA_A,
+    comparisonPages: compare([], "identical", { ahead_by: 1, total_commits: 1 })
+  }), "comparison_invalid");
+});
+
 test("a comparison at or over the file cap publishes as possibly truncated", () => {
   assert.equal(MAX_CHANGED_FILES, 300);
   const files = Array.from({ length: MAX_CHANGED_FILES }, (_, index) => ({ filename: `docs/file-${index}.md`, status: "modified" }));
@@ -131,7 +184,7 @@ test("a comparison at or over the file cap publishes as possibly truncated", () 
 
 test("empty compare response and incomplete first page publish", () => {
   expectPublish(classifyWindowsReleaseImpact({ sourceSha: SHA_B, publishedSha: SHA_A, comparisonPages: [] }), "comparison_unavailable");
-  expectPublish(classifyWindowsReleaseImpact({ sourceSha: SHA_B, publishedSha: SHA_A, comparisonPages: [{ status: "ahead" }] }), "comparison_incomplete");
+  expectPublish(classifyWindowsReleaseImpact({ sourceSha: SHA_B, publishedSha: SHA_A, comparisonPages: [comparePage("ahead")] }), "comparison_incomplete");
   expectPublish(classifyWindowsReleaseImpact({ sourceSha: SHA_B, publishedSha: SHA_A, comparisonPages: [{ files: [] }] }), "comparison_invalid");
 });
 
@@ -140,16 +193,16 @@ test("paginated compare responses use the first page file list and reject unexpe
     sourceSha: SHA_B,
     publishedSha: SHA_A,
     comparisonPages: [
-      { status: "ahead", files: [{ filename: "docs/a.md", status: "modified" }] },
-      { status: "ahead", commits: [] }
+      comparePage("ahead", [{ filename: "docs/a.md", status: "modified" }]),
+      comparePage("ahead", undefined, { commits: [] })
     ]
   }));
   expectPublish(classifyWindowsReleaseImpact({
     sourceSha: SHA_B,
     publishedSha: SHA_A,
     comparisonPages: [
-      { status: "ahead", files: [{ filename: "docs/a.md", status: "modified" }] },
-      { status: "ahead", files: [{ filename: "apps/desktop/a.js", status: "modified" }] }
+      comparePage("ahead", [{ filename: "docs/a.md", status: "modified" }]),
+      comparePage("ahead", [{ filename: "apps/desktop/a.js", status: "modified" }])
     ]
   }), "comparison_invalid");
 });
@@ -159,8 +212,8 @@ test("inconsistent comparison page statuses publish", () => {
     sourceSha: SHA_B,
     publishedSha: SHA_A,
     comparisonPages: [
-      { status: "ahead", files: [{ filename: "docs/a.md" }] },
-      { status: "diverged", commits: [] }
+      comparePage("ahead", [{ filename: "docs/a.md" }]),
+      comparePage("diverged", undefined, { ahead_by: 1, behind_by: 0, total_commits: 1, commits: [] })
     ]
   }), "comparison_invalid");
 });
@@ -173,6 +226,11 @@ test("malformed comparison page objects publish", () => {
       comparisonPages: [page]
     }), "comparison_invalid");
   }
+  expectPublish(classifyWindowsReleaseImpact({
+    sourceSha: SHA_B,
+    publishedSha: SHA_A,
+    comparisonPages: [comparePage(7, [{ filename: "docs/a.md" }])]
+  }), "comparison_invalid");
 });
 
 test("both old and new paths of renames are checked", () => {

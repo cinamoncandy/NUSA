@@ -45,12 +45,17 @@ function flattenComparePages(pages) {
   if (!Array.isArray(pages) || pages.length === 0) return { error: "comparison_unavailable" };
 
   let status;
+  let counts;
   for (let index = 0; index < pages.length; index++) {
     const page = pages[index];
     if (page == null || typeof page !== "object" || Array.isArray(page)) return { error: "comparison_invalid" };
     if (typeof page.status !== "string") return { error: "comparison_invalid" };
     if (status === undefined) status = page.status;
     else if (status !== page.status) return { error: "comparison_invalid" };
+    const pageCounts = [page.ahead_by, page.behind_by, page.total_commits];
+    if (pageCounts.some((value) => !Number.isSafeInteger(value) || value < 0)) return { error: "comparison_invalid" };
+    if (counts === undefined) counts = pageCounts;
+    else if (pageCounts.some((value, countIndex) => value !== counts[countIndex])) return { error: "comparison_invalid" };
     // GitHub returns the complete changed-file array on page 1 only. Later pages paginate commits.
     if (index === 0 && !Array.isArray(page.files)) return { error: "comparison_incomplete" };
     if (index > 0 && page.files != null && (!Array.isArray(page.files) || page.files.length > 0)) {
@@ -58,9 +63,14 @@ function flattenComparePages(pages) {
     }
   }
 
+  if (status === "ahead" && (counts[0] === 0 || counts[1] !== 0 || counts[2] !== counts[0])) {
+    return { error: "comparison_invalid" };
+  }
+  if (status === "identical" && counts.some((value) => value !== 0)) return { error: "comparison_invalid" };
+
   const files = pages[0].files;
   if (files.length >= MAX_CHANGED_FILES) return { error: "comparison_too_large" };
-  return { status, files };
+  return { status, files, aheadBy: counts[0], behindBy: counts[1], totalCommits: counts[2] };
 }
 
 /**

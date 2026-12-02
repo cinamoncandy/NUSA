@@ -6,16 +6,24 @@ const assert = require('node:assert/strict');
 const workflowPath = path.join(process.cwd(), '.github', 'workflows', 'windows-desktop-stable-release.yml');
 const rawWorkflow = fs.readFileSync(workflowPath, 'utf8');
 const normalizeLineEndings = (text) => text.replace(/\r\n?/g, '\n');
-const workflow = normalizeLineEndings(rawWorkflow);
+const workflowVariants = [
+  { label: 'checkout line endings', source: rawWorkflow },
+  { label: 'forced CRLF round-trip', source: rawWorkflow.replace(/\r?\n/g, '\r\n') }
+];
+
+function testBothLineEndings(name, assertWorkflow) {
+  for (const variant of workflowVariants) {
+    test(`${name} (${variant.label})`, () => assertWorkflow(normalizeLineEndings(variant.source)));
+  }
+}
 
 test('workflow source assertions are independent of Windows and Unix line endings', () => {
-  const crlfWorkflow = rawWorkflow.replace(/\r?\n/g, '\r\n');
-  const normalizedCrlfWorkflow = normalizeLineEndings(crlfWorkflow);
-  assert.equal(normalizedCrlfWorkflow, workflow);
-  assert.match(normalizedCrlfWorkflow, /^permissions:\n  contents: write/m);
+  const crlfWorkflow = workflowVariants[1].source;
+  assert.match(crlfWorkflow, /\r\n/);
+  assert.equal(normalizeLineEndings(crlfWorkflow), normalizeLineEndings(rawWorkflow));
 });
 
-test('Windows desktop stable release is exact-main and CI gated', () => {
+testBothLineEndings('Windows desktop stable release is exact-main and CI gated', (workflow) => {
   assert.ok(workflow.includes('workflow_run:'));
   assert.ok(workflow.includes('workflows: [CI]'));
   assert.ok(workflow.includes('branches: [main]'));
@@ -27,7 +35,7 @@ test('Windows desktop stable release is exact-main and CI gated', () => {
   assert.ok(workflow.includes('SUPERSEDED: built $EXPECTED_SHA but current main is $CURRENT_MAIN; stale Windows publication is a non-terminal no-op.'));
 });
 
-test('automatic path classification runs only after stale-run filtering and manual dispatch always publishes', () => {
+testBothLineEndings('automatic path classification runs only after stale-run filtering and manual dispatch always publishes', (workflow) => {
   const staleIndex = workflow.indexOf('Skip stale workflow_run release candidate');
   const impactIndex = workflow.indexOf('Classify changed paths since the last stable Windows publish');
   const decisionIndex = workflow.indexOf('Resolve publish decision and write summary');
@@ -48,7 +56,7 @@ test('automatic path classification runs only after stale-run filtering and manu
   assert.doesNotMatch(workflow.slice(0, workflow.indexOf('permissions:')), /paths:/);
 });
 
-test('a path-filter skip is a successful resolve decision with a visible reason', () => {
+testBothLineEndings('a path-filter skip is a successful resolve decision with a visible reason', (workflow) => {
   assert.match(workflow, /non_app_paths_only_/);
   assert.match(workflow, /applicable: \$APPLICABLE/);
   assert.match(workflow, /reason: \$REASON/);
@@ -56,7 +64,7 @@ test('a path-filter skip is a successful resolve decision with a visible reason'
   assert.match(workflow, /if: always\(\)/);
 });
 
-test('baseline and compare API failures select publish without changing workflow authority', () => {
+testBothLineEndings('baseline and compare API failures select publish without changing workflow authority', (workflow) => {
   assert.match(workflow, /gh release view nusa-windows --json targetCommitish/);
   assert.match(workflow, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/compare\/\$RELEASE_TARGET\.\.\.\$SOURCE_SHA\?per_page=100"/);
   assert.match(workflow, /apiError:"release_target_unavailable"/);
@@ -70,7 +78,7 @@ test('baseline and compare API failures select publish without changing workflow
   assert.doesNotMatch(workflow, /contents: write[\s\S]{0,100}actions: write/);
 });
 
-test('Windows desktop stable release packages the canonical Electron renderer', () => {
+testBothLineEndings('Windows desktop stable release packages the canonical Electron renderer', (workflow) => {
   assert.ok(workflow.includes('pnpm run preflight && pnpm run build'));
   assert.ok(workflow.includes("find dist -type f -name '*.map' -delete"));
   assert.ok(workflow.includes('node scripts/validate-package.js'));
@@ -81,7 +89,7 @@ test('Windows desktop stable release packages the canonical Electron renderer', 
   assert.ok(workflow.includes("index-v2\\.html|simple-ui\\.js|simple-ui\\.css"));
 });
 
-test('Windows desktop stable release prunes maps before pre-packaging validation', () => {
+testBothLineEndings('Windows desktop stable release prunes maps before pre-packaging validation', (workflow) => {
   const pruneIndex = workflow.indexOf("find dist -type f -name '*.map' -delete");
   const validateIndex = workflow.indexOf('node scripts/validate-package.js');
   const packageIndex = workflow.indexOf('pnpm exec electron-builder --win nsis');
@@ -90,7 +98,7 @@ test('Windows desktop stable release prunes maps before pre-packaging validation
   assert.ok(packageIndex > validateIndex);
 });
 
-test('Windows desktop stable release publishes immutable provenance with safety invariants', () => {
+testBothLineEndings('Windows desktop stable release publishes immutable provenance with safety invariants', (workflow) => {
   assert.ok(workflow.includes('NUSA-Windows-Setup.exe.sha256'));
   assert.ok(workflow.includes('NUSA-Windows.provenance.txt'));
   assert.ok(workflow.includes('renderer_index_sha256'));
