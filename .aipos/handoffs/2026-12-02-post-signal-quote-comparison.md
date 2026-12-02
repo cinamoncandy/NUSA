@@ -31,4 +31,4 @@ This script is a single-market calculator. It is not wired to the registered Alp
 
 No market data, server, host, strategy threshold, capital, authority, or PAPER order path was changed. The intended surface is offline research only. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
 
-Next permitted action: obtain a fresh non-author review of the current exact head `5efb730c612849c1f2686b7cc4cd30f3e3eddd1c`. Keep Draft; do not approve, mark Ready, or merge as author. Any later AIPOS-only commit will require fresh exact-head CI.
+Next permitted action: obtain a fresh non-author review of the current exact PR head; verify and include its SHA immediately before review. Keep Draft; do not approve, mark Ready, or merge as author. Any later AIPOS-only commit requires fresh exact-head CI.
