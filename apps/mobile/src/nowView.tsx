@@ -99,6 +99,12 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
       {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} />}
       <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
+      <View style={styles.statRow} testID="now-stat-row">
+        {([["판단", dailyCounts.decisionCount, aiIslandPalette.accentStart], ["주문", blocked ? null : heartbeat?.paperOrderCount ?? null, calmColors.attention], ["체결", blocked ? null : heartbeat?.paperFillCount ?? null, calmColors.text]] as const).map(([label, value, color], i) => <View key={label} accessible accessibilityLabel={`${label}: ${value == null ? "아직 몰라요" : value}`} style={[styles.statCell, i > 0 && styles.statCellDivider]}>
+          <Text style={styles.statLabel}>{label}</Text>
+          <Text style={[styles.statValue, { color: value == null ? calmColors.muted : color }]}>{value == null ? "–" : String(value)}</Text>
+        </View>)}
+      </View>
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
         <View accessible accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}`}>
@@ -137,6 +143,11 @@ const styles = StyleSheet.create({
   why: { marginHorizontal: 20, marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
   whyText: { color: calmColors.text, fontSize: readableFont(15), lineHeight: 23 },
   link: { color: calmColors.muted, textDecorationLine: "underline" },
+  statRow: { flexDirection: "row", marginHorizontal: 20, marginTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
+  statCell: { flex: 1, paddingVertical: 14, paddingHorizontal: 12 },
+  statCellDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: calmColors.line },
+  statLabel: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 1 },
+  statValue: { fontSize: 32, fontWeight: "300", marginTop: 6 },
   footnote: { color: calmColors.muted, fontSize: readableFont(12), paddingHorizontal: 20, marginTop: 4 },
   setup: { marginHorizontal: 20, marginTop: 18, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, minHeight: 48 },
   setupText: { color: calmColors.attention, fontSize: readableFont(15) },
