@@ -308,6 +308,7 @@ test("the CLI exits 0 on success, 1 with a fixed reason code on refusal and 2 on
 
 // ---- A8 ----
 test("A8 untouched files: the pinned recorder and the frozen registration document keep their sha256", () => {
-  assert.equal(sha256(fs.readFileSync(path.join(ROOT, "scripts/alpha-lab/cohort1.js"))), "3daa06e3e88b35a5d0751df2e1b587580a8050164fb325446d41f49967133d43");
+  // Line endings normalised: a Windows checkout is CRLF, and the pin is the hash of the LF text.
+  assert.equal(sha256(fs.readFileSync(path.join(ROOT, "scripts/alpha-lab/cohort1.js"), "utf8").replace(/\r\n/g, "\n")), "3daa06e3e88b35a5d0751df2e1b587580a8050164fb325446d41f49967133d43");
   assert.equal(sha256(REGISTRATION), "04195331d224d2c219703090e42586c296db07f59c9bf934ca7cbc34a137b75e");
 });
