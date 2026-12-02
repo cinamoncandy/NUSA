@@ -134,3 +134,39 @@ test("a log that lacks only its final newline is reported as truncated, and a fi
   assert.equal(codeOf(() => verifyTrialLog(writeRows([first], ""))), "TRIAL_LOG_TRUNCATED");
   assert.equal(codeOf(() => verifyTrialLog(writeRows([sealed(base({ prev: "c".repeat(64) }))]))), "TRIAL_LOG_INVALID");
 });
+
+test("break-even is refused when costs exceed the average win (no win rate can break even)", () => {
+  assert.equal(codeOf(() => breakEvenWinRate({ avgWin: 1, avgLoss: 1, costs: 1.5 })), "BREAK_EVEN_UNREACHABLE");
+  assert.equal(breakEvenWinRate({ avgWin: 1, avgLoss: 1, costs: 1 }), 1);
+});
+
+test("an anchor catches a removed tail, a removed file and a wrong tip; without an anchor those cannot be detected", () => {
+  const file = tmpLog();
+  const rows = [1, 2, 3].map((n) => appendTrial(file, { ideaId: "idea-a", variantId: `v${n}`, kept: false, parameters: { n } }, `2026-12-03T00:00:0${n}Z`));
+  const anchor = { trials: 3, tip: rows[2].hash };
+  assert.deepEqual(verifyTrialLog(file, anchor).trials, 3);
+  const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+  fs.writeFileSync(file, lines.slice(0, 2).join("\n") + "\n");
+  assert.equal(verifyTrialLog(file).valid, true, "without an anchor a removed tail still verifies (documented limit)");
+  assert.equal(codeOf(() => verifyTrialLog(file, anchor)), "TRIAL_LOG_TRUNCATED");
+  assert.equal(codeOf(() => countTrials(file, anchor)), "TRIAL_LOG_TRUNCATED");
+  assert.equal(codeOf(() => appendTrial(file, { ideaId: "idea-a", variantId: "v9", kept: false, parameters: {} }, "2026-12-03T01:00:00Z", anchor)), "TRIAL_LOG_TRUNCATED");
+  fs.rmSync(file);
+  assert.equal(codeOf(() => verifyTrialLog(file, anchor)), "TRIAL_LOG_TRUNCATED");
+  assert.equal(codeOf(() => appendTrial(file, { ideaId: "idea-a", variantId: "v9", kept: false, parameters: {} }, "2026-12-03T01:00:00Z", anchor)), "TRIAL_LOG_TRUNCATED");
+  fs.writeFileSync(file, lines.join("\n") + "\n");
+  assert.equal(codeOf(() => verifyTrialLog(file, { trials: 3, tip: "f".repeat(64) })), "TRIAL_LOG_ANCHOR_MISMATCH");
+  assert.equal(codeOf(() => verifyTrialLog(file, { trials: -1, tip: "x" })), "TRIAL_ANCHOR_INVALID");
+});
+
+test("a second concurrent writer is refused, the lock is released afterwards, and CR characters are refused", () => {
+  const file = tmpLog();
+  fs.writeFileSync(`${file}.lock`, "");
+  assert.equal(codeOf(() => appendTrial(file, { ideaId: "idea-a", variantId: "v1", kept: true, parameters: {} }, "2026-12-03T00:00:00Z")), "TRIAL_LOG_BUSY");
+  fs.rmSync(`${file}.lock`);
+  appendTrial(file, { ideaId: "idea-a", variantId: "v1", kept: true, parameters: {} }, "2026-12-03T00:00:00Z");
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  appendTrial(file, { ideaId: "idea-a", variantId: "v2", kept: true, parameters: {} }, "2026-12-03T00:00:01Z");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/\n/g, "\r\n"));
+  assert.equal(codeOf(() => verifyTrialLog(file)), "TRIAL_LOG_INVALID");
+});

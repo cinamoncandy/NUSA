@@ -18,7 +18,9 @@ const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 /** Break-even win rate = (average loss + costs) / (average win + average loss), all per trade, in the same unit; avgWin and avgLoss are magnitudes > 0. */
 function breakEvenWinRate({ avgWin, avgLoss, costs }) {
   if (!finite(avgWin) || !finite(avgLoss) || !finite(costs) || avgWin <= 0 || avgLoss <= 0 || costs < 0) fail("BREAK_EVEN_INPUT_INVALID");
-  return (avgLoss + costs) / (avgWin + avgLoss);
+  const rate = (avgLoss + costs) / (avgWin + avgLoss);
+  if (rate > 1) fail("BREAK_EVEN_UNREACHABLE"); // costs exceed the average win: no win rate can break even
+  return rate;
 }
 
 /** Win rate with its shrinkage toward the base rate: (wins + baseRate * priorCases) / (cases + priorCases). priorCases is REQUIRED (no hidden default) and must be fixed before looking. */
@@ -43,6 +45,7 @@ function validateTrialFields(trial) {
 function readRows(file) {
   let text;
   try { text = fs.readFileSync(file, "utf8"); } catch (error) { if (error.code === "ENOENT") return []; throw error; }
+  if (text.includes("\r")) fail("TRIAL_LOG_INVALID"); // CRLF or stray CR: the file was edited or converted
   if (text === "") return [];
   if (!text.endsWith("\n")) fail("TRIAL_LOG_TRUNCATED");
   return text.slice(0, -1).split("\n").map((line) => { try { return JSON.parse(line); } catch { return fail("TRIAL_LOG_INVALID"); } });
@@ -63,27 +66,44 @@ function verifyRows(rows) {
   return rows;
 }
 
-function verifyTrialLog(file) {
+/** Anchor check: the log cannot prove that the tail or the whole file was not removed. The caller keeps `{ trials, tip }` from the last verify in an external record (run log or registration) and passes it back. */
+function checkAnchor(rows, anchor) {
+  if (anchor === undefined || anchor === null) return;
+  if (typeof anchor !== "object" || !Number.isSafeInteger(anchor.trials) || anchor.trials < 0 || typeof anchor.tip !== "string") fail("TRIAL_ANCHOR_INVALID");
+  if (rows.length < anchor.trials) fail("TRIAL_LOG_TRUNCATED");
+  if (anchor.trials > 0 && rows[anchor.trials - 1].hash !== anchor.tip) fail("TRIAL_LOG_ANCHOR_MISMATCH");
+  if (anchor.trials === 0 && anchor.tip !== ZERO) fail("TRIAL_LOG_ANCHOR_MISMATCH");
+}
+
+function verifyTrialLog(file, anchor) {
   const rows = verifyRows(readRows(file));
+  checkAnchor(rows, anchor);
   return { valid: true, trials: rows.length, ideas: new Set(rows.map((row) => row.ideaId)).size, tip: rows.length ? rows[rows.length - 1].hash : ZERO };
 }
 
 /** Appends ONE trial (kept or dropped). `at` is an ISO-8601 UTC instant passed in by the caller. Refuses a damaged log; nothing is rewritten. */
-function appendTrial(file, trial, at) {
+/** Single writer only: a `.lock` file (exclusive create) refuses a second concurrent writer with TRIAL_LOG_BUSY. Pass `anchor` ({ trials, tip } from the last verify) so a removed tail or file is refused. */
+function appendTrial(file, trial, at, anchor) {
   validateTrialFields(trial);
   if (typeof at !== "string" || !ISO_UTC.test(at) || !Number.isFinite(Date.parse(at))) fail("TRIAL_TIME_INVALID");
+  let lock;
+  try { lock = fs.openSync(`${file}.lock`, "wx", 0o600); } catch (error) { if (error && error.code === "EEXIST") fail("TRIAL_LOG_BUSY"); throw error; }
+  try {
   const rows = verifyRows(readRows(file));
+  checkAnchor(rows, anchor);
   const previous = rows.length ? rows[rows.length - 1] : null;
   if (previous && Date.parse(at) < Date.parse(previous.at)) fail("TRIAL_TIME_INVALID");
   const body = { at, ideaId: trial.ideaId, kept: trial.kept, parameters: trial.parameters, prev: previous ? previous.hash : ZERO, seq: rows.length + 1, variantId: trial.variantId };
   const row = { ...body, hash: sha256(canonical(body) + "\n") };
   fs.appendFileSync(file, canonical(row) + "\n", { flag: "a", mode: 0o600 });
   return row;
+  } finally { fs.closeSync(lock); try { fs.unlinkSync(`${file}.lock`); } catch { /* lock already gone */ } }
 }
 
 /** Counts for the luck correction: every variant tried, the distinct ideas, and how many were kept. A damaged log throws. */
-function countTrials(file) {
+function countTrials(file, anchor) {
   const rows = verifyRows(readRows(file));
+  checkAnchor(rows, anchor);
   const ideas = new Set(rows.map((row) => row.ideaId));
   return { variantsTried: rows.length, ideas: ideas.size, kept: rows.filter((row) => row.kept).length, dropped: rows.filter((row) => !row.kept).length };
 }
