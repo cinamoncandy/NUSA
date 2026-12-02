@@ -4,6 +4,8 @@ Korean summary (한 줄): 시운전 코드(CP1~CP4)를 **주문을 계속 끈 �
 
 Status: **PROPOSAL, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `realOrderAuthority=false`, `aiAuthority=ZERO_AUTHORITY`, FAIL_CLOSED. Nothing in this document releases, installs, grants or orders anything. Design: `docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md`. Work order: `.aipos/work-orders/WO-RISK-20261202-COMMISSIONING-CP4-DRY-RUN.yaml`.
 
+**In one sentence: after the CP5 steps a grant alone yields NO orders until CP4b (WO-RISK-20261202-COMMISSIONING-CP4B-ORDER-PATH, PR #3411) is done.**
+
 ## 1. The exact build
 | Item | Value |
 |---|---|

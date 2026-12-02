@@ -345,19 +345,26 @@ test("C6 strategy summaries: after a commissioning order the strategy account's 
     try {
       await issue(w);
       const before = { rows: rows(), snapshot: JSON.stringify(strategyLoop.snapshot()) };
-      assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
-      assert.equal(c.run({ t: T(2), action: "SELL" }).status, "FILLED");
+      const buy = c.run({ t: T(1), action: "BUY", notional: 9_000 });
+      const sell = c.run({ t: T(2), action: "SELL" });
+      assert.equal(buy.status, "FILLED"); assert.equal(sell.status, "FILLED");
       assert.equal(rows(), before.rows, "the strategy account's rows are byte-for-byte what they were");
       assert.equal(JSON.stringify(strategyLoop.snapshot()), before.snapshot);
       assert.equal(strategyLoop.snapshot().orders.length, 0); assert.equal(strategyLoop.snapshot().realizedPnL, 0);
       // The strategy projection the phone receives is built from the strategy loop only: no commissioning order is in it.
-      const project = (snapshot, extra = {}) => snapshot.orders.map((o) => ({ id: o.id, market: o.market, side: o.side, quantity: o.quantity, price: o.price, fee: o.fee, filledAt: new Date(o.filledAt).toISOString(), status: "FILLED", ...extra }));
+      const project = (snapshot) => snapshot.orders.map((o) => ({ id: o.id, market: o.market, side: o.side, quantity: o.quantity, price: o.price, fee: o.fee, filledAt: new Date(o.filledAt).toISOString(), status: "FILLED" }));
       assert.deepEqual(parseOrderHistory(project(strategyLoop.snapshot())), []);
-      // Were a commissioning order ever to reach the phone, it carries its marker and every strategy summary drops it.
-      const commissioning = project(c.account().loop.snapshot(), { permitClass: "COMMISSIONING", accountId: COMMISSIONING_PAPER_ACCOUNT_ID });
-      assert.equal(commissioning.length, 2);
-      assert.ok(parseOrderHistory(commissioning).every((o) => o.commissioning));
-      assert.deepEqual(strategySummaryOrders(parseOrderHistory(commissioning)), []);
+      // The REAL path: the boundary stamps every commissioning result (permitClass, grantId); a projection that copies the stamp onto the order row is
+      // recognised by the phone helper, and the real stamped rows are dropped by every strategy summary. (Unstamped real orders are NOT recognised: the
+      // projection must copy the stamp, and no production projection of commissioning rows exists yet.)
+      const stamped = [buy, sell].map((r) => { assert.equal(r.commissioning.permitClass, "COMMISSIONING"); return r.commissioning; });
+      const orders = c.account().loop.snapshot().orders;
+      assert.equal(orders.length, 2);
+      const realRows = project({ orders }).map((row, i) => ({ ...row, permitClass: stamped[i].permitClass, grantId: stamped[i].grantId }));
+      const parsed = parseOrderHistory(realRows);
+      assert.ok(parsed.every((o) => o.commissioning === true), "the marker the boundary really produces is the marker the phone checks");
+      assert.deepEqual(strategySummaryOrders(parsed), []);
+      assert.equal(parseOrderHistory(project({ orders })).some((o) => o.commissioning === true), false, "without the copied stamp the row looks like a strategy row: the projection is responsible");
     } finally { strategyRepo.close(); }
   });
 });

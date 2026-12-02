@@ -25,12 +25,12 @@ test("T3 the label text is exactly the one the owner asked for, and every commis
   assert.equal(isCommissioningMarked(null), false);
 });
 
-test("T3 every parsed order says whether it is a commissioning order, and the view model carries it to the screen", () => {
+test("T3 a parsed commissioning order is flagged, and the view model carries it to the screen", () => {
   const rows = [row("o-strategy"), row("o-comm", { permitClass: "COMMISSIONING", grantId: "g1" }), row("o-odd", { permitClass: "NEW_CLASS" })];
   const model = view(rows);
   assert.equal(model.state, "READY");
-  assert.deepEqual(Object.fromEntries(model.orders.map((o) => [o.id, o.commissioning])), { "o-strategy": false, "o-comm": true, "o-odd": true });
-  assert.equal(parseOrderHistory(rows).every((o) => typeof o.commissioning === "boolean"), true);
+  assert.deepEqual(Object.fromEntries(model.orders.map((o) => [o.id, o.commissioning])), { "o-strategy": undefined, "o-comm": true, "o-odd": true });
+  assert.equal("commissioning" in parseOrderHistory([row("p")])[0], false, "a strategy record keeps its exact shape (persisted checksums)");
 });
 
 test("T3 strategy summaries never include a commissioning order (design C6)", () => {

@@ -23,8 +23,8 @@ export function isCommissioningMarked(row: unknown): boolean {
 }
 
 export interface OrderHistoryEntry {
-  /** True when the order is a commissioning order: the view labels it COMMISSIONING_LABEL and strategy summaries never count it. */
-  readonly commissioning: boolean;
+  /** Present (true) only for a commissioning order, so a stored strategy record keeps its exact shape and checksum: the view labels it COMMISSIONING_LABEL and strategy summaries never count it. */
+  readonly commissioning?: true;
   readonly id: string;
   readonly market: string;
   readonly side: "BUY" | "SELL";
@@ -68,7 +68,7 @@ export function parseOrderHistory(raw: unknown): readonly OrderHistoryEntry[] {
     const status = row.status === undefined ? "FILLED" : row.status;
     if (!id || !marketPattern.test(market) || (side !== "BUY" && side !== "SELL") || !statuses.has(status as OrderHistoryStatus) || !Number.isFinite(row.quantity) || (row.quantity as number) <= 0 || !Number.isFinite(row.price) || (row.price as number) <= 0 || !Number.isFinite(row.fee) || (row.fee as number) < 0 || typeof row.filledAt !== "string" || !validDate(row.filledAt)) throw new Error(`order ${index} is invalid`);
     const fills = row.fills === undefined ? [] : Array.isArray(row.fills) ? row.fills.map((fill, fillIndex) => { if (fill === null || typeof fill !== "object") throw new Error(`order ${index} fill ${fillIndex} is invalid`); const item = fill as Record<string, unknown>; if (typeof item.id !== "string" || !Number.isFinite(item.quantity) || (item.quantity as number) <= 0 || !Number.isFinite(item.price) || (item.price as number) <= 0 || typeof item.filledAt !== "string" || !validDate(item.filledAt)) throw new Error(`order ${index} fill ${fillIndex} is invalid`); return freeze({ id: item.id, quantity: item.quantity as number, price: item.price as number, filledAt: item.filledAt }); }) : (() => { throw new Error(`order ${index} fills are invalid`); })();
-    return freeze({ commissioning: isCommissioningMarked(row), id, market, side: side as "BUY" | "SELL", quantity: row.quantity as number, price: row.price as number, fee: row.fee as number, filledAt: row.filledAt, status: status as OrderHistoryStatus, fills });
+    return freeze({ ...(isCommissioningMarked(row) ? { commissioning: true as const } : {}), id, market, side: side as "BUY" | "SELL", quantity: row.quantity as number, price: row.price as number, fee: row.fee as number, filledAt: row.filledAt, status: status as OrderHistoryStatus, fills });
   });
   const ids = new Set<string>();
   for (const entry of entries) {
