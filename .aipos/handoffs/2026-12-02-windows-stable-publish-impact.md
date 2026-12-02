@@ -32,7 +32,8 @@
 - Workflow YAML parsed successfully.
 - `validate-workflow-authority-map.js`: PASS, 55 workflows; `validate-workflow-action-pins.js`: PASS; `validate-platform-independent-tests.js`: PASS.
 - Workflow authority-map, action-pin, platform-independent-test, repository portability, Android release-contract, AIPOS drift, cross-AI conformance, work-order provenance, and zero-authority validators passed after this review's fixes. The changed state file parses with PyYAML. The strict AIPOS YAML validator is blocked because `js-yaml` is absent from the sandbox's existing `node_modules`.
-- `pnpm run preflight` was attempted again but blocked because pnpm cannot create `/home/agent/.local/share/pnpm` in this sandbox (`ENOENT`). No dependency installation was attempted. `validate-aipos-yaml.js` could not run because `js-yaml` is absent from the existing `node_modules`; PyYAML parsed the changed state file.
+- `pnpm run preflight` was attempted again but blocked because pnpm could not create its configured user-data directory outside the writable workspace (`ENOENT`). No dependency installation was attempted. `validate-aipos-yaml.js` could not run because `js-yaml` is absent from the existing `node_modules`; PyYAML parsed the changed state file.
+- Exact-head CI for commit `7b9e336531def83706788ec2787936e67428f025` failed preflight because the portability validator found an absolute sandbox home path in this handoff and state record. Those path strings have been removed; new exact-head CI is required and has not yet completed.
 
 ## Limits and safety
 
