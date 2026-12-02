@@ -1,3 +1,4 @@
+import { fieldFonts } from "./fieldFonts";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useTheme } from "./ThemeProvider";
@@ -99,8 +100,9 @@ const styles = StyleSheet.create({
   authorityStatusText: { fontSize: labelFont(12), lineHeight: 16, fontWeight: "600" },
   lead: { gap: 4, paddingTop: 2 },
   leadTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
-  eyebrow: { fontSize: labelFont(9), lineHeight: 15, fontWeight: "600", letterSpacing: 0.1 },
-  leadTitle: { fontSize: 24, lineHeight: 30, fontWeight: "600", letterSpacing: -0.65 },
+  eyebrow: { fontSize: labelFont(9), lineHeight: 15, letterSpacing: 0.6, ...fieldFonts.monoMedium },
+  // The shared head: the same light display face and size as the 기록 / 더보기 hero title.
+  leadTitle: { fontSize: 28, lineHeight: 36, ...fieldFonts.displayLight },
   leadDetail: { maxWidth: 720, fontSize: readableFont(11), lineHeight: 17 },
   badge: { minHeight: 24, borderRadius: 999, borderWidth: 1, justifyContent: "center", paddingHorizontal: 8 },
   badgeText: { fontSize: labelFont(8), lineHeight: 15, fontWeight: "600", letterSpacing: 0 },
