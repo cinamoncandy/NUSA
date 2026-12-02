@@ -4,11 +4,12 @@ current_windows_stable_publish_on_app_change_20261202:
   source_work_order_head: b329b26a984d3a137efb23e5ed393784b2a3cf7a
   source_work_order_state: MERGED
   owner_directed_implementation: true
-  status: DRAFT_PR_OPEN_PENDING_EXACT_HEAD_CI_AND_FRESH_NON_AUTHOR_REVIEW
+  status: DRAFT_PR_OPEN_PENDING_SUCCESSOR_HEAD_CI_AND_FRESH_NON_AUTHOR_REVIEW
   branch: codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
   pull_request: 3413
-  base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
-  current_main_sha_at_follow_up: 8997cad08abfaf552dd9132b2a7473272d96f379
+  reviewed_head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+  current_main_sha_at_reconciliation: 69cccfa8970e8c5511410a2344310920361a8cca
+  implementation_base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
   implementation_follow_up_commit: 6313f5d01
   initial_implementation_commit: b32a204c27e415848e27794745ac5c7f2c75b6bb
   line_ending_regression_commit: 600b277a7201e9ab4a6f754202ba823492376195
@@ -16,12 +17,40 @@ current_windows_stable_publish_on_app_change_20261202:
   behavior: "workflow_run compares the nusa-windows target SHA to exact main; skip only for a complete, nonempty list all positively classified non-app; uncertainty publishes. workflow_dispatch remains unfiltered and always publishes."
   non_app_paths: "docs/**, research/**, .aipos/**, root *.md, scripts/alpha-lab/**, tests/** (package files exclude tests)"
   conservative_publish_cases: "unknown/app path, either side of rename app path, missing/invalid baseline, API error, incomplete/empty list, non-ancestor baseline, comparison file list at the 300-file API cap"
-  independent_review: "Review of head 0472d61a returned ACCEPT WITH P2, no P0/P1. Earlier P2s are closed. The remaining CRLF normalizer test gap was fixed locally: a multiline assertion is shown to fail on raw CRLF and pass through the shared normalizer; a temporary no-normalizer mutation makes the new test fail. Fresh review is still required for the pushed head."
-  validation: "Focused Windows tests pass 45/45, including the new CRLF counterexample; a temporary mutation removing normalization fails the new regression test as expected. `npm run preflight` with NODE_PATH pointed to the repository's locked js-yaml 4.3.2 package passes all five components; runtime, portability, platform-independent, Android contract, and strict AIPOS YAML (873 files) all pass. Workflow authority-map (55), action-pin, platform-independent-test, repository portability, AIPOS drift, cross-AI conformance, and CURRENT_TRUTH tests (6/6) pass. `pnpm run aipos:truth` could not start because pnpm could not create its configured user-data directory; the mandated `node scripts/generate-aipos-current-truth.js --stdout` fallback passed."
-  exact_head_ci_failure: "Initial exact-head run 46895060626 on 90f9a34 failed Windows validation/coverage jobs because the workflow text test required LF while Windows read CRLF at tests/windows-desktop-stable-release-workflow.test.js:59. The workflow and release logic were not implicated; other five companion checks passed. Follow-up assertions now run after both checkout and forced-CRLF source forms."
-  latest_ci_failure: "Exact-head run 46909111236 on 7b9e336531def83706788ec2787936e67428f025 failed preflight because repository portability rejected an absolute sandbox home path in the handoff and state records. Those path strings have been removed; new exact-head CI is required."
-  second_ci_failure: "Exact-head run 46910268781 on c762268581afbc41d8e02294b1e8ada09010ed04 passed preflight but the new mutation test failed on Windows because its source matcher assumed LF while checkout supplied CRLF. The mutation fixture now normalizes line endings before matching; another exact-head CI run is required."
-  preflight: "BLOCKED: pnpm run preflight could not create its configured user-data directory outside the writable workspace (ENOENT); direct runnable preflight components were run. No dependency installation was attempted. The strict AIPOS YAML validator also cannot load missing `js-yaml`; PyYAML can parse the changed state file."
-  limits: "The GitHub workflow was not dispatched and no live release publication was attempted. The compare API's count invariants are exercised with fixtures; actual GitHub release/compare endpoint behavior remains unverified in this follow-up."
-  next: "Verify exact-head CI for the pushed PR #3413 follow-up and obtain a fresh non-author review. Keep PR #3413 Draft unless the owner explicitly asks for Ready."
+  latest_review:
+    head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+    verdict: ACCEPT_WITH_CONDITIONS
+    blocking_findings: 0
+    p2: "Reconcile AIPOS current status with historical failures. The review reports code and release safeguards acceptable; AIPOS state/handoff are being updated here."
+    limitation: "Reviewer inspected the current code and CI but did not independently rerun local tests, mutation tests, or preflight."
+  prior_reviews:
+    - "2824ca38: ACCEPT WITH P2; earlier P2 follow-up findings were addressed in later commits."
+    - "0472d61a: ACCEPT WITH P2; CRLF normalization test gap was subsequently addressed by commit 6313f5d01."
+  historical_ci_failures:
+    - head: 90f9a34bebf5b189e404cfe10e56b430f5a2ac5
+      run: 46895060626
+      finding: "Windows workflow-text test assumed LF while Windows checkout supplied CRLF; fixed by testing normalized source forms."
+    - head: 7b9e336531def83706788ec2787936e67428f025
+      run: 46909111236
+      finding: "Repository portability rejected an absolute sandbox home path in AIPOS records; those path strings were removed."
+    - head: c762268581afbc41d8e02294b1e8ada09010ed04
+      run: 46910268781
+      finding: "Mutation-test source matching assumed LF on Windows; fixture now normalizes line endings."
+  exact_head_ci:
+    head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+    result: "6/6 PASS, reported by the independent reviewer for this exact head."
+    runs:
+      - "CI 46920878729"
+      - "Actual PAPER Public-Market Runtime Evidence 46920878641"
+      - "Read-only Broker Credential Integration 46920878619"
+      - "Restricted LIVE Capability Surface Guard 46920878856"
+      - "Restricted LIVE Activation Rehearsal 46920878867"
+      - "Restricted LIVE Transport Credential Readiness 46920878625"
+    successor_head_status: "Pending: this AIPOS reconciliation changes the PR head; check CI on the resulting exact head."
+  validation:
+    author_reported: "Focused Windows tests 45/45; the temporary mutation removing CRLF normalization failed the new regression test as intended; npm run preflight with NODE_PATH pointing to the repository-locked js-yaml 4.3.2 passed all five components; strict AIPOS YAML parsed 873 files; workflow authority-map (55), action-pin, platform-independent, repository portability, AIPOS drift and cross-AI conformance checks passed."
+    independently_reexecuted: "The independent reviewer did not rerun local tests, mutation tests, or preflight."
+    environment_limit: "Direct pnpm commands could not create the configured user-data directory; no dependencies were installed. The documented node --stdout CURRENT_TRUTH fallback succeeded."
+  limits: "The GitHub workflow was not dispatched and no live release publication was attempted. The compare API count invariants are fixture-tested; actual GitHub release/compare endpoint behavior remains unverified."
+  next: "After pushing this AIPOS-only reconciliation, verify CI for the resulting exact PR head and obtain a fresh non-author review for that head. Keep PR #3413 Draft; the owner decides Ready. Do not dispatch a release."
   safety: PAPER_ONLY_liveAuthority_NONE_productionMutationAllowed_false_aiAuthority_ZERO_AUTHORITY
