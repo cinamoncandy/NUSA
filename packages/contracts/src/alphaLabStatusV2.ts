@@ -140,10 +140,10 @@ function validatePoint(value: unknown, expectedIndex: number): AlphaLabV2Evaluat
     fail("ALPHA_LAB_STATUS_V2_POINT_INVALID");
   }
   const base = { pointIndex: expectedIndex, evaluationDay: value.evaluationDay, minimumOkDays: value.minimumOkDays, windowFromDay: value.windowFromDay, lowSample: value.lowSample };
-  if (status === "NOT_DUE") return Object.freeze({ ...base, status });
+  if (status === "NOT_DUE") return Object.freeze({ ...base, status: "NOT_DUE" as const });
   if (status === "WITHHELD") {
     if (!isMember(ALPHA_LAB_WITHHELD_CODES, value.reasonCode)) fail("ALPHA_LAB_STATUS_V2_REASON_INVALID");
-    return Object.freeze({ ...base, status, reasonCode: value.reasonCode as AlphaLabWithheldCode });
+    return Object.freeze({ ...base, status: "WITHHELD" as const, reasonCode: value.reasonCode as AlphaLabWithheldCode });
   }
   const result = value.result;
   if (!isRecord(result) || !hasExactKeys(result, ["fromDay", "toDay", "okDays", "strategyNetReturn", "benchmarkReturn", "excessReturn"])) fail("ALPHA_LAB_STATUS_V2_RESULT_INVALID");
@@ -151,7 +151,7 @@ function validatePoint(value: unknown, expectedIndex: number): AlphaLabV2Evaluat
   if (result.fromDay !== value.windowFromDay || result.toDay !== value.evaluationDay || typeof result.okDays !== "number" || !Number.isSafeInteger(result.okDays) || result.okDays < 1 ||
       figures.some((figure) => typeof figure !== "number" || !Number.isFinite(figure) || figure < -1 || figure > 100) ||
       Math.abs((result.strategyNetReturn as number) - (result.benchmarkReturn as number) - (result.excessReturn as number)) > 1e-9) fail("ALPHA_LAB_STATUS_V2_RESULT_INVALID");
-  return Object.freeze({ ...base, status, result: Object.freeze({
+  return Object.freeze({ ...base, status: "PUBLISHED" as const, result: Object.freeze({
     fromDay: result.fromDay as string, toDay: result.toDay as string, okDays: result.okDays,
     strategyNetReturn: result.strategyNetReturn as number, benchmarkReturn: result.benchmarkReturn as number, excessReturn: result.excessReturn as number }) });
 }
