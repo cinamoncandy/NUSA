@@ -3,7 +3,28 @@ export type OrderHistorySort = "TIME_DESC" | "TIME_ASC" | "PRICE_DESC" | "QUANTI
 export type OrderHistoryStatus = "FILLED" | "CANCELLED" | "OPEN" | "FAILED";
 export type OrderHistoryPeriod = "ALL" | "TODAY" | "7D" | "30D";
 
+/** Shown wherever a commissioning order, fill or P&L appears (design section 5/6 C6): a machinery check, never evidence about a strategy. */
+export const COMMISSIONING_LABEL = "시운전 · 전략 증거 아님";
+
+/**
+ * True for a row that carries any commissioning marker: any permitClass other than the statistical PERMIT, a grantId, an account id that is not a strategy PAPER account, or a commissioning
+ * object. FAIL CLOSED: a marker of an unexpected type still counts, so an odd row is labelled and kept out of strategy summaries rather than shown as a
+ * strategy row. A plain strategy row carries none of these fields.
+ */
+export function isCommissioningMarked(row: unknown): boolean {
+  if (row === null || typeof row !== "object") return false;
+  const r = row as Record<string, unknown>;
+  if (r.permitClass !== undefined && !(typeof r.permitClass === "string" && ["PERMIT", "STATISTICAL"].includes(r.permitClass.trim().toUpperCase()))) return true;
+  if (r.grantId !== undefined && r.grantId !== null) return true;
+  if (r.commissioning !== undefined && r.commissioning !== null) return true;
+  // A row from any account that is not a strategy PAPER account (paper-default, paper-krw-<capital>) is not strategy evidence.
+  if (r.accountId !== undefined && !(typeof r.accountId === "string" && /^paper-(?:default|krw-[0-9_]+)$/.test(r.accountId))) return true;
+  return false;
+}
+
 export interface OrderHistoryEntry {
+  /** True when the order is a commissioning order: the view labels it COMMISSIONING_LABEL and strategy summaries never count it. */
+  readonly commissioning: boolean;
   readonly id: string;
   readonly market: string;
   readonly side: "BUY" | "SELL";
@@ -47,7 +68,7 @@ export function parseOrderHistory(raw: unknown): readonly OrderHistoryEntry[] {
     const status = row.status === undefined ? "FILLED" : row.status;
     if (!id || !marketPattern.test(market) || (side !== "BUY" && side !== "SELL") || !statuses.has(status as OrderHistoryStatus) || !Number.isFinite(row.quantity) || (row.quantity as number) <= 0 || !Number.isFinite(row.price) || (row.price as number) <= 0 || !Number.isFinite(row.fee) || (row.fee as number) < 0 || typeof row.filledAt !== "string" || !validDate(row.filledAt)) throw new Error(`order ${index} is invalid`);
     const fills = row.fills === undefined ? [] : Array.isArray(row.fills) ? row.fills.map((fill, fillIndex) => { if (fill === null || typeof fill !== "object") throw new Error(`order ${index} fill ${fillIndex} is invalid`); const item = fill as Record<string, unknown>; if (typeof item.id !== "string" || !Number.isFinite(item.quantity) || (item.quantity as number) <= 0 || !Number.isFinite(item.price) || (item.price as number) <= 0 || typeof item.filledAt !== "string" || !validDate(item.filledAt)) throw new Error(`order ${index} fill ${fillIndex} is invalid`); return freeze({ id: item.id, quantity: item.quantity as number, price: item.price as number, filledAt: item.filledAt }); }) : (() => { throw new Error(`order ${index} fills are invalid`); })();
-    return freeze({ id, market, side: side as "BUY" | "SELL", quantity: row.quantity as number, price: row.price as number, fee: row.fee as number, filledAt: row.filledAt, status: status as OrderHistoryStatus, fills });
+    return freeze({ commissioning: isCommissioningMarked(row), id, market, side: side as "BUY" | "SELL", quantity: row.quantity as number, price: row.price as number, fee: row.fee as number, filledAt: row.filledAt, status: status as OrderHistoryStatus, fills });
   });
   const ids = new Set<string>();
   for (const entry of entries) {
@@ -55,6 +76,11 @@ export function parseOrderHistory(raw: unknown): readonly OrderHistoryEntry[] {
     ids.add(entry.id);
   }
   return freeze(entries);
+}
+
+/** The orders a STRATEGY summary may count: commissioning rows are never part of strategy evidence. */
+export function strategySummaryOrders(entries: readonly OrderHistoryEntry[]): readonly OrderHistoryEntry[] {
+  return freeze(entries.filter((entry) => !entry.commissioning));
 }
 
 function compare(left: OrderHistoryEntry, right: OrderHistoryEntry, sort: OrderHistorySort): number {

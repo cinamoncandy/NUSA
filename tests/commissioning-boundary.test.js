@@ -22,7 +22,7 @@ const CLOCK = Date.UTC(2026, 11, 2, 3, 0, 0);
 const HOUR = 3_600_000;
 const CAPITAL = 100_000;
 const ABSENT = "PAPER_TRADE_PERMISSION_ABSENT";
-const ALLOC = Number(process.env.ALLOC || 9_000);
+const ALLOC = 9_000;
 
 // ---- grant fixture (independent reading of the grant_file_contract) --------------------------------------------------------------------
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(",")}}` : JSON.stringify(v));
@@ -249,7 +249,6 @@ test("a real PERMIT never lifts the grant's caps in the commissioning account: P
   // Over the notional cap (a 20 000 KRW plan, PERMIT valid): refused before the risk gate.
   const big = commissioningBoundary(ACCEPT(), dirOf(grantText(grantBody())), { loop: newLoop() });
   const bigTick = tick(2_000, 1_500, [decision], quote(1_900, 0.5));
-  const saved = process.env.ALLOC; void saved;
   const overCap = { ...bigTick, portfolio: { ...bigTick.portfolio, allocations: [{ ...bigTick.portfolio.allocations[0], capital: 20_000, share: 0.2 }], deployedCapital: 20_000, cashCapital: CAPITAL - 20_000, grossShare: 0.2 }, decisions: [{ ...decision, allocation: 0.2 }] };
   const refused = big.boundary.processTick(overCap);
   assert.equal(refused.status, "BLOCKED");
@@ -265,7 +264,6 @@ test("a real PERMIT never lifts the grant's caps in the commissioning account: P
 
 test("the notional cap keeps 1 % headroom for the fill price (documented in commissioningAuthority.ts)", () => {
   const r = commissioningBoundary(ABSENT_AUTH(), dirOf(grantText(grantBody({ caps: { maxOrderNotionalKrw: 9_000 } }))));
-  const at = process.env.ALLOC; assert.ok(at === undefined || Number(at) > 0);
   // 9 000 KRW plan at the tick price exactly equals the cap, so the headroom refuses it.
   const result = r.boundary.processTick(partialTick());
   assert.equal(result.reason, "COMMISSIONING_CAP_NOTIONAL");
@@ -313,6 +311,22 @@ test("a SELL of a position opened under the grant is allowed after expiry (close
   assert.equal(refused.reason, "COMMISSIONING_EXPIRED", "no BUY after expiry");
   assert.equal(buy.gate.calls, 0);
   assert.equal(buy.loop.snapshot().orders.length, 0);
+});
+
+test("an EXPIRED grant blocks a fill even when a statistical PERMIT is also valid (the commissioning account's caps never lapse with a PERMIT)", () => {
+  const files = dirOf(grantText(grantBody({ top: { issuedAt: CLOCK, expiresAt: CLOCK + HOUR } })));
+  for (const [label, at, expected] of [["inside the closing window", CLOCK + 2 * HOUR, "COMMISSIONING_EXPIRED"], ["after the closing window", CLOCK + 30 * HOUR, "COMMISSIONING_EXPIRED"]]) {
+    const marks = memoryMarks(); marks.write({ grantId: "g1", seenAt: CLOCK });
+    const r = commissioningBoundary(ACCEPT(), files, { now: () => at, marks });
+    const before = JSON.stringify(r.loop.snapshot());
+    const result = r.boundary.processTick(partialTick());
+    assert.equal(result.status, "BLOCKED", label);
+    assert.equal(result.reason, expected, label);
+    assert.equal(result.commissioning, undefined, label);
+    assert.equal(r.gate.calls, 0, `${label}: the risk gate is not asked`);
+    assert.equal(JSON.stringify(r.loop.snapshot()), before, `${label}: no order, no fill`);
+    assert.equal(r.reservations.counts("g1", "x").inGrant, 0, `${label}: no slot`);
+  }
 });
 
 // ---- T4 reservation ----------------------------------------------------------------------------------------------------------------------
