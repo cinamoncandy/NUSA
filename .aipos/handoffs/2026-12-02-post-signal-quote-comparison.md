@@ -36,4 +36,4 @@ The CLI emits one JSON result, exits zero for `MEASURED`, and exits nonzero for 
 
 No market data, server, host, strategy threshold, capital, authority, PAPER order path, production code, or dependency was changed. This is offline research-only work. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
 
-Next: verify the live PR tip and its exact-head CI, update the PR description with that SHA and run IDs, then obtain fresh non-author review. Keep Draft; do not approve, mark Ready, or merge as author.
+Next: obtain fresh non-author review of the live PR head after verifying its exact-head checks. Keep Draft; do not approve, mark Ready, or merge as author.
