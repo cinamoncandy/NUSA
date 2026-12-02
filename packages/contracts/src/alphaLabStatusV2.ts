@@ -194,7 +194,17 @@ function validateReview(value: unknown): AlphaLabV2Review | null {
 }
 
 /** Rejects anything that is not exactly the v2 shape; returns a deeply frozen copy. */
-export function validateAlphaLabStatusSnapshotV2(value: unknown): AlphaLabStatusSnapshotV2 {
+export function validateAlphaLabStatusSnapshotV2(input: unknown): AlphaLabStatusSnapshotV2 {
+  // The input is read ONCE into plain JSON data before any rule runs: a getter, a Proxy or a sparse array cannot show one value to a check and another to the
+  // copy, a hole becomes null (refused), and a cyclic, too deep or throwing input is refused with a fixed code instead of a stack overflow.
+  let value: unknown;
+  try {
+    const text = JSON.stringify(input);
+    if (typeof text !== "string") fail("ALPHA_LAB_STATUS_V2_SCHEMA_INVALID");
+    value = JSON.parse(text);
+  } catch {
+    return fail("ALPHA_LAB_STATUS_V2_SCHEMA_INVALID");
+  }
   if (!isRecord(value) || !hasExactKeys(value, ["schemaVersion", "hypotheses"]) || value.schemaVersion !== 2) fail("ALPHA_LAB_STATUS_V2_SCHEMA_INVALID");
   if (!Array.isArray(value.hypotheses) || value.hypotheses.length > 1_000) fail("ALPHA_LAB_STATUS_V2_HYPOTHESES_INVALID");
   assertNoReturnKeysOutsideResults(value, false);

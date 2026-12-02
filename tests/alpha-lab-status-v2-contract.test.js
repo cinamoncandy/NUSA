@@ -151,3 +151,39 @@ test("returns a deeply frozen copy and accepts an empty hypothesis list", () => 
   assert.throws(() => { "use strict"; snapshot.hypotheses[0].evaluation.points[0].status = "PUBLISHED"; });
   assert.deepEqual(validateAlphaLabStatusSnapshotV2({ schemaVersion: 2, hypotheses: [] }).hypotheses, []);
 });
+
+// ---- review hardening (independent review of #3401) ----
+test("rules that had no test of their own: finite figures, point count, the union's reason, minimumOkDays and the window order", () => {
+  const base = exportReal({ days: 20, today: "2026-12-26" });
+  const bad = (mutate, label) => { const s = clone(base); mutate(s.hypotheses[0]); rejects(s, label); };
+  // JSON cannot carry NaN or Infinity, so they arrive as null; a hostile non-JSON caller is covered by the snapshot test below.
+  bad((h) => { h.evaluation.points[0].result.strategyNetReturn = null; }, "null figure");
+  bad((h) => {
+    const days = ["2026-12-25", "2027-01-14", "2027-02-03", "2027-02-23", "2027-03-15"];
+    h.evaluation.points = days.map((day, index) => ({ pointIndex: index + 1, evaluationDay: day, minimumOkDays: 20 * (index + 1), windowFromDay: "2026-12-06", lowSample: index === 0, status: "NOT_DUE" }));
+  }, "five points, otherwise valid and in order");
+  bad((h) => { h.evaluation.points[0].minimumOkDays = 0; }, "minimumOkDays 0");
+  bad((h) => { h.evaluation.points[1].windowFromDay = "2027-02-01"; }, "window after the evaluation day");
+  const union = exportReal({ verified: false }); union.hypotheses[0].evaluation.reasonCode = "TOO_FEW_DAYS"; rejects(union, "union with another reason");
+  const figures = clone(base); const result = figures.hypotheses[0].evaluation.points[0].result;
+  for (const bogus of [Number.NaN, Infinity, -Infinity]) { const s = clone(figures); const r = s.hypotheses[0].evaluation.points[0].result; r.strategyNetReturn = bogus; r.excessReturn = bogus; rejects(s, "non-JSON figure " + bogus); }
+  assert.ok(result);
+});
+
+test("hostile non-JSON input is read once and refused with a fixed code: getters, proxies, sparse arrays, cycles, depth, extra array properties", () => {
+  const good = exportReal();
+  // A getter that changes its answer cannot slip a bad value past the checks: the value is snapshotted first.
+  const flip = clone(good); let reads = 0;
+  Object.defineProperty(flip.hypotheses[0].recording, "okDays", { enumerable: true, get() { reads += 1; return reads <= 2 ? 1 : -5; } });
+  const accepted = (() => { try { return validateAlphaLabStatusSnapshotV2(flip); } catch { return null; } })();
+  assert.ok(accepted === null || accepted.hypotheses[0].recording.okDays >= 0, "never an accepted -5");
+  const sparse = clone(good); sparse.hypotheses.length = sparse.hypotheses.length + 2; rejects(sparse, "sparse hypotheses");
+  const sparsePoints = clone(good); sparsePoints.hypotheses[0].evaluation.points.length = 4; rejects(sparsePoints, "sparse points");
+  const cyclic = clone(good); cyclic.self = cyclic; rejects(cyclic, "cyclic");
+  let deep = {}; const root = deep; for (let i = 0; i < 50_000; i += 1) { deep.n = {}; deep = deep.n; }
+  rejects({ schemaVersion: 2, hypotheses: [], deep: root }, "deep nesting");
+  rejects(new Proxy({}, { ownKeys() { throw new Error("hostile"); }, get() { throw new Error("hostile"); } }), "throwing proxy");
+  for (const nonData of [undefined, () => 1, Symbol("x"), 10n]) rejects(nonData, "non-data input " + String(typeof nonData));
+  const extraProp = clone(good); extraProp.hypotheses.foo = 1; extraProp.hypotheses[0].evaluation.points.strategyNetReturn = 1;
+  assert.deepEqual(validateAlphaLabStatusSnapshotV2(extraProp), validateAlphaLabStatusSnapshotV2(good), "properties on arrays never reach the output");
+});
