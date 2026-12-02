@@ -84,7 +84,8 @@ export function FactRow({ label, value, note, tone = "neutral", testID }: Readon
 export function StateNotice({ title, detail, tone = "warning", testID }: Readonly<{ title: string; detail: string; tone?: IntelligenceTone; testID?: string }>) {
   const { theme } = useTheme();
   const color = toneColor(theme, tone);
-  return <View style={[styles.notice, { borderColor: color, backgroundColor: theme.colors.surfaceSunken }]} testID={testID}>
+  return <View style={[styles.notice, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceSunken }]} testID={testID}>
+    <View style={[styles.noticeBar, { backgroundColor: color }]} />
     <Text style={[styles.noticeTitle, { color }]}>{title}</Text>
     <Text style={[styles.noticeDetail, { color: theme.colors.textMuted }]}>{detail}</Text>
   </View>;
@@ -122,7 +123,9 @@ const styles = StyleSheet.create({
   factLabel: { fontSize: readableFont(11), lineHeight: 17, fontWeight: "500" },
   factNote: { fontSize: readableFont(10), lineHeight: 17 },
   factValue: { maxWidth: "52%", textAlign: "right", fontSize: 13, lineHeight: 18, fontWeight: "500", fontVariant: ["tabular-nums"] },
-  notice: { borderWidth: 1, borderRadius: fieldRadii.md, padding: 13, gap: 4 },
+  notice: { borderWidth: StyleSheet.hairlineWidth, borderRadius: fieldRadii.lg, paddingVertical: 14, paddingLeft: 18, paddingRight: 14, gap: 4, overflow: "hidden" },
+  // The tone lives in one slim bar on the left edge, not in a bright outline around the whole box.
+  noticeBar: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3 },
   noticeTitle: { fontSize: 12, lineHeight: 17, fontWeight: "600" },
   noticeDetail: { fontSize: readableFont(11), lineHeight: 17 },
 });
