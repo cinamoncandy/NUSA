@@ -35,10 +35,10 @@ The source is an unverified social-media post: a retail trader says his expert a
 - Removing trades reduces the sample, so a filter needs more days than its base to say anything; at 20 days it will say very little.
 - Nothing here claims any filter, strategy or the post's result works.
 
-## 5. Owner decisions (recommendations first; none is taken here)
+## 5. Owner decisions (N1 to N3 approved as recommended on 2026-12-02 ("해"); N2 and N3 keep their stated conditions)
 | # | Decision | Recommendation |
 |---|---|---|
-| N1 | Adopt section 2 as the rule for any "no-trade condition" research | Yes (still to be confirmed by the owner) |
+| N1 | Adopt section 2 as the rule for any "no-trade condition" research | Yes. **Approved by the owner on 2026-12-02 ("해").** |
 | N2 | Reserve annual alpha for filters (a separate small pool, for example 0.005 per filter, so the cohort 1 budget 0.0375 of 0.05 is not touched) | Keep the programme budget 0.05; decide the per-filter amount only when the first filter is drafted |
 | N3 | First candidate to draft after 2026-12-10: a **spread-versus-expected-edge** filter on the existing cohort 1 strategies, using the accepted quote comparison | Yes, as a draft registration PR, after the order-book window opens |
 
