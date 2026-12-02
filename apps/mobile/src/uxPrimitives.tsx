@@ -4,6 +4,7 @@ import { StatusChip, type StatusTone } from "./components";
 import { useTheme } from "./ThemeProvider";
 import { metricTone } from "./uxLayout";
 import { fieldRadii, labelFont, readableFont } from "./designSystem";
+import { fieldFonts } from "./fieldFonts";
 import { CornerSphere, CORNER_SPHERE_HEAD_MIN_HEIGHT, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 
 export function ScreenHeader({ eyebrow, title, description, statusLabel, statusTone = "neutral", actionLabel, onAction, sphere = false }: Readonly<{ /** Opt-in: a small still lattice sphere in the corner (the concrete design); the text keeps clear of it. */ sphere?: boolean; eyebrow?: string; title: string; description?: string; statusLabel?: string; statusTone?: StatusTone; actionLabel?: string; onAction?: () => void }>) {
@@ -111,8 +112,9 @@ const styles = StyleSheet.create({
   screenHeaderSphere: { flexDirection: "column", alignItems: "stretch", minHeight: CORNER_SPHERE_HEAD_MIN_HEIGHT },
   headerActionsSphere: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexWrap: "wrap", paddingRight: CORNER_SPHERE_RESERVE },
   screenHeaderCopy: { flex: 1, gap: 5, minWidth: 0 },
-  eyebrow: { fontSize: labelFont(11), fontWeight: "500", letterSpacing: 0.1 },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: "500", letterSpacing: -1.35 },
+  eyebrow: { fontSize: labelFont(11), letterSpacing: 0.6, ...fieldFonts.monoMedium },
+  // The shared head: the same light display face and size as the 기록 / 더보기 hero title.
+  title: { fontSize: 28, lineHeight: 36, ...fieldFonts.displayLight },
   description: { maxWidth: 620, fontSize: 14, lineHeight: 21 },
   headerActions: { alignItems: "flex-end", gap: 8 },
   headerAction: { minHeight: 48, minWidth: 48, paddingHorizontal: 14, borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "center" },

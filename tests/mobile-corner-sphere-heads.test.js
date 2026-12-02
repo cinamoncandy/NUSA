@@ -37,3 +37,10 @@ test("settings, order history, assets, AI, markets and notifications opt in; the
   assert.doesNotMatch(src("tradingViewLegacy.tsx"), /<Screen(Header|Lead) sphere/);
   assert.doesNotMatch(src("tradingView.tsx"), /sphere/);
 });
+
+test("ScreenHeader and ScreenLead share one head face with the hero title: light display title, mono eyebrow, no raw colour", () => {
+  const ux = src("uxPrimitives.tsx"), os = src("intelligenceOs.tsx");
+  assert.match(ux, /title: \{ fontSize: 28, lineHeight: 36, \.\.\.fieldFonts\.displayLight \}/);
+  assert.match(os, /leadTitle: \{ fontSize: 28, lineHeight: 36, \.\.\.fieldFonts\.displayLight \}/);
+  for (const source of [ux, os]) assert.match(source, /eyebrow: \{[^}]*\.\.\.fieldFonts\.monoMedium/);
+});
