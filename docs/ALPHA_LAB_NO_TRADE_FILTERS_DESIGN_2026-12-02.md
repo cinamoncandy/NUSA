@@ -44,3 +44,16 @@ The source is an unverified social-media post: a retail trader says his expert a
 
 ## 6. Not done here
 No hypothesis is registered; no code, schedule, threshold, limit or authority changed; the post's link was not opened.
+
+## 7. Four small controls absorbed from a second external prompt (2026-12-02)
+The owner also pasted two images of an unverified "+EV strategy miner" prompt for a chat-bot (nightly search of up to 2,000 rules, seven gates, paper only). Its sizes, thresholds and bracketed numbers are placeholders without source and are NOT used. The Alpha Lab already has pre-registration, sealed holdouts, costs in every figure, a paired control, Bonferroni and a hash-chained record, so most of the prompt adds nothing. Four ideas are worth adding as controls for any future hypothesis or filter:
+1. **Break-even next to every win rate.** Report break-even win rate = (average loss + costs) / (average win + average loss) beside any win rate and payoff; a win rate that does not clear its break-even is a loser whatever its size.
+2. **A trial log.** Every rule or parameter ever tried (kept or dropped) is logged in one append-only file, so the number of tries is known when the luck correction is applied. A result whose tries are unknown cannot be registered.
+3. **Count ideas, not variants.** Near-identical rules are clustered; 200 variants of one idea spend the alpha of one idea, once.
+4. **Shrink small samples.** A win rate from few cases is pulled toward the base rate before it is shown (12 wins of 17 is not 70 %), and the number of cases is shown beside it.
+
+**Not absorbed:** the nightly 2,000-rule search (selecting last night's winners from history is the selection effect this note rejects; the prompt's own luck check names no threshold), the 0.15R threshold and the 50-analog count, trade-order shuffling as the luck check (it measures path luck, not the luck of choosing the rule), and any route from this prompt towards real money.
+
+**Honest limit:** whether the Alpha Lab already runs a random-data (shuffled price) null test was not checked here; if it does not, a shuffled-data control is a candidate for a later design, not a claim.
+
+Owner decision **N4** (recommendation first): adopt controls 1 to 4 for every future registration. Recommendation: yes.
