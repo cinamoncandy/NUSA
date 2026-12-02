@@ -58,7 +58,9 @@ const DEFAULTS = Object.freeze({
 // ---- commissioning grant constants and the canonical file form (grant_file_contract, CP2 work order) ----------------------------
 const GRANT_CLASS = "COMMISSIONING";
 const GRANT_CLASS_ARG = "commissioning";
-const GRANT_MARKET = "KRW-BTC";
+// CP6: a CLOSED allow-list, exactly these two markets, ONE market per grant, named by the owner with --market (never defaulted). Exact, upper-case, unpadded match only.
+const GRANT_MARKETS = Object.freeze(["KRW-BTC", "KRW-XRP"]);
+const grantMarketAllowed = (m) => typeof m === "string" && GRANT_MARKETS.includes(m);
 const GRANT_NONCE_NAME = "commissioning-nonce";
 const GRANT_LOG_NAME = "grant-log.jsonl";
 const GRANT_LIMITS = Object.freeze({ maxTtlMs: 24 * 3_600_000, maxTotalMs: 7 * 24 * 3_600_000, maxOrderNotionalKrw: 10_000, minOrderKrw: 5_050, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4 });
@@ -939,6 +941,8 @@ function makeController(deps) {
     } else if (f["--ttl"] !== undefined) return refuse("BAD_ARGS", "--close-only takes no --ttl");
     const sid = f["--strategy-id"]; const shash = f["--strategy-hash"];
     if (!(typeof sid === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(sid) && typeof shash === "string" && /^[0-9a-f]{64}$/.test(shash))) return refuse("STRATEGY_PIN_INVALID"); // REFUSAL:STRATEGY_PIN
+    const market = f["--market"];
+    if (!closeOnly && !grantMarketAllowed(market)) return refuse("MARKET_NOT_ALLOWED", `--market must be exactly one of ${GRANT_MARKETS.join(", ")}`); // REFUSAL:MARKET
     // Build the caps first: a request whose minimum order cannot fit under the cap is refused before anything is read or written.
     let maxOrderNotionalKrw = 0;
     if (!closeOnly) {
@@ -949,7 +953,7 @@ function makeController(deps) {
     }
     if (closeOnly) {
       if (f["--side"] !== "SELL") return refuse("CLOSE_ONLY_SIDE", "only SELL can be closed"); // REFUSAL:CLOSE_SIDE
-      if (f["--market"] !== GRANT_MARKET) return refuse("CLOSE_ONLY_MARKET", `only ${GRANT_MARKET}`); // REFUSAL:CLOSE_MARKET
+      if (!grantMarketAllowed(market)) return refuse("CLOSE_ONLY_MARKET", `only ${GRANT_MARKETS.join(", ")}`); // REFUSAL:CLOSE_MARKET
       if (f["--scaled-max-order-notional"] !== undefined) return refuse("BAD_ARGS");
     }
     // Host facts.
@@ -976,7 +980,7 @@ function makeController(deps) {
     let qty = null;
     if (closeOnly) {
       let pos = null; try { pos = deps.openCommissioningPosition ? await deps.openCommissioningPosition() : null; } catch { pos = null; }
-      if (!(pos && pos.market === GRANT_MARKET && Number.isFinite(pos.quantity) && pos.quantity > 0)) return refuse("NO_OPEN_POSITION"); // REFUSAL:NO_POSITION
+      if (!(pos && pos.market === market && Number.isFinite(pos.quantity) && pos.quantity > 0)) return refuse("NO_OPEN_POSITION"); // REFUSAL:NO_POSITION
       qty = Number(f["--quantity"]);
       if (f["--quantity"] === undefined || !Number.isFinite(qty) || qty <= 0 || qty > pos.quantity) return refuse("CLOSE_ONLY_QUANTITY", "quantity must be above 0 and at most the open position"); // REFUSAL:CLOSE_QTY
     }
@@ -984,7 +988,7 @@ function makeController(deps) {
     // A close-only grant is issued already expired (expiresAt = issuedAt): the contract's after_expiry rule then allows closing SELLs only.
     const body = {
       class: GRANT_CLASS, grantId: grantRandom(), buildSha: sha, bootId: boot, nonce: grantRandom(), issuedAt: t, expiresAt: t + ttlMs,
-      caps: { market: GRANT_MARKET, strategyId: sid, strategyParameterHash: shash, maxOrderNotionalKrw, maxOrdersPerKstDay: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerKstDay, maxOrdersPerGrant: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerGrant, maxOpenPositions: 1 },
+      caps: { market, strategyId: sid, strategyParameterHash: shash, maxOrderNotionalKrw, maxOrdersPerKstDay: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerKstDay, maxOrdersPerGrant: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerGrant, maxOpenPositions: 1 },
       ownerApprovalRef: ref,
     };
     const text = grantFileText(body);

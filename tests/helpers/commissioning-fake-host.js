@@ -82,7 +82,7 @@ function hostWorld() {
 }
 let refN = 0;
 const freshRef = () => { refN += 1; return `OWNER-20261202-dry${String(refN).padStart(4, "0")}`; };
-const grantArgs = (o = {}) => ["--class", "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? STRATEGY_ID, "--strategy-hash", HASH, "--scaled-max-order-notional", String(o.scaled ?? 20000), "--approval-ref", freshRef()];
+const grantArgs = (o = {}) => ["--class", "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? STRATEGY_ID, "--strategy-hash", HASH, "--market", o.market ?? MARKET, "--scaled-max-order-notional", String(o.scaled ?? 20000), "--approval-ref", freshRef()];
 
 // ---- the cloud side: the REAL production wiring over the real grant directory, fake owner/mount facts and a fake clock ---------------------
 /** Reads the real bytes and real mode of the files the controller wrote. Owner and mount are the host's facts a temp directory cannot have. */

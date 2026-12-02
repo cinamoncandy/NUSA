@@ -1,5 +1,5 @@
 import type { PortfolioPlan } from "./portfolioOrchestrator";
-import { COMMISSIONING_NOTIONAL_HEADROOM } from "./commissioningAuthority";
+import { COMMISSIONING_NOTIONAL_HEADROOM, isCommissioningMarket } from "./commissioningAuthority";
 import { buildPaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import type { PaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
 
@@ -24,6 +24,14 @@ const round8 = (value: number): number => Number(value.toFixed(8));
 const scaled = (value: number): bigint => BigInt(Math.round(value * 1e8));
 /** Upbit minimum order (5 000 KRW) with the intent builder's 1 % headroom: below this the intent builder would RAISE the order, which a plan must not rely on. */
 export const COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW = 5_050;
+/**
+ * CP6 P3: the minimum plan capital per market, recomputed per market and never copied. Upbit's KRW-market minimum order is 5 000 KRW for every KRW market
+ * (the repository's UPBIT_KRW_MINIMUM_ORDER_KRW), so BTC and XRP both need 5 000 x 1.01 = 5 050 KRW; the 5 100.5 KRW figure is that minimum with the
+ * authority's 1 % headroom on top. A market outside the allow-list has no minimum here: null, so no plan.
+ */
+export function commissioningMinimumPlanCapitalKrw(market: string): number | null {
+  return isCommissioningMarket(market) ? COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW : null;
+}
 export const COMMISSIONING_LOT_SEARCH_STEPS = 400;
 /** The loop reserves 0.1 % for fees on a BUY (cloudPaperExecutionBoundary requiredCash). */
 const FEE_BUFFER = 1.001;
@@ -37,7 +45,10 @@ export interface CommissioningPlanDecision {
 }
 
 export interface CommissioningPlanInput {
+  /** The tick's market (the allocation's symbol). The authority, not this source, refuses a market other than the grant's (CAP_MARKET). */
   readonly market: string;
+  /** CP6: the GRANT's market (caps.market), from the closed allow-list; it decides the per-market minimum. Never a constant, never defaulted: anything else means no plan. */
+  readonly grantMarket: string;
   readonly decision: CommissioningPlanDecision;
   /** The COMMISSIONING account's own numbers. */
   readonly equity: number;
@@ -62,12 +73,19 @@ function agrees(input: CommissioningPlanInput, quantity: number, capital: number
   try { receipt = buildPaperOrderBookExecutionReceipt({ quote, side: "BUY", requestedQuantity: quantity, filledAt: input.now, maximumNotional: capital }); }
   catch { return true; } // the book cannot execute it at all: nothing fills, so there is no ledger row to disagree about (the loop and the risk gate decide)
   // A part fill is judged on what would actually be filled; the continuation fills are judged when they arrive.
-  return loopAndLedgerNotionalAgree(receipt.filledQuantity, receipt.vwapPrice);
+  // CP6: the order is placed with the PLANNED quantity, so a receipt that fills a different (floored) quantity judges another order: step down to a lot the book fills exactly.
+  // A receipt the book stops at the budget (budgetLimited) is the loop's "PAPER_STRATEGY_BUDGET_EXHAUSTED" path, whose recorded fill the ledger may then refuse to close (XRP, CP6 sweep).
+  if (receipt.budgetLimited === true) return false;
+  if (receipt.filledQuantity !== quantity && round8(quantity - receipt.filledQuantity) > 0 && round8(quantity - receipt.filledQuantity) <= 1e-8) return false;
+  if (!loopAndLedgerNotionalAgree(receipt.filledQuantity, receipt.vwapPrice)) return false;
+  return true;
 }
 
 /** The plan for ONE commissioning decision, or null (no plan, no order). */
 export function buildCommissioningPortfolioPlan(input: CommissioningPlanInput): PortfolioPlan | null {
   const { decision, equity, cash } = input;
+  const minimumCapital = commissioningMinimumPlanCapitalKrw(input.grantMarket);
+  if (minimumCapital == null) return null;
   if (!(Number.isFinite(equity) && equity > 0 && Number.isFinite(cash) && cash >= 0 && cash <= equity + 1e-6)) return null;
   if (!(Number.isSafeInteger(decision.decidedAt) && decision.decidedAt >= 0 && Number.isFinite(input.referencePrice) && input.referencePrice > 0)) return null;
   const deployed = round8(Math.max(0, equity - cash));
@@ -78,12 +96,12 @@ export function buildCommissioningPortfolioPlan(input: CommissioningPlanInput): 
   if (decision.action !== "BUY") return null;
   if (!(Number.isFinite(decision.allocation) && decision.allocation > 0 && decision.allocation <= 1 && Number.isFinite(input.maxOrderNotionalKrw) && input.maxOrderNotionalKrw > 0)) return null;
   const ceiling = Math.min(input.maxOrderNotionalKrw / (1 + COMMISSIONING_NOTIONAL_HEADROOM), decision.allocation * equity, cash / FEE_BUFFER);
-  if (!(ceiling >= COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW)) return null;
+  if (!(ceiling >= minimumCapital)) return null;
   // Largest 8-decimal quantity whose capital stays inside the ceiling; then step down until the ledger agrees (C3).
   let quantity = Math.floor((ceiling / input.referencePrice) * 1e8) / 1e8;
   for (let step = 0; step <= COMMISSIONING_LOT_SEARCH_STEPS && quantity > 0; step += 1, quantity = round8(quantity - 1e-8)) {
     const capital = round8(quantity * input.referencePrice);
-    if (capital < COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW) return null;
+    if (capital < minimumCapital) return null;
     if (capital > ceiling + 1e-8 || round8(capital / input.referencePrice) !== quantity) continue;
     if (capital * (1 + COMMISSIONING_NOTIONAL_HEADROOM) > input.maxOrderNotionalKrw) continue;
     if (!agrees(input, quantity, capital)) continue;

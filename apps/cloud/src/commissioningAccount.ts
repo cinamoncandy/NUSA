@@ -120,7 +120,8 @@ export function createCommissioningBoundaryOptions(options: {
       if (!state.ok) return undefined;
       const snapshot = account.loop.snapshot();
       return buildCommissioningPortfolioPlan({
-        market: tick.market.trim().toUpperCase(), decision: { action: decision.action, decidedAt: decision.decidedAt, confidence: decision.confidence, risk: decision.risk, allocation: decision.allocation },
+        // CP6: the per-market minimum comes from the GRANT's market; a tick of any other market still gets a plan and the authority refuses it (CAP_MARKET).
+        market: tick.market.trim().toUpperCase(), grantMarket: state.grant.caps.market, decision: { action: decision.action, decidedAt: decision.decidedAt, confidence: decision.confidence, risk: decision.risk, allocation: decision.allocation },
         equity: snapshot.equity, cash: snapshot.cash, maxOrderNotionalKrw: state.grant.caps.maxOrderNotionalKrw, referencePrice: tick.price, now: tick.now, observedQuote: tick.observedQuote
       }) ?? undefined;
     },

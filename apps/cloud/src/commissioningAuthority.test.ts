@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  CommissioningAuthority, CommissioningOrderPort, InMemoryCommissioningReservationStore, SqliteCommissioningReservationStore, decideCommissioningOrder, mountIsReadOnly, verifyGrant,
+  COMMISSIONING_MARKETS, CommissioningAuthority, CommissioningOrderPort, InMemoryCommissioningReservationStore, SqliteCommissioningReservationStore, decideCommissioningOrder, mountIsReadOnly, verifyGrant,
   type ClockMarkStore, type CommissioningGrant, type CommissioningOrderRequest, type GrantFileFacts, type GrantFs
 } from "./commissioningAuthority";
 import { SqliteDatabase } from "../../../packages/storage/src/index";
@@ -318,4 +318,29 @@ test("mountIsReadOnly reads the kernel mount table and fails closed", () => {
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", info.replace("ro,nosuid,nodev,noexec", "rw,nosuid,nodev,noexec")), false, "mount flag rw");
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", info.replace("tmpfs ro,size", "tmpfs rw,size")), false, "superblock rw");
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", ""), false, "unreadable table");
+});
+
+// ---- CP6: the closed market allow-list {KRW-BTC, KRW-XRP}, one market per grant -----------------------------------------------------------
+const XRP_GRANT = (() => { const v = verify(mod((b) => { b.caps.market = "KRW-XRP"; })); if (!v.ok) throw new Error("fixture"); return v.grant as CommissioningGrant; })();
+test("CP6 the allow-list is exactly the two markets", () => { assert.deepEqual([...COMMISSIONING_MARKETS], ["KRW-BTC", "KRW-XRP"]); });
+test("CP6 a grant for either allowed market is accepted; any other market value is GRANT_INTEGRITY (hash-consistent, so only the market can refuse)", () => {
+  assert.equal(code(verify(mod((b) => { b.caps.market = "KRW-BTC"; }))), "OK");
+  assert.equal(code(verify(mod((b) => { b.caps.market = "KRW-XRP"; }))), "OK");
+  for (const m of ["ALL", "all", "KRW-ETH", "krw-xrp", "KRW-xrp", " KRW-XRP", "KRW-XRP ", "KRW-*", "*", "", "KRW-BTC,KRW-XRP", "KRW-XRPP"]) assert.equal(code(verify(mod((b) => { b.caps.market = m; }))), "GRANT_INTEGRITY", JSON.stringify(m));
+  for (const m of [["KRW-XRP"], ["KRW-BTC", "KRW-XRP"], null, 7, true, {}]) assert.equal(code(verify(mod((b) => { (b.caps as Record<string, unknown>).market = m; }))), "GRANT_INTEGRITY", JSON.stringify(m));
+});
+test("CP6 an XRP grant decides only KRW-XRP and a BTC grant only KRW-BTC; the other one is CAP_MARKET, and so is ETH", () => {
+  const ask = (g: CommissioningGrant, market: string) => decideCommissioningOrder(g, "ACTIVE", { ...R(), market, price: market === "KRW-XRP" ? 2_000 : 50_000_000, quantity: market === "KRW-XRP" ? 4 : 0.00016 }, EMPTY, ZERO, "ALLOW");
+  assert.deepEqual(ask(XRP_GRANT, "KRW-XRP"), { ok: true, reserve: true });
+  assert.deepEqual(ask(XRP_GRANT, "KRW-BTC"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "KRW-ETH"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(grant, "KRW-BTC"), { ok: true, reserve: true });
+  assert.deepEqual(ask(grant, "KRW-XRP"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "ALL"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "krw-xrp"), { ok: false, code: "CAP_MARKET" });
+});
+test("CP6 the XRP cap arithmetic is the same: 4.95 XRP at 2 000 KRW is 9 900 (9 999 with headroom) and 5 XRP is refused as CAP_NOTIONAL", () => {
+  const ask = (quantity: number) => decideCommissioningOrder(XRP_GRANT, "ACTIVE", { ...R(), market: "KRW-XRP", price: 2_000, quantity }, EMPTY, ZERO, "ALLOW");
+  assert.deepEqual(ask(4.95), { ok: true, reserve: true });
+  assert.deepEqual(ask(5), { ok: false, code: "CAP_NOTIONAL" });
 });

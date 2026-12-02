@@ -15,7 +15,9 @@ import { paperTradingDayKey } from "./paperTradingDay";
 export const COMMISSIONING_GRANT_DIR = "/run/nusa-commissioning";
 export const COMMISSIONING_NONCE_NAME = "commissioning-nonce";
 export const COMMISSIONING_CLASS = "COMMISSIONING";
-export const COMMISSIONING_MARKET = "KRW-BTC";
+/** CP6: a CLOSED allow-list of exactly two markets. A grant names ONE of them; nothing else ("ALL", a list, a wildcard, other case or padding, KRW-ETH) is a market. */
+export const COMMISSIONING_MARKETS: readonly string[] = Object.freeze(["KRW-BTC", "KRW-XRP"]);
+export const isCommissioningMarket = (value: unknown): value is string => typeof value === "string" && COMMISSIONING_MARKETS.includes(value);
 export const COMMISSIONING_MAX_TTL_MS = 24 * 3_600_000;
 /** After expiry only closing SELLs, for at most this long. */
 export const COMMISSIONING_CLOSE_WINDOW_MS = 24 * 3_600_000;
@@ -76,7 +78,7 @@ function parseGrant(text: string): CommissioningGrant | null {
   if (!isObject(caps) || Object.keys(caps).sort().join() !== CAPS_FIELDS) return null;
   if (!nonEmpty(o.grantId) || !/^[A-Za-z0-9._-]{1,100}$/.test(o.grantId) || !/^[0-9a-f]{40,64}$/.test(String(o.buildSha)) || !nonEmpty(o.bootId) || !nonEmpty(o.nonce) || !nonEmpty(o.ownerApprovalRef)) return null;
   if (!isTime(o.issuedAt) || !isTime(o.expiresAt) || o.expiresAt < o.issuedAt || o.expiresAt - o.issuedAt > COMMISSIONING_MAX_TTL_MS) return null;
-  if (caps.market !== COMMISSIONING_MARKET || !nonEmpty(caps.strategyId) || !/^[0-9a-f]{64}$/.test(String(caps.strategyParameterHash))) return null;
+  if (!isCommissioningMarket(caps.market) || !nonEmpty(caps.strategyId) || !/^[0-9a-f]{64}$/.test(String(caps.strategyParameterHash))) return null;
   const closeOnly = o.expiresAt === o.issuedAt;
   const notional = caps.maxOrderNotionalKrw;
   if (typeof notional !== "number" || !Number.isSafeInteger(notional)) return null;
