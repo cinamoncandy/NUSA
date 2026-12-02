@@ -1,0 +1,40 @@
+id: WO-RISK-20261203-COMMISSIONING-CP6-MARKET-XRP
+title: "Commissioning permit CP6: allow KRW-XRP as the commissioning market (one market per grant, closed allow-list)"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+authority_impact: none
+owner_request: "2026-12-02. The owner chose Ripple (KRW-XRP) as the market of the first commissioning grant instead of KRW-BTC. 'All Upbit markets' was asked first and is NOT done: the design, the code and the controller allow one market per grant, and widening further needs its own work order."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate threshold, risk limit, capital or policy file changes; every other commissioning cap stays (10,000 KRW notional, 4 orders per KST day and per grant, 1 open position, 24 h per grant and 7 days in total)."
+  - "The market is a CLOSED allow-list of exactly {KRW-BTC, KRW-XRP}; one market per grant, named in the grant and checked by the controller, the grant parser and the order check. Any other market, 'ALL', a list, a wildcard or a lowercase or padded value is refused (CAP_MARKET / GRANT_INTEGRITY). A change of the list needs a new owner-visible PR."
+  - "With no grant the behaviour stays byte-for-byte today's (the golden no-grant test and the default-off pins stay green unchanged)."
+  - "No real host, key or market data; synthetic fixtures and the fake host only. Blind windows stay untouched."
+  - "One branch, one draft PR, a non-author review of the EXACT head, no self-approval, no merge by the author. Release-path-sensitive."
+preconditions_to_check_first:
+  - "P1 The collector really records KRW-XRP quotes and the order book on the host build (read the collector's market list in code; a host read is NOT done by this work order). If it does not, stop and report: a grant for a market with no quotes can never order."
+  - "P2 What the baseline commissioning strategy does on KRW-XRP: the strategy id and parameter hash pinned for the grant must produce decisions for that market. If the baseline is BTC-only, report it; do not invent a new strategy."
+  - "P3 The exchange minimum order for KRW-XRP and its price step differ from BTC; the plan source, the 1 % headroom check and the minimum cap (5,100.5 KRW for BTC) are recomputed per market, never copied."
+deliverables:
+  - id: M1
+    what: "Controller: GRANT_MARKET becomes a per-grant market from the closed allow-list (flag --market, default refused when absent), written into the grant; a test per refusal."
+  - id: M2
+    what: "Cloud: COMMISSIONING_MARKET becomes the allow-list; the grant parser, decideCommissioningOrder and the plan source use the grant's market, never a constant; the strategy path is unchanged."
+  - id: M3
+    what: "A KRW-XRP dry run on the fake host: BUY and SELL round trips at several sizes inside the cap (a sweep like the BTC one, including sizes that gave ledger refusals for BTC), every refusal on demand, restart, stop, collect, expiry, reboot. Quantity and notional rounding for XRP's price step are tested."
+  - id: M4
+    what: "The design document, the ADR and the release proposal state the allow-list and why; the phone label stays the same; the EXECUTION blob is rebound (blob only) if the boundary source changes."
+acceptance_tests:
+  - "T1 a BTC grant still behaves exactly as before; an XRP grant orders only KRW-XRP; a BTC order under an XRP grant (and the reverse) is refused."
+  - "T2 'ALL', 'KRW-ETH', a list, lowercase and padded values are refused by the controller and by the cloud."
+  - "T3 the XRP round-trip sweep passes at the sizes the owner can use, with the cap headroom; a size the ledger refuses is reported, not hidden."
+  - "T4 mutation checks of every new decision; golden no-grant and default-off pins unchanged."
+allowed_paths:
+  - "apps/cloud/src/commissioning*.ts, apps/cloud/src/cloudPaperExecutionBoundary.ts (market use only), deploy/control/nusa-control.js (market flag and grant field only), co-located tests, tests/"
+  - "apps/cloud/src/moduleQualificationV1.ts (the EXECUTION blob rebind only, if needed) and its test pin"
+  - ".aipos/decisions/, .aipos/handoffs/, .aipos/state.d/, docs/"
+forbidden_paths: [".github/workflows/**", "any policy, threshold, limit or capital file", "the statistical permit authority", "any real host, secret or market data"]
+out_of_scope: ["all Upbit markets, any list longer than the two named", "strategy-based PAPER trading", "CP5: the by-hand install, the Stage B message, the first grant"]
+fixed_order: "After CP4b (#3414) is merged. The first grant is KRW-XRP only after this work order is merged and released; until then the only possible grant market is KRW-BTC."
