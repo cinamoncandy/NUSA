@@ -1,6 +1,6 @@
 current_post_signal_quote_comparison_20261202:
   work_order: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-  status: CODE_CI_PASS_PENDING_EVIDENCE_HEAD_CI_AND_NON_AUTHOR_REVIEW
+  status: EXACT_HEAD_CI_PASS_PENDING_NON_AUTHOR_REVIEW
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
   implementation_sha: df2d3c82e8620352b27f966a90450e117ab54c8e
@@ -8,6 +8,6 @@ current_post_signal_quote_comparison_20261202:
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   validation: "Focused synthetic test 3/3 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML, provenance, drift, cross-AI conformance, and workflow authority checks PASS. Full pnpm preflight incomplete: attempted dependency installation hit ENOSPC after npm registry access; generated cache/node_modules removed."
   limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness, event-time provenance, actual fills, market impact, and achievable profit unverified."
-  latest_ci: "Run 46833338803 and required companion checks passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e; the first AIPOS evidence commit failed portability preflight due to a host-specific path in the handoff; corrected in the current commit, fresh exact-head checks required."
-  next: "Verify checks for the latest AIPOS evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
+  latest_ci: "Run 46835046988 and required companion workflows passed for PR head f0d4a3212b72a390709eaf935896de3f11a633a1; all coverage shards and validation passed. This state update itself requires fresh checks."
+  next: "Verify checks for the latest state-evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
