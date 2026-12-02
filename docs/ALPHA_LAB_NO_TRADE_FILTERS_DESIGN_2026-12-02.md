@@ -38,7 +38,7 @@ The source is an unverified social-media post: a retail trader says his expert a
 ## 5. Owner decisions (recommendations first; none is taken here)
 | # | Decision | Recommendation |
 |---|---|---|
-| N1 | Adopt section 2 as the rule for any "no-trade condition" research | Yes |
+| N1 | Adopt section 2 as the rule for any "no-trade condition" research | Yes (still to be confirmed by the owner) |
 | N2 | Reserve annual alpha for filters (a separate small pool, for example 0.005 per filter, so the cohort 1 budget 0.0375 of 0.05 is not touched) | Keep the programme budget 0.05; decide the per-filter amount only when the first filter is drafted |
 | N3 | First candidate to draft after 2026-12-10: a **spread-versus-expected-edge** filter on the existing cohort 1 strategies, using the accepted quote comparison | Yes, as a draft registration PR, after the order-book window opens |
 
@@ -56,4 +56,4 @@ The owner also pasted two images of an unverified "+EV strategy miner" prompt fo
 
 **Honest limit:** whether the Alpha Lab already runs a random-data (shuffled price) null test was not checked here; if it does not, a shuffled-data control is a candidate for a later design, not a claim.
 
-Owner decision **N4** (recommendation first): adopt controls 1 to 4 for every future registration. Recommendation: yes.
+Owner decision **N4**: adopt controls 1 to 4 for every future registration. **Approved by the owner on 2026-12-02 ("흡수할거만 해").** They are available as a small offline tool, `scripts/alpha-lab/trial-controls.js` (tests: `tests/alpha-lab-trial-controls.test.js`): `breakEvenWinRate`, `shrinkWinRate` (the prior strength must be passed in, there is no hidden default), `appendTrial` / `verifyTrialLog` / `countTrials` (an append-only, hash-chained trial log; a damaged log is never written to; ideas are counted apart from variants). The tool registers nothing, reads no market data and changes no cohort, schedule, threshold or limit; using it is a rule for future registrations, not a gate on the running cohort 1.
