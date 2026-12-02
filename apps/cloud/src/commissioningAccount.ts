@@ -1,3 +1,5 @@
+import { paperAccountIdForCapital } from "./paperTradingExecutionLoop";
+
 /**
  * CP3, owner decision D3 (2026-12-02, "별도계좌"): commissioning orders live in their OWN PAPER account, never in the strategy account.
  *
@@ -20,4 +22,14 @@ export function assertStrategyAccountId(accountId: unknown): asserts accountId i
   if (typeof accountId !== "string" || !/^paper-[a-z0-9_-]{1,64}$/.test(accountId) || isCommissioningAccountId(accountId)) {
     throw new Error("STRATEGY_EVIDENCE_ACCOUNT_INVALID");
   }
+}
+
+/**
+ * The ONLY way the strategy PAPER account id is made: paperAccountIdForCapital, checked to be a well-formed id that is not the commissioning account.
+ * Both places that open a strategy PAPER account repository use it, so the commissioning account can never be opened as the strategy account.
+ */
+export function strategyPaperAccountId(initialCapitalKrw: number): string {
+  const accountId = paperAccountIdForCapital(initialCapitalKrw);
+  assertStrategyAccountId(accountId);
+  return accountId;
 }

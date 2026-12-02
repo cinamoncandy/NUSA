@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { COMMISSIONING_PAPER_ACCOUNT_ID, assertStrategyAccountId, isCommissioningAccountId } from "./commissioningAccount";
+import { COMMISSIONING_PAPER_ACCOUNT_ID, assertStrategyAccountId, isCommissioningAccountId, strategyPaperAccountId } from "./commissioningAccount";
 import { LEGACY_PAPER_ACCOUNT_ID, paperAccountIdForCapital } from "./paperTradingExecutionLoop";
 
 test("the commissioning account id is fixed and fits the account repository's id rule", () => {
@@ -33,7 +33,7 @@ test("the commissioning account and anything that looks like it is refused where
   assert.doesNotThrow(() => assertStrategyAccountId("paper-krw-100000"));
 });
 
-test("source pin: the only places that open a PAPER account repository take the account from paperAccountIdForCapital, never the commissioning id", () => {
+test("source pin: the only places that open a PAPER account repository take the account from strategyPaperAccountId, never the commissioning id", () => {
   const dir = __dirname.replace(/dist[\\/]apps/, "apps").replace(/dist[\\/]/, "");
   const files = readdirSync(dir).filter((name) => /\.ts$/.test(name) && !/\.test\.ts$/.test(name) && !/\.d\.ts$/.test(name));
   const sites: string[] = [];
@@ -41,10 +41,15 @@ test("source pin: the only places that open a PAPER account repository take the 
     const text = readFileSync(join(dir, name), "utf8").replace(/\r\n/g, "\n");
     for (const match of text.matchAll(/new SqliteCloudPaperAccountRepository\(/g)) {
       const window = text.slice(match.index ?? 0, (match.index ?? 0) + 400);
-      assert.match(window, /accountId: paperAccountIdForCapital\(config\.paperInitialCapitalKrw\)/, `${name} opens a PAPER account that is not the strategy account`);
+      assert.match(window, /accountId: strategyPaperAccountId\(config\.paperInitialCapitalKrw\)/, `${name} opens a PAPER account that is not the strategy account`);
       sites.push(name);
     }
     if (name !== "commissioningAccount.ts") assert.doesNotMatch(text, /COMMISSIONING_PAPER_ACCOUNT_ID|paper-commissioning/, `${name} refers to the commissioning account outside its own module (CP2 adds its own, reviewed use)`);
   }
   assert.deepEqual(sites.sort(), ["closedLearningProductionRuntime.ts", "runtime.ts"]);
+});
+
+test("strategyPaperAccountId is exactly paperAccountIdForCapital for every capital, and rejects a bad capital like it", () => {
+  for (const capital of [1, 100_000, 10_000_000, 12_345_678, 0.5, 1e12]) assert.equal(strategyPaperAccountId(capital), paperAccountIdForCapital(capital));
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) assert.throws(() => strategyPaperAccountId(bad), /paper initial capital must be positive/);
 });
