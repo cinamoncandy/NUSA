@@ -29,6 +29,7 @@ const metadata = {
     "VENUE_TICK_SIZE",
     "MINIMUM_ORDER_VALUE",
   ],
+  freshnessBoundEffectivelyDisabled: false,
 };
 
 test("same-time quotes are excluded, delay is reported, and fees apply twice", () => {
@@ -37,7 +38,11 @@ test("same-time quotes are excluded, delay is reported, and fees apply twice", (
   assert.deepEqual([r.entryQuoteMs, r.exitQuoteMs], [11, 21]);
   assert.deepEqual([r.entryQuoteDelayMs, r.exitQuoteDelayMs], [1, 1]);
   assert.deepEqual([r.maxEntryQuoteDelayMs, r.maxExitQuoteDelayMs], [5, 5]);
-  assert.deepEqual({basis: r.basis, unverified: r.unverified}, metadata);
+  assert.deepEqual({
+    basis: r.basis,
+    unverified: r.unverified,
+    freshnessBoundEffectivelyDisabled: r.freshnessBoundEffectivelyDisabled,
+  }, metadata);
   assert.ok(Math.abs(r.quoteNet - (-0.01060527428593383)) < 1e-12);
   assert.ok(r.closeNet > 0);
 });
@@ -129,10 +134,11 @@ test("null, arrays, missing delay caps, and invalid numeric boundaries fail clos
 
 test("maximum safe delay is explicit caller input, not a hidden universal freshness policy", () => {
   const cap = Number.MAX_SAFE_INTEGER;
-  const result = compare({...sample, maxEntryQuoteDelayMs: cap, maxExitQuoteDelayMs: cap});
+  const result = compare({...sample, maxEntryQuoteDelayMs: cap});
   assert.equal(result.status, "MEASURED");
   assert.equal(result.maxEntryQuoteDelayMs, cap);
-  assert.equal(result.maxExitQuoteDelayMs, cap);
+  assert.equal(result.maxExitQuoteDelayMs, sample.maxExitQuoteDelayMs);
+  assert.equal(result.freshnessBoundEffectivelyDisabled, true);
   assert.equal(compare({...sample, maxEntryQuoteDelayMs: cap + 1}).reason, "INVALID_INPUT");
 });
 
@@ -144,7 +150,11 @@ test("CLI reports fixed JSON and exits nonzero for unmeasurable input", () => {
   const parsed = JSON.parse(invalid.stdout);
   assert.equal(parsed.status, "UNMEASURABLE");
   assert.equal(parsed.reason, "INVALID_INPUT");
-  assert.deepEqual({basis: parsed.basis, unverified: parsed.unverified}, metadata);
+  assert.deepEqual({
+    basis: parsed.basis,
+    unverified: parsed.unverified,
+    freshnessBoundEffectivelyDisabled: parsed.freshnessBoundEffectivelyDisabled,
+  }, metadata);
 
   const measured = spawnSync(process.execPath, [script], {
     input: JSON.stringify(sample),

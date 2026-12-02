@@ -15,7 +15,13 @@ const UNVERIFIED = Object.freeze([
 ]);
 
 function compare(input) {
-  const metadata = () => ({ basis: RESULT_BASIS, unverified: [...UNVERIFIED] });
+  const metadata = () => ({
+    basis: RESULT_BASIS,
+    unverified: [...UNVERIFIED],
+    freshnessBoundEffectivelyDisabled: Boolean(input && typeof input === "object" && !Array.isArray(input) &&
+      (input.maxEntryQuoteDelayMs === Number.MAX_SAFE_INTEGER ||
+       input.maxExitQuoteDelayMs === Number.MAX_SAFE_INTEGER)),
+  });
   const unavailable = (reason, details = {}) => ({
     status: "UNMEASURABLE",
     ...metadata(),
