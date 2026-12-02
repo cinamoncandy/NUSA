@@ -9,6 +9,7 @@ current_windows_stable_publish_on_app_change_20261202:
   pull_request: 3413
   base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
   current_main_sha_at_follow_up: 8997cad08abfaf552dd9132b2a7473272d96f379
+  implementation_follow_up_commit: 6313f5d01
   initial_implementation_commit: b32a204c27e415848e27794745ac5c7f2c75b6bb
   line_ending_regression_commit: 600b277a7201e9ab4a6f754202ba823492376195
   scope: windows_stable_workflow_run_app_change_filter
@@ -22,5 +23,5 @@ current_windows_stable_publish_on_app_change_20261202:
   second_ci_failure: "Exact-head run 46910268781 on c762268581afbc41d8e02294b1e8ada09010ed04 passed preflight but the new mutation test failed on Windows because its source matcher assumed LF while checkout supplied CRLF. The mutation fixture now normalizes line endings before matching; another exact-head CI run is required."
   preflight: "BLOCKED: pnpm run preflight could not create its configured user-data directory outside the writable workspace (ENOENT); direct runnable preflight components were run. No dependency installation was attempted. The strict AIPOS YAML validator also cannot load missing `js-yaml`; PyYAML can parse the changed state file."
   limits: "The GitHub workflow was not dispatched and no live release publication was attempted. The compare API's count invariants are exercised with fixtures; actual GitHub release/compare endpoint behavior remains unverified in this follow-up."
-  next: "Push the validated CRLF regression follow-up to the existing PR #3413 branch, then verify exact-head CI and obtain a fresh non-author review. Keep PR #3413 Draft unless the owner explicitly asks for Ready."
+  next: "Verify exact-head CI for the pushed PR #3413 follow-up and obtain a fresh non-author review. Keep PR #3413 Draft unless the owner explicitly asks for Ready."
   safety: PAPER_ONLY_liveAuthority_NONE_productionMutationAllowed_false_aiAuthority_ZERO_AUTHORITY
