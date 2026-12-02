@@ -1,6 +1,6 @@
 current_post_signal_quote_comparison_20261202:
   work_order: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-  status: EXACT_HEAD_CI_PASS_PENDING_NON_AUTHOR_REVIEW
+  status: REVIEW_FINDINGS_IN_PROGRESS
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
   implementation_sha: 973885a637b0f274c53f863e727e9871ef44918f
@@ -8,8 +8,9 @@ current_post_signal_quote_comparison_20261202:
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   main_sync_sha: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
-  validation: "Focused synthetic test 3/3 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML, provenance, drift, cross-AI conformance, and workflow authority checks PASS. Full pnpm preflight incomplete: attempted dependency installation hit ENOSPC after npm registry access; generated cache/node_modules removed."
-  limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness, event-time provenance, actual fills, market impact, and achievable profit unverified."
-  latest_ci: "Run 46835046988 and required companion workflows passed for PR head f0d4a3212b72a390709eaf935896de3f11a633a1; all coverage shards and validation passed. This state update itself requires fresh checks."
-  next: "Verify checks for this AIPOS evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
+  validation: "Original 3 focused synthetic tests passed; independent review at c40ba0fa found four P2 gaps. New regression suite 8/8 PASS locally for delay caps/staleness, malformed input/JSON, output caveats, crossed quotes, duplicate timestamps, size/market/numeric boundaries. Full pnpm preflight is not rerun: prior dependency install hit ENOSPC and current filesystem has only 37 MB free."
+  review_findings: "Four P2 findings are being addressed: caller-supplied entry/exit delay caps and STALE_QUOTE; null/malformed JSON refusal; explicit quote-not-fill basis and unverified list; per-snapshot crossed bid/ask refusal. P3 tests/documentation cover same-millisecond rejection, wrong market, exit size, and numeric/fee boundaries."
+  limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness/source, execution/queue/impact, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions, not a universal latency policy."
+  latest_ci: "Prior exact-head run 46838884901 passed on c40ba0fa before review fixes. The updated head requires fresh exact-head CI and required companion checks."
+  next: "Complete local AIPOS/provenance/portability checks, update only PR #3400, verify its new exact-head CI, then obtain fresh independent non-author review. Keep Draft."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -1,6 +1,6 @@
 id: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
 title: "Offline comparison of closing-price and post-signal quote round trips"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 created: 2026-12-02
 assignee: codex
 reviewer: claude
@@ -16,14 +16,18 @@ scope:
   - .aipos/state.d/current_post_signal_quote_comparison_20261202.yaml
   - .aipos/handoffs/2026-12-02-post-signal-quote-comparison.md
 contract:
-  input: "One market, UTC epoch-millisecond entry and exit decision times, fixed base-unit quantity, fee rate, reference entry/exit closes, and captured quotes ordered by strictly increasing capture time."
-  quote_selection: "Select the first quote for the same market with capture time strictly greater than each decision time. Entry quote must precede exit decision time."
-  return: "Compute both close-reference and quote-based round trips with the same two-sided fee formula. Require displayed top-level ask/bid size to cover the fixed quantity."
-  refusal: "Return UNMEASURABLE with a fixed reason when inputs, ordering, quote availability, or top-of-book size fail validation. Never substitute a later quote for an insufficient first quote."
+  input: "One market, UTC epoch-millisecond entry and exit decision times, fixed base-unit quantity, fee rate, reference entry/exit closes, positive safe-integer maxEntryQuoteDelayMs and maxExitQuoteDelayMs, and captured quotes ordered by strictly increasing millisecond timestamp."
+  quote_selection: "Select the first quote for the same market with capture time strictly greater than each decision time. Entry quote must precede exit decision time. Do not skip the first quote when its delay exceeds its caller-supplied cap; return STALE_QUOTE and expose observed delays and caps."
+  return: "Compute both close-reference and quote-based round trips with the same two-sided fee formula. Require displayed top-level ask/bid size to cover the fixed quantity. Every supplied quote must have finite positive bid, ask, and sizes with bid <= ask."
+  output: "Every result includes basis TOP_OF_BOOK_QUOTE_NOT_FILL and a fixed unverified list covering capture completeness/provenance, queue priority, impact, fills, venue tick size, and minimum order value. MEASURED results and quote-related refusals expose available selected quote times, delays, and caller-supplied delay caps."
+  refusal: "Return UNMEASURABLE with a fixed reason for malformed JSON or non-object input, invalid values, wrong-market or non-increasing/duplicate-millisecond sequence, crossed quote, missing/stale quote, insufficient size, or non-finite return. Never substitute a later quote for an invalid, stale, or insufficient first quote."
 limitations:
   - "This is a single-market offline calculator, not connected to the Alpha Lab signal or recorder."
   - "Input completeness, event-time provenance, queue position, market impact, and actual fills are not established."
   - "The quote-based result is an estimate using supplied top-of-book quotes and does not establish achievable real-money profit."
+  - "Quote-delay caps are caller-supplied measurement assumptions, not a policy-selected universal latency threshold."
+  - "Distinct observations sharing one millisecond are rejected because their order cannot be established from millisecond timestamps."
+  - "Venue tick-size and minimum-order-value rules are not modeled."
 validation:
   focused: "node --test tests/alpha-lab-post-signal-quotes.test.js"
   preflight: "pnpm run preflight; if dependency installation cannot run, record the blocker and run available direct preflight validators without retrying installation."
@@ -31,6 +35,11 @@ acceptance_criteria:
   - "Same-time quotes are excluded; a later quote is selected for entry and exit."
   - "Both reference and quote returns include the same two-sided fee calculation."
   - "Insufficient size, missing quotes, invalid quote order, and invalid numeric input produce UNMEASURABLE."
+  - "Required entry/exit quote-delay caps are inclusive at the boundary; exceeding either returns STALE_QUOTE with observed delay metadata."
+  - "Null/non-object input and malformed CLI JSON return fixed INVALID_INPUT JSON without an uncaught exception or stack trace."
+  - "Measured and refused outputs carry the fixed quote-not-fill basis and unverified limitations list."
+  - "Crossed top-of-book quotes, wrong-market rows, duplicate millisecond timestamps, invalid quote sides/sizes, and the fee upper boundary are covered by synthetic regression tests."
+  - "Duplicate millisecond observations remain explicitly refused; no order is inferred between them."
   - "The comparator is deterministic and reads no files, network, market data, server, or host state."
 safety:
   PAPER_ONLY: true
@@ -48,4 +57,4 @@ implementation:
   main_sync_commit: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
   post_sync_exact_head_ci: "Run 46837753591 passed on merge commit eb713dfd6a0dec582068097ce1c57daac73cbee9, including validation, four core coverage shards, aggregate coverage, UI/E2E, and required companion checks."
-  review: "No independent non-author review yet. Keep the PR Draft."
+  review: "Independent review at c40ba0fa accepted with four P2 findings and P3 coverage notes. P2 fixes are in progress; obtain a fresh non-author review of the resulting exact head. Keep the PR Draft."
