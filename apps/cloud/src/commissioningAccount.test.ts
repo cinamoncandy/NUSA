@@ -57,7 +57,9 @@ test("source pin: the only places that open a PAPER account repository take the 
       // Any construction of a class named like a PAPER account repository, aliased or not, in any source language of the repository.
       for (const match of text.matchAll(/new\s+[A-Za-z0-9_$.]*PaperAccountRepository\s*\(/g)) {
         const window = text.slice(match.index ?? 0, (match.index ?? 0) + 400);
-        assert.match(window, /accountId:\s*strategyPaperAccountId\(config\.paperInitialCapitalKrw\)/, `${file} opens a PAPER account that is not the strategy account`);
+        // CP2: the commissioning module is the one reviewed place that opens the commissioning account, and it may open nothing else.
+        if (/apps[\\/]cloud[\\/]src[\\/]commissioningAccount\.ts$/.test(file)) assert.match(window, /accountId:\s*COMMISSIONING_PAPER_ACCOUNT_ID/, `${file} opens an account that is not the commissioning account`);
+        else assert.match(window, /accountId:\s*strategyPaperAccountId\(config\.paperInitialCapitalKrw\)/, `${file} opens a PAPER account that is not the strategy account`);
         sites.push(file.slice(root.length + 1).replace(/\\/g, "/"));
       }
       if (!/commissioningAccount\.ts$|paperAccountRetirement\.ts$/.test(file)) {
@@ -65,7 +67,7 @@ test("source pin: the only places that open a PAPER account repository take the 
       }
     }
   }
-  assert.deepEqual(sites.sort(), ["apps/cloud/src/closedLearningProductionRuntime.ts", "apps/cloud/src/runtime.ts"]);
+  assert.deepEqual(sites.sort(), ["apps/cloud/src/closedLearningProductionRuntime.ts", "apps/cloud/src/commissioningAccount.ts", "apps/cloud/src/runtime.ts"]);
 });
 
 test("the pin ignores comments, so a commented-out good line cannot hide a bad site", () => {

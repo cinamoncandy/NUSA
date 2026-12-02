@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const EXPECTED_EXECUTION_BLOB = "8feb76af514a747754d4d7d6de25c0d7fff0e615";
+const EXPECTED_EXECUTION_BLOB = "17b3d373160069e4f3ae4ac08ae8989273d91796";
 
 function gitBlobSha(content: string): string {
   const normalized = content.replace(/\r\n/g, "\n");

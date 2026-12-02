@@ -1,4 +1,4 @@
-import { strategyPaperAccountId } from "./commissioningAccount";
+import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
 import { paperLedgerFingerprint } from "./paperLedgerFingerprint";
@@ -543,6 +543,10 @@ export function startCloudRuntime(
     productionPaperBoundary = effectivePaperLoop != null && productionPaperRiskGate != null
       ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority })
       : undefined;
+    // CP2: the commissioning authority only READS a grant and is asked only after an exact "permit absent". With no grant file nothing changes.
+    if (productionPaperBoundary != null && durableRepository instanceof SqliteCloudDashboardSnapshotRepository && config.cloudStateDbPath) {
+      productionPaperBoundary.enableCommissioning(createCommissioningBoundaryOptions({ database: durableRepository.database(), sourceCommitSha: env.NUSA_SOURCE_COMMIT?.trim() || env.GITHUB_SHA?.trim() || "", readP0State: readPaperP0State, clockMarkPath: path.join(path.dirname(config.cloudStateDbPath), "commissioning-clock-mark.json") }));
+    }
     paperRuntimeStarted = true;
   };
   if (!deferPaperRuntimeStart) startPaperRuntime();

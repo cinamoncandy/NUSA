@@ -1,4 +1,11 @@
-import { paperAccountIdForCapital } from "./paperTradingExecutionLoop";
+import { SqliteDatabase } from "../../../packages/storage/src/index";
+import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
+import {
+  CommissioningAuthority, CommissioningOrderPort, SqliteCommissioningReservationStore, fileClockMarkStore, nodeGrantFs, readKernelBootId,
+  type CommissioningAccountView, type CommissioningReservationStore, type GrantFs, type ClockMarkStore, type ReservationDatabase
+} from "./commissioningAuthority";
+import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
+import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital } from "./paperTradingExecutionLoop";
 
 /**
  * CP3, owner decision D3 (2026-12-02, "별도계좌"): commissioning orders live in their OWN PAPER account, never in the strategy account.
@@ -32,4 +39,83 @@ export function strategyPaperAccountId(initialCapitalKrw: number): string {
   const accountId = paperAccountIdForCapital(initialCapitalKrw);
   assertStrategyAccountId(accountId);
   return accountId;
+}
+
+/** Starting cash of the commissioning account: small on purpose, the grant caps each order at 10 000 KRW. Not a strategy capital and not read from configuration. */
+export const COMMISSIONING_INITIAL_CAPITAL_KRW = 100_000;
+
+export interface CommissioningAccount {
+  readonly accountId: typeof COMMISSIONING_PAPER_ACCOUNT_ID;
+  readonly loop: PaperTradingExecutionLoop;
+  /** A risk gate for THIS account only. It runs on its own throw-away in-memory database, so its approvals and decision rows cannot reach any shared evidence store. */
+  readonly riskGate: CloudPaperCanonicalRiskGateway;
+  /** Releases the account's writer lease (shutdown, and tests). */
+  readonly close: () => void;
+}
+
+/**
+ * CP2: the ONLY place the commissioning PAPER account is opened (the strategy account is opened by strategyPaperAccountId at its two sites).
+ * Called lazily by the runtime, and only once a valid grant exists; it takes its own writer lease, repository and loop. Strategy ledger,
+ * fingerprint and evidence are not touched: every account row is scoped by account_id.
+ */
+export function openCommissioningAccount(options: {
+  readonly database: SqliteDatabase;
+  readonly sourceCommitSha: string;
+  readonly readP0State: () => Readonly<{ openP0: boolean }>;
+}): CommissioningAccount {
+  const repository = new SqliteCloudPaperAccountRepository(options.database, { accountId: COMMISSIONING_PAPER_ACCOUNT_ID, deferWriterLease: true });
+  repository.startWriterLease();
+  const loop = new PaperTradingExecutionLoop({ initialCapital: COMMISSIONING_INITIAL_CAPITAL_KRW, repository, readP0State: options.readP0State });
+  const riskGate = new CloudPaperCanonicalRiskGateway({
+    database: new SqliteDatabase(":memory:"), initialCapital: COMMISSIONING_INITIAL_CAPITAL_KRW, limits: cloudPaperRiskLimitsForCapital(COMMISSIONING_INITIAL_CAPITAL_KRW),
+    accountId: COMMISSIONING_PAPER_ACCOUNT_ID, sourceCommitSha: options.sourceCommitSha
+  });
+  return Object.freeze({ accountId: COMMISSIONING_PAPER_ACCOUNT_ID, loop, riskGate, close: () => repository.close() });
+}
+
+/**
+ * CP2 runtime wiring: the port the boundary asks and the lazy account opener. Nothing is created here that touches a store: the grant
+ * directory is read when an order needs it, the reservation table is created on the first valid grant, the account on the first order that
+ * needs it. With no grant, `openAccount` answers undefined and the port answers NO_GRANT, so no order differs from today.
+ */
+export function createCommissioningBoundaryOptions(options: {
+  readonly database: SqliteDatabase;
+  readonly sourceCommitSha: string;
+  readonly readP0State: () => Readonly<{ openP0: boolean }>;
+  readonly clockMarkPath: string;
+  readonly now?: () => number;
+  readonly fs?: GrantFs;
+  readonly grantDir?: string;
+  readonly readBootId?: () => string;
+  readonly marks?: ClockMarkStore;
+  readonly reservations?: CommissioningReservationStore;
+}): { readonly port: CommissioningOrderPort; readonly openAccount: () => CommissioningAccount | undefined } {
+  const authority = new CommissioningAuthority({
+    fs: options.fs ?? nodeGrantFs, now: options.now ?? Date.now, runningBuildSha: options.sourceCommitSha, readBootId: options.readBootId ?? readKernelBootId,
+    marks: options.marks ?? fileClockMarkStore(options.clockMarkPath), ...(options.grantDir === undefined ? {} : { grantDir: options.grantDir })
+  });
+  let account: CommissioningAccount | undefined;
+  let store: CommissioningReservationStore | undefined = options.reservations;
+  const reservations: CommissioningReservationStore = {
+    has: (g, c) => (store ??= new SqliteCommissioningReservationStore(options.database as unknown as ReservationDatabase)).has(g, c),
+    counts: (g, d) => (store ??= new SqliteCommissioningReservationStore(options.database as unknown as ReservationDatabase)).counts(g, d),
+    reserve: (r) => (store ??= new SqliteCommissioningReservationStore(options.database as unknown as ReservationDatabase)).reserve(r)
+  };
+  const readAccount = (market: string): CommissioningAccountView => {
+    if (account == null) return { heldQuantity: 0, openPositions: 0 };
+    const state = account.loop.snapshot();
+    return {
+      heldQuantity: state.positions.filter((p) => p.market === market).reduce((sum, p) => sum + p.quantity, 0),
+      // One unit per market with exposure: a held position, or a BUY still working (a part-filled BUY is one unit, not two).
+      openPositions: new Set([...state.positions.filter((p) => p.quantity > 0).map((p) => p.market), ...(state.workingOrders ?? []).filter((o) => o.side === "BUY").map((o) => o.market)]).size
+    };
+  };
+  return {
+    port: new CommissioningOrderPort({ authority, reservations, readAccount }),
+    openAccount: () => {
+      if (!authority.current().ok) return undefined;
+      account ??= openCommissioningAccount({ database: options.database, sourceCommitSha: options.sourceCommitSha, readP0State: options.readP0State });
+      return account;
+    }
+  };
 }

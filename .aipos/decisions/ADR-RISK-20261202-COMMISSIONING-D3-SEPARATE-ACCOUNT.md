@@ -22,3 +22,9 @@ Two guards belong to CP2 or later and are NOT in this PR: `cloudPaperRiskAccount
 
 ## Not decided here
 Creating the account (CP2), its capital (the design proposes the same small notionals), the grant, the controller verb (D4), Stage B. Each needs its own written approval.
+
+## CP2 implementation notes (added with the CP2 code, PR #3409)
+- The commissioning account's risk gate is a fresh in-memory gate (its own throw-away database, so no shared evidence store is written). Its loss and daily counters therefore reset on every restart. The kill switch and the P0 check still apply to every commissioning order, and no risk limit, threshold or capital was changed.
+- The binding limits are the grant's own caps, enforced by the commissioning authority for EVERY order in the commissioning account whatever the statistical answer: 4 orders per KST day and per grant (slots are durable and survive a restart), 1 open position, at most 10 000 KRW per order, one market, one baseline strategy, a grant of at most 24 h and 7 days in total (the 7-day total is counted by the controller).
+- The notional cap is checked at the tick price with 1 % headroom for the fill price (quantity x price x 1.01 <= cap); the simulator's slippage and fee are a few basis points.
+- The strategy parameter hash pinned in the grant is not enforced at the boundary (the intent carries none); it is checked only when a caller supplies one.
