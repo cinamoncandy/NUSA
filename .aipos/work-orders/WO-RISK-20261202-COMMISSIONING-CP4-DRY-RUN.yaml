@@ -13,7 +13,7 @@ rules:
   - "The dry run uses a fake host (fake file system, clock, systemd, exchange simulator); no real host, no real key, no real market data."
   - "One branch, one draft PR, a non-author review of the exact head before Ready, no self-approval, no merge by the author."
 allowed_paths:
-  - "tests/ and apps/cloud/src co-located tests (the end-to-end dry run); apps/mobile/src/commissioningLabel.tsx (one small label component) and the views that show orders, fills or P&L, only to add the label and to keep commissioning rows out of strategy views"
+  - "tests/ and apps/cloud/src co-located tests (the end-to-end dry run); apps/mobile/src/commissioningLabel.tsx (one small label component) and the views that show orders, fills or P&L (the exact files are named in the PR description before coding), only to add the label and to keep commissioning rows out of strategy views"
   - ".aipos/handoffs/ and .aipos/state.d/ entries; a release-proposal document under docs/"
 forbidden_paths: ["deploy/**", ".github/workflows/**", "any policy, threshold, limit or capital file", "any real host, secret or market data"]
 deliverables:

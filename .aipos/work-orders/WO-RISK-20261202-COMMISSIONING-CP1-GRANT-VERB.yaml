@@ -13,11 +13,13 @@ rules:
   - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. Nothing is deployed, installed, restarted or released by this work order; the installed controller on the host is unchanged until the owner runs the install by hand."
   - "The controller's existing rule holds for every verb: the result is either 'nothing changed' or 'every owned unit is stopped'. The new verb never leaves a half-granted state."
   - "PAPER_ORDERS stays unrepresentable as a desired mode unless a valid commissioning grant exists (the amended V5/C4 invariant of the ADR). Without a grant, writing desired PAPER_ORDERS is refused exactly as today."
-  - "The grant file written by the verb follows the grant_file_contract of the CP2 work order byte for byte (a shared constant or a test that compares both)."
+  - "The grant file written by the verb follows the grant_file_contract of the CP2 work order byte for byte (a shared constant or a test that compares both). The contract is frozen by the CP2 work order, which exists now; CP1 must not merge before the contract is unchanged on main."
+  - "ownerApprovalRef is validated for format and freshness, is per grant, and is never reusable for a second grant."
+  - "Without a grant the installed defaults are unchanged: no edit to install defaults, run-mode defaults or unit files."
   - "No network, no exchange client, no secret read or written. Synthetic fixtures and a fake host only; no real host call."
   - "One branch, one draft PR, a non-author review of the exact head before Ready, no self-approval, no merge by the author. Release-path-sensitive."
 allowed_paths:
-  - "deploy/control/nusa-control.js and its install/upgrade script only as far as the verb needs (the by-hand upgrade path already exists: install.sh --upgrade-controller)"
+  - "deploy/control/nusa-control.js and, for the verb only, deploy/control/install.sh (no change to any install default)"
   - "tests/ (controller tests with a fake file system, clock and systemd), .aipos/handoffs/ and .aipos/state.d/ entries"
 forbidden_paths:
   - "apps/**, packages/**, .github/workflows/**, any policy, threshold, limit or capital file, any real host or secret"
@@ -26,6 +28,8 @@ deliverables:
     what: "The verb: `grant-orders --class commissioning --ttl <h> --sha <build>`: refuses unless the running build equals --sha, ttl is at most 24 h, no live grant exists, the 7-day total of prior grants (counted from a dedicated grant log written by the controller) is not exceeded, the mode file is COLLECT_ONLY and healthy, and the request carries an ownerApprovalRef. It writes ONE grant file (root-owned, mode 0400, in the volatile directory, canonical JSON with fileSha256) and a record in the grant log, and only then allows desired PAPER_ORDERS."
   - id: B2
     what: "`stop` and `collect` end orders at once and remove the live grant file; a reboot erases it (volatile directory); a controller crash between steps leaves 'nothing granted' or 'orders stopped', never a grant without the mode or the mode without the grant."
+  - id: B4
+    what: "`grant-orders --class commissioning --close-only`: lets the owner flatten a position stranded after a reboot erased the grant. It can only SELL the open KRW-BTC commissioning position; side, market and quantity are each mutation-tested; no BUY is possible."
   - id: B3
     what: "A read-only `grant-status` that prints the grant's class, grantId, expiry, remaining orders and total days used, with no secret."
 acceptance_tests:
@@ -33,5 +37,6 @@ acceptance_tests:
   - "T2 atomicity: kill the controller at every step of the verb (fake host); the state afterwards is either unchanged or orders-stopped, never half-granted; the grant file is never readable half-written (write to a temp name, fsync, rename)."
   - "T3 the file the verb writes is accepted by the CP2 verifier fixture and a one-byte change of any field is refused."
   - "T4 `stop`, `collect` and a simulated reboot remove the grant and end orders; desired PAPER_ORDERS without a grant is refused as today."
+  - "T6 the grant is refused when the minimum order cannot fit under the notional cap with headroom; --close-only refuses any BUY, any other market and any quantity above the open position."
   - "T5 the existing controller tests are unchanged and green."
 out_of_scope: ["installing the controller on the host (the owner, D4)", "CP2, CP4, CP5", "any release, any grant, any order"]

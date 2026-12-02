@@ -31,6 +31,11 @@ grant_file_contract:
   class: "the string COMMISSIONING only; anything else is GRANT_INTEGRITY"
   caps: { market: "KRW-BTC", strategyId: "exact id pinned from the repository baseline definition", strategyParameterHash: "hash pinned with it", maxOrderNotionalKrw: "min(10000, 0.5 x scaled maxOrderNotional), never below the exchange minimum with headroom; if it cannot fit the grant is refused", maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 }
   validity: "issuedAt <= now <= expiresAt and expiresAt - issuedAt <= 24 h; the cloud uses its own clock; a clock that moves backwards or cannot be read fails closed."
+  authenticity: "fileSha256 is NOT a MAC: it detects partial writes, not forgery. Authenticity rests on root ownership, the mode and the read-only mount; a test asserts the mount flags the cloud expects and refuses a writable mount as GRANT_INTEGRITY."
+  read_discipline: "open once and read from the same file descriptor (fstat on that descriptor for owner and mode); re-verify the grant before every reservation; bootId is read from the kernel boot id and an unreadable value fails closed as GRANT_INTEGRITY."
+  nonce: "single-use per grant, recorded by the controller in a file the read-only cloud can read; a missing or unreadable record is GRANT_INTEGRITY."
+  clock_rule: "the cloud keeps a monotonic high-water mark of the time it has seen (persisted across restarts, otherwise a restart with no mark means NO_GRANT until the next grant); now below the mark, or more than 5 minutes ahead of the controller-signed issuedAt window, is CLOCK."
+  after_expiry: "after expiresAt only closing orders are possible, for at most 24 h; a test proves no BUY is possible after expiry."
   checks_by_the_cloud: "file owner is root and mode forbids group/other write; buildSha equals the running build; bootId equals the current boot id; nonce matches the controller's record; fileSha256 matches; any mismatch means no authority."
   one_grant_per_request: "no extension and no second grant while one is live; the 7-day total is counted from the CONTROLLER's grant log (CP1), not from the account."
 allowed_paths:
@@ -46,6 +51,8 @@ forbidden_paths:
 deliverables:
   - id: A1
     what: "commissioningAuthority.ts: verifyGrant(fileBytes, fileFacts, now, runningBuildSha, bootId, nonceRecord) -> { ok } or a refusal code from: NO_GRANT, EXPIRED, BUILD_MISMATCH, GRANT_INTEGRITY, CLOCK. decideCommissioningOrder(grant, request, counters, riskDecision) -> ALLOW(reserve) or a refusal code from: CAP_NOTIONAL, CAP_COUNT, CAP_MARKET, CAP_OPEN_POSITION, NOT_BASELINE_STRATEGY, KILL_SWITCH, RISK_NOT_ALLOW. Pure, injected clock and file system, unknown inputs fail closed."
+  - id: A1b
+    what: "Tests: the grant is refused if the minimum order cannot fit; CLOCK has tests for backwards, unreadable and far-in-the-future; no BUY after expiry; TOCTOU (file swapped between check and reservation) is refused."
   - id: A2
     what: "The boundary: at each of the four existing refusePaperTradePermission sites (before the risk gate, just before the simulator, the two working-order continuation rechecks) a second check that runs ONLY on the exact ABSENT code, asks the authority, and on ALLOW stamps permitClass=COMMISSIONING and the grantId on the intent. The reservation of one order of the grant's count is taken after the risk gate returns ALLOW and immediately before the simulator; a rejected or partially filled order keeps its slot; a risk-gate refusal consumes none. A SELL that closes a position opened under a grant is allowed up to 24 h after the grant expires, close only, same market, quantity <= held, and is not counted."
   - id: A3
