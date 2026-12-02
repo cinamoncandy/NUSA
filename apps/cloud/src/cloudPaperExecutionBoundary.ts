@@ -14,6 +14,8 @@ import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionP
 import { PaperTradePermissionMemory, refusePaperTradePermission, type PaperTradePermissionAuthority, type PaperTradePermissionQuery } from "./paperTradePermissionGuard";
 import type { CommissioningOrderPort, CommissioningOrderRequest, CommissioningStamp } from "./commissioningAuthority";
 import type { CommissioningAccount } from "./commissioningAccount";
+import type { PortfolioPlan } from "./portfolioOrchestrator";
+import { NO_PAPER_TRADE_PERMISSION_AUTHORITY } from "./paperTradePermissionGuard";
 
 export interface CloudPaperExecutionBoundaryOptions {
   readonly loop: PaperTradingExecutionLoop;
@@ -39,6 +41,12 @@ export interface CommissioningBoundaryOptions {
    * exists. A boundary built for the commissioning account itself has none and never delegates.
    */
   readonly openAccount?: () => CommissioningAccount | undefined;
+  /**
+   * CP4b C1/C2: the commissioning PortfolioPlan source, called only after a valid grant opened the account. It sizes the order from the COMMISSIONING
+   * account's own equity and cash and the grant's cap, so a loss in the strategy account can neither block nor resize a commissioning order. Returns
+   * undefined for "no plan, no order". Never consulted by the strategy path and never given strategy-account state.
+   */
+  readonly planFor?: (tick: PaperExecutionTick, decision: PaperExecutionTick["decisions"][number]) => PortfolioPlan | undefined;
 }
 
 interface CommissioningOrderShape { readonly side: "BUY" | "SELL"; readonly quantity: number; readonly price: number }
@@ -168,7 +176,10 @@ export class CloudPaperExecutionBoundary {
   public processTick(tick: PaperExecutionTick & { readonly investmentPercent?: number }): PaperExecutionResult {
     if (this.commissioning?.openAccount != null) {
       const owner = this.routeToCommissioningAccount(tick);
-      if (owner != null) return this.innerBoundary(owner).processTick(tick);
+      if (owner != null) {
+        const own = this.commissioningTick(tick);
+        return own == null ? this.blocked("COMMISSIONING_PLAN_UNAVAILABLE") : this.innerBoundary(owner).processTick(own);
+      }
     }
     const stateBeforeDecision = this.options.loop.snapshot();
     const strategyWorkingOrders = (stateBeforeDecision.workingOrders ?? []).filter((order) => order.market === tick.market.trim().toUpperCase() && order.executionIntent != null);
@@ -296,6 +307,12 @@ export class CloudPaperExecutionBoundary {
       return this.blocked("STRATEGY_APPROVAL_REJECTED");
     }
 
+    // CP4b C2: with a valid grant and no statistical authority, the decision belongs to the commissioning account BEFORE any strategy-account state is read.
+    if (this.commissioning?.openAccount != null && this.commissioning.planFor != null && this.options.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY) {
+      const routed = this.routeDecisionToCommissioning(tick, decision, candidateBinding.candidateId);
+      if (routed != null) return routed;
+    }
+
     let executionIntent;
     try {
       executionIntent = buildPaperExecutionIntent({
@@ -402,6 +419,32 @@ export class CloudPaperExecutionBoundary {
     }
   }
 
+  /**
+   * CP4b C2. Asked only when the statistical authority is the "no authority" singleton (so its answer is exactly ABSENT, confirmed here with the
+   * real guard) AND a valid grant opened the commissioning account. Returns undefined (today's path, unchanged) otherwise.
+   */
+  private routeDecisionToCommissioning(tick: PaperExecutionTick & { readonly investmentPercent?: number }, decision: PaperExecutionTick["decisions"][number], candidateId: string): PaperExecutionResult | undefined {
+    const probe = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: `commissioning-probe:${tick.market}:${decision.decidedAt}`, strategyId: candidateId, market: tick.market.trim().toUpperCase() }, tick.now);
+    if (probe !== COMMISSIONING_ASKED_ON) return undefined;
+    let account: CommissioningAccount | undefined;
+    try { account = this.commissioning?.openAccount?.(); } catch { account = undefined; }
+    if (account == null) return undefined;
+    const own = this.commissioningTick(tick);
+    return own == null ? this.blocked("COMMISSIONING_PLAN_UNAVAILABLE") : this.innerBoundary(account).processTick(own);
+  }
+
+  /** The tick as the commissioning account sees it: the plan comes from the commissioning source, never from the strategy account. null = actionable but no plan. */
+  private commissioningTick(tick: PaperExecutionTick & { readonly investmentPercent?: number }): (PaperExecutionTick & { readonly investmentPercent?: number }) | null {
+    const planFor = this.commissioning?.planFor;
+    if (planFor == null) return tick;
+    const actionable = tick.decisions.filter((decision) => decision.symbol === tick.market && (decision.action === "BUY" || decision.action === "SELL"));
+    if (actionable.length !== 1) return tick;
+    let plan: PortfolioPlan | undefined;
+    try { plan = planFor(tick, actionable[0]!); } catch { plan = undefined; }
+    // The cap belongs to the grant, not to the owner's strategy allocation percentage: the commissioning account is checked against its own cash only.
+    return plan == null ? null : Object.freeze({ ...tick, portfolio: plan, investmentPercent: 100 });
+  }
+
   private stamped(result: PaperExecutionResult, stamp: CommissioningStamp | undefined): PaperExecutionResult {
     return stamp == null ? result : Object.freeze({ ...result, commissioning: stamp });
   }
@@ -423,7 +466,8 @@ export class CloudPaperExecutionBoundary {
     let account: CommissioningAccount | undefined;
     try { account = this.commissioning?.openAccount?.(); } catch { account = undefined; }
     if (account == null) return this.blocked("COMMISSIONING_ACCOUNT_UNAVAILABLE");
-    return this.innerBoundary(account).processTick(tick);
+    const own = this.commissioningTick(tick);
+    return own == null ? this.blocked("COMMISSIONING_PLAN_UNAVAILABLE") : this.innerBoundary(account).processTick(own);
   }
 
   /** True when the commissioning account (open only while a valid grant exists) holds a position or working order in the market and the strategy account holds none. */

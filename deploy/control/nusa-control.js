@@ -4,7 +4,7 @@
 // Installed root-owned at /opt/nusa-control, outside every release, byte-pinned. Started through nusa-control.sh, which
 // holds the exclusive lock. No dependencies; every effect (filesystem, systemctl, health, process table, clocks) is
 // injected so the whole state table runs in tests. It grants no LIVE authority and, in this version, can never select
-// PAPER_ORDERS. Rule of thumb for every verb: the result is either "nothing changed" or "every owned unit is stopped
+// PAPER_ORDERS (CP4b: except the grant verb's commissioning order mode, see below). Rule of thumb for every verb: the result is either "nothing changed" or "every owned unit is stopped
 // and disabled, verified"; anything that cannot be verified is reported as not confirmed, never as success.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -205,6 +205,20 @@ function writeModeFile(fsx, modeFile, mode, uid, ancestors = false) {
   atomicWrite(fsx, dir, modeFile, `NUSA_RUN_MODE=${mode}\n`, 0o644);
 }
 
+// CP4b D5 (owner decision 2026-12-02, option 1; ADR-RISK-20261202-COMMISSIONING-D5-GRANT-TO-RUN-MODE): the ONLY writer of the commissioning order
+// mode. writeModeFile above still refuses everything but COLLECT_ONLY, and the state file still cannot represent PAPER_ORDERS: the order mode lives
+// only in this mode file, only together with a live valid grant of the same id, and only until stop, collect, expiry, reboot or a crash end it.
+const ORDER_MODE_RE = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=([0-9a-f]{32})\n$/;
+// A close-only grant is issued already expired, so its order mode is bounded by this window after issue instead (one closing order needs no more).
+const CLOSE_ONLY_ORDER_MODE_MS = 60 * 60 * 1000;
+function writeCommissioningModeFile(fsx, modeFile, grantId, uid, ancestors = false) {
+  if (!/^[0-9a-f]{32}$/.test(String(grantId))) throw new ControlError("MODE_REFUSED", "the commissioning order mode needs a grant id");
+  const dir = path.dirname(modeFile);
+  assertSafeDir(fsx, dir, uid, { ancestors });
+  try { const st = fsx.lstatSync(modeFile); if (st.isSymbolicLink() || !st.isFile()) throw new ControlError("UNSAFE_PATH", `${modeFile} is not a regular file`); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  atomicWrite(fsx, dir, modeFile, `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${grantId}\n`, 0o644);
+}
+
 // ---- systemd and process identity -------------------------------------------------------------------------------
 function unitState(sys, unit) {
   const active = sys(["is-active", "--quiet", unit]);
@@ -303,7 +317,39 @@ function makeController(deps) {
     }
     return problems;
   };
-  const stoppedResult = (code, extra = {}) => { const problems = stopAll(sys); return { ok: false, code, stopped: problems.length === 0, problems, ...extra }; };
+  // Orders end first: the grant is removed and a commissioning order mode in the mode file is put back to COLLECT_ONLY, whatever stops the host.
+  const scrubOrderMode = () => {
+    const problems = [];
+    try { problems.push(...removeGrant()); } catch { problems.push("grant-scrub-failed"); }
+    try { if (readHostMode().kind === "ORDERS") modeWrite(); } catch { problems.push("mode-not-restored"); }
+    return problems;
+  };
+  const stoppedResult = (code, extra = {}) => { scrubOrderMode(); const problems = stopAll(sys); return { ok: false, code, stopped: problems.length === 0, problems, ...extra }; };
+  // The mode file as the controller reads it: COLLECT_ONLY, the commissioning order mode (with its grant id), or something else.
+  const readHostMode = () => {
+    let text; try { text = readNoFollow(fsx, cfg.modeFile); } catch { return { kind: "UNREADABLE" }; }
+    if (text === "NUSA_RUN_MODE=COLLECT_ONLY\n") return { kind: "COLLECT_ONLY" };
+    const m = ORDER_MODE_RE.exec(text);
+    return m ? { kind: "ORDERS", grantId: m[1] } : { kind: "OTHER" };
+  };
+  // A grant that still justifies the order mode: exactly one grant file, of this id, intact, of this boot, and not past its deadline.
+  const liveOrderGrant = (grantId) => {
+    const l = listGrantDir();
+    if (!l.ok) return { ok: false, why: "GRANT_DIR_UNREADABLE" };
+    const names = l.names.filter((n) => /^grant-/.test(n));
+    if (names.length !== 1 || names[0] !== `grant-${grantId}.json`) return { ok: false, why: "GRANT_NOT_ONE_OF_THIS_ID" };
+    let g = null; try { g = parseGrantText(readNoFollow(fsx, path.join(grantDir, names[0]))); } catch { g = null; }
+    if (!g || g.grantId !== grantId) return { ok: false, why: "GRANT_INTEGRITY" };
+    let boot = null; try { boot = deps.bootId(); } catch { boot = null; }
+    if (boot === null || g.bootId !== boot) return { ok: false, why: "GRANT_OTHER_BOOT" };
+    let t; try { t = now(); } catch { t = NaN; }
+    const deadline = g.expiresAt === g.issuedAt ? g.issuedAt + CLOSE_ONLY_ORDER_MODE_MS : g.expiresAt;
+    if (!Number.isSafeInteger(t) || t < g.issuedAt) return { ok: false, why: "CLOCK" };
+    if (t > deadline) return { ok: false, why: "GRANT_EXPIRED" };
+    return { ok: true, grant: g, deadline };
+  };
+  // The mode the runtime must report right now: the commissioning order mode only while its grant is live, otherwise COLLECT_ONLY.
+  const expectedRuntimeMode = () => { const m = readHostMode(); return m.kind === "ORDERS" && liveOrderGrant(m.grantId).ok ? "PAPER_ORDERS" : "COLLECT_ONLY"; };
 
   // ---- volatile control files: the stop marker and the single-use start grant (design C4 sections 3.1 and 3.4) ----------
   const markerFile = path.join(cfg.runDir, "stop-requested");
@@ -469,7 +515,7 @@ function makeController(deps) {
   const status = async () => {
     const r = store.read();
     const units = Object.fromEntries(UNITS.map((u) => [u, unitState(sys, u)]));
-    const runtime = r.ok && r.state.active ? await verifyRuntime(deps, cfg, r.state.active, "COLLECT_ONLY") : null;
+    const runtime = r.ok && r.state.active ? await verifyRuntime(deps, cfg, r.state.active, expectedRuntimeMode()) : null;
     return { ok: true, state: r.ok ? r.state : null, stateProblem: r.ok ? null : r.reason, current: currentSha(), units, runtime, stopMarker: markerState().present };
   };
 
@@ -477,7 +523,7 @@ function makeController(deps) {
   // progress), always stops the units, and records STOPPED afterwards if it can.
   const stop = async () => {
     const markerCreated = createMarker();
-    const grantProblems = removeGrant(); // orders end first: the grant is removed before anything else
+    const grantProblems = [...removeGrant(), ...(() => { try { if (readHostMode().kind === "ORDERS") modeWrite(); return []; } catch { return ["mode-not-restored"]; } })()]; // orders end first: the grant is removed and the mode put back before anything else
     clearWindow(); // a stop request ends any maintenance window at once
     recoverRelease(); // repairs link and record of an interrupted release; the stop below goes on whatever it says
     let r = store.read();
@@ -573,6 +619,7 @@ function makeController(deps) {
       if (!readonly) recoverRelease(); // a dead release is settled to STOPPED before any gate decision
       const deny = (code, extra = {}) => {
         if (readonly) return { ok: false, code, readonly: true, ...extra };
+        scrubOrderMode();
         const problems = gateStop();
         return { ok: false, code, quarantined, stopped: problems.length === 0, problems, ...extra };
       };
@@ -598,7 +645,16 @@ function makeController(deps) {
         const busy = readonly && s.desired === "COLLECT_ONLY" && s.intent === null;
         return resolveStopped(deny(busy ? "GATE_DENIED:CONTROLLER_COMMAND_RUNNING" : stale ? "GATE_DENIED:STALE_OR_UNKNOWN_INTENT" : "GATE_DENIED:STOPPED"));
       }
-      if (!readonly) modeWrite();
+      if (!readonly) {
+        // CP4b D5: a start of nusa.service always begins in COLLECT_ONLY with no grant (a reboot, a crash restart, any restart). The ONE exception is a
+        // start that is not the runtime's own (the research job starts while nusa.service is up): the live commissioning order mode is left as it is.
+        const hm = readHostMode();
+        let runtimeUp = false; try { runtimeUp = unitState(sys, RUNTIME_UNIT).active === "active"; } catch { runtimeUp = false; }
+        if (hm.kind === "ORDERS" && runtimeUp && liveOrderGrant(hm.grantId).ok) return { ok: true, code: "START_PERMITTED_ORDER_MODE_UNCHANGED", quarantined };
+        const left = removeGrant();
+        if (left.length > 0) return deny("GATE_DENIED:GRANT_NOT_REMOVED", { detail: left.join(",") });
+        modeWrite();
+      }
       return { ok: true, code: "START_PERMITTED_COLLECT_ONLY", quarantined };
     } catch (e) {
       if (readonly) return { ok: false, code: `GATE_DENIED:${e.code || "ERROR"}`, readonly: true };
@@ -607,6 +663,13 @@ function makeController(deps) {
     }
   };
   const reconcile = async (o) => reconcileSync(o);
+
+  // CP4b D5: ends the commissioning order mode by the collect verb itself (grant removed, mode file COLLECT_ONLY, runtime restarted and verified in
+  // COLLECT_ONLY). If that cannot be verified, collect stops every unit. The caller's verify therefore never leaves orders on.
+  const endOrderMode = async (code) => {
+    const back = await collect();
+    return back.ok ? { ok: true, code, reverted: true, back: back.code } : { ...back, code: `${code}:${back.code}`, reverted: false };
+  };
 
   // Post-start and periodic check: the recorded desired state must match reality (units, listener identity, build, mode).
   const verify = async ({ readonly = false } = {}) => {
@@ -627,7 +690,20 @@ function makeController(deps) {
       if (s.intent !== null && collectInFlight(s.intent) && s.active === currentSha()) return { ok: true, code: "COLLECT_IN_PROGRESS", verified: false };
       if (s.intent !== null || s.active !== currentSha()) return stoppedResult("VERIFY_STOPPED:MISMATCH_OR_PENDING_INTENT");
       if (unitState(sys, RUNTIME_UNIT).active !== "active") return stoppedResult("VERIFY_STOPPED:RUNTIME_NOT_ACTIVE");
-      let v = await verifyRuntime(deps, cfg, s.active, "COLLECT_ONLY");
+      // CP4b D5: the commissioning order mode is looked at before anything else. A grant that is past its deadline, gone, damaged or from another boot
+      // ends it at once (back to COLLECT_ONLY with no grant); so does a runtime that does not report the order mode. COLLECT_ONLY with a grant
+      // file present means a crash between the steps of the grant verb: the orphan grant is removed.
+      const hostMode = readHostMode();
+      let expectedMode = "COLLECT_ONLY";
+      if (hostMode.kind === "ORDERS") {
+        const live = liveOrderGrant(hostMode.grantId);
+        if (!live.ok) return await endOrderMode(`ORDER_MODE_ENDED:${live.why}`);
+        expectedMode = "PAPER_ORDERS";
+      } else if (hostMode.kind === "COLLECT_ONLY" && listGrantDir().names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n))) {
+        const left = removeGrant();
+        if (left.length > 0) return stoppedResult("VERIFY_STOPPED:GRANT_NOT_REMOVED", { detail: left.join(",") });
+      }
+      let v = await verifyRuntime(deps, cfg, s.active, expectedMode);
       // A valid maintenance window tolerates ONLY "no answer yet": every wrong answer, orders not OFF, a stop request, a state problem and an
       // inactive runtime were handled above or below exactly as without a window. No waiting here: the window itself is the allowance.
       if (!v.ok && !isWrongAnswer(v)) {
@@ -641,9 +717,10 @@ function makeController(deps) {
         if (markerState().present) return stoppedResult("VERIFY_STOPPED:STOP_REQUESTED");
         // The runtime may have died while we waited: that is a stop now, not another probe.
         if (unitState(sys, RUNTIME_UNIT).active !== "active") return stoppedResult("VERIFY_STOPPED:RUNTIME_NOT_ACTIVE");
-        v = await verifyRuntime(deps, cfg, s.active, "COLLECT_ONLY");
+        v = await verifyRuntime(deps, cfg, s.active, expectedMode);
       }
-      if (v.ok) return { ok: true, code: "COLLECT_ONLY_VERIFIED" };
+      if (v.ok) return { ok: true, code: expectedMode === "PAPER_ORDERS" ? "COMMISSIONING_ORDER_MODE_VERIFIED" : "COLLECT_ONLY_VERIFIED" };
+      if (expectedMode === "PAPER_ORDERS") return await endOrderMode(`ORDER_MODE_ENDED:RUNTIME_${v.reason}`);
       // A wrong answer stops at once. No answer yet is tolerated only while the unit is younger than the start ceiling.
       // Only "no answer yet" (HEALTH_UNAVAILABLE, SENDER_UNKNOWN) can be a start in progress. Any answer that arrives from a
       // process that identified itself, with another build or any other mode, is wrong at once.
@@ -921,7 +998,39 @@ function makeController(deps) {
       const left = removeGrant();
       return refuse("GRANT_WRITE_FAILED", `${String(e && (e.code || e.message)).slice(0, 80)}${left.length ? ` (cleanup incomplete: ${left.join(",")})` : ""}`);
     }
-    return { ok: true, code: closeOnly ? "CLOSE_ONLY_GRANT_WRITTEN" : "GRANT_WRITTEN", grantId: body.grantId, expiresAt: body.expiresAt, caps: body.caps, ordersEnabledByController: false };
+    // CP4b D5, the SAME atomic step: the grant exists, so the order mode is written and the runtime restarted into it. Any failure puts the whole host back
+    // to COLLECT_ONLY with no grant (the collect verb does that and verifies it); nothing is left half done.
+    const entered = await enterOrderMode(body.grantId, cur);
+    if (!entered.ok) {
+      const back = await collect();
+      return refuse("ORDER_MODE_NOT_ENTERED", `${entered.reason}; host ${back.ok ? "back in COLLECT_ONLY with no grant" : `NOT confirmed (${back.code})`}`);
+    }
+    return { ok: true, code: closeOnly ? "CLOSE_ONLY_GRANT_WRITTEN" : "GRANT_WRITTEN", grantId: body.grantId, expiresAt: body.expiresAt, caps: body.caps, ordersEnabledByController: true, mode: "PAPER_ORDERS" };
+  };
+  // Writes the order mode file and restarts the runtime into it, verified by the controller's own identified /health. The state record keeps saying
+  // COLLECT_ONLY (PAPER_ORDERS is unrepresentable there); a collect-style intent lets the gate permit this verb's own restart.
+  const enterOrderMode = async (grantId, cur) => {
+    let intentState;
+    try {
+      const me = deps.selfIdentity();
+      intentState = store.write(cur.version, { ...cur, version: cur.version + 1, intent: { verb: "collect", version: cur.version + 1, at: now(), owner: { pid: me.pid, ident: me.ident, bootId: deps.bootId(), atMono: monotonic() } } });
+    } catch (e) { return { ok: false, reason: `STATE_WRITE_FAILED:${e.code || "ERROR"}` }; }
+    try {
+      writeCommissioningModeFile(fsx, cfg.modeFile, grantId, cfg.expectedUid, cfg.checkAncestors);
+      if (sys(["restart", RUNTIME_UNIT]) !== 0) throw new ControlError("START_FAILED", RUNTIME_UNIT);
+      const deadline = monotonic() + cfg.startCeilingMs;
+      let last = null;
+      while (monotonic() < deadline) {
+        last = await verifyRuntime(deps, cfg, cur.active, "PAPER_ORDERS");
+        if (last.ok) {
+          store.write(intentState.version, { ...intentState, version: intentState.version + 1, intent: null });
+          return { ok: true };
+        }
+        if (isWrongAnswer(last)) throw new ControlError(last.reason, JSON.stringify(last));
+        await sleep(cfg.pollMs);
+      }
+      throw new ControlError("START_CEILING", "the runtime did not report the order mode in time");
+    } catch (e) { return { ok: false, reason: String(e.code || e.message).slice(0, 120) }; }
   };
   // Read-only: never writes, never prints the nonce, the file hash or the approval reference.
   const grantStatus = async () => {
@@ -1141,5 +1250,5 @@ async function main(argv) {
   return out.ok ? 0 : 1;
 }
 
-module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS };
+module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, writeCommissioningModeFile, ORDER_MODE_RE, CLOSE_ONLY_ORDER_MODE_MS, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { process.stdout.write(`${JSON.stringify({ ok: false, code: "INTERNAL", detail: String(e && e.message) })}\n`); process.exit(70); });

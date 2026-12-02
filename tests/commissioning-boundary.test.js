@@ -159,7 +159,8 @@ test("T1: the production composition passes no commissioning option when there i
   const runtime = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8");
   assert.match(runtime, /const paperOrderPathEnabled = effectiveMode === "PAPER_ORDERS"/);
   assert.match(runtime, /productionPaperBoundary\.enableCommissioning\(createCommissioningBoundaryOptions\(/);
-  assert.match(runtime, /new CloudPaperExecutionBoundary\(\{ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority \}\)/, "the qualified construction call is unchanged");
+  assert.match(runtime, /new CloudPaperExecutionBoundary\(\{ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode \? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority \}\)/, "CP4b D5: the construction call differs from the qualified one only by the commissioning-only mode forcing the no-authority source (never the other way)");
+  assert.match(runtime, /const commissioningOnlyMode = paperOrderPathEnabled && isCommissioningOrderMode\(env\) && env\.NUSA_PAPER_ORDER_PATH !== "ON";/);
   const created = runtime.split("createCommissioningBoundaryOptions(").length - 1;
   assert.equal(created, 1, "created once, inside startPaperRuntime (orders ON only)");
   assert.ok(runtime.indexOf("createCommissioningBoundaryOptions({") > runtime.indexOf("const startPaperRuntime"), "inside the order-path start");
@@ -461,7 +462,11 @@ test("T5: the account is opened only while a valid grant exists, and only as pap
 
 test("source pin: the boundary asks the commissioning authority only through the exact ABSENT code, once, at the four existing sites", () => {
   const src = fs.readFileSync("apps/cloud/src/cloudPaperExecutionBoundary.ts", "utf8");
-  assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 4, "the four statistical sites are unchanged in number");
+  assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 5, "the four statistical sites plus the CP4b probe (below)");
+  // CP4b C2: the one added question is a probe, asked only when the authority IS the "no authority" singleton (its answer can only be ABSENT, which the probe
+  // confirms with the real guard); it grants nothing and takes no second-check branch of its own.
+  assert.match(src, /this\.options\.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY\) \{\s*const routed = this\.routeDecisionToCommissioning\(/);
+  assert.match(src, /if \(probe !== COMMISSIONING_ASKED_ON\) return undefined;/);
   assert.equal(src.split("this.commissioningSecondCheck(").length - 1, 4, "one call after each of the four sites");
   assert.match(src, /const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";/);
   assert.match(src, /if \(statistical != null && statistical !== COMMISSIONING_ASKED_ON\) return \{ refusal: statistical \};/);
