@@ -4,9 +4,10 @@
 
 - Work order: `WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE`, supplied in open Draft PR [#3412](https://github.com/cinamoncandy/NUSA/pull/3412).
 - Source work-order head at implementation start: `b329b26a984d3a137efb23e5ed393784b2a3cf7a`.
-- Owner directed implementation of the work order while #3412 remains Draft; do not change #3412, mark this implementation Ready, or merge it.
+- Source work-order PR #3412 has since merged. Do not change that source PR, mark implementation PR #3413 Ready, or merge it without the owner's instruction.
 - Implementation branch: `codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE`.
 - Base: `main` at `1728911d4a728badbbd20f699af4685dc187e61d`.
+- Current `origin/main` at follow-up: `8997cad08abfaf552dd9132b2a7473272d96f379`. Compare reports main 28 commits ahead and this branch 8 commits ahead of the common base; GitHub reports the PR mergeable. The intervening main paths do not overlap the Windows workflow, classifier, or tests, so the branch was not churned just to synchronize.
 - Initial implementation commit: `b32a204c27e415848e27794745ac5c7f2c75b6bb`.
 - Windows line-ending regression test commit: `600b277a7201e9ab4a6f754202ba823492376195`.
 - Independent review of head `2824ca38fca538d0f7721c5a57ebc05c644646fe` returned ACCEPT WITH P2, with no P0/P1. The three P2s were addressed and pushed to PR #3413. Query GitHub for the current exact head and CI because the AIPOS follow-up commit below changes the PR head.
@@ -44,4 +45,10 @@
 
 ## Next permitted action
 
-Verify GitHub checks for the current exact PR #3413 head and obtain a fresh independent non-author review. Keep the PR Draft unless the owner explicitly asks for Ready. Do not merge or dispatch a release.
+The non-author review of PR #3413 head `0472d61a645e83ead71e471f7da031eab5d612b6` returned ACCEPT WITH P2, with no P0/P1. The compare-count metadata validation and 25/25 targeted mutation checks were accepted. The one remaining P2 was that the CRLF fixture was normalized before every structural assertion, so normalization could be removed without a direct counterexample.
+
+The follow-up adds `assertWorkflowWithNormalizedLineEndings`, used by the shared structural-test helper, and a regression test that applies a multiline permissions assertion to forced-CRLF source: the assertion fails on raw CRLF and succeeds through the shared normalizer. A temporary mutation removing normalization makes this regression test fail with `ERR_ASSERTION`.
+
+Local verification after this edit: the four focused Windows test files pass 45/45; the negative-control mutation fails as expected; `npm run preflight` with `NODE_PATH` pointing at the repository's locked js-yaml 4.3.2 package passes; workflow authority-map (55), action pins, platform-independent tests, repository portability, AIPOS drift/conformance, and CURRENT_TRUTH tests (6/6) pass. The strict AIPOS YAML validator passes using the locked js-yaml already in the pnpm store. The direct `pnpm run aipos:truth` attempt failed because pnpm could not create its configured user-data directory outside the writable workspace; the documented Node `--stdout` fallback succeeded.
+
+Push this validated follow-up to the existing PR #3413 branch, then verify CI on the exact pushed head and obtain a fresh non-author review. Keep Draft. Do not merge, mark Ready, or dispatch a release.

@@ -13,9 +13,22 @@ const workflowVariants = [
 
 function testBothLineEndings(name, assertWorkflow) {
   for (const variant of workflowVariants) {
-    test(`${name} (${variant.label})`, () => assertWorkflow(normalizeLineEndings(variant.source)));
+    test(`${name} (${variant.label})`, () => assertWorkflowWithNormalizedLineEndings(variant.source, assertWorkflow));
   }
 }
+
+function assertWorkflowWithNormalizedLineEndings(source, assertWorkflow) {
+  assertWorkflow(normalizeLineEndings(source));
+}
+
+test('multiline workflow assertions require the shared CRLF normalizer', () => {
+  const crlfWorkflow = workflowVariants[1].source;
+  const permissionsAssertion = (workflow) => assert.match(workflow, /^permissions:\n  contents: write/m);
+
+  assert.match(crlfWorkflow, /\r\n/);
+  assert.throws(() => permissionsAssertion(crlfWorkflow), (error) => error?.code === 'ERR_ASSERTION');
+  assert.doesNotThrow(() => assertWorkflowWithNormalizedLineEndings(crlfWorkflow, permissionsAssertion));
+});
 
 test('workflow source assertions are independent of Windows and Unix line endings', () => {
   const crlfWorkflow = workflowVariants[1].source;
