@@ -307,7 +307,7 @@ export class CloudPaperExecutionBoundary {
       return this.blocked("STRATEGY_APPROVAL_REJECTED");
     }
 
-    // CP4b C2: with a valid grant and no statistical authority, the decision belongs to the commissioning account BEFORE any strategy-account state is read.
+    // CP4b C2: with a valid grant and no statistical authority, the decision is handed to the commissioning account before the strategy INTENT, cash and quote checks. Earlier checks (strategy snapshot, strategy working-order block, P0, candidate binding) still run first; they can only block or divert, and no strategy state feeds the commissioning plan.
     if (this.commissioning?.openAccount != null && this.commissioning.planFor != null && this.options.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY) {
       const routed = this.routeDecisionToCommissioning(tick);
       if (routed != null) return routed;

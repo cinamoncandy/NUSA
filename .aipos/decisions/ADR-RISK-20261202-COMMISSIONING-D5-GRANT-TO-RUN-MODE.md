@@ -28,3 +28,8 @@ Stop, collect, expiry, reboot and a crash all end it, each by an existing mechan
 - The controller restarts the runtime when the grant is issued and when the order mode ends: a short collector gap each time (accepted by the owner with the option).
 - Release and maintenance verbs refuse while the order mode is on (`ordersOffEverywhere` requires the COLLECT_ONLY mode file).
 - Review focus: `deploy/control/nusa-control.js` (`enterOrderMode`, `readHostMode`, `liveOrderGrant`, `endOrderMode`, the gate branch), `apps/cloud/src/runtime.ts` (`isCommissioningOrderMode`), and the CP4 default-off pins, which are unchanged.
+
+## Review notes (CP4b review)
+- The commissioning route in the boundary is taken before the strategy intent, cash and quote checks, not before every strategy read: the strategy snapshot, strategy working-order block, P0 and candidate-binding checks run first (fail closed: they only block or divert). Strategy state never feeds commissioning sizing.
+- The 6 600 / 8 000 KRW round-trip guarantee holds for depth-bearing quotes only; without depth, or for SELL notional, the ledger may refuse (a refusal, never a wrong fill).
+- A close-only grant keeps the order mode one hour from issue (not until its expiry); the cloud close window still bounds actual orders (SELL only).

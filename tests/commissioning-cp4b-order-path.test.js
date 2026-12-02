@@ -287,3 +287,9 @@ test("C2 the \"no authority\" singleton answers exactly ABSENT to the real guard
   for (const q of [{ decisionId: "x", strategyId: "s", market: MARKET }, { decisionId: "", strategyId: "", market: "" }]) assert.equal(refusePaperTradePermission(NO_PAPER_TRADE_PERMISSION_AUTHORITY, q, 1_500), "PAPER_TRADE_PERMISSION_ABSENT");
   assert.equal(Object.isFrozen(NO_PAPER_TRADE_PERMISSION_AUTHORITY), true);
 });
+
+test("C3 without depth the step-down is not applied: the plan is the plain capped size (pinned; the ledger may refuse there, never a wrong fill)", () => {
+  const { depth, depthFingerprintSha256, ...noDepth } = quote();
+  const p = buildCommissioningPortfolioPlan(input({ decision: { allocation: 0.066 }, observedQuote: noDepth }));
+  assert.equal(capital(p), Number((Math.floor((6_600 / PRICE) * 1e8) / 1e8 * PRICE).toFixed(8)));
+});
