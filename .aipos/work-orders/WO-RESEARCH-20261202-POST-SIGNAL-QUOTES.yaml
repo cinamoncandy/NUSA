@@ -42,7 +42,7 @@ safety:
 implementation:
   pull_request: 3400
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-  code_commit: df2d3c82e8620352b27f966a90450e117ab54c8e
+  code_commit: 973885a637b0f274c53f863e727e9871ef44918f
   base_commit: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   exact_head_ci: "Run 46833338803 and required companion workflows passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e. Subsequent AIPOS-only evidence commit will require its own checks."
   review: "No independent non-author review yet. Keep the PR Draft."

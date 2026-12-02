@@ -11,7 +11,7 @@ This script is a single-market calculator. It is not wired to the registered Alp
 
 ## Evidence
 
-- Code and synthetic test implementation commit: `df2d3c82e8620352b27f966a90450e117ab54c8e`.
+- Code and synthetic test implementation commit: `973885a637b0f274c53f863e727e9871ef44918f`. AIPOS status correction commit: `df2d3c82e8620352b27f966a90450e117ab54c8e`.
 - `node --test tests/alpha-lab-post-signal-quotes.test.js`: 3/3 passed. Cases check strict event-time quote selection and two-sided fee math, no skipping an insufficient first quote, missing exit quote, and unordered input.
 - Direct checks passed: `check-runtime`, repository portability, platform-independent tests, Android release contract, AIPOS YAML, work-order provenance, and workflow-authority map.
 - `pnpm run preflight` was attempted. Its initial default-store attempt failed because the pnpm store path was unavailable. A second attempt with a temporary store started dependency installation, contacted the npm registry, then hit `ENOSPC`. The cache created by that attempt and this worktree's partial `node_modules` were removed. Do not repeat installation in this workspace without resolving the storage constraint. No market or exchange endpoints were accessed.

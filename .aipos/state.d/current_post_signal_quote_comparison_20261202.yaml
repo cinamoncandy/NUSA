@@ -3,7 +3,7 @@ current_post_signal_quote_comparison_20261202:
   status: EXACT_HEAD_CI_PASS_PENDING_NON_AUTHOR_REVIEW
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
-  implementation_sha: df2d3c82e8620352b27f966a90450e117ab54c8e
+  implementation_sha: 973885a637b0f274c53f863e727e9871ef44918f
   base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   validation: "Focused synthetic test 3/3 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML, provenance, drift, cross-AI conformance, and workflow authority checks PASS. Full pnpm preflight incomplete: attempted dependency installation hit ENOSPC after npm registry access; generated cache/node_modules removed."
