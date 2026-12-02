@@ -1,5 +1,5 @@
 import type { PortfolioPlan } from "./portfolioOrchestrator";
-import { COMMISSIONING_NOTIONAL_HEADROOM, isCommissioningMarket } from "./commissioningAuthority";
+import { COMMISSIONING_NOTIONAL_HEADROOM, isCommissioningMarket, type CommissioningMarket } from "./commissioningAuthority";
 import { buildPaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import type { PaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
 
@@ -25,13 +25,19 @@ const scaled = (value: number): bigint => BigInt(Math.round(value * 1e8));
 /** Upbit minimum order (5 000 KRW) with the intent builder's 1 % headroom: below this the intent builder would RAISE the order, which a plan must not rely on. */
 export const COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW = 5_050;
 /**
- * CP6 P3: the minimum plan capital per market, recomputed per market and never copied. Upbit's KRW-market minimum order is 5 000 KRW for every KRW market
- * (the repository's UPBIT_KRW_MINIMUM_ORDER_KRW), so BTC and XRP both need 5 000 x 1.01 = 5 050 KRW; the 5 100.5 KRW figure is that minimum with the
- * authority's 1 % headroom on top. A market outside the allow-list has no minimum here: null, so no plan.
+ * CP6 P3: the minimum plan capital per market, recomputed per market and never copied. The record is typed over the allow-list, so adding a market to
+ * COMMISSIONING_MARKETS without a minimum here does not compile (and a test pins the keys). Upbit's KRW minimum order is 5 000 KRW (the repository's
+ * UPBIT_KRW_MINIMUM_ORDER_KRW) with the intent builder's 1 % headroom = 5 050 KRW for both markets today; no XRP tick data is assumed.
  */
+export const COMMISSIONING_MINIMUM_PLAN_CAPITAL_BY_MARKET: Readonly<Record<CommissioningMarket, number>> = Object.freeze({ "KRW-BTC": 5_050, "KRW-XRP": 5_050 });
 export function commissioningMinimumPlanCapitalKrw(market: string): number | null {
-  return isCommissioningMarket(market) ? COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW : null;
+  return isCommissioningMarket(market) ? COMMISSIONING_MINIMUM_PLAN_CAPITAL_BY_MARKET[market] : null;
 }
+/** Counted reasons why a candidate lot was skipped (a loop/ledger mismatch is a counted reason, not a silent no-plan). */
+export type CommissioningLotSkipReason = "BUDGET_LIMITED" | "FLOORED_LOT" | "LEDGER_DISAGREES";
+export const commissioningLotSkipCounts: Record<CommissioningLotSkipReason, number> = { BUDGET_LIMITED: 0, FLOORED_LOT: 0, LEDGER_DISAGREES: 0 };
+/** A fill below the planned quantity by at most this many units is the depth model's floor, not a thin book: that lot is skipped. A larger shortfall is a REAL part fill, intentionally allowed (continuation fills are judged on arrival). */
+export const COMMISSIONING_FLOOR_TOLERANCE = 1e-8;
 export const COMMISSIONING_LOT_SEARCH_STEPS = 400;
 /** The loop reserves 0.1 % for fees on a BUY (cloudPaperExecutionBoundary requiredCash). */
 const FEE_BUFFER = 1.001;
@@ -66,19 +72,18 @@ export function loopAndLedgerNotionalAgree(quantity: number, price: number): boo
   return scaled(round8(quantity * price)) === (scaled(quantity) * scaled(price)) / SCALE;
 }
 
-function agrees(input: CommissioningPlanInput, quantity: number, capital: number): boolean {
+function skipReason(input: CommissioningPlanInput, quantity: number, capital: number): CommissioningLotSkipReason | null {
   const quote = input.observedQuote;
-  if (quote?.depth == null) return true; // the modeled-fill path has no VWAP: nothing to predict
+  if (quote?.depth == null) return null; // the modeled-fill path has no VWAP: nothing to predict
   let receipt;
   try { receipt = buildPaperOrderBookExecutionReceipt({ quote, side: "BUY", requestedQuantity: quantity, filledAt: input.now, maximumNotional: capital }); }
-  catch { return true; } // the book cannot execute it at all: nothing fills, so there is no ledger row to disagree about (the loop and the risk gate decide)
+  catch { return null; } // the book cannot execute it at all: nothing fills, so there is no ledger row to disagree about (the loop and the risk gate decide)
+  // The loop's "PAPER_STRATEGY_BUDGET_EXHAUSTED" path records a fill the ledger may then refuse to close (XRP, CP6 sweep).
+  if (receipt.budgetLimited === true) return "BUDGET_LIMITED";
+  const shortfall = round8(quantity - receipt.filledQuantity);
+  if (shortfall > 0 && shortfall <= COMMISSIONING_FLOOR_TOLERANCE) return "FLOORED_LOT";
   // A part fill is judged on what would actually be filled; the continuation fills are judged when they arrive.
-  // CP6: the order is placed with the PLANNED quantity, so a receipt that fills a different (floored) quantity judges another order: step down to a lot the book fills exactly.
-  // A receipt the book stops at the budget (budgetLimited) is the loop's "PAPER_STRATEGY_BUDGET_EXHAUSTED" path, whose recorded fill the ledger may then refuse to close (XRP, CP6 sweep).
-  if (receipt.budgetLimited === true) return false;
-  if (receipt.filledQuantity !== quantity && round8(quantity - receipt.filledQuantity) > 0 && round8(quantity - receipt.filledQuantity) <= 1e-8) return false;
-  if (!loopAndLedgerNotionalAgree(receipt.filledQuantity, receipt.vwapPrice)) return false;
-  return true;
+  return loopAndLedgerNotionalAgree(receipt.filledQuantity, receipt.vwapPrice) ? null : "LEDGER_DISAGREES";
 }
 
 /** The plan for ONE commissioning decision, or null (no plan, no order). */
@@ -104,7 +109,8 @@ export function buildCommissioningPortfolioPlan(input: CommissioningPlanInput): 
     if (capital < minimumCapital) return null;
     if (capital > ceiling + 1e-8 || round8(capital / input.referencePrice) !== quantity) continue;
     if (capital * (1 + COMMISSIONING_NOTIONAL_HEADROOM) > input.maxOrderNotionalKrw) continue;
-    if (!agrees(input, quantity, capital)) continue;
+    const skipped = skipReason(input, quantity, capital);
+    if (skipped !== null) { commissioningLotSkipCounts[skipped] += 1; continue; }
     const share = round8(capital / equity);
     if (share > decision.allocation + 1e-8) continue;
     return Object.freeze({

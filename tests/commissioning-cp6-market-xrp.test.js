@@ -14,7 +14,7 @@ const { CloudPaperExecutionBoundary } = require("../dist/apps/cloud/src/cloudPap
 const { NO_PAPER_TRADE_PERMISSION_AUTHORITY } = require("../dist/apps/cloud/src/paperTradePermissionGuard.js");
 const { CommissioningAuthority, COMMISSIONING_MARKETS, isCommissioningMarket } = require("../dist/apps/cloud/src/commissioningAuthority.js");
 const { createCommissioningBoundaryOptions } = require("../dist/apps/cloud/src/commissioningAccount.js");
-const { buildCommissioningPortfolioPlan, commissioningMinimumPlanCapitalKrw, loopAndLedgerNotionalAgree, COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW } = require("../dist/apps/cloud/src/commissioningPlan.js");
+const { buildCommissioningPortfolioPlan, commissioningMinimumPlanCapitalKrw, COMMISSIONING_MINIMUM_PLAN_CAPITAL_BY_MARKET, commissioningLotSkipCounts, loopAndLedgerNotionalAgree, COMMISSIONING_MINIMUM_PLAN_CAPITAL_KRW } = require("../dist/apps/cloud/src/commissioningPlan.js");
 const { buildPaperObservedExecutionQuote } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
 const { A, STRATEGY_ID, hostWorld, grantArgs, hostGrantFs, memoryMarks } = require("./helpers/commissioning-fake-host.js");
 const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
@@ -267,3 +267,27 @@ async function withHost(fn, o = {}) {
 const bought = (r) => r.status === "FILLED" || (r.status === "WAIT" && r.reason === "PAPER_STRATEGY_BUDGET_EXHAUSTED" && r.fills.length === 1);
 const issue = async (w, o) => { const r = await w.ctl["grant-orders"](...grantArgs(o)); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(w.runMode, "PAPER_ORDERS"); return r; };
 const T = (k) => 1_000 + 10_000 * k;
+
+// ---- review fixes: feed honesty, per-market minimum record, counted skip reasons ------------------------------------------------------------
+test("P1 pin: KRW-XRP is in the paper feed; KRW-BTC is accepted by the grant but IDLE (not in the feed) until a reviewed change adds it", () => {
+  const feed = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "deploy", "oracle", "paper-markets.json"), "utf8")).markets;
+  const idle = [...COMMISSIONING_MARKETS].filter((m) => !feed.includes(m));
+  assert.deepEqual(idle, [BTC], "a change here (feed or allow-list) must update the docs that say BTC is accepted but unreachable");
+  assert.ok(feed.includes(XRP));
+});
+test("P3 the minimum record has exactly the allow-list's keys", () => {
+  assert.deepEqual(Object.keys(COMMISSIONING_MINIMUM_PLAN_CAPITAL_BY_MARKET).sort(), [...COMMISSIONING_MARKETS].sort());
+  for (const m of COMMISSIONING_MARKETS) assert.equal(commissioningMinimumPlanCapitalKrw(m), 5_050);
+});
+test("T3 skipped lots are counted by reason; a real thin-book part fill (a large shortfall) is intentionally NOT skipped", () => {
+  const before = { ...commissioningLotSkipCounts };
+  const book = (size) => buildPaperObservedExecutionQuote({ market: XRP, observedAt: 1_900, totalAskSize: size, totalBidSize: size, units: [Object.freeze({ askPrice: XRP_PRICE, bidPrice: XRP_PRICE - 1, askSize: size, bidSize: size })] });
+  let skipped = 0;
+  for (let price = 1_990; price <= 2_060; price += 1) {
+    buildCommissioningPortfolioPlan(planInput({ referencePrice: price, maxOrderNotionalKrw: 9_000, observedQuote: buildPaperObservedExecutionQuote({ market: XRP, observedAt: 1_900, totalAskSize: 500, totalBidSize: 500, units: [Object.freeze({ askPrice: price, bidPrice: price - 1, askSize: 500, bidSize: 500 })] }) }));
+  }
+  for (const k of Object.keys(before)) skipped += commissioningLotSkipCounts[k] - before[k];
+  assert.ok(skipped > 0, "some lots in the price band are skipped and every one is counted: " + JSON.stringify(commissioningLotSkipCounts));
+  const thin = buildCommissioningPortfolioPlan(planInput({ observedQuote: book(1) }));
+  assert.ok(thin !== null, "a book thinner than the lot gives a plan (a part fill is judged when it arrives), no silent skip");
+});

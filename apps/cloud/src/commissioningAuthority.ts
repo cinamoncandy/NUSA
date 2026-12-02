@@ -16,8 +16,9 @@ export const COMMISSIONING_GRANT_DIR = "/run/nusa-commissioning";
 export const COMMISSIONING_NONCE_NAME = "commissioning-nonce";
 export const COMMISSIONING_CLASS = "COMMISSIONING";
 /** CP6: a CLOSED allow-list of exactly two markets. A grant names ONE of them; nothing else ("ALL", a list, a wildcard, other case or padding, KRW-ETH) is a market. */
-export const COMMISSIONING_MARKETS: readonly string[] = Object.freeze(["KRW-BTC", "KRW-XRP"]);
-export const isCommissioningMarket = (value: unknown): value is string => typeof value === "string" && COMMISSIONING_MARKETS.includes(value);
+export const COMMISSIONING_MARKETS = Object.freeze(["KRW-BTC", "KRW-XRP"] as const);
+export type CommissioningMarket = (typeof COMMISSIONING_MARKETS)[number];
+export const isCommissioningMarket = (value: unknown): value is CommissioningMarket => typeof value === "string" && (COMMISSIONING_MARKETS as readonly string[]).includes(value);
 export const COMMISSIONING_MAX_TTL_MS = 24 * 3_600_000;
 /** After expiry only closing SELLs, for at most this long. */
 export const COMMISSIONING_CLOSE_WINDOW_MS = 24 * 3_600_000;
