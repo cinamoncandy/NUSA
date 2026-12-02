@@ -86,21 +86,40 @@ test("missing exit quote and wrong-market data are refused", () => {
   assert.equal(compare({...sample, quotes: wrongMarket}).reason, "UNVERIFIED_SEQUENCE");
 });
 
-test("unordered, duplicate-millisecond, and crossed top-of-book quotes are refused", () => {
+test("unordered and crossed top-of-book quotes are refused", () => {
   assert.equal(compare({...sample, quotes: [...sample.quotes].reverse()}).reason, "UNVERIFIED_SEQUENCE");
-  const duplicateMs = sample.quotes.map(q => q.ms === 21 ? {...q, ms: 11} : q);
-  assert.equal(compare({...sample, quotes: duplicateMs}).reason, "UNVERIFIED_SEQUENCE");
   const crossed = sample.quotes.map(q => q.ms === 11 ? {...q, bid: 150} : q);
   assert.equal(compare({...sample, quotes: crossed}).reason, "CROSSED_QUOTE");
+});
+
+test("entry quote at the exit decision is excluded, while a locked book is allowed", () => {
+  const noPreExitEntry = compare({
+    ...sample,
+    quotes: [q(10, 100, 99), q(20, 104, 104), q(21, 105, 105)],
+  });
+  assert.equal(noPreExitEntry.reason, "MISSING_QUOTE");
+
+  const lockedBook = compare({
+    ...sample,
+    quotes: [q(10, 100, 99), q(11, 104, 104), q(20, 103, 103), q(21, 103, 103)],
+  });
+  assert.equal(lockedBook.status, "MEASURED");
+});
+
+test("adjacent same-millisecond records fail even when the rest of the sequence is ordered", () => {
+  const quotes = [q(10, 100, 99), q(11, 104, 103), q(11, 104, 103), q(20, 105, 104), q(21, 104, 103)];
+  assert.equal(compare({...sample, quotes}).reason, "UNVERIFIED_SEQUENCE");
 });
 
 test("null, arrays, missing delay caps, and invalid numeric boundaries fail closed", () => {
   assert.equal(compare(null).reason, "INVALID_INPUT");
   assert.equal(compare([]).reason, "INVALID_INPUT");
   assert.equal(compare({...sample, maxEntryQuoteDelayMs: undefined}).reason, "INVALID_INPUT");
+  assert.equal(compare({...sample, maxEntryQuoteDelayMs: 0}).reason, "INVALID_INPUT");
   assert.equal(compare({...sample, maxExitQuoteDelayMs: 0}).reason, "INVALID_INPUT");
   assert.equal(compare({...sample, feeRate: 1}).reason, "INVALID_INPUT");
   assert.equal(compare({...sample, feeRate: "0.0005"}).reason, "INVALID_INPUT");
+  assert.equal(compare({...sample, quantity: 0}).reason, "INVALID_INPUT");
   assert.equal(compare({...sample, quantity: -1}).reason, "INVALID_INPUT");
   const badPrice = sample.quotes.map(q => q.ms === 11 ? {...q, ask: "104"} : q);
   assert.equal(compare({...sample, quotes: badPrice}).reason, "INVALID_QUOTE");
@@ -108,13 +127,29 @@ test("null, arrays, missing delay caps, and invalid numeric boundaries fail clos
   assert.equal(compare({...sample, feeRate: 0}).status, "MEASURED");
 });
 
-test("CLI converts malformed JSON to a fixed refusal without a stack trace", () => {
+test("maximum safe delay is explicit caller input, not a hidden universal freshness policy", () => {
+  const cap = Number.MAX_SAFE_INTEGER;
+  const result = compare({...sample, maxEntryQuoteDelayMs: cap, maxExitQuoteDelayMs: cap});
+  assert.equal(result.status, "MEASURED");
+  assert.equal(result.maxEntryQuoteDelayMs, cap);
+  assert.equal(result.maxExitQuoteDelayMs, cap);
+  assert.equal(compare({...sample, maxEntryQuoteDelayMs: cap + 1}).reason, "INVALID_INPUT");
+});
+
+test("CLI reports fixed JSON and exits nonzero for unmeasurable input", () => {
   const script = require.resolve("../scripts/alpha-lab/post-signal-quotes");
-  const result = spawnSync(process.execPath, [script], {input: "{bad", encoding: "utf8"});
-  assert.equal(result.status, 0);
-  assert.equal(result.stderr, "");
-  const parsed = JSON.parse(result.stdout);
+  const invalid = spawnSync(process.execPath, [script], {input: "{bad", encoding: "utf8"});
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stderr, "");
+  const parsed = JSON.parse(invalid.stdout);
   assert.equal(parsed.status, "UNMEASURABLE");
   assert.equal(parsed.reason, "INVALID_INPUT");
   assert.deepEqual({basis: parsed.basis, unverified: parsed.unverified}, metadata);
+
+  const measured = spawnSync(process.execPath, [script], {
+    input: JSON.stringify(sample),
+    encoding: "utf8",
+  });
+  assert.equal(measured.status, 0);
+  assert.equal(JSON.parse(measured.stdout).status, "MEASURED");
 });

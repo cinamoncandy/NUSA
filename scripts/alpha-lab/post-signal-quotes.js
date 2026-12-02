@@ -88,5 +88,7 @@ if (require.main === module) {
   } catch {
     input = undefined;
   }
-  console.log(JSON.stringify(compare(input)));
+  const result = compare(input);
+  console.log(JSON.stringify(result));
+  if (result.status === "UNMEASURABLE") process.exitCode = 1;
 }
