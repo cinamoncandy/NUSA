@@ -4,7 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const workflowPath = path.join(process.cwd(), '.github', 'workflows', 'windows-desktop-stable-release.yml');
-const workflow = fs.readFileSync(workflowPath, 'utf8');
+const rawWorkflow = fs.readFileSync(workflowPath, 'utf8');
+const normalizeLineEndings = (text) => text.replace(/\r\n?/g, '\n');
+const workflow = normalizeLineEndings(rawWorkflow);
+
+test('workflow source assertions are independent of Windows and Unix line endings', () => {
+  const crlfWorkflow = rawWorkflow.replace(/\r?\n/g, '\r\n');
+  const normalizedCrlfWorkflow = normalizeLineEndings(crlfWorkflow);
+  assert.equal(normalizedCrlfWorkflow, workflow);
+  assert.match(normalizedCrlfWorkflow, /^permissions:\n  contents: write/m);
+});
 
 test('Windows desktop stable release is exact-main and CI gated', () => {
   assert.ok(workflow.includes('workflow_run:'));
