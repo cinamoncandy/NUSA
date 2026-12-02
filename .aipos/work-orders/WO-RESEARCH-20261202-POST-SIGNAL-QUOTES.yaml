@@ -1,5 +1,5 @@
 id: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-status: draft_review
+status: READY_FOR_REVIEW
 authority_impact: none
 scope: Offline single-market matched round-trip comparison using supplied research inputs.
 validation: node --test tests/alpha-lab-post-signal-quotes.test.js
