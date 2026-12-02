@@ -8,9 +8,9 @@ Status: **DESIGN NOTE, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productio
 The source is an unverified social-media post: a retail trader says his expert advisor (EA) reaches 12 % a year over a 5-year backtest "without martingale", built by adding conditions under which it does not trade, and invites readers to a messaging-app link to request the EA. Its numbers, its backtest and its link are **claims**; none is used or followed.
 | Idea in the post | Verdict for NUSA | Why |
 |---|---|---|
-| Do not average down (no martingale) | **Already a rule**; nothing to add | PAPER strategies have no position-adding to a loser in the risk gate; the capital and loss limits are scaled by the account (see the commissioning design, section 4) |
-| A daily loss cap | **Already exists** (`maxDailyLoss`, scaled by capital) | no change |
-| Do not trade when spread is wide, when volatility is low, outside chosen hours, after a losing streak, when the stop distance is abnormal | **Take as hypotheses**, under the rules in section 2 | NUSA's own screen shows a cost problem (round-trip costs eat small edges); a rule that avoids trading when costs are high is the one idea worth a pre-registered test |
+| Do not average down (no martingale) | **Nothing to add; to be verified before relying on it** | the cohort 1 strategies hold fixed baskets for a fixed period and never add to a loser (from their definitions); whether the PAPER risk gate also forbids position-adding was NOT checked here |
+| A daily loss cap | **Exists** (`maxDailyLoss`, scaled by the account capital, per the commissioning design section 4) | no change |
+| Do not trade when spread is wide, when volatility is low, outside chosen hours, after a losing streak, when the stop distance is abnormal | **Take as hypotheses**, under the rules in section 2 | costs are charged on every trade, so a rule that avoids trading when costs are high is a testable idea; whether it helps is NOT known (this note makes no claim that costs are the problem) |
 | Choose each condition by re-running the backtest until the losing hours and regimes disappear | **Reject** | that is the multiple-testing trap the Alpha Lab exists to avoid; it makes any backtest result look better and tells nothing about the future |
 | 5-year result as proof; "free EA" link | **Reject** | unverified, survivorship and selection, and an acquisition funnel |
 
@@ -31,7 +31,7 @@ The source is an unverified social-media post: a retail trader says his expert a
 | After a losing streak | the strategy's own rows | cohort 1's rows exist from 2026-12-06; but a streak rule is a stop rule that changes exposure, so it is a separate design, not a filter in the sense of section 2.5 |
 
 ## 4. Honest limits
-- A filter that avoids costly trades should help only if costs, not signal quality, are the problem; many filters will do nothing. A null result is a valid and expected outcome.
+- A filter that avoids costly trades can help only if costs, not signal quality, are the problem; many filters will do nothing. A null result is a valid and expected outcome.
 - Removing trades reduces the sample, so a filter needs more days than its base to say anything; at 20 days it will say very little.
 - Nothing here claims any filter, strategy or the post's result works.
 
