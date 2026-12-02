@@ -113,9 +113,10 @@ test("PAPER body does not repeat the header status band and keeps the read-only 
   assert.doesNotMatch(os, /metricStrip: \{[^}]*borderRadius/);
 });
 
-test("More title carries the still lattice mark", () => {
+test("More title uses the shared screen title, whose still lattice mark sits in the corner", () => {
   const view = fs.readFileSync(path.join(root, "apps/mobile/src/moreMenuView.tsx"), "utf8");
-  assert.match(view, /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still width=\{34\}/);
+  assert.match(view, /<ScreenTitle title="더보기" detail="MORE" \/>/);
+  assert.match(fs.readFileSync(path.join(root, "apps/mobile/src/screenFrame.tsx"), "utf8"), /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still/);
 });
 
 test("PAPER risk and source words are plain Korean and fail closed", () => {
