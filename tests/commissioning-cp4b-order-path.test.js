@@ -30,7 +30,7 @@ const orders = async (w, o) => { const r = await w.ctl["grant-orders"](...grantA
 // ---- C1: the plan source, as a pure function ----------------------------------------------------------------------------------------------------------
 const PRICE = 50_000_000;
 const quote = (askSize = 0.5) => buildPaperObservedExecutionQuote({ market: MARKET, observedAt: 1_000, totalAskSize: askSize, totalBidSize: askSize, units: [Object.freeze({ askPrice: PRICE, bidPrice: PRICE - 1_000_000, askSize, bidSize: askSize })] });
-const input = (o = {}) => ({ market: MARKET, decision: { action: "BUY", decidedAt: 1_000, confidence: 1, risk: "LOW", allocation: 0.2, ...(o.decision ?? {}) }, equity: 100_000, cash: 100_000, maxOrderNotionalKrw: 10_000, referencePrice: PRICE, now: 1_500, observedQuote: quote(), ...o, decision: { action: "BUY", decidedAt: 1_000, confidence: 1, risk: "LOW", allocation: 0.2, ...(o.decision ?? {}) } });
+const input = (o = {}) => ({ market: MARKET, grantMarket: MARKET, decision: { action: "BUY", decidedAt: 1_000, confidence: 1, risk: "LOW", allocation: 0.2, ...(o.decision ?? {}) }, equity: 100_000, cash: 100_000, maxOrderNotionalKrw: 10_000, referencePrice: PRICE, now: 1_500, observedQuote: quote(), ...o, decision: { action: "BUY", decidedAt: 1_000, confidence: 1, risk: "LOW", allocation: 0.2, ...(o.decision ?? {}) } });
 const capital = (plan) => plan.allocations[0].capital;
 
 test("C1 the plan is sized by the grant cap and never above it (cap, allocation share and cash each bind when they are the smallest)", () => {

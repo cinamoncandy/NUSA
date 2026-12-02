@@ -88,7 +88,7 @@ function world(opts = {}) {
 let refN = 0;
 const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
 const open = (o = {}) => {
-  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
   if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
   return a;
 };
