@@ -152,6 +152,7 @@ test("T1: every refusal is its own case, refuses with its code and changes nothi
     ["BAD_SHA", "BAD_SHA", () => {}, () => open({ sha: "nothex" })],
     ["BUILD_MISMATCH", "BUILD_MISMATCH", () => {}, () => open({ sha: B })],
     ["TTL_INVALID", "TTL_INVALID", () => {}, () => open({ ttl: "soon" })],
+    ["TTL_MIN", "TTL_INVALID", () => {}, () => open({ ttl: 1e-9 })],
     ["TTL_TOO_LONG", "TTL_TOO_LONG", () => {}, () => open({ ttl: 24.5 })],
     ["STRATEGY_PIN", "STRATEGY_PIN_INVALID", () => {}, () => open({ hash: "nothash" })],
     ["MINIMUM_ORDER", "MINIMUM_ORDER_CANNOT_FIT", () => {}, () => open({ scaled: 10000 })],

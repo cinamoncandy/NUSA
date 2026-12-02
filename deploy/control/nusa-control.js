@@ -857,6 +857,7 @@ function makeController(deps) {
       const ttlH = Number(f["--ttl"]);
       if (f["--ttl"] === undefined || !Number.isFinite(ttlH) || ttlH <= 0) return refuse("TTL_INVALID"); // REFUSAL:TTL_INVALID
       ttlMs = Math.round(ttlH * 3_600_000);
+      if (ttlMs < 60_000) return refuse("TTL_INVALID", "the minimum ttl is one minute"); // REFUSAL:TTL_MIN
       if (ttlMs > GRANT_LIMITS.maxTtlMs) return refuse("TTL_TOO_LONG"); // REFUSAL:TTL_TOO_LONG
     } else if (f["--ttl"] !== undefined) return refuse("BAD_ARGS", "--close-only takes no --ttl");
     const sid = f["--strategy-id"]; const shash = f["--strategy-hash"];
