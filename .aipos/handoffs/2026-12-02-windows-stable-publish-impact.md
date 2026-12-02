@@ -26,7 +26,7 @@
 ## Validation
 
 - The first exact-head CI run (`46895060626`, head `90f9a34beb5f5b189e404cfe10e56b430f5a2ac5`) failed Windows validation and coverage jobs at `tests/windows-desktop-stable-release-workflow.test.js:59`: source-text assertions expected LF, but Windows checked out/read CRLF. This is a test portability issue; no workflow/release behavior failed. The five companion runtime/safety checks succeeded.
-- Fixed the workflow test so every structural assertion runs against both the checked-out line endings and a forced CRLF round-trip; both variants are normalized before assertions. Focused tests after this review's fixes: 43/43 passed across the classifier, targeted mutations, release workflow, and updater. `tests/aipos-current-truth.test.js`: 6/6 passed separately.
+- Fixed the workflow test so every structural assertion runs against both the checked-out line endings and a forced CRLF round-trip; both variants are normalized before assertions. The targeted mutation test also normalizes the classifier source before matching guard text. Focused tests after this review's fixes: 44/44 passed across the classifier, targeted mutations, release workflow, and updater. `tests/aipos-current-truth.test.js`: 6/6 passed separately.
 - Mutation checks are now reproducible in `tests/windows-release-impact-mutations.test.js`: 25/25 targeted guard removals were detected by running the classifier tests against each mutant. This includes malformed inputs, API failures, compare counts/page consistency, ancestry status, empty/truncated lists, rename handling, allowlisted paths, and unknown paths.
 - Mocked workflow-step checks: docs-only skipped; app change, release API failure, compare API failure, and malformed compare response selected publish.
 - Workflow YAML parsed successfully.
@@ -34,6 +34,7 @@
 - Workflow authority-map, action-pin, platform-independent-test, repository portability, Android release-contract, AIPOS drift, cross-AI conformance, work-order provenance, and zero-authority validators passed after this review's fixes. The changed state file parses with PyYAML. The strict AIPOS YAML validator is blocked because `js-yaml` is absent from the sandbox's existing `node_modules`.
 - `pnpm run preflight` was attempted again but blocked because pnpm could not create its configured user-data directory outside the writable workspace (`ENOENT`). No dependency installation was attempted. `validate-aipos-yaml.js` could not run because `js-yaml` is absent from the existing `node_modules`; PyYAML parsed the changed state file.
 - Exact-head CI for commit `7b9e336531def83706788ec2787936e67428f025` failed preflight because the portability validator found an absolute sandbox home path in this handoff and state record. Those path strings have been removed; new exact-head CI is required and has not yet completed.
+- Exact-head CI run `46910268781` for `c762268581afbc41d8e02294b1e8ada09010ed04` passed preflight but failed the new mutation test on Windows because its source matcher assumed LF while checkout supplied CRLF. The mutation fixture now normalizes line endings before applying guard removals; another exact-head CI run is required.
 
 ## Limits and safety
 

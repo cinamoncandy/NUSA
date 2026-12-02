@@ -10,7 +10,8 @@ const test = require("node:test");
 const repoRoot = path.join(__dirname, "..");
 const classifierPath = path.join(repoRoot, "scripts", "windows-release-impact.js");
 const classifierTestsPath = path.join(__dirname, "windows-release-impact.test.js");
-const source = fs.readFileSync(classifierPath, "utf8");
+const normalizeLineEndings = (text) => text.replace(/\r\n?/g, "\n");
+const source = normalizeLineEndings(fs.readFileSync(classifierPath, "utf8"));
 
 const mutations = [
   ["reject malformed top-level input", 'if (input == null || typeof input !== "object" || Array.isArray(input)) return publish("comparison_invalid");', 'if (false) return publish("comparison_invalid");'],
@@ -39,6 +40,11 @@ const mutations = [
   ["research path family must remain skippable", '    || value.startsWith("research/")\n', '    || false\n'],
   ["unknown paths must fail open to publish", 'if (paths.some((candidate) => !isKnownNonAppPath(candidate))) return publish("app_or_unknown_path");', 'if (false) return publish("app_or_unknown_path");']
 ];
+
+test("mutation fixtures normalize Windows CRLF source before matching guards", () => {
+  const crlfSource = source.replace(/\n/g, "\r\n");
+  assert.equal(normalizeLineEndings(crlfSource), source);
+});
 
 test("T1: every workflow-impact guard is killed by a targeted removal mutant", () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-windows-impact-mutants-"));
