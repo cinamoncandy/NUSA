@@ -18,6 +18,49 @@ test('Windows desktop stable release is exact-main and CI gated', () => {
   assert.ok(workflow.includes('SUPERSEDED: built $EXPECTED_SHA but current main is $CURRENT_MAIN; stale Windows publication is a non-terminal no-op.'));
 });
 
+test('automatic path classification runs only after stale-run filtering and manual dispatch always publishes', () => {
+  const staleIndex = workflow.indexOf('Skip stale workflow_run release candidate');
+  const impactIndex = workflow.indexOf('Classify changed paths since the last stable Windows publish');
+  const decisionIndex = workflow.indexOf('Resolve publish decision and write summary');
+  assert.ok(staleIndex >= 0);
+  assert.ok(impactIndex > staleIndex);
+  assert.ok(decisionIndex > impactIndex);
+  assert.match(workflow, /if: github\.event_name == 'workflow_run' && steps\.freshness\.outputs\.current == 'true'/);
+  assert.match(workflow, /if: github\.event_name == 'workflow_run' && steps\.freshness\.outputs\.current == 'true' && steps\.impact_checkout\.outcome == 'success'/);
+  assert.match(workflow, /if \[ "\$EVENT_NAME" = "workflow_dispatch" \]; then\s+APPLICABLE=true\s+REASON=manual_dispatch_always_publishes/);
+  assert.match(workflow, /needs\.resolve\.outputs\.applicable == 'true'/);
+  assert.match(workflow, /echo 'applicable=false' >> "\$GITHUB_OUTPUT"|echo 'current=false' >> "\$GITHUB_OUTPUT"/);
+  assert.match(workflow, /Refusing stale Windows release/);
+  assert.match(workflow, /Skipping stale Windows workflow_run/);
+  assert.match(workflow, /source_sha:\n\s+description: "Exact source commit SHA to release/);
+  assert.match(workflow, /SOURCE_SHA="\$\{DISPATCH_SHA:-\}"/);
+  assert.match(workflow, /if \[ "\$SOURCE_SHA" != "\$CURRENT_MAIN" \]; then/);
+  assert.match(workflow, /canonical CI run/);
+  assert.doesNotMatch(workflow.slice(0, workflow.indexOf('permissions:')), /paths:/);
+});
+
+test('a path-filter skip is a successful resolve decision with a visible reason', () => {
+  assert.match(workflow, /non_app_paths_only_/);
+  assert.match(workflow, /applicable: \$APPLICABLE/);
+  assert.match(workflow, /reason: \$REASON/);
+  assert.match(workflow, /\$GITHUB_STEP_SUMMARY/);
+  assert.match(workflow, /if: always\(\)/);
+});
+
+test('baseline and compare API failures select publish without changing workflow authority', () => {
+  assert.match(workflow, /gh release view nusa-windows --json targetCommitish/);
+  assert.match(workflow, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/compare\/\$RELEASE_TARGET\.\.\.\$SOURCE_SHA\?per_page=100"/);
+  assert.match(workflow, /apiError:"release_target_unavailable"/);
+  assert.match(workflow, /apiError:"compare_api_unavailable"/);
+  assert.match(workflow, /if ! RELEASE_TARGET=/);
+  assert.match(workflow, /elif ! COMPARE_PAGES=/);
+  assert.match(workflow, /impact_source_unavailable_publish/);
+  assert.match(workflow, /impact_decision_unavailable_publish/);
+  assert.match(workflow, /^permissions:\n  contents: write/m);
+  assert.match(workflow, /    permissions:\n      contents: read/m);
+  assert.doesNotMatch(workflow, /contents: write[\s\S]{0,100}actions: write/);
+});
+
 test('Windows desktop stable release packages the canonical Electron renderer', () => {
   assert.ok(workflow.includes('pnpm run preflight && pnpm run build'));
   assert.ok(workflow.includes("find dist -type f -name '*.map' -delete"));
