@@ -1,3 +1,4 @@
+import { isCommissioningAccountId } from "./commissioningAccount";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { SqliteDatabase } from "../../../packages/storage/src/index";
@@ -31,6 +32,8 @@ export function retiredPaperAccountIds(env: NodeJS.ProcessEnv): readonly string[
   if (!raw) return Object.freeze([]);
   const ids = [...new Set(raw.split(",").map((value) => value.trim()).filter(Boolean))];
   if (ids.some((id) => !ACCOUNT_ID.test(id))) throw new Error("retired PAPER account id is invalid");
+  // The commissioning account holds audit rows (ADR D3): retiring it by configuration would delete them.
+  if (ids.some((id) => isCommissioningAccountId(id))) throw new Error("the commissioning PAPER account cannot be retired");
   return Object.freeze(ids);
 }
 
@@ -46,6 +49,7 @@ export function retirePaperAccounts(
   options: Readonly<{ stateDbPath?: string; now?: number }> = {},
 ): readonly PaperAccountRetirementReceipt[] {
   if (retiredAccountIds.includes(activeAccountId)) throw new Error("the active PAPER account cannot be retired");
+  if (retiredAccountIds.some((id) => isCommissioningAccountId(id))) throw new Error("the commissioning PAPER account cannot be retired");
   const existing = new Set((db.connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((row) => row.name));
   const receipts: PaperAccountRetirementReceipt[] = [];
   db.transaction(() => {
