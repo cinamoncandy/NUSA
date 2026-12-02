@@ -1,6 +1,48 @@
 id: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+title: "Offline comparison of closing-price and post-signal quote round trips"
 status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: codex
+reviewer: claude
 authority_impact: none
-scope: Offline single-market matched round-trip comparison using supplied research inputs.
-validation: node --test tests/alpha-lab-post-signal-quotes.test.js
-limitations: Capture completeness and executable fills are not established by this calculation.
+architecture: docs/NUSA_CORE_DESIGN_V5_2026-11-15.md
+principles:
+  - docs/NUSA_INVESTMENT_KNOWLEDGE_PRINCIPLE.md
+owner_request: "Compare a close-based reference return with a return using the first captured ask and bid strictly after the supplied entry and exit decision times, using synthetic/offline inputs only."
+scope:
+  - scripts/alpha-lab/post-signal-quotes.js
+  - tests/alpha-lab-post-signal-quotes.test.js
+  - .aipos/work-orders/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES.yaml
+  - .aipos/state.d/current_post_signal_quote_comparison_20261202.yaml
+  - .aipos/handoffs/2026-12-02-post-signal-quote-comparison.md
+contract:
+  input: "One market, UTC epoch-millisecond entry and exit decision times, fixed base-unit quantity, fee rate, reference entry/exit closes, and captured quotes ordered by strictly increasing capture time."
+  quote_selection: "Select the first quote for the same market with capture time strictly greater than each decision time. Entry quote must precede exit decision time."
+  return: "Compute both close-reference and quote-based round trips with the same two-sided fee formula. Require displayed top-level ask/bid size to cover the fixed quantity."
+  refusal: "Return UNMEASURABLE with a fixed reason when inputs, ordering, quote availability, or top-of-book size fail validation. Never substitute a later quote for an insufficient first quote."
+limitations:
+  - "This is a single-market offline calculator, not connected to the Alpha Lab signal or recorder."
+  - "Input completeness, event-time provenance, queue position, market impact, and actual fills are not established."
+  - "The quote-based result is an estimate using supplied top-of-book quotes and does not establish achievable real-money profit."
+validation:
+  focused: "node --test tests/alpha-lab-post-signal-quotes.test.js"
+  preflight: "pnpm run preflight; if dependency installation cannot run, record the blocker and run available direct preflight validators without retrying installation."
+acceptance_criteria:
+  - "Same-time quotes are excluded; a later quote is selected for entry and exit."
+  - "Both reference and quote returns include the same two-sided fee calculation."
+  - "Insufficient size, missing quotes, invalid quote order, and invalid numeric input produce UNMEASURABLE."
+  - "The comparator is deterministic and reads no files, network, market data, server, or host state."
+safety:
+  PAPER_ONLY: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  market_data_access: none
+  host_or_server_changes: none
+implementation:
+  pull_request: 3400
+  branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  code_commit: df2d3c82e8620352b27f966a90450e117ab54c8e
+  base_commit: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
+  exact_head_ci: "Run 46833338803 and required companion workflows passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e. Subsequent AIPOS-only evidence commit will require its own checks."
+  review: "No independent non-author review yet. Keep the PR Draft."

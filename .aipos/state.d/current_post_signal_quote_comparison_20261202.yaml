@@ -1,0 +1,13 @@
+current_post_signal_quote_comparison_20261202:
+  work_order: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  status: CODE_CI_PASS_PENDING_EVIDENCE_HEAD_CI_AND_NON_AUTHOR_REVIEW
+  branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  pull_request: 3400
+  implementation_sha: df2d3c82e8620352b27f966a90450e117ab54c8e
+  base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
+  scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
+  validation: "Focused synthetic test 3/3 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML, provenance, drift, cross-AI conformance, and workflow authority checks PASS. Full pnpm preflight incomplete: attempted dependency installation hit ENOSPC after npm registry access; generated cache/node_modules removed."
+  limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness, event-time provenance, actual fills, market impact, and achievable profit unverified."
+  latest_ci: "Run 46833338803 and required companion checks passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e; evidence-only update requires fresh exact-head check."
+  next: "Verify checks for the latest AIPOS evidence commit, obtain independent non-author review, and keep Draft until owner/release path handles subsequent steps."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
