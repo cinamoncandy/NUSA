@@ -82,7 +82,7 @@ function makeInputs({ days = 3, observed = true, event = eventRun(500, "success"
     fs.writeFileSync(path.join(dir, "obs.log"), ["noise line", ...lines, "echo \"COHORT1_CHECKPOINT $digest\""].join("\n") + "\n");
     fs.writeFileSync(path.join(dir, "registration.bin"), registration);
     if (days > 0 && first) {
-      fs.writeFileSync(path.join(dir, "first-candidates.json"), JSON.stringify([{ run: runMeta(first.id, { created_at: first.createdAt }), lastObservationDay: dayText(0) }]));
+      fs.writeFileSync(path.join(dir, "first-candidates.json"), JSON.stringify({ complete: true, candidates: [{ run: runMeta(first.id, { created_at: first.createdAt }), lastObservationDay: dayText(0), artifactAvailable: true }] }));
     }
   }
   return dir;
@@ -256,18 +256,20 @@ test("A6 publication.json: freshness comes from the injected clock, changes ever
 });
 
 // ---- first observation run ----
+const metaRun = (id, created, head = HEAD_A) => publisher.validateRecorderRun(runMeta(id, { created_at: created, head_sha: head }), REPO);
+const cand = (id, created, day, artifactAvailable = true) => ({ run: metaRun(id, created), lastObservationDay: day, artifactAvailable });
+const listing = (candidates, complete = true) => ({ complete, candidates });
+const writeListing = (inputs, value) => fs.writeFileSync(path.join(inputs, "first-candidates.json"), JSON.stringify(value));
+const rawCand = (id, created, day, artifactAvailable = true) => ({ run: runMeta(id, { created_at: created }), lastObservationDay: day, artifactAvailable });
+
 test("the first observation run is chosen once, then only re-verified from run metadata; a changed record stops the publisher", () => {
-  const meta = (id, created, head = HEAD_A) => publisher.validateRecorderRun(runMeta(id, { created_at: created, head_sha: head }), REPO);
-  assert.deepEqual(publisher.selectFirstObservationRun([
-    { run: meta(90, "2026-12-05T00:40:30Z"), lastObservationDay: null },
-    { run: meta(100, "2026-12-06T00:40:30Z"), lastObservationDay: "2026-12-06" },
-    { run: meta(101, "2026-12-07T00:40:30Z"), lastObservationDay: "2026-12-07" },
-  ]), { id: 100, headSha: HEAD_A, createdAtUtc: "2026-12-06T00:40:30Z" });
-  assert.equal(publisher.selectFirstObservationRun([{ run: meta(90, "2026-12-05T00:40:30Z"), lastObservationDay: null }]), null);
+  assert.deepEqual(publisher.selectFirstObservationRun(listing([
+    cand(90, "2026-12-05T00:40:30Z", null), cand(100, "2026-12-06T00:40:30Z", "2026-12-06"), cand(101, "2026-12-07T00:40:30Z", "2026-12-07"),
+  ])), { id: 100, headSha: HEAD_A, createdAtUtc: "2026-12-06T00:40:30Z" });
   const stored = { id: 100, headSha: HEAD_A, createdAtUtc: "2026-12-06T00:40:30Z" };
-  assert.deepEqual(publisher.verifyStoredFirstRun(stored, meta(100, "2026-12-06T00:40:30Z")), stored);
-  throwsCode(() => publisher.verifyStoredFirstRun(stored, meta(100, "2026-12-06T00:40:30Z", HEAD_B)), "FIRST_RUN_REVERIFY_FAILED");
-  throwsCode(() => publisher.verifyStoredFirstRun(stored, meta(101, "2026-12-06T00:40:30Z")), "FIRST_RUN_REVERIFY_FAILED");
+  assert.deepEqual(publisher.verifyStoredFirstRun(stored, metaRun(100, "2026-12-06T00:40:30Z")), stored);
+  throwsCode(() => publisher.verifyStoredFirstRun(stored, metaRun(100, "2026-12-06T00:40:30Z", HEAD_B)), "FIRST_RUN_REVERIFY_FAILED");
+  throwsCode(() => publisher.verifyStoredFirstRun(stored, metaRun(101, "2026-12-06T00:40:30Z")), "FIRST_RUN_REVERIFY_FAILED");
   // End to end: a stored record is used without candidates; a failing re-verification stops the build and nothing is written.
   const inputs = makeInputs({ first: null });
   fs.writeFileSync(path.join(inputs, "stored-publication.json"), JSON.stringify({ firstObservationRun: stored }));
@@ -275,10 +277,65 @@ test("the first observation run is chosen once, then only re-verified from run m
   assert.deepEqual(JSON.parse(buildWith(inputs).publicationText).firstObservationRun, stored);
   fs.writeFileSync(path.join(inputs, "first-run-meta.json"), JSON.stringify(runMeta(100, { created_at: "2026-12-06T00:40:30Z", conclusion: "failure" })));
   noFiles(inputs, null, "RECORDER_RUN_INVALID");
-  // Observation started but no record and no candidate found: fail closed.
-  const undetermined = makeInputs({ first: null });
-  fs.writeFileSync(path.join(undetermined, "first-candidates.json"), JSON.stringify([{ run: runMeta(90), lastObservationDay: null }]));
-  noFiles(undetermined, null, "FIRST_RUN_UNDETERMINED");
+});
+
+test("FIRST_RUN_UNDETERMINED: no candidate with an observation day, no listing, or an empty list stops the publisher", () => {
+  throwsCode(() => publisher.selectFirstObservationRun(listing([cand(90, "2026-12-05T00:40:30Z", null)])), "FIRST_RUN_UNDETERMINED");
+  throwsCode(() => publisher.selectFirstObservationRun(listing([])), "FIRST_RUN_UNDETERMINED");
+  throwsCode(() => publisher.selectFirstObservationRun(null), "FIRST_RUN_UNDETERMINED");
+  const inputs = makeInputs({ first: null });
+  writeListing(inputs, { complete: true, candidates: [rawCand(90, "2026-12-05T00:40:30Z", null)] });
+  noFiles(inputs, null, "FIRST_RUN_UNDETERMINED");
+});
+
+test("regression: the artifact of the FIRST observation run is expired or missing, so the next run is never taken as the first (FIRST_RUN_UNDETERMINED)", () => {
+  // Run 100 recorded the first observation day, but its artifact has expired; run 101 (the next day) still has one with a day.
+  const expiredFirst = listing([
+    cand(90, "2026-12-05T00:40:30Z", null),
+    cand(100, "2026-12-06T00:40:30Z", null, false),
+    cand(101, "2026-12-07T00:40:30Z", "2026-12-07"),
+  ]);
+  throwsCode(() => publisher.selectFirstObservationRun(expiredFirst), "FIRST_RUN_UNDETERMINED");
+  // The same, if the walk already stopped at the unavailable run (what the workflow writes).
+  throwsCode(() => publisher.selectFirstObservationRun(listing([cand(90, "2026-12-05T00:40:30Z", null), cand(100, "2026-12-06T00:40:30Z", null, false)])), "FIRST_RUN_UNDETERMINED");
+  // An unavailable run anywhere before the answer stops it, also the oldest one.
+  throwsCode(() => publisher.selectFirstObservationRun(listing([cand(80, "2026-12-04T00:40:30Z", null, false), cand(100, "2026-12-06T00:40:30Z", "2026-12-06")])), "FIRST_RUN_UNDETERMINED");
+  // End to end through the build: nothing is written, and an observation run whose own artifact is fine does not rescue it.
+  const inputs = makeInputs({ first: null });
+  writeListing(inputs, { complete: true, candidates: [rawCand(90, "2026-12-05T00:40:30Z", null), rawCand(100, "2026-12-06T00:40:30Z", null, false)] });
+  noFiles(inputs, null, "FIRST_RUN_UNDETERMINED");
+  // Positive control: with every artifact present the earliest run with a day is the first.
+  assert.equal(publisher.selectFirstObservationRun(listing([cand(90, "2026-12-05T00:40:30Z", null), cand(100, "2026-12-06T00:40:30Z", "2026-12-06")])).id, 100);
+});
+
+test("regression: more than 100 past runs. An incomplete list (not read to its end) is no proof; the first observation as the 101st past run is found only from the complete list", () => {
+  const run = (index) => `2026-${String(Math.floor(index / 28) + 1).padStart(2, "0")}-${String((index % 28) + 1).padStart(2, "0")}T00:40:30Z`;
+  // 130 successful runs, oldest first: runs 1..100 have no observation day, run 101 is the first with one.
+  const all = Array.from({ length: 130 }, (_, i) => cand(1000 + i, run(i), i + 1 >= 101 ? dayText(i + 1 - 101) : null));
+  // What the first page alone (the newest 100) would show: no run without an observation day, i.e. the first 30 runs are missing.
+  const newestHundred = all.slice(30);
+  throwsCode(() => publisher.selectFirstObservationRun(listing(newestHundred, false)), "FIRST_RUN_UNDETERMINED");
+  throwsCode(() => publisher.selectFirstObservationRun(listing(all, false)), "FIRST_RUN_UNDETERMINED");
+  // Without the completeness flag even a list that happens to contain the answer is refused.
+  assert.equal(publisher.selectFirstObservationRun(listing(all.slice(0, 101), true)).id, 1100, "the 101st past run, from the complete list");
+  assert.equal(publisher.selectFirstObservationRun(listing(all, true)).id, 1100);
+  // End to end: incomplete -> nothing written; complete -> published with the 101st run as the first observation.
+  const incomplete = makeInputs({ first: null });
+  writeListing(incomplete, { complete: false, candidates: all.slice(0, 101).map((c) => rawCand(c.run.id, c.run.createdAtUtc, c.lastObservationDay, true)) });
+  noFiles(incomplete, null, "FIRST_RUN_UNDETERMINED");
+  const complete = makeInputs({ first: null });
+  writeListing(complete, { complete: true, candidates: all.slice(0, 101).map((c) => rawCand(c.run.id, c.run.createdAtUtc, c.lastObservationDay, true)) });
+  assert.equal(JSON.parse(buildWith(complete).publicationText).firstObservationRun.id, 1100);
+});
+
+test("the workflow reads the run list page by page, records whether it reached the end, and stops its walk at the first run without an artifact", () => {
+  const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/research-alpha-lab-status-publisher.yml"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(workflow, /per_page=100&page=\$page/);
+  assert.match(workflow, /total_count/);
+  assert.match(workflow, /if \[ "\$collected" -eq "\$total" \]; then complete=true; fi/);
+  assert.match(workflow, /artifactAvailable: false/);
+  assert.match(workflow, /\{complete: \$complete, candidates: \.\}/);
+  assert.doesNotMatch(workflow, /if \[ -z "\$artifact_id" \]; then continue; fi/, "a run without an artifact is never skipped");
 });
 
 // ---- pure helpers ----

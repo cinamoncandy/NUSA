@@ -127,16 +127,23 @@ function validateRecorderRun(meta, repository) {
   return { id: meta.id, head_sha: meta.head_sha, run_attempt: meta.run_attempt, createdAtUtc };
 }
 
-/** The earliest successful recorder run whose checkpoint has an observation day. Candidates are oldest first. */
-function selectFirstObservationRun(candidates) {
-  if (!Array.isArray(candidates)) fail("FIRST_RUN_CANDIDATES_INVALID");
-  for (const candidate of candidates) {
-    if (!isRecord(candidate) || !isRecord(candidate.run)) fail("FIRST_RUN_CANDIDATES_INVALID");
+/**
+ * The earliest successful recorder run whose checkpoint has an observation day. The first observation can only be PROVEN, never assumed:
+ * - the run list must be complete (the workflow pages through it and says so; a list it could not read to the end is not proof);
+ * - walking oldest first, every run before the first observation must have an unexpired artifact whose checkpoint shows no observation day. A run whose
+ *   artifact is missing or expired could itself have been the first observation, so the walk stops there: the next run is NEVER taken as the first.
+ * Anything else is FIRST_RUN_UNDETERMINED.
+ */
+function selectFirstObservationRun(listing) {
+  if (!isRecord(listing) || listing.complete !== true || !Array.isArray(listing.candidates)) fail("FIRST_RUN_UNDETERMINED");
+  for (const candidate of listing.candidates) {
+    if (!isRecord(candidate) || !isRecord(candidate.run) || typeof candidate.artifactAvailable !== "boolean") fail("FIRST_RUN_CANDIDATES_INVALID");
+    if (candidate.artifactAvailable !== true) fail("FIRST_RUN_UNDETERMINED");
     if (candidate.lastObservationDay !== null && candidate.lastObservationDay !== undefined) {
       return { id: candidate.run.id, headSha: candidate.run.head_sha, createdAtUtc: candidate.run.createdAtUtc };
     }
   }
-  return null;
+  fail("FIRST_RUN_UNDETERMINED");
 }
 
 /** A stored first-observation record must still match the run's own metadata (run exists, success, scheduled, main, same head sha). */
@@ -253,9 +260,10 @@ function build({ inDir, outDir, repoRoot, repository }) {
   if (stored !== null) {
     firstObservationRun = verifyStoredFirstRun(stored, validateRecorderRun(readJson(path.join(inDir, "first-run-meta.json")), repository));
   } else if (lastObservationDay !== null) {
-    const candidates = readJson(path.join(inDir, "first-candidates.json")).map((candidate) => ({
-      run: validateRecorderRun(candidate.run, repository), lastObservationDay: candidate.lastObservationDay }));
-    firstObservationRun = selectFirstObservationRun(candidates);
+    const listing = readJson(path.join(inDir, "first-candidates.json"));
+    const candidates = Array.isArray(listing?.candidates) ? listing.candidates.map((candidate) => ({
+      run: validateRecorderRun(candidate.run, repository), lastObservationDay: candidate.lastObservationDay, artifactAvailable: candidate.artifactAvailable })) : null;
+    firstObservationRun = selectFirstObservationRun({ complete: listing?.complete, candidates });
     if (firstObservationRun === null) fail("FIRST_RUN_UNDETERMINED");
   }
 

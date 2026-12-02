@@ -109,21 +109,44 @@ jobs:
             # Re-verify from run METADATA only; no old artifact is downloaded.
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$stored_id" > "$IN_DIR/first-run-meta.json"
           elif [ -n "$OBS_RUN_ID" ] && [ "$(jq -r '.contents.lastObservationDay // empty' "$IN_DIR/artifact/checkpoint.json")" != "" ]; then
-            # No record yet and the observation has started: find the earliest successful scheduled main run whose checkpoint has an observation day.
-            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=success&per_page=100")"
-            ids="$(jq -r '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and .event == "schedule")] | sort_by(.created_at) | .[].id' <<< "$runs")"
-            printf '[]\n' > "$IN_DIR/first-candidates.json"
+            # No record yet and the observation has started: PROVE which successful scheduled main run was the first with an observation day.
+            # 1) read the whole run list, page by page; a list that could not be read to its end is recorded as incomplete (the script then stops);
+            # 2) walk it oldest first; a run without an unexpired artifact stops the walk (the next run is never assumed to be the first).
+            : > "$IN_DIR/pages.list"
+            page=1
+            collected=0
+            total=0
+            while :; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=success&per_page=100&page=$page" > "$RUNNER_TEMP/runs-page-$page.json"
+              echo "$RUNNER_TEMP/runs-page-$page.json" >> "$IN_DIR/pages.list"
+              total="$(jq -r '.total_count' "$RUNNER_TEMP/runs-page-$page.json")"
+              count="$(jq -r '.workflow_runs | length' "$RUNNER_TEMP/runs-page-$page.json")"
+              collected=$((collected + count))
+              if [ "$count" -lt 100 ] || [ "$collected" -ge "$total" ] || [ "$page" -ge 30 ]; then break; fi
+              page=$((page + 1))
+            done
+            complete=false
+            if [ "$collected" -eq "$total" ]; then complete=true; fi
+            # shellcheck disable=SC2046
+            jq -s '[.[].workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and .event == "schedule")] | sort_by(.created_at)' $(cat "$IN_DIR/pages.list") > "$RUNNER_TEMP/runs-all.json"
+            ids="$(jq -r '.[].id' "$RUNNER_TEMP/runs-all.json")"
+            printf '[]\n' > "$IN_DIR/first-candidates.list"
             for id in $ids; do
               artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0].id // empty')"
-              if [ -z "$artifact_id" ]; then continue; fi
+              meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+              if [ -z "$artifact_id" ]; then
+                jq -c --argjson run "$meta" '. + [{run: $run, lastObservationDay: null, artifactAvailable: false}]' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.next"
+                mv "$IN_DIR/first-candidates.next" "$IN_DIR/first-candidates.list"
+                break
+              fi
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/candidate.zip"
               day="$(unzip -p "$RUNNER_TEMP/candidate.zip" checkpoint.json | jq -r '.contents.lastObservationDay // empty')"
               rm -f "$RUNNER_TEMP/candidate.zip"
-              meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
-              jq -c --argjson run "$meta" --arg day "$day" '. + [{run: $run, lastObservationDay: (if $day == "" then null else $day end)}]' "$IN_DIR/first-candidates.json" > "$IN_DIR/first-candidates.next"
-              mv "$IN_DIR/first-candidates.next" "$IN_DIR/first-candidates.json"
+              jq -c --argjson run "$meta" --arg day "$day" '. + [{run: $run, lastObservationDay: (if $day == "" then null else $day end), artifactAvailable: true}]' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.next"
+              mv "$IN_DIR/first-candidates.next" "$IN_DIR/first-candidates.list"
               if [ -n "$day" ]; then break; fi
             done
+            jq -c --argjson complete "$complete" '{complete: $complete, candidates: .}' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.json"
           fi
 
           # The last commit that touched the evaluation schedule, and whether it is an ancestor of the first observation run's commit.
@@ -132,7 +155,7 @@ jobs:
           if [ -f "$IN_DIR/first-run-meta.json" ]; then
             first_sha="$(jq -r '.head_sha' "$IN_DIR/first-run-meta.json")"
           elif [ -f "$IN_DIR/first-candidates.json" ]; then
-            first_sha="$(jq -r '[.[] | select(.lastObservationDay != null)] | .[0].run.head_sha // empty' "$IN_DIR/first-candidates.json")"
+            first_sha="$(jq -r '[.candidates[] | select(.artifactAvailable == true and .lastObservationDay != null)] | .[0].run.head_sha // empty' "$IN_DIR/first-candidates.json")"
           fi
           echo false > "$IN_DIR/ancestor.txt"
           schedule_sha="$(cut -f1 "$IN_DIR/schedule-commit.txt")"
