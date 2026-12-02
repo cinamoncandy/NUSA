@@ -42,13 +42,6 @@ The source is an unverified social-media post: a retail trader says his expert a
 | N2 | Reserve annual alpha for filters (a separate small pool, for example 0.005 per filter, so the cohort 1 budget 0.0375 of 0.05 is not touched) | Keep the programme budget 0.05; decide the per-filter amount only when the first filter is drafted |
 | N3 | First candidate to draft after 2026-12-10: a **spread-versus-expected-edge** filter on the existing cohort 1 strategies, using the accepted quote comparison | Yes, as a draft registration PR, after the order-book window opens |
 
-### 7.1 Two more controls from a third external prompt (a regime-switching bot prompt, 2026-12-02); owner decision N5 approved ("예")
-That prompt sorts bars into four "regimes" with a strategy per regime and a nightly list of improvements. The regime split, its percentile cut-offs (for example "top 10 % volatility"), its bar counts and its bracketed numbers are unsourced placeholders, and a strategy per regime multiplies the choices to tune; none of it is used. Two checks in it are worth keeping as registration controls:
-5. **Named stress windows.** Every registration states, before any look, which known crisis windows (for example March 2020 and the 2022 bear market) its data covers and reports the result inside them next to the full period. A window that the available data does not cover, or that lies inside a sealed holdout, is listed as NOT TESTED, never silently dropped. Whether the exchange data the lab uses reaches those windows was NOT checked here; this control only requires the statement.
-6. **Look-ahead check.** A registration states, before any look, that the signal uses only closed bars (nothing from the bar being decided) and names the test that shows it (for example: recomputing the signal from data truncated at the decision time gives the identical value). The cohort 1 recorder is described as using closed days only; that is not re-verified by this note.
-
-Neither control is a gate on the running cohort 1; both apply to future registrations. No regime classifier is adopted.
-
 ## 6. Not done here
 No hypothesis is registered; no code, schedule, threshold, limit or authority changed; the post's link was not opened.
 
@@ -64,3 +57,10 @@ The owner also pasted two images of an unverified "+EV strategy miner" prompt fo
 **Honest limit:** whether the Alpha Lab already runs a random-data (shuffled price) null test was not checked here; if it does not, a shuffled-data control is a candidate for a later design, not a claim.
 
 Owner decision **N4**: adopt controls 1 to 4 for every future registration. **Approved by the owner on 2026-12-02 ("흡수할거만 해").** They are available as a small offline tool, `scripts/alpha-lab/trial-controls.js` (tests: `tests/alpha-lab-trial-controls.test.js`): `breakEvenWinRate`, `shrinkWinRate` (the prior strength must be passed in, there is no hidden default), `appendTrial` / `verifyTrialLog` / `countTrials` (an append-only, hash-chained trial log; a damaged log is never written to; ideas are counted apart from variants). The tool registers nothing, reads no market data and changes no cohort, schedule, threshold or limit; using it is a rule for future registrations, not a gate on the running cohort 1.
+
+### 7.1 Two more controls from a third external prompt (a regime-switching bot prompt, 2026-12-02); owner decision N5 approved ("예")
+That prompt sorts bars into four "regimes" with a strategy per regime and a nightly list of improvements. The regime split, its percentile cut-offs (for example "top 10 % volatility"), its bar counts and its bracketed numbers are unsourced placeholders, and a strategy per regime multiplies the choices to tune; none of it is used. Two checks in it are worth keeping as registration controls:
+5. **Named stress windows.** Every registration states, before any look, which known crisis windows (for example March 2020 and the 2022 bear market) its data covers and reports the result inside them next to the full period. A window that the available data does not cover, or that lies inside a sealed holdout, is listed as NOT TESTED, never silently dropped. Whether the exchange data the lab uses reaches those windows was NOT checked here; this control only requires the statement.
+6. **Look-ahead check.** A registration states, before any look, that the signal uses only closed bars (nothing from the bar being decided) and names the test that shows it (for example: recomputing the signal from data truncated at the decision time gives the identical value). The cohort 1 recorder is described as using closed days only; that is not re-verified by this note.
+
+Neither control is a gate on the running cohort 1; both apply to future registrations. No regime classifier is adopted.
