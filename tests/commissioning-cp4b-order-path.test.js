@@ -281,3 +281,9 @@ test("C1 a ceiling just above the minimum that the quantity grid cannot reach gi
   const p = buildCommissioningPortfolioPlan({ ...input({ decision: { allocation: 0.050503 } }), referencePrice: 70_000_000, observedQuote: undefined });
   assert.equal(p, null);
 });
+
+test("C2 the \"no authority\" singleton answers exactly ABSENT to the real guard for any query (the commissioning route needs no extra statistical question)", () => {
+  const { NO_PAPER_TRADE_PERMISSION_AUTHORITY, refusePaperTradePermission } = require("../dist/apps/cloud/src/paperTradePermissionGuard.js");
+  for (const q of [{ decisionId: "x", strategyId: "s", market: MARKET }, { decisionId: "", strategyId: "", market: "" }]) assert.equal(refusePaperTradePermission(NO_PAPER_TRADE_PERMISSION_AUTHORITY, q, 1_500), "PAPER_TRADE_PERMISSION_ABSENT");
+  assert.equal(Object.isFrozen(NO_PAPER_TRADE_PERMISSION_AUTHORITY), true);
+});

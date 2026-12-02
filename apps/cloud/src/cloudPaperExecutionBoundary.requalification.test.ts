@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const EXPECTED_EXECUTION_BLOB = "7e9798de1d622b73f20ce9c044633a209b3e390c";
+const EXPECTED_EXECUTION_BLOB = "8f5e012c606561ce2c7c10f5da3be05510c75e64";
 
 function gitBlobSha(content: string): string {
   const normalized = content.replace(/\r\n/g, "\n");
@@ -32,7 +32,7 @@ describe("EXECUTION exact-source re-qualification evidence", () => {
     assert.match(source, /this\.executionQuoteFailure\(tick\)/);
     assert.match(source, /automaticPaperConfidenceAllowsAction\(decision\.confidence\)/);
     assert.match(source, /tradePermissionAuthority: PaperTradePermissionAuthority/);
-    assert.equal(source.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 5); // the four statistical sites plus the CP4b commissioning probe (singleton "no authority" only; see commissioning-boundary.test.js)
+    assert.equal(source.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 4);
     assert.match(source, /PAPER_TRADE_PERMISSION|refusePaperTradePermission/);
     assert.doesNotMatch(source, /quantity = state\.cash \* investmentPercent/);
   });

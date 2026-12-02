@@ -462,11 +462,9 @@ test("T5: the account is opened only while a valid grant exists, and only as pap
 
 test("source pin: the boundary asks the commissioning authority only through the exact ABSENT code, once, at the four existing sites", () => {
   const src = fs.readFileSync("apps/cloud/src/cloudPaperExecutionBoundary.ts", "utf8");
-  assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 5, "the four statistical sites plus the CP4b probe (below)");
-  // CP4b C2: the one added question is a probe, asked only when the authority IS the "no authority" singleton (its answer can only be ABSENT, which the probe
-  // confirms with the real guard); it grants nothing and takes no second-check branch of its own.
+  assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 4, "the four statistical sites are unchanged in number");
+  // CP4b C2: the commissioning route adds NO statistical question; it is taken only for the "no authority" singleton, whose answer is always ABSENT.
   assert.match(src, /this\.options\.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY\) \{\s*const routed = this\.routeDecisionToCommissioning\(/);
-  assert.match(src, /if \(probe !== COMMISSIONING_ASKED_ON\) return undefined;/);
   assert.equal(src.split("this.commissioningSecondCheck(").length - 1, 4, "one call after each of the four sites");
   assert.match(src, /const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";/);
   assert.match(src, /if \(statistical != null && statistical !== COMMISSIONING_ASKED_ON\) return \{ refusal: statistical \};/);

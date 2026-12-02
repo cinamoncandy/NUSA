@@ -309,7 +309,7 @@ export class CloudPaperExecutionBoundary {
 
     // CP4b C2: with a valid grant and no statistical authority, the decision belongs to the commissioning account BEFORE any strategy-account state is read.
     if (this.commissioning?.openAccount != null && this.commissioning.planFor != null && this.options.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY) {
-      const routed = this.routeDecisionToCommissioning(tick, decision, candidateBinding.candidateId);
+      const routed = this.routeDecisionToCommissioning(tick);
       if (routed != null) return routed;
     }
 
@@ -420,12 +420,11 @@ export class CloudPaperExecutionBoundary {
   }
 
   /**
-   * CP4b C2. Asked only when the statistical authority is the "no authority" singleton (so its answer is exactly ABSENT, confirmed here with the
-   * real guard) AND a valid grant opened the commissioning account. Returns undefined (today's path, unchanged) otherwise.
+   * CP4b C2. Reached only when the statistical authority is the "no authority" singleton, whose answer for any query is exactly ABSENT (it holds no
+   * permit: `latestPermit` returns null; pinned by a test that asks the real guard), AND a valid grant opened the commissioning account. Otherwise
+   * undefined: today's path, unchanged. It adds no statistical question: the four existing sites stay the only ones.
    */
-  private routeDecisionToCommissioning(tick: PaperExecutionTick & { readonly investmentPercent?: number }, decision: PaperExecutionTick["decisions"][number], candidateId: string): PaperExecutionResult | undefined {
-    const probe = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: `commissioning-probe:${tick.market}:${decision.decidedAt}`, strategyId: candidateId, market: tick.market.trim().toUpperCase() }, tick.now);
-    if (probe !== COMMISSIONING_ASKED_ON) return undefined;
+  private routeDecisionToCommissioning(tick: PaperExecutionTick & { readonly investmentPercent?: number }): PaperExecutionResult | undefined {
     let account: CommissioningAccount | undefined;
     try { account = this.commissioning?.openAccount?.(); } catch { account = undefined; }
     if (account == null) return undefined;
