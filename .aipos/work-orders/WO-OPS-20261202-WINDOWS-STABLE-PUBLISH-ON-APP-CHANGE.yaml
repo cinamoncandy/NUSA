@@ -1,0 +1,30 @@
+id: WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+title: "Windows stable release: publish automatically only when the app bundle changed since the last nusa-windows publish"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-02. The owner approved changing the automatic publish policy of the Windows stable installer: do not publish on every successful main CI; publish only when a change that affects the shipped app arrived since the last nusa-windows publish."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host deployment, no order path, no safety authority and no risk/capital file changes."
+  - "Keep every existing guard: the exact-main check, the successful CI evidence for the exact source commit, the stale workflow_run skip, concurrency, and the manual owner dispatch path (workflow_dispatch with source_sha), which ALWAYS publishes without the path filter."
+  - "FAIL OPEN TO PUBLISH: when the changed files cannot be determined or a file cannot be classified (unknown path, API error, missing last-publish commit, a diff too large to list, the last published commit not an ancestor of the source), the decision is PUBLISH, never skip. Only a positive proof that every changed file is in the non-app list may skip."
+  - "The non-app list (skip only if ALL changed files match): docs/**, research/**, .aipos/**, *.md, scripts/alpha-lab/**, and tests that are not shipped. The app list is everything else, in particular apps/desktop/**, apps/renderer/**, apps/src/**, packages/**, package.json, pnpm-lock.yaml, build and installer scripts, and the workflow file itself. A change to apps/cloud/** or apps/mobile/** is treated as app-affecting unless the work proves they are not in the installer (then the list is documented in the test)."
+  - "The classification is a pure, tested function in a small script (for example scripts/windows-release-impact.js) so the workflow YAML only calls it. The workflow keeps pinned actions and a minimal permission set; .github/workflow-authority-map.json changes only if a job's write set really changes, and then by the ratchet rules."
+  - "One branch, one draft PR, a non-author review of the exact head, no self-approval, no merge by the author. This touches a workflow and is release-path-sensitive: the owner says Ready."
+deliverables:
+  - id: W1
+    what: "Read the last published source commit: the nusa-windows release targetCommitish (or the provenance asset) via gh api; compare it with the source commit (compare API, paginated), and feed the file list to the classifier. Output applicable=publish|skip with a one-line reason in the job summary."
+  - id: W2
+    what: "The classifier script and tests: research-only change skips; docs-only change skips; mixed docs plus app file publishes; apps/desktop change publishes; the workflow file change publishes; unknown path publishes; empty list publishes (cannot prove anything); API failure publishes; last publish not an ancestor publishes; more than the API page limit of files publishes; a rename from an app path to a non-app path publishes (both sides are checked)."
+  - id: W3
+    what: "Workflow changes: the resolve job runs the decision for workflow_run events only; workflow_dispatch skips the decision and publishes as today. A skipped publish is a successful, visible run with the reason, not a failure."
+acceptance_tests:
+  - "T1 every case of W2 passes, and each fails when its check is removed (mutation-checked)."
+  - "T2 the existing windows-desktop-stable-release-workflow test and windows-desktop-auto-update test pass unchanged (or are extended, never weakened)."
+  - "T3 a test pins that workflow_dispatch has no path filter and that the stale and exact-main checks are unchanged."
+  - "T4 validate-workflow-authority-map, validate-workflow-action-pins and validate-platform-independent-tests pass."
+allowed_paths: [".github/workflows/windows-desktop-stable-release.yml", "scripts/windows-release-impact.js", "tests/windows-release-impact*.test.js", "tests/windows-desktop-stable-release-workflow.test.js", ".github/workflow-authority-map.json (only if the ratchet requires it)", ".aipos/handoffs/ and .aipos/state.d/ entries"]
+forbidden_paths: ["any other workflow", "deploy/**", "apps/**", "packages/**", "any policy, threshold, limit or capital file", "release signing or secret handling"]
+out_of_scope: ["the Android stable release policy", "the host deployment and convergence receipts", "any change to what the installer contains"]

@@ -27,6 +27,8 @@ const DEFAULTS = Object.freeze({
   // Volatile directory (tmpfs): the stop marker and the single-use start grant live here, so a reboot erases both and the durable
   // state file alone decides what may start after a boot.
   runDir: "/run/nusa-control",
+  // Volatile, root-owned directory the read-only cloud mounts: one grant file per grant plus the nonce record (CP2 contract). Created by the install, never by a verb.
+  grantDir: "/run/nusa-commissioning",
   grantTtlMs: 60_000,
   // The reviewed host helper does the real activation (design C4 3.6); the controller runs it as a child while it holds the lock.
   helperPath: "/opt/nusa/bin/nusa-release-step",
@@ -52,6 +54,35 @@ const DEFAULTS = Object.freeze({
   // periodic verify does not stop a healthy collector whose /health is slow meanwhile. Hard limit; tied to one build sha and one boot.
   maintenanceMaxMs: 60 * 60 * 1000,
 });
+
+// ---- commissioning grant constants and the canonical file form (grant_file_contract, CP2 work order) ----------------------------
+const GRANT_CLASS = "COMMISSIONING";
+const GRANT_CLASS_ARG = "commissioning";
+const GRANT_MARKET = "KRW-BTC";
+const GRANT_NONCE_NAME = "commissioning-nonce";
+const GRANT_LOG_NAME = "grant-log.jsonl";
+const GRANT_LIMITS = Object.freeze({ maxTtlMs: 24 * 3_600_000, maxTotalMs: 7 * 24 * 3_600_000, maxOrderNotionalKrw: 10_000, minOrderKrw: 5_050, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4 });
+// OWNER-YYYYMMDD-<token>: the date must be within 3 days before and 1 day after now (time zone tolerance); each ref is usable once, ever.
+const APPROVAL_REF = /^OWNER-(\d{4})(\d{2})(\d{2})-[A-Za-z0-9]{4,40}$/;
+const REF_MAX_AGE_MS = 3 * 86_400_000;
+const REF_MAX_AHEAD_MS = 86_400_000;
+const GRANT_FIELDS = Object.freeze(["bootId", "buildSha", "caps", "class", "expiresAt", "fileSha256", "grantId", "issuedAt", "nonce", "ownerApprovalRef"]);
+function canonicalJson(v) {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
+  if (v !== null && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+// fileSha256 is the SHA-256 (hex) of the canonical JSON of all the other fields; it detects partial writes, it is not a MAC.
+const grantHash = (body) => require("node:crypto").createHash("sha256").update(canonicalJson(body)).digest("hex");
+const grantFileText = (body) => `${canonicalJson({ ...body, fileSha256: grantHash(body) })}\n`;
+function parseGrantText(text) {
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  if (!(o && typeof o === "object" && !Array.isArray(o)) || Object.keys(o).sort().join() !== GRANT_FIELDS.join()) return null;
+  const { fileSha256, ...rest } = o;
+  if (o.class !== GRANT_CLASS || fileSha256 !== grantHash(rest) || text !== `${canonicalJson(o)}\n`) return null;
+  if (!(o.caps && typeof o.caps === "object" && Number.isSafeInteger(o.caps.maxOrdersPerGrant) && Number.isSafeInteger(o.issuedAt) && Number.isSafeInteger(o.expiresAt) && typeof o.grantId === "string")) return null;
+  return o;
+}
 
 class ControlError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -446,11 +477,12 @@ function makeController(deps) {
   // progress), always stops the units, and records STOPPED afterwards if it can.
   const stop = async () => {
     const markerCreated = createMarker();
+    const grantProblems = removeGrant(); // orders end first: the grant is removed before anything else
     clearWindow(); // a stop request ends any maintenance window at once
     recoverRelease(); // repairs link and record of an interrupted release; the stop below goes on whatever it says
     let r = store.read();
     if (r.ok) { try { store.write(r.state.version, { ...r.state, version: r.state.version + 1, intent: { verb: "stop", version: r.state.version + 1, at: now() } }); } catch { /* the stop goes on without the marker */ } }
-    const problems = stopAll(sys);
+    const problems = [...stopAll(sys), ...grantProblems];
     let stateRecorded = false;
     let stateProblem = null;
     r = store.read();
@@ -467,6 +499,8 @@ function makeController(deps) {
     // A refused collect changes nothing when the host is already stopped; if owned units are running in a state the
     // controller cannot vouch for (invalid record, other build, unproven build), it stops them instead of leaving them.
     const refuse = (code, detail) => (anyOwnedUnitRunning() ? stoppedResult(code, { detail }) : { ok: false, code, detail });
+    const grantLeft = removeGrant(); // collect ends orders: any live grant goes first
+    if (grantLeft.length > 0) return stoppedResult("GRANT_NOT_REMOVED", { detail: grantLeft.join(",") });
     const rec = recoverRelease();
     if (rec.recovered && !rec.ok) return { ok: false, code: rec.code, problems: rec.problems, detail: rec.detail };
     // An explicit collect by the owner may clear a LEFTOVER stop marker, only when no live process matches it and the record says STOPPED.
@@ -749,8 +783,164 @@ function makeController(deps) {
     } catch (e) { return settleStopped(e.code || "RELEASE_ERROR"); }
   };
 
+  // ---- commissioning grant (WO-RISK-20261202-COMMISSIONING-CP1; file format = grant_file_contract of the CP2 work order) ----------
+  // The verb only writes the grant file, its single-use nonce record and a durable log record. It never changes the desired mode, the
+  // mode file or any unit: PAPER_ORDERS stays unrepresentable in the state file (validateState) and unwritable (writeModeFile).
+  const grantDir = cfg.grantDir;
+  const grantLogFile = path.join(cfg.stateDir, GRANT_LOG_NAME);
+  const nonceFile = path.join(grantDir, GRANT_NONCE_NAME);
+  const grantFilePath = (id) => path.join(grantDir, `grant-${id}.json`);
+  const listGrantDir = () => {
+    try { return { ok: true, names: fsx.readdirSync(grantDir) }; } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? { ok: true, names: [] } : { ok: false, names: [] }; }
+  };
+  const isGrantName = (n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n);
+  // Removes every grant artefact (grant files, the nonce record and leftover temp names). Returns the problems; empty means none remain.
+  const removeGrant = () => {
+    const problems = [];
+    const l1 = listGrantDir();
+    if (!l1.ok) return ["grant-dir-unreadable"];
+    for (const n of l1.names.filter(isGrantName)) { try { fsx.unlinkSync(path.join(grantDir, n)); } catch (e) { if (!(e && e.code === "ENOENT")) problems.push(`grant-not-removed:${n}`); } }
+    const l2 = listGrantDir();
+    if (!l2.ok) problems.push("grant-dir-unreadable");
+    else for (const n of l2.names.filter(isGrantName)) if (!problems.includes(`grant-not-removed:${n}`)) problems.push(`grant-not-removed:${n}`);
+    return problems;
+  };
+  const readGrantLog = () => {
+    let text;
+    try { text = readNoFollow(fsx, grantLogFile); } catch (e) { return e && e.code === "ENOENT" ? { ok: true, entries: [] } : { ok: false }; }
+    const entries = [];
+    for (const line of text.split("\n")) {
+      if (line === "") continue;
+      let o; try { o = JSON.parse(line); } catch { return { ok: false }; }
+      if (!(o && typeof o === "object" && typeof o.grantId === "string" && Number.isSafeInteger(o.issuedAt) && Number.isSafeInteger(o.expiresAt) && o.expiresAt >= o.issuedAt && typeof o.ownerApprovalRef === "string")) return { ok: false };
+      entries.push(o);
+    }
+    return { ok: true, entries };
+  };
+  const totalGrantedMs = (entries) => entries.reduce((a, e) => a + (e.expiresAt - e.issuedAt), 0);
+  const grantRandom = () => (deps.randomId || (() => require("node:crypto").randomBytes(16).toString("hex")))();
+  const parseGrantArgs = (argv) => {
+    const valueFlags = ["--class", "--ttl", "--sha", "--approval-ref", "--strategy-id", "--strategy-hash", "--scaled-max-order-notional", "--market", "--side", "--quantity"];
+    const f = {};
+    for (let i = 0; i < argv.length; i += 1) {
+      const a = argv[i];
+      if (a === "--close-only") { if ("closeOnly" in f) return null; f.closeOnly = true; continue; }
+      if (!valueFlags.includes(a) || i + 1 >= argv.length || a in f) return null;
+      f[a] = argv[i + 1]; i += 1;
+    }
+    return f;
+  };
+  const grantOrders = async (...argv) => {
+    const refuse = (code, detail) => ({ ok: false, code, ...(detail ? { detail } : {}) });
+    const ci = argv.indexOf("--class");
+    if (!(ci >= 0 && argv[ci + 1] === GRANT_CLASS_ARG)) return refuse("NOT_AVAILABLE", "grant-orders is available only as --class commissioning"); // REFUSAL:WRONG_CLASS
+    let uid = null; try { uid = deps.callerUid ? deps.callerUid() : null; } catch { uid = null; }
+    if (uid !== 0) return refuse("NOT_ROOT", "grant-orders runs only as root"); // REFUSAL:NOT_ROOT
+    const f = parseGrantArgs(argv);
+    if (!f) return refuse("BAD_ARGS"); // REFUSAL:BAD_ARGS
+    const closeOnly = f.closeOnly === true;
+    const ref = f["--approval-ref"];
+    if (typeof ref !== "string" || ref === "") return refuse("APPROVAL_REF_MISSING"); // REFUSAL:APPROVAL_REF_MISSING
+    const m = APPROVAL_REF.exec(ref);
+    if (!m) return refuse("APPROVAL_REF_FORMAT"); // REFUSAL:APPROVAL_REF_FORMAT
+    let t; try { t = now(); } catch { t = NaN; }
+    if (!Number.isSafeInteger(t) || t <= 0) return refuse("CLOCK_UNREADABLE"); // REFUSAL:CLOCK_UNREADABLE
+    const day = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const dd = new Date(day);
+    if (dd.getUTCFullYear() !== Number(m[1]) || dd.getUTCMonth() !== Number(m[2]) - 1 || dd.getUTCDate() !== Number(m[3])) return refuse("APPROVAL_REF_FORMAT");
+    if (t - day > REF_MAX_AGE_MS) return refuse("APPROVAL_REF_STALE"); // REFUSAL:APPROVAL_REF_STALE
+    if (day - t > REF_MAX_AHEAD_MS) return refuse("APPROVAL_REF_FUTURE"); // REFUSAL:APPROVAL_REF_FUTURE
+    const sha = f["--sha"];
+    if (!SHA.test(String(sha))) return refuse("BAD_SHA"); // REFUSAL:BAD_SHA
+    let ttlMs = 0;
+    if (!closeOnly) {
+      const ttlH = Number(f["--ttl"]);
+      if (f["--ttl"] === undefined || !Number.isFinite(ttlH) || ttlH <= 0) return refuse("TTL_INVALID"); // REFUSAL:TTL_INVALID
+      ttlMs = Math.round(ttlH * 3_600_000);
+      if (ttlMs < 60_000) return refuse("TTL_INVALID", "the minimum ttl is one minute"); // REFUSAL:TTL_MIN
+      if (ttlMs > GRANT_LIMITS.maxTtlMs) return refuse("TTL_TOO_LONG"); // REFUSAL:TTL_TOO_LONG
+    } else if (f["--ttl"] !== undefined) return refuse("BAD_ARGS", "--close-only takes no --ttl");
+    const sid = f["--strategy-id"]; const shash = f["--strategy-hash"];
+    if (!(typeof sid === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(sid) && typeof shash === "string" && /^[0-9a-f]{64}$/.test(shash))) return refuse("STRATEGY_PIN_INVALID"); // REFUSAL:STRATEGY_PIN
+    // Build the caps first: a request whose minimum order cannot fit under the cap is refused before anything is read or written.
+    let maxOrderNotionalKrw = 0;
+    if (!closeOnly) {
+      const scaled = Number(f["--scaled-max-order-notional"]);
+      if (f["--scaled-max-order-notional"] === undefined || !Number.isFinite(scaled) || scaled <= 0) return refuse("NOTIONAL_INPUT_INVALID");
+      maxOrderNotionalKrw = Math.min(GRANT_LIMITS.maxOrderNotionalKrw, Math.floor(scaled * 0.5));
+      if (maxOrderNotionalKrw < GRANT_LIMITS.minOrderKrw) return refuse("MINIMUM_ORDER_CANNOT_FIT", `cap ${maxOrderNotionalKrw} KRW is below ${GRANT_LIMITS.minOrderKrw} KRW`); // REFUSAL:MINIMUM_ORDER
+    }
+    if (closeOnly) {
+      if (f["--side"] !== "SELL") return refuse("CLOSE_ONLY_SIDE", "only SELL can be closed"); // REFUSAL:CLOSE_SIDE
+      if (f["--market"] !== GRANT_MARKET) return refuse("CLOSE_ONLY_MARKET", `only ${GRANT_MARKET}`); // REFUSAL:CLOSE_MARKET
+      if (f["--scaled-max-order-notional"] !== undefined) return refuse("BAD_ARGS");
+    }
+    // Host facts.
+    const l = listGrantDir();
+    if (!l.ok || l.names.some((n) => /^grant-/.test(n))) return refuse("LIVE_GRANT_PRESENT", "stop or collect removes the live grant first"); // REFUSAL:LIVE_GRANT
+    const r0 = store.read();
+    if (!r0.ok) return refuse("STATE_NOT_USABLE", r0.reason);
+    const cur = r0.state;
+    if (cur.desired !== "COLLECT_ONLY" || cur.intent !== null) return refuse("NOT_COLLECT_ONLY", "the record must say COLLECT_ONLY with no intent pending"); // REFUSAL:STATE_MODE
+    if (!cur.active || cur.active !== sha || currentSha() !== sha) return refuse("BUILD_MISMATCH", `running ${cur.active} link ${currentSha()}`); // REFUSAL:BUILD
+    let modeText = null; try { modeText = readNoFollow(fsx, cfg.modeFile); } catch { modeText = null; }
+    if (modeText !== "NUSA_RUN_MODE=COLLECT_ONLY\n") return refuse("MODE_FILE_NOT_COLLECT_ONLY"); // REFUSAL:MODE_FILE
+    if (markerState().present) return refuse("STOP_REQUESTED"); // REFUSAL:STOP_REQUESTED
+    if (!(await ordersOffSafe())) return refuse("ORDERS_NOT_OFF"); // REFUSAL:ORDERS_NOT_OFF
+    const v = await verifyRuntime(deps, cfg, cur.active, "COLLECT_ONLY");
+    if (!v.ok) return refuse("COLLECTOR_UNHEALTHY", v.reason); // REFUSAL:UNHEALTHY
+    let boot; try { boot = deps.bootId(); } catch { boot = null; }
+    if (typeof boot !== "string" || boot === "") return refuse("BOOT_ID_UNAVAILABLE");
+    const log = readGrantLog();
+    if (!log.ok) return refuse("GRANT_LOG_UNREADABLE"); // REFUSAL:LOG_UNREADABLE
+    if (log.entries.some((e) => e.ownerApprovalRef === ref)) return refuse("APPROVAL_REF_REUSED"); // REFUSAL:REF_REUSED
+    if (log.entries.some((e) => e.issuedAt > t)) return refuse("CLOCK_BACKWARDS"); // REFUSAL:CLOCK_BACKWARDS
+    if (!closeOnly && totalGrantedMs(log.entries) + ttlMs > GRANT_LIMITS.maxTotalMs) return refuse("TOTAL_DAYS_EXCEEDED", "a new written approval is needed"); // REFUSAL:TOTAL
+    let qty = null;
+    if (closeOnly) {
+      let pos = null; try { pos = deps.openCommissioningPosition ? await deps.openCommissioningPosition() : null; } catch { pos = null; }
+      if (!(pos && pos.market === GRANT_MARKET && Number.isFinite(pos.quantity) && pos.quantity > 0)) return refuse("NO_OPEN_POSITION"); // REFUSAL:NO_POSITION
+      qty = Number(f["--quantity"]);
+      if (f["--quantity"] === undefined || !Number.isFinite(qty) || qty <= 0 || qty > pos.quantity) return refuse("CLOSE_ONLY_QUANTITY", "quantity must be above 0 and at most the open position"); // REFUSAL:CLOSE_QTY
+    }
+    try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return refuse("GRANT_DIR_UNSAFE", e.message); }
+    // A close-only grant is issued already expired (expiresAt = issuedAt): the contract's after_expiry rule then allows closing SELLs only.
+    const body = {
+      class: GRANT_CLASS, grantId: grantRandom(), buildSha: sha, bootId: boot, nonce: grantRandom(), issuedAt: t, expiresAt: t + ttlMs,
+      caps: { market: GRANT_MARKET, strategyId: sid, strategyParameterHash: shash, maxOrderNotionalKrw, maxOrdersPerKstDay: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerKstDay, maxOrdersPerGrant: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerGrant, maxOpenPositions: 1 },
+      ownerApprovalRef: ref,
+    };
+    const text = grantFileText(body);
+    const logLine = JSON.stringify({ grantId: body.grantId, issuedAt: t, expiresAt: body.expiresAt, ownerApprovalRef: ref, buildSha: sha, closeOnly, ...(closeOnly ? { quantity: qty } : {}) });
+    try {
+      // Order: durable log first (a crash after it burns budget and the ref, never grants), nonce record, and the grant file LAST by atomic rename.
+      atomicWrite(fsx, cfg.stateDir, grantLogFile, `${log.entries.map((e) => JSON.stringify(e)).join("\n")}${log.entries.length ? "\n" : ""}${logLine}\n`, 0o600);
+      atomicWrite(fsx, grantDir, nonceFile, `${body.nonce}\n`, 0o444);
+      atomicWrite(fsx, grantDir, grantFilePath(body.grantId), text, 0o400);
+    } catch (e) {
+      const left = removeGrant();
+      return refuse("GRANT_WRITE_FAILED", `${String(e && (e.code || e.message)).slice(0, 80)}${left.length ? ` (cleanup incomplete: ${left.join(",")})` : ""}`);
+    }
+    return { ok: true, code: closeOnly ? "CLOSE_ONLY_GRANT_WRITTEN" : "GRANT_WRITTEN", grantId: body.grantId, expiresAt: body.expiresAt, caps: body.caps, ordersEnabledByController: false };
+  };
+  // Read-only: never writes, never prints the nonce, the file hash or the approval reference.
+  const grantStatus = async () => {
+    const l = listGrantDir();
+    const log = readGrantLog();
+    const out = { ok: true, code: "GRANT_STATUS", grant: null, grantProblem: null, totalMsUsed: log.ok ? totalGrantedMs(log.entries) : null, totalDaysUsed: log.ok ? totalGrantedMs(log.entries) / 86_400_000 : null, budgetDays: 7, logProblem: log.ok ? null : "GRANT_LOG_UNREADABLE" };
+    if (!l.ok) return { ...out, grantProblem: "GRANT_DIR_UNREADABLE" };
+    const names = l.names.filter((n) => /^grant-/.test(n));
+    if (names.length === 0) return out;
+    if (names.length > 1) return { ...out, grantProblem: "MORE_THAN_ONE_GRANT" };
+    let g = null;
+    try { g = parseGrantText(readNoFollow(fsx, path.join(grantDir, names[0]))); } catch { g = null; }
+    if (!g) return { ...out, grantProblem: "GRANT_INTEGRITY" };
+    let boot = null; try { boot = deps.bootId(); } catch { boot = null; }
+    return { ...out, grant: { class: g.class, grantId: g.grantId, issuedAt: g.issuedAt, expiresAt: g.expiresAt, expired: now() > g.expiresAt, bootMatches: boot !== null && g.bootId === boot, remainingOrders: g.caps.maxOrdersPerGrant, remainingOrdersIsUpperBound: true } };
+  };
+
   const refuse = async (verb) => ({ ok: false, code: "NOT_AVAILABLE", detail: `${verb} is not available in this version` });
-  return { status, stop, collect, init, reconcile, reconcileSync, verify, release, maintenance, "grant-orders": () => refuse("grant-orders") };
+  return { status, stop, collect, init, reconcile, reconcileSync, verify, release, maintenance, "grant-orders": grantOrders, "grant-status": grantStatus };
 }
 
 // ---- host implementations of the injected effects ---------------------------------------------------------------
@@ -941,8 +1131,9 @@ async function main(argv) {
     cmdlineIsRelease: (pid) => { const a = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0"); return a.some((x) => x.endsWith("nusa-control.js")) && a.includes("release"); },
     lockHeldBy: (pid) => lockHeldBy(pid, path.join(DEFAULTS.runDir, "lock")),
     ordersOff: () => ordersOffEverywhere(),
+    callerUid: () => (process.getuid ? process.getuid() : null),
     runHelper: (sha) => runHelperActivate(DEFAULTS.helperPath, sha, DEFAULTS.activateTimeoutMs) });
-  const known = ["status", "stop", "collect", "init", "reconcile", "verify", "release", "maintenance", "grant-orders"];
+  const known = ["status", "stop", "collect", "init", "reconcile", "verify", "release", "maintenance", "grant-orders", "grant-status"];
   if (!known.includes(verb)) { process.stdout.write(`${JSON.stringify({ ok: false, code: "UNKNOWN_VERB", known })}\n`); return 64; }
   const readonly = args.includes("--readonly");
   const out = await ctl[verb](...args.filter((a) => a !== "--readonly"), ...(readonly && ["reconcile", "verify"].includes(verb) ? [{ readonly: true }] : []));
@@ -950,5 +1141,5 @@ async function main(argv) {
   return out.ok ? 0 : 1;
 }
 
-module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError };
+module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { process.stdout.write(`${JSON.stringify({ ok: false, code: "INTERNAL", detail: String(e && e.message) })}\n`); process.exit(70); });

@@ -1,0 +1,27 @@
+id: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
+title: "Alpha Lab status v2, steps 3 and 4: serve the validated v2 snapshot, then show it on the Lab screen with a v1 fallback"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-02 (1번과 3번). The Lab screen should show per-hypothesis progress and the days to the first evaluation, from real server values only."
+fixed_order: "Step 3 (server route) is merged and deployed before step 4 (phone) is released. The phone must work against a server that only serves v1."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. Display only; nothing here reads, writes or influences orders, risk or capital."
+  - "The v2 snapshot is validated with validateAlphaLabStatusSnapshotV2 (packages/contracts/src/alphaLabStatusV2.ts) before it is served; a failure is 503 ALPHA_LAB_STATUS_UNAVAILABLE, never an empty or successful registry."
+  - "The existing /api/alpha-lab/status v1 response is unchanged when no schema parameter is given."
+  - "No host, network allow-list or workflow-authority change. Blind windows and real market data are not read; tests use synthetic data."
+  - "One branch per step, draft PR, non-author review of the exact head before Ready, no self-approval."
+steps:
+  - id: S3
+    what: "In apps/cloud: `GET /api/alpha-lab/status?schema=2` returns the validated v2 snapshot from the published status source; any other schema value is 400. Same authentication and GET-only rules as v1. Co-located tests: v1 unchanged, v2 valid, v2 invalid -> 503, unknown schema -> 400, unauthenticated -> refused."
+  - id: S4
+    what: "In apps/mobile: alphaLabStatusClient asks for v2 and falls back to v1 on 400/404 only (not on 503 or a validation failure). The Lab panel shows, per hypothesis, days recorded of days needed as ticks, the days left to the first evaluation date, and the text that these are recorded claims, not server-verified results. Tests for both shapes, a failed fetch, and a stale snapshot."
+allowed_paths: ["apps/cloud/src/alphaLabStatus*.ts", "apps/cloud/src/server.ts (the one route line)", "apps/mobile/src/alphaLabStatus*.ts*", "tests/"]
+forbidden_paths: ["deploy/**", ".github/workflows/**", ".github/workflow-authority-map.json", "any policy, threshold, limit or capital file", "research/alpha-lab/registry/**"]
+acceptance_tests:
+  - "T1 v1 callers see byte-identical output before and after."
+  - "T2 every v2 refusal path returns the documented status and no partial body."
+  - "T3 the phone shows no number that is not in the snapshot; a missing field shows a dash."
+out_of_scope: ["the Alpha Lab status publisher (merged in #3399)", "any strategy result display before the first evaluation day 2026-12-25"]
