@@ -30,16 +30,17 @@ function hostWorld() {
   const modeFile = path.join(etc, "run-mode.env");
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
-  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, position: { market: MARKET, quantity: 0.002 }, calls: [] };
+  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: MARKET, quantity: 0.002 }, calls: [] };
   const systemctl = (args) => {
     const [verb, ...rest] = args; const unit = rest.filter((a) => a !== "--quiet")[0]; const u = units[unit];
     if (["stop", "disable", "enable", "start", "restart"].includes(verb)) w.calls.push(args.join(" "));
     if (!u) return 4;
+    if (verb === "restart" && unit === "nusa.service" && w.failRestartTimes > 0) { w.failRestartTimes -= 1; return 1; } // test hook: the restart itself fails
     switch (verb) {
       case "stop": u.active = false; return 0;
       case "disable": u.enabled = false; return 0;
       case "enable": u.enabled = true; return 0;
-      case "start": case "restart": u.active = true; return 0;
+      case "start": case "restart": u.active = true; if (unit === "nusa.service" && !(w.ignoreOrderModeTimes > 0 && w.ignoreOrderModeTimes-- > 0)) w.runMode = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/.test(fs.readFileSync(modeFile, "utf8").replace(/\r\n/g, "\n")) ? "PAPER_ORDERS" : "COLLECT_ONLY"; return 0;
       case "is-active": return u.active ? 0 : 3;
       case "is-enabled": return u.enabled ? 0 : 1;
       default: return 1;
@@ -50,7 +51,7 @@ function hostWorld() {
     fs, systemctl,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
-      return { body: { runtime: { runMode: "COLLECT_ONLY", sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
+      return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
     },
     cgroupOf: () => "0::/system.slice/nusa.service",
     selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 ? "t1" : null),
@@ -65,8 +66,18 @@ function hostWorld() {
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
   w.grantFiles = () => fs.readdirSync(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
   w.cleanup = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  /** A reboot: the volatile directory is empty and the boot id changes (the state directory survives on disk). */
-  w.reboot = (bootId = "boot-B") => { for (const n of fs.readdirSync(grantDir)) fs.rmSync(path.join(grantDir, n), { force: true }); w.boot = bootId; };
+  /**
+   * A reboot: the volatile directory is empty, the boot id changes, the runtime process is gone and the start gate (the real controller reconcile)
+   * decides at boot whether and how it starts; the state directory and the mode file survive on disk. Returns the gate's answer.
+   */
+  w.reboot = (bootId = "boot-B") => {
+    for (const n of fs.readdirSync(grantDir)) fs.rmSync(path.join(grantDir, n), { force: true });
+    w.boot = bootId;
+    units["nusa.service"].active = false;
+    const gate = w.ctl.reconcileSync();
+    if (gate.ok) { units["nusa.service"].active = true; w.runMode = /^NUSA_RUN_MODE=PAPER_ORDERS\n/.test(fs.readFileSync(modeFile, "utf8").replace(/\r\n/g, "\n")) ? "PAPER_ORDERS" : "COLLECT_ONLY"; }
+    return gate;
+  };
   return w;
 }
 let refN = 0;

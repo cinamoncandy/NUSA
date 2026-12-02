@@ -33,7 +33,7 @@ function world(opts = {}) {
   const modeFile = path.join(etc, "run-mode.env");
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
-  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
+  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
   const tick = (what) => { if (w.dead) throw new Crash("dead"); w.ops += 1; w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
   const fsx = {
     ...fs,
@@ -52,7 +52,7 @@ function world(opts = {}) {
       case "stop": u.active = false; return 0;
       case "disable": u.enabled = false; return 0;
       case "enable": u.enabled = true; return 0;
-      case "start": case "restart": u.active = true; return 0;
+      case "start": case "restart": u.active = true; if (unit === "nusa.service") w.runMode = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/.test(fs.readFileSync(modeFile, "utf8").replace(/\r\n/g, "\n")) ? "PAPER_ORDERS" : "COLLECT_ONLY"; return 0;
       case "is-active": return u.active ? 0 : 3;
       case "is-enabled": return u.enabled ? 0 : 1;
       default: return 1;
@@ -63,7 +63,7 @@ function world(opts = {}) {
     fs: fsx, systemctl,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
-      return { body: { runtime: { runMode: "COLLECT_ONLY", sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
+      return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
     },
     cgroupOf: () => "0::/system.slice/nusa.service",
     selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 ? "t1" : null),
