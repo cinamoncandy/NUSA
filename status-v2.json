@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "hypotheses": [
+    {
+      "id": "C1_LOWVOL20_H20",
+      "shortNameKo": "저변동성 20일 보유",
+      "research": {
+        "state": "REGISTERED",
+        "nextLookDate": "2026-12-25",
+        "lastVerdictCode": null
+      },
+      "recording": {
+        "status": "NOT_STARTED",
+        "lastGoodObservationDay": null,
+        "okDays": 0,
+        "noDataDays": 0,
+        "interruption": null
+      },
+      "evaluation": {
+        "status": "WITHHELD",
+        "reasonCode": "SCHEDULE_UNVERIFIED",
+        "points": []
+      },
+      "review": null
+    },
+    {
+      "id": "C1_REV28_H20",
+      "shortNameKo": "28일 반전 20일 보유",
+      "research": {
+        "state": "REGISTERED",
+        "nextLookDate": "2026-12-25",
+        "lastVerdictCode": null
+      },
+      "recording": {
+        "status": "NOT_STARTED",
+        "lastGoodObservationDay": null,
+        "okDays": 0,
+        "noDataDays": 0,
+        "interruption": null
+      },
+      "evaluation": {
+        "status": "WITHHELD",
+        "reasonCode": "SCHEDULE_UNVERIFIED",
+        "points": []
+      },
+      "review": null
+    },
+    {
+      "id": "C1_STR1_H5",
+      "shortNameKo": "1일 반전 5일 보유",
+      "research": {
+        "state": "REGISTERED",
+        "nextLookDate": "2026-12-25",
+        "lastVerdictCode": null
+      },
+      "recording": {
+        "status": "NOT_STARTED",
+        "lastGoodObservationDay": null,
+        "okDays": 0,
+        "noDataDays": 0,
+        "interruption": null
+      },
+      "evaluation": {
+        "status": "WITHHELD",
+        "reasonCode": "SCHEDULE_UNVERIFIED",
+        "points": []
+      },
+      "review": null
+    }
+  ]
+}
