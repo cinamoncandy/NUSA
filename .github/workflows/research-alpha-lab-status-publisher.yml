@@ -97,7 +97,9 @@ jobs:
           fi
 
           # The record of the earliest observation run, stored on the status branch by an earlier publication.
-          if [ -n "$(git ls-remote --heads origin alpha-lab-status)" ]; then
+          # The heads are read into a variable so that a failing ls-remote fails the step instead of looking like "no branch".
+          heads="$(git ls-remote --heads origin alpha-lab-status)"
+          if [ -n "$heads" ]; then
             git fetch --depth 1 origin alpha-lab-status
             git show FETCH_HEAD:publication.json > "$IN_DIR/stored-publication.json"
           fi
@@ -222,7 +224,8 @@ jobs:
           cat > "$RUNNER_TEMP/push-status.sh" <<'PUSH'
           set -euo pipefail
           rm -rf "$WORK_DIR"
-          if [ -n "$(git ls-remote --heads origin alpha-lab-status)" ]; then
+          heads="$(git ls-remote --heads origin alpha-lab-status)"
+          if [ -n "$heads" ]; then
             git fetch --depth 1 origin alpha-lab-status
             git worktree add --detach "$WORK_DIR" FETCH_HEAD
           else

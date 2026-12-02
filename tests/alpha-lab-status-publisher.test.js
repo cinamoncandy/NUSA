@@ -369,3 +369,33 @@ test("A8 untouched files: the pinned recorder and the frozen registration docume
   assert.equal(sha256(fs.readFileSync(path.join(ROOT, "scripts/alpha-lab/cohort1.js"), "utf8").replace(/\r\n/g, "\n")), "3daa06e3e88b35a5d0751df2e1b587580a8050164fb325446d41f49967133d43");
   assert.equal(sha256(REGISTRATION), "04195331d224d2c219703090e42586c296db07f59c9bf934ca7cbc34a137b75e");
 });
+
+// ---- review hardening (independent review of #3399) ----
+test("a stored record is re-verified on EVERY field, the createdAtUtc included", () => {
+  const stored = { id: 100, headSha: HEAD_A, createdAtUtc: "2026-12-06T00:40:30Z" };
+  throwsCode(() => publisher.verifyStoredFirstRun({ ...stored, createdAtUtc: "2026-12-06T00:40:31Z" }, metaRun(100, "2026-12-06T00:40:30Z")), "FIRST_RUN_REVERIFY_FAILED");
+});
+
+test("a manual re-run of an older recorder run does not replace a newer publication (STALE_SOURCE_RUN); the same or a newer run does", () => {
+  const stale = makeInputs({ first: null, event: eventRun(499, "success"), obsRunId: 499 });
+  fs.writeFileSync(path.join(stale, "stored-publication.json"), JSON.stringify({ sourceRunId: 500, firstObservationRun: null }));
+  noFiles(stale, null, "STALE_SOURCE_RUN");
+  const same = makeInputs();
+  fs.writeFileSync(path.join(same, "stored-publication.json"), JSON.stringify({ sourceRunId: 500, firstObservationRun: null }));
+  assert.equal(JSON.parse(buildWith(same).publicationText).sourceRunId, 500);
+});
+
+test("the recorder run path may carry the @refs/heads/main suffix, but no other ref or file", () => {
+  const meta = (extra) => publisher.validateRecorderRun(runMeta(1, extra), REPO);
+  assert.equal(meta({ path: publisher.RECORDER_WORKFLOW_PATH + "@refs/heads/main" }).id, 1);
+  throwsCode(() => meta({ path: publisher.RECORDER_WORKFLOW_PATH + "@refs/heads/feature" }), "RECORDER_RUN_INVALID");
+  throwsCode(() => meta({ path: ".github/workflows/other.yml@refs/heads/main" }), "RECORDER_RUN_INVALID");
+});
+
+test("the workflow takes only UNEXPIRED recorder artifacts of that exact name and does not let a failing ls-remote look like an absent branch", () => {
+  const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/research-alpha-lab-status-publisher.yml"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(workflow, /select\(\.name == "alpha-lab-cohort1-data" and \.expired == false\)/);
+  assert.doesNotMatch(workflow, /alpha-lab-cohort1-failed-attempt/);
+  assert.equal((workflow.match(/heads="\$\(git ls-remote --heads origin alpha-lab-status\)"/g) ?? []).length, 2, "build and publish");
+  assert.doesNotMatch(workflow, /\[ -n "\$\(git ls-remote/);
+});

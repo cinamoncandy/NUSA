@@ -118,7 +118,8 @@ function mapRunEvent(run) {
 /** Run metadata (GitHub REST run object) of a recorder run that may serve as the observation or the first observation. */
 function validateRecorderRun(meta, repository) {
   if (!isRecord(meta) || !isPosInt(meta.id) || meta.event !== "schedule" || meta.head_branch !== "main" ||
-      meta.status !== "completed" || meta.conclusion !== "success" || meta.path !== RECORDER_WORKFLOW_PATH ||
+      meta.status !== "completed" || meta.conclusion !== "success" ||
+      (meta.path !== RECORDER_WORKFLOW_PATH && meta.path !== RECORDER_WORKFLOW_PATH + "@refs/heads/main") ||
       !isSha(meta.head_sha) || !isPosInt(meta.run_attempt) ||
       !isRecord(meta.repository) || !isRecord(meta.head_repository) ||
       meta.repository.full_name !== repository || meta.head_repository.full_name !== repository) fail("RECORDER_RUN_INVALID");
@@ -255,7 +256,12 @@ function build({ inDir, outDir, repoRoot, repository }) {
 
   let stored = null;
   const storedFile = path.join(inDir, "stored-publication.json");
-  if (exists(storedFile)) { stored = readJson(storedFile)?.firstObservationRun ?? null; }
+  if (exists(storedFile)) {
+    const previous = readJson(storedFile);
+    stored = previous?.firstObservationRun ?? null;
+    // A manual re-run of an OLDER recorder run must not replace a newer publication with an older one (run ids only grow).
+    if (Number.isSafeInteger(previous?.sourceRunId) && previous.sourceRunId > source.runId) fail("STALE_SOURCE_RUN");
+  }
   let firstObservationRun = null;
   if (stored !== null) {
     firstObservationRun = verifyStoredFirstRun(stored, validateRecorderRun(readJson(path.join(inDir, "first-run-meta.json")), repository));
