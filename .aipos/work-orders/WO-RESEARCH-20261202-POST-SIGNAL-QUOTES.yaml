@@ -55,11 +55,12 @@ safety:
 implementation:
   pull_request: 3400
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
-  code_commit: 657e0b5c187d9292356368e873be3a33df6fba7b
+  code_commit: 6e9a58995d8413d05c73829eac897677dc446406
   base_commit: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   exact_head_ci: "Run 46833338803 and required companion workflows passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e. Subsequent AIPOS-only evidence commit will require its own checks."
   post_review_exact_head_ci: "Run 46846042913 passed on PR head 5efb730c612849c1f2686b7cc4cd30f3e3eddd1c, including validation, all four core shards, aggregate coverage, and UI/E2E. Required companions 46846042917 (Actual PAPER), 46846042890 (read-only broker), 46846042925 (LIVE capability), 46846042961 (LIVE transport), and 46846042989 (LIVE activation rehearsal) also passed. A later AIPOS-only evidence commit, if pushed, requires fresh exact-head checks."
   main_sync_commit: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
   post_sync_exact_head_ci: "Run 46837753591 passed on merge commit eb713dfd6a0dec582068097ce1c57daac73cbee9, including validation, four core coverage shards, aggregate coverage, UI/E2E, and required companion checks."
-  review: "Independent review at c40ba0fa accepted with four P2 findings, all repaired and re-reviewed at 5a3bd6fb97222bab7559ef1f216bde22c3358172 as ACCEPT. Follow-up P3 notes requested explicit tests for boundary cases, nonzero CLI status on refusal, and current handoff evidence. These follow-up repairs are in progress; a fresh non-author review of the final exact head is required. Keep the PR Draft."
+  review: "Independent review at c40ba0fa accepted with four P2 findings, all repaired and re-reviewed at 5a3bd6fb97222bab7559ef1f216bde22c3358172 as ACCEPT. Follow-up P3 notes requested explicit boundary tests, nonzero CLI status on refusal, and current handoff evidence. Boundary tests and CLI status are implemented; Number.MAX_SAFE_INTEGER remains an explicit caller assumption documented and tested; stale evidence wording is corrected. Follow-up push/CI and fresh non-author review of the final exact head remain required. Keep the PR Draft."
+  follow_up_validation: "Code/test commit 6e9a58995d8413d05c73829eac897677dc446406: focused suite 11/11 PASS; implementation/test node --check, git diff --check, runtime, repository portability, platform-independent test contract, Android release contract, workflow-authority map (55 workflows), AIPOS provenance/drift/cross-AI checks, CURRENT_TRUTH generation/test, and Python YAML syntax PASS. pnpm run aipos:truth could not start because pnpm attempted dependency installation and its configured store location was unavailable (ENOENT); the equivalent Node generator succeeded. No install retry. Full preflight and fresh exact-head CI are pending push; prior ENOSPC constraint remains."
