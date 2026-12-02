@@ -4,6 +4,7 @@ import {
   CommissioningAuthority, CommissioningOrderPort, SqliteCommissioningReservationStore, fileClockMarkStore, nodeGrantFs, readKernelBootId,
   type CommissioningAccountView, type CommissioningReservationStore, type GrantFs, type ClockMarkStore, type ReservationDatabase
 } from "./commissioningAuthority";
+import { buildCommissioningPortfolioPlan } from "./commissioningPlan";
 import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital } from "./paperTradingExecutionLoop";
 
@@ -89,7 +90,7 @@ export function createCommissioningBoundaryOptions(options: {
   readonly readBootId?: () => string;
   readonly marks?: ClockMarkStore;
   readonly reservations?: CommissioningReservationStore;
-}): { readonly port: CommissioningOrderPort; readonly openAccount: () => CommissioningAccount | undefined } {
+}): { readonly port: CommissioningOrderPort; readonly openAccount: () => CommissioningAccount | undefined; readonly planFor: NonNullable<import("./cloudPaperExecutionBoundary").CommissioningBoundaryOptions["planFor"]> } {
   const authority = new CommissioningAuthority({
     fs: options.fs ?? nodeGrantFs, now: options.now ?? Date.now, runningBuildSha: options.sourceCommitSha, readBootId: options.readBootId ?? readKernelBootId,
     marks: options.marks ?? fileClockMarkStore(options.clockMarkPath), ...(options.grantDir === undefined ? {} : { grantDir: options.grantDir })
@@ -112,6 +113,18 @@ export function createCommissioningBoundaryOptions(options: {
   };
   return {
     port: new CommissioningOrderPort({ authority, reservations, readAccount }),
+    // CP4b C1: only with a valid grant AND an opened commissioning account; sized from that account's own numbers and the grant's cap.
+    planFor: (tick, decision) => {
+      if (account == null || (decision.action !== "BUY" && decision.action !== "SELL")) return undefined;
+      const state = authority.current();
+      if (!state.ok) return undefined;
+      const snapshot = account.loop.snapshot();
+      return buildCommissioningPortfolioPlan({
+        // CP6: the per-market minimum comes from the GRANT's market; a tick of any other market still gets a plan and the authority refuses it (CAP_MARKET).
+        market: tick.market.trim().toUpperCase(), grantMarket: state.grant.caps.market, decision: { action: decision.action, decidedAt: decision.decidedAt, confidence: decision.confidence, risk: decision.risk, allocation: decision.allocation },
+        equity: snapshot.equity, cash: snapshot.cash, maxOrderNotionalKrw: state.grant.caps.maxOrderNotionalKrw, referencePrice: tick.price, now: tick.now, observedQuote: tick.observedQuote
+      }) ?? undefined;
+    },
     openAccount: () => {
       if (!authority.current().ok) return undefined;
       account ??= openCommissioningAccount({ database: options.database, sourceCommitSha: options.sourceCommitSha, readP0State: options.readP0State });

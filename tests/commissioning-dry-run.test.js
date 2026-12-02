@@ -17,6 +17,7 @@ const { CloudPaperExecutionBoundary } = require("../dist/apps/cloud/src/cloudPap
 const { NO_PAPER_TRADE_PERMISSION_AUTHORITY } = require("../dist/apps/cloud/src/paperTradePermissionGuard.js");
 const { CommissioningAuthority } = require("../dist/apps/cloud/src/commissioningAuthority.js");
 const { createCommissioningBoundaryOptions, COMMISSIONING_PAPER_ACCOUNT_ID, COMMISSIONING_INITIAL_CAPITAL_KRW } = require("../dist/apps/cloud/src/commissioningAccount.js");
+const { isPaperOrderPathEnabled } = require("../dist/apps/cloud/src/runtime.js");
 const { parseOrderHistory, strategySummaryOrders } = require("../dist/apps/mobile/src/orderHistory.js");
 const { buildPaperObservedExecutionQuote } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
 
@@ -27,7 +28,8 @@ const MIN = 60_000;
 
 const { hostWorld, grantArgs, hostGrantFs, memoryMarks } = require("./helpers/commissioning-fake-host.js");
 
-// ---- synthetic ticks (a commissioning-sized PortfolioPlan is built HERE, in the test: see the PR note, the shipped runtime has no such source) ----
+// ---- synthetic ticks: the tick carries the STRATEGY account's plan (sized for the strategy account, as the runtime builds it); the commissioning plan is
+// ---- made by the shipped source (apps/cloud/src/commissioningPlan.ts, CP4b C1), from the commissioning account's own equity, cash and the grant cap ----
 const binding = Object.freeze({
   schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: STRATEGY_ID,
   datasetId: "ds", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 500, periodStartAt: 900, advisoryFingerprintSha256: "b".repeat(64), bindingFingerprintSha256: "c".repeat(64),
@@ -35,11 +37,11 @@ const binding = Object.freeze({
 });
 const PRICE = 50_000_000;
 const quote = (market, observedAt, askSize) => buildPaperObservedExecutionQuote({ market, observedAt, totalAskSize: askSize, totalBidSize: askSize, units: [Object.freeze({ askPrice: PRICE, bidPrice: PRICE - 1_000_000, askSize, bidSize: askSize })] });
-/** One tick at time t (every tick has its own decision time, so no tick repeats a signal id). `equity`/`cash` are the commissioning account's own. */
-function tick({ t, action, notional = 0, equity, cash, market = MARKET, askSize = 0.5, extra = {} }) {
+/** One tick at time t (every tick has its own decision time, so no tick repeats a signal id). `equity`/`cash` are the STRATEGY account's; `notional` is the size the strategy wants (the commissioning order is sized by the grant, never above it). */
+function tick({ t, action, notional = 0, allocation, equity, cash, market = MARKET, askSize = 0.5, extra = {} }) {
   const buy = action === "BUY";
   const decision = Object.freeze({
-    symbol: market, action, confidence: 1, risk: "LOW", allocation: buy ? 0.2 : 0, leverage: 1, score: 1, reasons: Object.freeze(["fixture"]), decidedAt: t,
+    symbol: market, action, confidence: 1, risk: "LOW", allocation: buy ? (allocation ?? Math.min(1, notional / equity)) : 0, leverage: 1, score: 1, reasons: Object.freeze(["fixture"]), decidedAt: t,
     paperCandidateBinding: binding, paperCandidateStrategyDecision: Object.freeze({ action, score: 1, confidence: 1, reason: `SMA_CROSSOVER:5/20:fixture`, observedAt: t - 50 }),
   });
   const deployed = buy ? notional : Number((equity - cash).toFixed(8));
@@ -51,10 +53,8 @@ function tick({ t, action, notional = 0, equity, cash, market = MARKET, askSize 
 }
 
 /**
- * The whole commissioning cloud over one real database file: the production factory and the production boundary. The boundary builds the order intent
- * from the STRATEGY account's state first and again from the commissioning account's, so a PortfolioPlan fits both only while both equities are equal
- * (see the BLOCKER pin below). `run` therefore gives the strategy side an in-memory loop whose capital equals the commissioning equity, which is what a
- * commissioning plan source would have to guarantee; `runUnaligned` uses a strategy account of 100 000 KRW as the host has.
+ * The whole commissioning cloud over one real database file: the production factory and the production boundary. CP4b: the commissioning order is
+ * sized by the shipped plan source from the commissioning account's own numbers, so the strategy account (an in-memory loop here) can have any equity.
  */
 function cloud(w, o = {}) {
   const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "nusa-cp4-db-"));
@@ -68,7 +68,7 @@ function cloud(w, o = {}) {
   const outerGate = { calls: 0, evaluate() { this.calls += 1; throw new Error("the strategy account's risk gate must never be asked for a commissioning order"); } };
   const strategyBoundary = (capital) => new CloudPaperExecutionBoundary({
     loop: new PaperTradingExecutionLoop({ initialCapital: capital, feeRate: 0, readP0State: () => ({ openP0: false }) }), riskGate: outerGate,
-    readP0State: () => ({ openP0: false }), tradePermissionAuthority: NO_PAPER_TRADE_PERMISSION_AUTHORITY, commissioning: options,
+    readP0State: () => ({ openP0: false }), tradePermissionAuthority: o.authority ?? NO_PAPER_TRADE_PERMISSION_AUTHORITY, commissioning: options,
   });
   const risk = []; // every answer of the commissioning account's own risk gate, in order
   let wrapped = null;
@@ -80,8 +80,8 @@ function cloud(w, o = {}) {
   const book = () => { const a = options.openAccount(); if (!a) return { equity: COMMISSIONING_INITIAL_CAPITAL_KRW, cash: COMMISSIONING_INITIAL_CAPITAL_KRW }; const s = a.loop.snapshot(); return { equity: s.equity, cash: s.cash }; };
   const c = {
     dir, databasePath, db, options, marks, risk, outerGate, account, book,
-    run: (spec) => { account(); const b = o.book ?? book(); return strategyBoundary(b.equity).processTick(tick({ ...spec, equity: b.equity, cash: b.cash })); },
-    runUnaligned: (spec) => { account(); const b = book(); return strategyBoundary(100_000).processTick(tick({ ...spec, equity: b.equity, cash: b.cash })); },
+    /** `strategyEquity`: the strategy account's equity for this tick (default 100 000 KRW). It never has to match the commissioning account's. */
+    run: (spec) => { account(); const e = spec.strategyEquity ?? 100_000; return strategyBoundary(e).processTick(tick({ ...spec, equity: e, cash: e })); },
     /** What the commissioning authority says about the grant directory right now, asked independently of any order (same files, clock and boot id). */
     authority: (build = A) => new CommissioningAuthority({ fs: hostGrantFs(), now: () => w.now, runningBuildSha: build, readBootId: () => w.boot, marks, grantDir: w.grantDir }).current(),
     fills: () => db.connection.prepare("SELECT fill_id, fill_json FROM cloud_paper_fill_ledger WHERE account_id = ? ORDER BY sequence").all(COMMISSIONING_PAPER_ACCOUNT_ID),
@@ -95,7 +95,14 @@ async function withHost(fn, o = {}) {
   const w = hostWorld(); const c = cloud(w, o);
   try { return await fn(w, c); } finally { c.close(); c.cleanup(); w.cleanup(); }
 }
-const issue = async (w, o) => { const r = await w.ctl["grant-orders"](...grantArgs(o)); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.ordersEnabledByController, false); return r; };
+const modeEnv = (w) => Object.fromEntries(fs.readFileSync(w.modeFile, "utf8").split("\n").filter(Boolean).map((l) => l.split("=")));
+const issue = async (w, o) => {
+  const r = await w.ctl["grant-orders"](...grantArgs(o)); assert.equal(r.ok, true, JSON.stringify(r));
+  // CP4b D5: the verb wrote the order mode in the same step, and the runtime (the fake host restarts it from the mode file) reports it
+  assert.equal(r.ordersEnabledByController, true); assert.equal(w.runMode, "PAPER_ORDERS");
+  assert.equal(isPaperOrderPathEnabled({ NUSA_REQUIRE_RUN_MODE: "1", ...modeEnv(w) }), true);
+  return r;
+};
 const T = (k) => 1_000 + 10_000 * k;
 
 // =====================================================================================================================================================
@@ -106,8 +113,8 @@ test("T1 the chain: decision, risk ALLOW, grant (real CP1 verb), order, fill, co
     const granted = await issue(w);
     assert.deepEqual(w.grantFiles(), [`grant-${granted.grantId}.json`]);
     assert.equal(granted.caps.maxOrderNotionalKrw, 10_000);
-    assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", "the verb never changes the mode");
-    assert.equal(w.store.read().state.desired, "COLLECT_ONLY");
+    assert.equal(fs.readFileSync(w.modeFile, "utf8"), `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${granted.grantId}\n`, "the verb wrote the commissioning order mode with the grant");
+    assert.equal(w.store.read().state.desired, "COLLECT_ONLY", "PAPER_ORDERS is still unrepresentable in the state record");
     assert.equal(c.authority().ok, true, "the cloud accepts the bytes the controller wrote");
     // decision -> risk ALLOW -> order -> fill
     const buy = c.run({ t: T(1), action: "BUY", notional: 9_000 });
@@ -177,10 +184,10 @@ test("T1: each step fails when its precondition is removed, and nothing after it
   // order removed (no allocation for the market in the plan): no intent can be built, nothing is ordered.
   await withHost(async (w, c) => {
     await issue(w);
-    const b = c.book();
-    const noPlan = { ...tick({ t: T(1), action: "BUY", notional: 9_000, equity: b.equity, cash: b.cash }), portfolio: { allocations: [], deployedCapital: 0, cashCapital: b.equity, reservedCapital: 0, grossShare: 0, futuresShare: 0, decidedAt: T(1) } };
     c.account();
-    const r = new CloudPaperExecutionBoundary({ loop: new PaperTradingExecutionLoop({ initialCapital: b.equity, feeRate: 0, readP0State: () => ({ openP0: false }) }), riskGate: c.outerGate, readP0State: () => ({ openP0: false }), tradePermissionAuthority: NO_PAPER_TRADE_PERMISSION_AUTHORITY, commissioning: c.options }).processTick(noPlan);
+    const noPlanSource = { ...c.options, planFor: () => undefined };
+    const r = new CloudPaperExecutionBoundary({ loop: new PaperTradingExecutionLoop({ initialCapital: 100_000, feeRate: 0, readP0State: () => ({ openP0: false }) }), riskGate: c.outerGate, readP0State: () => ({ openP0: false }), tradePermissionAuthority: NO_PAPER_TRADE_PERMISSION_AUTHORITY, commissioning: noPlanSource }).processTick(tick({ t: T(1), action: "BUY", notional: 9_000, equity: 100_000, cash: 100_000 }));
+    assert.equal(r.reason, "COMMISSIONING_PLAN_UNAVAILABLE");
     assert.notEqual(r.status, "FILLED", r.reason);
     none(c); assert.equal(c.risk.length, 0);
   });
@@ -230,17 +237,19 @@ test("C2 wrong build: a grant written for another build gives no authority to th
     assert.equal(r.code, "BUILD_MISMATCH"); assert.deepEqual(w.grantFiles(), []);
   });
 });
-test("C2 over notional: a plan above the grant's cap is refused before the risk gate; the cap follows the scaled limit", posixOnly, async () => {
+test("C2 over notional: a strategy that wants more than the cap gets a commissioning order sized BY the cap; the cap follows the scaled limit", posixOnly, async () => {
+  const cost = (c) => c.account().loop.snapshot().orders.reduce((m, o) => Math.max(m, o.quantity * o.price), 0);
   await withHost(async (w, c) => {
     await issue(w);
-    refused(c, c.run({ t: T(1), action: "BUY", notional: 12_000 }), "COMMISSIONING_CAP_NOTIONAL");
-    assert.equal(c.risk.length, 0); assert.equal(c.slots(), 0);
+    const r = c.run({ t: T(1), action: "BUY", notional: 12_000 }); // the strategy wants 12 000 KRW; the grant's cap is 10 000
+    assert.equal(r.status, "FILLED", r.reason);
+    assert.ok(cost(c) > 5_050 && cost(c) * 1.01 <= 10_000, `the order ${cost(c)} is inside the cap with the authority's headroom`);
   });
   await withHost(async (w, c) => {
     const g = await issue(w, { scaled: 14_000 });
     assert.equal(g.caps.maxOrderNotionalKrw, 7_000);
-    refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000 }), "COMMISSIONING_CAP_NOTIONAL");
-    assert.equal(c.run({ t: T(2), action: "BUY", notional: 6_000 }).status, "FILLED");
+    assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
+    assert.ok(cost(c) * 1.01 <= 7_000, `the order ${cost(c)} follows the scaled cap of 7 000`);
   });
 });
 test("C2 second market: only KRW-BTC", posixOnly, async () => {
@@ -372,45 +381,82 @@ test("C6 strategy summaries: after a commissioning order the strategy account's 
 // =====================================================================================================================================================
 // What the dry run found about real sizes and the plan source (pinned so a change shows up)
 // =====================================================================================================================================================
-test("FINDING: the plan must fit the strategy account AND the commissioning account; after any loss the second BUY is refused, fail closed", posixOnly, async () => {
-  await withHost(async (w, c) => {
-    await issue(w);
-    assert.equal(c.runUnaligned({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED", "both accounts hold 100 000 KRW at the start");
-    assert.equal(c.runUnaligned({ t: T(2), action: "SELL" }).status, "FILLED");
-    const loss = COMMISSIONING_INITIAL_CAPITAL_KRW - c.book().equity;
-    assert.ok(loss > 0, "a round trip costs fees and slippage on the synthetic book");
-    const r = c.runUnaligned({ t: T(3), action: "BUY", notional: 9_000 });
-    assert.equal(r.status, "BLOCKED");
-    assert.equal(r.reason, "PAPER_EXECUTION_INTENT_ACCOUNT_PORTFOLIO_MISMATCH", "the strategy-side intent (100 000 KRW) no longer matches the plan built from the commissioning equity");
-    assert.equal(c.fills().length, 2); assert.equal(c.slots(), 2);
-  });
-});
-test("FINDING: BUY sizes inside the grant's cap, each on a fresh account: all complete a round trip except the sizes the ledger refuses (pinned, fail closed)", posixOnly, async () => {
-  const sizes = []; for (let n = 5_100; n <= 10_000; n += 100) sizes.push(n);
-  const outcome = {};
-  for (const notional of sizes) {
+test("C2 (P2) strategy-account loss never blocks or resizes a commissioning order; commissioning loss never feeds a strategy decision", posixOnly, async () => {
+  const sizeOf = (c, k) => { const o = c.account().loop.snapshot().orders; return o[o.length - 1 - (k ?? 0)]; };
+  const sizes = [];
+  for (const strategyEquity of [100_000, 61_234.5, 7_000, 1_000_000]) {
     await withHost(async (w, c) => {
       await issue(w);
-      const r = c.run({ t: T(1), action: "BUY", notional });
-      if (r.status === "FILLED") {
-        assert.equal(c.fills().length, 1, `${notional}`);
-        const sell = c.run({ t: T(2), action: "SELL" });
-        outcome[notional] = sell.status === "FILLED" ? "ROUND_TRIP" : `SELL:${sell.reason}`;
-      } else {
-        outcome[notional] = r.reason;
-        assert.equal(c.fills().length, 0, `${notional}: a refusal leaves no ledger row`);
-        assert.equal(c.account().loop.snapshot().positions.filter((p) => p.quantity > 0).length, 0, `${notional}: no position`);
-      }
+      const r = c.run({ t: T(1), action: "BUY", notional: 9_000, allocation: 0.5, strategyEquity });
+      assert.equal(r.status, "FILLED", `strategy equity ${strategyEquity}: ${r.reason}`);
+      assert.equal(c.outerGate.calls, 0);
+      sizes.push(Number((sizeOf(c).quantity * sizeOf(c).price).toFixed(2)));
+      assert.equal(c.run({ t: T(2), action: "SELL", strategyEquity }).status, "FILLED");
     });
   }
-  const not = Object.entries(outcome).filter(([, v]) => v !== "ROUND_TRIP");
-  // 10 000 KRW sits exactly on the cap (the 1 % headroom refuses it, documented in commissioningAuthority.ts). 6 600 and 8 000 KRW are refused by the
-  // accounting ledger (average-entry-price drift, CP2 note 4). Both are refusals, never a wrong fill. A grant's own cap is 10 000 KRW, so real orders
-  // should use a size that completes a round trip (for example 9 000 KRW) until the drift is fixed in the ledger (not in this work order's paths).
-  assert.deepEqual(not.map(([n]) => Number(n)), [6_600, 8_000, 10_000], JSON.stringify(not));
-  assert.equal(outcome[10_000], "COMMISSIONING_CAP_NOTIONAL");
-  assert.match(outcome[6_600], /^paper account persistence failed|PAPER_LEDGER_RECONCILIATION_REQUIRED/);
-  assert.equal(outcome[6_600], outcome[8_000]);
+  assert.ok(sizes.every((n) => Math.abs(n - sizes[0]) < 1e-6), `the strategy account's equity does not change the commissioning size: ${JSON.stringify(sizes)}`);
+  // a commissioning round trip leaves a loss; the next commissioning BUY is sized from the new commissioning equity and still fills
+  await withHost(async (w, c) => {
+    await issue(w);
+    assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
+    assert.equal(c.run({ t: T(2), action: "SELL" }).status, "FILLED");
+    assert.ok(c.book().equity < COMMISSIONING_INITIAL_CAPITAL_KRW, "a round trip costs fees and slippage on the synthetic book");
+    const r = c.run({ t: T(3), action: "BUY", notional: 9_000 });
+    assert.equal(r.status, "FILLED", r.reason);
+    assert.equal(c.fills().length, 3);
+  });
+});
+test("C2 only the \"no authority\" singleton takes the commissioning route: any other statistical authority keeps the CP2 flow (strategy-sized order, caps refuse it)", posixOnly, async () => {
+  // an authority that is a different object but answers "no permit" (a real source with nothing to say): the old flow, unchanged
+  const other = Object.freeze({ ...NO_PAPER_TRADE_PERMISSION_AUTHORITY });
+  await withHost(async (w, c) => {
+    await issue(w);
+    const r = c.run({ t: T(1), action: "BUY", notional: 12_000 }); // the strategy-sized order is 12 000 KRW, above the 10 000 cap
+    assert.equal(r.status, "BLOCKED"); assert.equal(r.reason, "COMMISSIONING_CAP_NOTIONAL"); assert.equal(c.fills().length, 0);
+  }, { authority: other });
+  await withHost(async (w, c) => {
+    await issue(w);
+    assert.equal(c.run({ t: T(1), action: "BUY", notional: 12_000 }).status, "FILLED", "the singleton takes the route and sizes by the cap");
+  });
+});
+test("C2 the owner's strategy investment percentage does not shrink the commissioning order: the commissioning account is checked against its own cash", posixOnly, async () => {
+  await withHost(async (w, c) => {
+    await issue(w);
+    const r = c.run({ t: T(1), action: "BUY", notional: 9_000, extra: { investmentPercent: 5 } }); // the strategy account may use only 5 % of its cash
+    assert.equal(r.status, "FILLED", r.reason);
+    assert.equal(c.run({ t: T(2), action: "SELL", extra: { investmentPercent: 5 } }).status, "FILLED");
+  });
+});
+test("C2 commissioning state never feeds a strategy decision: the strategy path answers the same with and without a commissioning loss", posixOnly, async () => {
+  // no grant at all: the strategy path today
+  let baseline;
+  await withHost(async (w, c) => { baseline = c.run({ t: T(1), action: "BUY", notional: 9_000 }); });
+  // a commissioning account with a position and a loss exists (the grant ended): the strategy path must answer the same way
+  await withHost(async (w, c) => {
+    await issue(w);
+    assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
+    assert.equal((await w.ctl.stop()).ok, true);
+    const after = c.run({ t: T(2), action: "BUY", notional: 9_000 });
+    assert.equal(after.status, baseline.status); assert.equal(after.reason, baseline.reason);
+    assert.equal(after.orders.length, 0); assert.equal(after.commissioning, undefined);
+  });
+});
+test("C3: BUY sizes inside the grant's cap each complete a round trip, including 6 600 and 8 000 KRW (the ledger refusal is avoided in the commissioning path)", posixOnly, async () => {
+  const outcome = {};
+  for (let n = 5_100; n <= 10_000; n += 100) {
+    await withHost(async (w, c) => {
+      await issue(w);
+      const r = c.run({ t: T(1), action: "BUY", notional: n });
+      assert.equal(r.status, "FILLED", `${n}: ${r.reason}`);
+      const placed = c.account().loop.snapshot().orders[0];
+      const cost = placed.quantity * placed.price;
+      assert.ok(cost <= n + 1 && cost * 1.01 <= 10_000 && cost >= 5_050, `${n}: the order ${cost} is at most the wanted size and inside the cap`);
+      const sell = c.run({ t: T(2), action: "SELL" });
+      outcome[n] = sell.status === "FILLED" ? "ROUND_TRIP" : `SELL:${sell.reason}`;
+    });
+  }
+  assert.deepEqual(Object.entries(outcome).filter(([, v]) => v !== "ROUND_TRIP"), [], JSON.stringify(outcome));
+  assert.equal(outcome[6_600], "ROUND_TRIP"); assert.equal(outcome[8_000], "ROUND_TRIP");
 });
 
 // =====================================================================================================================================================
@@ -476,6 +522,6 @@ test("D3 a reboot leaves no grant, and a grant file from the previous boot put b
     // the verb after the reboot makes a NEW grant for the new boot, and only that one works (the position can then be closed)
     for (const n of fs.readdirSync(w.grantDir)) fs.rmSync(path.join(w.grantDir, n));
     await issue(w);
-    assert.equal(c.authority().ok, true);
+    assert.equal(c.authority().ok, true, JSON.stringify(c.authority()));
   });
 });

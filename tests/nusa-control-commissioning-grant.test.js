@@ -34,7 +34,7 @@ function world(opts = {}) {
   const modeFile = path.join(etc, "run-mode.env");
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
-  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
+  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
   const tick = (what) => { if (w.dead) throw new Crash("dead"); w.ops += 1; w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
   const fsx = {
     ...fs,
@@ -53,7 +53,7 @@ function world(opts = {}) {
       case "stop": u.active = false; return 0;
       case "disable": u.enabled = false; return 0;
       case "enable": u.enabled = true; return 0;
-      case "start": case "restart": u.active = true; return 0;
+      case "start": case "restart": u.active = true; if (unit === "nusa.service") w.runMode = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/.test(fs.readFileSync(modeFile, "utf8").replace(/\r\n/g, "\n")) ? "PAPER_ORDERS" : "COLLECT_ONLY"; return 0;
       case "is-active": return u.active ? 0 : 3;
       case "is-enabled": return u.enabled ? 0 : 1;
       default: return 1;
@@ -64,10 +64,10 @@ function world(opts = {}) {
     fs: fsx, systemctl,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
-      return { body: { runtime: { runMode: "COLLECT_ONLY", sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
+      return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
     },
     cgroupOf: () => "0::/system.slice/nusa.service",
-    selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 ? "t1" : null),
+    selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 && w.processAlive !== false ? "t1" : null),
     bootId: () => { if (w.boot === null) throw new Error("no boot id"); return w.boot; },
     ordersOff: async () => w.orders,
     callerUid: () => w.uid,
@@ -89,7 +89,7 @@ function world(opts = {}) {
 let refN = 0;
 const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
 const open = (o = {}) => {
-  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
   if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
   return a;
 };
@@ -114,11 +114,11 @@ function contractVerify(text, { buildSha, bootId, nonce, now }) {
   return "OK";
 }
 
-test("B1: a valid request writes one 0400 canonical grant, a nonce record and a log record, and changes nothing else", posixOnly, async () => {
+test("B1: a valid request writes one 0400 canonical grant, a nonce record and a log record, then the commissioning order mode (CP4b D5) and nothing else", posixOnly, async () => {
   const w = world();
   const before = JSON.parse(w.snapshot());
   const r = await w.ctl["grant-orders"](...open());
-  assert.equal(r.code, "GRANT_WRITTEN"); assert.equal(r.ok, true); assert.equal(r.ordersEnabledByController, false);
+  assert.equal(r.code, "GRANT_WRITTEN"); assert.equal(r.ok, true); assert.equal(r.ordersEnabledByController, true); assert.equal(r.mode, "PAPER_ORDERS");
   const files = w.grantFiles(); assert.equal(files.length, 1);
   const file = path.join(w.grantDir, files[0]);
   assert.equal(fs.statSync(file).mode & 0o777, 0o400);
@@ -131,9 +131,10 @@ test("B1: a valid request writes one 0400 canonical grant, a nonce record and a 
   assert.equal(contractVerify(text, { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW + HOUR }), "OK");
   assert.equal(w.log().length, 1); assert.equal(w.log()[0].grantId, g.grantId);
   const after = JSON.parse(w.snapshot());
-  assert.equal(after.state, before.state, "the state record is untouched: PAPER_ORDERS is still not selectable");
-  assert.equal(after.mode, "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(after.link, before.link);
-  assert.deepEqual(w.calls, [], "no unit was started, stopped or enabled");
+  const st = JSON.parse(after.state);
+  assert.equal(st.desired, "COLLECT_ONLY", "the state record still says COLLECT_ONLY: PAPER_ORDERS is not representable there"); assert.equal(st.intent, null); assert.equal(st.active, A); assert.equal(st.grant, null);
+  assert.equal(after.mode, `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${g.grantId}\n`, "the order mode names this very grant"); assert.equal(after.link, before.link);
+  assert.deepEqual(w.calls, ["restart nusa.service"], "only the runtime was restarted (into the order mode); nothing was stopped, disabled or enabled");
   assert.equal(fs.readdirSync(w.grantDir).some((n) => n.endsWith(".tmp")), false);
 });
 
@@ -196,14 +197,24 @@ test("T2: a crash at every step leaves 'nothing granted' or a complete, consiste
     try { r = await w.ctl["grant-orders"](...open()); } catch (e) { if (!(e instanceof Crash)) throw e; }
     const files = w.grantFiles();
     assert.equal(fs.readdirSync(w.grantDir).filter((x) => /^grant-/.test(x) && x.endsWith(".tmp")).length, 0);
-    assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(w.state().desired, "COLLECT_ONLY"); assert.equal(w.calls.length, 0);
+    // CP4b D5: whatever step the crash hit, the next periodic verify (or the boot gate) brings the host back: COLLECT_ONLY mode file, no grant, no orders.
+    const crashedMode = fs.readFileSync(w.modeFile, "utf8");
+    assert.match(crashedMode, /^NUSA_RUN_MODE=COLLECT_ONLY\n$|^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/, `step ${n}: the mode file is a whole file`);
     if (files.length === 0) { crashedWithoutGrant += 1; assert.notEqual(r && r.code, "GRANT_WRITTEN", `step ${n}`); } else {
       const text = fs.readFileSync(path.join(w.grantDir, files[0]), "utf8"); const g = JSON.parse(text);
       assert.equal(fs.readFileSync(path.join(w.grantDir, "commissioning-nonce"), "utf8"), `${g.nonce}\n`, `step ${n}: nonce record`);
       assert.equal(w.log().some((e) => e.grantId === g.grantId), true, `step ${n}: log record`);
       assert.equal(contractVerify(text, { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW }), "OK", `step ${n}: grant must be whole`);
     }
-    if (!w.dead) break;
+    const wasDead = w.dead;
+    if (wasDead) {
+      w.dead = false; w.crashAt = null; w.processAlive = false; // the crashed controller process is gone
+      const v = await w.ctl.verify();
+      assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", `step ${n}: after the recovery verify the mode is COLLECT_ONLY (${JSON.stringify(v)})`);
+      assert.deepEqual(fs.readdirSync(w.grantDir).filter((x) => /grant-|nonce/.test(x)), [], `step ${n}: no grant is left`);
+      assert.equal(w.runMode === "PAPER_ORDERS" && w.units["nusa.service"].active, false, `step ${n}: no runtime keeps running in the order mode`);
+    }
+    if (!wasDead) break;
   }
   assert.ok(crashedWithoutGrant >= 8, `expected many crash points without a grant, saw ${crashedWithoutGrant}`);
   assert.ok(n < 60, "the verb finished once the crash point passed its last step");
@@ -212,7 +223,8 @@ test("T2: a crash at every step leaves 'nothing granted' or a complete, consiste
 test("T2: the grant is written to a temp name, fsynced, then renamed (never opened under its final name)", posixOnly, async () => {
   const w = world(); await w.ctl["grant-orders"](...open());
   const seq = w.mutating.join(",");
-  assert.match(seq, /(open,write,fsync,rename,fsync,){2}open,write,fsync,rename,fsync$/);
+  assert.match(seq, /(open,write,fsync,rename,fsync,){2}open,write,fsync,rename,fsync/);
+  assert.match(seq, /^(open,write,fsync,rename,fsync,){3}/, "log, nonce record, then the grant file LAST; the order mode comes after the grant exists");
   assert.equal(w.opened.some((f) => /grant-[0-9a-f]{32}\.json$/.test(f)), false, "the final name is only ever the target of a rename");
   assert.equal(w.opened.filter((f) => /\.grant-[0-9a-f]{32}\.json.*\.tmp$/.test(f)).length, 1);
 });
@@ -242,15 +254,19 @@ test("T4: stop removes the grant first and ends orders; collect removes it; a re
   assert.deepEqual(fs.readdirSync(w.grantDir), [], "stop removes the grant file and the nonce record");
   assert.equal(Object.values(w.units).every((u) => !u.active && !u.enabled), true);
   assert.equal(w.state().desired, "STOPPED");
+  assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", "stop puts the mode file back to COLLECT_ONLY");
 
   w = world(); await w.ctl["grant-orders"](...open());
   const c = await w.ctl.collect();
   assert.equal(c.ok, true, JSON.stringify(c));
   assert.deepEqual(fs.readdirSync(w.grantDir), [], "collect removes the grant");
+  assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(w.runMode, "COLLECT_ONLY", "the runtime was restarted back into COLLECT_ONLY");
 
   w = world(); await w.ctl["grant-orders"](...open());
   for (const n of fs.readdirSync(w.grantDir)) fs.unlinkSync(path.join(w.grantDir, n)); // tmpfs is erased by a reboot
-  w.boot = "boot-B";
+  w.boot = "boot-B"; w.units["nusa.service"].active = false; // the process is gone; the boot start gate decides how it starts
+  const gate = w.ctl.reconcileSync(); assert.equal(gate.ok, true, JSON.stringify(gate)); w.units["nusa.service"].active = true; w.runMode = "COLLECT_ONLY";
+  assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", "the boot gate always starts the runtime in COLLECT_ONLY");
   const st = await w.ctl["grant-status"]();
   assert.equal(st.grant, null);
   assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN", "a new boot starts with no grant; a new ref grants again");
@@ -260,8 +276,10 @@ test("T4: stop removes the grant first and ends orders; collect removes it; a re
   const base = { schemaVersion: 1, version: 2, desired: "PAPER_ORDERS", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null };
   assert.throws(() => validateState(base), /PAPER_ORDERS is not available/);
   assert.throws(() => validateState({ ...base, grant: { grantId: "x" } }), /grant/);
-  assert.throws(() => writeModeFile(fs, w.modeFile, "PAPER_ORDERS", UID), /MODE_REFUSED|cannot be written/);
-  assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n");
+  const modeBefore = fs.readFileSync(w.modeFile, "utf8"); // the live commissioning order mode written by the verb above
+  assert.match(modeBefore, /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/);
+  assert.throws(() => writeModeFile(fs, w.modeFile, "PAPER_ORDERS", UID), /MODE_REFUSED|cannot be written/, "the general mode writer still refuses PAPER_ORDERS");
+  assert.equal(fs.readFileSync(w.modeFile, "utf8"), modeBefore, "and it changed nothing");
 });
 
 test("T4: if the grant cannot be removed, stop still stops every unit and says it is not confirmed; collect stops instead of starting", posixOnly, async () => {
