@@ -1,0 +1,20 @@
+current_windows_stable_publish_on_app_change_20261202:
+  work_order: WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+  source_work_order_pr: 3412
+  source_work_order_head: b329b26a984d3a137efb23e5ed393784b2a3cf7a
+  source_work_order_state: OPEN_DRAFT_READY_FOR_REVIEW
+  owner_directed_implementation: true
+  status: DRAFT_PR_OPEN_PENDING_EXACT_HEAD_CI_AND_NON_AUTHOR_REVIEW
+  branch: codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+  pull_request: 3413
+  base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
+  implementation_commit: b32a204c27e415848e27794745ac5c7f2c75b6bb
+  scope: windows_stable_workflow_run_app_change_filter
+  behavior: "workflow_run compares the nusa-windows target SHA to exact main; skip only for a complete, nonempty list all positively classified non-app; uncertainty publishes. workflow_dispatch remains unfiltered and always publishes."
+  non_app_paths: "docs/**, research/**, .aipos/**, root *.md, scripts/alpha-lab/**, tests/** (package files exclude tests)"
+  conservative_publish_cases: "unknown/app path, either side of rename app path, missing/invalid baseline, API error, incomplete/empty list, non-ancestor baseline, comparison file list at the 300-file API cap"
+  validation: "32/32 focused tests pass; 25/25 targeted mutation checks killed; mocked release/compare API cases pass; workflow YAML parses; authority map 55 workflows, action pins, platform-independent tests, AIPOS YAML (872 files), AIPOS drift, cross-AI conformance, work-order provenance, portability, and zero-authority validators pass after the handoff/state additions."
+  preflight: "BLOCKED: pnpm run preflight could not create its configured user data directory (ENOENT); no dependency install retry."
+  limits: "The GitHub workflow was not dispatched and no actual release target or compare API response was queried in this task. Compare endpoint file-list bound and first-page behavior were checked against official GitHub REST documentation. Exact-head CI is pending."
+  next: "Keep PR #3413 Draft. Verify checks on the final exact head and obtain a fresh non-author review; only the owner may request Ready."
+  safety: PAPER_ONLY_liveAuthority_NONE_productionMutationAllowed_false_aiAuthority_ZERO_AUTHORITY
