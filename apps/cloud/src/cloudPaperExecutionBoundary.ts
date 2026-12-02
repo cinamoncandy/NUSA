@@ -11,7 +11,9 @@ import { validatePaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { buildPaperExecutionIntent, UPBIT_KRW_MINIMUM_ORDER_KRW, paperExecutionIntentCommandId, validatePaperExecutionIntent } from "./paperExecutionIntent";
 import { PaperRuntimeExecutionCostEvidenceError, validatePaperObservedExecutionDepth, validatePaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
-import { PaperTradePermissionMemory, refusePaperTradePermission, type PaperTradePermissionAuthority } from "./paperTradePermissionGuard";
+import { PaperTradePermissionMemory, refusePaperTradePermission, type PaperTradePermissionAuthority, type PaperTradePermissionQuery } from "./paperTradePermissionGuard";
+import type { CommissioningOrderPort, CommissioningOrderRequest, CommissioningStamp } from "./commissioningAuthority";
+import type { CommissioningAccount } from "./commissioningAccount";
 
 export interface CloudPaperExecutionBoundaryOptions {
   readonly loop: PaperTradingExecutionLoop;
@@ -23,7 +25,27 @@ export interface CloudPaperExecutionBoundaryOptions {
    */
   readonly tradePermissionAuthority: PaperTradePermissionAuthority;
   readonly maximumMarketAgeMs?: number;
+  /**
+   * CP2 commissioning permit. Omitted (production today): nothing below changes. When present, the commissioning authority is asked ONLY when the
+   * statistical authority answered exactly PAPER_TRADE_PERMISSION_ABSENT; it can only add refusals and never produces a PERMIT.
+   */
+  readonly commissioning?: CommissioningBoundaryOptions;
 }
+
+export interface CommissioningBoundaryOptions {
+  readonly port: CommissioningOrderPort;
+  /**
+   * Strategy-account boundary only: opens (once, lazily) the separate commissioning account and returns it, or undefined while no valid grant
+   * exists. A boundary built for the commissioning account itself has none and never delegates.
+   */
+  readonly openAccount?: () => CommissioningAccount | undefined;
+}
+
+interface CommissioningOrderShape { readonly side: "BUY" | "SELL"; readonly quantity: number; readonly price: number }
+interface PermitDecision { readonly refusal: string | null; readonly stamp?: CommissioningStamp }
+
+/** The only statistical answer after which the commissioning authority may be asked. Everything else is final. */
+const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";
 
 export type PaperManualOrderAllocationContext = PaperManualOrderContext & { readonly investmentPercent?: number };
 
@@ -37,10 +59,18 @@ const normalizedHealth = (value: MobileDashboardApiInput["overallHealth"]): Clou
 export class CloudPaperExecutionBoundary {
   private readonly maximumMarketAgeMs: number;
   private readonly permitMemory = new PaperTradePermissionMemory();
+  private commissioning: CommissioningBoundaryOptions | undefined;
 
   public constructor(private readonly options: CloudPaperExecutionBoundaryOptions) {
     this.maximumMarketAgeMs = options.maximumMarketAgeMs ?? 30_000;
     if (!Number.isSafeInteger(this.maximumMarketAgeMs) || this.maximumMarketAgeMs < 1_000) throw new Error("cloud PAPER maximum market age is invalid");
+    this.commissioning = options.commissioning;
+  }
+
+  /** CP2: switches the commissioning second check on, once, after construction (the construction call itself stays exactly as qualified). */
+  public enableCommissioning(commissioning: CommissioningBoundaryOptions): void {
+    if (this.commissioning != null) throw new Error("commissioning is already configured");
+    this.commissioning = commissioning;
   }
 
   public submitManualOrder(approvedBy: string, command: PersonalPaperOrderCommand, context: PaperManualOrderAllocationContext): PaperExecutionResult {
@@ -136,6 +166,10 @@ export class CloudPaperExecutionBoundary {
   }
 
   public processTick(tick: PaperExecutionTick & { readonly investmentPercent?: number }): PaperExecutionResult {
+    if (this.commissioning?.openAccount != null) {
+      const owner = this.routeToCommissioningAccount(tick);
+      if (owner != null) return this.innerBoundary(owner).processTick(tick);
+    }
     const stateBeforeDecision = this.options.loop.snapshot();
     const strategyWorkingOrders = (stateBeforeDecision.workingOrders ?? []).filter((order) => order.market === tick.market.trim().toUpperCase() && order.executionIntent != null);
     if (strategyWorkingOrders.length > 1) return this.blocked("PAPER_STRATEGY_WORKING_ORDER_AMBIGUOUS");
@@ -186,8 +220,11 @@ export class CloudPaperExecutionBoundary {
       }
       const quoteFailure = this.executionQuoteFailure(tick);
       if (quoteFailure != null) return quoteFailure;
-      const continuationPermitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: paperExecutionIntentCommandId(intent), strategyId: intent.candidateId, market: intent.market }, tick.now, this.permitMemory);
-      if (continuationPermitRefusal != null) return this.blocked(continuationPermitRefusal);
+      const continuationQuery = { decisionId: paperExecutionIntentCommandId(intent), strategyId: intent.candidateId, market: intent.market };
+      const continuationOrder = { side: working.side, quantity: working.lifecycle.remainingQuantity, price: tick.price };
+      const continuationPermitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, continuationQuery, tick.now, this.permitMemory);
+      const continuationPermit = this.commissioningSecondCheck(continuationPermitRefusal, continuationQuery, continuationOrder, tick, "PENDING", false);
+      if (continuationPermit.refusal != null) return this.blocked(continuationPermit.refusal);
       const continuationCommandId = `${working.idempotencyKey}:continue:${working.lifecycle.transitionSequence + 1}`;
       const risk = this.options.riskGate.evaluate({
         path: "STRATEGY",
@@ -210,9 +247,10 @@ export class CloudPaperExecutionBoundary {
       });
       if (risk.status !== "ALLOW") return this.riskResult(risk.status, risk.reasonCodes);
       // Check again immediately before the simulator: the permit must still hold after the risk gate ran (no gap between lookup and use).
-      const continuationRecheck = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: paperExecutionIntentCommandId(intent), strategyId: intent.candidateId, market: intent.market }, tick.now, this.permitMemory);
-      if (continuationRecheck != null) return this.blocked(continuationRecheck);
-      return this.withRisk(this.options.loop.advanceStrategyWorkingOrder(working.id, tick), risk);
+      const continuationRecheckRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, continuationQuery, tick.now, this.permitMemory);
+      const continuationRecheck = this.commissioningSecondCheck(continuationRecheckRefusal, continuationQuery, continuationOrder, tick, risk.status, false);
+      if (continuationRecheck.refusal != null) return this.blocked(continuationRecheck.refusal);
+      return this.stamped(this.withRisk(this.options.loop.advanceStrategyWorkingOrder(working.id, tick), risk), continuationRecheck.stamp);
     }
 
     const actionable = tick.decisions
@@ -295,8 +333,12 @@ export class CloudPaperExecutionBoundary {
     if (quoteFailure != null) return quoteFailure;
     const commandId = paperExecutionIntentCommandId(executionIntent);
     // Canonical TradePermission (#3108): refused before the risk gate and the simulator are touched.
-    const permitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: commandId, strategyId: executionIntent.candidateId, market: executionIntent.market }, tick.now, this.permitMemory);
-    if (permitRefusal != null) return this.blocked(permitRefusal);
+    const permitQuery = { decisionId: commandId, strategyId: executionIntent.candidateId, market: executionIntent.market };
+    const permitOrder = { side: executionIntent.side, quantity: executionIntent.quantity, price: tick.price };
+    const permitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, permitQuery, tick.now, this.permitMemory);
+    const permit = this.commissioningSecondCheck(permitRefusal, permitQuery, permitOrder, tick, "PENDING", true);
+    if (permit.refusal != null) return this.blocked(permit.refusal);
+    if (permit.stamp != null && this.commissioning?.openAccount != null) return this.delegateToCommissioningAccount(tick);
     const risk = this.options.riskGate.evaluate({
       path: "STRATEGY",
       commandId,
@@ -318,8 +360,10 @@ export class CloudPaperExecutionBoundary {
     });
     if (risk.status !== "ALLOW") return this.riskResult(risk.status, risk.reasonCodes);
     // Check again immediately before the simulator: the permit must still hold after the risk gate ran (no gap between lookup and use).
-    const permitRecheck = refusePaperTradePermission(this.options.tradePermissionAuthority, { decisionId: commandId, strategyId: executionIntent.candidateId, market: executionIntent.market }, tick.now, this.permitMemory);
-    if (permitRecheck != null) return this.blocked(permitRecheck);
+    const permitRecheckRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, permitQuery, tick.now, this.permitMemory);
+    const permitRecheck = this.commissioningSecondCheck(permitRecheckRefusal, permitQuery, permitOrder, tick, this.commissioning?.openAccount != null ? "PENDING" : risk.status, true);
+    if (permitRecheck.refusal != null) return this.blocked(permitRecheck.refusal);
+    if (permitRecheck.stamp != null && this.commissioning?.openAccount != null) return this.delegateToCommissioningAccount(tick);
 
     // PortfolioPlan -> immutable intent -> canonical risk -> execution is now one identity chain.
     // LIVE/production mutation authority remains absent by design.
@@ -328,7 +372,71 @@ export class CloudPaperExecutionBoundary {
       quantity: executionIntent.quantity,
       executionIntent,
     }));
-    return this.withRisk(execution, risk);
+    return this.stamped(this.withRisk(execution, risk), permitRecheck.stamp);
+  }
+
+  /**
+   * CP2. `statistical` is the statistical authority's answer for this site (null = PERMIT). Only the exact ABSENT answer may be followed by a
+   * question to the commissioning authority; every other answer (REJECT, EXPIRED, TAMPERED, REPLAYED, UNVERIFIABLE, anything new) is returned
+   * unchanged. No valid grant, or no commissioning option at all, returns ABSENT unchanged, so today's refusal text is identical.
+   * `riskDecision` is "PENDING" before the risk gate; after it, the real answer, and the reservation is taken here, immediately before the simulator.
+   * A strategy-account boundary never lets a commissioning grant continue one of its own working orders (`allowOnStrategyAccount` false there).
+   */
+  private commissioningSecondCheck(statistical: string | null, query: PaperTradePermissionQuery, order: CommissioningOrderShape, tick: PaperExecutionTick, riskDecision: string, allowOnStrategyAccount: boolean): PermitDecision {
+    const commissioning = this.commissioning;
+    // The boundary of the commissioning account itself (no openAccount): EVERY order there is held to the grant's caps, whatever the statistical
+    // answer was, so a real PERMIT can never run a BUY in that account without the caps. A strategy-account boundary is untouched by a PERMIT.
+    const commissioningAccountBoundary = commissioning != null && commissioning.openAccount == null;
+    if (statistical == null && !commissioningAccountBoundary) return { refusal: null };
+    if (statistical != null && statistical !== COMMISSIONING_ASKED_ON) return { refusal: statistical };
+    if (commissioning == null) return { refusal: statistical };
+    if (!allowOnStrategyAccount && commissioning.openAccount != null) return { refusal: statistical };
+    const request: CommissioningOrderRequest = { decisionId: query.decisionId, strategyId: query.strategyId, market: query.market, side: order.side, quantity: order.quantity, price: order.price, now: tick.now, killSwitchActive: tick.killSwitchActive };
+    try {
+      let outcome = commissioning.port.authorize(request);
+      if (outcome.ok && riskDecision !== "PENDING") outcome = commissioning.port.reserve(outcome, request, riskDecision);
+      if (outcome.ok) return { refusal: null, stamp: outcome.stamp };
+      return { refusal: outcome.verified || statistical == null ? `COMMISSIONING_${outcome.code}` : statistical };
+    } catch {
+      return { refusal: statistical ?? "COMMISSIONING_UNVERIFIABLE" };
+    }
+  }
+
+  private stamped(result: PaperExecutionResult, stamp: CommissioningStamp | undefined): PaperExecutionResult {
+    return stamp == null ? result : Object.freeze({ ...result, commissioning: stamp });
+  }
+
+  private commissioningBoundary?: { readonly account: CommissioningAccount; readonly boundary: CloudPaperExecutionBoundary };
+  private innerBoundary(account: CommissioningAccount): CloudPaperExecutionBoundary {
+    if (this.commissioningBoundary?.account !== account) {
+      const commissioning = this.commissioning;
+      this.commissioningBoundary = { account, boundary: new CloudPaperExecutionBoundary({
+        loop: account.loop, riskGate: account.riskGate, readP0State: this.options.readP0State, tradePermissionAuthority: this.options.tradePermissionAuthority,
+        maximumMarketAgeMs: this.maximumMarketAgeMs, ...(commissioning == null ? {} : { commissioning: { port: commissioning.port } })
+      }) };
+    }
+    return this.commissioningBoundary.boundary;
+  }
+
+  /** The order is for the separate commissioning account: its own loop, risk gate, lease and rows. Fails closed when the account cannot be opened. */
+  private delegateToCommissioningAccount(tick: PaperExecutionTick & { readonly investmentPercent?: number }): PaperExecutionResult {
+    let account: CommissioningAccount | undefined;
+    try { account = this.commissioning?.openAccount?.(); } catch { account = undefined; }
+    if (account == null) return this.blocked("COMMISSIONING_ACCOUNT_UNAVAILABLE");
+    return this.innerBoundary(account).processTick(tick);
+  }
+
+  /** True when the commissioning account (open only while a valid grant exists) holds a position or working order in the market and the strategy account holds none. */
+  private routeToCommissioningAccount(tick: PaperExecutionTick): CommissioningAccount | undefined {
+    const open = this.commissioning?.openAccount;
+    if (open == null) return undefined;
+    let account: CommissioningAccount | undefined;
+    try { account = open(); } catch { return undefined; }
+    if (account == null) return undefined;
+    const market = tick.market.trim().toUpperCase();
+    const holds = (state: ReturnType<PaperTradingExecutionLoop["snapshot"]>): boolean =>
+      state.positions.some((p) => p.market === market && p.quantity > 0) || (state.workingOrders ?? []).some((o) => o.market === market);
+    return holds(account.loop.snapshot()) && !holds(this.options.loop.snapshot()) ? account : undefined;
   }
 
   /** Never admit a production strategy fill into the simulator's incomplete-cost fallback. */

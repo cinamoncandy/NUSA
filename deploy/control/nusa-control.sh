@@ -30,6 +30,8 @@ case "${1:-}" in
         systemctl disable "$unit" >/dev/null 2>&1 || true
         systemctl stop "$unit" >/dev/null 2>&1 || true
       done
+      # A live commissioning grant must not outlive an emergency stop (the grant lives only in this volatile directory).
+      rm -f /run/nusa-commissioning/grant-* /run/nusa-commissioning/.grant-* /run/nusa-commissioning/commissioning-nonce* /run/nusa-commissioning/.commissioning-nonce* >/dev/null 2>&1 || true
       printf '{"ok":false,"code":"STOP_UNLOCKED"}\n'; exit 75
     fi ;;
   *) flock -w 30 9 || fail LOCK_BUSY ;;
