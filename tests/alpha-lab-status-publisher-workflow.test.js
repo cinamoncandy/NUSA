@@ -112,3 +112,10 @@ test("trusted inputs only: the run event comes from the payload file, the regist
 test("no host, network or deployment setting is touched by this workflow", () => {
   assert.doesNotMatch(text, /ssh|scp|rsync|oracle|NUSA_|allow-list|allowlist|raw\.githubusercontent/i);
 });
+
+test("the committed workflow authority map declares exactly the publish job's contents write, and nothing wider, for this workflow", () => {
+  const map = JSON.parse(read(".github/workflow-authority-map.json"));
+  const mine = Object.entries(map.jobs).filter(([id]) => id.startsWith("research-alpha-lab-status-publisher.yml:"));
+  assert.deepEqual(mine, [["research-alpha-lab-status-publisher.yml:publish", { write: ["contents"], secrets: false, environment: null }]],
+    "the build job holds no write authority and so has no entry");
+});
