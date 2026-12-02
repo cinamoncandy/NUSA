@@ -1,0 +1,32 @@
+id: WO-RISK-20261202-COMMISSIONING-CP4-DRY-RUN
+title: "Commissioning permit CP4: the whole chain against a fake host, the phone label, then a staged release with orders still OFF"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+authority_impact: none
+owner_request: "2026-12-02 (순서를 정리해서 바로 진행해). CP4 follows CP3, CP1 and CP2. It proves the machinery end to end without a real host, adds the phone label, and prepares a release in which orders are still OFF."
+fixed_order: "CP3, CP1, CP2 must be merged first. CP4 ends with a release PROPOSAL; the release itself and everything after (controller install, Stage B, the first grant) are CP5, the owner's."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. Orders stay OFF in the proposed release; a test pins that the shipped default run mode is COLLECT_ONLY and no grant file exists."
+  - "The dry run uses a fake host (fake file system, clock, systemd, exchange simulator); no real host, no real key, no real market data."
+  - "One branch, one draft PR, a non-author review of the exact head before Ready, no self-approval, no merge by the author."
+allowed_paths:
+  - "tests/ and apps/cloud/src co-located tests (the end-to-end dry run); apps/mobile/src/commissioningLabel.tsx (one small label component) and the views that show orders, fills or P&L, only to add the label and to keep commissioning rows out of strategy views"
+  - ".aipos/handoffs/ and .aipos/state.d/ entries; a release-proposal document under docs/"
+forbidden_paths: ["deploy/**", ".github/workflows/**", "any policy, threshold, limit or capital file", "any real host, secret or market data"]
+deliverables:
+  - id: D1
+    what: "An end-to-end test that runs: decision, risk ALLOW, grant (written by the CP1 verb against the fake host), order, fill, ledger of the commissioning account, snapshot, P&L line; and that each refusal of design section 6 C2 fires on demand (expired, wrong build, over notional, second market, fifth order, kill switch, risk not ALLOW, tampered file, clock backwards)."
+  - id: D2
+    what: "The phone label '시운전 · 전략 증거 아님' wherever a commissioning order, fill or P&L appears, and a test that strategy summaries never include the commissioning account (design section 6 C6)."
+  - id: D3
+    what: "A restart with an open position recovers without a duplicate or lost fill; `stop` and `collect` end orders at once and the grant is gone after a simulated reboot."
+  - id: D4
+    what: "A release proposal (docs) with the exact build, what changes on the host, what does NOT (orders OFF, no grant, controller not installed), the rollback, and the list of the owner's steps that follow (D4 install, Stage B, the first grant with the caps of design section 4)."
+acceptance_tests:
+  - "T1 the end-to-end run passes, and every step fails when its precondition is removed."
+  - "T2 the shipped default is COLLECT_ONLY with no grant; a pinned test fails if a default ever enables PAPER_ORDERS."
+  - "T3 the label test and the strategy-summary exclusion test (T5/T6 of the CP3 design)."
+out_of_scope: ["CP5: the by-hand controller install, the Stage B message, the first grant, any real order", "strategy-based PAPER trading, which still waits for an Alpha Lab pass"]
