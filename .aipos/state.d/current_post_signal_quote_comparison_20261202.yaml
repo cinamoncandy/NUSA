@@ -3,14 +3,14 @@ current_post_signal_quote_comparison_20261202:
   status: REVIEW_FINDINGS_IN_PROGRESS
   branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
   pull_request: 3400
-  implementation_sha: 973885a637b0f274c53f863e727e9871ef44918f
+  implementation_sha: 657e0b5c187d9292356368e873be3a33df6fba7b
   base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
   scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
   main_sync_sha: af10d19fa
   sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
-  validation: "Original 3 focused synthetic tests passed; independent review at c40ba0fa found four P2 gaps. New regression suite 8/8 PASS locally for delay caps/staleness, malformed input/JSON, output caveats, crossed quotes, duplicate timestamps, size/market/numeric boundaries. Full pnpm preflight is not rerun: prior dependency install hit ENOSPC and current filesystem has only 37 MB free."
+  validation: "Code commit 657e0b5c187d9292356368e873be3a33df6fba7b: focused synthetic suite 8/8 PASS; node syntax checks, runtime, repository portability, platform-independent tests, Android release contract, workflow authority map (55 workflows), AIPOS work-order provenance, drift, cross-AI conformance, Python YAML syntax, and git diff check PASS. Official AIPOS YAML validator could not run because js-yaml is absent. Full pnpm preflight remains incomplete; dependency install is not retried with only 37 MB free after prior ENOSPC."
   review_findings: "Four P2 findings are being addressed: caller-supplied entry/exit delay caps and STALE_QUOTE; null/malformed JSON refusal; explicit quote-not-fill basis and unverified list; per-snapshot crossed bid/ask refusal. P3 tests/documentation cover same-millisecond rejection, wrong market, exit size, and numeric/fee boundaries."
   limitations: "Not connected to Alpha Lab signal generation; supplied quote completeness/source, execution/queue/impact, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions, not a universal latency policy."
-  latest_ci: "Prior exact-head run 46838884901 passed on c40ba0fa before review fixes. The updated head requires fresh exact-head CI and required companion checks."
-  next: "Complete local AIPOS/provenance/portability checks, update only PR #3400, verify its new exact-head CI, then obtain fresh independent non-author review. Keep Draft."
+  latest_ci: "Prior exact-head run 46838884901 passed on c40ba0fa before review fixes. Code commit 657e0b5c1 and the final AIPOS evidence head require fresh exact-head CI and required companion checks."
+  next: "Update only PR #3400 after local direct checks, verify its new exact-head CI, then obtain fresh independent non-author review. Keep Draft."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
