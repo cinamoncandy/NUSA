@@ -1,0 +1,46 @@
+# Alpha Lab: "no-trade conditions" as pre-registered filters (DESIGN NOTE, 2026-12-02)
+
+Korean summary (한 줄): 소유자가 붙여 준 외부 글(연 12% EA를 "지지 않는 조건"으로 만들었다는 주장)에서 **NUSA에 필요한 것만** 흡수한다: **"거래하지 않는 조건"을 사후에 고르지 않고, 미리 등록한 필터 가설로 검증한다.** 글의 수치와 신청 링크는 흡수하지 않는다. 코드, 게이트, 한도, 기존 가설(코호트 1)은 바꾸지 않는다.
+
+Status: **DESIGN NOTE, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`. Nothing here registers a hypothesis, changes `scripts/alpha-lab/cohort1.js` (pinned), the registry, a schedule, a threshold, a limit or capital. No protected data (S2-S4 holdout prices to 2026-12-05, order-book values from 2026-11-25T19:00Z before 2026-12-10) is read.
+
+## 1. What was in the source, and what is taken
+The source is an unverified social-media post: a retail trader says his expert advisor (EA) reaches 12 % a year over a 5-year backtest "without martingale", built by adding conditions under which it does not trade, and invites readers to a messaging-app link to request the EA. Its numbers, its backtest and its link are **claims**; none is used or followed.
+| Idea in the post | Verdict for NUSA | Why |
+|---|---|---|
+| Do not average down (no martingale) | **Already a rule**; nothing to add | PAPER strategies have no position-adding to a loser in the risk gate; the capital and loss limits are scaled by the account (see the commissioning design, section 4) |
+| A daily loss cap | **Already exists** (`maxDailyLoss`, scaled by capital) | no change |
+| Do not trade when spread is wide, when volatility is low, outside chosen hours, after a losing streak, when the stop distance is abnormal | **Take as hypotheses**, under the rules in section 2 | NUSA's own screen shows a cost problem (round-trip costs eat small edges); a rule that avoids trading when costs are high is the one idea worth a pre-registered test |
+| Choose each condition by re-running the backtest until the losing hours and regimes disappear | **Reject** | that is the multiple-testing trap the Alpha Lab exists to avoid; it makes any backtest result look better and tells nothing about the future |
+| 5-year result as proof; "free EA" link | **Reject** | unverified, survivorship and selection, and an acquisition funnel |
+
+## 2. How a no-trade condition may be tested here (the rules)
+1. **A filter is a hypothesis, not a tweak.** It is written down before any look: the exact condition, its single parameter value, the base strategy it filters, the evaluation days and the alpha it spends. Conditions are NOT chosen by looking at which hours or regimes lost money.
+2. **One filter, one parameter, one registration.** A family of K filters spends K x its alpha (Bonferroni, as the registry already does). No grid of thresholds: a threshold is fixed from a cost argument (for example "skip a rebalance when the quoted spread exceeds the strategy's expected gross edge per trade"), not from a backtest.
+3. **Forward only.** A filter is evaluated on days after its registration with the same recorder protocol as cohort 1 (hash-chained daily rows, anchored in the run log, schedule committed before the first observation). No evidence from before registration can pass it.
+4. **Paired comparison.** Each filtered run is compared with the SAME base strategy unfiltered on the same days (the existing "basket control" pattern), so the claim is "the filter changed net return by X", never "the strategy made X".
+5. **A filter can only remove trades.** It may not add entries, enlarge size, widen a stop or move any limit. A candidate that changes size or stop is a new strategy and goes through the full registration instead.
+6. **Costs stay in.** The comparison uses net returns with the recorder's fee and its quote-based execution check (the post-signal quote comparison of PR #3400 is the intended input for the spread conditions once it is accepted); a filter that wins only on gross returns is a fail.
+
+## 3. What data a filter needs, and when
+| Condition | Needs | Available |
+|---|---|---|
+| Wide spread | best bid/ask at the decision time | order-book recorder; values are protected until 2026-12-10, so the earliest registration is after that date |
+| Low volatility | candles only | candle history (protected holdout window until 2026-12-05) |
+| Hours of day | decision timestamps only | already recorded, but a time window must come from a cost or liquidity argument, not from where the strategy lost |
+| After a losing streak | the strategy's own rows | cohort 1's rows exist from 2026-12-06; but a streak rule is a stop rule that changes exposure, so it is a separate design, not a filter in the sense of section 2.5 |
+
+## 4. Honest limits
+- A filter that avoids costly trades should help only if costs, not signal quality, are the problem; many filters will do nothing. A null result is a valid and expected outcome.
+- Removing trades reduces the sample, so a filter needs more days than its base to say anything; at 20 days it will say very little.
+- Nothing here claims any filter, strategy or the post's result works.
+
+## 5. Owner decisions (recommendations first; none is taken here)
+| # | Decision | Recommendation |
+|---|---|---|
+| N1 | Adopt section 2 as the rule for any "no-trade condition" research | Yes |
+| N2 | Reserve annual alpha for filters (a separate small pool, for example 0.005 per filter, so the cohort 1 budget 0.0375 of 0.05 is not touched) | Keep the programme budget 0.05; decide the per-filter amount only when the first filter is drafted |
+| N3 | First candidate to draft after 2026-12-10: a **spread-versus-expected-edge** filter on the existing cohort 1 strategies, using the accepted quote comparison | Yes, as a draft registration PR, after the order-book window opens |
+
+## 6. Not done here
+No hypothesis is registered; no code, schedule, threshold, limit or authority changed; the post's link was not opened.
