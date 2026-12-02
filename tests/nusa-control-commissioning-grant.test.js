@@ -1,0 +1,318 @@
+"use strict";
+// CP1 (WO-RISK-20261202-COMMISSIONING-CP1-GRANT-VERB): the commissioning grant verbs of the host controller. Real temp directories with
+// a fake systemd, health, clock and boot id. No network, no secret, no real host. Orders stay OFF: the verb writes a grant file and never
+// changes the mode. Each refusal has its own case, and every case was mutation-checked (the check removed makes a case fail).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+// NUSA_CONTROL_UNDER_TEST lets the mutation check point the same tests at a copy of the controller with one check removed.
+const mod = require(process.env.NUSA_CONTROL_UNDER_TEST || "../deploy/control/nusa-control.js");
+const { makeController, stateStore, validateState, writeModeFile, UNITS } = mod;
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const UID = process.getuid ? process.getuid() : 0;
+const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
+const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
+const HOUR = 3_600_000;
+const HASH = "c".repeat(64);
+class Crash extends Error {}
+
+function world(opts = {}) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-grant-"));
+  const mk = (d, mode) => { fs.mkdirSync(d, { recursive: true }); fs.chmodSync(d, mode); return d; };
+  const stateDir = mk(path.join(base, "state"), 0o700);
+  const runDir = mk(path.join(base, "run"), 0o700);
+  const grantDir = mk(path.join(base, "grants"), 0o755);
+  const etc = mk(path.join(base, "etc"), 0o755);
+  mk(path.join(base, "releases", A), 0o755); mk(path.join(base, "releases", B), 0o755);
+  const currentLink = path.join(base, "current");
+  fs.symlinkSync(path.join(base, "releases", A), currentLink);
+  const modeFile = path.join(etc, "run-mode.env");
+  fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
+  const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
+  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
+  const tick = (what) => { if (w.dead) throw new Crash("dead"); w.ops += 1; w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
+  const fsx = {
+    ...fs,
+    openSync: (f, flags, mode) => { if (typeof flags === "number" && (flags & (fs.constants.O_CREAT | fs.constants.O_WRONLY))) { tick("open"); w.opened.push(String(f)); } return fs.openSync(f, flags, mode); },
+    writeSync: (...a) => { tick("write"); return fs.writeSync(...a); },
+    fsyncSync: (fd) => { tick("fsync"); return fs.fsyncSync(fd); },
+    renameSync: (a, b) => { tick("rename"); return fs.renameSync(a, b); },
+    unlinkSync: (f) => { tick("unlink"); if (w.failUnlink && /grant-/.test(String(f))) throw Object.assign(new Error("EPERM"), { code: "EPERM" }); return fs.unlinkSync(f); },
+    writeFileSync: (...a) => { tick("writeFile"); return fs.writeFileSync(...a); },
+  };
+  const systemctl = (args) => {
+    const [verb, ...rest] = args; const unit = rest.filter((a) => a !== "--quiet")[0]; const u = units[unit];
+    if (["stop", "disable", "enable", "start", "restart"].includes(verb)) w.calls.push(args.join(" "));
+    if (!u) return 4;
+    switch (verb) {
+      case "stop": u.active = false; return 0;
+      case "disable": u.enabled = false; return 0;
+      case "enable": u.enabled = true; return 0;
+      case "start": case "restart": u.active = true; return 0;
+      case "is-active": return u.active ? 0 : 3;
+      case "is-enabled": return u.enabled ? 0 : 1;
+      default: return 1;
+    }
+  };
+  let counter = 0;
+  w.ctl = makeController({
+    fs: fsx, systemctl,
+    identifiedHealth: async () => {
+      if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
+      return { body: { runtime: { runMode: "COLLECT_ONLY", sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
+    },
+    cgroupOf: () => "0::/system.slice/nusa.service",
+    selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 ? "t1" : null),
+    bootId: () => { if (w.boot === null) throw new Error("no boot id"); return w.boot; },
+    ordersOff: async () => w.orders,
+    callerUid: () => w.uid,
+    openCommissioningPosition: async () => w.position,
+    randomId: () => { counter += 1; return crypto.createHash("sha256").update(`id${counter}`).digest("hex").slice(0, 32); },
+    now: () => w.now, monotonic: () => w.now, sleep: async (ms) => { w.now += ms; },
+    config: { stateDir, runDir, grantDir, releasesDir: path.join(base, "releases"), modeFile, currentLink, startCeilingMs: 60_000, pollMs: 5_000, expectedUid: UID, checkAncestors: false },
+  });
+  w.store = stateStore(fs, stateDir, UID);
+  w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
+  w.state = () => w.store.read().state;
+  w.grantFiles = () => fs.readdirSync(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
+  w.logFile = path.join(stateDir, "grant-log.jsonl");
+  w.log = () => (fs.existsSync(w.logFile) ? fs.readFileSync(w.logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  w.snapshot = () => JSON.stringify({ state: fs.readFileSync(path.join(stateDir, "state.json"), "utf8"), mode: fs.readFileSync(modeFile, "utf8"), grants: fs.readdirSync(grantDir).sort(), log: fs.existsSync(w.logFile) ? fs.readFileSync(w.logFile, "utf8") : null, link: fs.readlinkSync(currentLink) });
+  return w;
+}
+
+let refN = 0;
+const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
+const open = (o = {}) => {
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
+  return a;
+};
+const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", "baseline-v1", "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
+const seedLog = (w, entries) => fs.writeFileSync(w.logFile, entries.map((e) => `${JSON.stringify(e)}\n`).join(""), { mode: 0o600 });
+
+// An independent reading of the CP2 grant_file_contract (not the controller's own parser): canonical JSON, the field list, the hash, the validity rules.
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(",")}}` : JSON.stringify(v));
+function contractVerify(text, { buildSha, bootId, nonce, now }) {
+  let o; try { o = JSON.parse(text); } catch { return "GRANT_INTEGRITY"; }
+  const fields = ["class", "grantId", "buildSha", "bootId", "nonce", "issuedAt", "expiresAt", "caps", "ownerApprovalRef", "fileSha256"];
+  if (!o || typeof o !== "object" || Object.keys(o).sort().join() !== [...fields].sort().join()) return "GRANT_INTEGRITY";
+  if (text !== `${canon(o)}\n`) return "GRANT_INTEGRITY";
+  const { fileSha256, ...rest } = o;
+  if (crypto.createHash("sha256").update(canon(rest)).digest("hex") !== fileSha256) return "GRANT_INTEGRITY";
+  if (o.class !== "COMMISSIONING") return "GRANT_INTEGRITY";
+  if (o.buildSha !== buildSha) return "BUILD_MISMATCH";
+  if (o.bootId !== bootId || o.nonce !== nonce) return "GRANT_INTEGRITY";
+  if (!(o.expiresAt - o.issuedAt <= 24 * HOUR)) return "GRANT_INTEGRITY";
+  if (now < o.issuedAt) return "CLOCK";
+  if (now > o.expiresAt) return "EXPIRED";
+  return "OK";
+}
+
+test("B1: a valid request writes one 0400 canonical grant, a nonce record and a log record, and changes nothing else", posixOnly, async () => {
+  const w = world();
+  const before = JSON.parse(w.snapshot());
+  const r = await w.ctl["grant-orders"](...open());
+  assert.equal(r.code, "GRANT_WRITTEN"); assert.equal(r.ok, true); assert.equal(r.ordersEnabledByController, false);
+  const files = w.grantFiles(); assert.equal(files.length, 1);
+  const file = path.join(w.grantDir, files[0]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o400);
+  const text = fs.readFileSync(file, "utf8"); const g = JSON.parse(text);
+  assert.equal(g.class, "COMMISSIONING"); assert.equal(g.buildSha, A); assert.equal(g.bootId, "boot-A");
+  assert.equal(g.issuedAt, NOW); assert.equal(g.expiresAt, NOW + 24 * HOUR); assert.equal(g.ownerApprovalRef.startsWith("OWNER-"), true);
+  assert.deepEqual(g.caps, { market: "KRW-BTC", strategyId: "baseline-v1", strategyParameterHash: HASH, maxOrderNotionalKrw: 10000, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 });
+  const nonceText = fs.readFileSync(path.join(w.grantDir, "commissioning-nonce"), "utf8");
+  assert.equal(nonceText, `${g.nonce}\n`);
+  assert.equal(contractVerify(text, { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW + HOUR }), "OK");
+  assert.equal(w.log().length, 1); assert.equal(w.log()[0].grantId, g.grantId);
+  const after = JSON.parse(w.snapshot());
+  assert.equal(after.state, before.state, "the state record is untouched: PAPER_ORDERS is still not selectable");
+  assert.equal(after.mode, "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(after.link, before.link);
+  assert.deepEqual(w.calls, [], "no unit was started, stopped or enabled");
+  assert.equal(fs.readdirSync(w.grantDir).some((n) => n.endsWith(".tmp")), false);
+});
+
+test("T1: every refusal is its own case, refuses with its code and changes nothing", posixOnly, async () => {
+  const cases = [
+    ["WRONG_CLASS", "NOT_AVAILABLE", () => {}, () => open({ cls: "paper" })],
+    ["BAD_ARGS_UNKNOWN_FLAG", "BAD_ARGS", () => {}, () => [...open(), "--force", "yes"]],
+    ["BAD_ARGS_DUPLICATE", "BAD_ARGS", () => {}, () => [...open(), "--ttl", "1"]],
+    ["NOT_ROOT", "NOT_ROOT", (w) => { w.uid = 1000; }],
+    ["APPROVAL_REF_MISSING", "APPROVAL_REF_MISSING", () => {}, () => open({ ref: null })],
+    ["APPROVAL_REF_FORMAT", "APPROVAL_REF_FORMAT", () => {}, () => open({ ref: "owner said yes" })],
+    ["APPROVAL_REF_STALE", "APPROVAL_REF_STALE", () => {}, () => open({ ref: freshRef("20261120") })],
+    ["APPROVAL_REF_FUTURE", "APPROVAL_REF_FUTURE", () => {}, () => open({ ref: freshRef("20261210") })],
+    ["APPROVAL_REF_REUSED", "APPROVAL_REF_REUSED", (w) => seedLog(w, [{ grantId: "x", issuedAt: NOW - 1000, expiresAt: NOW - 500, ownerApprovalRef: "OWNER-20261202-reused1" }]), () => open({ ref: "OWNER-20261202-reused1" })],
+    ["CLOCK_UNREADABLE", "CLOCK_UNREADABLE", (w) => { w.now = Number.NaN; }],
+    ["BAD_SHA", "BAD_SHA", () => {}, () => open({ sha: "nothex" })],
+    ["BUILD_MISMATCH", "BUILD_MISMATCH", () => {}, () => open({ sha: B })],
+    ["TTL_INVALID", "TTL_INVALID", () => {}, () => open({ ttl: "soon" })],
+    ["TTL_TOO_LONG", "TTL_TOO_LONG", () => {}, () => open({ ttl: 24.5 })],
+    ["STRATEGY_PIN", "STRATEGY_PIN_INVALID", () => {}, () => open({ hash: "nothash" })],
+    ["MINIMUM_ORDER", "MINIMUM_ORDER_CANNOT_FIT", () => {}, () => open({ scaled: 10000 })],
+    ["LIVE_GRANT", "LIVE_GRANT_PRESENT", (w) => fs.writeFileSync(path.join(w.grantDir, `grant-${"0".repeat(32)}.json`), "x")],
+    ["STATE_MODE", "NOT_COLLECT_ONLY", (w) => { const s = w.state(); w.store.write(s.version, { ...s, version: s.version + 1, desired: "STOPPED" }); }],
+    ["MODE_FILE", "MODE_FILE_NOT_COLLECT_ONLY", (w) => fs.writeFileSync(w.modeFile, "NUSA_RUN_MODE=STOPPED\n")],
+    ["ORDERS_NOT_OFF", "ORDERS_NOT_OFF", (w) => { w.orders = false; }],
+    ["UNHEALTHY", "COLLECTOR_UNHEALTHY", (w) => { w.healthy = false; }],
+    ["STOP_REQUESTED", "STOP_REQUESTED", (w) => fs.writeFileSync(path.join(w.runDir, "stop-requested"), "{}", { mode: 0o600 })],
+    ["LOG_UNREADABLE", "GRANT_LOG_UNREADABLE", (w) => fs.writeFileSync(w.logFile, "not json\n", { mode: 0o600 })],
+    ["CLOCK_BACKWARDS", "CLOCK_BACKWARDS", (w) => seedLog(w, [{ grantId: "x", issuedAt: NOW + HOUR, expiresAt: NOW + 2 * HOUR, ownerApprovalRef: "OWNER-20261202-future1" }])],
+    ["TOTAL", "TOTAL_DAYS_EXCEEDED", (w) => seedLog(w, Array.from({ length: 6 }, (_, i) => ({ grantId: `g${i}`, issuedAt: NOW - (i + 2) * 24 * HOUR, expiresAt: NOW - (i + 1) * 24 * HOUR, ownerApprovalRef: `OWNER-20261120-old${i}xx` })).concat([{ grantId: "g9", issuedAt: NOW - 30 * HOUR, expiresAt: NOW - 29 * HOUR, ownerApprovalRef: "OWNER-20261120-old9xx" }]))],
+  ];
+  for (const [name, code, setup, mkArgs] of cases) {
+    const w = world(); setup(w);
+    const before = w.snapshot();
+    const r = await w.ctl["grant-orders"](...(mkArgs ? mkArgs(w) : open()));
+    assert.equal(r.ok, false, `${name}: ${JSON.stringify(r)}`); assert.equal(r.code, code, `${name}: ${JSON.stringify(r)}`);
+    assert.equal(w.grantFiles().length, name === "LIVE_GRANT" ? 1 : 0, `${name}: no grant may be written`);
+    assert.equal(w.snapshot(), before, `${name}: nothing may change`);
+    assert.equal(fs.existsSync(path.join(w.grantDir, "commissioning-nonce")), false, `${name}: no nonce record`);
+  }
+});
+
+test("T1: boundaries that must pass: 24 h exactly, the minimum order exactly, the 7th day exactly", posixOnly, async () => {
+  let w = world();
+  assert.equal((await w.ctl["grant-orders"](...open({ ttl: 24 }))).code, "GRANT_WRITTEN");
+  w = world(); assert.equal((await w.ctl["grant-orders"](...open({ scaled: 10100 }))).code, "GRANT_WRITTEN"); // 0.5 x 10100 = 5050
+  assert.equal(JSON.parse(fs.readFileSync(path.join(w.grantDir, w.grantFiles()[0]), "utf8")).caps.maxOrderNotionalKrw, 5050);
+  w = world(); w.now = NOW; seedLog(w, Array.from({ length: 6 }, (_, i) => ({ grantId: `g${i}`, issuedAt: NOW - (i + 3) * 24 * HOUR, expiresAt: NOW - (i + 2) * 24 * HOUR, ownerApprovalRef: `OWNER-20261120-old${i}xx` })));
+  assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN"); // 6 x 24 h + 24 h = 7 days exactly
+  const second = await w.ctl["grant-orders"](...open());
+  assert.equal(second.code, "LIVE_GRANT_PRESENT", "a second grant while one is live is refused");
+});
+
+test("T2: a crash at every step leaves 'nothing granted' or a complete, consistent grant, never a half-written file", posixOnly, async () => {
+  let crashedWithoutGrant = 0; let n = 1;
+  for (; n < 60; n += 1) {
+    const w = world(); w.crashAt = null; const base = w.ops; w.crashAt = base + n;
+    let r;
+    try { r = await w.ctl["grant-orders"](...open()); } catch (e) { if (!(e instanceof Crash)) throw e; }
+    const files = w.grantFiles();
+    assert.equal(fs.readdirSync(w.grantDir).filter((x) => /^grant-/.test(x) && x.endsWith(".tmp")).length, 0);
+    assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(w.state().desired, "COLLECT_ONLY"); assert.equal(w.calls.length, 0);
+    if (files.length === 0) { crashedWithoutGrant += 1; assert.notEqual(r && r.code, "GRANT_WRITTEN", `step ${n}`); } else {
+      const text = fs.readFileSync(path.join(w.grantDir, files[0]), "utf8"); const g = JSON.parse(text);
+      assert.equal(fs.readFileSync(path.join(w.grantDir, "commissioning-nonce"), "utf8"), `${g.nonce}\n`, `step ${n}: nonce record`);
+      assert.equal(w.log().some((e) => e.grantId === g.grantId), true, `step ${n}: log record`);
+      assert.equal(contractVerify(text, { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW }), "OK", `step ${n}: grant must be whole`);
+    }
+    if (!w.dead) break;
+  }
+  assert.ok(crashedWithoutGrant >= 8, `expected many crash points without a grant, saw ${crashedWithoutGrant}`);
+  assert.ok(n < 60, "the verb finished once the crash point passed its last step");
+});
+
+test("T2: the grant is written to a temp name, fsynced, then renamed (never opened under its final name)", posixOnly, async () => {
+  const w = world(); await w.ctl["grant-orders"](...open());
+  const seq = w.mutating.join(",");
+  assert.match(seq, /(open,write,fsync,rename,fsync,){2}open,write,fsync,rename,fsync$/);
+  assert.equal(w.opened.some((f) => /grant-[0-9a-f]{32}\.json$/.test(f)), false, "the final name is only ever the target of a rename");
+  assert.equal(w.opened.filter((f) => /\.grant-[0-9a-f]{32}\.json.*\.tmp$/.test(f)).length, 1);
+});
+
+test("T3: the file is accepted by an independent contract verifier and any one-byte change is refused", posixOnly, async () => {
+  const w = world(); await w.ctl["grant-orders"](...open());
+  const text = fs.readFileSync(path.join(w.grantDir, w.grantFiles()[0]), "utf8"); const g = JSON.parse(text);
+  const ctx = { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW + HOUR };
+  assert.equal(contractVerify(text, ctx), "OK");
+  assert.equal(text.endsWith("}\n") && !text.endsWith("}\n\n"), true);
+  assert.deepEqual(Object.keys(g), Object.keys(g).slice().sort(), "keys are sorted");
+  let refused = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const flipped = `${text.slice(0, i)}${String.fromCharCode(text.charCodeAt(i) ^ 1)}${text.slice(i + 1)}`;
+    assert.notEqual(contractVerify(flipped, ctx), "OK", `byte ${i} changed and still accepted`); refused += 1;
+  }
+  assert.equal(refused, text.length);
+  assert.equal(contractVerify(text, { ...ctx, buildSha: B }), "BUILD_MISMATCH");
+  assert.equal(contractVerify(text, { ...ctx, now: NOW + 25 * HOUR }), "EXPIRED");
+});
+
+test("T4: stop removes the grant first and ends orders; collect removes it; a reboot (volatile dir) leaves none; PAPER_ORDERS stays unselectable", posixOnly, async () => {
+  let w = world(); await w.ctl["grant-orders"](...open());
+  assert.equal(w.grantFiles().length, 1);
+  const s = await w.ctl.stop();
+  assert.equal(s.ok, true);
+  assert.deepEqual(fs.readdirSync(w.grantDir), [], "stop removes the grant file and the nonce record");
+  assert.equal(Object.values(w.units).every((u) => !u.active && !u.enabled), true);
+  assert.equal(w.state().desired, "STOPPED");
+
+  w = world(); await w.ctl["grant-orders"](...open());
+  const c = await w.ctl.collect();
+  assert.equal(c.ok, true, JSON.stringify(c));
+  assert.deepEqual(fs.readdirSync(w.grantDir), [], "collect removes the grant");
+
+  w = world(); await w.ctl["grant-orders"](...open());
+  for (const n of fs.readdirSync(w.grantDir)) fs.unlinkSync(path.join(w.grantDir, n)); // tmpfs is erased by a reboot
+  w.boot = "boot-B";
+  const st = await w.ctl["grant-status"]();
+  assert.equal(st.grant, null);
+  assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN", "a new boot starts with no grant; a new ref grants again");
+  assert.equal((await w.ctl["grant-status"]()).grant.bootMatches, true);
+
+  // without a grant, and with one, desired PAPER_ORDERS is refused as today
+  const base = { schemaVersion: 1, version: 2, desired: "PAPER_ORDERS", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null };
+  assert.throws(() => validateState(base), /PAPER_ORDERS is not available/);
+  assert.throws(() => validateState({ ...base, grant: { grantId: "x" } }), /grant/);
+  assert.throws(() => writeModeFile(fs, w.modeFile, "PAPER_ORDERS", UID), /MODE_REFUSED|cannot be written/);
+  assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n");
+});
+
+test("T4: if the grant cannot be removed, stop still stops every unit and says it is not confirmed; collect stops instead of starting", posixOnly, async () => {
+  let w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true;
+  const s = await w.ctl.stop();
+  assert.equal(s.ok, false); assert.equal(s.code, "STOP_NOT_CONFIRMED"); assert.equal(s.problems.some((p) => p.startsWith("grant-not-removed")), true);
+  assert.equal(Object.values(w.units).every((u) => !u.active), true);
+  w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true;
+  const c = await w.ctl.collect();
+  assert.equal(c.ok, false); assert.equal(c.code, "GRANT_NOT_REMOVED"); assert.equal(Object.values(w.units).every((u) => !u.active), true);
+});
+
+test("B3: grant-status is read-only, prints class, id, expiry, remaining orders and days used, and no secret", posixOnly, async () => {
+  const w = world();
+  assert.equal((await w.ctl["grant-status"]()).grant, null);
+  await w.ctl["grant-orders"](...open({ ttl: 12 }));
+  w.mutating.length = 0; const before = w.snapshot();
+  const st = await w.ctl["grant-status"]();
+  assert.deepEqual(w.mutating, [], "no write, no unlink, no fsync");
+  assert.equal(w.snapshot(), before);
+  const g = JSON.parse(fs.readFileSync(path.join(w.grantDir, w.grantFiles()[0]), "utf8"));
+  assert.equal(st.grant.class, "COMMISSIONING"); assert.equal(st.grant.grantId, g.grantId); assert.equal(st.grant.expiresAt, NOW + 12 * HOUR);
+  assert.equal(st.grant.remainingOrders, 4); assert.equal(st.grant.expired, false); assert.equal(st.totalDaysUsed, 0.5); assert.equal(st.budgetDays, 7);
+  const dump = JSON.stringify(st);
+  for (const secret of [g.nonce, g.fileSha256, g.ownerApprovalRef]) assert.equal(dump.includes(secret), false, "no nonce, hash or approval reference");
+  fs.chmodSync(path.join(w.grantDir, w.grantFiles()[0]), 0o600);
+  fs.writeFileSync(path.join(w.grantDir, w.grantFiles()[0]), "{}\n");
+  assert.equal((await w.ctl["grant-status"]()).grantProblem, "GRANT_INTEGRITY");
+});
+
+test("B4/T6: close-only grants only a SELL of KRW-BTC up to the open position; BUY, another market and a larger quantity are refused", posixOnly, async () => {
+  const cases = [
+    ["BUY", "CLOSE_ONLY_SIDE", () => closeArgs({ side: "BUY" })],
+    ["MARKET", "CLOSE_ONLY_MARKET", () => closeArgs({ market: "KRW-ETH" })],
+    ["QUANTITY", "CLOSE_ONLY_QUANTITY", () => closeArgs({ quantity: 0.003 })],
+    ["ZERO", "CLOSE_ONLY_QUANTITY", () => closeArgs({ quantity: 0 })],
+    ["NO_POSITION", "NO_OPEN_POSITION", () => closeArgs(), (w) => { w.position = null; }],
+    ["OTHER_POSITION", "NO_OPEN_POSITION", () => closeArgs(), (w) => { w.position = { market: "KRW-ETH", quantity: 1 }; }],
+    ["REF", "APPROVAL_REF_MISSING", () => closeArgs().slice(0, 8).concat(closeArgs().slice(10))],
+  ];
+  for (const [name, code, mkArgs, setup] of cases) {
+    const w = world(); if (setup) setup(w);
+    const before = w.snapshot();
+    const r = await w.ctl["grant-orders"](...mkArgs());
+    assert.equal(r.code, code, `${name}: ${JSON.stringify(r)}`); assert.equal(w.snapshot(), before, name); assert.equal(w.grantFiles().length, 0, name);
+  }
+  const w = world();
+  seedLog(w, Array.from({ length: 7 }, (_, i) => ({ grantId: `g${i}`, issuedAt: NOW - (i + 9) * 24 * HOUR, expiresAt: NOW - (i + 8) * 24 * HOUR, ownerApprovalRef: `OWNER-20261120-old${i}xx` })));
+  const r = await w.ctl["grant-orders"](...closeArgs({ quantity: 0.002 }));
+  assert.equal(r.code, "CLOSE_ONLY_GRANT_WRITTEN", "closing stays possible when the 7 days are used up");
+  const g = JSON.parse(fs.readFileSync(path.join(w.grantDir, w.grantFiles()[0]), "utf8"));
+  assert.equal(g.expiresAt, g.issuedAt, "issued already expired: after expiry only closing SELLs are possible");
+  assert.equal(g.caps.maxOrdersPerGrant, 1); assert.equal(g.caps.market, "KRW-BTC");
+  assert.equal((await w.ctl["grant-orders"](...closeArgs({ quantity: 0.001 }))).code, "LIVE_GRANT_PRESENT");
+});
