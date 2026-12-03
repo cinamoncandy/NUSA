@@ -127,6 +127,8 @@ jobs:
   backup:
     name: Back up exact-main Cloud PAPER state
     needs: prepare
+    # Only the literal boolean true (not a missing, string, or otherwise ambiguous value) may skip the backup.
+    if: ${{ toJSON(inputs.stage_only) != 'true' }}
     # Backup is isolated from activation so a slow verified backup can fail before any release
     # switch. The step budget is derived from the observed production envelope below; it does not
     # consume the separate 40-minute stage/preflight/activation job budget.
@@ -205,6 +207,9 @@ jobs:
   release:
     name: Release exact-main Cloud PAPER runtime
     needs: [prepare, backup]
+    # Always override GitHub's default success() so stage_only can proceed after the intentional
+    # backup skip. Every other input requires a successful backup; a skipped/failed backup blocks activation.
+    if: ${{ always() && needs.prepare.result == 'success' && ((toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped') || (toJSON(inputs.stage_only) != 'true' && needs.backup.result == 'success')) }}
     # Backup has its own bounded job/step above. Keep the release mutation window independently
     # bounded so stage/preflight/activation cannot inherit a long backup timeout.
     runs-on: [self-hosted, Linux, nusa-paper-host]
@@ -355,7 +360,10 @@ jobs:
     timeout-minutes: 10
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
-      BACKUP_JOB: ${{ needs.backup.result }}
+      # The existing pure verdict requires a successful backup for deployments. Translate only
+      # the intentional stage_only skip into that neutral prerequisite; release outcome is still
+      # checked independently, and this can never turn a release failure into a deployment.
+      BACKUP_JOB: ${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' && 'success' || needs.backup.result }}
       RELEASE_JOB: ${{ needs.release.result }}
       DEPLOYMENT_RESULT: ${{ needs.release.outputs.deploymentResult }}
       CONTROLLER_OUTCOME: ${{ needs.release.outputs.controllerOutcome }}
@@ -363,6 +371,10 @@ jobs:
       CONTROLLER_ACTIVE_SHA: ${{ needs.release.outputs.controllerActiveSha }}
       CONTROLLER_RUNTIME_OK: ${{ needs.release.outputs.controllerRuntimeOk }}
     steps:
+      - name: Explain the intentionally skipped stage_only backup
+        if: ${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' }}
+        run: printf '%s\n' 'Backup: not required for stage_only (skipped by design).' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.source_sha }}

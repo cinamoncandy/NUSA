@@ -30,6 +30,205 @@ const orderIn = (text, needles) => {
   }
 };
 
+const jobSection = (source, name) => {
+  const header = new RegExp(`^  ${name}:[ \\t]*$`, "m").exec(source);
+  assert.ok(header, `workflow job ${name} must exist`);
+  const start = header.index;
+  const bodyStart = start + header[0].length;
+  const next = /^  [a-z][a-z0-9_-]*:[ \t]*$/gm;
+  next.lastIndex = bodyStart;
+  const followingHeader = next.exec(source);
+  return source.slice(start, followingHeader ? followingHeader.index : source.length);
+};
+
+const jobCondition = (source, name) => jobSection(source, name).match(/^    if:[ \t]*(.*)$/m)?.[1].trim() ?? null;
+
+const BACKUP_JOB_CONDITION = "${{ toJSON(inputs.stage_only) != 'true' }}";
+const RELEASE_JOB_CONDITION = "${{ always() && needs.prepare.result == 'success' && ((toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped') || (toJSON(inputs.stage_only) != 'true' && needs.backup.result == 'success')) }}";
+const VERDICT_BACKUP_NORMALIZATION = "${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' && 'success' || needs.backup.result }}";
+
+function assertBackupScenario(source, stageOnly, expectedToRun) {
+  const condition = jobCondition(source, "backup");
+  assert.equal(condition, BACKUP_JOB_CONDITION, "only a JSON boolean true may skip the backup job");
+  assert.equal(JSON.stringify(stageOnly) !== "true", expectedToRun);
+}
+
+function assertReleaseScenario(source, { stageOnly, prepareResult, backupResult, expectedToRun }) {
+  const condition = jobCondition(source, "release");
+  assert.equal(condition, RELEASE_JOB_CONDITION, "the release job must gate both the prepared source and backup result");
+  const isStageOnly = JSON.stringify(stageOnly) === "true";
+  const actual = prepareResult === "success"
+    && ((isStageOnly && backupResult === "skipped") || (!isStageOnly && backupResult === "success"));
+  assert.equal(actual, expectedToRun);
+}
+
+function assertVerdictBackupScenario(source, { stageOnly, backupResult, releaseResult, expected }) {
+  const verdict = jobSection(source, "verdict");
+  const expression = verdict.match(/^      BACKUP_JOB:[ \t]*(.*)$/m)?.[1].trim() ?? null;
+  assert.equal(expression, VERDICT_BACKUP_NORMALIZATION, "only the intentional stage_only skip may satisfy the existing verdict prerequisite");
+  const actual = JSON.stringify(stageOnly) === "true" && backupResult === "skipped" && releaseResult !== "skipped"
+    ? "success"
+    : backupResult;
+  assert.equal(actual, expected);
+}
+
+function assertStageOnlyActivationGuards(source) {
+  const release = jobSection(source, "release");
+  for (const [activation, name] of [
+    ["helper", "Atomically activate exact release and prove both runtimes (helper)"],
+    ["controller", "Release through the host controller"],
+  ]) {
+    const at = release.indexOf(`- name: ${name}`);
+    assert.ok(at >= 0, `${activation} activation step must remain present`);
+    const next = release.indexOf("\n      - name:", at + 10);
+    const step = release.slice(at, next < 0 ? release.length : next);
+    assert.match(step, new RegExp(`if: steps\\.source_fresh\\.outputs\\.fresh == 'true' && !inputs\\.stage_only && inputs\\.activation == '${activation}'`));
+  }
+}
+
+function assertPreservedReleaseGuards(source) {
+  const prepare = jobSection(source, "prepare");
+  const backup = jobSection(source, "backup");
+  const release = jobSection(source, "release");
+  assert.match(prepare, /Refusing stale Oracle release/);
+  assert.match(prepare, /has no successful canonical CI run/);
+  assert.match(backup, /SUPERSEDED: protected main moved after build/);
+  assert.match(backup, /if: steps\.source_fresh\.outputs\.fresh == 'true'/);
+  assert.match(release, /Recheck exact protected main before host mutation/);
+  assert.match(release, /SUPERSEDED: protected main moved after backup/);
+  assert.match(release, /cmp --silent "\$STEP" "\$RELEASE_TREE\/deploy\/oracle\/nusa-release-step\.sh"/);
+  assert.ok(release.indexOf("Require reviewed host release helper exact match") < release.indexOf("Stage the immutable release directory"));
+}
+
+test("only boolean stage_only=true skips the backup; missing and malformed values keep it (mutation-checked)", () => {
+  const cases = [
+    { value: true, run: false },
+    { value: false, run: true },
+    { value: "", run: true },
+    { value: "false", run: true },
+    { value: "true", run: true },
+    { value: undefined, run: true },
+    { value: null, run: true },
+  ];
+  for (const item of cases) {
+    assertBackupScenario(workflow, item.value, item.run);
+
+    const gateLine = `    if: ${BACKUP_JOB_CONDITION}`;
+    const removedGate = workflow.replace(`${gateLine}\n`, "");
+    assert.notEqual(removedGate, workflow, "the mutation fixture must remove the backup condition");
+    assert.throws(() => assertBackupScenario(removedGate, item.value, item.run), "removing the condition must be detected for every input case");
+
+    const flipped = item.run ? "${{ false }}" : "${{ true }}";
+    const flippedWorkflow = workflow.replace(gateLine, `    if: ${flipped}`);
+    assert.notEqual(flippedWorkflow, workflow, "the mutation fixture must invert this case's backup decision");
+    assert.throws(() => assertBackupScenario(flippedWorkflow, item.value, item.run), "inverting the condition must be detected for this input case");
+  }
+});
+
+test("release staging is possible after only the intentional backup skip; activation modes require a successful backup (mutation-checked)", () => {
+  const cases = [
+    { stageOnly: true, prepareResult: "success", backupResult: "skipped", expectedToRun: true },
+    { stageOnly: true, prepareResult: "success", backupResult: "success", expectedToRun: false },
+    { stageOnly: true, prepareResult: "success", backupResult: "failure", expectedToRun: false },
+    { stageOnly: false, prepareResult: "success", backupResult: "success", expectedToRun: true },
+    { stageOnly: false, prepareResult: "success", backupResult: "skipped", expectedToRun: false },
+    { stageOnly: false, prepareResult: "success", backupResult: "failure", expectedToRun: false },
+    { stageOnly: "false", prepareResult: "success", backupResult: "success", expectedToRun: true },
+    { stageOnly: true, prepareResult: "failure", backupResult: "skipped", expectedToRun: false },
+  ];
+  for (const item of cases) assertReleaseScenario(workflow, item);
+
+  const gateLine = `    if: ${RELEASE_JOB_CONDITION}`;
+  const removedBackupSuccess = RELEASE_JOB_CONDITION.replace("needs.backup.result == 'success'", "true");
+  const unguardedActivationWorkflow = workflow.replace(gateLine, `    if: ${removedBackupSuccess}`);
+  assert.throws(() => assertReleaseScenario(unguardedActivationWorkflow, {
+    stageOnly: false, prepareResult: "success", backupResult: "skipped", expectedToRun: false,
+  }), "removing the successful-backup requirement must be detected");
+
+  const removedPrepareGuard = RELEASE_JOB_CONDITION.replace("needs.prepare.result == 'success' && ", "");
+  const prepareFailureWorkflow = workflow.replace(gateLine, `    if: ${removedPrepareGuard}`);
+  assert.throws(() => assertReleaseScenario(prepareFailureWorkflow, {
+    stageOnly: true, prepareResult: "failure", backupResult: "skipped", expectedToRun: false,
+  }), "removing the prepared-source requirement must be detected");
+
+  for (const activation of ["helper", "controller"]) {
+    const stepName = activation === "helper"
+      ? "Atomically activate exact release and prove both runtimes (helper)"
+      : "Release through the host controller";
+    const at = workflow.indexOf(`- name: ${stepName}`);
+    const next = workflow.indexOf("\n      - name:", at + 10);
+    const step = workflow.slice(at, next < 0 ? workflow.length : next);
+    assert.match(step, /!inputs\.stage_only/, `${activation} activation remains unreachable in stage_only mode`);
+    assert.match(step, new RegExp(`inputs\\.activation == '${activation}'`));
+    for (const backupResult of ["skipped", "failure", "cancelled"]) {
+      const canRun = cases.some((item) => item.stageOnly === false && item.prepareResult === "success" && item.backupResult === backupResult && item.expectedToRun);
+      assert.equal(canRun, false, `${activation} activation must not run without backup success`);
+    }
+  }
+
+  assertStageOnlyActivationGuards(workflow);
+  for (const activation of ["helper", "controller"]) {
+    const stepName = activation === "helper"
+      ? "Atomically activate exact release and prove both runtimes (helper)"
+      : "Release through the host controller";
+    const line = `if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == '${activation}'`;
+    const at = workflow.indexOf(`- name: ${stepName}`);
+    const end = workflow.indexOf("\n      - name:", at + 10);
+    const block = workflow.slice(at, end < 0 ? workflow.length : end);
+    const mutatedStep = workflow.replace(block, block.replace(line, line.replace(" && !inputs.stage_only", "")));
+    assert.throws(() => assertStageOnlyActivationGuards(mutatedStep), `${activation} stage_only guard removal must be detected`);
+  }
+});
+
+test("the final verdict treats an intentional stage_only backup skip as not required, without hiding a skipped release (mutation-checked)", () => {
+  const cases = [
+    { stageOnly: true, backupResult: "skipped", releaseResult: "success", expected: "success" },
+    { stageOnly: true, backupResult: "skipped", releaseResult: "failure", expected: "success" },
+    { stageOnly: true, backupResult: "skipped", releaseResult: "skipped", expected: "skipped" },
+    { stageOnly: false, backupResult: "skipped", releaseResult: "success", expected: "skipped" },
+    { stageOnly: true, backupResult: "failure", releaseResult: "success", expected: "failure" },
+  ];
+  for (const item of cases) assertVerdictBackupScenario(workflow, item);
+
+  const verdict = jobSection(workflow, "verdict");
+  assert.match(verdict, /needs: \[backup, release\]/);
+  assert.match(verdict, /if: always\(\)/);
+  assert.match(verdict, /Backup: not required for stage_only \(skipped by design\)\./);
+  assert.match(verdict, /Explain the intentionally skipped stage_only backup/);
+  assert.match(verdict, /if: \$\{\{ toJSON\(inputs\.stage_only\) == 'true' && needs\.backup\.result == 'skipped' && needs\.release\.result != 'skipped' \}\}/);
+
+  const mutations = [
+    VERDICT_BACKUP_NORMALIZATION.replace("toJSON(inputs.stage_only) == 'true'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace("needs.backup.result == 'skipped'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace("needs.release.result != 'skipped'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace(" && 'success' || needs.backup.result", ""),
+  ];
+  for (const mutated of mutations) {
+    const mutantWorkflow = workflow.replace(`      BACKUP_JOB: ${VERDICT_BACKUP_NORMALIZATION}`, `      BACKUP_JOB: ${mutated}`);
+    assert.notEqual(mutantWorkflow, workflow, "each mutation fixture must alter the verdict gate");
+    assert.throws(() => assertVerdictBackupScenario(mutantWorkflow, cases[0]), "the verdict test must detect each removed condition");
+  }
+
+  const removedSummaryCondition = workflow.replace("toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped'", "true");
+  assert.throws(() => assertVerdictBackupScenario(removedSummaryCondition, cases[0]), "the verdict must detect a summary that no longer proves an intentional stage_only skip");
+});
+
+test("exact-source CI, exact-main, stale-run skip, helper proof and stage guards remain present (mutation-checked)", () => {
+  assertPreservedReleaseGuards(workflow);
+  const mutations = [
+    workflow.replace("Refusing stale Oracle release", ""),
+    workflow.replace("has no successful canonical CI run", ""),
+    workflow.replace("SUPERSEDED: protected main moved after build", ""),
+    workflow.replace("SUPERSEDED: protected main moved after backup", ""),
+    workflow.replace("cmp --silent \"$STEP\" \"$RELEASE_TREE/deploy/oracle/nusa-release-step.sh\"", ""),
+    workflow.replace("Stage the immutable release directory", ""),
+  ];
+  for (const mutated of mutations) {
+    assert.notEqual(mutated, workflow, "each mutation fixture must alter a protected guard");
+    assert.throws(() => assertPreservedReleaseGuards(mutated), "removing a preserved release guard must fail this test");
+  }
+});
+
 test("the release refuses a source that is not exact protected main", () => {
   assert.match(workflow, /Refusing stale Oracle release/);
   assert.match(workflow, /\^\[0-9a-f\]\{40\}\$/);
