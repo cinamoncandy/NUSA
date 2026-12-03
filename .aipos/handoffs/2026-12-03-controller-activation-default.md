@@ -2,9 +2,10 @@
 
 Work order: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
 Work-order PR: #3430 (merged on 2026-12-03; merge commit `8d9c501beb6b6594cff7b67e80978e75ca121213`).
-Implementation PR: #3433 (open, Draft; no merge or Ready transition).
+Implementation PR: #3433 (merged on 2026-12-03; final PR HEAD `9c6d704d7b6d2da4498a73d5c223ddcae175c635`; merge commit `9748400aae4e2449f297d22bcce28b13c6a70cf0`).
 Implementation branch: `codex/controller-only-oracle-activation-20261203`.
-Implementation base: `624a357515b9f2e6c4985780152491e1bd81242c`.
+Initial implementation base: `624a357515b9f2e6c4985780152491e1bd81242c`; base at merge: `4b0a6cfeb4bc79a78954e899ef5b5115bd7b8eed`.
+Main at this status update: `9748400aae4e2449f297d22bcce28b13c6a70cf0`.
 
 ## Verified cause
 
@@ -21,7 +22,7 @@ Run `47056310716` on the same source selected `activation=controller`. The exact
 
 Run `47069626223` on later main `ca136ed91e899ee0ead1a6b7b46401f853055d30` was `stage_only`; it intentionally skipped backup and activation and does not prove a normal release.
 
-## Implemented scope (Draft PR #3433)
+## Implemented scope (merged PR #3433)
 
 The workflow keeps the `activation` input for compatibility, defaults it to `controller`, and offers only that choice. A defensive guard rejects missing or unexpected values before backup. That guard also runs for `stage_only`, so stage-only dispatches require `activation=controller` (normally supplied by the default). The direct helper activation step is removed; every normal release uses the existing controller. The verdict receives literal `ACTIVATION=controller` and the verdict script rejects missing or unsupported activation rather than defaulting to helper. Existing helper stage, preflight, and backup uses remain unchanged.
 
@@ -40,9 +41,11 @@ Latest read-only review, supplied for PR #3430 HEAD `5ac1cede220830ca56a19aba134
 
 The preceding statements describe the document-only PR #3430 follow-up, which has since merged. The separate implementation is tracked in #3433. No host change or release action was performed during implementation.
 
-Implementation PR #3433 remains Draft. It needs a fresh non-author review, and the owner controls Ready. Until it is reviewed and merged, a normal release from main must explicitly select `activation=controller`; main still defaults to the helper path, which can fail when sudo requires an interactive password.
+PR #3433 merged at `2026-12-03T13:19:19Z`. The current main workflow defaults to and permits only `activation=controller`, and all normal activations go through the controller. This merge changed the release workflow and verdict only; no host release, restart, or production mutation was performed. The stage-only guard also requires the controller input, normally supplied by the default.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. No host action or release was run while preparing this proposal.
+
+The post-merge read-only review supplied for PR HEAD `9c6d704d7b6d2da4498a73d5c223ddcae175c635` and merge commit `9748400aae4e2449f297d22bcce28b13c6a70cf0` was ACCEPT WITH P2, with no P0/P1. Its P2 was stale AIPOS and PR-description state, not a release-code defect; this status-sync draft updates the records. P3 noted a redundant verdict condition and did not require a code change. The report did not submit a GitHub review; reviewer account independence was not verified.
 
 ## Local validation
 
@@ -56,15 +59,25 @@ Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=fa
 
 ## Implementation validation
 
-The final implementation source/test commit is `10cb17e239db8a108796bda170e146717e0e3bc5`. Its exact-head GitHub checks are all successful:
+PR #3433 merged on 2026-12-03. The PR HEAD and the merge commit are recorded separately because their checks are separate evidence.
 
-- CI: PASS (run 47098598305).
-- Actual PAPER Public-Market Runtime Evidence: PASS (run 47098598240).
-- Read-only Broker Credential Integration: PASS (run 47098598454).
-- Restricted LIVE Capability Surface Guard: PASS (run 47098598400).
-- Restricted LIVE Activation Rehearsal: PASS (run 47098598308).
-- Restricted LIVE Transport Credential Readiness: PASS (run 47098598260).
+PR HEAD `9c6d704d7b6d2da4498a73d5c223ddcae175c635`: exact-head checks 6/6 PASS:
+- CI: 47112741940
+- Actual PAPER Public-Market Runtime Evidence: 47112742080
+- Read-only Broker Credential Integration: 47112741932
+- Restricted LIVE Capability Surface Guard: 47112742025
+- Restricted LIVE Activation Rehearsal: 47112741928
+- Restricted LIVE Transport Credential Readiness: 47112741930
 
-The CI validation job ran preflight, the repository test suites, build, and coverage checks; the dedicated coverage shards and aggregate coverage job passed. Earlier Draft heads had test-only failures: the workflow-order test still expected the removed helper activation verb, and the verdict mutation/CLI tests needed CRLF normalization and escaped parentheses. Those were corrected before this validated commit.
+Merge commit `9748400aae4e2449f297d22bcce28b13c6a70cf0`: post-merge push checks 5/5 PASS:
+- CI: 47114473401
+- Actual PAPER Public-Market Runtime Evidence: 47114473387
+- Android Stable Release Trigger: 47114473364
+- Autopilot GitHub Event Bridge: 47114473267
+- Autopilot Sandbox New-File Guard: 47114473268
 
-The local command sandbox could not run because its temporary filesystem was full. Exact-head GitHub CI provided the test and preflight evidence. No host command, release dispatch, service operation, or production mutation was performed. Safety remains PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY.
+The Android Stable Release Trigger workflow passed. This is not a claim that an Android build was installed or verified on a physical device. No artifact was opened. CI and Actual PAPER ran through their configured GitHub workflows. No host release, service operation, or production mutation was performed.
+
+The earlier independent review reported 54/54 focused workflow/verdict tests on HEAD `49f85ce110a627f8a8072d1bdc6f1884d748e194`. The post-merge reviewer did not independently rerun those tests or mutation experiments. The local command sandbox previously failed to start due to ENOSPC.
+
+Safety remains PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY.
