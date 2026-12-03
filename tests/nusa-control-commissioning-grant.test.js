@@ -4,6 +4,7 @@
 // changes the mode. Each refusal has its own case, and every case was mutation-checked (the check removed makes a case fail).
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -18,7 +19,7 @@ const UID = process.getuid ? process.getuid() : 0;
 const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
 const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
 const HOUR = 3_600_000;
-const HASH = "c".repeat(64);
+const HASH = BASELINE_HASH;
 class Crash extends Error {}
 
 function world(opts = {}) {
@@ -89,11 +90,11 @@ function world(opts = {}) {
 let refN = 0;
 const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
 const open = (o = {}) => {
-  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? BASELINE_ID, "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
   if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
   return a;
 };
-const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", "baseline-v1", "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
+const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", BASELINE_ID, "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
 const seedLog = (w, entries) => fs.writeFileSync(w.logFile, entries.map((e) => `${JSON.stringify(e)}\n`).join(""), { mode: 0o600 });
 
 // An independent reading of the CP2 grant_file_contract (not the controller's own parser): canonical JSON, the field list, the hash, the validity rules.
@@ -125,7 +126,7 @@ test("B1: a valid request writes one 0400 canonical grant, a nonce record and a 
   const text = fs.readFileSync(file, "utf8"); const g = JSON.parse(text);
   assert.equal(g.class, "COMMISSIONING"); assert.equal(g.buildSha, A); assert.equal(g.bootId, "boot-A");
   assert.equal(g.issuedAt, NOW); assert.equal(g.expiresAt, NOW + 24 * HOUR); assert.equal(g.ownerApprovalRef.startsWith("OWNER-"), true);
-  assert.deepEqual(g.caps, { market: "KRW-BTC", strategyId: "baseline-v1", strategyParameterHash: HASH, maxOrderNotionalKrw: 10000, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 });
+  assert.deepEqual(g.caps, { market: "KRW-BTC", strategyId: BASELINE_ID, strategyParameterHash: HASH, maxOrderNotionalKrw: 10000, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 });
   const nonceText = fs.readFileSync(path.join(w.grantDir, "commissioning-nonce"), "utf8");
   assert.equal(nonceText, `${g.nonce}\n`);
   assert.equal(contractVerify(text, { buildSha: A, bootId: "boot-A", nonce: g.nonce, now: NOW + HOUR }), "OK");
@@ -156,6 +157,8 @@ test("T1: every refusal is its own case, refuses with its code and changes nothi
     ["TTL_MIN", "TTL_INVALID", () => {}, () => open({ ttl: 1e-9 })],
     ["TTL_TOO_LONG", "TTL_TOO_LONG", () => {}, () => open({ ttl: 24.5 })],
     ["STRATEGY_PIN", "STRATEGY_PIN_INVALID", () => {}, () => open({ hash: "nothash" })],
+    ["NOT_BASELINE_ID", "NOT_BASELINE_STRATEGY", () => {}, () => open({ sid: "baseline-v1" })],
+    ["NOT_BASELINE_HASH", "NOT_BASELINE_STRATEGY", () => {}, () => open({ hash: "c".repeat(64) })],
     ["MINIMUM_ORDER", "MINIMUM_ORDER_CANNOT_FIT", () => {}, () => open({ scaled: 10000 })],
     ["LIVE_GRANT", "LIVE_GRANT_PRESENT", (w) => fs.writeFileSync(path.join(w.grantDir, `grant-${"0".repeat(32)}.json`), "x")],
     ["STATE_MODE", "NOT_COLLECT_ONLY", (w) => { const s = w.state(); w.store.write(s.version, { ...s, version: s.version + 1, desired: "STOPPED" }); }],
@@ -334,4 +337,18 @@ test("B4/T6: close-only grants only a SELL of KRW-BTC up to the open position; B
   assert.equal(g.expiresAt, g.issuedAt, "issued already expired: after expiry only closing SELLs are possible");
   assert.equal(g.caps.maxOrdersPerGrant, 1); assert.equal(g.caps.market, "KRW-BTC");
   assert.equal((await w.ctl["grant-orders"](...closeArgs({ quantity: 0.001 }))).code, "LIVE_GRANT_PRESENT");
+});
+
+// CP8 B2: the controller's value table equals the cloud constants (loaded from the compiled module); only the pair is accepted; nothing is written otherwise.
+test("CP8 B2: the controller's baseline table equals the cloud constants, and the real values are the documented ones", () => {
+  assert.equal(mod.BASELINE_STRATEGY.id, BASELINE_ID); assert.equal(mod.BASELINE_STRATEGY.specificationHash, BASELINE_HASH);
+  assert.equal(BASELINE_ID, "owner-baseline-sma-5-20"); assert.equal(BASELINE_HASH, "0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d");
+});
+test("CP8 B2: only the baseline pair is accepted, each half alone is enough to refuse, close-only too, and a refusal writes nothing", posixOnly, async () => {
+  for (const args of [open({ sid: "baseline-v1" }), open({ hash: "c".repeat(64) }), open({ sid: "OWNER-BASELINE-SMA-5-20" }), open({ hash: BASELINE_HASH.toUpperCase() }), closeArgs().map((a) => (a === BASELINE_ID ? "sma-5-20" : a)), closeArgs().map((a) => (a === HASH ? "d".repeat(64) : a))]) {
+    const w = world(); const before = w.snapshot();
+    const r = await w.ctl["grant-orders"](...args);
+    assert.equal(r.ok, false); assert.ok(r.code === "NOT_BASELINE_STRATEGY" || r.code === "STRATEGY_PIN_INVALID", r.code);
+    assert.equal(w.snapshot(), before); assert.deepEqual(w.calls, []);
+  }
 });

@@ -2,6 +2,7 @@
 // Shared fake host for the commissioning dry run (CP4): the CP1 controller on real temp directories, with a fake systemd, clock, boot id and
 // health, plus the cloud's grant reader over the real bytes the controller wrote. No network, no secret, no real host, no exchange client.
 const crypto = require("node:crypto");
+const { BASELINE_ID, BASELINE_HASH } = require("./baseline-pin.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -10,11 +11,11 @@ const { makeController, stateStore, UNITS } = mod;
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
-const HASH = "c".repeat(64);
+const HASH = BASELINE_HASH;
 const UID = process.getuid ? process.getuid() : 0;
 const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
 const MARKET = "KRW-BTC";
-const STRATEGY_ID = "sma-5-20";
+const STRATEGY_ID = BASELINE_ID;
 
 // ---- the fake host: the CP1 controller on real temp directories, with a fake systemd, clock, boot id and health -------------------------
 function hostWorld() {

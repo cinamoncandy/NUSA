@@ -5,6 +5,7 @@
 // every test starts from the shipped default (COLLECT_ONLY, no grant) and reaches the order mode only through the real grant verb.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isPaperOrderPathEnabled, effectiveRunMode, isCommissioningOrderMode } = require("../dist/apps/cloud/src/runtime.js");
@@ -169,7 +170,7 @@ test("T4 a failure inside the grant verb leaves the host in COLLECT_ONLY with no
 test("T4 a close-only grant also enters the order mode, bounded to one hour, then ends", posixOnly, async () => {
   const w = hostWorld();
   try {
-    const close = ["--class", "commissioning", "--close-only", "--sha", A, "--strategy-id", "sma-5-20", "--strategy-hash", "c".repeat(64), "--approval-ref", "OWNER-20261202-close001", "--side", "SELL", "--market", MARKET, "--quantity", "0.001"];
+    const close = ["--class", "commissioning", "--close-only", "--sha", A, "--strategy-id", BASELINE_ID, "--strategy-hash", BASELINE_HASH, "--approval-ref", "OWNER-20261202-close001", "--side", "SELL", "--market", MARKET, "--quantity", "0.001"];
     const r = await w.ctl["grant-orders"](...close); assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.code, "CLOSE_ONLY_GRANT_WRITTEN"); assert.equal(fs.readFileSync(w.modeFile, "utf8"), modeText(r.grantId)); assert.equal(w.runMode, "PAPER_ORDERS");
     w.now += 30 * 60_000; assert.equal((await w.ctl.verify()).code, "COMMISSIONING_ORDER_MODE_VERIFIED");

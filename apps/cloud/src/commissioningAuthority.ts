@@ -35,7 +35,7 @@ const MAX_GRANT_FILE_BYTES = 16_384;
 export const COMMISSIONING_NOTIONAL_HEADROOM = 0.01;
 
 export type GrantRefusal = "NO_GRANT" | "EXPIRED" | "BUILD_MISMATCH" | "GRANT_INTEGRITY" | "CLOCK";
-export type DecisionRefusal = "CAP_NOTIONAL" | "CAP_COUNT" | "CAP_MARKET" | "CAP_OPEN_POSITION" | "NOT_BASELINE_STRATEGY" | "KILL_SWITCH" | "RISK_NOT_ALLOW" | "EXPIRED";
+export type DecisionRefusal = "CAP_NOTIONAL" | "CAP_COUNT" | "CAP_MARKET" | "CAP_OPEN_POSITION" | "NOT_BASELINE_STRATEGY" | "NOT_BASELINE_SPECIFICATION" | "KILL_SWITCH" | "RISK_NOT_ALLOW" | "EXPIRED";
 
 export interface GrantCaps {
   readonly market: string; readonly strategyId: string; readonly strategyParameterHash: string; readonly maxOrderNotionalKrw: number;
@@ -122,7 +122,7 @@ export function verifyGrant(
 export interface CommissioningOrderRequest {
   readonly decisionId: string; readonly strategyId: string; readonly market: string; readonly side: "BUY" | "SELL";
   readonly quantity: number; readonly price: number; readonly now: number; readonly killSwitchActive: boolean;
-  /** Optional: when the caller knows the strategy parameter hash it must equal the pinned one. */
+  /** CP8: the specification hash of the binding the order came from. Absent or different from the pinned one is refused (fail closed). */
   readonly strategyParameterHash?: string;
 }
 export interface CommissioningAccountView { readonly heldQuantity: number; readonly openPositions: number }
@@ -140,7 +140,8 @@ export function decideCommissioningOrder(
   if (!positive(request.quantity) || !positive(request.price) || (request.side !== "BUY" && request.side !== "SELL") || typeof request.market !== "string") return refuse("RISK_NOT_ALLOW");
   if (request.killSwitchActive !== false) return refuse("KILL_SWITCH");
   if (request.market !== grant.caps.market) return refuse("CAP_MARKET");
-  if (request.strategyId !== grant.caps.strategyId || (request.strategyParameterHash !== undefined && request.strategyParameterHash !== grant.caps.strategyParameterHash)) return refuse("NOT_BASELINE_STRATEGY");
+  if (request.strategyId !== grant.caps.strategyId) return refuse("NOT_BASELINE_STRATEGY");
+  if (request.strategyParameterHash !== grant.caps.strategyParameterHash) return refuse("NOT_BASELINE_SPECIFICATION");
   if (!(Number.isFinite(account.heldQuantity) && account.heldQuantity >= 0 && Number.isSafeInteger(account.openPositions) && account.openPositions >= 0)) return refuse("CAP_OPEN_POSITION");
   if (phase === "CLOSE_ONLY") {
     if (request.side !== "SELL") return refuse("EXPIRED");
