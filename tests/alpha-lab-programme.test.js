@@ -10,9 +10,11 @@ const { checkRegistration, main, reportProgramme } = require("../scripts/alpha-l
 
 function temporary() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-programme-"));
+  const registryPath = path.join(dir, "events.jsonl");
+  fs.writeFileSync(registryPath, "");
   return {
     dir,
-    registryPath: path.join(dir, "events.jsonl"),
+    registryPath,
     programmePath: path.join(dir, "programme.json"),
     hypothesisPath: (id) => path.join(dir, `${id}.json`),
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
@@ -183,5 +185,33 @@ test("corrupt registry and invalid programme configuration fail closed", () => {
     assert.throws(() => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }));
     defaultProgramme(files, 1);
     assert.throws(() => reportProgramme({ registryPath: path.join(files.dir, "missing.jsonl"), programmePath: files.programmePath }), /PROGRAMME_ALPHA_INVALID/);
+  } finally { files.cleanup(); }
+});
+
+test("an explicitly supplied missing registry path is not treated as an empty ledger", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    const candidatePath = files.hypothesisPath("MISSING_REGISTRY");
+    writeCanonical(candidatePath, hypothesis("MISSING_REGISTRY", 0.01));
+    fs.unlinkSync(files.registryPath);
+    assert.throws(
+      () => checkRegistration({ candidatePath, registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_FILE_MISSING/,
+    );
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_FILE_MISSING/,
+    );
+    assert.throws(
+      () => checkRegistration({ candidatePath, registryPath: "", programmePath: files.programmePath }),
+      /REGISTRY_PATH_INVALID/,
+    );
+    const stdout = { value: "", write(s) { this.value += s; } };
+    const stderr = { value: "", write(s) { this.value += s; } };
+    const exit = main(["check", candidatePath, files.registryPath], { stdout, stderr });
+    assert.equal(exit, 1);
+    assert.equal(stdout.value, "");
+    assert.equal(stderr.value, "REGISTRY_FILE_MISSING\n");
   } finally { files.cleanup(); }
 });

@@ -103,6 +103,20 @@ function loadProgramme(programmePath = DEFAULT_PROGRAMME) {
   return { annualAlpha: config.annualAlpha, configSha256: sha256(parsed.bytes) };
 }
 
+function readLedgerRegistry(registryPath, pathWasExplicit) {
+  if (typeof registryPath !== "string" || registryPath.length === 0) fail("REGISTRY_PATH_INVALID");
+  if (pathWasExplicit) {
+    let stat;
+    try { stat = fs.lstatSync(registryPath); }
+    catch (error) {
+      if (error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
+      throw error;
+    }
+    if (!stat.isFile()) fail("REGISTRY_FILE_INVALID");
+  }
+  return readRegistry(registryPath);
+}
+
 function calendarYearFromTimestamp(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) fail("REGISTRY_TIMESTAMP_INVALID");
   const parsed = Date.parse(value);
@@ -143,9 +157,11 @@ function openLooksForYear(state, year) {
   return result.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id) || a.look.localeCompare(b.look));
 }
 
-function reportProgramme({ registryPath = DEFAULT_REGISTRY, programmePath = DEFAULT_PROGRAMME } = {}) {
+function reportProgramme(options = {}) {
+  const registryPath = options.registryPath ?? DEFAULT_REGISTRY;
+  const programmePath = options.programmePath ?? DEFAULT_PROGRAMME;
   const config = loadProgramme(programmePath);
-  const state = readRegistry(registryPath);
+  const state = readLedgerRegistry(registryPath, options.registryPath !== undefined);
   const registrations = registrationsByYear(state);
   const years = [...registrations.keys()].sort((a, b) => a - b).map((year) => {
     const entry = registrations.get(year);
@@ -171,13 +187,14 @@ function reportProgramme({ registryPath = DEFAULT_REGISTRY, programmePath = DEFA
   return { ...output, reportSha256: sha256(Buffer.from(`${canonicalJson(output)}\n`, "utf8")) };
 }
 
-function checkRegistration({ candidatePath, registryPath = DEFAULT_REGISTRY, programmePath = DEFAULT_PROGRAMME, now = () => new Date() }) {
+function checkRegistration(options) {
+  const { candidatePath, registryPath = DEFAULT_REGISTRY, programmePath = DEFAULT_PROGRAMME, now = () => new Date() } = options;
   const observedAt = typeof now === "function" ? now() : now;
   if (!(observedAt instanceof Date) || !Number.isFinite(observedAt.getTime())) fail("PROGRAMME_CLOCK_INVALID");
   const registrationYear = observedAt.getUTCFullYear();
   if (registrationYear < 2000 || registrationYear > 9999) fail("REGISTRATION_YEAR_INVALID");
   const config = loadProgramme(programmePath);
-  const state = readRegistry(registryPath);
+  const state = readLedgerRegistry(registryPath, options.registryPath !== undefined);
   const candidate = readCanonicalJson(candidatePath, "HYPOTHESIS", 1024 * 1024).value;
   const hypothesis = validateHypothesis(candidate);
   const entry = registrationsByYear(state).get(registrationYear) || {
@@ -226,16 +243,16 @@ function main(argv = process.argv.slice(2), io = process) {
   const [command, ...args] = argv;
   try {
     if (command === "report" && args.length <= 2) {
-      const result = reportProgramme({ registryPath: args[0] || DEFAULT_REGISTRY, programmePath: args[1] || DEFAULT_PROGRAMME });
+      const options = { programmePath: args.length > 1 ? args[1] : DEFAULT_PROGRAMME };
+      if (args.length > 0) options.registryPath = args[0];
+      const result = reportProgramme(options);
       io.stdout.write(`${canonicalJson(result)}\n`);
       return 0;
     }
     if (command === "check" && args.length >= 1 && args.length <= 3) {
-      const result = checkRegistration({
-        candidatePath: args[0],
-        registryPath: args[1] || DEFAULT_REGISTRY,
-        programmePath: args[2] || DEFAULT_PROGRAMME,
-      });
+      const options = { candidatePath: args[0], programmePath: args.length > 2 ? args[2] : DEFAULT_PROGRAMME };
+      if (args.length > 1) options.registryPath = args[1];
+      const result = checkRegistration(options);
       io.stdout.write(`${canonicalJson(result)}\n`);
       return result.withinBudget ? 0 : 3;
     }
