@@ -4,7 +4,7 @@ status: READY_FOR_REVIEW
 created: 2026-12-04
 assignee: claude
 reviewer: independent_non_author
-owner_decision: "Proposal derived from the owner-supplied independent review of E4 PR #3358. No owner approval for implementation or production registry initialization is inferred. Keep all related PRs Draft until the applicable review gates pass."
+owner_decision: "Owner accepted this work order in chat on 2026-12-04 KST. This authorizes Claude to implement the E1 strict reader in a separate Draft PR only; production checkpoint initialization, real registry modification, hypothesis registration, and experiments are not authorized. The accepted trust limitation is that file-pair consistency does not prove approval: local or unmerged results are advisory, and only an owner-reviewed merged state may support authoritative registration or budget decisions. Keep related PRs Draft until applicable review gates pass."
 related_work:
   - "PR #3358 E4 programme ledger; review target 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79 reported ACCEPT WITH P2. Its later synthetic regression additions cover terminal/retired alpha retention and row-digest/chain-link tampering; E4 single-open integration remains pending."
   - "WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE (E1 registry and E4 programme ledger)."
@@ -38,7 +38,7 @@ trust_model:
     path: "research/alpha-lab/registry/anchor.json"
     fields: "Canonical UTF-8 JSON with sorted keys and one trailing LF: schemaVersion=1, registrySha256 (SHA-256 of the exact complete events.jsonl bytes), registrySequence (validated row count / final sequence; zero only for an explicitly anchored empty file), and tailRowSha256 (final validated row hash; 64 zeroes only when sequence is zero)."
     verification: "The reader first validates the JSONL chain, then compares all three derived values and the exact file digest to the checkpoint. Missing, malformed, non-canonical, unknown-version, or mismatched checkpoints fail closed with stable error codes. The checkpoint does not authenticate the writer or result producer."
-    authority: "The Git history and the repository's owner-approved PR path are the external trust boundary. Updating events.jsonl and anchor.json is one reviewed repository change. A locally self-consistent pair is not by itself proof that it was owner-approved. No claim of cryptographic authorship or protection against an owner-approved wholesale rewrite is made."
+    authority: "The Git history and the repository's owner-approved PR path are the external trust boundary. Updating events.jsonl and anchor.json is one reviewed repository change. A locally self-consistent pair is not by itself proof that it was owner-approved. Local or unmerged state is advisory only; authoritative E1 registration and E4 budget decisions require the owner-reviewed merged pair. No claim of cryptographic authorship or protection against an owner-approved wholesale rewrite is made."
     empty_state: "An empty registry is valid only when events.jsonl exists as a regular zero-byte file and a matching explicit sequence-0 checkpoint is present. Missing files are never a bootstrap signal."
   strict_reader:
     contract: "The E1 reader defaults to strict existing-file and checkpoint verification for the canonical registry. Any explicit test/custom path must supply its matching checkpoint path; no CLI, exporter, or budget consumer may select an unanchored compatibility mode."
@@ -95,6 +95,7 @@ acceptance:
     - "A non-author reviewer independently runs the focused tests and checks that the fixtures never touch the repository's production registry path."
   claims_and_recovery:
     - "Document that the anchor detects missing or changed registry bytes relative to the last owner-approved checkpoint; it cannot recover lost rows or prevent a fully coordinated owner-approved rewrite."
+    - "Label a locally self-consistent but unmerged pair advisory only; authoritative E1 registration and E4 budget decisions require the owner-reviewed merged pair."
     - "Document the explicit recovery procedure: stop, preserve both files, audit history, then correct via owner-reviewed PR; never initialize/reset automatically."
     - "Production checkpoint initialization is not part of the implementation PR and requires separate owner authorization."
 status_and_safety:
@@ -105,4 +106,4 @@ status_and_safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
   network_in_tests: false
-next: "Owner reviews this proposal. No code implementation starts until the owner accepts the work order. Do not initialize the production anchor except through a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until the E1 implementation passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until its E4 reader follow-up passes its own exact-head CI and independent review."
+next: "Owner accepted this work order on 2026-12-04 KST for Claude to implement the E1 strict reader in a separate Draft PR. Keep local/unmerged file-pair results advisory only. Do not initialize the production anchor except through a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until the E1 implementation passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until its E4 reader follow-up passes its own exact-head CI and independent review."
