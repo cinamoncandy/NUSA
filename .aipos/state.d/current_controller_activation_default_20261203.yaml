@@ -1,0 +1,10 @@
+current_controller_activation_default_20261203:
+  work_order: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
+  status: READY_FOR_REVIEW
+  branch: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
+  base_sha: ca136ed91e899ee0ead1a6b7b46401f853055d30
+  authority_impact: none
+  finding: "Two normal PAPER release runs on 8b00cc98 passed source proof, backup, staging and preflight but direct helper activation failed because sudo required an interactive password. A controller-path run on the same SHA completed successfully; a later stage_only run is not normal-release evidence."
+  validation: "Docs-only validation PASS: pnpm preflight via --config.verify-deps-before-run=never; strict AIPOS YAML (885 files), work-order status/index (802), provenance, drift, cross-AI conformance, portability, platform-independent tests, Android release contract, architecture truth/checks, safety architecture/invariants/inputs, and AI zero-authority guard. No host action or release dispatch."
+  next: "Review this work-order Draft PR. Only after it is accepted and merged, implement the controller-only workflow path in a separate Draft PR with exact-head CI and fresh non-author review. Do not run a release or alter the host."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
