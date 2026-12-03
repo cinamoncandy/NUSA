@@ -1,0 +1,51 @@
+id: WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP
+title: "Architecture clarification: decision horizon and authority map for NUSA AI"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-03: translate the reviewed trading-AI map into NUSA's decision-horizon and authority design. Make the time-to-decide axis explicit without changing authority, risk limits, evaluation windows, or runtime behavior. This is a documentation-only proposal for owner review."
+facts_read:
+  - "ADR-0004 and ADR-0005 through ADR-0013 define the zero-authority, grounded, calibrated, resource-bounded, multi-provider, scenario, attribution, and explanation constraints for AI."
+  - "docs/NUSA_AI_ARCHITECTURE_V1.md already defines the Constitution/Authority layer, Investment Intelligence, independent Safety Authority, promotion lifecycle, time/event ordering, and cost/latency governance; it does not explicitly map decision-response horizon to each permitted AI role."
+  - "WO-0050 and WO-0051 keep the final production/LIVE transition human-only and require externally verified evidence."
+  - "The Alpha Lab phone v2 design already separates recording state from evaluation and removes return keys before a scheduled, chain-verified PUBLISHED result."
+  - "WO-AI-011 is still a planned evaluation contract; this work must not imply that its held-out evaluation is implemented or complete."
+  - "The reference image's firm examples, reported figures, and formulas were not independently verified and are not adopted as NUSA evidence."
+rules:
+  - "This work is documentation-only. It may clarify architecture but cannot grant any AI authority, execution or order capability, capital allocation, strategy promotion, risk or limit mutation, LIVE transition, or owner-approval authority."
+  - "Distinguish decision-response time from holding period, observation cadence, evaluation window, and model timeout. Do not convert the article's axes or numeric claims into NUSA thresholds or latency SLOs."
+  - "Keep synchronous order/execution and safety decisions outside language-model inference. AI may provide bounded asynchronous read-only analysis only under existing contracts."
+  - "Map research AI to assist/propose only; draft hypotheses do not become approved strategies or orders without existing deterministic and human-controlled gates."
+  - "For portfolio/macro work, AI remains advisory. Human investment judgment and the independent deterministic Risk Governor remain separate."
+  - "For outcome display, reuse the existing Alpha Lab v2 contract. Do not create new status enums, return calculations, schedules, or publication rules."
+  - "For production/LIVE/risk-envelope transitions, preserve WO-0050/WO-0051 owner approval and external-human evidence requirements."
+  - "Do not claim that the reference article's company examples, equations, or reported results establish NUSA performance or profitability."
+  - "No market data, protected price window, exchange request, host command, release dispatch, code change, test change, model-provider call, or environment change."
+deliverables:
+  - id: M1
+    what: "Add a Decision Horizon and Authority Map section to docs/NUSA_AI_ARCHITECTURE_V1.md. Include a qualitative matrix with decision class, typical response horizon, permitted AI role, final authority, and evidence/failure behavior. State explicitly that speed and sample count do not grant authority, evaluation windows are separate from response horizons, and NUSA has no AI-decides order tier."
+  - id: M2
+    what: "Record how the matrix derives from the existing ADRs, WO-0050/WO-0051, and Alpha Lab v2 contract. Label the image's company claims, formulas, and numbers as unverified and exclude them from NUSA evidence."
+  - id: M3
+    what: "Update the AIPOS handoff and state with the exact base/main SHA, changed document paths, Draft PR identity, what was reviewed, and the fact that no runtime or host action occurred."
+acceptance_tests:
+  - "A1 the architecture matrix distinguishes response horizon from holding period, recorder observation cadence, evaluation window, and model timeout; horizon categories are qualitative labels, not hidden fixed thresholds."
+  - "A2 no row or prose grants AI order, execution, strategy-promotion, capital-allocation, risk-mutation, release, LIVE, or owner-approval authority; deterministic safety and human gates remain explicit."
+  - "A3 the Alpha Lab v2 return-publication rules and existing status contracts are referenced without changing their schema, thresholds, dates, or implementation status."
+  - "A4 no firm claim or formula from the reference image is treated as verified market evidence or as a profitability claim."
+  - "A5 documentation checks, architecture-truth/consistency checks, AIPOS provenance and strict-YAML checks, and canonical work-order status validation pass on the exact PR head. No new tests or runtime implementation are included."
+allowed_paths:
+  - "docs/NUSA_AI_ARCHITECTURE_V1.md"
+  - ".aipos/work-orders/WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP.yaml"
+  - ".aipos/handoffs/2026-12-03-decision-horizon-authority-map.md"
+  - ".aipos/state.d/current_decision_horizon_authority_map_20261203.yaml"
+forbidden_paths:
+  - "apps/**, packages/**, scripts/**, tests/**, .github/**, deploy/**"
+  - "research/**, docs/RESEARCH_PREREG_*.md, risk or authority policy/threshold files"
+  - "host configuration, secrets, credentials, broker/order paths, live trading, or production data"
+out_of_scope:
+  - "Implementing or enabling new AI capabilities, providers, UI, order routes, or performance calculations."
+  - "Validating the reference article's company-specific figures or claims."
+  - "Changing existing Alpha Lab evaluation schedules, samples, promotion gates, risk limits, or human/environment transition policy."

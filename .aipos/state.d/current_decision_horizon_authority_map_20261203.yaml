@@ -1,0 +1,14 @@
+current_decision_horizon_authority_map_20261203:
+  work_order: WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP
+  status: READY_FOR_REVIEW
+  pull_request: null
+  pull_request_state: DRAFT_PENDING_CREATION
+  base_main_sha: 60897f9894ce1e4a698841b7afe3a4f0cbaf290e
+  architecture_document: docs/NUSA_AI_ARCHITECTURE_V1.md
+  authority_impact: none
+  finding: "Existing NUSA contracts already keep AI at zero authority and require human approval for production/LIVE; this proposal makes the response-time axis explicit and keeps evaluation windows separate."
+  sources_reviewed: "ADR-0004 through ADR-0013; WO-0050; WO-0051; Alpha Lab phone status v2 design; WO-AI-011."
+  reference_limit: "The supplied article's company examples, reported figures, and formulas were not independently verified and are not used as NUSA evidence."
+  validation: "Documentation-only proposal prepared against main 60897f9894ce1e4a698841b7afe3a4f0cbaf290e. No local tests run and no runtime, market-data, exchange, or host operation performed."
+  next: "Fresh non-author review and exact-head repository documentation/architecture/AIPOS CI. Owner decides Ready; merge only through the canonical release bot. No host or live release is part of this order."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
