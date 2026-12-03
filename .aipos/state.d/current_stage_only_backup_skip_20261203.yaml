@@ -1,8 +1,9 @@
 current_stage_only_backup_skip_20261203:
   work_order: WO-OPS-20261203-STAGE-ONLY-WITHOUT-BACKUP
-  status: LOCAL_VALIDATED_PENDING_REVIEW_CI
+  pull_request: 3422
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   branch: WO-OPS-20261203-STAGE-ONLY-WITHOUT-BACKUP
   base_sha: 0fcc707af0c16e9c8bbc1f6dd098e6087d69af25
-  validation: "46 focused workflow/verdict tests PASS; workflow authority map (55), action pins, platform-independent tests, workflow inputs, runtime, repository portability, Android contract, and strict AIPOS YAML (878 files) PASS. Canonical pnpm preflight wrapper could not initialize because the configured store path returned ENOENT; its component checks were run directly. No host action, release dispatch, or workflow dispatch."
-  next: "Exact-head CI and independent non-author review; owner decides Ready. No author approval or merge."
+  validation: "Fixed the two P2 review findings: removed the absolute runner-home path and normalized CRLF workflow input before line-based test mutations. 47 focused workflow/verdict tests PASS, including CRLF checkout simulation; repository portability, workflow authority map (55), action pins, platform-independent tests, workflow inputs, runtime, Android contract, AIPOS provenance/drift/conformance, and strict YAML (878 files) PASS. Canonical pnpm preflight wrapper hit ENOENT during store initialization; each component was run directly. No host action or workflow dispatch."
+  next: "Check all required workflows on PR #3422 current exact head, obtain fresh non-author review, keep Draft until owner decides Ready. No approval or merge."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

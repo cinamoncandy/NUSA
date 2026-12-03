@@ -2,7 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-const workflow = fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8");
+const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
+const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
 const wrapper = fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8").replaceAll("\r\n", "\n");
 const runbook = fs.readFileSync("docs/operations/oracle-p1-008-runbook.md", "utf8");
 const readiness = fs.readFileSync("scripts/oracle-readiness-check.js", "utf8");
@@ -123,6 +124,17 @@ test("only boolean stage_only=true skips the backup; missing and malformed value
     assert.notEqual(flippedWorkflow, workflow, "the mutation fixture must invert this case's backup decision");
     assert.throws(() => assertBackupScenario(flippedWorkflow, item.value, item.run), "inverting the condition must be detected for this input case");
   }
+});
+
+test("workflow mutation fixtures normalize CRLF before line-based replacements", () => {
+  const crlfWorkflow = workflow.replace(/\n/g, "\r\n");
+  const normalized = normalizeWorkflow(crlfWorkflow);
+  assertBackupScenario(normalized, true, false);
+
+  const gateLine = `    if: ${BACKUP_JOB_CONDITION}`;
+  const removedGate = normalized.replace(`${gateLine}\n`, "");
+  assert.notEqual(removedGate, normalized, "the CRLF fixture must normalize before removing the backup condition");
+  assert.throws(() => assertBackupScenario(removedGate, true, false));
 });
 
 test("release staging is possible after only the intentional backup skip; activation modes require a successful backup (mutation-checked)", () => {
