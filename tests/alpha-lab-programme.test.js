@@ -215,3 +215,60 @@ test("an explicitly supplied missing registry path is not treated as an empty le
     assert.equal(stderr.value, "REGISTRY_FILE_MISSING\n");
   } finally { files.cleanup(); }
 });
+
+test("terminal verdicts and retired hypotheses close open looks without refunding alpha", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    registerAt(files, hypothesis("TERMINAL_A", 0.02));
+    registerAt(files, hypothesis("RETIRED_B", 0.01, "2026-12-01", "2027-01-01", 8));
+
+    const resultPath = path.join(files.dir, "terminal-result.json");
+    writeCanonical(resultPath, {
+      schemaVersion: 1,
+      id: "TERMINAL_A",
+      look: "L1",
+      resultCode: "FAIL",
+      evaluatedAtUtc: "2026-12-02T12:00:00.000Z",
+    });
+    registry.recordVerdict(files.registryPath, "TERMINAL_A", "L1", resultPath, {
+      now: () => new Date("2026-12-02T12:01:00.000Z"),
+    });
+    registry.retireHypothesis(files.registryPath, "RETIRED_B", "synthetic retirement fixture", {
+      now: () => new Date("2026-12-02T12:02:00.000Z"),
+    });
+
+    const report = reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath });
+    assert.equal(report.years[0].hypothesesRegistered, 2);
+    assert.equal(report.years[0].alphaSpentExact, "0.03");
+    assert.equal(report.years[0].remainingAlphaExact, "0.02");
+    assert.deepEqual(report.years[0].openLooks, []);
+  } finally { files.cleanup(); }
+});
+
+test("valid-shaped registry rows fail closed when a digest or chain link is altered", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    registerAt(files, hypothesis("CHAIN_A", 0.01));
+    registerAt(files, hypothesis("CHAIN_B", 0.01, "2026-12-01", "2027-01-01", 8));
+    const originalBytes = fs.readFileSync(files.registryPath);
+    const originalRows = originalBytes.toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+
+    const digestTamper = structuredClone(originalRows);
+    digestTamper[0].payload.alphaSpent = 0.011;
+    fs.writeFileSync(files.registryPath, digestTamper.map(registry.canonicalJson).join("\n") + "\n");
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_ROW_HASH_MISMATCH/,
+    );
+
+    const linkTamper = structuredClone(originalRows);
+    linkTamper[1].previousRowSha256 = "0".repeat(64);
+    fs.writeFileSync(files.registryPath, linkTamper.map(registry.canonicalJson).join("\n") + "\n");
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_CHAIN_LINK_INVALID/,
+    );
+  } finally { files.cleanup(); }
+});
