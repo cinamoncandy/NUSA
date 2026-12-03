@@ -13,7 +13,8 @@ current_alpha_lab_registry_integrity_20261204:
   base_main_sha: f88470ea68e68b36d9932fd7f40b9aad168882b8
   implementation_pr: 3447
   implementation_pr_url: "https://github.com/cinamoncandy/NUSA/pull/3447"
-  implementation_head_sha: 9d810b05d4d6ea8c0ae89290e05b222c8297e37c
+  implementation_code_commit_sha: 9d810b05d4d6ea8c0ae89290e05b222c8297e37c
+  pr_reference_sync_commit_sha: 4d95fc5c58aaf0ba5635cf4f8251145af8ca4b1c
   implementation_pr_state: OPEN_DRAFT
   scope_extension: "Owner-directed continuation includes E3 strict-reader fixtures and E5 publisher checkpoint routing with synthetic E5 registry fixtures, plus replacing CI tests that read the canonical production registry with synthetic-only tests. No production registry or anchor content is accessed."
   trust_limitation_accepted: "A locally self-consistent but unmerged registry/checkpoint pair is advisory only; only the owner-reviewed merged pair may support authoritative registration or budget decisions."
@@ -21,7 +22,7 @@ current_alpha_lab_registry_integrity_20261204:
   production_registry_content_printed_or_parsed: false
   production_registry_modified: false
   production_anchor_initialized: false
-  blocker: "PR #3447 is OPEN_DRAFT at head 9d810b05d4d6ea8c0ae89290e05b222c8297e37c. Initial exact-head CI started; the AIPOS PR-reference sync will advance the head, so final-head CI and independent review remain pending. E4 caller integration and production checkpoint initialization remain separate gated followups."
+  blocker: "PR #3447 is OPEN_DRAFT. Implementation code is commit 9d810b05d4d6ea8c0ae89290e05b222c8297e37c; PR-reference sync commit 4d95fc5c58aaf0ba5635cf4f8251145af8ca4b1c advanced the branch. This AIPOS synchronization will advance it again; re-query GitHub for current head and exact-head CI. Independent review remains pending. E4 caller integration and production checkpoint initialization remain separate gated followups."
   proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
   test_policy: "This implementation used temporary synthetic registry/checkpoint pairs. The canonical production registry and anchor, real hypothesis/result files, market inputs, and protected windows were not opened, parsed, used as fixtures, or modified."
   required_sequence:
