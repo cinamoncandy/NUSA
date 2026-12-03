@@ -7,6 +7,7 @@ current_alpha_lab_programme_e4_20261128:
   base_sha: ae2c18172c99e3566abca32b0796a02dd911b47e
   implementation_sha: 7f3b0e60d804ba66cc570a70783c964117184283
   review_test_followup_sha: 52d6badc7d2509bf1339507a8fefb9ef0df1c44f
+  last_observed_pr_head_before_status_reconciliation: ca39be0e340742bdcef2ee07b276c79221e2d535
   pull_request: 3358
   pull_request_state: DRAFT
   scope: offline_read_only_programme_alpha_ledger
@@ -27,7 +28,8 @@ current_alpha_lab_programme_e4_20261128:
     focused_tests: "11/11 PASS on review_test_followup_sha; includes terminal VERDICT and RETIRED alpha retention, plus valid-shaped digest and chain-link tampering. Earlier 9/9 implementation tests remain covered."
     preflight: "npm run preflight PASS on the identical package script; pnpm wrapper could not start because the managed container cannot create its default store directory. No dependency install was attempted."
     aipos_yaml: "PASS in preflight (893 files); repository portability, platform-independent tests, and Android release contract also PASS"
-    exact_head_ci: PENDING_AFTER_REVIEW_FOLLOWUP
+    prior_exact_head_ci: "PASS 6/6 on ca39be0e340742bdcef2ee07b276c79221e2d535 (runs 47150402136, 47150402355, 47150402488, 47150402490, 47150402386, 47150402208)"
+    exact_head_ci: PENDING_AFTER_STATUS_RECONCILIATION
     independent_review: PENDING_ON_UPDATED_HEAD
   review_findings:
     p1_existing_e1: "OPEN: missing canonical registry is treated by E1 as an empty registry; budget-history loss can reset reported spend. Separate E1 anchored-registry work order is required before claiming complete programme-budget integrity or starting new registrations."
@@ -38,6 +40,6 @@ current_alpha_lab_programme_e4_20261128:
     - "The precheck derives its year from the current UTC clock; callers cannot select a less-spent historical or future year."
     - "annualAlpha is one current global policy value. Changing it recalculates all displayed years under the new policy; the config hash identifies the value, but this tool does not preserve per-year historical policy snapshots."
     - "An explicitly supplied missing registry path fails closed. A missing canonical default registry remains indistinguishable from a legitimate empty first-use registry under the E1 reader contract."
-    - "No real hypothesis or registry row was created; annual totals are based only on rows verified by the E1 reader."
-  next: "Keep Draft. Create and review a separate E1 anchored-registry/strict-read work order; only after its API is available can E4 close the read race. Then rerun E4 exact-head CI and obtain fresh non-author review. No merge or release."
+    - "No hypothesis or registry row was created by this E4 follow-up. During later status reconciliation, only the tracked registry path metadata and byte/line counts were read; row content was not printed or parsed, used as a fixture, or modified."
+  next: "Keep Draft. E1 integrity work order #3444 is READY_FOR_REVIEW but not owner-approved. Do not merge or register until E1 strict anchored reads and the separately authorized production checkpoint are implemented and verified. After this AIPOS status reconciliation, rerun exact-head CI and obtain fresh non-author review; then update the E4 caller to remove lstat prechecking once the E1 API is available. No merge or release."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

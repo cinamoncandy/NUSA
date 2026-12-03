@@ -1,42 +1,16 @@
 # AIPOS handoff — Alpha Lab E4 programme ledger (2026-11-28)
 
-## Current status (updated 2026-12-03)
+## Current status (updated 2026-12-04 KST)
 
-- PR #3358 remains OPEN / Draft. Its branch has been synchronized with current `main` (`ae2c18172c99e3566abca32b0796a02dd911b47e`); the latest E4 implementation commit is `7f3b0e60d804ba66cc570a70783c964117184283`.
-- E1 is merged. Current `scripts/alpha-lab/registry.js` enforces the annual alpha ceiling during the registry append lock. E4 is still a read-only reporting and precheck tool; it does not provide the authoritative admission decision.
-- An explicit missing registry path now fails closed as `REGISTRY_FILE_MISSING`; an empty, existing JSONL file represents an empty ledger. The shared E1 contract still treats a missing canonical default registry as empty, so this E4 change does not prove whether that default is a first initialization or lost history.
-- Verification on the implementation commit: `node --check` PASS; focused E4 tests 9/9 PASS; `npm run preflight` PASS (same package script). `pnpm run preflight` could not start because the managed container cannot create its default store directory; no dependency install was attempted. No real registry, hypothesis, market data, or order-book data was read or changed.
-- The final PR head must receive fresh exact-head CI after the AIPOS update is pushed. Independent non-author review is pending. Keep Draft; do not merge or release.
+- PR #3358 remains OPEN / Draft. At the time of this reconciliation, its head was `ca39be0e340742bdcef2ee07b276c79221e2d535`, based on main `ae2c18172c99e3566abca32b0796a02dd911b47e`. This AIPOS status update will create a new head; read the live PR for the current SHA.
+- E1 is merged. Its `readRegistry()` still maps a missing canonical registry to an empty state. The owner-supplied review classified this as an existing E1 P1 because loss can reset observable annual alpha spend.
+- The E4 follow-up adds 11 synthetic tests. `node --check scripts/alpha-lab/programme.js` and `node --test tests/alpha-lab-programme.test.js` passed; the 11 tests include terminal/retired alpha retention and valid-shaped digest/chain-link tampering.
+- Exact-head GitHub CI on `ca39be0e340742bdcef2ee07b276c79221e2d535` passed 6/6 (run IDs 47150402136, 47150402355, 47150402488, 47150402490, 47150402386, 47150402208). The upcoming AIPOS-only status change requires fresh exact-head CI. Independent non-author review of the follow-up head remains pending.
+- The current E4 implementation still does `lstatSync()` before E1 `readRegistry()`. The deletion race is not fixed. The E1 missing-registry P1 and E4 single-open P2 remain open.
+- During the later status reconciliation, only the tracked registry path metadata and its byte/line counts were inspected. Row content was not printed or parsed, used as a fixture, or modified. No hypotheses, results, market data, or order-book values were accessed.
+- The separate E1 integrity work order is in Draft PR #3444, status `READY_FOR_REVIEW`, and is not owner-approved. It requires a strict single-descriptor reader, a Git-reviewed checkpoint and a separately owner-authorized production initialization. Keep #3358 Draft; no registry admission, merge, or release is authorized by this status update.
 
-## Independent review follow-up (2026-12-04 KST)
-
-The owner supplied a read-only independent review of PR #3358 head
-`7ac57e4e006745e3285e6c789b2ebd0bff5c4b79`: ACCEPT WITH P2 for the E4 change
-scope, while identifying an existing E1 P1 limitation.
-
-- **P2 test gap addressed in code/test commit**
-  `52d6badc7d2509bf1339507a8fefb9ef0df1c44f`. Added synthetic coverage proving
-  terminal VERDICT and RETIRED hypotheses close their open looks without
-  refunding annual alpha, and a well-formed registry rejects both a changed
-  row digest and a broken previous-row link.
-- Focused E4 tests: **11/11 PASS** on the test-follow-up commit.
-- **P2 read race remains open.** E4 currently performs `lstatSync()` and then
-  calls E1 `readRegistry()`; deletion between those operations can become an
-  empty-ledger read. Fixing it requires a strict-existing, single-open E1
-  reader API and an E4 regression test. E1 paths are outside this E4 subtask;
-  do not bypass the work-order boundary.
-- **Existing E1 P1 remains open.** If the canonical registry is lost, E1
-  currently reads ENOENT as an empty registry and can forget prior annual
-  alpha spend. No registry, real hypothesis, or market data was accessed.
-  An anchored-registry E1 work order must define a durable initialization and
-  chain-tip checkpoint before programme-budget integrity can be claimed.
-- The E4 follow-up has not yet been pushed or checked by exact-head CI; this
-  note records the test commit, not a completed PR verification. Keep #3358
-  Draft and do not use E4 reports as an atomic admission decision.
-
-**Next:** define and independently review the E1 anchored-registry/strict-read
-work order; then update E4 through its existing PR after the E1 API is
-available. Require exact-head CI and a fresh non-author review before Ready.
+**Next:** after the E1 order is accepted and its reader is implemented, Codex updates the E4 caller to remove `lstat` prechecking. Then obtain new exact-head CI and a fresh non-author review before any Ready decision. Do not treat E4's report as atomic admission or start new registration while the production checkpoint is absent or unverified.
 
 ## Historical implementation log
 
