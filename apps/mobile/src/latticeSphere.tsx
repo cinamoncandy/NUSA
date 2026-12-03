@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, glitchShift, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, shockScale, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, glitchShift, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -13,8 +13,8 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
 /**
  * The lattice sphere, the motion graphic of "지금" (design E; owner chose a sphere instead of the island on 2026-11-25).
  * It reacts only to real rises: a rise in the decision count sends a ring over the sphere from the point facing the viewer; the
- * ball is squeezed out by a spring and the lattice ripples where the ring passes (owner 2026-12-03: no glow, shock + wave instead);
- * a rise in PAPER orders makes that ring pink and hits harder; a real fill bounces the ball and turns the nodes white. It turns slowly only while live and
+ * lattice ripples where the ring passes (owner 2026-12-03: no glow; no growing and shrinking ball, only the ripple);
+ * a rise in PAPER orders makes that ring pink; a real fill turns the nodes white. It turns slowly only while live and
  * allowed to move; under reduce-motion (or before the OS answers) nothing moves at all: a real rise shows a brief static
  * highlight at the origin instead of a travelling ring. Without data it is grey, dim and still. `still` keeps it from turning
  * (an ornament on a screen that has no health signal). Presentation only: it reads no data of its own and invents nothing.
@@ -107,9 +107,8 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const shown = pulses.current.map((p) => ({ ...p, born: now - (moving ? now - p.born : staticPulseMs(now - p.born)) })).filter((p) => now - p.born <= LATTICE_PULSE_MS);
     const washMs = fillAt.current == null ? Infinity : moving ? now - fillAt.current : staticPulseMs(now - fillAt.current);
     const wash = fillWash(washMs);
-    // The shock and the wave move the ball only for a real event and only where motion is allowed (never under reduce-motion).
-    const shock = moving && live ? shockScale(shown, fillAt.current == null ? Infinity : now - fillAt.current, now) : 1;
-    const cx = size / 2, cy = size / 2, R = size * 0.42 * shock;
+    // The ripple moves the lattice only for a real event and only where motion is allowed (never under reduce-motion). The ball itself never changes size.
+    const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
     const P: Vec3[] = lattice.vertices.map((v, i) => { const q = rotate(v, yaw, LATTICE_TILT), k = moving && live ? waveLift(lights[i]!.light) : 1; return [q[0] * k, q[1] * k, q[2] * k] as Vec3; });
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
