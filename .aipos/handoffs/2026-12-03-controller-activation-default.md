@@ -31,6 +31,13 @@ The review report on HEAD `c04fb1c3f2c9d005541a28618575cc125394f808` was ACCEPT 
 
 The work order now keeps the `activation` input name with default and sole choice `controller`, while fixing the actual route to controller and requiring invalid/helper values to fail closed before backup or activation. Removing this compatibility input later requires a separate decision. The review was read-only; no GitHub review was submitted.
 
+Latest read-only review, supplied for PR #3430 HEAD `5ac1cede220830ca56a19aba134519ea547c9f5d`, was ACCEPT WITH P3: no P0/P1/P2. The report says this HEAD had 13 successful checks, 2 skipped, and no failures. Its P3 findings are recorded in the work order:
+- The `activation` workflow input must parse as a choice with default and sole option `controller`. Tests must not expect GitHub to start a run for the disallowed `helper` choice; they should test the parsed choice list and exercise a defensive pre-backup guard with synthetic missing/unexpected values. Explicit helper callers must migrate to controller; external callers remain unknown.
+- The verdict workflow step must pass literal `ACTIVATION=controller`, not the input. Since `scripts/release-verdict.js` currently defaults a missing activation to helper, the work order now permits only a narrow change to reject missing/unknown activation while retaining explicit helper behavior only if an inventoried legacy caller needs it. Add tests for both the fixed workflow binding and the fail-closed verdict behavior.
+- The stale phrase “This draft proposes” in `owner_request` was corrected to describe the Ready work order.
+
+This follow-up changes documentation only. No implementation, release, or host action was performed. The amendment creates a new PR head; its exact-head CI remains to be checked before further review or integration. No local test suite was run for this documentation edit.
+
 The implementation must stay in a separate Draft PR, pass exact-head CI, and receive a fresh non-author review before the owner considers Ready. Until that work is approved and merged, a normal manual release must explicitly select `activation=controller`; the current default helper path can fail because the runner cannot answer an interactive sudo prompt.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. No host action or release was run while preparing this proposal.
