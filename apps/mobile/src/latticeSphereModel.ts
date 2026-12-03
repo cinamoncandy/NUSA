@@ -196,5 +196,32 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
 
+/** Magnet pull (owner 2026-12-03, proposal B): where a ring passes, nodes lean sideways along the sphere, away from the ring's origin, and settle back. */
+export const LATTICE_MAGNET_PULL = 0.07;
+
+/**
+ * The node's model-space position after the sideways pull of every live ring: pushed along the sphere surface (tangent, away
+ * from each ring's origin) in proportion to the light that ring puts on it, then put back on the unit sphere. Pure. With no ring
+ * it returns the vertex unchanged; at a ring's origin or its antipode there is no sideways direction, so nothing moves there.
+ */
+export function magnetPull(vertex: Vec3, pulses: readonly LatticePulse[], now: number): Vec3 {
+  let ax = 0, ay = 0, az = 0;
+  for (const p of pulses) {
+    const l = pulseLight(angleBetween(vertex, p.origin), now - p.born);
+    if (l <= 0) continue;
+    const dot = vertex[0] * p.origin[0] + vertex[1] * p.origin[1] + vertex[2] * p.origin[2];
+    const tx = vertex[0] - dot * p.origin[0], ty = vertex[1] - dot * p.origin[1], tz = vertex[2] - dot * p.origin[2];
+    const n = Math.hypot(tx, ty, tz);
+    if (n < 1e-9) continue;
+    ax += (l * tx) / n; ay += (l * ty) / n; az += (l * tz) / n;
+  }
+  const m = Math.hypot(ax, ay, az);
+  if (m === 0) return vertex;
+  const k = Math.min(1, m) / m * LATTICE_MAGNET_PULL;
+  const x = vertex[0] + ax * k, y = vertex[1] + ay * k, z = vertex[2] + az * k;
+  const n = Math.hypot(x, y, z) || 1;
+  return [x / n, y / n, z / n];
+}
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;

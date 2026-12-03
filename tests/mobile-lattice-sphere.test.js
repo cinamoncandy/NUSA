@@ -141,10 +141,10 @@ test("study sphere numbers do not scale with the OS font and the label never nam
 test("owner 2026-12-03: no glow, no growing or shrinking ball and no wriggling lattice; a real rise only slips the lines", () => {
   const src = read("latticeSphere.tsx");
   assert.doesNotMatch(src, /glowIce|glowPink|glowCount|r=\{3 \+ 5 \* n\.l\}/, "no halo around lit nodes and no glowing edges");
-  assert.doesNotMatch(src, /shockScale|const shock\b|waveLift|magnetPull/, "the ball never changes size and the nodes never move");
+  assert.doesNotMatch(src, /shockScale|const shock\b|waveLift/, "the ball never changes size and the nodes never move");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   const model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK|waveLift|LATTICE_WAVE_LIFT|magnetPull/, "the shock and the wave are gone from the model");
+  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK|waveLift|LATTICE_WAVE_LIFT/, "the shock and the wave are gone from the model");
 });
 
 test("owner 2026-12-03 (Y): after a real rise some bands of lattice lines slip sideways for 0.2 s and snap back; nothing otherwise", () => {
@@ -172,4 +172,34 @@ test("owner 2026-12-03 (Y): after a real rise some bands of lattice lines slip s
   for (let y = -1; y <= 1; y += 0.1) assert.ok(Math.abs(m.glitchShift(y, many, 5010)) <= m.LATTICE_GLITCH_SHIFT + 1e-12, "many pulses stay capped");
   assert.deepEqual([m.glitchShift(0.3, [p], 5020)], [m.glitchShift(0.3, [p], 5020)], "deterministic");
   assert.ok(0.42 * (1 + m.LATTICE_GLITCH_SHIFT) < 0.5 && m.LATTICE_GLITCH_MS <= m.LATTICE_PULSE_MS && m.LATTICE_GLITCH_SHIFT >= 0.09, "inside the canvas and inside the frame loop's window");
+});
+
+test("owner 2026-12-03: the orbit dot was cancelled; nothing orbits the ball", () => {
+  assert.doesNotMatch(read("latticeSphere.tsx"), /orbitDot|scene\.dots|ORBIT/);
+  assert.doesNotMatch(read("latticeSphereModel.ts"), /orbitDot|LATTICE_ORBIT/);
+});
+
+test("owner 2026-12-03 (B): where a ring passes, nodes lean sideways along the sphere and settle back; nothing without a ring", () => {
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /moving && live \? magnetPull\(v, shown, now\) : v/, "only with motion and live data");
+  assert.doesNotMatch(read("latticeSphereModel.ts").slice(read("latticeSphereModel.ts").indexOf("Magnet pull")), /Math\.random|Date\.now/, "pure");
+  const o = [0, 0, 1], p = { born: 0, order: false, origin: o };
+  const v = m.buildLattice().vertices.find((x) => Math.abs(x[2] - 0.6) < 0.15 && x[0] > 0.2);
+  assert.ok(v);
+  assert.equal(m.magnetPull(v, [], 100), v, "no ring, no move");
+  assert.equal(m.magnetPull(v, [p], m.LATTICE_PULSE_MS + 1), v, "settled after the ring is gone");
+  let maxMove = 0;
+  for (let ms = 0; ms <= m.LATTICE_PULSE_MS; ms += 20) {
+    const w = m.magnetPull(v, [p], ms);
+    assert.ok(Math.abs(Math.hypot(...w) - 1) < 1e-9, "stays on the unit sphere");
+    maxMove = Math.max(maxMove, Math.hypot(w[0] - v[0], w[1] - v[1], w[2] - v[2]));
+  }
+  assert.ok(maxMove > 0.01 && maxMove <= m.LATTICE_MAGNET_PULL + 1e-9, `moves a little and no more than the cap (${maxMove})`);
+  // the push is along the surface, away from the ring's origin (the angle to the origin grows)
+  let grew = false;
+  for (let ms = 0; ms <= m.LATTICE_PULSE_MS; ms += 20) if (m.angleBetween(m.magnetPull(v, [p], ms), o) > m.angleBetween(v, o) + 1e-6) grew = true;
+  assert.ok(grew, "leans away from the origin");
+  assert.equal(m.magnetPull(o, [p], 800), o, "no sideways direction at the origin itself");
+  const many = Array.from({ length: 8 }, (_, i) => ({ born: i * 100, order: i % 2 === 0, origin: o }));
+  for (let ms = 0; ms <= 1500; ms += 50) assert.ok(Math.hypot(...(() => { const w = m.magnetPull(v, many, ms); return [w[0] - v[0], w[1] - v[1], w[2] - v[2]]; })()) <= m.LATTICE_MAGNET_PULL * 1.01 + 1e-9, "many rings stay capped");
 });
