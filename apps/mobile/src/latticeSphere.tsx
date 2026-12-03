@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, glitchShift, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -113,9 +113,11 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const P: Vec3[] = lattice.vertices.map((v, i) => { const q = rotate(v, yaw, LATTICE_TILT), k = moving && live ? waveLift(lights[i]!.light) : 1; return [q[0] * k, q[1] * k, q[2] * k] as Vec3; });
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
+    // A short glitch after a real rise: bands of lattice lines slip sideways (the nodes stay put). Only with motion and live data.
+    const slip = xy.map((q) => (moving && live ? glitchShift((cy - q[1]) / R, shown, now) * R : 0));
     for (const [a, b] of lattice.edges) {
       const target = (P[a]![2] + P[b]![2]) / 2 > 0 ? front : back;
-      target.moveTo(xy[a]![0], xy[a]![1]); target.lineTo(xy[b]![0], xy[b]![1]);
+      target.moveTo(xy[a]![0] + slip[a]!, xy[a]![1]); target.lineTo(xy[b]![0] + slip[b]!, xy[b]![1]);
     }
     const nodes = lattice.vertices.map((v, i) => {
       const l = lights[i]!;
