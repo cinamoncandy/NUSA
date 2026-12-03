@@ -1,3 +1,4 @@
+import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
 import { paperLedgerFingerprint } from "./paperLedgerFingerprint";
@@ -24,6 +25,7 @@ import { createShutdownController, handleRuntimeFault, type ShutdownController }
 import { readPreviousRuntimeFailure, recordRuntimeFailure } from "./runtimeFailureRecord";
 import { paperExecutionObservedAt } from "./paperExecutionObservation";
 import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudReadinessSnapshot } from "./server";
+import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
@@ -117,10 +119,22 @@ import { TradeTickCoverageWatch } from "./tradeTickCoverage";
  */
 export function isPaperOrderPathEnabled(env: NodeJS.ProcessEnv): boolean {
   if (env.NUSA_RUN_MODE !== undefined && env.NUSA_RUN_MODE !== "PAPER_ORDERS") return false;
+  // CP4b D5 (owner decision 2026-12-02, option 1): the controller's grant verb, and only it, writes NUSA_RUN_MODE=PAPER_ORDERS together with
+  // NUSA_COMMISSIONING_GRANT_ID in the same atomic step as the grant. That pair, under a mandatory host mode, is the commissioning order path.
+  if (isCommissioningOrderMode(env)) return true;
   // After the controller is installed its unit drop-in sets NUSA_REQUIRE_RUN_MODE=1: from then on a missing host mode (an
   // absent or emptied mode file) can never fall back to the legacy switch, it simply means no order path.
   if (env.NUSA_REQUIRE_RUN_MODE === "1" && env.NUSA_RUN_MODE === undefined) return false;
   return env.NUSA_PAPER_ORDER_PATH === "ON";
+}
+/**
+ * True only for the controller's commissioning mode: the host mode is mandatory (NUSA_REQUIRE_RUN_MODE=1), the mode is exactly PAPER_ORDERS and a
+ * grant id (32 lower-case hex, the controller's own format) is named. The legacy switch plays no part. This is NOT a permit: every order is still
+ * refused unless a valid grant file exists (the commissioning authority), the strategy path keeps the "no authority" TradePermission source, and
+ * the controller returns the host to COLLECT_ONLY on stop, collect, expiry, reboot and crash.
+ */
+export function isCommissioningOrderMode(env: NodeJS.ProcessEnv): boolean {
+  return env.NUSA_RUN_MODE === "PAPER_ORDERS" && env.NUSA_REQUIRE_RUN_MODE === "1" && typeof env.NUSA_COMMISSIONING_GRANT_ID === "string" && /^[0-9a-f]{32}$/.test(env.NUSA_COMMISSIONING_GRANT_ID);
 }
 /** The mode this process actually runs in, derived from the same rule; published in /health as runtime.runMode. */
 export type CloudEffectiveRunMode = "COLLECT_ONLY" | "PAPER_ORDERS";
@@ -472,7 +486,7 @@ export function startCloudRuntime(
   const paperMarketObservationRepository = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new SqlitePaperMarketObservationRepository(durableRepository.database())
     : undefined;
-  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: paperAccountIdForCapital(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
+  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: strategyPaperAccountId(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
   let effectivePaperLoop: PaperTradingExecutionLoop | undefined;
   const paperRealizedPeriodProducer = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new PaperRealizedPeriodProducer(new SqlitePaperRealizedPeriodRepository(durableRepository.database()), {
@@ -533,14 +547,20 @@ export function startCloudRuntime(
   // cannot drift from what was started.
   const effectiveMode = effectiveRunMode(env);
   const paperOrderPathEnabled = effectiveMode === "PAPER_ORDERS";
+  // The commissioning mode never opens the strategy path: only the legacy switch (exactly "ON") can leave the statistical authority in place.
+  const commissioningOnlyMode = paperOrderPathEnabled && isCommissioningOrderMode(env) && env.NUSA_PAPER_ORDER_PATH !== "ON";
   const startPaperRuntime = (): void => {
     if (paperRuntimeStarted) return;
     if (!paperOrderPathEnabled) { paperRuntimeStarted = true; return; }
     effectivePaperRepository?.startWriterLease?.();
     effectivePaperLoop = paperExecutionLoop ?? (config.paperInitialCapitalKrw === undefined || effectivePaperRepository === undefined ? undefined : new PaperTradingExecutionLoop({ initialCapital: config.paperInitialCapitalKrw, repository: effectivePaperRepository, readP0State: readPaperP0State }));
     productionPaperBoundary = effectivePaperLoop != null && productionPaperRiskGate != null
-      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority })
+      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode ? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority })
       : undefined;
+    // CP2: the commissioning authority only READS a grant and is asked only after an exact "permit absent". With no grant file nothing changes.
+    if (productionPaperBoundary != null && durableRepository instanceof SqliteCloudDashboardSnapshotRepository && config.cloudStateDbPath) {
+      productionPaperBoundary.enableCommissioning(createCommissioningBoundaryOptions({ database: durableRepository.database(), sourceCommitSha: env.NUSA_SOURCE_COMMIT?.trim() || env.GITHUB_SHA?.trim() || "", readP0State: readPaperP0State, clockMarkPath: path.join(path.dirname(config.cloudStateDbPath), "commissioning-clock-mark.json") }));
+    }
     paperRuntimeStarted = true;
   };
   if (!deferPaperRuntimeStart) startPaperRuntime();
@@ -971,6 +991,7 @@ export function startCloudRuntime(
     loadLiveReadiness: () => liveReadinessSourceProvider.getSnapshot(),
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
+    loadAlphaLabStatus: loadAlphaLabStatusFromRepository,
     submitPaperOrder,
     investmentAllocationSettings
   });

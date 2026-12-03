@@ -1,0 +1,45 @@
+current_independent_review_p2_followup_20261130:
+  work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  status: PUSHED_VALIDATED_PENDING_FRESH_REVIEW
+  branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+  pull_request: 3367
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3367
+  pull_request_state: OPEN_DRAFT
+  latest_code_head: 224a581360e5cda27ca07c91cb62b03364c35390
+  reviewed_parent_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+  owner_provided_review:
+    verdict: ACCEPT_WITH_P2
+    formal_github_review: false
+    p0_p1_findings: 0
+  dispositions:
+    p2_a_execution_coverage: RESOLVED_WITH_THREE_EXECUTED_WORKFLOW_BRANCH_TESTS
+    p2_b_stale_validation_block: RESOLVED_HISTORICAL_BASELINE_LABELED_AND_LATEST_CI_RECORDED
+    p2_c_real_api_shape: DEFERRED_UNTIL_PROTECTED_MAIN_OWNER_WATCHED_DISPATCH
+    p2_d_old_failure_comment: INTENTIONAL_PRESERVE_OLD_COMMENT_ON_FAILED_RETRY
+  local_validation:
+    focused_tests: PASS_46_OF_46
+    workflow_authority: PASS_52_WORKFLOWS
+    direct_preflight_components: PASS_NODE_24_22_3
+    aipos_provenance_and_drift: PASS
+    repository_portability: PASS
+    aipos_yaml_before_state_entry: PASS_845_FILES
+    pnpm_run_preflight: BLOCKED_ENOSPC_DURING_AUTOMATIC_DEPENDENCY_LINKING
+    lint_scripts: NOT_RUN_SAME_LOCAL_PACKAGE_LINKING_BLOCKER
+  reviewed_parent_exact_head_ci:
+    status: PASS_6_OF_6
+    ci: 46423127643
+    actual_paper: 46423127686
+    restricted_live_activation: 46423127897
+    restricted_live_capability: 46423127571
+    restricted_live_transport: 46423127624
+    read_only_broker: 46423127663
+  latest_code_head_exact_ci:
+    status: PASS_6_OF_6
+    ci: 46430796549
+    actual_paper: 46430796778
+    restricted_live_activation: 46430796548
+    restricted_live_capability: 46430796568
+    restricted_live_transport: 46430798007
+    read_only_broker: 46430796614
+  next: "Keep #3367 Draft and obtain a fresh non-author review of the latest PR head. Do not make a paid API call before protected-main inclusion."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
