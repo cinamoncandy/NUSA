@@ -1,12 +1,14 @@
 current_alpha_lab_registry_integrity_20261204:
   work_order: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
   status: READY_FOR_REVIEW
-  owner_acceptance: PENDING
+  owner_acceptance: ACCEPTED
+  owner_acceptance_evidence: "User explicitly approved in chat on 2026-12-04 KST; scope limited to Claude's separate Draft E1 strict-reader implementation. Production checkpoint initialization remains unauthorized."
   source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
   current_e4_followup_head: 31c23ec30009e3988370cac04da6f58b1ee032bc
   current_e4_followup_note: "Synthetic tests passed 11/11 on code/test commit 52d6badc7d2509bf1339507a8fefb9ef0df1c44f. Current PR head 31c23ec30009e3988370cac04da6f58b1ee032bc has exact-head CI 6/6 PASS (CI 15523, Actual PAPER 11163, Broker 9527, Capability 9527, Activation 9536, Transport 9530). Fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
   proposed_owner: claude
   implementation_started: false
+  trust_limitation_accepted: "A locally self-consistent but unmerged registry/checkpoint pair is advisory only; only the owner-reviewed merged pair may support authoritative registration or budget decisions."
   production_registry_metadata_read: true
   production_registry_content_printed_or_parsed: false
   production_registry_modified: false
@@ -15,7 +17,7 @@ current_alpha_lab_registry_integrity_20261204:
   proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
   test_policy: "Synthetic temporary files only. In this documentation task the canonical registry path metadata (tracked-file presence, byte count, and line count) was inspected, but registry row content was not printed, parsed, used as a fixture, or modified. No hypotheses, results, market data, or protected windows were accessed."
   required_sequence:
-    - "Owner accepts the E1 integrity work order."
+    - "Owner accepted the E1 integrity work order on 2026-12-04 KST; Claude may implement the strict reader in a separate Draft PR. The production checkpoint remains unauthorized."
     - "Claude implements the E1 strict anchored reader in a separate Draft PR; independent exact-head review and CI pass."
     - "Codex updates E4 #3358 to use the strict reader and removes lstat prechecking; new exact-head review and CI pass."
     - "Separate owner-authorized audited PR initializes the production checkpoint."
