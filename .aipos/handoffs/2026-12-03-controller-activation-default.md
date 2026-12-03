@@ -1,7 +1,7 @@
 # Oracle PAPER release activation path follow-up
 
 Work order: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
-Work-order PR: #3430 (Draft, awaiting review).
+#ork-order PR: #3430 (Draft, awaiting review).
 Implementation PR: not started.
 Planning branch: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
 Planning base: `ca136ed91e899ee0ead1a6b7b46401f853055d30`.
@@ -23,7 +23,7 @@ Run `47069626223` on later main `ca136ed91e899ee0ead1a6b7b46401f853055d30` was `
 
 ## Proposed next step
 
-The draft work order proposes making the already-proven controller route the only path for a normal release. The helper remains used for its existing stage/preflight/backup verbs and from inside the controller. No host, sudoers, helper, controller, secret, or release action is part of that work order.
+The work order proposes making the already-proven controller route the only path for a normal release. The helper remains used for its existing stage/preflight/backup verbs and from inside the controller. No host, sudoers, helper, controller, secret, or release action is part of that work order.
 
 ## Review follow-up
 
@@ -41,4 +41,5 @@ Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=fa
 - Strict AIPOS YAML, work-order status/index, provenance, drift and cross-AI conformance: PASS.
 - Repository portability, platform-independent test validation, Android release contract, architecture truth/checks, safety architecture/invariants/inputs, and AI zero-authority guard: PASS.
 - No test suite was run for this documentation-only work-order PR. A package restore attempt stopped with `ENOSPC`; no lockfile change was made.
-- Original PR HEAD `c04fb1c3` exact-head CI and five companion checks: 6/6 PASS. The updated work-order commit requires new exact-head CI.
+- Original PR HEAD `c04fb1c3` exact-head CI and five companion checks: 6/6 PASS (historical evidence).
+- Updated work-order HEAD `321f7b4e7d35bf843e404f39923d8364ff5c81fb`: exact-head CI and five companion workflows PASS 6/6 on 2026-12-03 (runs `47078170853`, `47078169762`, `47078169828`, `47078169750`, `47078169829`, `47078169863`). These results belong to that HEAD; the status-record update that follows has its own CI runs.
