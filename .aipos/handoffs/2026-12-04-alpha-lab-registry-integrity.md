@@ -10,16 +10,17 @@ The synthetic terminal/retired-alpha and row-digest/chain-link tests passed 11/1
 
 `WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY` proposes a strict reader and a Git-reviewed checkpoint for the full registry bytes, row count/sequence and tail row hash. The checkpoint is stored separately from the event chain, so a truncated or replaced registry cannot appear fresh. The reader must open once with `O_NOFOLLOW`, inspect and read the same descriptor, and reject `ENOENT`; no `lstat`-then-reopen sequence is allowed.
 
-The work order is `READY_FOR_REVIEW`, but is not owner-approved. Its implementation owner is Claude under ADR-OPS-20261128-WORK-SPLIT. Code implementation waits for owner acceptance. No registration, verdict append, registry repair, or production checkpoint initialization has started; those actions remain blocked until the E1 implementation and separately authorized checkpoint are independently verified.
+The owner accepted the work order on 2026-12-04 KST, authorizing Claude to implement the strict E1 reader in a separate Draft PR under ADR-OPS-20261128-WORK-SPLIT. This does not authorize production checkpoint initialization, registry changes on main, hypothesis registration, or experiments. A self-consistent local/unmerged pair remains advisory only; only the owner-reviewed merged pair may support authoritative registration or budget decisions. No implementation has started yet.
 
 ## Data and recovery boundary
 
 The tracked path and byte/line counts for `research/alpha-lab/registry/events.jsonl` were inspected locally; its row contents were not printed or parsed, were not used as a fixture, and the file was not modified. No production anchor exists or was initialized. Implementation and review fixtures must use temporary synthetic files only. The first production checkpoint, if approved, requires a separate owner-authorized PR after an explicit audit of the actual registry. A mismatch must stop and preserve both files for owner review; never reset or recompute the anchor automatically.
 
-A Git checkpoint detects divergence from its last owner-reviewed state. It cannot restore missing rows, prove a result producer, or prevent a fully coordinated owner-approved rewrite. Those limits must remain explicit.
+A Git checkpoint detects divergence from its last owner-reviewed state. It cannot restore missing rows, prove a result producer, or prevent a fully coordinated owner-approved rewrite. The reader verifies consistency, not approval provenance; local or unmerged results are advisory only. Those limits must remain explicit.
 
 ## Blocks
 
 - Keep PR #3358 Draft until its current exact-head CI and independent review complete, then update its E4 reader call to use the strict anchored API and re-review that new head.
+- Claude may proceed with the E1 implementation in a separate Draft PR. Do not initialize the production anchor, register hypotheses, append results, or run comparison experiments until implementation and checkpoint gates pass.
 - Do not register new hypotheses, append results, or run the algorithm-comparison experiment under WO `WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON` until the E1 checkpoint work is accepted, implemented, independently verified, and the production checkpoint is separately established.
 - PAPER_ONLY / `liveAuthority=NONE` / `productionMutationAllowed=false` / `aiAuthority=ZERO_AUTHORITY` remain unchanged.
