@@ -197,35 +197,6 @@ export function magnetPull(vertex: Vec3, pulses: readonly LatticePulse[], now: n
   return [x / n, y / n, z / n];
 }
 
-/** Orbit dots (owner 2026-12-03, proposal A): every real rise sends one small dot once around the ball, a little outside it. */
-export const LATTICE_ORBIT_MS = 2200;
-export const LATTICE_ORBIT_RADIUS = 1.1;
-export const LATTICE_ORBIT_MAX_DOTS = 6;
-
-export interface OrbitDot { readonly pos: Vec3; readonly alpha: number }
-
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v: Vec3): Vec3 => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
-
-/**
- * Model-space position and opacity (0..1) of a pulse's orbit dot `now - born` ms after it was born: it starts at the pulse origin
- * (the point that faced the viewer), runs once around a great circle whose slant is fixed by the pulse's own birth time (no random
- * numbers), fades in and out at the ends, and is gone after LATTICE_ORBIT_MS. Pure; null before birth and after the run.
- */
-export function orbitDot(pulse: LatticePulse, now: number): OrbitDot | null {
-  const ms = now - pulse.born;
-  if (!(ms >= 0) || ms >= LATTICE_ORBIT_MS || !Number.isFinite(ms)) return null;
-  const k = ms / LATTICE_ORBIT_MS;
-  const o = unit(pulse.origin);
-  const ref: Vec3 = Math.abs(o[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-  const e2 = unit(cross(o, ref)), e3 = cross(o, e2);
-  const slant = ((((pulse.born % 6000) + 6000) % 6000) / 6000) * Math.PI;
-  const t: Vec3 = [Math.cos(slant) * e2[0] + Math.sin(slant) * e3[0], Math.cos(slant) * e2[1] + Math.sin(slant) * e3[1], Math.cos(slant) * e2[2] + Math.sin(slant) * e3[2]];
-  const theta = 2 * Math.PI * k, c = Math.cos(theta), sn = Math.sin(theta);
-  const pos: Vec3 = [LATTICE_ORBIT_RADIUS * (c * o[0] + sn * t[0]), LATTICE_ORBIT_RADIUS * (c * o[1] + sn * t[1]), LATTICE_ORBIT_RADIUS * (c * o[2] + sn * t[2])];
-  return { pos, alpha: Math.max(0, Math.min(1, k * 8, (1 - k) * 8)) };
-}
-
 /** How far a node is pushed out along its radius at full wave light: the lattice ripples as the ring passes. */
 export const LATTICE_WAVE_LIFT = 0.05;
 
