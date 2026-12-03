@@ -576,13 +576,38 @@ test("the wrapper runs the exact-release validation and activation scripts", () 
 test("the runbook gates root-owned helper installation on the reviewed source and SHA-256", () => {
   assert.match(runbook, /Install a reviewed helper before the next release/);
   assert.match(runbook, /no release workflow running/);
+  assert.match(runbook, /`RELEASE_SOURCE_SHA` must equal the current `origin\/main` tip at installation time/);
+  assert.match(runbook, /If protected `main` advances between merge and helper installation, stop and repeat with the new tip SHA/);
   assert.match(runbook, /RELEASE_SOURCE_SHA=/);
   assert.match(runbook, /EXPECTED_HELPER_SHA=/);
   assert.match(runbook, /test "\$\(git rev-parse origin\/main\)" = "\$RELEASE_SOURCE_SHA"/);
   assert.match(runbook, /git show "\$\{RELEASE_SOURCE_SHA\}:deploy\/oracle\/nusa-release-step\.sh"/);
   assert.match(runbook, /sha256sum --check/);
+  assert.match(runbook, /ROLLBACK_DIR=\/root\/nusa-release-step-backups/);
+  assert.match(runbook, /sudo test ! -L "\$ROLLBACK_DIR"/);
+  assert.match(runbook, /sudo install -d -o root -g root -m 0700 -- "\$ROLLBACK_DIR"/);
+  assert.match(runbook, /OLD_HELPER_SHA=/);
+  assert.match(runbook, /sudo tee "\$ROLLBACK_SHA_FILE"/);
   assert.match(runbook, /sudo install -o root -g root -m 0755/);
   assert.match(runbook, /sudo cmp --silent/);
+  assert.equal(
+    [...runbook.matchAll(/test "\$\(git rev-parse origin\/main\)" = "\$RELEASE_SOURCE_SHA"/g)].length,
+    2,
+    "the runbook must verify exact main before preparing and immediately before installing the helper",
+  );
+  const preserveOldHelper = runbook.indexOf('sudo install -o root -g root -m 0755 -- "$LIVE_HELPER" "$ROLLBACK_HELPER"');
+  const installNewHelper = runbook.indexOf('sudo install -o root -g root -m 0755 -- "$helper_tmp" "$LIVE_HELPER"');
+  assert.ok(preserveOldHelper > 0 && preserveOldHelper < installNewHelper, "preserve the old helper before replacing it");
+  const rollbackStart = runbook.indexOf("### Roll back a helper replacement");
+  const rollbackEnd = runbook.indexOf("The build job publishes a separate", rollbackStart);
+  const rollback = runbook.slice(rollbackStart, rollbackEnd);
+  assert.ok(rollbackStart > 0 && rollbackEnd > rollbackStart, "runbook must document a bounded helper rollback procedure");
+  orderIn(rollback, [
+    'sudo sha256sum --check "$ROLLBACK_SHA_FILE"',
+    'sudo install -o root -g root -m 0755 -- "$ROLLBACK_HELPER" "$LIVE_HELPER"',
+    'printf \'%s  %s\\n\' "$OLD_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check',
+    'sudo cmp --silent "$ROLLBACK_HELPER" "$LIVE_HELPER"',
+  ]);
   assert.match(runbook, /This installation step changes only the root-owned helper/);
 });
 

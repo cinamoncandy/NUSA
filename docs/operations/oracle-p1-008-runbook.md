@@ -81,7 +81,7 @@ Before this command, `/opt/nusa/bin/nusa-release-step` must be installed from an
 
 ### Install a reviewed helper before the next release
 
-The helper is root-owned and is not replaced by the release bundle. After the implementation PR has passed independent review and is merged, install the reviewed helper manually **before the next release**, with no release workflow running. Use the exact protected-main SHA planned for the next release and the helper SHA-256 recorded in that PR. Do not copy the helper from a mutable branch or working tree.
+The helper is root-owned and is not replaced by the release bundle. After the implementation PR has passed independent review and is merged, install the reviewed helper manually **before the next release**, with no release workflow running. Use the exact protected-main SHA planned for the next release and the helper SHA-256 recorded in that PR. `RELEASE_SOURCE_SHA` must equal the current `origin/main` tip at installation time. If protected `main` advances between merge and helper installation, stop and repeat with the new tip SHA, extracting the helper from that exact commit and recomputing its SHA-256. If its bytes or hash differ from the reviewed helper, stop for a fresh review; never pair an old helper hash with a new source SHA. Do not copy the helper from a mutable branch or working tree.
 
 From a clean repository checkout, set the two values from the reviewed PR and verify that the selected release source is still the protected-main tip:
 
@@ -98,12 +98,63 @@ helper_tmp="$(mktemp)"
 trap 'rm -f "$helper_tmp"' EXIT
 git show "${RELEASE_SOURCE_SHA}:deploy/oracle/nusa-release-step.sh" > "$helper_tmp"
 printf '%s  %s\n' "$EXPECTED_HELPER_SHA" "$helper_tmp" | sha256sum --check
-sudo install -o root -g root -m 0755 -- "$helper_tmp" /opt/nusa/bin/nusa-release-step
-printf '%s  %s\n' "$EXPECTED_HELPER_SHA" /opt/nusa/bin/nusa-release-step | sudo sha256sum --check
-sudo cmp --silent "$helper_tmp" /opt/nusa/bin/nusa-release-step
+
+# Preserve the currently installed helper and its SHA as root-owned rollback material first.
+LIVE_HELPER=/opt/nusa/bin/nusa-release-step
+ROLLBACK_DIR=/root/nusa-release-step-backups
+sudo test ! -L "$ROLLBACK_DIR"
+sudo install -d -o root -g root -m 0700 -- "$ROLLBACK_DIR"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_DIR")" = "0:0:700"
+sudo test -f "$LIVE_HELPER"
+sudo test ! -L "$LIVE_HELPER"
+test "$(sudo stat -c '%u:%g:%a' -- "$LIVE_HELPER")" = "0:0:755"
+OLD_HELPER_SHA="$(sudo sha256sum -- "$LIVE_HELPER" | awk '{print $1}')"
+[[ "$OLD_HELPER_SHA" =~ ^[0-9a-f]{64}$ ]]
+ROLLBACK_HELPER="${ROLLBACK_DIR}/nusa-release-step-${OLD_HELPER_SHA}-$(date -u +%Y%m%dT%H%M%SZ)"
+ROLLBACK_SHA_FILE="${ROLLBACK_HELPER}.sha256"
+sudo test ! -e "$ROLLBACK_HELPER"
+sudo test ! -e "$ROLLBACK_SHA_FILE"
+sudo install -o root -g root -m 0755 -- "$LIVE_HELPER" "$ROLLBACK_HELPER"
+printf '%s  %s\n' "$OLD_HELPER_SHA" "$ROLLBACK_HELPER" | sudo tee "$ROLLBACK_SHA_FILE" >/dev/null
+sudo chown root:root -- "$ROLLBACK_SHA_FILE"
+sudo chmod 0600 -- "$ROLLBACK_SHA_FILE"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_HELPER")" = "0:0:755"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_SHA_FILE")" = "0:0:600"
+sudo sha256sum --check "$ROLLBACK_SHA_FILE"
+sudo cmp --silent "$LIVE_HELPER" "$ROLLBACK_HELPER"
+
+# Only after the old helper and its digest are safely preserved, install the reviewed helper.
+git fetch origin main
+test "$(git rev-parse origin/main)" = "$RELEASE_SOURCE_SHA"
+sudo install -o root -g root -m 0755 -- "$helper_tmp" "$LIVE_HELPER"
+printf '%s  %s\n' "$EXPECTED_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check
+sudo cmp --silent "$helper_tmp" "$LIVE_HELPER"
 ```
 
 Stop if either digest check or `cmp` fails, if main moved, or if another release is active. The normal workflow independently compares the installed helper with the exact release source before backup; do not bypass that proof. This installation step changes only the root-owned helper and does not back up state, stage or activate a release, restart services, or change execution authority.
+
+### Roll back a helper replacement
+
+If the new helper's digest or byte comparison fails, stop before any release workflow or backup and restore the saved helper. Use the exact paths and SHA recorded by the preservation step above. The backup directory, saved helper, and SHA file must still have the recorded root ownership and modes; if any check fails, stop and obtain owner help rather than copying an unverified file.
+
+```bash
+set -euo pipefail
+LIVE_HELPER=/opt/nusa/bin/nusa-release-step
+ROLLBACK_HELPER='<exact saved path printed by the preservation step>'
+ROLLBACK_SHA_FILE="${ROLLBACK_HELPER}.sha256"
+OLD_HELPER_SHA='<64-character SHA recorded before replacement>'
+[[ "$OLD_HELPER_SHA" =~ ^[0-9a-f]{64}$ ]]
+test "$(sudo stat -c '%u:%g:%a' -- /root/nusa-release-step-backups)" = "0:0:700"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_HELPER")" = "0:0:755"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_SHA_FILE")" = "0:0:600"
+sudo sha256sum --check "$ROLLBACK_SHA_FILE"
+sudo install -o root -g root -m 0755 -- "$ROLLBACK_HELPER" "$LIVE_HELPER"
+printf '%s  %s\n' "$OLD_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check
+sudo cmp --silent "$ROLLBACK_HELPER" "$LIVE_HELPER"
+test "$(sudo stat -c '%u:%g:%a' -- "$LIVE_HELPER")" = "0:0:755"
+```
+
+If the restored helper does not match both the saved SHA and bytes, stop. Do not run a backup or release until the owner has verified and resolved the helper state.
 
 The build job publishes a separate `nusa-paper-release-helper` artifact and its SHA-256 from the same exact source checkout. Before backup, the host downloads only that helper file, verifies its digest, and compares it byte-for-byte with the installed root-owned helper. The full release bundle is downloaded and verified only in the separate release job; backup preparation does not extract it. This avoids consuming the backup window with a full source/dependency tree extraction.
 
