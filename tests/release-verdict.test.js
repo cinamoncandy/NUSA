@@ -43,7 +43,7 @@ test("controller activation is the sole accepted mode and missing or unknown mod
 
 
 test("the verdict tests detect removal of the controller-only activation guard", () => {
-  const source = fs.readFileSync("scripts/release-verdict.js", "utf8");
+  const source = fs.readFileSync("scripts/release-verdict.js", "utf8").replace(/\r\n/g, "\n");
   const guard = `  if (!isControllerActivation(i.activation)) {
     const missing = i.activation === undefined || i.activation === null || i.activation === "";
     return no("FAILED", missing ? "ACTIVATION_MISSING" : "ACTIVATION_UNSUPPORTED");
@@ -130,7 +130,7 @@ test("command-line text names the result and states NOT DEPLOYED for every non-d
   const moved = main({ SOURCE_SHA: S, BACKUP_JOB: "success", RELEASE_JOB: "success", DEPLOYMENT_RESULT: "SKIPPED_MAIN_MOVED", HEALTH_SHA: "" });
   assert.match(moved.text, /NOT DEPLOYED: SUPERSEDED \(PROTECTED_MAIN_MOVED\)/);
   const missingActivation = main({ SOURCE_SHA: S, BACKUP_JOB: "success", RELEASE_JOB: "success", DEPLOYMENT_RESULT: "DEPLOYED", HEALTH_SHA: S, HEALTH_OK: "true" });
-  assert.match(missingActivation.text, /NOT DEPLOYED: FAILED (ACTIVATION_MISSING)/);
+  assert.match(missingActivation.text, /NOT DEPLOYED: FAILED \(ACTIVATION_MISSING\)/);
 });
 
 test("stage_only is reported as STAGED_ONLY: never a deployment, and the run does not fail", () => {
