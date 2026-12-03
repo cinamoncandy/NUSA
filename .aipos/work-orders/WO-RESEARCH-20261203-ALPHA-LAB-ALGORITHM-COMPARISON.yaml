@@ -61,6 +61,7 @@ blocked_until:
   - "The Coordinator has acquired and recorded the WIP/lease for this exact WO and branch, with no overlapping active implementation."
   - "Before the first label, trial, or metric inspection, the owner-approved pre-registration freezes the exact permitted development-data manifest and hash, final untouched evaluation manifest/hash and access procedure, point-in-time feature/label definitions, folds, purge/embargo lengths, all search spaces/grammars, seeds, trial/look count, compute budget, primary metrics, practical superiority margins, risk non-inferiority limits, and analysis code hash. Missing any field means STOP; do not inspect outcomes."
   - "The existing E1 registry and E4 programme ledger are checked on the same base. All candidate hypotheses and declared look contributions fit the existing annual alpha policy. If not, wait for the budget period or a separate owner decision; do not increase alpha, split looks, or bypass registry admission."
+  - "BLOCKER from E4 PR #3358 review: do not register candidate hypotheses, run E4 admission checks as proof of available alpha, inspect labels, launch any algorithm arm, or access experiment outcomes until the E1 registry-integrity proposal WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY is owner-accepted, its strict single-open anchored reader is implemented and independently verified, and a separate owner-authorized PR has initialized and independently verified the production registry checkpoint. If any condition is absent, STOP; no pre-registration or experiment is permitted. Do not inspect the actual registry as part of this comparison."
   - "The LightGBM runtime is available in an already locked, approved CPU-only environment. If it requires a new large/native runtime, platform, unpinned download, or license exception, stop and submit a separate dependency work order; do not silently substitute another algorithm."
 
 data_and_blinding:
@@ -159,4 +160,4 @@ safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
 
-next: "Owner reviews this work order. No model implementation or data experiment starts until all blocked_until items are durably satisfied by the Coordinator and the shared Gauntlet P1 evaluator is available."
+next: "Owner reviews this work order. No model implementation, registration, or data experiment starts until all blocked_until items are durably satisfied by the Coordinator, including the E1 anchored-registry blocker, and the shared Gauntlet P1 evaluator is available."
