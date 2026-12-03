@@ -170,30 +170,8 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
 
-/** Real-event shock (owner 2026-12-03): a rise squeezes the whole ball out and a spring brings it back; an order hits harder than a decision. Event-driven only: with no pulse and no fill the ball stays at exactly 1. */
-export const LATTICE_SHOCK_MS = 900;
-export const LATTICE_SHOCK_DECISION = 0.045;
-export const LATTICE_SHOCK_ORDER = 0.07;
-export const LATTICE_SHOCK_FILL = 0.05;
-/** Largest sum of all shocks, so the ball (radius 0.42 of the canvas) plus the wave below always stays inside the canvas. */
-export const LATTICE_SHOCK_MAX = 0.09;
 /** How far a node is pushed out along its radius at full wave light: the lattice ripples as the ring passes. */
 export const LATTICE_WAVE_LIFT = 0.05;
-
-/** One damped spring (0 at ms 0, one overshoot, back to 0 by LATTICE_SHOCK_MS). */
-export function shockSpring(ms: number): number {
-  if (!(ms >= 0) || ms > LATTICE_SHOCK_MS || !Number.isFinite(ms)) return 0;
-  const t = ms / 1000;
-  return Math.exp(-6 * t) * Math.sin(14 * t) * 1.8;
-}
-
-/** Scale of the whole ball (about 1 +- 0.09) from the live pulses and the last fill. Pure: the same inputs give the same scale. */
-export function shockScale(pulses: readonly LatticePulse[], fillMs: number, now: number): number {
-  let k = 0;
-  for (const p of pulses) k += (p.order ? LATTICE_SHOCK_ORDER : LATTICE_SHOCK_DECISION) * shockSpring(now - p.born);
-  k += LATTICE_SHOCK_FILL * shockSpring(fillMs);
-  return 1 + Math.max(-LATTICE_SHOCK_MAX, Math.min(LATTICE_SHOCK_MAX, k));
-}
 
 /** Radial factor for a node at wave light `light` (0..1): 1 at rest, up to 1 + LATTICE_WAVE_LIFT where the ring passes. */
 export function waveLift(light: number): number {
