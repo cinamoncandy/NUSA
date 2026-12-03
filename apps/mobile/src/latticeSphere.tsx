@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, LATTICE_ORBIT_MAX_DOTS, orbitDot, pulsesForCounts, rotate, staticPulseMs, unrotate, waveLift, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -13,8 +13,8 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
 /**
  * The lattice sphere, the motion graphic of "지금" (design E; owner chose a sphere instead of the island on 2026-11-25).
  * It reacts only to real rises: a rise in the decision count sends a ring over the sphere from the point facing the viewer; the
- * lattice ripples where the ring passes (owner 2026-12-03: no glow; no growing and shrinking ball, only the ripple);
- * a rise in PAPER orders makes that ring pink; a real fill turns the nodes white. It turns slowly only while live and
+ * lattice ripples where the ring passes and one small dot orbits the ball once per rise (owner 2026-12-03: no glow, no growing
+ * and shrinking ball); a rise in PAPER orders makes that ring and dot pink; a real fill turns the nodes white. It turns slowly only while live and
  * allowed to move; under reduce-motion (or before the OS answers) nothing moves at all: a real rise shows a brief static
  * highlight at the origin instead of a travelling ring. Without data it is grey, dim and still. `still` keeps it from turning
  * (an ornament on a screen that has no health signal). Presentation only: it reads no data of its own and invents nothing.
@@ -129,7 +129,14 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, lit };
+    // Orbit dots: one per live rise (newest few), only where motion is allowed and the data is live.
+    const dots = moving && live ? shown.slice(-LATTICE_ORBIT_MAX_DOTS).flatMap((p) => {
+      const d = orbitDot(p, now);
+      if (!d) return [];
+      const q = rotate(d.pos, yaw, LATTICE_TILT);
+      return [{ x: cx + q[0] * R, y: cy - q[1] * R, front: q[2] > 0, a: d.alpha, order: p.order }];
+    }) : [];
+    return { cx, cy, R, front, back, plain, lit, dots };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -162,6 +169,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
+      {scene.dots.map((d, i) => <Circle key={`o${i}`} cx={d.x} cy={d.y} r={d.front ? 2.6 : 1.6} color={d.order ? wavePalette.pink : latticePalette.ice} opacity={d.a * (d.front ? 0.95 : 0.4)} />)}
     </Canvas>
   </View>;
 }

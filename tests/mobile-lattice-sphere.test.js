@@ -152,3 +152,32 @@ test("owner 2026-12-03: no glow and no growing or shrinking ball; a real rise on
   assert.equal(m.waveLift(NaN), 1); assert.equal(m.waveLift(5), 1 + m.LATTICE_WAVE_LIFT); assert.equal(m.waveLift(-1), 1);
   assert.ok(0.42 * (1 + m.LATTICE_WAVE_LIFT) < 0.5, "the biggest ripple stays inside the canvas");
 });
+
+test("owner 2026-12-03 (A): one small dot orbits the ball once per real rise; nothing without motion or data", () => {
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /moving && live \? shown\.slice\(-LATTICE_ORBIT_MAX_DOTS\)/, "dots only with motion and live data, newest few");
+  assert.match(src, /scene\.dots\.map\(/);
+  assert.doesNotMatch(src, /scene\.dots[^\n]*(Blur|glow)/i, "a solid dot, no halo");
+  assert.doesNotMatch(read("latticeSphereModel.ts").slice(read("latticeSphereModel.ts").indexOf("Orbit dots")), /Math\.random|Date\.now/, "pure");
+  const o = [0, 0, 1];
+  const p = { born: 1000, order: false, origin: o };
+  assert.equal(m.orbitDot(p, 999), null, "not born yet");
+  assert.equal(m.orbitDot(p, 1000 + m.LATTICE_ORBIT_MS), null, "gone after one run");
+  assert.deepEqual(m.orbitDot(p, 1500), m.orbitDot(p, 1500), "deterministic");
+  const start = m.orbitDot(p, 1000);
+  assert.equal(start.alpha, 0, "fades in from nothing");
+  assert.ok(Math.abs(start.pos[2] - m.LATTICE_ORBIT_RADIUS) < 1e-9, "starts where the pulse started (facing the viewer)");
+  for (let ms = 0; ms < m.LATTICE_ORBIT_MS; ms += 25) {
+    const d = m.orbitDot(p, 1000 + ms);
+    assert.ok(Math.abs(Math.hypot(...d.pos) - m.LATTICE_ORBIT_RADIUS) < 1e-9, "always at the orbit radius, outside the ball");
+    assert.ok(d.alpha >= 0 && d.alpha <= 1);
+    assert.ok(Math.hypot(...d.pos) * 0.42 < 0.5, "inside the canvas");
+  }
+  const mid = m.orbitDot(p, 1000 + m.LATTICE_ORBIT_MS / 2);
+  assert.equal(mid.alpha, 1);
+  assert.ok(mid.pos[2] < -1.0, "half a run later it is on the far side");
+  // a different birth time slants the circle differently, so successive dots do not trace one line
+  const q = m.orbitDot({ ...p, born: 1000 + 1500 }, 2500 + m.LATTICE_ORBIT_MS / 4), r = m.orbitDot(p, 1000 + m.LATTICE_ORBIT_MS / 4);
+  assert.ok(Math.hypot(q.pos[0] - r.pos[0], q.pos[1] - r.pos[1]) > 0.1);
+  assert.ok(m.LATTICE_ORBIT_MAX_DOTS <= 6);
+});

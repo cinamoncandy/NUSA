@@ -1,0 +1,28 @@
+id: WO-UI-20261203-SPHERE-ORBIT-DOTS
+title: "지금 판단 구: one orbit dot per real decision or order rise"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-orbit-dots
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner chose proposal A (orbit dots) as an extra effect for the decision sphere after removing the glow and the grow-and-shrink shock."
+objective: "Each real decision or order rise sends one small solid dot once around the ball (ice for decisions, pink for orders), at most 6 at a time."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure orbitDot with fixed radius 1.1, one run of 2200 ms, slant from the pulse's own birth time (no random numbers)."
+  - "apps/mobile/src/latticeSphere.tsx: draw the dots only with motion and live data."
+  - "tests/mobile-lattice-sphere.test.js: pins for purity, geometry, fade, canvas bound, gating and no halo."
+not_changed:
+  - "Counts, pulses, ripple, colours, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Draft until the owner says Ready. Builds on PR #3435 (no shock); rebase after it merges."
+unverified: "No device rendering was inspected."
