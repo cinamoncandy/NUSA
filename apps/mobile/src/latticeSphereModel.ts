@@ -113,6 +113,32 @@ export function fillWash(ms: number): number {
   return Math.pow(1 - k, 2) * Math.min(1, ms / 100);
 }
 
+/** Glitch (owner 2026-12-03, proposal Y): for a moment after a real rise some horizontal bands of lattice lines slip sideways and snap back. */
+export const LATTICE_GLITCH_MS = 320;
+/** Largest slip, as a fraction of the ball radius. */
+export const LATTICE_GLITCH_SHIFT = 0.09;
+export const LATTICE_GLITCH_BANDS = 14;
+
+/**
+ * Sideways slip (fraction of the ball radius, within +-LATTICE_GLITCH_SHIFT) of the lattice lines at height `y` (-1 bottom .. 1 top)
+ * `now - born` ms after each live pulse was born. Which bands slip, and which way, comes from the band number and the pulse's own
+ * birth time (no random numbers); the slip fades linearly to nothing at LATTICE_GLITCH_MS. Zero with no pulse in its first 200 ms.
+ */
+export function glitchShift(y: number, pulses: readonly LatticePulse[], now: number): number {
+  if (!Number.isFinite(y) || !Number.isFinite(now)) return 0;
+  const band = Math.floor(((Math.max(-1, Math.min(1, y)) + 1) / 2) * (LATTICE_GLITCH_BANDS - 1e-9));
+  let sum = 0;
+  for (const p of pulses) {
+    const ms = now - p.born;
+    if (!(ms >= 0) || ms >= LATTICE_GLITCH_MS) continue;
+    const h = Math.sin(band * 12.9898 + p.born * 0.0007) * 43758.5453;
+    const dir = (h - Math.floor(h)) * 2 - 1;
+    if (Math.abs(dir) < 0.2) continue;
+    sum += dir * (1 - ms / LATTICE_GLITCH_MS);
+  }
+  return Math.max(-1, Math.min(1, sum)) * LATTICE_GLITCH_SHIFT;
+}
+
 /** Opacity of a node by depth z (-1 back .. 1 front) and state. No data: grey and dimmer. */
 export function nodeOpacity(z: number, live: boolean): number {
   const base = z > 0 ? 0.5 + 0.5 * z : 0.22;
@@ -195,14 +221,6 @@ export function magnetPull(vertex: Vec3, pulses: readonly LatticePulse[], now: n
   const x = vertex[0] + ax * k, y = vertex[1] + ay * k, z = vertex[2] + az * k;
   const n = Math.hypot(x, y, z) || 1;
   return [x / n, y / n, z / n];
-}
-
-/** How far a node is pushed out along its radius at full wave light: the lattice ripples as the ring passes. */
-export const LATTICE_WAVE_LIFT = 0.05;
-
-/** Radial factor for a node at wave light `light` (0..1): 1 at rest, up to 1 + LATTICE_WAVE_LIFT where the ring passes. */
-export function waveLift(light: number): number {
-  return 1 + LATTICE_WAVE_LIFT * Math.max(0, Math.min(1, Number.isFinite(light) ? light : 0));
 }
 
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */

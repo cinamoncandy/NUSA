@@ -1,19 +1,30 @@
 current_controller_activation_default_20261203:
   work_order: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
-  status: READY_FOR_REVIEW
-  pull_request: 3430
-  pull_request_state: READY_FOR_REVIEW
-  ready_transitioned_at_utc: "2026-12-03T10:30:11Z"
-  implementation_pr: NOT_STARTED
-  branch: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
-  base_sha: ca136ed91e899ee0ead1a6b7b46401f853055d30
+  status: MERGED
+  pull_request: 3433
+  pull_request_state: CLOSED_MERGED
+  work_order_pr: 3430
+  work_order_pr_state: MERGED
+  work_order_ready_transitioned_at_utc: "2026-12-03T10:30:11Z"
+  work_order_merge_commit: 8d9c501beb6b6594cff7b67e80978e75ca121213
+  work_order_merged_at_utc: "2026-12-03T11:08:40Z"
+  implementation_pr: 3433
+  implementation_pr_state: CLOSED_MERGED
+  implementation_source_test_sha: 5d029481595e12088f91dcebe2a93ea74968a0b4
+  branch: codex/controller-only-oracle-activation-20261203
+  initial_implementation_base_sha: 624a357515b9f2e6c4985780152491e1bd81242c
+  merge_base_sha: 4b0a6cfeb4bc79a78954e899ef5b5115bd7b8eed
+  final_pr_head: 9c6d704d7b6d2da4498a73d5c223ddcae175c635
+  merge_commit_sha: 9748400aae4e2449f297d22bcce28b13c6a70cf0
+  merged_at_utc: "2026-12-03T13:19:19Z"
+  current_main_sha_at_status_update: 9748400aae4e2449f297d22bcce28b13c6a70cf0
   authority_impact: none
   finding: "Two normal PAPER release runs on 8b00cc98 passed source proof, backup, staging and preflight but direct helper activation failed because sudo required an interactive password. A controller-path run on the same SHA completed successfully; a later stage_only run is not normal-release evidence."
-  review_finding: "Historical read-only review of PR 3430 HEAD c04fb1c3: ACCEPT WITH P2; the work order preserved activation=controller and records that external callers are unknown. Follow-up review of HEAD 5ac1cede: ACCEPT WITH P3, no P0/P1/P2. The work order now specifies the exact controller-only choice, explicit-helper caller migration, a defensive pre-backup guard, a literal controller verdict binding, and fail-closed missing/unknown verdict activation; no implementation is claimed."
+  review_finding: "PR #3433 post-merge read-only review of HEAD 9c6d704d and merge commit 9748400a: ACCEPT WITH P2; no P0/P1. P2 concerned stale AIPOS/handoff and PR-description records, addressed by this status-sync draft. P3 duplicate verdict condition is non-blocking."
   prior_head_ci: "HEAD c04fb1c3: CI plus five companions PASS 6/6; historical evidence for the prior work-order head only."
   latest_validated_head_before_status_update: 5ac1cede220830ca56a19aba134519ea547c9f5d
   latest_validated_head_ci: "Independent review reported exact-head CI for 5ac1cede220830ca56a19aba134519ea547c9f5d: 13 PASS, 2 skipped, 0 failed; run IDs were not included in the supplied report."
-  internal_review: "A separate internal read-only reviewer checked HEAD 321f7b4e7d35bf843e404f39923d8364ff5c81fb; previous caller-compatibility P2 resolved; no blocking P0/P1/P2. P3 noted that current-head CI evidence was not yet reflected in these docs."
-  validation: "The earlier work-order validation and CI on 321f7b4e7d35bf843e404f39923d8364ff5c81fb remain historical. Follow-up independent review reported exact-head CI for 5ac1cede220830ca56a19aba134519ea547c9f5d: 13 PASS, 2 skipped, 0 failed. The P3 clarification is documentation-only; no local test suite was run for this edit. Work-order and handoff updates create a new head (latest commit before this state update: e2a3c153158d338047014243fa998018381dac94); inspect exact-head Actions for the final PR head before further review or integration."
-  next: "Inspect exact-head CI for the final documentation PR head. Keep this work-order PR Ready for owner decision; only after acceptance and merge, implement the controller-only workflow path in a separate Draft PR with the parsed-choice, defensive guard, caller-compatibility, and fail-closed verdict tests. Do not run a release or alter the host."
+  internal_review: "A read-only post-merge review report for PR #3433 was supplied; it did not submit an official GitHub review. Review of HEAD 49f85ce1 was ACCEPT with no P0-P3; review of merge commit 9748400a was ACCEPT WITH P2 for stale status records. The independent review account was not verified."
+  validation: "Final PR HEAD 9c6d704d: 6/6 PASS (CI 47112741940, Actual PAPER 47112742080, Broker 47112741932, Capability 47112742025, Activation 47112741928, Transport 47112741930). Merge commit 9748400a: 5/5 PASS (CI 47114473401, Actual PAPER 47114473387, Android Stable Release Trigger 47114473364, GitHub Event Bridge 47114473267, Sandbox New-File Guard 47114473268). Exact statuses were checked after completion. No host release, service mutation, or physical-device verification was performed."
+  next: "Controller-only activation workflow is merged on main. This update reconciles AIPOS records; it does not perform or authorize a host release. Follow the operational runbook and exact-main checks for any separately approved release."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
