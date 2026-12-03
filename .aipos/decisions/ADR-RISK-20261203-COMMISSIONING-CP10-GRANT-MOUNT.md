@@ -16,3 +16,6 @@ The first commissioning grant was refused `GRANT_DIR_UNSAFE`: `/run/nusa-commiss
 
 ## Consequences
 Orders stay OFF by default; no mount exists without a grant. The owner re-stages and re-installs the controller (new manifest hash) and runs rehearsal H1 before the first grant. If H1 shows the mount is not `ro`/`ro` inside the service's mount namespace, the first grant waits for a follow-up work order.
+
+
+Note (CP10 review): the controller's own `ro`/`ro` proof runs in the HOST mount namespace and passes even if H1 fails; only H1 shows what `nusa.service` sees. Likely failure: the remount to `ro` changes the shared superblock, but the per-mount `ro` flag may not propagate into the service's slave copy (mount `rw`, superblock `ro`), which the cloud correctly refuses (fail closed). Rule: anything other than `ro`/`ro` inside the service namespace means STOP; the follow-up is a separate work order (for example a `BindReadOnlyPaths=` drop-in or a staging mount plus a one-step read-only bind), never a weaker cloud check. An unmount can fail with EBUSY if the cloud holds a file open; that ends in the stuck marker, never a wrong allow.

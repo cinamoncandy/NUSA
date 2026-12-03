@@ -51,7 +51,7 @@
 - **시간은 짧게 시작하세요.** 예: 1시간. 최대 24시간이에요.
 - 허가가 쓰이면 컨트롤러가 같은 단계에서 주문 모드로 들어가고 런타임을 다시 시작해요. 수집이 몇 초 끊길 수 있어요.
 - 확인: `nusa-control grant-status`에 허가 종류, 만료 시각, 남은 주문 수가 보여요(비밀은 안 보여요).
-- 새 거절 코드(CP10): `GRANT_MOUNT_FAILED`(마운트·재마운트·마운트 표 읽기 실패, 아무것도 남지 않아요), `GRANT_NOT_SEALED`(표에 `ro`/`ro`가 안 보여요, 되돌려요), `GRANT_MOUNT_STUCK`(되돌리기가 끝나지 않았거나 `/var/lib/nusa-control/grant-mount-stuck` 표시가 있어요. 새 허가는 모두 거절돼요). STUCK이면 `mount | grep nusa-commissioning`으로 마운트가 없는지 확인한 뒤에만 표시 파일을 지우세요.
+- 새 거절 코드(CP10): `GRANT_MOUNT_FAILED`(마운트·재마운트·마운트 표 읽기 실패, 아무것도 남지 않아요), `GRANT_NOT_SEALED`(표에 `ro`/`ro`가 안 보여요, 되돌려요), `GRANT_MOUNT_STUCK`(되돌리기가 끝나지 않았거나 `/var/lib/nusa-control/grant-mount-stuck` 표시가 있어요. 새 허가는 모두 거절돼요). STUCK이면: 표시 파일은 `/var/lib/nusa-control/grant-mount-stuck`이고 재부팅해도 남아요. 새 허가는 close-only 포함 모두 막히고 `stop`/`collect`는 돼요. `nusa-control grant-status`에 `mountStuck: true`가 보여요. 확인(읽기만): `grep nusa-commissioning /proc/self/mountinfo`가 아무것도 안 나오고, `ls -A /run/nusa-commissioning`에 `grant-*`·`commissioning-nonce*`가 없을 때만 `rm /var/lib/nusa-control/grant-mount-stuck`로 지우세요. 자세한 절차는 H1 문서 끝부분이에요. (클라우드가 파일을 열고 있어 unmount가 EBUSY로 실패해도 결과는 이 표시일 뿐 잘못 허용되지는 않아요.)
 - `grant-status`에 `sealed`(봉인 여부)와 `mountStuck`이 나와요.
 - 한도 주의: 주문 한도가 5,050~5,100원이면 주문이 나가지 않아요. 10,000원 한도에서는 상관없어요.
 
