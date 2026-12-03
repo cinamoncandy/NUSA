@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const yaml = require("js-yaml");
 
 const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
 const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
@@ -135,6 +136,30 @@ test("workflow mutation fixtures normalize CRLF before line-based replacements",
   const removedGate = normalized.replace(`${gateLine}\n`, "");
   assert.notEqual(removedGate, normalized, "the CRLF fixture must normalize before removing the backup condition");
   assert.throws(() => assertBackupScenario(removedGate, true, false));
+});
+
+test("release workflow parses as YAML with LF and CRLF and keeps its safety gates in parsed fields", () => {
+  const sources = [
+    { name: "LF", text: workflow },
+    { name: "CRLF", text: workflow.replace(/\n/g, "\r\n") },
+  ];
+
+  for (const source of sources) {
+    const parsed = yaml.load(source.text);
+    assert.equal(parsed.jobs.backup.if, BACKUP_JOB_CONDITION, `${source.name}: only literal true skips backup`);
+    assert.equal(parsed.jobs.release.if, RELEASE_JOB_CONDITION, `${source.name}: release needs successful preparation and the proper backup result`);
+    assert.equal(parsed.jobs.verdict.if, "always()", `${source.name}: final verdict runs after skipped dependencies`);
+
+    const summaryStep = parsed.jobs.verdict.steps.find((step) => step.name === "Explain the intentionally skipped stage_only backup");
+    assert.ok(summaryStep, `${source.name}: stage_only backup summary step is present`);
+    assert.match(summaryStep.if, /needs\.backup\.result == 'skipped'/);
+    assert.match(summaryStep.run, /Backup: not required for stage_only \(skipped by design\)\./);
+
+    const activationSteps = parsed.jobs.release.steps.filter((step) =>
+      step.name === "Atomically activate exact release and prove both runtimes (helper)" || step.name === "Release through the host controller");
+    assert.equal(activationSteps.length, 2, `${source.name}: helper and controller activation steps remain present`);
+    for (const step of activationSteps) assert.match(step.if, /!inputs\.stage_only/);
+  }
 });
 
 test("release staging is possible after only the intentional backup skip; activation modes require a successful backup (mutation-checked)", () => {

@@ -373,7 +373,8 @@ jobs:
     steps:
       - name: Explain the intentionally skipped stage_only backup
         if: ${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' }}
-        run: printf '%s\n' 'Backup: not required for stage_only (skipped by design).' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf '%s\n' 'Backup: not required for stage_only (skipped by design).' >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
