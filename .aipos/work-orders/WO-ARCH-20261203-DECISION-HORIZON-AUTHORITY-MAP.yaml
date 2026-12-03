@@ -22,7 +22,7 @@ rules:
   - "For outcome display, reuse the existing Alpha Lab v2 contract. Do not create new status enums, return calculations, schedules, or publication rules."
   - "For production/LIVE/risk-envelope transitions, preserve WO-0050/WO-0051 owner approval and external-human evidence requirements."
   - "Do not claim that the reference article's company examples, equations, or reported results establish NUSA performance or profitability."
-  - "No market data, protected price window, exchange request, host command, release dispatch, code change, test change, model-provider call, or environment change."
+  - "No manual market-data access, protected price-window access, exchange request, host command, release dispatch, code change, test change, model-provider call, or environment change. Existing automatic PR CI may run, including Actual PAPER Public-Market Runtime Evidence; do not manually rerun workflows or open artifacts."
 deliverables:
   - id: M1
     what: "Add a Decision Horizon and Authority Map section to docs/NUSA_AI_ARCHITECTURE_V1.md. Include a qualitative matrix with decision class, typical response horizon, permitted AI role, final authority, and evidence/failure behavior. State explicitly that speed and sample count do not grant authority, evaluation windows are separate from response horizons, and NUSA has no AI-decides order tier."

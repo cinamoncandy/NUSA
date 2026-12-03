@@ -4,7 +4,8 @@ Work order: WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP.
 Base main at planning: 60897f9894ce1e4a698841b7afe3a4f0cbaf290e.
 Draft PR: #3441 — https://github.com/cinamoncandy/NUSA/pull/3441
 Branch: codex/decision-horizon-authority-map-20261203.
-Initial documentation commit: 0403f505c6fbce243b6486c472c26d5f216db80a. The final PR head is the GitHub PR head after this AIPOS metadata update; review and CI must use that exact head.
+Initial documentation commit: 0403f505c6fbce243b6486c472c26d5f216db80a.
+AIPOS PR-identity update parent: 50b7efd92ce5edacf987cfad058ae672ebb3f4ae. The current head advances when this corrected handoff/state and work order are committed; use the live GitHub PR head for review and CI conclusions.
 
 ## Purpose
 
@@ -25,10 +26,10 @@ The key rule is that speed, sample count, model confidence, calibration, provide
 
 ## Scope and safety
 
-Changed paths: the architecture document, this AIPOS handoff, the work order, and the AIPOS state record. No code, test, workflow, risk, capital, research preregistration, model, host, exchange, or release file is changed. No market data, protected price window, host action, model-provider call, or release dispatch was used.
+Changed paths: the architecture document, this AIPOS handoff, the work order, and the AIPOS state record. No code, test, workflow, risk, capital, research preregistration, model, host, exchange, or release file is changed. No manual market-data access, protected price-window access, host action, model-provider call, or release dispatch was performed. GitHub automatically started the normal PR CI, which includes Actual PAPER Public-Market Runtime Evidence; at the last check for PR head 50b7efd92ce5edacf987cfad058ae672ebb3f4ae the run was pending/in progress. No workflow was manually rerun and no artifacts or logs were opened.
 
 Safety remains PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY. The PR is Draft for owner and independent review; no runtime permission is requested.
 
 ## Validation status
 
-No local tests were added or run for this documentation proposal. Exact-head repository documentation, architecture-consistency, AIPOS provenance, and strict-YAML CI checks are pending. The PR head may advance when this handoff/state record is committed; use the current GitHub head for all review and CI conclusions.
+No local tests were added or run for this documentation proposal. Exact-head repository documentation, architecture-consistency, AIPOS provenance, and strict-YAML CI checks are pending. The PR head advances with each documentation commit; always fetch the current GitHub head before evaluating CI or review results.
