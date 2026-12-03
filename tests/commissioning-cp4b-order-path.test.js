@@ -18,7 +18,8 @@ const HOUR = 3_600_000;
 const MODE_COLLECT = "NUSA_RUN_MODE=COLLECT_ONLY\n";
 const modeText = (id) => `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${id}\n`;
 const envOf = (w) => ({ NUSA_REQUIRE_RUN_MODE: "1", ...Object.fromEntries(fs.readFileSync(w.modeFile, "utf8").split("\n").filter(Boolean).map((l) => l.split("="))) });
-const grantFiles = (w) => fs.readdirSync(w.grantDir).filter((n) => /grant-|nonce/.test(n));
+const lsGrantDir = (d) => { try { return fs.readdirSync(d); } catch (e) { if (e && e.code === "ENOENT") return []; throw e; } }; // CP11: the unseal removes the grant directory with its mount
+const grantFiles = (w) => lsGrantDir(w.grantDir).filter((n) => /grant-|nonce/.test(n));
 const expectBackInCollectOnly = (w, why) => {
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), MODE_COLLECT, `${why}: the mode file`);
   assert.deepEqual(grantFiles(w), [], `${why}: no grant`);

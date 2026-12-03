@@ -18,6 +18,9 @@ const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
 const MARKET = "KRW-BTC";
 const STRATEGY_ID = BASELINE_ID;
 
+// CP11: the unseal removes the grant directory together with its mount, so "no grant" is an absent directory as well as an empty one.
+const lsGrantDir = (d) => { try { return fs.readdirSync(d); } catch (e) { if (e && e.code === "ENOENT") return []; throw e; } };
+
 // ---- the fake host: the CP1 controller on real temp directories, with a fake systemd, clock, boot id and health -------------------------
 function hostWorld() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-cp4-"));
@@ -68,14 +71,15 @@ function hostWorld() {
   w.host = host;
   w.store = stateStore(fs, stateDir, UID);
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
-  w.grantFiles = () => fs.readdirSync(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
+  w.lsGrant = () => lsGrantDir(grantDir);
+  w.grantFiles = () => lsGrantDir(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
   w.cleanup = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   /**
    * A reboot: the volatile directory is empty, the boot id changes, the runtime process is gone and the start gate (the real controller reconcile)
    * decides at boot whether and how it starts; the state directory and the mode file survive on disk. Returns the gate's answer.
    */
   w.reboot = (bootId = "boot-B") => {
-    for (const n of fs.readdirSync(grantDir)) fs.rmSync(path.join(grantDir, n), { force: true });
+    for (const n of lsGrantDir(grantDir)) fs.rmSync(path.join(grantDir, n), { force: true });
     host.powerLoss();
     w.boot = bootId;
     units["nusa.service"].active = false;
