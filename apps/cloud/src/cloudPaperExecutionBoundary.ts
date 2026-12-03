@@ -234,7 +234,7 @@ export class CloudPaperExecutionBoundary {
       const continuationQuery = { decisionId: paperExecutionIntentCommandId(intent), strategyId: intent.candidateId, market: intent.market };
       const continuationOrder = { side: working.side, quantity: working.lifecycle.remainingQuantity, price: tick.price };
       const continuationPermitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, continuationQuery, tick.now, this.permitMemory);
-      const continuationPermit = this.commissioningSecondCheck(continuationPermitRefusal, continuationQuery, continuationOrder, tick, "PENDING", false);
+      const continuationPermit = this.commissioningSecondCheck(continuationPermitRefusal, continuationQuery, continuationOrder, tick, "PENDING", false, binding.candidateStrategy?.specificationHash);
       if (continuationPermit.refusal != null) return this.blocked(continuationPermit.refusal);
       const continuationCommandId = `${working.idempotencyKey}:continue:${working.lifecycle.transitionSequence + 1}`;
       const risk = this.options.riskGate.evaluate({
@@ -259,7 +259,7 @@ export class CloudPaperExecutionBoundary {
       if (risk.status !== "ALLOW") return this.riskResult(risk.status, risk.reasonCodes);
       // Check again immediately before the simulator: the permit must still hold after the risk gate ran (no gap between lookup and use).
       const continuationRecheckRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, continuationQuery, tick.now, this.permitMemory);
-      const continuationRecheck = this.commissioningSecondCheck(continuationRecheckRefusal, continuationQuery, continuationOrder, tick, risk.status, false);
+      const continuationRecheck = this.commissioningSecondCheck(continuationRecheckRefusal, continuationQuery, continuationOrder, tick, risk.status, false, binding.candidateStrategy?.specificationHash);
       if (continuationRecheck.refusal != null) return this.blocked(continuationRecheck.refusal);
       return this.stamped(this.withRisk(this.options.loop.advanceStrategyWorkingOrder(working.id, tick), risk), continuationRecheck.stamp);
     }
@@ -353,7 +353,7 @@ export class CloudPaperExecutionBoundary {
     const permitQuery = { decisionId: commandId, strategyId: executionIntent.candidateId, market: executionIntent.market };
     const permitOrder = { side: executionIntent.side, quantity: executionIntent.quantity, price: tick.price };
     const permitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, permitQuery, tick.now, this.permitMemory);
-    const permit = this.commissioningSecondCheck(permitRefusal, permitQuery, permitOrder, tick, "PENDING", true);
+    const permit = this.commissioningSecondCheck(permitRefusal, permitQuery, permitOrder, tick, "PENDING", true, candidateBinding.candidateStrategy?.specificationHash);
     if (permit.refusal != null) return this.blocked(permit.refusal);
     if (permit.stamp != null && this.commissioning?.openAccount != null) return this.delegateToCommissioningAccount(tick);
     const risk = this.options.riskGate.evaluate({
@@ -378,7 +378,7 @@ export class CloudPaperExecutionBoundary {
     if (risk.status !== "ALLOW") return this.riskResult(risk.status, risk.reasonCodes);
     // Check again immediately before the simulator: the permit must still hold after the risk gate ran (no gap between lookup and use).
     const permitRecheckRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, permitQuery, tick.now, this.permitMemory);
-    const permitRecheck = this.commissioningSecondCheck(permitRecheckRefusal, permitQuery, permitOrder, tick, this.commissioning?.openAccount != null ? "PENDING" : risk.status, true);
+    const permitRecheck = this.commissioningSecondCheck(permitRecheckRefusal, permitQuery, permitOrder, tick, this.commissioning?.openAccount != null ? "PENDING" : risk.status, true, candidateBinding.candidateStrategy?.specificationHash);
     if (permitRecheck.refusal != null) return this.blocked(permitRecheck.refusal);
     if (permitRecheck.stamp != null && this.commissioning?.openAccount != null) return this.delegateToCommissioningAccount(tick);
 
@@ -399,7 +399,7 @@ export class CloudPaperExecutionBoundary {
    * `riskDecision` is "PENDING" before the risk gate; after it, the real answer, and the reservation is taken here, immediately before the simulator.
    * A strategy-account boundary never lets a commissioning grant continue one of its own working orders (`allowOnStrategyAccount` false there).
    */
-  private commissioningSecondCheck(statistical: string | null, query: PaperTradePermissionQuery, order: CommissioningOrderShape, tick: PaperExecutionTick, riskDecision: string, allowOnStrategyAccount: boolean): PermitDecision {
+  private commissioningSecondCheck(statistical: string | null, query: PaperTradePermissionQuery, order: CommissioningOrderShape, tick: PaperExecutionTick, riskDecision: string, allowOnStrategyAccount: boolean, specificationHash: string | undefined): PermitDecision {
     const commissioning = this.commissioning;
     // The boundary of the commissioning account itself (no openAccount): EVERY order there is held to the grant's caps, whatever the statistical
     // answer was, so a real PERMIT can never run a BUY in that account without the caps. A strategy-account boundary is untouched by a PERMIT.
@@ -408,7 +408,7 @@ export class CloudPaperExecutionBoundary {
     if (statistical != null && statistical !== COMMISSIONING_ASKED_ON) return { refusal: statistical };
     if (commissioning == null) return { refusal: statistical };
     if (!allowOnStrategyAccount && commissioning.openAccount != null) return { refusal: statistical };
-    const request: CommissioningOrderRequest = { decisionId: query.decisionId, strategyId: query.strategyId, market: query.market, side: order.side, quantity: order.quantity, price: order.price, now: tick.now, killSwitchActive: tick.killSwitchActive };
+    const request: CommissioningOrderRequest = { decisionId: query.decisionId, strategyId: query.strategyId, market: query.market, side: order.side, quantity: order.quantity, price: order.price, now: tick.now, killSwitchActive: tick.killSwitchActive, strategyParameterHash: specificationHash };
     try {
       let outcome = commissioning.port.authorize(request);
       if (outcome.ok && riskDecision !== "PENDING") outcome = commissioning.port.reserve(outcome, request, riskDecision);

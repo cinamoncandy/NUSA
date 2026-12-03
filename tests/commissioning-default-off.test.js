@@ -4,6 +4,7 @@
 // no secret, no real host. Nothing here selects PAPER_ORDERS, writes a grant or installs anything.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isPaperOrderPathEnabled, effectiveRunMode } = require("../dist/apps/cloud/src/runtime.js");
@@ -95,7 +96,7 @@ test("T2 the cloud with its shipped defaults has no commissioning authority: no 
   const state = authority.current();
   assert.equal(state.ok, false); assert.equal(state.code, "NO_GRANT");
   const port = new CommissioningOrderPort({ authority, reservations: new InMemoryCommissioningReservationStore(), readAccount: () => ({ heldQuantity: 0, openPositions: 0 }) });
-  const answer = port.authorize({ decisionId: "d1", strategyId: "sma-5-20", market: "KRW-BTC", side: "BUY", quantity: 0.00018, price: 50_000_000, now: Date.UTC(2026, 11, 2), killSwitchActive: false });
+  const answer = port.authorize({ decisionId: "d1", strategyId: BASELINE_ID, market: "KRW-BTC", side: "BUY", quantity: 0.00018, price: 50_000_000, now: Date.UTC(2026, 11, 2), killSwitchActive: false });
   assert.equal(answer.ok, false);
   assert.equal(answer.code, "NO_GRANT");
 });

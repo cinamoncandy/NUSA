@@ -4,6 +4,7 @@
 // system. No network, no exchange client, no secret. Each refusal test was mutation-checked (the check removed makes it fail).
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -27,7 +28,7 @@ const ALLOC = 9_000;
 // ---- grant fixture (independent reading of the grant_file_contract) --------------------------------------------------------------------
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(",")}}` : JSON.stringify(v));
 const grantBody = (o = {}) => ({
-  bootId: "boot-A", buildSha: BUILD, caps: { market: "KRW-BTC", maxOpenPositions: 1, maxOrderNotionalKrw: 10_000, maxOrdersPerGrant: 4, maxOrdersPerKstDay: 4, strategyId: "sma-5-20", strategyParameterHash: "c".repeat(64), ...(o.caps ?? {}) },
+  bootId: "boot-A", buildSha: BUILD, caps: { market: "KRW-BTC", maxOpenPositions: 1, maxOrderNotionalKrw: 10_000, maxOrdersPerGrant: 4, maxOrdersPerKstDay: 4, strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, ...(o.caps ?? {}) },
   class: "COMMISSIONING", expiresAt: CLOCK + 24 * HOUR, grantId: "g1", issuedAt: CLOCK, nonce: "nonce-1", ownerApprovalRef: "OWNER-20261202-abcd", ...(o.top ?? {}),
 });
 const grantText = (body) => `${canon({ ...body, fileSha256: crypto.createHash("sha256").update(canon(body)).digest("hex") })}\n`;
@@ -43,9 +44,9 @@ const memoryMarks = () => { let m = null; return { read: () => m, write: (x) => 
 
 // ---- ticks (same shape as tests/paper-trade-permission-enforcement.test.js) ---------------------------------------------------------------
 const binding = Object.freeze({
-  schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: "sma-5-20",
+  schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: BASELINE_ID,
   datasetId: "ds", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 500, periodStartAt: 900, advisoryFingerprintSha256: "b".repeat(64), bindingFingerprintSha256: "c".repeat(64),
-  candidateStrategy: Object.freeze({ candidateId: "sma-5-20", familyId: "sma-crossover", lineageId: "l", specificationHash: "d".repeat(64), codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
+  candidateStrategy: Object.freeze({ candidateId: BASELINE_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: BASELINE_HASH, codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
 });
 const decision = Object.freeze({
   symbol: "KRW-BTC", action: "BUY", confidence: 1, risk: "LOW", allocation: 0.1, leverage: 1, score: 1, reasons: Object.freeze(["fixture"]), decidedAt: 1_000,

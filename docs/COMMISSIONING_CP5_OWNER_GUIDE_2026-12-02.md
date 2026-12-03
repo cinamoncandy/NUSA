@@ -39,7 +39,9 @@
 - Claude는 이 글을 대신 승인하지 않아요. 문안 틀이 필요하면 초안을 드릴 수 있어요.
 
 ### 단계 4 — 첫 허가 (서버, root)
-- 명령 형태: `nusa-control grant-orders --class commissioning --ttl <시간> --sha <빌드 sha> --approval-ref <승인 참조> --market KRW-XRP --strategy-id <기준 전략 id> --strategy-hash <전략 파라미터 해시> --scaled-max-order-notional <값>`
+- 명령 형태: `nusa-control grant-orders --class commissioning --ttl <시간> --sha <빌드 sha> --approval-ref <승인 참조> --market KRW-XRP --strategy-id owner-baseline-sma-5-20 --strategy-hash 0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d --scaled-max-order-notional <값>`
+- **전략 id와 해시는 정해져 있어요.** id는 `owner-baseline-sma-5-20`, 해시는 `0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d`예요. 해시는 저장소의 기준 전략 정의(id, 계열, 계보, 파라미터 SMA 5/20, 비용 모델 버전)를 sha256으로 계산한 값이고, 코드의 `OWNER_BASELINE_SPECIFICATION_HASH`와 같아요(테스트로 고정). 컨트롤러는 이 한 쌍만 받고, 다른 값은 `NOT_BASELINE_STRATEGY`로 거절하며 아무것도 쓰지 않아요. 주문 쪽에서도 이 전략이 아닌 주문(챌린저 전략이거나 기준 전략의 파라미터가 바뀐 경우)은 `NOT_BASELINE_STRATEGY` 또는 `NOT_BASELINE_SPECIFICATION`으로 거절돼요. 거절은 오류가 아니라 안전장치가 일한 거예요.
+- **첫 허가는 주문이 하나도 없을 수 있어요.** 기준 전략은 SMA 5/20 교차가 날 때만 거래해요. 교차가 없으면 허가 시간 동안 주문이 0건이어도 정상이에요. 그래서 허가 시간(최대 24시간)은 사용자님이 이 점을 알고 정하는 선택이에요.
 - **시간은 짧게 시작하세요.** 예: 1시간. 최대 24시간이에요.
 - 허가가 쓰이면 컨트롤러가 같은 단계에서 주문 모드로 들어가고 런타임을 다시 시작해요. 수집이 몇 초 끊길 수 있어요.
 - 확인: `nusa-control grant-status`에 허가 종류, 만료 시각, 남은 주문 수가 보여요(비밀은 안 보여요).

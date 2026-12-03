@@ -92,7 +92,7 @@ test("after expiry: no BUY is possible, a closing SELL is possible for 24 h only
   const expired = verify(baseBody(), { now: NOW + 24 * HOUR + 1 });
   assert.equal(expired.ok && expired.phase, "CLOSE_ONLY");
   if (!expired.ok) throw new Error("expected close-only");
-  const req = (side: "BUY" | "SELL", quantity: number): CommissioningOrderRequest => ({ decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW + 25 * HOUR, killSwitchActive: false });
+  const req = (side: "BUY" | "SELL", quantity: number): CommissioningOrderRequest => ({ decisionId: "d", strategyId: "baseline-v1", strategyParameterHash: "c".repeat(64), market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW + 25 * HOUR, killSwitchActive: false });
   const held = { heldQuantity: 0.0002, openPositions: 1 };
   assert.deepEqual(decideCommissioningOrder(expired.grant, "CLOSE_ONLY", req("BUY", 0.0001), { heldQuantity: 0, openPositions: 0 }, { inGrant: 0, inKstDay: 0 }, "ALLOW"), { ok: false, code: "EXPIRED" }, "no BUY after expiry");
   assert.deepEqual(decideCommissioningOrder(expired.grant, "CLOSE_ONLY", req("SELL", 0.0002), held, { inGrant: 4, inKstDay: 4 }, "ALLOW"), { ok: true, reserve: false }, "a closing SELL is allowed and not counted");
@@ -111,7 +111,7 @@ test("after expiry: no BUY is possible, a closing SELL is possible for 24 h only
 
 // ---- decideCommissioningOrder: every refusal, each with a case where ONLY that check can refuse --------------------------------------
 const grant = (() => { const v = verify(baseBody()); if (!v.ok) throw new Error("fixture"); return v.grant as CommissioningGrant; })();
-const R = (o: Partial<CommissioningOrderRequest> = {}): CommissioningOrderRequest => ({ decisionId: "d1", strategyId: "baseline-v1", market: "KRW-BTC", side: "BUY", quantity: 0.00016, price: 50_000_000, now: NOW, killSwitchActive: false, ...o });
+const R = (o: Partial<CommissioningOrderRequest> = {}): CommissioningOrderRequest => ({ decisionId: "d1", strategyId: "baseline-v1", strategyParameterHash: "c".repeat(64), market: "KRW-BTC", side: "BUY", quantity: 0.00016, price: 50_000_000, now: NOW, killSwitchActive: false, ...o });
 const EMPTY = { heldQuantity: 0, openPositions: 0 };
 const ZERO = { inGrant: 0, inKstDay: 0 };
 const decide = (r: CommissioningOrderRequest, account = EMPTY, counters = ZERO, risk = "ALLOW") => decideCommissioningOrder(grant, "ACTIVE", r, account, counters, risk);
@@ -123,7 +123,9 @@ test("decideCommissioningOrder: the allowed order, and each refusal fires alone"
   assert.deepEqual(decide(R({ quantity: 0.00020001 })), { ok: false, code: "CAP_NOTIONAL" });
   assert.deepEqual(decide(R({ market: "KRW-ETH" })), { ok: false, code: "CAP_MARKET" });
   assert.deepEqual(decide(R({ strategyId: "other" })), { ok: false, code: "NOT_BASELINE_STRATEGY" });
-  assert.deepEqual(decide({ ...R(), strategyParameterHash: "d".repeat(64) }), { ok: false, code: "NOT_BASELINE_STRATEGY" }, "a supplied parameter hash must be the pinned one");
+  assert.deepEqual(decide({ ...R(), strategyParameterHash: "d".repeat(64) }), { ok: false, code: "NOT_BASELINE_SPECIFICATION" }, "a parameter hash other than the pinned one is refused (CP8)");
+  assert.deepEqual(decide({ ...R(), strategyParameterHash: undefined }), { ok: false, code: "NOT_BASELINE_SPECIFICATION" }, "an order that carries no specification hash is refused (CP8, fail closed)");
+  assert.deepEqual(decide(R({ strategyId: "other", strategyParameterHash: "d".repeat(64) })), { ok: false, code: "NOT_BASELINE_STRATEGY" }, "the id is checked first");
   assert.deepEqual(decide(R({ killSwitchActive: true })), { ok: false, code: "KILL_SWITCH" });
   assert.deepEqual(decide(R({ killSwitchActive: undefined as unknown as boolean })), { ok: false, code: "KILL_SWITCH" }, "unknown kill switch state fails closed");
   assert.deepEqual(decide(R(), { heldQuantity: 0.0001, openPositions: 1 }), { ok: false, code: "CAP_OPEN_POSITION" }, "second open position");

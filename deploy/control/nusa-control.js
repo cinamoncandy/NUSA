@@ -63,6 +63,8 @@ const GRANT_MARKETS = Object.freeze(["KRW-BTC", "KRW-XRP"]);
 const grantMarketAllowed = (m) => typeof m === "string" && GRANT_MARKETS.includes(m);
 const GRANT_NONCE_NAME = "commissioning-nonce";
 const GRANT_LOG_NAME = "grant-log.jsonl";
+// CP8: must equal OWNER_BASELINE_CANDIDATE_ID and OWNER_BASELINE_SPECIFICATION_HASH (apps/cloud/src/ownerBaselinePaperStrategy.ts); a test compares both.
+const BASELINE_STRATEGY = Object.freeze({ id: "owner-baseline-sma-5-20", specificationHash: "0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d" });
 const GRANT_LIMITS = Object.freeze({ maxTtlMs: 24 * 3_600_000, maxTotalMs: 7 * 24 * 3_600_000, maxOrderNotionalKrw: 10_000, minOrderKrw: 5_050, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4 });
 // OWNER-YYYYMMDD-<token>: the date must be within 3 days before and 1 day after now (time zone tolerance); each ref is usable once, ever.
 const APPROVAL_REF = /^OWNER-(\d{4})(\d{2})(\d{2})-[A-Za-z0-9]{4,40}$/;
@@ -941,6 +943,8 @@ function makeController(deps) {
     } else if (f["--ttl"] !== undefined) return refuse("BAD_ARGS", "--close-only takes no --ttl");
     const sid = f["--strategy-id"]; const shash = f["--strategy-hash"];
     if (!(typeof sid === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(sid) && typeof shash === "string" && /^[0-9a-f]{64}$/.test(shash))) return refuse("STRATEGY_PIN_INVALID"); // REFUSAL:STRATEGY_PIN
+    // CP8: only the owner baseline pair may be pinned. The values are a table kept equal to the cloud constants by a test; nothing is computed here.
+    if (sid !== BASELINE_STRATEGY.id || shash !== BASELINE_STRATEGY.specificationHash) return refuse("NOT_BASELINE_STRATEGY", `--strategy-id must be ${BASELINE_STRATEGY.id} and --strategy-hash its specification hash`); // REFUSAL:NOT_BASELINE
     const market = f["--market"];
     if (!closeOnly && !grantMarketAllowed(market)) return refuse("MARKET_NOT_ALLOWED", `--market must be exactly one of ${GRANT_MARKETS.join(", ")}`); // REFUSAL:MARKET
     // Build the caps first: a request whose minimum order cannot fit under the cap is refused before anything is read or written.
@@ -1254,5 +1258,5 @@ async function main(argv) {
   return out.ok ? 0 : 1;
 }
 
-module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, writeCommissioningModeFile, ORDER_MODE_RE, CLOSE_ONLY_ORDER_MODE_MS, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS };
+module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, writeCommissioningModeFile, ORDER_MODE_RE, CLOSE_ONLY_ORDER_MODE_MS, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS, BASELINE_STRATEGY };
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { process.stdout.write(`${JSON.stringify({ ok: false, code: "INTERNAL", detail: String(e && e.message) })}\n`); process.exit(70); });

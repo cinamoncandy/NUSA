@@ -5,6 +5,7 @@
 // secret, no real market data. XRP's price here (about 2 000 KRW, 1 KRW step) is a SYNTHETIC fixture, not an exchange fact.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -57,13 +58,13 @@ test("T1 controller: a BTC grant and an XRP grant each carry exactly their marke
       const r = await w.ctl["grant-orders"](...grantArgs({ market })); assert.equal(r.ok, true, JSON.stringify(r));
       assert.equal(r.caps.market, market);
       const g = JSON.parse(fs.readFileSync(path.join(w.grantDir, w.grantFiles()[0]), "utf8"));
-      assert.deepEqual(g.caps, { market, strategyId: STRATEGY_ID, strategyParameterHash: "c".repeat(64), maxOrderNotionalKrw: 10_000, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 });
+      assert.deepEqual(g.caps, { market, strategyId: STRATEGY_ID, strategyParameterHash: BASELINE_HASH, maxOrderNotionalKrw: 10_000, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 });
       assert.equal(w.runMode, "PAPER_ORDERS");
     });
   }
 });
 test("T2 controller close-only: XRP can be closed only for an open XRP position; BTC under an XRP position and every bad market are refused", posixOnly, async () => {
-  const close = (market, quantity = 1) => ["--class", "commissioning", "--close-only", "--sha", A, "--strategy-id", STRATEGY_ID, "--strategy-hash", "c".repeat(64), "--approval-ref", "OWNER-20261202-cls000", "--market", market, "--side", "SELL", "--quantity", String(quantity)];
+  const close = (market, quantity = 1) => ["--class", "commissioning", "--close-only", "--sha", A, "--strategy-id", STRATEGY_ID, "--strategy-hash", BASELINE_HASH, "--approval-ref", "OWNER-20261202-cls000", "--market", market, "--side", "SELL", "--quantity", String(quantity)];
   await withHost(async (w) => {
     w.position = { market: XRP, quantity: 3 };
     for (const m of [BTC, ...BAD_MARKETS]) { const r = await w.ctl["grant-orders"](...close(m)); assert.equal(r.ok, false, m); assert.ok(["CLOSE_ONLY_MARKET", "NO_OPEN_POSITION", "APPROVAL_REF_REUSED", "BAD_ARGS"].includes(r.code), `${m}: ${r.code}`); assert.deepEqual(w.grantFiles(), [], m); }
@@ -227,7 +228,7 @@ test("T3 XRP: every refusal on demand (cap count, second position, notional, kil
 const binding = Object.freeze({
   schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: STRATEGY_ID,
   datasetId: "ds", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 500, periodStartAt: 900, advisoryFingerprintSha256: "b".repeat(64), bindingFingerprintSha256: "c".repeat(64),
-  candidateStrategy: Object.freeze({ candidateId: STRATEGY_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: "d".repeat(64), codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
+  candidateStrategy: Object.freeze({ candidateId: STRATEGY_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: BASELINE_HASH, codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
 });
 function tick({ t, action, notional = 0, equity, cash, market = BTC, price, extra = {} }) {
   const p = price ?? PRICES[market] ?? BTC_PRICE; const buy = action === "BUY";

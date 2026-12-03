@@ -8,6 +8,7 @@
 // (the check removed makes a case fail); the counts are in the PR description.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -33,16 +34,16 @@ const { hostWorld, grantArgs, hostGrantFs, memoryMarks } = require("./helpers/co
 const binding = Object.freeze({
   schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: STRATEGY_ID,
   datasetId: "ds", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 500, periodStartAt: 900, advisoryFingerprintSha256: "b".repeat(64), bindingFingerprintSha256: "c".repeat(64),
-  candidateStrategy: Object.freeze({ candidateId: STRATEGY_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: "d".repeat(64), codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
+  candidateStrategy: Object.freeze({ candidateId: STRATEGY_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: BASELINE_HASH, codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
 });
 const PRICE = 50_000_000;
 const quote = (market, observedAt, askSize) => buildPaperObservedExecutionQuote({ market, observedAt, totalAskSize: askSize, totalBidSize: askSize, units: [Object.freeze({ askPrice: PRICE, bidPrice: PRICE - 1_000_000, askSize, bidSize: askSize })] });
 /** One tick at time t (every tick has its own decision time, so no tick repeats a signal id). `equity`/`cash` are the STRATEGY account's; `notional` is the size the strategy wants (the commissioning order is sized by the grant, never above it). */
-function tick({ t, action, notional = 0, allocation, equity, cash, market = MARKET, askSize = 0.5, extra = {} }) {
+function tick({ t, action, notional = 0, allocation, equity, cash, market = MARKET, askSize = 0.5, extra = {}, bind }) {
   const buy = action === "BUY";
   const decision = Object.freeze({
     symbol: market, action, confidence: 1, risk: "LOW", allocation: buy ? (allocation ?? Math.min(1, notional / equity)) : 0, leverage: 1, score: 1, reasons: Object.freeze(["fixture"]), decidedAt: t,
-    paperCandidateBinding: binding, paperCandidateStrategyDecision: Object.freeze({ action, score: 1, confidence: 1, reason: `SMA_CROSSOVER:5/20:fixture`, observedAt: t - 50 }),
+    paperCandidateBinding: bind ?? binding, paperCandidateStrategyDecision: Object.freeze({ action, score: 1, confidence: 1, reason: `SMA_CROSSOVER:5/20:fixture`, observedAt: t - 50 }),
   });
   const deployed = buy ? notional : Number((equity - cash).toFixed(8));
   const plan = Object.freeze({
@@ -283,8 +284,28 @@ test("C2 kill switch: no order while it is active; the order is possible once it
     assert.equal(c.run({ t: T(2), action: "BUY", notional: 9_000 }).status, "FILLED");
   });
 });
-test("C2 not the baseline strategy: a grant pinned to another strategy refuses this one", posixOnly, async () => {
-  await withHost(async (w, c) => { await issue(w, { sid: "someone-else" }); refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000 }), "COMMISSIONING_NOT_BASELINE_STRATEGY"); assert.equal(c.fills().length, 0); });
+test("C2 not the baseline strategy: the controller no longer writes a grant pinned to another strategy (CP8), so no such grant exists to run", posixOnly, async () => {
+  await withHost(async (w, c) => {
+    const r = await w.ctl["grant-orders"](...grantArgs({ sid: "someone-else" }));
+    assert.equal(r.ok, false); assert.equal(r.code, "NOT_BASELINE_STRATEGY");
+    assert.equal(fs.readdirSync(w.grantDir).some((n) => /^grant-/.test(n)), false);
+    refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000 }), "PAPER_TRADE_PERMISSION_ABSENT"); assert.equal(c.fills().length, 0);
+  });
+});
+// CP8 T1: a grant naming the baseline pair lets the baseline binding through; a challenger binding and a changed baseline specification are refused.
+const withBinding = (over) => Object.freeze({ ...binding, ...(over.id ? { candidateId: over.id } : {}), candidateStrategy: Object.freeze({ ...binding.candidateStrategy, ...(over.id ? { candidateId: over.id } : {}), ...(over.hash ? { specificationHash: over.hash } : {}), ...(over.parameters ? { parameters: over.parameters } : {}) }) });
+test("CP8 T1 baseline pair: the baseline binding passes the commissioning check and fills", posixOnly, async () => {
+  await withHost(async (w, c) => { await issue(w); const r = c.run({ t: T(1), action: "BUY", notional: 9_000, bind: withBinding({}) }); assert.equal(r.status, "FILLED"); assert.equal(c.fills().length, 1); });
+});
+test("CP8 T1 a challenger binding (another id and specification) is refused with the id refusal and nothing is written", posixOnly, async () => {
+  await withHost(async (w, c) => { await issue(w); refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000, bind: withBinding({ id: "challenger-1", hash: "e".repeat(64) }) }), "COMMISSIONING_NOT_BASELINE_STRATEGY"); assert.equal(c.fills().length, 0); assert.equal(c.slots(), 0); assert.equal(c.risk.length, 0, "refused before the risk gate"); });
+});
+test("CP8 T1 the baseline id with changed parameters (another specification hash) is refused with NOT_BASELINE_SPECIFICATION, no slot, no fill", posixOnly, async () => {
+  await withHost(async (w, c) => { await issue(w); refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000, bind: withBinding({ hash: "e".repeat(64), parameters: Object.freeze({ shortPeriod: 3, longPeriod: 20 }) }) }), "COMMISSIONING_NOT_BASELINE_SPECIFICATION"); assert.equal(c.fills().length, 0); assert.equal(c.slots(), 0); assert.equal(c.risk.length, 0, "refused before the risk gate"); });
+});
+test("CP8 T1 a binding that carries no specification at all is refused (fail closed)", posixOnly, async () => {
+  const bare = Object.freeze({ ...binding, candidateStrategy: undefined });
+  await withHost(async (w, c) => { await issue(w); const r = c.run({ t: T(1), action: "BUY", notional: 9_000, bind: bare }); assert.equal(r.status === "FILLED", false); assert.equal(c.fills().length, 0); assert.equal(c.slots(), 0); });
 });
 test("C2 risk not ALLOW: the risk gate's refusal is final, takes no slot and writes no fill", posixOnly, async () => {
   await withHost(async (w, c) => {

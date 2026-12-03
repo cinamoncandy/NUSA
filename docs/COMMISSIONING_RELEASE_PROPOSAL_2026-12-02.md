@@ -57,3 +57,12 @@ What CP5 then does and does not do: CP5 is the owner's by-hand steps in section 
 ## CP6 amendment: the market of the first grant
 
 The owner chose KRW-XRP (Ripple). The release carries the closed allow-list `{KRW-BTC, KRW-XRP}` (one market per grant, named by `--market`); before CP6 only a KRW-BTC grant could be written, and it would sit idle because the PAPER feed carries only KRW-XRP; the first usable grant market is KRW-XRP, only after CP6 is merged and released. The first-grant step above therefore names the market explicitly (`--market KRW-XRP`). "All Upbit markets" is not part of this release and needs its own work order. Orders stay OFF by default, no grant is issued by this change, and every cap, gate, limit and the capital are unchanged.
+
+## CP8 amendment: the baseline pair a grant must name
+
+- **Exact values.** Strategy id `owner-baseline-sma-5-20`; strategy specification hash `0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d`.
+- **How derived.** The hash is `sha256(JSON.stringify({candidateId, familyId, lineageId, parameters: {shortPeriod: 5, longPeriod: 20}, costModelVersion}))` of the owner baseline definition, exported as `OWNER_BASELINE_SPECIFICATION_HASH` by the same function that builds the baseline binding. A test pins the literal; any change of an input changes it and fails the test. The commit and the deploy are not inputs, so a deploy does not move it.
+- **Controller.** `grant-orders` (also `--close-only`) accepts only this pair for `--strategy-id` and `--strategy-hash` and refuses anything else with `NOT_BASELINE_STRATEGY` before anything is written. The controller keeps a value table and a test compares it with the cloud constants.
+- **Boundary.** The commissioning second check also compares the specification hash of the order's own binding with the grant: a different id is `COMMISSIONING_NOT_BASELINE_STRATEGY`, a different or missing hash is `COMMISSIONING_NOT_BASELINE_SPECIFICATION`. A challenger binding or changed baseline parameters are therefore refused. This only adds a refusal; the four statistical-permit sites and the check order are unchanged.
+- **Owner steps after the release.** The controller changed, so the owner re-stages it and runs `install.sh --upgrade-controller` again (new manifest hash) before the first grant. No release, grant or order is part of the CP8 pull request.
+

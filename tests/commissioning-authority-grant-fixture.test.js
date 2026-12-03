@@ -4,6 +4,7 @@
 // the controller on a host; the file system, clock, boot id and systemd are fakes. Orders stay OFF.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -17,7 +18,7 @@ const B = "b".repeat(40);
 const UID = process.getuid ? process.getuid() : 0;
 const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
 const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
-const HASH = "c".repeat(64);
+const HASH = BASELINE_HASH;
 class Crash extends Error {}
 
 function world(opts = {}) {
@@ -88,11 +89,11 @@ function world(opts = {}) {
 let refN = 0;
 const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
 const open = (o = {}) => {
-  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? BASELINE_ID, "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
   if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
   return a;
 };
-const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", "baseline-v1", "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
+const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", BASELINE_ID, "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
 
 
 // The cloud's view of that directory: the real bytes, with the facts a root-owned read-only mount would report.
@@ -115,9 +116,9 @@ test("a grant written by the CP1 verb is accepted by the CP2 reader with exactly
   assert.equal(s.phase, "ACTIVE");
   assert.equal(s.grant.grantId, r.grantId);
   assert.equal(s.grant.caps.maxOrderNotionalKrw, 10_000);
-  assert.equal(s.grant.caps.strategyId, "baseline-v1");
+  assert.equal(s.grant.caps.strategyId, BASELINE_ID);
   assert.equal(s.grant.caps.maxOrdersPerGrant, 4);
-  const decide = (req, held = { heldQuantity: 0, openPositions: 0 }) => decideCommissioningOrder(s.grant, "ACTIVE", { decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side: "BUY", quantity: 0.0001, price: 50_000_000, now: NOW, killSwitchActive: false, ...req }, held, { inGrant: 0, inKstDay: 0 }, "ALLOW");
+  const decide = (req, held = { heldQuantity: 0, openPositions: 0 }) => decideCommissioningOrder(s.grant, "ACTIVE", { decisionId: "d", strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, market: "KRW-BTC", side: "BUY", quantity: 0.0001, price: 50_000_000, now: NOW, killSwitchActive: false, ...req }, held, { inGrant: 0, inKstDay: 0 }, "ALLOW");
   assert.deepEqual(decide({}), { ok: true, reserve: true });
   assert.equal(decide({ quantity: 0.0003 }).code, "CAP_NOTIONAL");
 });
@@ -162,7 +163,7 @@ test("a CP1 close-only grant: the reader sees it as CLOSE_ONLY (issued expired, 
   assert.equal(s.phase, "CLOSE_ONLY");
   assert.equal(s.grant.expiresAt, s.grant.issuedAt);
   assert.equal(s.grant.caps.maxOrderNotionalKrw, 0);
-  const req = (side, quantity) => ({ decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW, killSwitchActive: false });
+  const req = (side, quantity) => ({ decisionId: "d", strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW, killSwitchActive: false });
   const held = { heldQuantity: 0.002, openPositions: 1 };
   const z = { inGrant: 0, inKstDay: 0 };
   assert.deepEqual(decideCommissioningOrder(s.grant, s.phase, req("SELL", 0.002), held, z, "ALLOW"), { ok: true, reserve: false });
