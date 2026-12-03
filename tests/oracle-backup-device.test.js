@@ -3,7 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 
-const helper = fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8");
+function normalizeHelperLineEndings(source) {
+  return source.replace(/\r\n/g, "\n");
+}
+
+const helper = normalizeHelperLineEndings(fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8"));
 const blockPredicate = helper.match(/^backup_device_is_block\(\) \{[\s\S]*?^\}/m)?.[0];
 const directDiskPredicate = helper.match(/^backup_device_is_direct_disk_name\(\) \{[\s\S]*?^\}/m)?.[0];
 const directoryPredicate = helper.match(/^backup_path_is_directory\(\) \{[\s\S]*?^\}/m)?.[0];
@@ -126,6 +130,19 @@ function assertBackupIoContract(source) {
   assert.match(resolverBody, /\[\[ "\$state_disk" == "\$backup_disk" \]\]/);
   assert.match(resolverBody, /backup directory and state database are on different backing disks/);
 }
+
+test("backup helper contract and mutation fixtures handle CRLF checkouts", () => {
+  const crlfHelper = helper.replace(/\n/g, "\r\n");
+  const normalizedHelper = normalizeHelperLineEndings(crlfHelper);
+  assert.notEqual(crlfHelper, normalizedHelper, "CRLF fixture must contain carriage returns");
+  assertBandwidthBoundaries(normalizedHelper);
+  assertBackupIoContract(normalizedHelper);
+
+  const topologyGuard = /  \[\[ "\$state_disk" == "\$backup_disk" \]\] \\\n    \|\| \{ die "backup directory and state database are on different backing disks"; return 1; \}/;
+  const withoutTopologyGuard = normalizedHelper.replace(topologyGuard, "  true");
+  assert.notEqual(withoutTopologyGuard, normalizedHelper, "CRLF topology mutation fixture must alter the normalized helper");
+  assert.throws(() => assertBackupIoContract(withoutTopologyGuard), "CRLF checkout topology guard removal must be detected");
+});
 
 test("backup bandwidth stays shared, bounded and mutation-checked without changing backup isolation", () => {
   assertBandwidthBoundaries(helper);
