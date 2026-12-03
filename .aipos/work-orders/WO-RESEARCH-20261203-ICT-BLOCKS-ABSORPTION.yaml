@@ -1,0 +1,26 @@
+id: WO-RESEARCH-20261203-ICT-BLOCKS-ABSORPTION
+title: "Reference note: ICT block types decomposed into testable candidates (no adoption)"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/research-ict-blocks-absorb
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner shared five ICT block-type lesson cards (order, propulsion, breaker, mitigation, rejection block) and said to absorb them; recommended outcome: a decomposition note first, no code."
+objective: "Turn the five patterns into OHLC-only definitions with an explicit list of free parameters, state why the cards are not evidence, and set a staged plan (deterministic detectors on synthetic candles, pre-registration, later evaluation) that needs the owner's decision at each step."
+change:
+  - "docs/RESEARCH_ICT_BLOCK_TYPES_ABSORPTION_2026-12-03.md (new research note)."
+not_changed:
+  - "Code, strategies, thresholds, limits, capital, permissions, allow-lists, workflows, secrets, host state. No market data was read; blind windows untouched."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "validate-aipos-yaml, validate-repository-portability pass; documentation only."
+acceptance:
+  - "Owner decides whether S1 (synthetic-only detectors) becomes its own work order. Nothing is adopted by this note."
+unverified: "Only the text of the five cards was read; no performance evidence exists for these patterns and none was produced."
