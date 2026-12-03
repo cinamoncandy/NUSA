@@ -16,3 +16,6 @@ The owner's host rehearsal H1 (2026-12-03) showed that a tmpfs mounted at the gr
 
 ## Consequences
 Orders stay OFF by default; with no grant there is no stage mount, no bind and no directory. The stage mount is also propagated to the service namespace (rw mount flag, ro superblock) at a path the cloud never reads. The owner re-stages and re-runs `install.sh --upgrade-controller` with the new manifest sha256 (computed at the merged commit) before the first grant; the first grant on the live host is the final proof of the seal.
+
+## Staging mount visibility
+The staging tmpfs is ALSO visible inside the service namespace at `/run/nusa-commissioning-stage` (propagated while its mount flag was rw; its superblock is ro after the remount). It holds the same bytes as the final path, but the service user cannot write it (root-owned root directory, read-only superblock), and the cloud reads only `/run/nusa-commissioning`, so it is harmless to the grant check. The stage tmpfs root has mode 0755 because the bind shows the same root; the 0700 applies to the mountpoint directory underneath only.

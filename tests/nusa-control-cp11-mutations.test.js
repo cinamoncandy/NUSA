@@ -12,6 +12,22 @@ const root = path.join(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "deploy", "control", "nusa-control.js"), "utf8").replace(/\r\n/g, "\n");
 const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
 
+// One line per mutant, what it breaks (each must make the CP11 tests fail):
+//  1 skip stage remount ro      -> the stage stays rw: stage rule check / bind never happens on a rw stage
+//  2 bind twice                 -> the second bind of an already bound path fails: no bind-twice allowed
+//  3 swap remount and bind      -> bind of a rw stage (rw/rw in both views), remount after bind never reaches the service view (H1 trap)
+//  4 mount final directly       -> the CP10 order (H1): no stage, no bind
+//  5 bind before writing        -> the final path would show the grant before the stage is sealed
+//  6 skip stage rule            -> a stage not ro/ro would be bound (bind must not happen unless stage is proven ro/ro)
+//  7 skip final rule            -> a final path that is not ro/ro in the host table would be accepted
+//  8 skip grant bytes check     -> a missing or altered grant at the final path would be accepted
+//  9 skip file list check       -> extra or missing files at the final path would be accepted
+// 10 stage umount before final  -> wrong unmount order
+// 11 no remount rw of the stage -> grant files cannot be deleted from a ro stage
+// 12 bind not undone            -> the bound final path is left mounted after a failed seal
+// 13 no stuck marker            -> an unprovable unseal would not block later grants
+// 14 directories not removed    -> stage and grant directory left behind after an unseal
+// 15 bind failure ignored       -> a failed bind would continue to the order mode
 const mutants = [
   ["skip the remount read-only of the stage", 'mountRc(() => mountOps.remount(stageDir, "ro")) !== 0', "false"],
   ["bind twice", "if (mountRc(() => mountOps.bind(stageDir, grantDir)) !== 0)", "if (mountRc(() => mountOps.bind(stageDir, grantDir)) !== 0 || mountRc(() => mountOps.bind(stageDir, grantDir)) !== 0)"],

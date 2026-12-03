@@ -658,3 +658,40 @@ test("CP11: the real mount host uses fixed absolute tools, no shell, and the doc
   const js = fs.readFileSync(path.join(__dirname, "..", "deploy", "control", "nusa-control.js"), "utf8");
   assert.equal((js.match(/"--bind"/g) || []).length, 1, "one bind argv in the controller, never combined with other options"); assert.doesNotMatch(js, /"[^"\n]*bind,[^"\n]*"|"[^"\n]*,bind[^"\n]*"/, "no bind option string");
 });
+
+// CP11 review P2-b: the stop fallback of nusa-control.sh (lock not free after 90 s) run for real in a sandbox: the fallback block is cut out of the script,
+// its fixed /run, /var/lib and /usr/bin paths are rewritten to a temp directory, and stub mount, umount and mountpoint programs stand in for the host.
+const { spawnSync } = require("node:child_process");
+function runStopFallback(mutate, { finalBusy }) {
+  const sh = fs.readFileSync(path.join(__dirname, "..", "deploy", "control", "nusa-control.sh"), "utf8").replace(/\r\n/g, "\n");
+  const a = sh.indexOf("      # CP11: the grant is on a private stage"); const b = sh.indexOf("      printf '{\"ok\":false,\"code\":\"STOP_UNLOCKED\"}");
+  assert.ok(a > 0 && b > a, "the fallback block was found");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-stopfb-"));
+  const bin = path.join(root, "bin"); fs.mkdirSync(bin);
+  const F = path.join(root, "final"); const S = path.join(root, "stage"); const ST = path.join(root, "state");
+  for (const d of [F, S, ST]) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(S, "grant-x.json"), "g"); fs.writeFileSync(path.join(S, "commissioning-nonce"), "n");
+  fs.writeFileSync(path.join(root, "m-final"), ""); fs.writeFileSync(path.join(root, "m-stage"), "");
+  const log = path.join(root, "calls.log");
+  const stub = (n, body) => { fs.writeFileSync(path.join(bin, n), `#!/bin/bash\n${body}\n`, { mode: 0o755 }); };
+  stub("mountpoint", `[ "$1" = -q ] && shift; k=$(case "$1" in ${F}) echo final;; ${S}) echo stage;; esac); [ -e ${root}/m-$k ]`);
+  stub("umount", `k=$(case "$1" in ${F}) echo final;; ${S}) echo stage;; esac); echo "umount $k" >> ${log}; ${finalBusy ? `[ "$k" = final ] && exit 32;` : ""} rm -f ${root}/m-$k; exit 0`);
+  stub("mount", `echo "mount $*" >> ${log}; exit 0`);
+  let block = sh.slice(a, b).replace(/\/usr\/bin\/umount/g, path.join(bin, "umount")).replace(/\/usr\/bin\/mount/g, path.join(bin, "mount"))
+    .replace(/\/run\/nusa-commissioning-stage/g, S).replace(/\/run\/nusa-commissioning/g, F).replace(/\/var\/lib\/nusa-control/g, ST);
+  block = mutate(block);
+  const r = spawnSync("/bin/bash", ["-c", `${block}\nexit 75`], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: "utf8" });
+  const out = { status: r.status, marker: fs.existsSync(path.join(ST, "grant-mount-stuck")), finalDir: fs.existsSync(F), stageDir: fs.existsSync(S), stageFiles: lsDir(S).filter((n) => /grant|nonce/.test(n)), calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "" };
+  fs.rmSync(root, { recursive: true, force: true }); return out;
+}
+test("CP11 stop fallback (nusa-control.sh): a busy final path leaves the marker and the directories, the grant files are still deleted, and it still fails safe; a clean unseal removes the directories", { skip: process.platform === "win32" }, () => {
+  const busy = runStopFallback((b) => b, { finalBusy: true });
+  assert.equal(busy.status, 75); assert.equal(busy.marker, true); assert.equal(busy.finalDir, true); assert.equal(busy.stageDir, true); assert.deepEqual(busy.stageFiles, []);
+  assert.match(busy.calls, /^umount final\nmount -o remount,rw .*\numount stage\n/, "final first, then stage rw, then the stage");
+  const clean = runStopFallback((b) => b, { finalBusy: false });
+  assert.equal(clean.marker, false); assert.equal(clean.finalDir, false); assert.equal(clean.stageDir, false); assert.deepEqual(clean.stageFiles, []);
+  // mutation checks of this test: each broken fallback must be seen
+  assert.equal(runStopFallback((b) => b.replace(/grant-mount-stuck/g, "x-not-the-marker"), { finalBusy: true }).marker, false, "mutant: wrong marker name is visible");
+  assert.deepEqual(runStopFallback((b) => b.replace(/rm -f [^\n]*stage\/grant-[^\n]*/, "true"), { finalBusy: true }).stageFiles.length > 0, true, "mutant: no delete is visible");
+  assert.match(runStopFallback((b) => b.replace(/^(.*umount .*\/final.*)$/m, ""), { finalBusy: false }).calls, /^mount -o remount,rw/, "mutant: skipping the final unmount changes the order");
+});

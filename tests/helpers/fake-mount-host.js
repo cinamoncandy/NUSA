@@ -9,6 +9,13 @@
 //       it was still rw); only the superblock shows "ro" there.  -> per-mount `svcRo` is fixed when the mount is created and a remount does not change it.
 //   H1b a bind of a mount that is ALREADY read-only (mount and superblock) is "ro" and "ro" in both the host view and the service view.
 //       -> a bind copies the source's CURRENT per-mount flag as both its host and its service flag, and shares the source's superblock.
+// Audit list, the exact option strings the owner measured on 2026-12-03 (mount ids normalised):
+//   H1  host    : `ro,nosuid,nodev,noexec,relatime shared:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64`
+//   H1  service : `rw,nosuid,nodev,noexec,relatime shared:493 master:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64`   (modelled by svcRo fixed at creation)
+//   H1b host    : `ro,... shared:446 - tmpfs nusa-stage ro,...`
+//   H1b service : `ro,nosuid,nodev,noexec,relatime shared:510 master:446 - tmpfs nusa-stage ro,size=1024k,mode=755,inode64`     (modelled by bind copying the source's current flag)
+// Modelled: svcRo fixed at mount creation; remount changes host flag and shared superblock only; bind = source flag + shared superblock; umount of the stage
+// destroys its files unless the bind still shows them. NOT modelled: propagation timing, EBUSY from open files, real file visibility (the bind copies files).
 // `mountinfo()` is the HOST view (what the controller reads); `mountinfoService()` is the view inside nusa.service (what the cloud reads).
 const fs = require("node:fs");
 const path = require("node:path");

@@ -34,6 +34,9 @@ ro,nosuid,nodev,noexec,relatime shared:510 master:446 - tmpfs nusa-stage ro,size
 4. Read `/proc/self/mountinfo` again: the FINAL path must be ro/ro with the shared rule, safe, and show exactly the grant and the nonce with the expected bytes. Only then the order mode.
 5. Unseal (stop, collect, expiry, gate denial, boot start gate, crash restart): unmount the final path first, remount the stage rw if needed, delete the grant and nonce files, unmount the stage, remove both directories. Anything that cannot be proven gone writes the stuck marker.
 
+### The staging mount is visible in the service too
+The staging tmpfs is ALSO visible inside the service namespace at `/run/nusa-commissioning-stage` (propagated while its mount flag was rw; its superblock is ro after the remount). It holds the same bytes as the final path, but the service user cannot write it (root-owned root directory, read-only superblock), and the cloud reads only `/run/nusa-commissioning`, so it is harmless to the grant check. The stage tmpfs root has mode 0755 because the bind shows the same root; the 0700 applies to the mountpoint directory underneath only.
+
 ## Steps to repeat H1b (reversible, scratch paths only)
 1. Make the staging scratch mount and the target:
 ```
