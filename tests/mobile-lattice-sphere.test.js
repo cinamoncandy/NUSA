@@ -181,3 +181,28 @@ test("owner 2026-12-03 (A): one small dot orbits the ball once per real rise; no
   assert.ok(Math.hypot(q.pos[0] - r.pos[0], q.pos[1] - r.pos[1]) > 0.1);
   assert.ok(m.LATTICE_ORBIT_MAX_DOTS <= 6);
 });
+
+test("owner 2026-12-03 (B): where a ring passes, nodes lean sideways along the sphere and settle back; nothing without a ring", () => {
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /moving && live \? magnetPull\(v, shown, now\) : v/, "only with motion and live data");
+  assert.doesNotMatch(read("latticeSphereModel.ts").slice(read("latticeSphereModel.ts").indexOf("Magnet pull")), /Math\.random|Date\.now/, "pure");
+  const o = [0, 0, 1], p = { born: 0, order: false, origin: o };
+  const v = m.buildLattice().vertices.find((x) => Math.abs(x[2] - 0.6) < 0.15 && x[0] > 0.2);
+  assert.ok(v);
+  assert.equal(m.magnetPull(v, [], 100), v, "no ring, no move");
+  assert.equal(m.magnetPull(v, [p], m.LATTICE_PULSE_MS + 1), v, "settled after the ring is gone");
+  let maxMove = 0;
+  for (let ms = 0; ms <= m.LATTICE_PULSE_MS; ms += 20) {
+    const w = m.magnetPull(v, [p], ms);
+    assert.ok(Math.abs(Math.hypot(...w) - 1) < 1e-9, "stays on the unit sphere");
+    maxMove = Math.max(maxMove, Math.hypot(w[0] - v[0], w[1] - v[1], w[2] - v[2]));
+  }
+  assert.ok(maxMove > 0.01 && maxMove <= m.LATTICE_MAGNET_PULL + 1e-9, `moves a little and no more than the cap (${maxMove})`);
+  // the push is along the surface, away from the ring's origin (the angle to the origin grows)
+  let grew = false;
+  for (let ms = 0; ms <= m.LATTICE_PULSE_MS; ms += 20) if (m.angleBetween(m.magnetPull(v, [p], ms), o) > m.angleBetween(v, o) + 1e-6) grew = true;
+  assert.ok(grew, "leans away from the origin");
+  assert.equal(m.magnetPull(o, [p], 800), o, "no sideways direction at the origin itself");
+  const many = Array.from({ length: 8 }, (_, i) => ({ born: i * 100, order: i % 2 === 0, origin: o }));
+  for (let ms = 0; ms <= 1500; ms += 50) assert.ok(Math.hypot(...(() => { const w = m.magnetPull(v, many, ms); return [w[0] - v[0], w[1] - v[1], w[2] - v[2]]; })()) <= m.LATTICE_MAGNET_PULL * 1.01 + 1e-9, "many rings stay capped");
+});
