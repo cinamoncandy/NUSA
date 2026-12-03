@@ -1,6 +1,18 @@
 # AIPOS handoff — Alpha Lab E4 programme ledger (2026-11-28)
 
-## Current work
+## Current status (updated 2026-12-03)
+
+- PR #3358 remains OPEN / Draft. Its branch has been synchronized with current `main` (`6a182142d1bc6518312177d4edf6898df010d091`); the latest E4 implementation commit is `7f3b0e60d804ba66cc570a70783c964117184283`.
+- E1 is merged. Current `scripts/alpha-lab/registry.js` enforces the annual alpha ceiling during the registry append lock. E4 is still a read-only reporting and precheck tool; it does not provide the authoritative admission decision.
+- An explicit missing registry path now fails closed as `REGISTRY_FILE_MISSING`; an empty, existing JSONL file represents an empty ledger. The shared E1 contract still treats a missing canonical default registry as empty, so this E4 change does not prove whether that default is a first initialization or lost history.
+- Verification on the implementation commit: `node --check` PASS; focused E4 tests 9/9 PASS; `npm run preflight` PASS (same package script). `pnpm run preflight` could not start because the managed container cannot create its default store directory; no dependency install was attempted. No real registry, hypothesis, market data, or order-book data was read or changed.
+- The final PR head must receive fresh exact-head CI after the AIPOS update is pushed. Independent non-author review is pending. Keep Draft; do not merge or release.
+
+## Historical implementation log
+
+The entries below are dated snapshots from the original implementation and are not current GitHub status.
+
+## Historical work snapshot
 
 - Parent work order: `WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE`, subtask E4.
 - Branch: `codex/alpha-lab-programme-ledger-20261128`.
