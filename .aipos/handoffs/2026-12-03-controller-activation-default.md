@@ -1,7 +1,8 @@
 # Oracle PAPER release activation path follow-up
 
 Work order: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
-Implementation PR: not started; the work-order proposal is awaiting review.
+Work-order PR: #3430 (Draft, awaiting review).
+Implementation PR: not started.
 Planning branch: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
 Planning base: `ca136ed91e899ee0ead1a6b7b46401f853055d30`.
 
@@ -27,3 +28,10 @@ The draft work order proposes removing the redundant activation selector and mak
 The implementation must stay in a separate Draft PR, pass exact-head CI, and receive a fresh non-author review before the owner considers Ready. Until that work is approved and merged, a normal manual release must explicitly select `activation=controller`; the current default helper path can fail because the runner cannot answer an interactive sudo prompt.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. No host action or release was run while preparing this proposal.
+
+## Local validation
+
+- `pnpm --config.verify-deps-before-run=never run preflight`: PASS.
+- Strict AIPOS YAML, work-order status/index, provenance, drift and cross-AI conformance: PASS.
+- Repository portability, platform-independent test validation, Android release contract, architecture truth/checks, safety architecture/invariants/inputs, and AI zero-authority guard: PASS.
+- No test suite was run for this documentation-only work-order PR. A package restore attempt stopped with `ENOSPC`; no lockfile change was made.

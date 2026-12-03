@@ -1,6 +1,9 @@
 current_controller_activation_default_20261203:
   work_order: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
   status: READY_FOR_REVIEW
+  pull_request: 3430
+  pull_request_state: DRAFT
+  implementation_pr: NOT_STARTED
   branch: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
   base_sha: ca136ed91e899ee0ead1a6b7b46401f853055d30
   authority_impact: none
