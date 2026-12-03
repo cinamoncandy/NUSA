@@ -1,0 +1,38 @@
+id: WO-RISK-20261203-COMMISSIONING-CP8-BASELINE-BINDING
+title: "Commissioning permit CP8: pin the real owner baseline strategy id and a real specification hash in the grant, and enforce the hash at the boundary"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+authority_impact: none
+owner_request: "2026-12-03. The controller upgrade is installed. Before the first commissioning grant the owner needs the exact strategy id and strategy parameter hash to name. The repository defines the running baseline (OWNER_BASELINE_CANDIDATE_ID = owner-baseline-sma-5-20) but the commissioning code and docs never name it, and the grant's strategyParameterHash is only checked as 64 hex and never compared with anything."
+facts_read:
+  - "ownerBaselinePaperStrategy.ts defines OWNER_BASELINE_CANDIDATE_ID = 'owner-baseline-sma-5-20' and a specificationHash = sha256(JSON.stringify({candidateId, familyId, lineageId, parameters:{shortPeriod:5,longPeriod:20}, costModelVersion}))."
+  - "closedLearningProductionRuntime builds the binding provider: a qualified challenger wins if one exists, otherwise the baseline binding is returned for any market in config.upbitMarkets. The binding flows into the decision (cioDecisionEngine) and the intent (paperExecutionIntent)."
+  - "cloudPaperExecutionBoundary builds the permit query with strategyId = executionIntent.candidateId; commissioningAuthority refuses NOT_BASELINE_STRATEGY on an id mismatch; strategyParameterHash is only validated as 64 hex."
+  - "Tests use made-up ids (baseline-v1, sma-5-20) and made-up hashes."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate threshold, risk limit, capital, model version or policy file changes. This work order only ADDS a refusal; it never relaxes one."
+  - "The id and the hash are read from the repository's baseline definition and never typed by hand or taken from the live decision (rejected option: reading the id from the live decision, which would make the id dynamic and weaken the no-back-door rule of design section 4)."
+  - "With no grant the behaviour stays byte-for-byte today's; the CP2 golden no-grant test and the CP4 default-off pins stay green unchanged."
+  - "Synthetic data and the fake host only; no real host, key or market data. One branch, one draft PR, a non-author review of the exact head, no self-approval, no merge by the author. Release-path-sensitive."
+deliverables:
+  - id: B1
+    what: "Export the baseline's specification hash as a computed constant (for example OWNER_BASELINE_SPECIFICATION_HASH) from ownerBaselinePaperStrategy.ts, derived by the same function that builds the binding, plus a test that pins its value and that fails when any input (id, parameters, cost model version) changes."
+  - id: B2
+    what: "Controller: `grant-orders --strategy-id` and `--strategy-hash` accept only the baseline pair (a value table in the controller kept equal to the cloud constants by a test that compares both), refusing any other value with a named code; the controller never computes anything from the runtime."
+  - id: B3
+    what: "Boundary: an additional refusal when the intent's candidate binding specification hash differs from grant.caps.strategyParameterHash (named code, for example NOT_BASELINE_SPECIFICATION). A challenger that wins the binding, or any change of the baseline parameters, is refused (fail closed). Mutation-checked; the four statistical-permit sites and the order of checks are unchanged; only the commissioning second check gains the comparison."
+  - id: B4
+    what: "Docs: the design table row, the release proposal and the CP5 owner guide (docs/COMMISSIONING_CP5_OWNER_GUIDE_2026-12-02.md) name the exact id and the hash value, how they were derived, and what a refusal means; the CP5 guide says the first grant may produce no order (the baseline trades only on an SMA 5/20 cross) so the owner should pick the grant length knowingly (24 h maximum)."
+  - id: B5
+    what: "If the boundary source changes, rebind the EXECUTION blob in apps/cloud/src/moduleQualificationV1.ts (blob only, no level or status claim) and its test pin, as PR #3409 and #3414 did."
+acceptance_tests:
+  - "T1 a grant naming the baseline id and hash lets an order of that binding through the commissioning check; a wrong id gives NOT_BASELINE_STRATEGY; a wrong hash gives the new refusal; a challenger binding is refused."
+  - "T2 the controller refuses any other id or hash and writes no grant; the controller constants equal the cloud constants (test)."
+  - "T3 every new decision is mutation-checked; golden no-grant, default-off pins and existing commissioning tests pass unchanged except where they used made-up ids, which are updated and listed in the PR."
+allowed_paths: ["apps/cloud/src/ownerBaselinePaperStrategy.ts (export only)", "apps/cloud/src/commissioning*.ts", "apps/cloud/src/cloudPaperExecutionBoundary.ts (the commissioning second check only)", "deploy/control/nusa-control.js (the strategy flags only)", "co-located tests and tests/", "apps/cloud/src/moduleQualificationV1.ts (blob rebind only)", ".aipos/decisions/, .aipos/handoffs/, .aipos/state.d/, docs/"]
+forbidden_paths: [".github/workflows/**", "any policy, threshold, limit or capital file", "the statistical permit authority", "any real host, secret or market data"]
+out_of_scope: ["challenger strategies", "strategy-based PAPER trading beyond the commissioning grant", "market expansion (CP7)", "CP5: the install (done), the Stage B message, the first grant"]
+fixed_order: "Before the first commissioning grant. The owner does not write the Stage B message until this is merged and released, so the message can name the real id and hash."
