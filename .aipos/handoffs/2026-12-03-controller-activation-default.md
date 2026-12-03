@@ -1,7 +1,7 @@
 # Oracle PAPER release activation path follow-up
 
 Work order: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
-#ork-order PR: #3430 (Draft, awaiting review).
+Work-order PR: #3430 (Ready for review; owner decision pending).
 Implementation PR: not started.
 Planning branch: `WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT`.
 Planning base: `ca136ed91e899ee0ead1a6b7b46401f853055d30`.
