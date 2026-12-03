@@ -66,3 +66,11 @@ The owner chose KRW-XRP (Ripple). The release carries the closed allow-list `{KR
 - **Boundary.** The commissioning second check also compares the specification hash of the order's own binding with the grant: a different id is `COMMISSIONING_NOT_BASELINE_STRATEGY`, a different or missing hash is `COMMISSIONING_NOT_BASELINE_SPECIFICATION`. A challenger binding or changed baseline parameters are therefore refused. This only adds a refusal; the four statistical-permit sites and the check order are unchanged.
 - **Owner steps after the release.** The controller changed, so the owner re-stages it and runs `install.sh --upgrade-controller` again (new manifest hash) before the first grant. No release, grant or order is part of the CP8 pull request.
 
+
+## CP10 amendment: the host side of the read-only mount
+
+- What changes: the controller (`nusa-control.js` and the stop fallback in `nusa-control.sh`) creates, fills and seals `/run/nusa-commissioning` as a read-only tmpfs during `grant-orders`, and unseals it (remount rw, delete, unmount) whenever orders end. The cloud code and its read-only-mount check are unchanged.
+- Release path: the controller changes, so the owner stages the merged build again and re-runs `install.sh --upgrade-controller` with the NEW manifest sha256 (computed at the merged commit; the value in the CP10 pull request is for its head only).
+- Before any grant: the owner-run rehearsal H1 (`docs/operations/commissioning-cp10-mount-rehearsal.md`) must show `ro`/`ro` inside the service's mount namespace. It uses a scratch mount, no grant and no restart. If it does not, stop; a unit drop-in needs its own work order.
+- New refusals: `GRANT_MOUNT_FAILED`, `GRANT_NOT_SEALED`, `GRANT_MOUNT_STUCK`. Rollback: the previous controller files; a leftover mount is removed by `nusa-control stop` or by `umount /run/nusa-commissioning`, and the `grant-mount-stuck` marker in `/var/lib/nusa-control` is removed by the owner after checking that no mount remains.
+- Not part of this change: no release, no grant, no order, no unit change.

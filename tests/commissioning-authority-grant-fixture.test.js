@@ -9,6 +9,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { makeFakeMountHost } = require("./helpers/fake-mount-host.js");
 const mod = require("../deploy/control/nusa-control.js");
 const { makeController, stateStore, UNITS } = mod;
 const { CommissioningAuthority, verifyGrant, decideCommissioningOrder } = require("../dist/apps/cloud/src/commissioningAuthority.js");
@@ -35,8 +36,9 @@ function world(opts = {}) {
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
   const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
-  const tick = (what) => { if (w.dead) throw new Crash("dead"); w.ops += 1; w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
-  const fsx = {
+  const tick = (what, record = true) => { if (w.dead) throw new Crash("dead"); w.ops += 1; if (record) w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
+  const host = makeFakeMountHost(grantDir, { onOp: (n) => tick(n, false) });
+  const fsx = host.guard({
     ...fs,
     openSync: (f, flags, mode) => { if (typeof flags === "number" && (flags & (fs.constants.O_CREAT | fs.constants.O_WRONLY))) { tick("open"); w.opened.push(String(f)); } return fs.openSync(f, flags, mode); },
     writeSync: (...a) => { tick("write"); return fs.writeSync(...a); },
@@ -44,7 +46,7 @@ function world(opts = {}) {
     renameSync: (a, b) => { tick("rename"); return fs.renameSync(a, b); },
     unlinkSync: (f) => { tick("unlink"); if (w.failUnlink && /grant-/.test(String(f))) throw Object.assign(new Error("EPERM"), { code: "EPERM" }); return fs.unlinkSync(f); },
     writeFileSync: (...a) => { tick("writeFile"); return fs.writeFileSync(...a); },
-  };
+  });
   const systemctl = (args) => {
     const [verb, ...rest] = args; const unit = rest.filter((a) => a !== "--quiet")[0]; const u = units[unit];
     if (["stop", "disable", "enable", "start", "restart"].includes(verb)) w.calls.push(args.join(" "));
@@ -61,7 +63,7 @@ function world(opts = {}) {
   };
   let counter = 0;
   w.ctl = makeController({
-    fs: fsx, systemctl,
+    fs: fsx, systemctl, mountOps: host,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
       return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
@@ -76,6 +78,7 @@ function world(opts = {}) {
     now: () => w.now, monotonic: () => w.now, sleep: async (ms) => { w.now += ms; },
     config: { stateDir, runDir, grantDir, releasesDir: path.join(base, "releases"), modeFile, currentLink, startCeilingMs: 60_000, pollMs: 5_000, expectedUid: UID, checkAncestors: false },
   });
+  w.host = host;
   w.store = stateStore(fs, stateDir, UID);
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
   w.state = () => w.store.read().state;
