@@ -1,6 +1,8 @@
 # ADR-RISK-20261203-COMMISSIONING-CP10-GRANT-MOUNT
 
 ## Status
+Superseded in part by ADR-RISK-20261203-COMMISSIONING-CP11-GRANT-STAGE-BIND: host rehearsal H1 showed the direct mount at the grant directory is `rw`/`ro` inside the service, so the seal order is now stage, remount ro, one bind (CP11). Everything else below stays.
+
 Proposed (draft PR; needs a non-author review of the exact head). PAPER only. liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, realOrderAuthority false. Fail closed. Release-path-sensitive (controller change).
 
 ## Context

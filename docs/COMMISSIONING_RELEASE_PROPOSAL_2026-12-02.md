@@ -74,3 +74,12 @@ The owner chose KRW-XRP (Ripple). The release carries the closed allow-list `{KR
 - Before any grant: the owner-run rehearsal H1 (`docs/operations/commissioning-cp10-mount-rehearsal.md`) must show `ro`/`ro` inside the service's mount namespace. It uses a scratch mount, no grant and no restart. If it does not, stop; a unit drop-in needs its own work order.
 - New refusals: `GRANT_MOUNT_FAILED`, `GRANT_NOT_SEALED`, `GRANT_MOUNT_STUCK`. Rollback: the previous controller files; a leftover mount is removed by `nusa-control stop` or by `umount /run/nusa-commissioning`, and the `grant-mount-stuck` marker in `/var/lib/nusa-control` is removed by the owner after checking that no mount remains.
 - Not part of this change: no release, no grant, no order, no unit change.
+
+## CP11 amendment: stage and bind (replaces the CP10 direct-mount order)
+
+- What changes: the controller (`nusa-control.js` and the stop fallback in `nusa-control.sh`) mounts, fills and seals the tmpfs on `/run/nusa-commissioning-stage`, then binds the read-only mount to `/run/nusa-commissioning` in one step, and unseals in the reverse order (final path first). The cloud code and its read-only-mount check are not changed.
+- Why: the owner's rehearsal H1 (2026-12-03) showed the CP10 direct mount is `rw`/`ro` inside the service; H1b showed the staged bind is `ro`/`ro` (record in `docs/operations/commissioning-cp10-mount-rehearsal.md`).
+- Release path: the controller changes, so the owner stages the merged build again and re-runs `install.sh --upgrade-controller` with the NEW manifest sha256 (computed at the merged commit; the value in the CP11 pull request is for its head only). The first grant is the final proof of the seal on the live host.
+- Refusals and rollback: the same codes (`GRANT_MOUNT_FAILED`, `GRANT_NOT_SEALED`, `GRANT_MOUNT_STUCK`); rollback is the previous controller files; a leftover mount is removed by `nusa-control stop`, or by `umount /run/nusa-commissioning` and then `umount /run/nusa-commissioning-stage`, and the `grant-mount-stuck` marker is removed by the owner after checking.
+- Not part of this change: no release, no grant, no order, no unit change.
+

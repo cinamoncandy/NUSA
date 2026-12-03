@@ -28,16 +28,17 @@
 
 ### 단계 2 — 컨트롤러 직접 설치 (D4)
 - **CP10(#CP10 PR)이 병합된 뒤에는 컨트롤러를 다시 준비(stage)하고 다시 설치해야 해요.** 컨트롤러 파일이 바뀌어서 manifest 값이 새로 계산돼요. 아래 "빌드 값"의 값은 CP10 이전 값이에요. CP10 병합 커밋에서 아래 계산 명령으로 다시 계산한 값을 쓰세요(이 PR의 head 기준 값은 PR 본문에 있어요. 병합된 커밋에서 다시 계산해야 해요).
+- **CP11(스테이지 후 바인드) 병합 뒤에도 컨트롤러를 다시 준비(stage)하고 `--upgrade-controller`로 다시 설치해야 해요.** 컨트롤러 파일이 또 바뀌어서 manifest 값이 새로 계산돼요. 병합된 커밋에서 아래 계산 명령으로 다시 계산한 값만 쓰세요(PR 본문의 값은 그 PR의 head 기준이에요). 값이 다르면 미리 보기가 FAIL로 멈추는데, 그게 안전한 결과예요.
 - 서버에서 직접 해요. **먼저 `--apply` 없이** 실행해서 무엇이 바뀌는지만 봐요.
 - 명령 형태: `deploy/control/install.sh <빌드 sha> <manifest-sha256> --upgrade-controller`
 - 이상이 없을 때만 같은 명령에 `--apply`를 붙여요.
 - 확인: `nusa-control status`가 정상이고, 주문 모드는 여전히 꺼져 있어요.
 - 되돌리기: 설치 전 컨트롤러로 되돌려요(릴리스 제안서 5절).
 
-### 단계 2b — 호스트 리허설 H1 (첫 허가 전에 반드시, CP10)
-- 허가 폴더(`/run/nusa-commissioning`)는 이제 컨트롤러가 허가 때 읽기 전용 tmpfs로 직접 만들고 봉인해요. 서비스(`nusa.service`) 안에서도 이 마운트가 `ro`/`ro`로 보이는지는 서버에서만 알 수 있어서, 허가 전에 되돌릴 수 있는 리허설을 해요.
-- 절차: `docs/operations/commissioning-cp10-mount-rehearsal.md`. 임시 폴더만 쓰고, 서비스를 다시 시작하지 않고, 허가도 없어요.
-- 서비스 안에서 `ro`/`ro`가 아니면 **멈추고 결과를 알려 주세요.** 그때는 첫 허가를 하지 않아요(유닛 설정은 별도 작업으로 정해요, 검사를 약하게 하는 일은 없어요).
+### 단계 2b — 호스트 리허설 기록 (CP10 H1 실패, CP11 H1b 성공)
+- 2026-12-03 리허설 H1(허가 폴더에 바로 마운트한 뒤 읽기 전용으로 바꿈)은 서비스(`nusa.service`) 안에서 마운트 옵션이 `rw`로 보여서 클라우드가 거절했어요. H1b(임시 경로에 마운트하고 읽기 전용으로 바꾼 뒤 `mount --bind` 한 번)는 서비스 안에서도 `ro`/`ro`로 보였어요. 기록과 같은 절차: `docs/operations/commissioning-cp10-mount-rehearsal.md`.
+- CP11 컨트롤러는 H1b 순서로 일해요: `/run/nusa-commissioning-stage`에 tmpfs를 만들고 허가를 쓰고 읽기 전용으로 바꾼 뒤, `/run/nusa-commissioning`에 바인드 한 번. 끝낼 때는 반대로 바인드를 먼저 풀어요.
+- **첫 허가가 마지막 증명이에요.** 컨트롤러는 호스트 쪽 표만 읽을 수 있어서, 실제 서비스 안의 모습은 첫 허가 때 확인돼요. 서비스 안에서 `ro`/`ro`가 아니면 클라우드가 거절하고(주문 0건, 안전), **멈추고 결과를 알려 주세요.**
 
 ### 단계 3 — 승인 메시지 (Stage B)
 - 사용자님이 직접 쓰는 글이에요. **시운전 허가만** 지명해야 해요. 전략 기반 주문, 실거래, 한도 변경은 포함하지 않아요.
@@ -51,7 +52,7 @@
 - **시간은 짧게 시작하세요.** 예: 1시간. 최대 24시간이에요.
 - 허가가 쓰이면 컨트롤러가 같은 단계에서 주문 모드로 들어가고 런타임을 다시 시작해요. 수집이 몇 초 끊길 수 있어요.
 - 확인: `nusa-control grant-status`에 허가 종류, 만료 시각, 남은 주문 수가 보여요(비밀은 안 보여요).
-- 새 거절 코드(CP10): `GRANT_MOUNT_FAILED`(마운트·재마운트·마운트 표 읽기 실패, 아무것도 남지 않아요), `GRANT_NOT_SEALED`(표에 `ro`/`ro`가 안 보여요, 되돌려요), `GRANT_MOUNT_STUCK`(되돌리기가 끝나지 않았거나 `/var/lib/nusa-control/grant-mount-stuck` 표시가 있어요. 새 허가는 모두 거절돼요). STUCK이면: 표시 파일은 `/var/lib/nusa-control/grant-mount-stuck`이고 재부팅해도 남아요. 새 허가는 close-only 포함 모두 막히고 `stop`/`collect`는 돼요. `nusa-control grant-status`에 `mountStuck: true`가 보여요. 확인(읽기만): `grep nusa-commissioning /proc/self/mountinfo`가 아무것도 안 나오고, `ls -A /run/nusa-commissioning`에 `grant-*`·`commissioning-nonce*`가 없을 때만 `rm /var/lib/nusa-control/grant-mount-stuck`로 지우세요. 자세한 절차는 H1 문서 끝부분이에요. (클라우드가 파일을 열고 있어 unmount가 EBUSY로 실패해도 결과는 이 표시일 뿐 잘못 허용되지는 않아요.)
+- 새 거절 코드(CP10): `GRANT_MOUNT_FAILED`(마운트·재마운트·마운트 표 읽기 실패, 아무것도 남지 않아요), `GRANT_NOT_SEALED`(표에 `ro`/`ro`가 안 보여요, 되돌려요), `GRANT_MOUNT_STUCK`(되돌리기가 끝나지 않았거나 `/var/lib/nusa-control/grant-mount-stuck` 표시가 있어요. 새 허가는 모두 거절돼요). STUCK이면: 표시 파일은 `/var/lib/nusa-control/grant-mount-stuck`이고 재부팅해도 남아요(CP11부터는 허가 폴더와 스테이지 폴더 둘 다 정리됐는지 봐요). 새 허가는 close-only 포함 모두 막히고 `stop`/`collect`는 돼요. `nusa-control grant-status`에 `mountStuck: true`가 보여요. 확인(읽기만): `grep nusa-commissioning /proc/self/mountinfo`가 아무것도 안 나오고, `ls -A /run/nusa-commissioning /run/nusa-commissioning-stage`에 `grant-*`·`commissioning-nonce*`가 없을 때만 `rm /var/lib/nusa-control/grant-mount-stuck`로 지우세요. 남은 마운트가 있으면 허가 폴더를 먼저, 스테이지를 나중에 풀어요(`umount -l`은 쓰지 않아요). 자세한 절차는 리허설 문서 끝부분이에요. (클라우드가 파일을 열고 있어 unmount가 EBUSY로 실패해도 결과는 이 표시일 뿐 잘못 허용되지는 않아요.)
 - `grant-status`에 `sealed`(봉인 여부)와 `mountStuck`이 나와요.
 - 한도 주의: 주문 한도가 5,050~5,100원이면 주문이 나가지 않아요. 10,000원 한도에서는 상관없어요.
 
