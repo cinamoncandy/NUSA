@@ -1,13 +1,13 @@
 current_ops_backup_io_cap_datascale_20261203:
   work_order: WO-OPS-20261203-BACKUP-IO-CAP-DATASCALE
   pull_request: 3426
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AFTER_CRLF_FIX
   review_status: PENDING_NON_AUTHOR_REVIEW
   branch: WO-OPS-20261203-BACKUP-IO-CAP-DATASCALE
   base_sha: 03a167367941ce2b5148a09682fcd7cb6563e071
-  validated_code_sha: b1a0315634b9393b99b6e47a0572ab7477f37753
+  validated_code_sha: 913163776a41dbc931c74482a46ead4ca3067a12
   helper_sha256: 998375f897adfc82ab7a1420203203639cbafb6fa1db320b940e698329fd18fb
-  validation: "Focused tests 45/45; Bash syntax; test syntax; diff check; repository portability; platform-independent tests; workflow authority map 55; action pins; strict YAML; AIPOS drift/conformance/provenance; runtime, Android, architecture and safety validators PASS."
+  validation: "Focused tests 46/46 after adding CRLF-normalized helper parsing and a CRLF topology-mutation regression; Bash syntax; test syntax; diff check; repository portability; platform-independent tests; workflow authority map 55; action pins; strict YAML; AIPOS drift/conformance/provenance; runtime, Android, architecture and safety validators PASS. Prior exact-head CI exposed the LF-only topology mutation fixture on Windows; the fixture was normalized and the corrected test was pushed at validated_code_sha."
   runtime: "No host helper installation, backup invocation, release dispatch, activation, service restart, or host mutation."
   next: "Verify exact-head CI on the current PR head and obtain a fresh non-author review. Keep Draft; the owner decides Ready. Do not merge or perform host work."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
