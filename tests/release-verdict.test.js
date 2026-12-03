@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { decide, main, isControllerActivation } = require("../scripts/release-verdict.js");
 
 const S = "a".repeat(40);
@@ -37,6 +39,32 @@ test("controller activation is the sole accepted mode and missing or unknown mod
     CONTROLLER_ACTIVE_SHA: S, CONTROLLER_RUNTIME_OK: "true",
   });
   assert.deepEqual([helperEnv.v.deployed, helperEnv.v.reason], [false, "ACTIVATION_UNSUPPORTED"]);
+});
+
+
+test("the verdict tests detect removal of the controller-only activation guard", () => {
+  const source = fs.readFileSync("scripts/release-verdict.js", "utf8");
+  const guard = `  if (!isControllerActivation(i.activation)) {
+    const missing = i.activation === undefined || i.activation === null || i.activation === "";
+    return no("FAILED", missing ? "ACTIVATION_MISSING" : "ACTIVATION_UNSUPPORTED");
+  }
+`;
+  assert.ok(source.includes(guard), "the fail-closed controller guard must remain present");
+  const mutatedSource = source.replace(guard, "");
+  assert.notEqual(mutatedSource, source, "the mutation fixture must remove the controller guard");
+
+  const mutatedModule = { exports: {} };
+  const requireStub = () => ({});
+  const sandbox = {
+    module: mutatedModule,
+    exports: mutatedModule.exports,
+    require: requireStub,
+    process: { env: {}, stdout: { write() {} }, exit() {} },
+  };
+  vm.runInNewContext(mutatedSource, sandbox, { filename: "release-verdict-mutated.js" });
+  const missingActivation = { ...ok, activation: undefined };
+  assert.equal(mutatedModule.exports.decide(missingActivation).deployed, true, "removing the guard would incorrectly accept a missing mode");
+  assert.equal(decide(missingActivation).deployed, false, "the real verdict must reject the same input");
 });
 
 test("protected main moved is SUPERSEDED, never a deployment", () => {
@@ -100,7 +128,7 @@ test("command-line text names the result and states NOT DEPLOYED for every non-d
   assert.match(good.text, /^deploymentResult=DEPLOYED$/m);
   assert.doesNotMatch(good.text, /NOT DEPLOYED/);
   const moved = main({ SOURCE_SHA: S, BACKUP_JOB: "success", RELEASE_JOB: "success", DEPLOYMENT_RESULT: "SKIPPED_MAIN_MOVED", HEALTH_SHA: "" });
-  assert.match(moved.text, /NOT DEPLOYED: SUPERSEDED (PROTECTED_MAIN_MOVED)/);
+  assert.match(moved.text, /NOT DEPLOYED: SUPERSEDED \(PROTECTED_MAIN_MOVED\)/);
   const missingActivation = main({ SOURCE_SHA: S, BACKUP_JOB: "success", RELEASE_JOB: "success", DEPLOYMENT_RESULT: "DEPLOYED", HEALTH_SHA: S, HEALTH_OK: "true" });
   assert.match(missingActivation.text, /NOT DEPLOYED: FAILED (ACTIVATION_MISSING)/);
 });
