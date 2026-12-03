@@ -8,6 +8,36 @@
 - Verification on the implementation commit: `node --check` PASS; focused E4 tests 9/9 PASS; `npm run preflight` PASS (same package script). `pnpm run preflight` could not start because the managed container cannot create its default store directory; no dependency install was attempted. No real registry, hypothesis, market data, or order-book data was read or changed.
 - The final PR head must receive fresh exact-head CI after the AIPOS update is pushed. Independent non-author review is pending. Keep Draft; do not merge or release.
 
+## Independent review follow-up (2026-12-04 KST)
+
+The owner supplied a read-only independent review of PR #3358 head
+`7ac57e4e006745e3285e6c789b2ebd0bff5c4b79`: ACCEPT WITH P2 for the E4 change
+scope, while identifying an existing E1 P1 limitation.
+
+- **P2 test gap addressed in code/test commit**
+  `52d6badc7d2509bf1339507a8fefb9ef0df1c44f`. Added synthetic coverage proving
+  terminal VERDICT and RETIRED hypotheses close their open looks without
+  refunding annual alpha, and a well-formed registry rejects both a changed
+  row digest and a broken previous-row link.
+- Focused E4 tests: **11/11 PASS** on the test-follow-up commit.
+- **P2 read race remains open.** E4 currently performs `lstatSync()` and then
+  calls E1 `readRegistry()`; deletion between those operations can become an
+  empty-ledger read. Fixing it requires a strict-existing, single-open E1
+  reader API and an E4 regression test. E1 paths are outside this E4 subtask;
+  do not bypass the work-order boundary.
+- **Existing E1 P1 remains open.** If the canonical registry is lost, E1
+  currently reads ENOENT as an empty registry and can forget prior annual
+  alpha spend. No registry, real hypothesis, or market data was accessed.
+  An anchored-registry E1 work order must define a durable initialization and
+  chain-tip checkpoint before programme-budget integrity can be claimed.
+- The E4 follow-up has not yet been pushed or checked by exact-head CI; this
+  note records the test commit, not a completed PR verification. Keep #3358
+  Draft and do not use E4 reports as an atomic admission decision.
+
+**Next:** define and independently review the E1 anchored-registry/strict-read
+work order; then update E4 through its existing PR after the E1 API is
+available. Require exact-head CI and a fresh non-author review before Ready.
+
 ## Historical implementation log
 
 The entries below are dated snapshots from the original implementation and are not current GitHub status.
