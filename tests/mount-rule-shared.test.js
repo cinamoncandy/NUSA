@@ -60,3 +60,23 @@ test("isMountPoint: only an exact mount point, never a parent", () => {
   assert.equal(ctl.isMountPoint(`${D}/sub`, info(ROOT, RUN, RO_RO)), false);
   assert.equal(ctl.isMountPoint(D, ""), false);
 });
+
+// CP11: the owner's host rehearsal of 2026-12-03 (the work order's facts H1 and H1b): the option lists are the owner's, the mount ids and the path are normalised to the grant directory.
+const ROOT_L = "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw,errors=remount-ro";
+const H1_HOST = "430 23 0:98 / /run/nusa-commissioning ro,nosuid,nodev,noexec,relatime shared:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64";
+const H1_SERVICE = "431 23 0:98 / /run/nusa-commissioning rw,nosuid,nodev,noexec,relatime shared:493 master:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64";
+const H1B_HOST = "432 23 0:99 / /run/nusa-commissioning ro,nosuid,nodev,noexec,relatime shared:446 - tmpfs nusa-stage ro,size=1024k,mode=755,inode64";
+const H1B_SERVICE = "433 23 0:99 / /run/nusa-commissioning ro,nosuid,nodev,noexec,relatime shared:510 master:446 - tmpfs nusa-stage ro,size=1024k,mode=755,inode64";
+both("CP11 H1: a mount made rw and remounted ro is ro/ro on the host but rw/ro in the service namespace: the host view passes, the service view is refused", (rule) => {
+  assert.equal(rule(D, info(ROOT_L, RUN, H1_HOST)), true);
+  assert.equal(rule(D, info(ROOT_L, RUN, H1_SERVICE)), false);
+});
+both("CP11 H1b: a bind of an already read-only mount is ro/ro in the host view and in the service namespace: both pass", (rule) => {
+  assert.equal(rule(D, info(ROOT_L, RUN, H1B_HOST)), true);
+  assert.equal(rule(D, info(ROOT_L, RUN, H1B_SERVICE)), true);
+});
+both("CP11: the stage path is a sibling, not a parent, of the grant directory", (rule) => {
+  const stage = "434 23 0:100 / /run/nusa-commissioning-stage rw,nosuid shared:7 - tmpfs nusa-commissioning rw,size=1024k";
+  assert.equal(rule(D, info(ROOT_L, RUN, stage, H1B_SERVICE)), true);
+  assert.equal(rule(D, info(ROOT_L, RUN, stage)), false);
+});

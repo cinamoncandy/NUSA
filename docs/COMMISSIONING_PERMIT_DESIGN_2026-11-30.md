@@ -97,3 +97,20 @@ The read-only-mount rule stays exactly as it is. The controller applies a copy o
 
 
 Note (CP10 review): the controller's own `ro`/`ro` proof runs in the HOST mount namespace and passes even if H1 fails; only H1 shows what `nusa.service` sees. Likely failure: the remount to `ro` changes the shared superblock, but the per-mount `ro` flag may not propagate into the service's slave copy (mount `rw`, superblock `ro`), which the cloud correctly refuses (fail closed). Rule: anything other than `ro`/`ro` inside the service namespace means STOP; the follow-up is a separate work order (for example a `BindReadOnlyPaths=` drop-in or a staging mount plus a one-step read-only bind), never a weaker cloud check. An unmount can fail with EBUSY if the cloud holds a file open; that ends in the stuck marker, never a wrong allow.
+
+
+## CP11 addendum (2026-12-03 work order): stage, remount read-only, then ONE bind to the grant directory
+
+Host rehearsal H1 (owner, 2026-12-03) refuted the CP10 seal order: a tmpfs mounted at `/run/nusa-commissioning` and remounted read-only later shows `rw,... - tmpfs ... ro,...` inside `nusa.service` (mount options `rw`, superblock `ro`), which the cloud correctly refuses. H1b showed `ro`/`ro` in both views for a read-only mount made on a staging path and bound with `mount --bind`.
+
+| Item | CP10 | CP11 |
+|---|---|---|
+| Where the tmpfs is mounted and filled | `/run/nusa-commissioning` | `/run/nusa-commissioning-stage` (root-owned `0700`; the tmpfs root stays `0755` because the bind shows the same root) |
+| Order of the verb (after every existing refusal) | mount, write, remount ro, read the table | check both directories, create stage `0700` and final `0755`, mount the stage, write log, nonce, grant, remount the stage ro, read the table (stage ro/ro), ONE `mount --bind stage final`, read the table (final ro/ro with the shared rule, safe directory, exactly the grant and the nonce with the expected bytes), then the order mode |
+| Forbidden | | a bind followed by a separate remount, `-o bind,ro`, a mount of the final path, a lazy unmount, a grant readable at the final path before the stage is ro/ro |
+| Failure from the stage mount on | remove the grant, remount rw, unmount | unmount the final path if it appeared, remount the stage rw, delete, unmount the stage, remove both directories; no grant file, no mount, `COLLECT_ONLY`, or the stuck marker (`GRANT_MOUNT_STUCK`) |
+| Unseal | remount rw, delete, unmount | unmount the final path FIRST, remount the stage rw, delete, unmount the stage, remove both directories; same triggers, same stop fallback order |
+
+Unchanged: the cloud's check and grant directory constant, the shared rule, every refusal and cap, the refusal codes and the stuck marker. The service sees the stage mount too (rw mount flag, ro superblock); it lives at a path the cloud never reads. Because the controller reads only the host view, the first real grant is the final proof; the tests model the service view on a fake host.
+
+The staging tmpfs is ALSO visible inside the service namespace at `/run/nusa-commissioning-stage` (propagated while its mount flag was rw; its superblock is ro after the remount). It holds the same bytes as the final path, but the service user cannot write it (root-owned root directory, read-only superblock), and the cloud reads only `/run/nusa-commissioning`, so it is harmless to the grant check. The stage tmpfs root has mode 0755 because the bind shows the same root; the 0700 applies to the mountpoint directory underneath only.

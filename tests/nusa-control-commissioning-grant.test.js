@@ -14,6 +14,9 @@ const { makeFakeMountHost } = require("./helpers/fake-mount-host.js");
 const mod = require(process.env.NUSA_CONTROL_UNDER_TEST || "../deploy/control/nusa-control.js");
 const { makeController, stateStore, validateState, writeModeFile, UNITS } = mod;
 
+// CP11: the unseal removes the grant directory and the stage with it, so "nothing there" is an absent directory as well as an empty one.
+const lsDir = (d) => { try { return fs.readdirSync(d); } catch (e) { if (e && e.code === "ENOENT") return []; throw e; } };
+const lsGrant = (w) => lsDir(w.grantDir);
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 const UID = process.getuid ? process.getuid() : 0;
@@ -79,14 +82,14 @@ function world(opts = {}) {
     now: () => w.now, monotonic: () => w.now, sleep: async (ms) => { w.now += ms; },
     config: { stateDir, runDir, grantDir, releasesDir: path.join(base, "releases"), modeFile, currentLink, startCeilingMs: 60_000, pollMs: 5_000, expectedUid: UID, checkAncestors: false },
   });
-  w.host = host;
+  w.host = host; w.stageDir = `${grantDir}-stage`;
   w.store = stateStore(fs, stateDir, UID);
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
   w.state = () => w.store.read().state;
-  w.grantFiles = () => fs.readdirSync(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
+  w.grantFiles = () => lsDir(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
   w.logFile = path.join(stateDir, "grant-log.jsonl");
   w.log = () => (fs.existsSync(w.logFile) ? fs.readFileSync(w.logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-  w.snapshot = () => JSON.stringify({ state: fs.readFileSync(path.join(stateDir, "state.json"), "utf8"), mode: fs.readFileSync(modeFile, "utf8"), grants: fs.readdirSync(grantDir).sort(), log: fs.existsSync(w.logFile) ? fs.readFileSync(w.logFile, "utf8") : null, link: fs.readlinkSync(currentLink) });
+  w.snapshot = () => JSON.stringify({ state: fs.readFileSync(path.join(stateDir, "state.json"), "utf8"), mode: fs.readFileSync(modeFile, "utf8"), grants: lsDir(grantDir).sort(), log: fs.existsSync(w.logFile) ? fs.readFileSync(w.logFile, "utf8") : null, link: fs.readlinkSync(currentLink) });
   return w;
 }
 
@@ -139,7 +142,7 @@ test("B1: a valid request writes one 0400 canonical grant, a nonce record and a 
   assert.equal(st.desired, "COLLECT_ONLY", "the state record still says COLLECT_ONLY: PAPER_ORDERS is not representable there"); assert.equal(st.intent, null); assert.equal(st.active, A); assert.equal(st.grant, null);
   assert.equal(after.mode, `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${g.grantId}\n`, "the order mode names this very grant"); assert.equal(after.link, before.link);
   assert.deepEqual(w.calls, ["restart nusa.service"], "only the runtime was restarted (into the order mode); nothing was stopped, disabled or enabled");
-  assert.equal(fs.readdirSync(w.grantDir).some((n) => n.endsWith(".tmp")), false);
+  assert.equal(lsGrant(w).some((n) => n.endsWith(".tmp")), false);
 });
 
 test("T1: every refusal is its own case, refuses with its code and changes nothing", posixOnly, async () => {
@@ -202,7 +205,7 @@ test("T2: a crash at every step leaves 'nothing granted' or a complete, consiste
     let r;
     try { r = await w.ctl["grant-orders"](...open()); } catch (e) { if (!(e instanceof Crash)) throw e; }
     const files = w.grantFiles();
-    assert.equal(fs.readdirSync(w.grantDir).filter((x) => /^grant-/.test(x) && x.endsWith(".tmp")).length, 0);
+    assert.equal(lsGrant(w).filter((x) => /^grant-/.test(x) && x.endsWith(".tmp")).length, 0);
     // CP4b D5: whatever step the crash hit, the next periodic verify (or the boot gate) brings the host back: COLLECT_ONLY mode file, no grant, no orders.
     const crashedMode = fs.readFileSync(w.modeFile, "utf8");
     assert.match(crashedMode, /^NUSA_RUN_MODE=COLLECT_ONLY\n$|^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/, `step ${n}: the mode file is a whole file`);
@@ -217,7 +220,7 @@ test("T2: a crash at every step leaves 'nothing granted' or a complete, consiste
       w.dead = false; w.crashAt = null; w.processAlive = false; // the crashed controller process is gone
       const v = await w.ctl.verify();
       assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", `step ${n}: after the recovery verify the mode is COLLECT_ONLY (${JSON.stringify(v)})`);
-      assert.deepEqual(fs.readdirSync(w.grantDir).filter((x) => /grant-|nonce/.test(x)), [], `step ${n}: no grant is left`);
+      assert.deepEqual(lsGrant(w).filter((x) => /grant-|nonce/.test(x)), [], `step ${n}: no grant is left`);
       assert.equal(w.runMode === "PAPER_ORDERS" && w.units["nusa.service"].active, false, `step ${n}: no runtime keeps running in the order mode`);
     }
     if (!wasDead) break;
@@ -257,7 +260,7 @@ test("T4: stop removes the grant first and ends orders; collect removes it; a re
   assert.equal(w.grantFiles().length, 1);
   const s = await w.ctl.stop();
   assert.equal(s.ok, true);
-  assert.deepEqual(fs.readdirSync(w.grantDir), [], "stop removes the grant file and the nonce record");
+  assert.deepEqual(lsGrant(w), [], "stop removes the grant file and the nonce record");
   assert.equal(Object.values(w.units).every((u) => !u.active && !u.enabled), true);
   assert.equal(w.state().desired, "STOPPED");
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", "stop puts the mode file back to COLLECT_ONLY");
@@ -265,11 +268,11 @@ test("T4: stop removes the grant first and ends orders; collect removes it; a re
   w = world(); await w.ctl["grant-orders"](...open());
   const c = await w.ctl.collect();
   assert.equal(c.ok, true, JSON.stringify(c));
-  assert.deepEqual(fs.readdirSync(w.grantDir), [], "collect removes the grant");
+  assert.deepEqual(lsGrant(w), [], "collect removes the grant");
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(w.runMode, "COLLECT_ONLY", "the runtime was restarted back into COLLECT_ONLY");
 
   w = world(); await w.ctl["grant-orders"](...open());
-  for (const n of fs.readdirSync(w.grantDir)) fs.unlinkSync(path.join(w.grantDir, n)); // tmpfs is erased by a reboot
+  for (const n of lsGrant(w)) fs.unlinkSync(path.join(w.grantDir, n)); // tmpfs is erased by a reboot
   w.boot = "boot-B"; w.units["nusa.service"].active = false; // the process is gone; the boot start gate decides how it starts
   const gate = w.ctl.reconcileSync(); assert.equal(gate.ok, true, JSON.stringify(gate)); w.units["nusa.service"].active = true; w.runMode = "COLLECT_ONLY";
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", "the boot gate always starts the runtime in COLLECT_ONLY");
@@ -289,11 +292,11 @@ test("T4: stop removes the grant first and ends orders; collect removes it; a re
 });
 
 test("T4: if the grant cannot be removed, stop still stops every unit and says it is not confirmed; collect stops instead of starting", posixOnly, async () => {
-  let w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true;
+  let w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true; w.host.fail.umount = true; // CP11: a tmpfs that is unmounted takes its files with it, so "cannot be removed" needs the unmount to fail too
   const s = await w.ctl.stop();
   assert.equal(s.ok, false); assert.equal(s.code, "STOP_NOT_CONFIRMED"); assert.equal(s.problems.some((p) => p.startsWith("grant-not-removed")), true);
   assert.equal(Object.values(w.units).every((u) => !u.active), true);
-  w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true;
+  w = world(); await w.ctl["grant-orders"](...open()); w.failUnlink = true; w.host.fail.umount = true; // CP11: a tmpfs that is unmounted takes its files with it, so "cannot be removed" needs the unmount to fail too
   const c = await w.ctl.collect();
   assert.equal(c.ok, false); assert.equal(c.code, "GRANT_NOT_REMOVED"); assert.equal(Object.values(w.units).every((u) => !u.active), true);
 });
@@ -361,33 +364,87 @@ test("CP8 B2: only the baseline pair is accepted, each half alone is enough to r
 // The mount, remount, umount and /proc/self/mountinfo are the injected fake host of tests/helpers/fake-mount-host.js (real kernel-format lines).
 // ======================================================================================================================================
 const stuckFile = (w) => path.join(w.stateDir, "grant-mount-stuck");
-const gone = (w, why) => {
+const gone = (w, why) => { // CP11: the stage directory is the one the tmpfs is made on; "no grant file" means none at the grant directory and none in the stage
   assert.equal(w.host.mounted, false, `${why}: no mount`);
-  assert.deepEqual(fs.readdirSync(w.grantDir).filter((n) => /grant|nonce/.test(n)), [], `${why}: no grant file`);
+  assert.deepEqual([...lsGrant(w), ...lsDir(`${w.grantDir}-stage`)].filter((n) => /grant|nonce/.test(n)), [], `${why}: no grant file`);
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", `${why}: COLLECT_ONLY`);
 };
 const callsOf = (w) => w.host.calls.filter((c) => c !== "mountinfo");
 
-test("CP10 seal: the order of the steps is mount, write, remount ro, read the table, then the order mode; the result is sealed", posixOnly, async () => {
+// ======================================================================================================================================
+// CP11 (WO-RISK-20261203-COMMISSIONING-CP11-GRANT-STAGE-BIND) replaces the CP10 direct-mount order: the tmpfs is mounted, filled, sealed read-only and verified
+// on a private STAGE path, then bound in ONE step to the grant directory. The tests below that assert an order are the CP10 tests with the order changed.
+// ======================================================================================================================================
+const svcRule = (w, d) => mod.mountIsReadOnly(d, w.host.mountinfoService());
+const hostRule = (w, d) => mod.mountIsReadOnly(d, w.host.mountinfo());
+
+test("CP11 seal: the order is mount(stage), write, remount ro, ONE bind, read the table; the grant directory is ro/ro in BOTH views and shows the grant", posixOnly, async () => {
   const w = world();
   const r = await w.ctl["grant-orders"](...open());
-  assert.equal(r.code, "GRANT_WRITTEN");
-  assert.deepEqual(callsOf(w), ["mount", "remount-ro"], "one mount, one remount read-only, nothing else");
-  assert.equal(w.host.mounted, true); assert.equal(w.host.ro, true); assert.equal(w.host.sbRo, true);
+  assert.equal(r.code, "GRANT_WRITTEN", JSON.stringify(r));
+  assert.deepEqual(callsOf(w), ["mount", "remount-ro", "bind"], "one mount of the stage, one remount read-only, one bind, nothing else");
+  assert.deepEqual(w.host.events.map((e) => [e.op, e.at ?? e.to]), [["mount", "stage"], ["remount-ro", "stage"], ["bind", "final"]]);
+  const bind = w.host.events.find((e) => e.op === "bind");
+  assert.equal(bind.srcRo, true, "the bind saw a stage that was already ro (mount)"); assert.equal(bind.srcSbRo, true, "and ro (superblock)");
+  assert.equal(bind.filesVisible, 2, "the grant and the nonce were written BEFORE the bind"); assert.equal(bind.dstFilesBefore, 0, "nothing was readable at the final path before the bind");
+  assert.equal(w.host.mountsRaw.final.boundFrom, "stage", "the final path is a bind of the stage, never a mount of its own");
+  assert.equal(hostRule(w, w.grantDir), true); assert.equal(svcRule(w, w.grantDir), true, "the service view of the final path passes the shared rule (H1b)");
   assert.deepEqual(w.calls, ["restart nusa.service"]);
   const st = await w.ctl["grant-status"]();
   assert.equal(st.sealed, true); assert.equal(st.grant.sealed, true); assert.equal(st.mountStuck, false); assert.equal(st.grantProblem, null);
-  // the grant was written while the mount was still writable: a controller that sealed first could write nothing
   assert.equal(fs.readdirSync(w.grantDir).filter((n) => /^grant-/.test(n)).length, 1);
+  assert.equal(fs.statSync(w.grantDir).mode & 0o777, 0o755);
 });
 
-test("CP10 seal: a missing directory is created 0755 and sealed; an empty real directory is accepted", posixOnly, async () => {
+test("CP11 model: the fake host reproduces H1 (a mount made rw and remounted ro is rw in the service view) and H1b (a bind of a ro mount is ro/ro in both views)", posixOnly, () => {
+  // H1: the CP10 order, done by hand on the fake host.
+  let w = world(); const h = w.host;
+  assert.equal(h.mountTmpfs(w.grantDir), 0); assert.equal(h.remount(w.grantDir, "ro"), 0);
+  assert.equal(hostRule(w, w.grantDir), true, "H1 host view: ro/ro");
+  assert.equal(svcRule(w, w.grantDir), false, "H1 service view: mount option rw, superblock ro: the cloud refuses");
+  assert.match(h.mountinfoService(), /rw,nosuid,nodev,noexec,relatime shared:\d+ - tmpfs nusa-commissioning ro,/);
+  // H1b: the CP11 order.
+  w = world(); const g = w.host;
+  const stage = `${w.grantDir}-stage`; fs.mkdirSync(stage, { mode: 0o700 });
+  assert.equal(g.mountTmpfs(stage), 0);
+  assert.equal(g.remount(stage, "ro"), 0); assert.equal(g.bind(stage, w.grantDir), 0);
+  assert.equal(mod.mountIsReadOnly(w.grantDir, g.mountinfo()), true); assert.equal(mod.mountIsReadOnly(w.grantDir, g.mountinfoService()), true);
+  assert.equal(mod.mountIsReadOnly(stage, g.mountinfoService()), false, "the staging mount itself is rw in the service view: harmless, the cloud never reads that path");
+  // a bind of a stage that is NOT yet ro is rw/rw, and a remount ro after the bind does not reach the service view
+  w = world(); const k = w.host; const st2 = `${w.grantDir}-stage`; fs.mkdirSync(st2, { mode: 0o700 });
+  assert.equal(k.mountTmpfs(st2), 0); assert.equal(k.bind(st2, w.grantDir), 0);
+  assert.equal(svcRule(w, w.grantDir), false, "bind before the remount: rw in both views");
+  assert.equal(k.remount(w.grantDir, "ro"), 0);
+  assert.equal(hostRule(w, w.grantDir), true, "bind then remount: the host view is ro/ro");
+  assert.equal(svcRule(w, w.grantDir), false, "bind then remount: the service view stays rw (the same trap as H1)");
+});
+
+test("CP11 seal: the grant is never readable at the final path before the stage is ro/ro (the bind is the first and only thing that creates the final mount)", posixOnly, async () => {
+  const w = world();
+  const seenAtBind = [];
+  const realBind = w.host.bind;
+  w.host.bind = (a, b) => { seenAtBind.push({ final: fs.readdirSync(w.grantDir).length, stageRo: hostRule(w, a), mounts: Object.keys(w.host.mountsRaw).filter((k) => w.host.mountsRaw[k]) }); return realBind(a, b); };
+  assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN");
+  assert.deepEqual(seenAtBind, [{ final: 0, stageRo: true, mounts: ["stage"] }], "at the bind: the final path held nothing, the stage was ro/ro, no final mount existed");
+});
+
+test("CP11 seal: a missing stage and grant directory are created (0700, 0755); empty real ones are accepted; a failure removes what this verb made", posixOnly, async () => {
   const w = world(); fs.rmdirSync(w.grantDir);
+  const modes = [];
+  const realMount = w.host.mountTmpfs;
+  w.host.mountTmpfs = (d) => { modes.push([fs.statSync(d).mode & 0o777, fs.statSync(w.grantDir).mode & 0o777]); return realMount(d); };
   const r = await w.ctl["grant-orders"](...open());
-  assert.equal(r.code, "GRANT_WRITTEN", JSON.stringify(r)); assert.equal(fs.statSync(w.grantDir).mode & 0o777, 0o755); assert.equal(w.host.ro, true);
+  assert.equal(r.code, "GRANT_WRITTEN", JSON.stringify(r)); assert.deepEqual(modes, [[0o700, 0o755]], "stage 0700 and final 0755, both made before the mount");
+  const w2 = world(); fs.rmdirSync(w2.grantDir); fs.mkdirSync(`${w2.grantDir}-stage`, { mode: 0o700 });
+  assert.equal((await w2.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN", "an empty real stage is accepted");
+  // the stage is made, the final cannot be: the stage this verb made is removed again and nothing is mounted
+  const w3 = world(); fs.rmdirSync(w3.grantDir); fs.symlinkSync(w3.stateDir, w3.grantDir); fs.rmdirSync = fs.rmdirSync;
+  const r3 = await w3.ctl["grant-orders"](...open());
+  assert.equal(r3.code, "GRANT_DIR_UNSAFE"); assert.equal(fs.existsSync(`${w3.grantDir}-stage`), false, "the stage this verb created is removed"); assert.deepEqual(callsOf(w3), []);
 });
 
-test("CP10 seal step 1: every directory problem refuses with the old code and mounts nothing", posixOnly, async () => {
+test("CP11 seal step 1: every directory problem, for the grant directory and for the stage, refuses with the old code and mounts nothing", posixOnly, async () => {
+  const stageOf = (w) => `${w.grantDir}-stage`;
   const cases = [
     ["NOT_EMPTY", "GRANT_DIR_UNSAFE", (w) => fs.writeFileSync(path.join(w.grantDir, "stray"), "x")],
     ["NONCE_LEFTOVER", "GRANT_DIR_UNSAFE", (w) => fs.writeFileSync(path.join(w.grantDir, "commissioning-nonce"), "x")],
@@ -395,38 +452,53 @@ test("CP10 seal step 1: every directory problem refuses with the old code and mo
     ["IS_A_FILE", "GRANT_DIR_UNSAFE", (w) => { fs.rmdirSync(w.grantDir); fs.writeFileSync(w.grantDir, "x"); }],
     ["SYMLINK", "GRANT_DIR_UNSAFE", (w) => { fs.rmdirSync(w.grantDir); fs.symlinkSync(w.stateDir, w.grantDir); }],
     ["ALREADY_MOUNTED", "GRANT_DIR_UNSAFE", (w) => { w.host.mounted = true; }],
-    ["PARENT_MISSING", "GRANT_DIR_UNSAFE", (w) => { fs.rmdirSync(w.grantDir); fs.rmdirSync(path.dirname(w.grantDir) === w.base ? path.join(w.base, "etc") : w.base); }, "skip"],
+    ["STAGE_ALREADY_MOUNTED", "GRANT_DIR_UNSAFE", (w) => { fs.mkdirSync(stageOf(w), { mode: 0o700 }); w.host.mountTmpfs(stageOf(w)); w.host.calls.length = 0; }],
+    ["STAGE_NOT_EMPTY", "GRANT_DIR_UNSAFE", (w) => { fs.mkdirSync(stageOf(w), { mode: 0o700 }); fs.writeFileSync(path.join(stageOf(w), "grant-old.json"), "x"); }],
+    ["STAGE_GROUP_WRITABLE", "GRANT_DIR_UNSAFE", (w) => { fs.mkdirSync(stageOf(w), { mode: 0o700 }); fs.chmodSync(stageOf(w), 0o770); }],
+    ["STAGE_IS_A_FILE", "GRANT_DIR_UNSAFE", (w) => fs.writeFileSync(stageOf(w), "x")],
+    ["STAGE_SYMLINK", "GRANT_DIR_UNSAFE", (w) => fs.symlinkSync(w.stateDir, stageOf(w))],
     ["TABLE_UNREADABLE", "GRANT_MOUNT_FAILED", (w) => { w.host.tableThrows = true; }],
     ["STUCK_MARKER", "GRANT_MOUNT_STUCK", (w) => fs.writeFileSync(stuckFile(w), "{}\n", { mode: 0o600 })],
   ];
-  for (const [name, code, setup, skip] of cases) {
-    if (skip) continue;
+  for (const [name, code, setup] of cases) {
     const w = world(); setup(w);
-    const mounted = w.host.mounted; const before = w.snapshotNoDir ? w.snapshotNoDir() : null;
+    const mounted = w.host.mounted;
     const r = await w.ctl["grant-orders"](...open());
     assert.equal(r.ok, false, name); assert.equal(r.code, code, `${name}: ${JSON.stringify(r)}`);
     assert.equal(w.host.mounted, mounted, `${name}: the mount state is untouched`);
     assert.deepEqual(callsOf(w), [], `${name}: no mount command ran`);
     assert.deepEqual(w.calls, [], `${name}: no unit was touched`); assert.equal(w.log().length, 0, `${name}: no log record`);
-    assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.equal(before, null);
+    assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n");
   }
 });
 
-test("CP10 seal steps 3 to 7: each failing ends in no grant file, no mount, COLLECT_ONLY (and the log keeps its record from step 5 on)", posixOnly, async () => {
+test("CP11 seal steps 3 to 9: each failing ends in no grant file, no mount, COLLECT_ONLY (and the log keeps its record from step 5 on)", posixOnly, async () => {
+  const mutateFinal = (h, f) => { const p = path.join(h.dir, fs.readdirSync(h.dir).find((n) => /^grant-/.test(n))); f(p); };
   const steps = [
     ["3 mount returns an error", "GRANT_MOUNT_FAILED", (h) => { h.fail.mount = true; }, 0],
     ["3 mount throws", "GRANT_MOUNT_FAILED", (h) => { h.throws.mount = true; }, 0],
     ["3 mount reports success but the table shows no mount", "GRANT_MOUNT_FAILED", (h) => { h.hideMount = true; }, 0],
     ["4 the table becomes unreadable right after the mount", "GRANT_MOUNT_STUCK", (h) => { h.after.mount = (x) => { x.tableThrows = true; }; }, 0, "stuck"],
-    ["4 the mounted directory is writable by others", "GRANT_MOUNT_FAILED", (h) => { h.after.mount = () => fs.chmodSync(h.dir, 0o777); }, 0],
-    ["4 the mounted directory is not empty", "GRANT_MOUNT_FAILED", (h) => { h.after.mount = () => fs.writeFileSync(path.join(h.dir, "stray"), "x"); }, 0, "keepStray"],
+    ["4 the mounted stage is writable by others", "GRANT_MOUNT_FAILED", (h) => { h.after.mount = () => fs.chmodSync(h.stageDir, 0o777); }, 0],
+    ["4 the mounted stage is not empty", "GRANT_MOUNT_FAILED", (h) => { h.after.mount = () => fs.writeFileSync(path.join(h.stageDir, "stray"), "x"); }, 0, "keepStray"],
     ["5 the grant cannot be written (the mount came up read-only)", "GRANT_WRITE_FAILED", (h) => { h.mountsReadOnly = true; }, 1],
     ["6 the remount read-only fails", "GRANT_MOUNT_FAILED", (h) => { h.fail["remount-ro"] = true; }, 1],
     ["6 the remount read-only throws", "GRANT_MOUNT_FAILED", (h) => { h.throws["remount-ro"] = true; }, 1],
     ["7 only the mount options become read-only (the superblock stays rw)", "GRANT_NOT_SEALED", (h) => { h.sbStaysRw = true; }, 1],
     ["7 the table cannot be read after the remount", "GRANT_MOUNT_STUCK", (h) => { h.after["remount-ro"] = (x) => { x.tableThrows = true; }; }, 1, "stuck"],
-    ["7 only a read-only PARENT mount is shown, not the directory itself", "GRANT_NOT_SEALED", (h) => { h.after["remount-ro"] = (x) => { x.hideMount = true; x.extraLines.push(`23 22 0:21 / ${path.dirname(x.dir)} ro,nosuid shared:2 - tmpfs tmpfs ro,size=1k`); }; }, 1],
-    ["7 the table does not show the mount after the remount", "GRANT_NOT_SEALED", (h) => { h.after["remount-ro"] = (x) => { x.hideMount = true; }; }, 1],
+    ["7 only a read-only PARENT mount is shown, not the stage itself", "GRANT_NOT_SEALED", (h) => { h.after["remount-ro"] = (x) => { x.hideMount = true; x.extraLines.push(`23 22 0:21 / ${path.dirname(x.stageDir)} ro,nosuid shared:2 - tmpfs tmpfs ro,size=1k`); }; }, 1],
+    ["7 the table does not show the stage after the remount", "GRANT_NOT_SEALED", (h) => { h.after["remount-ro"] = (x) => { x.hideMount = true; }; }, 1],
+    ["8 the bind returns an error", "GRANT_MOUNT_FAILED", (h) => { h.fail.bind = true; }, 1],
+    ["8 the bind throws", "GRANT_MOUNT_FAILED", (h) => { h.throws.bind = true; }, 1],
+    ["9 the table cannot be read after the bind", "GRANT_MOUNT_STUCK", (h) => { h.after.bind = (x) => { x.tableThrows = true; }; }, 1, "stuck"],
+    ["9 the table does not show the bind", "GRANT_NOT_SEALED", (h) => { h.after.bind = (x) => { x.hideMount = true; }; }, 1],
+    ["9 the bound path is rw in the mount options", "GRANT_NOT_SEALED", (h) => { h.after.bind = (x) => { x.mountsRaw.final.ro = false; }; }, 1],
+    ["9 the bound path is rw in the superblock options", "GRANT_NOT_SEALED", (h) => { h.after.bind = (x) => { x.mountsRaw.final.sb = { ro: false }; }; }, 1],
+    ["9 the bound directory is writable by others", "GRANT_NOT_SEALED", (h) => { h.after.bind = () => fs.chmodSync(h.dir, 0o777); }, 1],
+    ["9 the grant file is not visible at the grant directory", "GRANT_NOT_SEALED", (h) => { h.after.bind = () => mutateFinal(h, (p) => fs.rmSync(p)); }, 1],
+    ["9 the grant file at the grant directory differs by one byte", "GRANT_NOT_SEALED", (h) => { h.after.bind = () => mutateFinal(h, (p) => { const t = fs.readFileSync(p, "utf8"); fs.chmodSync(p, 0o600); fs.writeFileSync(p, t.replace("PAPER", "PAPEX").replace(/"maxOrdersPerGrant":4/, '"maxOrdersPerGrant":5')); fs.chmodSync(p, 0o400); }); }, 1],
+    ["9 the grant file at the grant directory has the wrong mode", "GRANT_NOT_SEALED", (h) => { h.after.bind = () => mutateFinal(h, (p) => fs.chmodSync(p, 0o444)); }, 1],
+    ["9 an extra file is visible at the grant directory", "GRANT_NOT_SEALED", (h) => { h.after.bind = () => fs.writeFileSync(path.join(h.dir, "grant-extra.json"), "x"); }, 1],
   ];
   for (const [name, code, setup, logged, stuck] of steps) {
     const w = world(); setup(w.host);
@@ -434,19 +506,20 @@ test("CP10 seal steps 3 to 7: each failing ends in no grant file, no mount, COLL
     assert.equal(r.ok, false, name); assert.equal(r.code, code, `${name}: ${JSON.stringify(r)}`);
     // the table may be unreadable at the end of the failing step: lift the knob the way a recovered host would and look at what is really there
     w.host.tableThrows = false; w.host.hideMount = false;
-    if (stuck !== "keepStray") gone(w, name); else { assert.equal(w.host.mounted, false); assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); } assert.equal(fs.existsSync(stuckFile(w)), stuck === "stuck", `${name}: the stuck marker exists exactly when the undo could not be proven`);
+    if (stuck !== "keepStray") gone(w, name); else { assert.equal(w.host.mounted, false); assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); }
+    assert.equal(fs.existsSync(stuckFile(w)), stuck === "stuck", `${name}: the stuck marker exists exactly when the undo could not be proven`);
     assert.equal(w.log().length, logged, name); assert.deepEqual(w.calls, [], `${name}: the runtime was never restarted`);
     assert.equal(w.state().desired, "COLLECT_ONLY");
+    if (/^[3-7] /.test(name)) assert.equal(callsOf(w).includes("bind"), false, `${name}: nothing is bound unless the stage was proven ro/ro`);
+    if (stuck !== "stuck") { assert.equal(fs.existsSync(`${w.grantDir}-stage`), false, `${name}: the stage directory is gone`); assert.equal(fs.existsSync(w.grantDir), false, `${name}: the grant directory is gone`); }
   }
 });
 
-test("CP10: a grant written but a remount that fails is never left readable (the undo remounts rw, deletes, unmounts)", posixOnly, async () => {
+test("CP11: a grant written but a remount that fails is never left readable (the undo remounts the stage rw, deletes, unmounts the stage)", posixOnly, async () => {
   const w = world(); w.host.fail["remount-ro"] = true;
-  const seen = [];
-  w.host.after.mount = () => seen.push("mounted");
   const r = await w.ctl["grant-orders"](...open());
   assert.equal(r.code, "GRANT_MOUNT_FAILED"); gone(w, "remount failed");
-  assert.deepEqual(callsOf(w), ["mount", "remount-ro", "remount-rw", "umount"]);
+  assert.deepEqual(callsOf(w), ["mount", "remount-ro", "remount-rw", "umount"], "only the stage was mounted, so only the stage is unmounted");
   // worst case: the undo cannot remount rw either; the unmount still destroys the whole tmpfs, so nothing stays readable and nothing is stuck
   const w2 = world(); w2.host.fail["remount-ro"] = true; w2.host.fail["remount-rw"] = true;
   const r2 = await w2.ctl["grant-orders"](...open());
@@ -454,50 +527,70 @@ test("CP10: a grant written but a remount that fails is never left readable (the
   assert.equal(w2.host.mounted, false); assert.equal(fs.existsSync(stuckFile(w2)), false);
 });
 
-test("CP10: if the unmount cannot be done, the unsealed-state marker is written and every later grant is refused until the owner clears it", posixOnly, async () => {
+test("CP11: a failing bind is undone in reverse (umount final if it appeared, remount stage rw, delete, umount stage, remove both directories)", posixOnly, async () => {
+  const w = world(); w.host.fail.bind = true;
+  assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_MOUNT_FAILED"); gone(w, "bind failed");
+  assert.deepEqual(callsOf(w), ["mount", "remount-ro", "bind", "umount", "remount-rw", "umount"]);
+  const w2 = world(); w2.host.after.bind = (x) => { x.mountsRaw.final.ro = false; };
+  assert.equal((await w2.ctl["grant-orders"](...open())).code, "GRANT_NOT_SEALED"); gone(w2, "bound rw");
+  assert.deepEqual(callsOf(w2), ["mount", "remount-ro", "bind", "umount", "remount-rw", "umount"], "the bind is taken away FIRST, the stage afterwards");
+});
+
+test("CP11: if an unmount cannot be done, the unsealed-state marker is written and every later grant is refused until the owner clears it", posixOnly, async () => {
   const w = world(); w.host.fail["remount-ro"] = true; w.host.fail.umount = true;
   const r = await w.ctl["grant-orders"](...open());
   assert.equal(r.ok, false); assert.equal(r.code, "GRANT_MOUNT_STUCK", JSON.stringify(r)); assert.match(r.detail, /grant-unmount-failed/);
-  assert.equal(fs.existsSync(stuckFile(w)), true); assert.equal(fs.readdirSync(w.grantDir).filter((n) => /grant|nonce/.test(n)).length, 0, "the grant was deleted after the remount rw");
+  assert.equal(fs.existsSync(stuckFile(w)), true); assert.equal(fs.readdirSync(`${w.grantDir}-stage`).filter((n) => /grant|nonce/.test(n)).length, 0, "the grant was deleted after the remount rw");
   assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n"); assert.deepEqual(w.calls, []);
   // the host recovers, but the marker alone still refuses
-  w.host.fail = {}; w.host.mounted = false; w.host.ro = false; w.host.sbRo = false;
+  w.host.fail = {}; w.host.mounted = false;
   const r2 = await w.ctl["grant-orders"](...open());
   assert.equal(r2.code, "GRANT_MOUNT_STUCK"); assert.equal((await w.ctl["grant-status"]()).mountStuck, true);
   fs.unlinkSync(stuckFile(w)); // the owner clears it
   assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN");
   // and a mount still present after the marker is cleared is refused as a mount point, never reused
-  const w3 = world(); w3.host.mounted = true; fs.writeFileSync(stuckFile(w3), "{}\n"); fs.unlinkSync(stuckFile(w3));
+  const w3 = world(); w3.host.mounted = true;
   assert.equal((await w3.ctl["grant-orders"](...open())).code, "GRANT_DIR_UNSAFE");
+  // a final bind that cannot be removed is stuck too, and the stage is still taken apart as far as possible
+  const w4 = world(); assert.equal((await w4.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN");
+  const realUmount = w4.host.umount; w4.host.umount = (d) => (d === w4.grantDir ? (w4.host.calls.push("umount"), 32) : realUmount(d)); w4.host.calls.length = 0;
+  const s4 = await w4.ctl.stop();
+  assert.equal(s4.ok, false); assert.equal(s4.problems.includes("grant-unmount-failed"), true); assert.equal(fs.existsSync(stuckFile(w4)), true);
+  assert.deepEqual(callsOf(w4), ["umount", "remount-rw", "umount"], "the failed final unmount does not stop the rest of the unseal");
+  assert.equal(Object.values(w4.units).every((u) => !u.active), true, "stop still stops every unit");
 });
 
-test("CP10 unseal: stop, collect, expiry, gate denial, the boot start gate and a crash restart each remount rw, delete, unmount", posixOnly, async () => {
+test("CP11 unseal: stop, collect, expiry, gate denial, the boot start gate and a crash restart each umount the bind first, remount the stage rw, delete, umount the stage, remove both directories", posixOnly, async () => {
   const triggers = {
     stop: async (w) => { const s = await w.ctl.stop(); assert.equal(s.ok, true, JSON.stringify(s)); },
     collect: async (w) => { const c = await w.ctl.collect(); assert.equal(c.ok, true, JSON.stringify(c)); },
     expiry: async (w) => { w.now += 25 * HOUR; const v = await w.ctl.verify(); assert.match(v.code, /ORDER_MODE_ENDED:EXPIRED|ORDER_MODE_ENDED/, JSON.stringify(v)); },
     "gate denial": async (w) => { fs.writeFileSync(path.join(w.runDir, "stop-requested"), JSON.stringify({ pid: 1, ident: "x", createdAt: 1 }), { mode: 0o600 }); const g = w.ctl.reconcileSync(); assert.equal(g.ok, false); },
-    "boot start gate": async (w) => { w.host.powerLoss(); for (const n of fs.readdirSync(w.grantDir)) fs.unlinkSync(path.join(w.grantDir, n)); w.boot = "boot-B"; w.units["nusa.service"].active = false; const g = w.ctl.reconcileSync(); assert.equal(g.ok, true, JSON.stringify(g)); },
+    "boot start gate": async (w) => { w.host.powerLoss(); w.boot = "boot-B"; w.units["nusa.service"].active = false; const g = w.ctl.reconcileSync(); assert.equal(g.ok, true, JSON.stringify(g)); },
     "crash restart": async (w) => { w.units["nusa.service"].active = false; const g = w.ctl.reconcileSync(); assert.equal(g.ok, true, JSON.stringify(g)); },
     "verify with a leftover grant in COLLECT_ONLY": async (w) => { fs.writeFileSync(w.modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n"); w.runMode = "COLLECT_ONLY"; const v = await w.ctl.verify(); assert.equal(v.ok, true, JSON.stringify(v)); },
   };
   for (const [name, run] of Object.entries(triggers)) {
     const w = world(); assert.equal((await w.ctl["grant-orders"](...open())).code, "GRANT_WRITTEN");
-    w.host.calls.length = 0;
+    w.host.calls.length = 0; w.host.events.length = 0;
     await run(w);
     assert.equal(w.host.mounted, false, `${name}: unmounted`); assert.equal(fs.existsSync(stuckFile(w)), false, name);
-    assert.deepEqual(fs.readdirSync(w.grantDir).filter((n) => /grant|nonce/.test(n)), [], `${name}: no grant file`);
-    if (name !== "boot start gate") { const c = callsOf(w); assert.ok(c.indexOf("remount-rw") >= 0 && c.indexOf("remount-rw") < c.indexOf("umount"), `${name}: remount rw before the unmount (${c.join(",")})`); }
+    assert.deepEqual(lsGrant(w).filter((n) => /grant|nonce/.test(n)), [], `${name}: no grant file`);
+    assert.equal(fs.existsSync(w.grantDir) || fs.existsSync(`${w.grantDir}-stage`), name === "boot start gate", `${name}: both directories are removed (after a reboot nothing is mounted, so the empty directories are left as they are)`);
+    if (name !== "boot start gate") {
+      const c = callsOf(w); assert.deepEqual(c.slice(0, 3), ["umount", "remount-rw", "umount"], `${name}: bind first, then the stage rw, then the stage (${c.join(",")})`);
+      const ev = w.host.events.filter((e) => e.op === "umount").map((e) => e.at); assert.deepEqual(ev, ["final", "stage"], `${name}: the final path is unmounted before the stage`);
+    }
     assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", name);
   }
 });
 
-test("CP10 unseal failing: stop still stops everything and reports it; the marker is written; collect stops instead of starting; a clean unseal after a failed remount alone is not stuck", posixOnly, async () => {
+test("CP11 unseal failing: stop still stops everything and reports it; the marker is written; collect stops instead of starting; a clean unseal after a failed remount alone is not stuck", posixOnly, async () => {
   let w = world(); await w.ctl["grant-orders"](...open()); w.host.fail.umount = true;
   const s = await w.ctl.stop();
   assert.equal(s.ok, false); assert.equal(s.code, "STOP_NOT_CONFIRMED"); assert.equal(s.problems.includes("grant-unmount-failed"), true);
   assert.equal(Object.values(w.units).every((u) => !u.active), true); assert.equal(fs.existsSync(stuckFile(w)), true);
-  assert.equal(fs.readdirSync(w.grantDir).filter((n) => /grant|nonce/.test(n)).length, 0, "the files were deleted after the remount rw even though the unmount failed");
+  assert.equal(fs.readdirSync(`${w.grantDir}-stage`).filter((n) => /grant|nonce/.test(n)).length, 0, "the files were deleted from the stage after the remount rw even though the unmount failed");
   w = world(); await w.ctl["grant-orders"](...open()); w.host.fail.umount = true;
   const c = await w.ctl.collect();
   assert.equal(c.ok, false); assert.equal(c.code, "GRANT_NOT_REMOVED"); assert.equal(Object.values(w.units).every((u) => !u.active), true);
@@ -508,7 +601,7 @@ test("CP10 unseal failing: stop still stops everything and reports it; the marke
   assert.equal(u.ok, false); assert.equal(u.problems.includes("grant-mount-unreadable"), true, "an unreadable table is never taken as 'no mount'");
 });
 
-test("CP10: a crash injected at every step (including each mount command) ends, after the next verify, collect or boot gate, in no grant, no mount, COLLECT_ONLY", posixOnly, async () => {
+test("CP11: a crash injected at every step (including each mount command) ends, after the next verify, collect, boot gate or stop, in no grant, no mount, COLLECT_ONLY", posixOnly, async () => {
   const recoveries = {
     verify: async (w) => { await w.ctl.verify(); },
     collect: async (w) => { await w.ctl.collect(); },
@@ -516,24 +609,24 @@ test("CP10: a crash injected at every step (including each mount command) ends, 
     stop: async (w) => { await w.ctl.stop(); },
   };
   for (const [rname, recover] of Object.entries(recoveries)) {
-    let crashes = 0; let n = 1; let sawMountCrash = false;
-    for (; n < 80; n += 1) {
+    let crashes = 0; let n = 1; let sawStageCrash = false; let sawBindCrash = false;
+    for (; n < 120; n += 1) {
       const w = world(); w.crashAt = w.ops + n;
       try { await w.ctl["grant-orders"](...open()); } catch (e) { if (!(e instanceof Crash)) throw e; }
       if (!w.dead) break; // the verb finished before the crash point
-      crashes += 1; if (w.host.calls.length > 0 && w.host.mounted) sawMountCrash = true;
+      crashes += 1; if (w.host.stageMounted) sawStageCrash = true; if (w.host.finalMounted) sawBindCrash = true;
       w.dead = false; w.crashAt = null; w.processAlive = false;
       await recover(w);
       assert.equal(w.host.mounted, false, `${rname} step ${n}: no mount`);
-      assert.deepEqual(fs.readdirSync(w.grantDir).filter((x) => /grant|nonce|tmp/.test(x)), [], `${rname} step ${n}: no grant file`);
+      assert.deepEqual([...lsGrant(w), ...lsDir(`${w.grantDir}-stage`)].filter((x) => /grant|nonce|tmp/.test(x)), [], `${rname} step ${n}: no grant file`);
       assert.equal(fs.readFileSync(w.modeFile, "utf8"), "NUSA_RUN_MODE=COLLECT_ONLY\n", `${rname} step ${n}`);
       assert.equal(fs.existsSync(stuckFile(w)), false, `${rname} step ${n}: a crash is recovered, not stuck`);
     }
-    assert.ok(crashes >= 15 && sawMountCrash, `${rname}: expected many crash points including some with the directory mounted, saw ${crashes}`);
+    assert.ok(crashes >= 20 && sawStageCrash && sawBindCrash, `${rname}: expected many crash points including some with the stage and the bind mounted, saw ${crashes}`);
   }
 });
 
-test("CP10 grant-status: sealed or unsealed, and a grant that is not sealed is reported", posixOnly, async () => {
+test("CP11 grant-status: sealed or unsealed (the grant directory as the cloud reads it), and a grant that is not sealed is reported", posixOnly, async () => {
   const w = world();
   assert.equal((await w.ctl["grant-status"]()).sealed, false);
   await w.ctl["grant-orders"](...open());
@@ -544,17 +637,61 @@ test("CP10 grant-status: sealed or unsealed, and a grant that is not sealed is r
   w.host.tableThrows = true; assert.equal((await w.ctl["grant-status"]()).sealed, false, "an unreadable table is never 'sealed'");
 });
 
-test("CP10: the real mount host uses fixed absolute tools, no shell, and the documented options; the stop fallback of the shell entry point unseals", () => {
+test("CP11: the real mount host uses fixed absolute tools, no shell, and the documented options; ONE plain bind; the stop fallback of the shell entry point unseals in the CP11 order", () => {
   const calls = [];
   const ops = mod.realMountOps((cmd, args, o) => { calls.push([cmd, ...args]); assert.equal(o.shell, undefined); assert.deepEqual(o.stdio, ["ignore", "ignore", "ignore"]); return { status: 0 }; });
-  ops.mountTmpfs("/run/nusa-commissioning"); ops.remount("/run/nusa-commissioning", "ro"); ops.remount("/run/nusa-commissioning", "rw"); ops.umount("/run/nusa-commissioning");
+  const S = "/run/nusa-commissioning-stage"; const F = "/run/nusa-commissioning";
+  ops.mountTmpfs(S); ops.remount(S, "ro"); ops.bind(S, F); ops.remount(S, "rw"); ops.umount(F); ops.umount(S);
   assert.deepEqual(calls, [
-    ["/usr/bin/mount", "-t", "tmpfs", "-o", "nosuid,nodev,noexec,size=1m,mode=0755", "nusa-commissioning", "/run/nusa-commissioning"],
-    ["/usr/bin/mount", "-o", "remount,ro", "/run/nusa-commissioning"],
-    ["/usr/bin/mount", "-o", "remount,rw", "/run/nusa-commissioning"],
-    ["/usr/bin/umount", "/run/nusa-commissioning"],
+    ["/usr/bin/mount", "-t", "tmpfs", "-o", "nosuid,nodev,noexec,size=1m,mode=0755", "nusa-commissioning", S],
+    ["/usr/bin/mount", "-o", "remount,ro", S],
+    ["/usr/bin/mount", "--bind", S, F],
+    ["/usr/bin/mount", "-o", "remount,rw", S],
+    ["/usr/bin/umount", F],
+    ["/usr/bin/umount", S],
   ]);
+  assert.equal(calls.some((c) => c.some((a) => /bind,|,bind|rbind|--lazy|-l$|-R/.test(a) && a !== "--bind")), false, "no `-o bind,ro`, no recursive bind, no lazy unmount");
   const sh = fs.readFileSync(path.join(__dirname, "..", "deploy", "control", "nusa-control.sh"), "utf8");
-  assert.ok(sh.indexOf("remount,rw") < sh.indexOf("rm -f /run/nusa-commissioning/grant-") && sh.indexOf("rm -f /run/nusa-commissioning/grant-") < sh.indexOf("/usr/bin/umount"), "order: remount rw, delete, unmount");
-  assert.match(sh, /grant-mount-stuck/);
+  const at = (t) => sh.indexOf(t);
+  assert.ok(at("/usr/bin/umount /run/nusa-commissioning >") < at("remount,rw /run/nusa-commissioning-stage") && at("remount,rw /run/nusa-commissioning-stage") < at("rm -f /run/nusa-commissioning-stage/grant-") && at("rm -f /run/nusa-commissioning-stage/grant-") < at("/usr/bin/umount /run/nusa-commissioning-stage"), "order: umount the bind, remount the stage rw, delete, umount the stage");
+  assert.match(sh, /grant-mount-stuck/); assert.doesNotMatch(sh, /umount (-l|--lazy)/);
+  const js = fs.readFileSync(path.join(__dirname, "..", "deploy", "control", "nusa-control.js"), "utf8");
+  assert.equal((js.match(/"--bind"/g) || []).length, 1, "one bind argv in the controller, never combined with other options"); assert.doesNotMatch(js, /"[^"\n]*bind,[^"\n]*"|"[^"\n]*,bind[^"\n]*"/, "no bind option string");
+});
+
+// CP11 review P2-b: the stop fallback of nusa-control.sh (lock not free after 90 s) run for real in a sandbox: the fallback block is cut out of the script,
+// its fixed /run, /var/lib and /usr/bin paths are rewritten to a temp directory, and stub mount, umount and mountpoint programs stand in for the host.
+const { spawnSync } = require("node:child_process");
+function runStopFallback(mutate, { finalBusy }) {
+  const sh = fs.readFileSync(path.join(__dirname, "..", "deploy", "control", "nusa-control.sh"), "utf8").replace(/\r\n/g, "\n");
+  const a = sh.indexOf("      # CP11: the grant is on a private stage"); const b = sh.indexOf("      printf '{\"ok\":false,\"code\":\"STOP_UNLOCKED\"}");
+  assert.ok(a > 0 && b > a, "the fallback block was found");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-stopfb-"));
+  const bin = path.join(root, "bin"); fs.mkdirSync(bin);
+  const F = path.join(root, "final"); const S = path.join(root, "stage"); const ST = path.join(root, "state");
+  for (const d of [F, S, ST]) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(S, "grant-x.json"), "g"); fs.writeFileSync(path.join(S, "commissioning-nonce"), "n");
+  fs.writeFileSync(path.join(root, "m-final"), ""); fs.writeFileSync(path.join(root, "m-stage"), "");
+  const log = path.join(root, "calls.log");
+  const stub = (n, body) => { fs.writeFileSync(path.join(bin, n), `#!/bin/bash\n${body}\n`, { mode: 0o755 }); };
+  stub("mountpoint", `[ "$1" = -q ] && shift; k=$(case "$1" in ${F}) echo final;; ${S}) echo stage;; esac); [ -e ${root}/m-$k ]`);
+  stub("umount", `k=$(case "$1" in ${F}) echo final;; ${S}) echo stage;; esac); echo "umount $k" >> ${log}; ${finalBusy ? `[ "$k" = final ] && exit 32;` : ""} rm -f ${root}/m-$k; exit 0`);
+  stub("mount", `echo "mount $*" >> ${log}; exit 0`);
+  let block = sh.slice(a, b).replace(/\/usr\/bin\/umount/g, path.join(bin, "umount")).replace(/\/usr\/bin\/mount/g, path.join(bin, "mount"))
+    .replace(/\/run\/nusa-commissioning-stage/g, S).replace(/\/run\/nusa-commissioning/g, F).replace(/\/var\/lib\/nusa-control/g, ST);
+  block = mutate(block);
+  const r = spawnSync("/bin/bash", ["-c", `${block}\nexit 75`], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: "utf8" });
+  const out = { status: r.status, marker: fs.existsSync(path.join(ST, "grant-mount-stuck")), finalDir: fs.existsSync(F), stageDir: fs.existsSync(S), stageFiles: lsDir(S).filter((n) => /grant|nonce/.test(n)), calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "" };
+  fs.rmSync(root, { recursive: true, force: true }); return out;
+}
+test("CP11 stop fallback (nusa-control.sh): a busy final path leaves the marker and the directories, the grant files are still deleted, and it still fails safe; a clean unseal removes the directories", { skip: process.platform === "win32" }, () => {
+  const busy = runStopFallback((b) => b, { finalBusy: true });
+  assert.equal(busy.status, 75); assert.equal(busy.marker, true); assert.equal(busy.finalDir, true); assert.equal(busy.stageDir, true); assert.deepEqual(busy.stageFiles, []);
+  assert.match(busy.calls, /^umount final\nmount -o remount,rw .*\numount stage\n/, "final first, then stage rw, then the stage");
+  const clean = runStopFallback((b) => b, { finalBusy: false });
+  assert.equal(clean.marker, false); assert.equal(clean.finalDir, false); assert.equal(clean.stageDir, false); assert.deepEqual(clean.stageFiles, []);
+  // mutation checks of this test: each broken fallback must be seen
+  assert.equal(runStopFallback((b) => b.replace(/grant-mount-stuck/g, "x-not-the-marker"), { finalBusy: true }).marker, false, "mutant: wrong marker name is visible");
+  assert.deepEqual(runStopFallback((b) => b.replace(/rm -f [^\n]*stage\/grant-[^\n]*/, "true"), { finalBusy: true }).stageFiles.length > 0, true, "mutant: no delete is visible");
+  assert.match(runStopFallback((b) => b.replace(/^(.*umount .*\/final.*)$/m, ""), { finalBusy: false }).calls, /^mount -o remount,rw/, "mutant: skipping the final unmount changes the order");
 });

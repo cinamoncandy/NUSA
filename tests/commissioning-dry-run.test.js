@@ -288,7 +288,7 @@ test("C2 not the baseline strategy: the controller no longer writes a grant pinn
   await withHost(async (w, c) => {
     const r = await w.ctl["grant-orders"](...grantArgs({ sid: "someone-else" }));
     assert.equal(r.ok, false); assert.equal(r.code, "NOT_BASELINE_STRATEGY");
-    assert.equal(fs.readdirSync(w.grantDir).some((n) => /^grant-/.test(n)), false);
+    assert.equal(w.lsGrant().some((n) => /^grant-/.test(n)), false);
     refused(c, c.run({ t: T(1), action: "BUY", notional: 9_000 }), "PAPER_TRADE_PERMISSION_ABSENT"); assert.equal(c.fills().length, 0);
   });
 });
@@ -516,7 +516,7 @@ test("D3 stop and collect end orders at once", posixOnly, async () => {
       assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
       const r = await w.ctl[verb]();
       assert.equal(r.ok, true, JSON.stringify(r));
-      assert.deepEqual(fs.readdirSync(w.grantDir), [], `${verb} removed the grant and the nonce record`);
+      assert.deepEqual(w.lsGrant(), [], `${verb} removed the grant and the nonce record`);
       assert.equal(c.authority().ok, false);
       for (const spec of [{ t: T(2), action: "SELL" }, { t: T(3), action: "BUY", notional: 6_000 }]) {
         const out = c.run(spec);
@@ -530,10 +530,10 @@ test("D3 stop and collect end orders at once", posixOnly, async () => {
 test("D3 a reboot leaves no grant, and a grant file from the previous boot put back is no authority", posixOnly, async () => {
   await withHost(async (w, c) => {
     await issue(w);
-    const copy = Object.fromEntries(fs.readdirSync(w.grantDir).map((n) => [n, fs.readFileSync(path.join(w.grantDir, n))]));
+    const copy = Object.fromEntries(w.lsGrant().map((n) => [n, fs.readFileSync(path.join(w.grantDir, n))]));
     assert.equal(c.run({ t: T(1), action: "BUY", notional: 9_000 }).status, "FILLED");
     w.reboot("boot-B");
-    assert.deepEqual(fs.readdirSync(w.grantDir), [], "the volatile directory is empty after the reboot");
+    assert.deepEqual(w.lsGrant(), [], "the volatile directory is empty after the reboot");
     assert.equal(c.authority().ok, false);
     assert.notEqual(c.run({ t: T(2), action: "SELL" }).status, "FILLED");
     for (const [n, bytes] of Object.entries(copy)) { const p = path.join(w.grantDir, n); fs.writeFileSync(p, bytes); fs.chmodSync(p, n.startsWith("grant-") ? 0o400 : 0o444); }
@@ -541,7 +541,7 @@ test("D3 a reboot leaves no grant, and a grant file from the previous boot put b
     const replay = c.run({ t: T(3), action: "SELL" });
     assert.notEqual(replay.status, "FILLED"); assert.equal(c.fills().length, 1);
     // the verb after the reboot makes a NEW grant for the new boot, and only that one works (the position can then be closed)
-    for (const n of fs.readdirSync(w.grantDir)) fs.rmSync(path.join(w.grantDir, n));
+    for (const n of w.lsGrant()) fs.rmSync(path.join(w.grantDir, n));
     await issue(w);
     assert.equal(c.authority().ok, true, JSON.stringify(c.authority()));
   });

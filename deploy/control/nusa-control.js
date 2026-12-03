@@ -27,8 +27,10 @@ const DEFAULTS = Object.freeze({
   // Volatile directory (tmpfs): the stop marker and the single-use start grant live here, so a reboot erases both and the durable
   // state file alone decides what may start after a boot.
   runDir: "/run/nusa-control",
-  // Volatile, root-owned directory the read-only cloud mounts: one grant file per grant plus the nonce record (CP2 contract). Created and sealed (a read-only tmpfs) by grant-orders, unsealed by every verb that ends orders (CP10).
+  // Volatile, root-owned directory the read-only cloud mounts: one grant file per grant plus the nonce record (CP2 contract). Only a bind target (CP11): grant-orders binds the already read-only stage tmpfs here in one step; every verb that ends orders unbinds it first (CP11).
   grantDir: "/run/nusa-commissioning",
+  // CP11: the private staging directory. The tmpfs is mounted, filled, sealed read-only and verified HERE; the grant directory above is only the bind target.
+  grantStageDir: "/run/nusa-commissioning-stage",
   grantTtlMs: 60_000,
   // The reviewed host helper does the real activation (design C4 3.6); the controller runs it as a child while it holds the lock.
   helperPath: "/opt/nusa/bin/nusa-release-step",
@@ -121,12 +123,14 @@ function isMountPoint(dir, mountInfo) {
   }
   return false;
 }
-// The real mount host: fixed absolute tools, no shell, no inherited environment, bounded time. Tests inject a fake with the same four functions.
+// The real mount host: fixed absolute tools, no shell, no inherited environment, bounded time. Tests inject a fake with the same five functions.
 function realMountOps(spawn = spawnSync) {
   const run = (args) => { const r = spawn(args[0], args.slice(1), { stdio: ["ignore", "ignore", "ignore"], timeout: 20_000, env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" } }); return r.status === null ? 99 : r.status; };
   return {
     mountTmpfs: (dir) => run(["/usr/bin/mount", "-t", "tmpfs", "-o", "nosuid,nodev,noexec,size=1m,mode=0755", "nusa-commissioning", dir]),
     remount: (dir, mode) => run(["/usr/bin/mount", "-o", `remount,${mode === "ro" ? "ro" : "rw"}`, dir]),
+    // CP11: ONE plain bind of an already read-only mount. Never `-o bind,ro`, never a bind followed by a remount: the propagation must see ro from the start.
+    bind: (src, dst) => run(["/usr/bin/mount", "--bind", src, dst]),
     umount: (dir) => run(["/usr/bin/umount", dir]),
     mountinfo: () => fs.readFileSync("/proc/self/mountinfo", "utf8"),
   };
@@ -322,6 +326,8 @@ const isWrongAnswer = (v) => !v.ok && !NO_ANSWER_REASONS.includes(v.reason);
 // ---- verbs ------------------------------------------------------------------------------------------------------
 function makeController(deps) {
   const cfg = { ...DEFAULTS, ...(deps.config || {}) };
+  // A grant directory that is not the default gets a sibling stage path of its own, so a test (or another host layout) never touches the real stage path.
+  if (!(deps.config && deps.config.grantStageDir)) cfg.grantStageDir = cfg.grantDir === DEFAULTS.grantDir ? DEFAULTS.grantStageDir : `${cfg.grantDir}-stage`;
   const fsx = deps.fs || fs;
   const sys = deps.systemctl;
   const now = deps.now || (() => Date.now());
@@ -744,7 +750,7 @@ function makeController(deps) {
         const live = liveOrderGrant(hostMode.grantId);
         if (!live.ok) return await endOrderMode(`ORDER_MODE_ENDED:${live.why}`);
         expectedMode = "PAPER_ORDERS";
-      } else if (hostMode.kind === "COLLECT_ONLY" && (listGrantDir().names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n)) || (() => { const mi = readMountInfo(); return mi === null || isMountPoint(grantDir, mi); })())) {
+      } else if (hostMode.kind === "COLLECT_ONLY" && (listGrantDir().names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n)) || listGrantDir(stageDir).names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n)) || (() => { const mi = readMountInfo(); return mi === null || isMountPoint(grantDir, mi) || isMountPoint(stageDir, mi); })())) {
         const left = removeGrant();
         if (left.length > 0) return stoppedResult("VERIFY_STOPPED:GRANT_NOT_REMOVED", { detail: left.join(",") });
       }
@@ -909,20 +915,23 @@ function makeController(deps) {
   // The verb only writes the grant file, its single-use nonce record and a durable log record. It never changes the desired mode, the
   // mode file or any unit: PAPER_ORDERS stays unrepresentable in the state file (validateState) and unwritable (writeModeFile).
   const grantDir = cfg.grantDir;
+  const stageDir = cfg.grantStageDir;
   const grantLogFile = path.join(cfg.stateDir, GRANT_LOG_NAME);
   const nonceFile = path.join(grantDir, GRANT_NONCE_NAME);
   const grantFilePath = (id) => path.join(grantDir, `grant-${id}.json`);
-  const listGrantDir = () => {
-    try { return { ok: true, names: fsx.readdirSync(grantDir) }; } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? { ok: true, names: [] } : { ok: false, names: [] }; }
+  const stageNonceFile = path.join(stageDir, GRANT_NONCE_NAME);
+  const stageGrantFilePath = (id) => path.join(stageDir, `grant-${id}.json`);
+  const listGrantDir = (dir = grantDir) => {
+    try { return { ok: true, names: fsx.readdirSync(dir) }; } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? { ok: true, names: [] } : { ok: false, names: [] }; }
   };
   const isGrantName = (n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n);
   // Removes every grant artefact (grant files, the nonce record and leftover temp names). Returns the problems; empty means none remain.
-  const removeGrantFiles = () => {
+  const removeGrantFiles = (dir = grantDir) => {
     const problems = [];
-    const l1 = listGrantDir();
+    const l1 = listGrantDir(dir);
     if (!l1.ok) return ["grant-dir-unreadable"];
-    for (const n of l1.names.filter(isGrantName)) { try { fsx.unlinkSync(path.join(grantDir, n)); } catch (e) { if (!(e && e.code === "ENOENT")) problems.push(`grant-not-removed:${n}`); } }
-    const l2 = listGrantDir();
+    for (const n of l1.names.filter(isGrantName)) { try { fsx.unlinkSync(path.join(dir, n)); } catch (e) { if (!(e && e.code === "ENOENT")) problems.push(`grant-not-removed:${n}`); } }
+    const l2 = listGrantDir(dir);
     if (!l2.ok) problems.push("grant-dir-unreadable");
     else for (const n of l2.names.filter(isGrantName)) if (!problems.includes(`grant-not-removed:${n}`)) problems.push(`grant-not-removed:${n}`);
     return problems;
@@ -934,25 +943,43 @@ function makeController(deps) {
   const mountRc = (f) => { try { const rc = f(); return Number.isInteger(rc) ? rc : 99; } catch { return 99; } };
   // Unknown (unreadable table) counts as present: a later grant is refused rather than guessed.
   const stuckPresent = () => { try { fsx.lstatSync(stuckFile); return true; } catch (e) { return !(e && e.code === "ENOENT"); } };
-  // Unseal: remount rw, delete the grant and nonce files, unmount. Returns the problems; empty means no grant file and no mount remain. If the mount
-  // cannot be removed, or files remain after it, the unsealed-state marker is written and every later grant is refused until the owner clears it.
+  // Unseal (CP11, the reverse of the seal): umount the final directory FIRST, then remount the stage rw if needed, delete the grant and nonce files in the stage,
+  // umount the stage, remove both directories. Never a lazy unmount. Returns the problems; empty means no grant file, no mount and no directory remain.
+  // If a mount cannot be removed, or files remain, the unsealed-state marker is written and every later grant is refused until the owner clears it.
   // A failed remount alone is not a problem when the unmount that follows removes the whole tmpfs (the files go with it).
+  // `weMounted`: true (a plain unseal of whatever the table shows, or blind when it cannot be read) or { stage, final } (this very verb issued that mount, so the table is not trusted to say it is gone).
   const unsealGrantDir = (weMounted = false) => {
     const info = readMountInfo();
     // An unreadable table is "maybe mounted": the same steps are tried blind, and the end state must then be proven by a table that can be read.
-    const maybeMounted = weMounted || info === null || isMountPoint(grantDir, info); // weMounted: this very verb issued a mount, so the table is not trusted to say it is gone
-    if (maybeMounted) mountRc(() => mountOps.remount(grantDir, "rw"));
-    let problems = removeGrantFiles();
+    const issued = (k) => weMounted === true || (weMounted !== false && weMounted && weMounted[k] === true);
+    const finalMaybe = issued("final") || info === null || isMountPoint(grantDir, info);
+    const stageMaybe = issued("stage") || info === null || isMountPoint(stageDir, info);
     const mountProblems = [];
-    if (maybeMounted) {
-      mountRc(() => mountOps.umount(grantDir));
+    const proveGone = (dir) => {
       const after = readMountInfo();
-      if (after === null) mountProblems.push("grant-mount-unreadable");
-      else if (isMountPoint(grantDir, after)) mountProblems.push("grant-unmount-failed");
-      else problems = removeGrantFiles(); // only what really remains below the removed mount counts
-      if (mountProblems.length > 0 || problems.length > 0) {
-        try { atomicWrite(fsx, cfg.stateDir, stuckFile, `${JSON.stringify({ code: "GRANT_MOUNT_STUCK", at: now(), problems: [...mountProblems, ...problems] })}\n`, 0o600); } catch { mountProblems.push("stuck-marker-not-written"); }
+      if (after === null) { if (!mountProblems.includes("grant-mount-unreadable")) mountProblems.push("grant-mount-unreadable"); return false; }
+      if (isMountPoint(dir, after)) { if (!mountProblems.includes("grant-unmount-failed")) mountProblems.push("grant-unmount-failed"); return false; }
+      return true;
+    };
+    const addAll = (into, more) => { for (const p of more) if (!into.includes(p)) into.push(p); };
+    let finalGone = true;
+    if (finalMaybe) { mountRc(() => mountOps.umount(grantDir)); finalGone = proveGone(grantDir); } // step 1: the bind first
+    if (stageMaybe) mountRc(() => mountOps.remount(stageDir, "rw")); // step 2
+    let problems = removeGrantFiles(stageDir); // step 3
+    if (finalGone) addAll(problems, removeGrantFiles(grantDir)); // anything below a removed final mount (none expected)
+    if (stageMaybe) {
+      mountRc(() => mountOps.umount(stageDir)); // step 4
+      if (proveGone(stageDir)) { problems = removeGrantFiles(stageDir); if (finalGone) addAll(problems, removeGrantFiles(grantDir)); } // only what really remains below the removed mount counts
+    }
+    // Step 5: both directories go, but only when this unseal had a mount to take away: with nothing mounted (the idle host, a reboot) there is nothing to undo and an empty directory is left as it is,
+    // and a directory that cannot be removed is a problem only in that case (a stray file in an idle directory is the seal's refusal, not a stuck unseal).
+    if (mountProblems.length === 0 && (finalMaybe || stageMaybe)) {
+      for (const d of [grantDir, stageDir]) {
+        try { fsx.rmdirSync(d); } catch (e) { if (e && e.code !== "ENOENT" && e.code !== "ENOTDIR") problems.push(`grant-dir-not-removed:${path.basename(d)}`); }
       }
+    }
+    if ((finalMaybe || stageMaybe) && (mountProblems.length > 0 || problems.length > 0)) {
+      try { atomicWrite(fsx, cfg.stateDir, stuckFile, `${JSON.stringify({ code: "GRANT_MOUNT_STUCK", at: now(), problems: [...mountProblems, ...problems] })}\n`, 0o600); } catch { mountProblems.push("stuck-marker-not-written"); }
     }
     return [...problems, ...mountProblems];
   };
@@ -1059,32 +1086,41 @@ function makeController(deps) {
       qty = Number(f["--quantity"]);
       if (f["--quantity"] === undefined || !Number.isFinite(qty) || qty <= 0 || qty > pos.quantity) return refuse("CLOSE_ONLY_QUANTITY", "quantity must be above 0 and at most the open position"); // REFUSAL:CLOSE_QTY
     }
-    // CP10 seal, step 1: every earlier refusal has passed. A stuck marker, a directory that is a mount point already, one that is unsafe or not empty refuse here.
+    // CP11 seal, step 1: every earlier refusal has passed. A stuck marker, a mount point already (the grant directory or the stage), a directory that is unsafe or not empty refuse here.
     if (stuckPresent()) return refuse("GRANT_MOUNT_STUCK", "an earlier unseal did not finish; the owner must check the host and clear the marker"); // REFUSAL:MOUNT_STUCK
     const info0 = readMountInfo();
     if (info0 === null) return refuse("GRANT_MOUNT_FAILED", "the mount table is unreadable"); // REFUSAL:MOUNT_TABLE
     if (isMountPoint(grantDir, info0)) return refuse("GRANT_DIR_UNSAFE", `${grantDir} is already a mount point`); // REFUSAL:ALREADY_MOUNTED
-    let dirExists = true;
-    try { fsx.lstatSync(grantDir); } catch (e) { if (e && e.code === "ENOENT") dirExists = false; else return refuse("GRANT_DIR_UNSAFE", `${grantDir} cannot be examined`); }
-    if (dirExists) {
-      try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return refuse("GRANT_DIR_UNSAFE", e.message); }
-      const ls = listGrantDir();
-      if (!ls.ok || ls.names.length > 0) return refuse("GRANT_DIR_UNSAFE", `${grantDir} is not empty`); // REFUSAL:NOT_EMPTY
-    } else {
-      try { fsx.mkdirSync(grantDir, { mode: 0o755 }); fsx.chmodSync(grantDir, 0o755); } catch (e) { return refuse("GRANT_DIR_UNSAFE", `${grantDir} could not be created: ${String(e && e.code).slice(0, 40)}`); } // step 2
-    }
+    if (isMountPoint(stageDir, info0)) return refuse("GRANT_DIR_UNSAFE", `${stageDir} is already a mount point`); // REFUSAL:STAGE_ALREADY_MOUNTED
+    // Step 2: the stage (0700) and the final bind target (0755), both root-owned. An existing one must be a real, safe, empty directory.
+    const created = [];
+    const prepDir = (dir, mode) => {
+      let exists = true;
+      try { fsx.lstatSync(dir); } catch (e) { if (e && e.code === "ENOENT") exists = false; else return `${dir} cannot be examined`; }
+      if (exists) {
+        try { assertSafeDir(fsx, dir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return e.message; }
+        const ls = listGrantDir(dir);
+        if (!ls.ok || ls.names.length > 0) return `${dir} is not empty`; // REFUSAL:NOT_EMPTY
+        return null;
+      }
+      try { fsx.mkdirSync(dir, { mode }); fsx.chmodSync(dir, mode); created.push(dir); } catch (e) { return `${dir} could not be created: ${String(e && e.code).slice(0, 40)}`; }
+      return null;
+    };
+    const dirProblem = prepDir(stageDir, 0o700) ?? prepDir(grantDir, 0o755);
+    if (dirProblem !== null) { for (const d of created) { try { fsx.rmdirSync(d); } catch { /* an empty directory this verb made; best effort */ } } return refuse("GRANT_DIR_UNSAFE", dirProblem); }
     // From the mount on, every failure is undone by the unseal: no grant file, no mount, COLLECT_ONLY (or the stuck marker and GRANT_MOUNT_STUCK).
+    let bindIssued = false;
     const undo = (code, detail) => {
-      const left = unsealGrantDir(true);
+      const left = unsealGrantDir({ stage: true, final: bindIssued });
       if (left.length === 0) return refuse(code, detail);
       return refuse(left.includes("grant-unmount-failed") || left.includes("grant-mount-unreadable") ? "GRANT_MOUNT_STUCK" : code, `${detail}; cleanup incomplete: ${left.join(",")}`);
     };
-    if (mountRc(() => mountOps.mountTmpfs(grantDir)) !== 0) return undo("GRANT_MOUNT_FAILED", "the tmpfs could not be mounted"); // step 3
+    if (mountRc(() => mountOps.mountTmpfs(stageDir)) !== 0) return undo("GRANT_MOUNT_FAILED", "the tmpfs could not be mounted"); // step 3, on the STAGE path
     const info1 = readMountInfo();
-    if (info1 === null || !isMountPoint(grantDir, info1)) return undo("GRANT_MOUNT_FAILED", "the directory is not a mount point after the mount"); // the mount said yes but the table does not show it: the undo takes it away blind
-    try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return undo("GRANT_MOUNT_FAILED", `the mounted directory is not safe: ${e.message}`); } // step 4
-    const lsMounted = listGrantDir();
-    if (!lsMounted.ok || lsMounted.names.length > 0) return undo("GRANT_MOUNT_FAILED", "the mounted directory is not empty");
+    if (info1 === null || !isMountPoint(stageDir, info1)) return undo("GRANT_MOUNT_FAILED", "the stage is not a mount point after the mount"); // the mount said yes but the table does not show it: the undo takes it away blind
+    try { assertSafeDir(fsx, stageDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return undo("GRANT_MOUNT_FAILED", `the mounted stage is not safe: ${e.message}`); } // step 4
+    const lsMounted = listGrantDir(stageDir);
+    if (!lsMounted.ok || lsMounted.names.length > 0) return undo("GRANT_MOUNT_FAILED", "the mounted stage is not empty");
     // A close-only grant is issued already expired (expiresAt = issuedAt): the contract's after_expiry rule then allows closing SELLs only.
     const body = {
       class: GRANT_CLASS, grantId: grantRandom(), buildSha: sha, bootId: boot, nonce: grantRandom(), issuedAt: t, expiresAt: t + ttlMs,
@@ -1094,17 +1130,31 @@ function makeController(deps) {
     const text = grantFileText(body);
     const logLine = JSON.stringify({ grantId: body.grantId, issuedAt: t, expiresAt: body.expiresAt, ownerApprovalRef: ref, buildSha: sha, closeOnly, ...(closeOnly ? { quantity: qty } : {}) });
     try {
-      // Order: durable log first (a crash after it burns budget and the ref, never grants), nonce record, and the grant file LAST by atomic rename.
+      // Order: durable log first (a crash after it burns budget and the ref, never grants), nonce record, and the grant file LAST by atomic rename. All inside the stage: nothing is visible at the final path yet.
       atomicWrite(fsx, cfg.stateDir, grantLogFile, `${log.entries.map((e) => JSON.stringify(e)).join("\n")}${log.entries.length ? "\n" : ""}${logLine}\n`, 0o600);
-      atomicWrite(fsx, grantDir, nonceFile, `${body.nonce}\n`, 0o444);
-      atomicWrite(fsx, grantDir, grantFilePath(body.grantId), text, 0o400);
+      atomicWrite(fsx, stageDir, stageNonceFile, `${body.nonce}\n`, 0o444);
+      atomicWrite(fsx, stageDir, stageGrantFilePath(body.grantId), text, 0o400);
     } catch (e) {
       return undo("GRANT_WRITE_FAILED", String(e && (e.code || e.message)).slice(0, 80)); // step 5 failed
     }
-    // Step 6: the remount makes the per-mount AND the superblock options read-only. Step 7: the cloud's own rule, read back from the kernel's table.
-    if (mountRc(() => mountOps.remount(grantDir, "ro")) !== 0) return undo("GRANT_MOUNT_FAILED", "the remount read-only failed");
+    // Step 6: the remount makes the per-mount AND the superblock options read-only. Step 7: the cloud's own rule, read back from the kernel's table, for the stage.
+    if (mountRc(() => mountOps.remount(stageDir, "ro")) !== 0) return undo("GRANT_MOUNT_FAILED", "the remount read-only failed");
     const info2 = readMountInfo();
-    if (info2 === null || !isMountPoint(grantDir, info2) || !mountIsReadOnly(path.dirname(grantFilePath(body.grantId)), info2)) return undo("GRANT_NOT_SEALED", "the mount table does not show the directory read-only in both the mount and the superblock options"); // REFUSAL:NOT_SEALED
+    if (info2 === null || !isMountPoint(stageDir, info2) || !mountIsReadOnly(stageDir, info2)) return undo("GRANT_NOT_SEALED", "the mount table does not show the stage read-only in both the mount and the superblock options"); // REFUSAL:NOT_SEALED
+    // Step 8: ONE bind of the already read-only mount to the final directory. Never a bind followed by a remount: the service must see ro from the start.
+    bindIssued = true;
+    if (mountRc(() => mountOps.bind(stageDir, grantDir)) !== 0) return undo("GRANT_MOUNT_FAILED", "the bind to the grant directory failed");
+    // Step 9: the FINAL path, read back from the kernel's table with the cloud's rule, then looked at: a safe directory that shows exactly this grant and nonce.
+    const info3 = readMountInfo();
+    if (info3 === null || !isMountPoint(grantDir, info3) || !mountIsReadOnly(grantDir, info3)) return undo("GRANT_NOT_SEALED", "the mount table does not show the grant directory read-only in both the mount and the superblock options"); // REFUSAL:FINAL_NOT_SEALED
+    try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return undo("GRANT_NOT_SEALED", `the bound directory is not safe: ${e.message}`); }
+    try {
+      const visible = listGrantDir(grantDir);
+      const gp = grantFilePath(body.grantId);
+      const st = fsx.lstatSync(gp);
+      if (!visible.ok || [...visible.names].sort().join() !== [path.basename(gp), GRANT_NONCE_NAME].sort().join()) throw new ControlError("GRANT_NOT_VISIBLE", "the bound directory does not show exactly the grant and the nonce record");
+      if (!st.isFile() || st.uid !== cfg.expectedUid || (st.mode & 0o777) !== 0o400 || readNoFollow(fsx, gp) !== text || readNoFollow(fsx, nonceFile) !== `${body.nonce}\n`) throw new ControlError("GRANT_NOT_VISIBLE", "the grant file at the grant directory is not the file that was written");
+    } catch (e) { return undo("GRANT_NOT_SEALED", `the grant is not visible at the grant directory: ${String(e && e.message).slice(0, 100)}`); }
     // CP4b D5, the SAME atomic step: the grant exists, so the order mode is written and the runtime restarted into it. Any failure puts the whole host back
     // to COLLECT_ONLY with no grant (the collect verb does that and verifies it); nothing is left half done.
     const entered = await enterOrderMode(body.grantId, cur);
