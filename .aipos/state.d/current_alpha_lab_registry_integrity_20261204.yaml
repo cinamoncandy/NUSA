@@ -1,0 +1,22 @@
+current_alpha_lab_registry_integrity_20261204:
+  work_order: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
+  status: PROPOSED
+  source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
+  current_e4_followup_head: ca39be0e340742bdcef2ee07b276c79221e2d535
+  current_e4_followup_note: "Synthetic P2-2 regression tests added; exact-head CI and fresh independent review remain pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
+  proposed_owner: claude
+  implementation_started: false
+  production_registry_accessed: false
+  production_registry_modified: false
+  production_anchor_initialized: false
+  blocker: "Canonical E1 registry ENOENT currently may map to emptyState(), which can reset observable annual alpha spend. The E4 lstat/readRegistry sequence also has a TOCTOU race."
+  proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
+  test_policy: "Synthetic temporary files only. The real registry, hypotheses, results, market data, and protected windows remain unopened."
+  required_sequence:
+    - "Owner accepts the E1 integrity work order."
+    - "Claude implements the E1 strict anchored reader in a separate Draft PR; independent exact-head review and CI pass."
+    - "Codex updates E4 #3358 to use the strict reader and removes lstat prechecking; new exact-head review and CI pass."
+    - "Separate owner-authorized audited PR initializes the production checkpoint."
+    - "Only then may new registrations or comparison experiments depend on E1/E4 accounting."
+  verification: "Not run; this is a documentation proposal."
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
