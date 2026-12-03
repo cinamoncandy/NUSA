@@ -22,7 +22,7 @@
 
 ## 빌드 값 (CP6 #3418 병합 시점의 계산값)
 - 병합 커밋: `69cccfa8970e8c5511410a2344310920361a8cca`
-- `deploy/control` manifest-sha256 (install.sh 제외 11개 파일, 이 커밋 기준): `843c9e5b6ef01632287c528261fad71ac22f345cd788298ade721ecea5ef0952`
+- `deploy/control` manifest-sha256 (install.sh 제외 11개 파일, 이 PR의 head 기준): `9c05e99c2d27e37c80b73ffefeb55bd2d67c4770ed6194f0db61b39e78d06ed7`. 이 값은 이 PR의 head 기준이에요. 설치 전에 병합된 커밋에서 다시 계산하세요(값이 다르면 설치 미리보기가 FAIL로 멈추는데, 그게 안전한 결과예요)
 - 이 값은 **이 커밋을 그대로 배포했을 때** 맞아요. 나중 커밋을 배포하면 `deploy/control`이 바뀌지 않은 경우에만 같은 값이고, 바뀌었으면 다시 계산해야 해요. 서버의 미리 보기가 manifest 불일치를 FAIL로 알려 줘요. 불일치하면 멈추세요.
 - 직접 계산하는 법(릴리스 폴더에서): `cd <릴리스 폴더>/deploy/control && find . -type f ! -name install.sh -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1`
 
