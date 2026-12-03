@@ -142,6 +142,7 @@ function activationGuardProgram(source) {
   const lines = guard.run.trim().split("\n");
   assert.equal(lines.length, 2, "guard must run only the fail-fast setup and the Node command");
   assert.equal(lines[0], "set -euo pipefail");
+  // The workflow single-quotes the node -e argument; an apostrophe would end that shell argument.
   const match = /^node -e '([^']*)'$/.exec(lines[1]);
   assert.ok(match, "the parsed guard must contain only the expected fail-closed Node command");
   return match[1];

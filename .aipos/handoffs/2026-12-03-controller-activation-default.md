@@ -23,7 +23,7 @@ Run `47069626223` on later main `ca136ed91e899ee0ead1a6b7b46401f853055d30` was `
 
 ## Implemented scope (Draft PR #3433)
 
-The workflow keeps the `activation` input for compatibility, defaults it to `controller`, and offers only that choice. A defensive guard rejects missing or unexpected values before backup. The direct helper activation step is removed; every normal release uses the existing controller. The verdict receives literal `ACTIVATION=controller` and the verdict script rejects missing or unsupported activation rather than defaulting to helper. Existing helper stage, preflight, and backup uses remain unchanged.
+The workflow keeps the `activation` input for compatibility, defaults it to `controller`, and offers only that choice. A defensive guard rejects missing or unexpected values before backup. That guard also runs for `stage_only`, so stage-only dispatches require `activation=controller` (normally supplied by the default). The direct helper activation step is removed; every normal release uses the existing controller. The verdict receives literal `ACTIVATION=controller` and the verdict script rejects missing or unsupported activation rather than defaulting to helper. Existing helper stage, preflight, and backup uses remain unchanged.
 
 The repository-local inventory inspected all 55 workflow YAML files and found no other workflow dispatch or verdict-script caller that needs migration. External UI/API callers remain unenumerable from the repository.
 
