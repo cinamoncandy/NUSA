@@ -8,10 +8,14 @@ const blockPredicate = helper.match(/^backup_device_is_block\(\) \{[\s\S]*?^\}/m
 const directDiskPredicate = helper.match(/^backup_device_is_direct_disk_name\(\) \{[\s\S]*?^\}/m)?.[0];
 const directoryPredicate = helper.match(/^backup_path_is_directory\(\) \{[\s\S]*?^\}/m)?.[0];
 const resolver = helper.match(/^backup_block_device_for_paths\(\) \{[\s\S]*?^\}/m)?.[0];
+const bandwidthConstants = helper.match(/^readonly BACKUP_IO_BANDWIDTH_[A-Z_]+=\d+$/gm)?.join("\n");
+const bandwidthValidator = helper.match(/^backup_io_bandwidth_is_valid\(\) \{[\s\S]*?^\}/m)?.[0];
 assert.ok(blockPredicate, "root-owned helper must define the block-device predicate");
 assert.ok(directDiskPredicate, "root-owned helper must define the strict direct-disk predicate");
 assert.ok(directoryPredicate, "root-owned helper must define the backup-directory predicate");
 assert.ok(resolver, "root-owned helper must contain the canonical backup topology resolver");
+assert.ok(bandwidthConstants, "root-owned helper must define the bounded backup bandwidth constants");
+assert.ok(bandwidthValidator, "root-owned helper must validate the backup bandwidth constant");
 
 function runResolver({ mounts, devices, blocks = ["/dev/sda1", "/dev/sda"] }) {
   const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -78,6 +82,80 @@ function singleDisk({ stateSource = "/dev/sda1", backupSource = stateSource, sta
   return { mounts, devices };
 }
 
+function runBandwidthValidator(source, value) {
+  const constants = source.match(/^readonly BACKUP_IO_BANDWIDTH_[A-Z_]+=\d+$/gm)?.join("\n") ?? "";
+  const validator = source.match(/^backup_io_bandwidth_is_valid\(\) \{[\s\S]*?^\}/m)?.[0] ?? "";
+  return spawnSync("bash", ["-s", "--", String(value)], {
+    encoding: "utf8",
+    input: `set -uo pipefail\n${constants}\n${validator}\nbackup_io_bandwidth_is_valid \"$1\"\n`,
+  });
+}
+
+function assertBandwidthBoundaries(source) {
+  const values = Object.fromEntries([...source.matchAll(/^readonly (BACKUP_IO_BANDWIDTH_[A-Z_]+)=(\d+)$/gm)].map((match) => [match[1], Number(match[2])]));
+  const minimum = values.BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND;
+  const maximum = values.BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND;
+  const cap = values.BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND;
+  assert.equal(minimum, 1024 * 1024);
+  assert.equal(maximum, 64 * 1024 * 1024);
+  assert.equal(cap, 16 * 1024 * 1024);
+  for (const accepted of [minimum, cap, maximum]) {
+    const result = runBandwidthValidator(source, accepted);
+    assert.equal(result.status, 0, `${accepted} B/s should be accepted: ${result.stderr}`);
+  }
+  for (const refused of [minimum - 1, maximum + 1, 0, "", "NaN", "1.5", "010", "999999999999999999"]) {
+    const result = runBandwidthValidator(source, refused);
+    assert.notEqual(result.status, 0, `${String(refused)} must be refused`);
+  }
+}
+
+function assertBackupIoContract(source) {
+  const backupStart = source.indexOf("  backup)");
+  const backupEnd = source.indexOf("\n\n  preflight)", backupStart);
+  const backupCase = source.slice(backupStart, backupEnd);
+  const resolverBody = source.match(/^backup_block_device_for_paths\(\) \{[\s\S]*?^\}/m)?.[0] ?? "";
+  assert.match(source, /readonly BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND=16777216/);
+  assert.match(source, /readonly BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND=1048576/);
+  assert.match(source, /readonly BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND=67108864/);
+  assert.match(backupCase, /backup_io_bandwidth_is_valid "\$BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND"/);
+  assert.match(backupCase, /IOReadBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
+  assert.match(backupCase, /IOWriteBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
+  assert.doesNotMatch(backupCase, /IO(?:Read|Write)BandwidthMax=\$\{backup_device\} 1048576/);
+  assert.match(backupCase, /systemd-run --quiet --collect --scope/);
+  assert.match(backupCase, /nice -n 19 runuser -u "\$SERVICE_USER"/);
+  assert.match(resolverBody, /\[\[ "\$state_disk" == "\$backup_disk" \]\]/);
+  assert.match(resolverBody, /backup directory and state database are on different backing disks/);
+}
+
+test("backup bandwidth stays shared, bounded and mutation-checked without changing backup isolation", () => {
+  assertBandwidthBoundaries(helper);
+  assertBackupIoContract(helper);
+
+  const validator = helper.match(/^backup_io_bandwidth_is_valid\(\) \{[\s\S]*?^\}/m)?.[0];
+  assert.ok(validator);
+  const minimumGuard = "numeric >= BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND && ";
+  const maximumGuard = " && numeric <= BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND";
+  const withoutMinimum = helper.replace(validator, validator.replace(minimumGuard, ""));
+  const withoutMaximum = helper.replace(validator, validator.replace(maximumGuard, ""));
+  assert.notEqual(withoutMinimum, helper, "minimum-bound mutation fixture must alter the validator");
+  assert.notEqual(withoutMaximum, helper, "maximum-bound mutation fixture must alter the validator");
+  assert.throws(() => assertBandwidthBoundaries(withoutMinimum), "removing the minimum guard must be detected");
+  assert.throws(() => assertBandwidthBoundaries(withoutMaximum), "removing the maximum guard must be detected");
+
+  const differentWriteCap = helper.replace(
+    "IOWriteBandwidthMax=${backup_device} ${BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND}",
+    "IOWriteBandwidthMax=${backup_device} ${BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND}",
+  );
+  assert.throws(() => assertBackupIoContract(differentWriteCap), "read and write caps must use the same constant");
+  assert.throws(() => assertBackupIoContract(helper.replace("systemd-run --quiet --collect --scope", "systemd-run --quiet --collect")), "scope removal must be detected");
+  assert.throws(() => assertBackupIoContract(helper.replace("nice -n 19 runuser", "runuser")), "nice 19 removal must be detected");
+
+  const topologyGuard = /  \[\[ "\$state_disk" == "\$backup_disk" \]\] \\\n    \|\| \{ die "backup directory and state database are on different backing disks"; return 1; \}/;
+  const withoutTopologyGuard = helper.replace(topologyGuard, "  true");
+  assert.notEqual(withoutTopologyGuard, helper, "topology mutation fixture must alter the helper");
+  assert.throws(() => assertBackupIoContract(withoutTopologyGuard), "removing the single-disk guard must be detected");
+});
+
 test("the installed root-owned helper resolves the first backup without reading a resolver from the old release", () => {
   const helperDefinition = helper.indexOf("backup_block_device_for_paths() {");
   const dispatch = helper.indexOf('case "$verb" in');
@@ -86,8 +164,8 @@ test("the installed root-owned helper resolves the first backup without reading 
   assert.ok(helperDefinition >= 0 && helperDefinition < dispatch);
   assert.match(backupCase, /backup_block_device_for_paths "\$state_db" "\$backup_dir"/);
   assert.doesNotMatch(backupCase, /script_in .*oracle-backup-device/);
-  assert.match(backupCase, /IOReadBandwidthMax=\$\{backup_device\} 1048576/);
-  assert.match(backupCase, /IOWriteBandwidthMax=\$\{backup_device\} 1048576/);
+  assert.match(backupCase, /IOReadBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
+  assert.match(backupCase, /IOWriteBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
 
   const fixture = singleDisk();
   const result = runResolver(fixture);

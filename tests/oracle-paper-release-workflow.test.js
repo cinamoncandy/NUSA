@@ -320,8 +320,12 @@ test("the privileged backup resolves both paths inside the reviewed root-owned h
   assert.match(resolver, /ext4 \|\| "\$state_fstype" == xfs/, "bounded backup supports only explicitly reviewed local filesystems");
   assert.match(resolver, /different backing disks/);
   assert.match(resolver, /backup_device_is_direct_disk_name/, "direct-disk names have a stricter device-path predicate");
-  assert.match(backup, /IOReadBandwidthMax=\$\{backup_device\} 1048576/);
-  assert.match(backup, /IOWriteBandwidthMax=\$\{backup_device\} 1048576/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND=16777216/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND=1048576/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND=67108864/);
+  assert.match(backup, /backup_io_bandwidth_is_valid "\$BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND"/);
+  assert.match(backup, /IOReadBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
+  assert.match(backup, /IOWriteBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
   assert.ok(backup.indexOf("backup_block_device_for_paths") < backup.indexOf("systemd-run"), "topology validation must finish before the backup process starts");
   assert.match(backup, /systemd-run --quiet --collect --scope/);
   assert.match(backup, /nice -n 19 runuser -u "\$SERVICE_USER"/);
@@ -567,6 +571,19 @@ test("the wrapper runs the exact-release validation and activation scripts", () 
   }
   assert.match(runbook, /nusa-release-step activate/, "the runbook must document the atomic activation boundary");
   assert.match(wrapper, /script_in\(\)/, "scripts are read from the release being deployed");
+});
+
+test("the runbook gates root-owned helper installation on the reviewed source and SHA-256", () => {
+  assert.match(runbook, /Install a reviewed helper before the next release/);
+  assert.match(runbook, /no release workflow running/);
+  assert.match(runbook, /RELEASE_SOURCE_SHA=/);
+  assert.match(runbook, /EXPECTED_HELPER_SHA=/);
+  assert.match(runbook, /test "\$\(git rev-parse origin\/main\)" = "\$RELEASE_SOURCE_SHA"/);
+  assert.match(runbook, /git show "\$\{RELEASE_SOURCE_SHA\}:deploy\/oracle\/nusa-release-step\.sh"/);
+  assert.match(runbook, /sha256sum --check/);
+  assert.match(runbook, /sudo install -o root -g root -m 0755/);
+  assert.match(runbook, /sudo cmp --silent/);
+  assert.match(runbook, /This installation step changes only the root-owned helper/);
 });
 
 test("the release is dispatch-only and holds no repository write authority", () => {
