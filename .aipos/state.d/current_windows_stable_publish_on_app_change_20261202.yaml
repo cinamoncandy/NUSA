@@ -8,7 +8,8 @@ current_windows_stable_publish_on_app_change_20261202:
   branch: codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
   pull_request: 3413
   reviewed_head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
-  current_main_sha_at_reconciliation: 69cccfa8970e8c5511410a2344310920361a8cca
+  current_main_sha_at_reconciliation: ae2c18172c99e3566abca32b0796a02dd911b47e
+  synchronization_merge_commit: 9847c9825799635259d04a6f10c131693e1d26ff
   implementation_base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
   implementation_follow_up_commit: 6313f5d01
   initial_implementation_commit: b32a204c27e415848e27794745ac5c7f2c75b6bb
@@ -46,10 +47,10 @@ current_windows_stable_publish_on_app_change_20261202:
       - "Restricted LIVE Capability Surface Guard 46920878856"
       - "Restricted LIVE Activation Rehearsal 46920878867"
       - "Restricted LIVE Transport Credential Readiness 46920878625"
-    successor_head_status: "Pending: this AIPOS reconciliation changes the PR head; check CI on the resulting exact head."
+    successor_head_status: "Pending after main synchronization and this AIPOS reconciliation; check CI on the live PR head, never on a prior SHA."
   validation:
     author_reported: "Focused Windows tests 45/45; the temporary mutation removing CRLF normalization failed the new regression test as intended; npm run preflight with NODE_PATH pointing to the repository-locked js-yaml 4.3.2 passed all five components; strict AIPOS YAML parsed 873 files; workflow authority-map (55), action-pin, platform-independent, repository portability, AIPOS drift and cross-AI conformance checks passed."
-    independently_reexecuted: "The independent reviewer did not rerun local tests, mutation tests, or preflight."
+    independently_reexecuted: "After synchronizing main: 45/45 focused Windows tests pass, including the mutation suite; npm run preflight, workflow authority-map, action-pin, platform-independent-test, and diff checks pass. The prior independent reviewer did not rerun their original local tests or preflight."
     environment_limit: "Direct pnpm commands could not create the configured user-data directory; no dependencies were installed. The documented node --stdout CURRENT_TRUTH fallback succeeded."
   limits: "The GitHub workflow was not dispatched and no live release publication was attempted. The compare API count invariants are fixture-tested; actual GitHub release/compare endpoint behavior remains unverified."
   next: "After pushing this AIPOS-only reconciliation, verify CI for the resulting exact PR head and obtain a fresh non-author review for that head. Keep PR #3413 Draft; the owner decides Ready. Do not dispatch a release."

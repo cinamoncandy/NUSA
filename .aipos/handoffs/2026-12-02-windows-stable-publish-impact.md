@@ -1,6 +1,16 @@
 # Handoff — Windows stable publish impact filter (2026-12-02)
 
-## Current work
+## Current status (updated 2026-12-03)
+
+- PR #3413 remains OPEN / Draft. The branch is synchronized with current `main` at `ae2c18172c99e3566abca32b0796a02dd911b47e` by merge commit `9847c9825799635259d04a6f10c131693e1d26ff`; the implementation and review findings were unchanged by the sync.
+- After synchronization, the four focused Windows test files pass 45/45, including the mutation suite. `npm run preflight`, workflow authority-map validation, action-pin validation, platform-independent-test validation, and `git diff --check` also pass.
+- These are local results before this AIPOS reconciliation commit. Exact-head CI for the eventual PR head and fresh non-author review remain pending. Keep Draft. Do not dispatch a release workflow.
+
+## Historical review and implementation record
+
+The entries below describe the earlier `d68b8ac3` review snapshot; the current branch/base state is listed above.
+
+## Historical work snapshot
 
 - Work order: `WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE`, supplied in Draft PR [#3412](https://github.com/cinamoncandy/NUSA/pull/3412). The source work order has since merged.
 - Implementation branch: `codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE`.
