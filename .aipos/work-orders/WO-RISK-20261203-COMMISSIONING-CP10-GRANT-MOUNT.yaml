@@ -1,0 +1,47 @@
+id: WO-RISK-20261203-COMMISSIONING-CP10-GRANT-MOUNT
+title: "Commissioning permit CP10: the controller creates, fills and seals the grant directory as a read-only tmpfs, so the cloud's existing read-only-mount check can pass on the real host"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+authority_impact: none
+owner_request: "2026-12-03 (A). The first commissioning grant (build 8b00cc98) was refused by the controller with GRANT_DIR_UNSAFE: /run/nusa-commissioning is missing. Reading the code showed a second, deeper gap: nothing in the repository creates that directory or mounts it, and the cloud accepts a grant only when its directory is a read-only mount in /proc/self/mountinfo with BOTH the mount options and the superblock options containing ro. A systemd bind or ProtectSystem=strict only sets the mount option, so folder-plus-bind cannot pass. The owner chose option A: fix the host side, keep the cloud's check as it is."
+facts_read:
+  - "deploy/control/nusa-control.js: grantDir /run/nusa-commissioning; grant-orders runs assertSafeDir (real directory, root-owned, no group or other write, ancestors checked) and refuses GRANT_DIR_UNSAFE before any write."
+  - "apps/cloud/src/commissioningAuthority.ts: GrantFileFacts.readOnlyMount comes from mountIsReadOnly(dirname(path), /proc/self/mountinfo): the best-matching mount point of the grant directory must have 'ro' in the per-mount options AND 'ro' in the superblock options (the fields after the ' - ' separator). The grant is also checked for root owner, mode without group or other write, buildSha, bootId, nonce, expiry and clock."
+  - "nusa.service (deploy/cloud-paper) uses ProtectSystem=strict and PrivateTmp=true; no unit, drop-in, tmpfiles entry or installer step creates or mounts /run/nusa-commissioning."
+  - "The CP1 and CP2 tests use fake file systems and fake mountinfo; no test or run has exercised a real mount."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. The cloud's readOnlyMount check, every refusal and every cap stay EXACTLY as they are: this work order must not weaken, bypass or special-case any check."
+  - "Orders stay OFF by default. Without a grant there is no mount, no directory and no order mode; the shipped defaults, the golden no-grant test and the default-off pins stay green unchanged."
+  - "The mount lifecycle is owned by the root controller only. The cloud never mounts, remounts, writes or deletes anything there."
+  - "Fail closed at every step: if any step fails, the end state is 'no grant file, no mount, COLLECT_ONLY', or, if an unmount cannot complete, an explicit unsealed-state marker plus a refusal of every later grant until the owner clears it (never a half-sealed grant)."
+  - "No real host action, key or market data in the code work; the host rehearsal H1 is a separate owner-run, reversible runbook step with no service restart."
+  - "One branch, one draft PR, a non-author review of the EXACT head, no self-approval, no merge by the author. Release-path-sensitive; the controller changes, so the owner re-stages and re-runs install.sh --upgrade-controller afterwards (a new manifest hash)."
+design:
+  lifecycle:
+    seal: "grant-orders, AFTER every existing refusal check and BEFORE writing the grant file: (1) refuse unless /run/nusa-commissioning is absent or an empty real root-owned directory that is not a mount point; (2) create it root:root 0755 if absent; (3) mount -t tmpfs with nosuid,nodev,noexec, a small size (for example 1m) and mode 0755 over it; (4) assertSafeDir on the mounted directory; (5) write the nonce, the grant (temp name, fsync, rename) and the grant log exactly as today; (6) mount -o remount,ro so that BOTH the mount and the superblock options carry ro; (7) read /proc/self/mountinfo and verify the best mount for the directory shows ro and ro (the cloud's own rule, imported from one shared function, never copied); only then report success and enter the order mode. Any failure from (3) on: remove the grant, remount rw if needed, unmount, and refuse."
+    unseal: "stop, collect, expiry (the verify timer), a gate denial, a boot start gate and a crash restart: remount rw, delete grant and nonce files, unmount. If the remount or unmount fails, delete what can be deleted, write the unsealed-state marker, keep COLLECT_ONLY and refuse every new grant (new code GRANT_MOUNT_STUCK) until the owner clears it."
+    reboot: "A tmpfs under /run is gone at reboot; nothing to clean; the start gate still verifies and removes any orphan directory."
+  visibility_to_the_cloud: "nusa.service runs with ProtectSystem=strict and its own mount namespace. The new mount must be visible to it with ro/ro. This is the main unknown: a reversible host rehearsal H1 proves it BEFORE any grant."
+deliverables:
+  - id: M1
+    what: "Shared pure function for the read-only-mount rule used by both the controller and the cloud (one source, two callers), with tests that give it real /proc/self/mountinfo lines: ro/ro passes; a bind mount with ro mount options and rw superblock fails; rw/rw fails; missing mount fails."
+  - id: M2
+    what: "Controller: the seal and unseal steps above in nusa-control.js, with an injectable mount, remount, umount and mountinfo reader so tests can run on a fake host; new refusal codes (for example GRANT_MOUNT_FAILED, GRANT_NOT_SEALED, GRANT_MOUNT_STUCK) with a test per refusal."
+  - id: M3
+    what: "Tests: every failure point of the seal (each of steps 1 to 7 failing) ends in 'no grant file, no mount, COLLECT_ONLY' or the stuck marker; unseal on stop, collect, expiry, gate denial, boot and crash; a grant file written but the remount failing is never left readable; the grant-status verb reports sealed or unsealed; a mutation check of every new decision; the existing CP1, CP2, CP4, CP4b, CP6 and CP8 tests pass unchanged except where they assert the old plain directory."
+  - id: H1
+    what: "Owner-run host rehearsal runbook (docs/operations), reversible, no service restart, no grant: create a scratch tmpfs at a throwaway path under /run, remount it ro, and from inside the nusa.service mount namespace (nsenter on the main pid) read /proc/self/mountinfo and show whether the scratch mount appears with ro/ro; then unmount it. The result decides whether the real mount path works under ProtectSystem=strict. If it does not, STOP and report; a follow-up work order then decides a unit drop-in (for example a service-level mount setting), never a weaker check."
+  - id: H2
+    what: "Docs: design, release proposal, ADR and the CP5 owner guide updated to the real mechanism and the new refusal codes; the guide gets the H1 step before the first grant and the new manifest hash after the merge."
+acceptance_tests:
+  - "T1 the shared rule: the exact mountinfo fixtures of M1 (bind-ro with rw superblock is refused)."
+  - "T2 the seal and unseal state machine of M2 and M3 on the fake host, including a crash injected at every step."
+  - "T3 golden no-grant, default-off pins, and the cloud's own readOnlyMount tests pass unchanged."
+  - "T4 validate-platform-independent-tests, validate-repository-portability, AIPOS validators and the unreached-baseline rule pass."
+allowed_paths: ["deploy/control/nusa-control.js", "deploy/control/nusa-control.sh (only the unseal in the stop fallback)", "apps/cloud/src/commissioningAuthority.ts (only to move the mountinfo rule into one shared function without changing its result)", "a small shared module for the rule", "co-located tests and tests/", "docs/ and docs/operations/ (H1 and H2)", ".aipos/decisions/, .aipos/handoffs/, .aipos/state.d/", "apps/cloud/src/moduleQualificationV1.ts (EXECUTION blob rebind only, if the boundary source changes) and its test pin"]
+forbidden_paths: [".github/workflows/**", "deploy/cloud-paper/** unit files (a unit change needs its own work order after H1)", "any policy, threshold, limit or capital file", "the statistical permit authority", "any real host, secret or market data"]
+out_of_scope: ["relaxing the cloud's read-only mount check (rejected option B)", "running any host command (H1 is the owner's)", "the first grant itself (CP5)"]
+fixed_order: "After the owner says Ready on this plan. The first commissioning grant waits for CP10 merged, staged, the controller re-installed and H1 showing ro/ro inside the service namespace."
