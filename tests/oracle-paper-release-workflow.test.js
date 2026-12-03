@@ -1,7 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const yaml = require("js-yaml");
+const { isControllerActivation } = require("../scripts/release-verdict.js");
 
 const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
 const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
@@ -76,17 +78,130 @@ function assertVerdictBackupScenario(source, { stageOnly, backupResult, releaseR
 
 function assertStageOnlyActivationGuards(source) {
   const release = jobSection(source, "release");
-  for (const [activation, name] of [
-    ["helper", "Atomically activate exact release and prove both runtimes (helper)"],
-    ["controller", "Release through the host controller"],
+  const at = release.indexOf("- name: Release through the host controller");
+  assert.ok(at >= 0, "the controller activation step must remain present");
+  const next = release.indexOf("\n      - name:", at + 10);
+  const step = release.slice(at, next < 0 ? release.length : next);
+  assert.match(step, /if: steps\.source_fresh\.outputs\.fresh == 'true' && !inputs\.stage_only/);
+  assert.doesNotMatch(step, /inputs\.activation/, "activation routing must not depend on the dispatch input");
+}
+
+function assertControllerOnlyWorkflow(source) {
+  const parsed = yaml.load(source);
+  const activationInput = parsed.on.workflow_dispatch.inputs.activation;
+  assert.equal(activationInput.type, "choice");
+  assert.equal(activationInput.default, "controller");
+  assert.deepEqual(activationInput.options, ["controller"]);
+
+  const prepare = parsed.jobs.prepare;
+  const guard = prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard, "the controller-only guard must run in prepare, before backup and activation");
+  assert.equal(guard.env.ACTIVATION, "${{ inputs.activation }}");
+  assert.notEqual(guard["continue-on-error"], true, "a failed activation guard must not be ignored");
+  assert.match(guard.run, /if \(!isControllerActivation\(process\.env\.ACTIVATION\)\)/, "missing or unexpected input must fail closed");
+  const guardIndex = prepare.steps.indexOf(guard);
+  const buildIndex = prepare.steps.findIndex((step) => step.name === "Install locked dependencies and build");
+  assert.ok(guardIndex >= 0 && buildIndex > guardIndex, "guard must execute before build and backup");
+  assert.equal(parsed.jobs.backup.needs, "prepare", "backup is blocked when prepare's guard fails");
+  assert.ok(Array.isArray(parsed.jobs.release.needs) && parsed.jobs.release.needs.includes("prepare") && parsed.jobs.release.needs.includes("backup"),
+    "release activation depends on the guarded prepare job and backup");
+
+  const release = parsed.jobs.release;
+  const activationSteps = release.steps.filter((step) => step.name === "Release through the host controller");
+  assert.equal(activationSteps.length, 1, "controller is the only activation route");
+  assert.match(activationSteps[0].if, /!inputs\.stage_only/);
+  assert.doesNotMatch(activationSteps[0].if, /inputs\.activation/, "input is not a route selector");
+  assert.doesNotMatch(source, /inputs\.activation == 'helper'|sudo "\$STEP" activate/, "direct helper activation path must be absent");
+  assert.equal(parsed.jobs.verdict.env.ACTIVATION, "controller", "verdict mode is fixed, independent of dispatch input");
+}
+
+test("the defensive controller guard rejects missing or unexpected modes before dependent jobs", () => {
+  for (const activation of [undefined, null, "", "helper", "unknown", false]) {
+    assert.equal(isControllerActivation(activation), false, String(activation));
+  }
+  assert.equal(isControllerActivation("controller"), true);
+
+  const parsed = yaml.load(workflow);
+  const guard = parsed.jobs.prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard);
+  assert.match(guard.run, /if \(!isControllerActivation\(process\.env\.ACTIVATION\)\)/);
+  assert.equal(parsed.jobs.backup.needs, "prepare");
+  assert.ok(parsed.jobs.release.needs.includes("prepare") && parsed.jobs.release.needs.includes("backup"));
+});
+
+
+function parsedControllerGuard(source) {
+  const parsed = yaml.load(source);
+  const guard = parsed.jobs.prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard, "the actual pre-backup activation guard must be present");
+  return guard;
+}
+
+function activationGuardProgram(source) {
+  const guard = parsedControllerGuard(source);
+  const lines = guard.run.trim().split("\n");
+  assert.equal(lines.length, 2, "guard must run only the fail-fast setup and the Node command");
+  assert.equal(lines[0], "set -euo pipefail");
+  // The workflow single-quotes the node -e argument; an apostrophe would end that shell argument.
+  const match = /^node -e '([^']*)'$/.exec(lines[1]);
+  assert.ok(match, "the parsed guard must contain only the expected fail-closed Node command");
+  return match[1];
+}
+function runActivationGuard(source, activation) {
+  const env = { ...process.env };
+  if (activation === undefined) delete env.ACTIVATION;
+  else env.ACTIVATION = String(activation);
+  return spawnSync(process.execPath, ["-e", activationGuardProgram(source)], {
+    cwd: process.cwd(),
+    env,
+    encoding: "utf8",
+  });
+}
+
+function assertActivationGuardExitBehavior(source) {
+  const accepted = runActivationGuard(source, "controller");
+  assert.equal(accepted.error, undefined, accepted.error?.message);
+  assert.equal(accepted.status, 0, accepted.stderr);
+
+  for (const [label, activation] of [
+    ["missing", undefined],
+    ["empty", ""],
+    ["helper", "helper"],
+    ["unknown", "unknown"],
   ]) {
-    const at = release.indexOf(`- name: ${name}`);
-    assert.ok(at >= 0, `${activation} activation step must remain present`);
-    const next = release.indexOf("\n      - name:", at + 10);
-    const step = release.slice(at, next < 0 ? release.length : next);
-    assert.match(step, new RegExp(`if: steps\\.source_fresh\\.outputs\\.fresh == 'true' && !inputs\\.stage_only && inputs\\.activation == '${activation}'`));
+    const rejected = runActivationGuard(source, activation);
+    assert.equal(rejected.error, undefined, String(label));
+    assert.equal(rejected.status, 1, String(label) + ": the actual guard command must fail closed");
   }
 }
+
+test("the parsed pre-backup guard exits nonzero for missing and unsupported modes", () => {
+  assertActivationGuardExitBehavior(workflow);
+
+  const withoutFailureExit = workflow.replace("process.exit(1);", "void 0;");
+  assert.notEqual(withoutFailureExit, workflow, "the process.exit mutation fixture must alter the workflow");
+  assert.throws(
+    () => assertActivationGuardExitBehavior(withoutFailureExit),
+    "removing process.exit(1) must be detected by the isolated command test",
+  );
+});
+
+
+test("controller-only workflow contract catches helper routes and weakened mode/verdict guards", () => {
+  assertControllerOnlyWorkflow(workflow);
+  const mutations = [
+    workflow.replace("          - controller\n", "          - controller\n          - helper\n"),
+    workflow.replace("if (!isControllerActivation(process.env.ACTIVATION))", "if (isControllerActivation(process.env.ACTIVATION))"),
+    workflow.replace("ACTIVATION: controller", "ACTIVATION: ${{ inputs.activation }}"),
+    workflow.replace("      - name: Release through the host controller", '      - name: Direct helper activation\n        run: sudo "$STEP" activate "$SOURCE_SHA"\n      - name: Release through the host controller'),
+  ];
+  const guardStep = "      - name: Require controller-only activation before backup\n";
+  mutations.push(workflow.replace(guardStep, guardStep + "        continue-on-error: true\n"));
+  for (const [index, mutated] of mutations.entries()) {
+    assert.notEqual(mutated, workflow, `mutation ${index + 1} must alter the workflow`);
+    assert.throws(() => assertControllerOnlyWorkflow(mutated), `workflow mutation ${index + 1} must be detected`);
+  }
+});
 
 function assertPreservedReleaseGuards(source) {
   const prepare = jobSection(source, "prepare");
@@ -155,10 +270,10 @@ test("release workflow parses as YAML with LF and CRLF and keeps its safety gate
     assert.match(summaryStep.if, /needs\.backup\.result == 'skipped'/);
     assert.match(summaryStep.run, /Backup: not required for stage_only \(skipped by design\)\./);
 
-    const activationSteps = parsed.jobs.release.steps.filter((step) =>
-      step.name === "Atomically activate exact release and prove both runtimes (helper)" || step.name === "Release through the host controller");
-    assert.equal(activationSteps.length, 2, `${source.name}: helper and controller activation steps remain present`);
-    for (const step of activationSteps) assert.match(step.if, /!inputs\.stage_only/);
+    assertControllerOnlyWorkflow(source.text);
+    const activationSteps = parsed.jobs.release.steps.filter((step) => step.name === "Release through the host controller");
+    assert.equal(activationSteps.length, 1, `${source.name}: controller is the only activation step`);
+    assert.match(activationSteps[0].if, /!inputs\.stage_only/);
   }
 });
 
@@ -188,33 +303,23 @@ test("release staging is possible after only the intentional backup skip; activa
     stageOnly: true, prepareResult: "failure", backupResult: "skipped", expectedToRun: false,
   }), "removing the prepared-source requirement must be detected");
 
-  for (const activation of ["helper", "controller"]) {
-    const stepName = activation === "helper"
-      ? "Atomically activate exact release and prove both runtimes (helper)"
-      : "Release through the host controller";
-    const at = workflow.indexOf(`- name: ${stepName}`);
-    const next = workflow.indexOf("\n      - name:", at + 10);
-    const step = workflow.slice(at, next < 0 ? workflow.length : next);
-    assert.match(step, /!inputs\.stage_only/, `${activation} activation remains unreachable in stage_only mode`);
-    assert.match(step, new RegExp(`inputs\\.activation == '${activation}'`));
-    for (const backupResult of ["skipped", "failure", "cancelled"]) {
-      const canRun = cases.some((item) => item.stageOnly === false && item.prepareResult === "success" && item.backupResult === backupResult && item.expectedToRun);
-      assert.equal(canRun, false, `${activation} activation must not run without backup success`);
-    }
+  const stepName = "Release through the host controller";
+  const at = workflow.indexOf(`- name: ${stepName}`);
+  const next = workflow.indexOf("\n      - name:", at + 10);
+  const step = workflow.slice(at, next < 0 ? workflow.length : next);
+  assert.match(step, /!inputs\.stage_only/, "controller activation remains unreachable in stage_only mode");
+  assert.doesNotMatch(step, /inputs\.activation/, "controller is the fixed activation route");
+  for (const backupResult of ["skipped", "failure", "cancelled"]) {
+    const canRun = cases.some((item) => item.stageOnly === false && item.prepareResult === "success" && item.backupResult === backupResult && item.expectedToRun);
+    assert.equal(canRun, false, "controller activation must not run without backup success");
   }
 
   assertStageOnlyActivationGuards(workflow);
-  for (const activation of ["helper", "controller"]) {
-    const stepName = activation === "helper"
-      ? "Atomically activate exact release and prove both runtimes (helper)"
-      : "Release through the host controller";
-    const line = `if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == '${activation}'`;
-    const at = workflow.indexOf(`- name: ${stepName}`);
-    const end = workflow.indexOf("\n      - name:", at + 10);
-    const block = workflow.slice(at, end < 0 ? workflow.length : end);
-    const mutatedStep = workflow.replace(block, block.replace(line, line.replace(" && !inputs.stage_only", "")));
-    assert.throws(() => assertStageOnlyActivationGuards(mutatedStep), `${activation} stage_only guard removal must be detected`);
-  }
+  const line = "if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only";
+  const end = workflow.indexOf("\n      - name:", at + 10);
+  const block = workflow.slice(at, end < 0 ? workflow.length : end);
+  const mutatedStep = workflow.replace(block, block.replace(line, line.replace(" && !inputs.stage_only", "")));
+  assert.throws(() => assertStageOnlyActivationGuards(mutatedStep), "controller stage_only guard removal must be detected");
 });
 
 test("the final verdict treats an intentional stage_only backup skip as not required, without hiding a skipped release (mutation-checked)", () => {
@@ -361,7 +466,7 @@ test("the calculated long backup budget is isolated from the short activation jo
 test("the workflow runs the release verbs in the runbook's order", () => {
   // Staging precedes preflight because the runbook runs both checks from the exact release tree.
   // Activation owns switch + unit convergence + readiness + rollback as one fail-closed boundary.
-  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', '"$STEP" activate']);
+  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', 'sudo /opt/nusa-control/nusa-control.sh release "$SOURCE_SHA"']);
   assert.doesNotMatch(workflow, /"\$STEP"\s+(switch|restart|readiness|rollback)\b/, "activation must not be split across workflow steps");
 });
 
@@ -486,8 +591,8 @@ test("every privileged action goes through the one wrapper command", () => {
   const sudoCalls = workflow.match(/sudo\s+(?:-n\s+)?\S+/g) ?? [];
   assert.ok(sudoCalls.length > 0);
   for (const call of sudoCalls) {
-    // Exactly two privileged commands exist: the reviewed helper (stage, preflight, activate) and, only for activation=controller, the
-    // controller's release verb. Anything else here is a new privilege and needs its own reviewed sudoers line.
+    // Privileged release verbs use the reviewed helper for stage/preflight/backup and the controller for release/status/maintenance.
+    // The helper's activate verb is never called directly by this workflow.
     assert.match(call, /sudo\s+(?:-n\s+)?("\$STEP"|\/opt\/nusa-control\/nusa-control\.sh)/, `sudoers must grant only the helper and the controller, found: ${call}`);
   }
   // Line endings differ between checkouts (CRLF on Windows), so the verbs are read with a pattern that does not depend on where the line ends.
@@ -638,21 +743,21 @@ test("the deployed identity and fail-closed authority are always recorded", () =
 });
 
 
-test("stage_only skips preflight, the recheck and every activation; activation is chosen by an explicit input and defaults to the helper", () => {
+test("stage_only skips preflight and activation; controller is the only activation path", () => {
+  const release = jobSection(workflow, "release");
+  const verdictBlock = jobSection(workflow, "verdict");
   assert.match(workflow, /stage_only:[\s\S]*?default: false[\s\S]*?type: boolean/);
-  assert.match(workflow, /activation:[\s\S]*?default: helper[\s\S]*?type: choice[\s\S]*?- helper\s+- controller/);
-  for (const name of ["Preflight host and security contract", "Recheck exact protected main immediately before activation", "Atomically activate exact release and prove both runtimes (helper)", "Release through the host controller"]) {
-    const at = workflow.indexOf(`- name: ${name}`); assert.ok(at > 0, name);
-    const block = workflow.slice(at, workflow.indexOf("\n      - name:", at + 10));
+  assertControllerOnlyWorkflow(workflow);
+  for (const name of ["Preflight host and security contract", "Recheck exact protected main immediately before activation", "Release through the host controller"]) {
+    const at = release.indexOf(`- name: ${name}`); assert.ok(at > 0, name);
+    const block = release.slice(at, release.indexOf("\n      - name:", at + 10));
     assert.match(block, /!inputs\.stage_only/, `${name} must be skipped by stage_only`);
   }
-  const verdictBlock = workflow.slice(workflow.indexOf("\n  verdict:"));
-  assert.match(verdictBlock, /ACTIVATION: \$\{\{ inputs\.activation \}\}/, "the verdict knows the activation mode, so a missing controller outcome fails");
+  assert.equal(yaml.load(workflow).jobs.verdict.env.ACTIVATION, "controller");
   assert.match(verdictBlock, /CONTROLLER_ACTIVE_SHA: \$\{\{ needs\.release\.outputs\.controllerActiveSha \}\}/);
   assert.match(verdictBlock, /CONTROLLER_RUNTIME_OK: \$\{\{ needs\.release\.outputs\.controllerRuntimeOk \}\}/);
   assert.match(workflow, /id: cstatus\r?\n\s+if: always\(\)/, "the controller status is read even when the release step failed");
-  assert.match(workflow, /inputs\.activation == 'helper'/); assert.match(workflow, /inputs\.activation == 'controller'/);
-  assert.match(workflow, /elif \[ "\$STAGE_ONLY" = "true" \]; then\r?\n\s+RESULT=STAGED_ONLY/);
+  assert.doesNotMatch(workflow, /inputs\.activation == 'helper'|inputs\.activation == 'controller'/);
 });
 
 test("a final verdict job decides what counts as a deployment: it always runs, reads the receipt and the public health, and fails for anything else", () => {

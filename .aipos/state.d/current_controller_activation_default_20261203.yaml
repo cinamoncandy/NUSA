@@ -1,19 +1,25 @@
 current_controller_activation_default_20261203:
   work_order: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
-  status: READY_FOR_REVIEW
-  pull_request: 3430
-  pull_request_state: READY_FOR_REVIEW
-  ready_transitioned_at_utc: "2026-12-03T10:30:11Z"
-  implementation_pr: NOT_STARTED
-  branch: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
-  base_sha: ca136ed91e899ee0ead1a6b7b46401f853055d30
+  status: IN_PROGRESS
+  pull_request: 3433
+  pull_request_state: OPEN_DRAFT
+  work_order_pr: 3430
+  work_order_pr_state: MERGED
+  work_order_ready_transitioned_at_utc: "2026-12-03T10:30:11Z"
+  work_order_merge_commit: 8d9c501beb6b6594cff7b67e80978e75ca121213
+  work_order_merged_at_utc: "2026-12-03T11:08:40Z"
+  implementation_pr: 3433
+  implementation_pr_state: OPEN_DRAFT
+  implementation_code_sha: 10cb17e239db8a108796bda170e146717e0e3bc5
+  branch: codex/controller-only-oracle-activation-20261203
+  base_sha: 624a357515b9f2e6c4985780152491e1bd81242c
   authority_impact: none
   finding: "Two normal PAPER release runs on 8b00cc98 passed source proof, backup, staging and preflight but direct helper activation failed because sudo required an interactive password. A controller-path run on the same SHA completed successfully; a later stage_only run is not normal-release evidence."
-  review_finding: "Historical read-only review of PR 3430 HEAD c04fb1c3: ACCEPT WITH P2; the work order preserved activation=controller and records that external callers are unknown. Follow-up review of HEAD 5ac1cede: ACCEPT WITH P3, no P0/P1/P2. The work order now specifies the exact controller-only choice, explicit-helper caller migration, a defensive pre-backup guard, a literal controller verdict binding, and fail-closed missing/unknown verdict activation; no implementation is claimed."
+  review_finding: "PR 3430 work-order review: ACCEPT WITH P3, no P0/P1/P2. The P3 items were incorporated before merge: controller-only choice, defensive pre-backup guard, fixed controller verdict input, and fail-closed verdict mode. Implementation is now in separate Draft PR 3433; it has not received fresh non-author review and is not Ready."
   prior_head_ci: "HEAD c04fb1c3: CI plus five companions PASS 6/6; historical evidence for the prior work-order head only."
   latest_validated_head_before_status_update: 5ac1cede220830ca56a19aba134519ea547c9f5d
   latest_validated_head_ci: "Independent review reported exact-head CI for 5ac1cede220830ca56a19aba134519ea547c9f5d: 13 PASS, 2 skipped, 0 failed; run IDs were not included in the supplied report."
-  internal_review: "A separate internal read-only reviewer checked HEAD 321f7b4e7d35bf843e404f39923d8364ff5c81fb; previous caller-compatibility P2 resolved; no blocking P0/P1/P2. P3 noted that current-head CI evidence was not yet reflected in these docs."
-  validation: "The earlier work-order validation and CI on 321f7b4e7d35bf843e404f39923d8364ff5c81fb remain historical. Follow-up independent review reported exact-head CI for 5ac1cede220830ca56a19aba134519ea547c9f5d: 13 PASS, 2 skipped, 0 failed. The P3 clarification is documentation-only; no local test suite was run for this edit. Work-order and handoff updates create a new head (latest commit before this state update: e2a3c153158d338047014243fa998018381dac94); inspect exact-head Actions for the final PR head before further review or integration."
-  next: "Inspect exact-head CI for the final documentation PR head. Keep this work-order PR Ready for owner decision; only after acceptance and merge, implement the controller-only workflow path in a separate Draft PR with the parsed-choice, defensive guard, caller-compatibility, and fail-closed verdict tests. Do not run a release or alter the host."
+  internal_review: "No independent review of implementation PR 3433 has been performed yet. A fresh non-author read-only review remains required before the owner considers Ready."
+  validation: "Implementation source/test commit 10cb17e239db8a108796bda170e146717e0e3bc5: exact-head CI PASS (run 47098598305) and five companion workflows PASS (runs 47098598240, 47098598454, 47098598400, 47098598308, 47098598260). CI validation, preflight, build, tests, coverage shards, and aggregate coverage passed. Earlier draft-head test-only failures were corrected. Local command execution was blocked by ENOSPC; no host action or release dispatch occurred."
+  next: "Keep implementation PR 3433 Draft. Obtain fresh non-author review of its exact PR head, then let the owner decide Ready. Do not dispatch a release or alter the host."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

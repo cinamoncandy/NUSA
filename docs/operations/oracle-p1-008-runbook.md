@@ -191,6 +191,9 @@ releases:
 3. If main moved before the host recheck, nothing was changed on the host; repeat steps 1-2 with the new tip. If main may
    have moved after it, check which commit is active before assuming the release matches the latest main.
 
+For a manual dispatch, use activation=controller; it is the default and the only offered value. The pre-backup
+activation guard also runs when stage_only is selected, so stage-only dispatches require activation=controller too.
+
 ## Atomic release switch
 
 Stage and verify the complete release at `/opt/nusa/releases/<full-sha>` first. The canonical `activate` helper then installs the four unit files from that exact immutable release, enables them, atomically switches the symlink, restarts PAPER and Autopilot, and proves readiness. If any step fails, it restores the prior symlink and unit set before returning failure:

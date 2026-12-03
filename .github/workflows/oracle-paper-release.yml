@@ -22,12 +22,11 @@ on:
         default: false
         type: boolean
       activation:
-        description: "helper = the reviewed host helper activates (default, unchanged). controller = the host controller release verb (needs the controller that has the release verb and its runner rule)."
+        description: "Controller is the only supported normal activation route. Existing dispatch callers must select controller."
         required: false
-        default: helper
+        default: controller
         type: choice
         options:
-          - helper
           - controller
 
 permissions:
@@ -79,6 +78,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+
+      - name: Require controller-only activation before backup
+        env:
+          ACTIVATION: ${{ inputs.activation }}
+        run: |
+          set -euo pipefail
+          node -e 'const { isControllerActivation } = require("./scripts/release-verdict.js"); if (!isControllerActivation(process.env.ACTIVATION)) { console.error("Only activation=controller is supported"); process.exit(1); }'
 
       - name: Install locked dependencies and build
         run: |
@@ -289,15 +295,11 @@ jobs:
             exit 1
           }
 
-      - name: Atomically activate exact release and prove both runtimes (helper)
-        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'helper'
-        run: sudo "$STEP" activate "$SOURCE_SHA"
-
       # The controller runs the same reviewed helper as a child under its own start gate, verifies the runtime itself and
       # records the build; its one-line result is the outcome (only DEPLOYED is a deployment; the verdict job checks it again).
       - name: Release through the host controller
         id: controller
-        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'controller'
+        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only
         run: |
           set +e -uo pipefail   # the runner shell is `bash -e`: without this a controller refusal aborts the step before its output is printed
           OUT="$(sudo /opt/nusa-control/nusa-control.sh release "$SOURCE_SHA")"; RC=$?
@@ -310,7 +312,7 @@ jobs:
       # The verdict job needs both in controller mode (an outcome alone is not enough).
       - name: Read the controller status (read-only)
         id: cstatus
-        if: always() && steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'controller'
+        if: always() && steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only
         run: |
           set -uo pipefail
           OUT="$(sudo /opt/nusa-control/nusa-control.sh status)" || true
@@ -367,7 +369,7 @@ jobs:
       RELEASE_JOB: ${{ needs.release.result }}
       DEPLOYMENT_RESULT: ${{ needs.release.outputs.deploymentResult }}
       CONTROLLER_OUTCOME: ${{ needs.release.outputs.controllerOutcome }}
-      ACTIVATION: ${{ inputs.activation }}
+      ACTIVATION: controller
       CONTROLLER_ACTIVE_SHA: ${{ needs.release.outputs.controllerActiveSha }}
       CONTROLLER_RUNTIME_OK: ${{ needs.release.outputs.controllerRuntimeOk }}
     steps:
