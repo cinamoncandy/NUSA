@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const yaml = require("js-yaml");
 const { isControllerActivation } = require("../scripts/release-verdict.js");
@@ -96,6 +97,7 @@ function assertControllerOnlyWorkflow(source) {
   const guard = prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
   assert.ok(guard, "the controller-only guard must run in prepare, before backup and activation");
   assert.equal(guard.env.ACTIVATION, "${{ inputs.activation }}");
+  assert.notEqual(guard["continue-on-error"], true, "a failed activation guard must not be ignored");
   assert.match(guard.run, /if \(!isControllerActivation\(process\.env\.ACTIVATION\)\)/, "missing or unexpected input must fail closed");
   const guardIndex = prepare.steps.indexOf(guard);
   const buildIndex = prepare.steps.findIndex((step) => step.name === "Install locked dependencies and build");
@@ -127,6 +129,63 @@ test("the defensive controller guard rejects missing or unexpected modes before 
   assert.ok(parsed.jobs.release.needs.includes("prepare") && parsed.jobs.release.needs.includes("backup"));
 });
 
+
+function parsedControllerGuard(source) {
+  const parsed = yaml.load(source);
+  const guard = parsed.jobs.prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard, "the actual pre-backup activation guard must be present");
+  return guard;
+}
+
+function activationGuardProgram(source) {
+  const guard = parsedControllerGuard(source);
+  const lines = guard.run.trim().split("\n");
+  assert.equal(lines.length, 2, "guard must run only the fail-fast setup and the Node command");
+  assert.equal(lines[0], "set -euo pipefail");
+  const match = /^node -e '([^']*)'$/.exec(lines[1]);
+  assert.ok(match, "the parsed guard must contain only the expected fail-closed Node command");
+  return match[1];
+}
+function runActivationGuard(source, activation) {
+  const env = { ...process.env };
+  if (activation === undefined) delete env.ACTIVATION;
+  else env.ACTIVATION = String(activation);
+  return spawnSync(process.execPath, ["-e", activationGuardProgram(source)], {
+    cwd: process.cwd(),
+    env,
+    encoding: "utf8",
+  });
+}
+
+function assertActivationGuardExitBehavior(source) {
+  const accepted = runActivationGuard(source, "controller");
+  assert.equal(accepted.error, undefined, accepted.error?.message);
+  assert.equal(accepted.status, 0, accepted.stderr);
+
+  for (const [label, activation] of [
+    ["missing", undefined],
+    ["empty", ""],
+    ["helper", "helper"],
+    ["unknown", "unknown"],
+  ]) {
+    const rejected = runActivationGuard(source, activation);
+    assert.equal(rejected.error, undefined, String(label));
+    assert.equal(rejected.status, 1, String(label) + ": the actual guard command must fail closed");
+  }
+}
+
+test("the parsed pre-backup guard exits nonzero for missing and unsupported modes", () => {
+  assertActivationGuardExitBehavior(workflow);
+
+  const withoutFailureExit = workflow.replace("process.exit(1);", "void 0;");
+  assert.notEqual(withoutFailureExit, workflow, "the process.exit mutation fixture must alter the workflow");
+  assert.throws(
+    () => assertActivationGuardExitBehavior(withoutFailureExit),
+    "removing process.exit(1) must be detected by the isolated command test",
+  );
+});
+
+
 test("controller-only workflow contract catches helper routes and weakened mode/verdict guards", () => {
   assertControllerOnlyWorkflow(workflow);
   const mutations = [
@@ -135,6 +194,8 @@ test("controller-only workflow contract catches helper routes and weakened mode/
     workflow.replace("ACTIVATION: controller", "ACTIVATION: ${{ inputs.activation }}"),
     workflow.replace("      - name: Release through the host controller", '      - name: Direct helper activation\n        run: sudo "$STEP" activate "$SOURCE_SHA"\n      - name: Release through the host controller'),
   ];
+  const guardStep = "      - name: Require controller-only activation before backup\n";
+  mutations.push(workflow.replace(guardStep, guardStep + "        continue-on-error: true\n"));
   for (const [index, mutated] of mutations.entries()) {
     assert.notEqual(mutated, workflow, `mutation ${index + 1} must alter the workflow`);
     assert.throws(() => assertControllerOnlyWorkflow(mutated), `workflow mutation ${index + 1} must be detected`);
