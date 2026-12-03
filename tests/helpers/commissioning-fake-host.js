@@ -6,6 +6,7 @@ const { BASELINE_ID, BASELINE_HASH } = require("./baseline-pin.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { makeFakeMountHost } = require("./fake-mount-host.js");
 const mod = require("../../deploy/control/nusa-control.js");
 const { makeController, stateStore, UNITS } = mod;
 
@@ -32,6 +33,7 @@ function hostWorld() {
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
   const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: MARKET, quantity: 0.002 }, calls: [] };
+  const host = makeFakeMountHost(grantDir);
   const systemctl = (args) => {
     const [verb, ...rest] = args; const unit = rest.filter((a) => a !== "--quiet")[0]; const u = units[unit];
     if (["stop", "disable", "enable", "start", "restart"].includes(verb)) w.calls.push(args.join(" "));
@@ -49,7 +51,7 @@ function hostWorld() {
   };
   let counter = 0;
   w.ctl = makeController({
-    fs, systemctl,
+    fs, systemctl, mountOps: host,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
       return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
@@ -63,6 +65,7 @@ function hostWorld() {
     now: () => w.now, monotonic: () => w.now, sleep: async (ms) => { w.now += ms; },
     config: { stateDir, runDir, grantDir, releasesDir: path.join(base, "releases"), modeFile, currentLink, startCeilingMs: 60_000, pollMs: 5_000, expectedUid: UID, checkAncestors: false },
   });
+  w.host = host;
   w.store = stateStore(fs, stateDir, UID);
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
   w.grantFiles = () => fs.readdirSync(grantDir).filter((n) => /^grant-.*\.json$/.test(n));
@@ -73,6 +76,7 @@ function hostWorld() {
    */
   w.reboot = (bootId = "boot-B") => {
     for (const n of fs.readdirSync(grantDir)) fs.rmSync(path.join(grantDir, n), { force: true });
+    host.powerLoss();
     w.boot = bootId;
     units["nusa.service"].active = false;
     const gate = w.ctl.reconcileSync();

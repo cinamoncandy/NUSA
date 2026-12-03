@@ -1,0 +1,18 @@
+# ADR-RISK-20261203-COMMISSIONING-CP10-GRANT-MOUNT
+
+## Status
+Proposed (draft PR; needs a non-author review of the exact head). PAPER only. liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, realOrderAuthority false. Fail closed. Release-path-sensitive (controller change).
+
+## Context
+The first commissioning grant was refused `GRANT_DIR_UNSAFE`: `/run/nusa-commissioning` did not exist. Nothing in the repository creates or mounts it. The cloud accepts a grant only when the best mount of its directory has `ro` in the per-mount options and in the superblock options; a plain directory, a systemd bind or `ProtectSystem=strict` cannot satisfy both.
+
+## Decision
+- Option A (host side): the root controller creates the directory, mounts a small tmpfs (`nosuid,nodev,noexec,size=1m,mode=0755`), writes the log, nonce and grant, remounts read-only, reads `/proc/self/mountinfo` and applies the cloud's rule before it reports success. Any failure from the mount on undoes everything (remove grant, remount rw, unmount) or leaves an unsealed-state marker and refuses every later grant (`GRANT_MOUNT_STUCK`).
+- Unseal on stop, collect, expiry, gate denial, boot start gate and crash restart, and in the stop fallback of the shell entry point.
+- The rule has two copies (cloud TypeScript, controller JavaScript) because the install manifest lists exactly two controller files; a test holds them identical.
+- Mount, remount, umount and the mount table are injected, so every step and every crash point runs on a fake host.
+- A failed remount-to-rw is not stuck by itself: the unmount that follows destroys the whole tmpfs. Stuck means the mount, or a file below it, could not be shown to be gone.
+- Rejected: option B (relaxing or special-casing the cloud's check), a unit-level mount (needs its own work order after the host rehearsal H1).
+
+## Consequences
+Orders stay OFF by default; no mount exists without a grant. The owner re-stages and re-installs the controller (new manifest hash) and runs rehearsal H1 before the first grant. If H1 shows the mount is not `ro`/`ro` inside the service's mount namespace, the first grant waits for a follow-up work order.

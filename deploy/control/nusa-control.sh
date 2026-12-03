@@ -31,7 +31,13 @@ case "${1:-}" in
         systemctl stop "$unit" >/dev/null 2>&1 || true
       done
       # A live commissioning grant must not outlive an emergency stop (the grant lives only in this volatile directory).
+      # CP10: the directory is a read-only tmpfs. Remount rw, delete, unmount; if the mount cannot be removed, leave the unsealed-state marker (no new grant until the owner clears it).
+      if mountpoint -q /run/nusa-commissioning 2>/dev/null; then /usr/bin/mount -o remount,rw /run/nusa-commissioning >/dev/null 2>&1 || true; fi
       rm -f /run/nusa-commissioning/grant-* /run/nusa-commissioning/.grant-* /run/nusa-commissioning/commissioning-nonce* /run/nusa-commissioning/.commissioning-nonce* >/dev/null 2>&1 || true
+      if mountpoint -q /run/nusa-commissioning 2>/dev/null; then
+        /usr/bin/umount /run/nusa-commissioning >/dev/null 2>&1 || true
+        if mountpoint -q /run/nusa-commissioning 2>/dev/null; then ( set -o noclobber; printf '{"code":"GRANT_MOUNT_STUCK","at":%s}\n' "$(date +%s%3N)" > /var/lib/nusa-control/grant-mount-stuck ) 2>/dev/null || true; fi
+      fi
       printf '{"ok":false,"code":"STOP_UNLOCKED"}\n'; exit 75
     fi ;;
   *) flock -w 30 9 || fail LOCK_BUSY ;;
