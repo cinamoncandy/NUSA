@@ -23,7 +23,13 @@ Run `47069626223` on later main `ca136ed91e899ee0ead1a6b7b46401f853055d30` was `
 
 ## Proposed next step
 
-The draft work order proposes removing the redundant activation selector and making the already-proven controller route the only path for a normal release. The helper remains used for its existing stage/preflight/backup verbs and from inside the controller. No host, sudoers, helper, controller, secret, or release action is part of that work order.
+The draft work order proposes making the already-proven controller route the only path for a normal release. The helper remains used for its existing stage/preflight/backup verbs and from inside the controller. No host, sudoers, helper, controller, secret, or release action is part of that work order.
+
+## Review follow-up
+
+The review report on HEAD `c04fb1c3f2c9d005541a28618575cc125394f808` was ACCEPT WITH P2. P2 noted that removing the `activation` input could break existing callers. A tracked-repository search found no workflow or script that dispatches `oracle-paper-release.yml`; generic convergence dispatchers target other workflows. The runbook describes owner-triggered manual dispatch, and the 2026-11-17 handoff records a successful `activation=controller` run. External UI/API callers cannot be inventoried from this repository.
+
+The work order now keeps the `activation` input name with default and sole choice `controller`, while fixing the actual route to controller and requiring invalid/helper values to fail closed before backup or activation. Removing this compatibility input later requires a separate decision. The review was read-only; no GitHub review was submitted.
 
 The implementation must stay in a separate Draft PR, pass exact-head CI, and receive a fresh non-author review before the owner considers Ready. Until that work is approved and merged, a normal manual release must explicitly select `activation=controller`; the current default helper path can fail because the runner cannot answer an interactive sudo prompt.
 
@@ -35,3 +41,4 @@ Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=fa
 - Strict AIPOS YAML, work-order status/index, provenance, drift and cross-AI conformance: PASS.
 - Repository portability, platform-independent test validation, Android release contract, architecture truth/checks, safety architecture/invariants/inputs, and AI zero-authority guard: PASS.
 - No test suite was run for this documentation-only work-order PR. A package restore attempt stopped with `ENOSPC`; no lockfile change was made.
+- Original PR HEAD `c04fb1c3` exact-head CI and five companion checks: 6/6 PASS. The updated work-order commit requires new exact-head CI.
