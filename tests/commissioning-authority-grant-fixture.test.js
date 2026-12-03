@@ -4,10 +4,12 @@
 // the controller on a host; the file system, clock, boot id and systemd are fakes. Orders stay OFF.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { makeFakeMountHost } = require("./helpers/fake-mount-host.js");
 const mod = require("../deploy/control/nusa-control.js");
 const { makeController, stateStore, UNITS } = mod;
 const { CommissioningAuthority, verifyGrant, decideCommissioningOrder } = require("../dist/apps/cloud/src/commissioningAuthority.js");
@@ -17,7 +19,7 @@ const B = "b".repeat(40);
 const UID = process.getuid ? process.getuid() : 0;
 const posixOnly = process.platform === "win32" ? { skip: "the controller runs only on the Linux host" } : {};
 const NOW = Date.UTC(2026, 11, 2, 3, 0, 0);
-const HASH = "c".repeat(64);
+const HASH = BASELINE_HASH;
 class Crash extends Error {}
 
 function world(opts = {}) {
@@ -33,9 +35,10 @@ function world(opts = {}) {
   const modeFile = path.join(etc, "run-mode.env");
   fs.writeFileSync(modeFile, "NUSA_RUN_MODE=COLLECT_ONLY\n");
   const units = Object.fromEntries(UNITS.map((u) => [u, { active: true, enabled: true }]));
-  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
-  const tick = (what) => { if (w.dead) throw new Crash("dead"); w.ops += 1; w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
-  const fsx = {
+  const w = { base, stateDir, runDir, grantDir, modeFile, currentLink, units, now: NOW, boot: "boot-A", orders: true, uid: 0, healthy: true, runMode: "COLLECT_ONLY", position: { market: "KRW-BTC", quantity: 0.002 }, ops: 0, crashAt: null, dead: false, mutating: [], opened: [], failUnlink: false, calls: [] };
+  const tick = (what, record = true) => { if (w.dead) throw new Crash("dead"); w.ops += 1; if (record) w.mutating.push(what); if (w.crashAt !== null && w.ops === w.crashAt) { w.dead = true; throw new Crash("crash"); } };
+  const host = makeFakeMountHost(grantDir, { onOp: (n) => tick(n, false) });
+  const fsx = host.guard({
     ...fs,
     openSync: (f, flags, mode) => { if (typeof flags === "number" && (flags & (fs.constants.O_CREAT | fs.constants.O_WRONLY))) { tick("open"); w.opened.push(String(f)); } return fs.openSync(f, flags, mode); },
     writeSync: (...a) => { tick("write"); return fs.writeSync(...a); },
@@ -43,7 +46,7 @@ function world(opts = {}) {
     renameSync: (a, b) => { tick("rename"); return fs.renameSync(a, b); },
     unlinkSync: (f) => { tick("unlink"); if (w.failUnlink && /grant-/.test(String(f))) throw Object.assign(new Error("EPERM"), { code: "EPERM" }); return fs.unlinkSync(f); },
     writeFileSync: (...a) => { tick("writeFile"); return fs.writeFileSync(...a); },
-  };
+  });
   const systemctl = (args) => {
     const [verb, ...rest] = args; const unit = rest.filter((a) => a !== "--quiet")[0]; const u = units[unit];
     if (["stop", "disable", "enable", "start", "restart"].includes(verb)) w.calls.push(args.join(" "));
@@ -52,7 +55,7 @@ function world(opts = {}) {
       case "stop": u.active = false; return 0;
       case "disable": u.enabled = false; return 0;
       case "enable": u.enabled = true; return 0;
-      case "start": case "restart": u.active = true; return 0;
+      case "start": case "restart": u.active = true; if (unit === "nusa.service") w.runMode = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=[0-9a-f]{32}\n$/.test(fs.readFileSync(modeFile, "utf8").replace(/\r\n/g, "\n")) ? "PAPER_ORDERS" : "COLLECT_ONLY"; return 0;
       case "is-active": return u.active ? 0 : 3;
       case "is-enabled": return u.enabled ? 0 : 1;
       default: return 1;
@@ -60,10 +63,10 @@ function world(opts = {}) {
   };
   let counter = 0;
   w.ctl = makeController({
-    fs: fsx, systemctl,
+    fs: fsx, systemctl, mountOps: host,
     identifiedHealth: async () => {
       if (!w.healthy || !units["nusa.service"].active) return { body: null, ownerPids: [] };
-      return { body: { runtime: { runMode: "COLLECT_ONLY", sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
+      return { body: { runtime: { runMode: w.runMode, sourceCommitSha: path.basename(fs.readlinkSync(currentLink)) } }, ownerPids: [4242] };
     },
     cgroupOf: () => "0::/system.slice/nusa.service",
     selfIdentity: () => ({ pid: 4001, ident: "t1" }), processIdentity: (pid) => (pid === 4001 ? "t1" : null),
@@ -75,6 +78,7 @@ function world(opts = {}) {
     now: () => w.now, monotonic: () => w.now, sleep: async (ms) => { w.now += ms; },
     config: { stateDir, runDir, grantDir, releasesDir: path.join(base, "releases"), modeFile, currentLink, startCeilingMs: 60_000, pollMs: 5_000, expectedUid: UID, checkAncestors: false },
   });
+  w.host = host;
   w.store = stateStore(fs, stateDir, UID);
   w.store.create({ schemaVersion: 1, version: 1, desired: "COLLECT_ONLY", active: A, adopted: true, proven: [], attempt: null, grant: null, intent: null });
   w.state = () => w.store.read().state;
@@ -88,11 +92,11 @@ function world(opts = {}) {
 let refN = 0;
 const freshRef = (day = "20261202") => { refN += 1; return `OWNER-${day}-ref${String(refN).padStart(4, "0")}`; };
 const open = (o = {}) => {
-  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? "baseline-v1", "--strategy-hash", o.hash ?? HASH, "--scaled-max-order-notional", String(o.scaled ?? 20000)];
+  const a = ["--class", o.cls ?? "commissioning", "--ttl", String(o.ttl ?? 24), "--sha", o.sha ?? A, "--strategy-id", o.sid ?? BASELINE_ID, "--strategy-hash", o.hash ?? HASH, ...(o.market === null ? [] : ["--market", o.market ?? "KRW-BTC"]), "--scaled-max-order-notional", String(o.scaled ?? 20000)];
   if (o.ref !== null) a.push("--approval-ref", o.ref ?? freshRef());
   return a;
 };
-const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", "baseline-v1", "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
+const closeArgs = (o = {}) => ["--class", "commissioning", "--close-only", "--sha", o.sha ?? A, "--strategy-id", BASELINE_ID, "--strategy-hash", HASH, "--approval-ref", o.ref ?? freshRef(), "--side", o.side ?? "SELL", "--market", o.market ?? "KRW-BTC", "--quantity", String(o.quantity ?? 0.001)];
 
 
 // The cloud's view of that directory: the real bytes, with the facts a root-owned read-only mount would report.
@@ -115,9 +119,9 @@ test("a grant written by the CP1 verb is accepted by the CP2 reader with exactly
   assert.equal(s.phase, "ACTIVE");
   assert.equal(s.grant.grantId, r.grantId);
   assert.equal(s.grant.caps.maxOrderNotionalKrw, 10_000);
-  assert.equal(s.grant.caps.strategyId, "baseline-v1");
+  assert.equal(s.grant.caps.strategyId, BASELINE_ID);
   assert.equal(s.grant.caps.maxOrdersPerGrant, 4);
-  const decide = (req, held = { heldQuantity: 0, openPositions: 0 }) => decideCommissioningOrder(s.grant, "ACTIVE", { decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side: "BUY", quantity: 0.0001, price: 50_000_000, now: NOW, killSwitchActive: false, ...req }, held, { inGrant: 0, inKstDay: 0 }, "ALLOW");
+  const decide = (req, held = { heldQuantity: 0, openPositions: 0 }) => decideCommissioningOrder(s.grant, "ACTIVE", { decisionId: "d", strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, market: "KRW-BTC", side: "BUY", quantity: 0.0001, price: 50_000_000, now: NOW, killSwitchActive: false, ...req }, held, { inGrant: 0, inKstDay: 0 }, "ALLOW");
   assert.deepEqual(decide({}), { ok: true, reserve: true });
   assert.equal(decide({ quantity: 0.0003 }).code, "CAP_NOTIONAL");
 });
@@ -162,7 +166,7 @@ test("a CP1 close-only grant: the reader sees it as CLOSE_ONLY (issued expired, 
   assert.equal(s.phase, "CLOSE_ONLY");
   assert.equal(s.grant.expiresAt, s.grant.issuedAt);
   assert.equal(s.grant.caps.maxOrderNotionalKrw, 0);
-  const req = (side, quantity) => ({ decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW, killSwitchActive: false });
+  const req = (side, quantity) => ({ decisionId: "d", strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW, killSwitchActive: false });
   const held = { heldQuantity: 0.002, openPositions: 1 };
   const z = { inGrant: 0, inKstDay: 0 };
   assert.deepEqual(decideCommissioningOrder(s.grant, s.phase, req("SELL", 0.002), held, z, "ALLOW"), { ok: true, reserve: false });

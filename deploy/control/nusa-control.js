@@ -4,7 +4,7 @@
 // Installed root-owned at /opt/nusa-control, outside every release, byte-pinned. Started through nusa-control.sh, which
 // holds the exclusive lock. No dependencies; every effect (filesystem, systemctl, health, process table, clocks) is
 // injected so the whole state table runs in tests. It grants no LIVE authority and, in this version, can never select
-// PAPER_ORDERS. Rule of thumb for every verb: the result is either "nothing changed" or "every owned unit is stopped
+// PAPER_ORDERS (CP4b: except the grant verb's commissioning order mode, see below). Rule of thumb for every verb: the result is either "nothing changed" or "every owned unit is stopped
 // and disabled, verified"; anything that cannot be verified is reported as not confirmed, never as success.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,8 +27,10 @@ const DEFAULTS = Object.freeze({
   // Volatile directory (tmpfs): the stop marker and the single-use start grant live here, so a reboot erases both and the durable
   // state file alone decides what may start after a boot.
   runDir: "/run/nusa-control",
-  // Volatile, root-owned directory the read-only cloud mounts: one grant file per grant plus the nonce record (CP2 contract). Created by the install, never by a verb.
+  // Volatile, root-owned directory the read-only cloud mounts: one grant file per grant plus the nonce record (CP2 contract). Only a bind target (CP11): grant-orders binds the already read-only stage tmpfs here in one step; every verb that ends orders unbinds it first (CP11).
   grantDir: "/run/nusa-commissioning",
+  // CP11: the private staging directory. The tmpfs is mounted, filled, sealed read-only and verified HERE; the grant directory above is only the bind target.
+  grantStageDir: "/run/nusa-commissioning-stage",
   grantTtlMs: 60_000,
   // The reviewed host helper does the real activation (design C4 3.6); the controller runs it as a child while it holds the lock.
   helperPath: "/opt/nusa/bin/nusa-release-step",
@@ -58,9 +60,13 @@ const DEFAULTS = Object.freeze({
 // ---- commissioning grant constants and the canonical file form (grant_file_contract, CP2 work order) ----------------------------
 const GRANT_CLASS = "COMMISSIONING";
 const GRANT_CLASS_ARG = "commissioning";
-const GRANT_MARKET = "KRW-BTC";
+// CP6: a CLOSED allow-list, exactly these two markets, ONE market per grant, named by the owner with --market (never defaulted). Exact, upper-case, unpadded match only.
+const GRANT_MARKETS = Object.freeze(["KRW-BTC", "KRW-XRP"]);
+const grantMarketAllowed = (m) => typeof m === "string" && GRANT_MARKETS.includes(m);
 const GRANT_NONCE_NAME = "commissioning-nonce";
 const GRANT_LOG_NAME = "grant-log.jsonl";
+// CP8: must equal OWNER_BASELINE_CANDIDATE_ID and OWNER_BASELINE_SPECIFICATION_HASH (apps/cloud/src/ownerBaselinePaperStrategy.ts); a test compares both.
+const BASELINE_STRATEGY = Object.freeze({ id: "owner-baseline-sma-5-20", specificationHash: "0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d" });
 const GRANT_LIMITS = Object.freeze({ maxTtlMs: 24 * 3_600_000, maxTotalMs: 7 * 24 * 3_600_000, maxOrderNotionalKrw: 10_000, minOrderKrw: 5_050, maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4 });
 // OWNER-YYYYMMDD-<token>: the date must be within 3 days before and 1 day after now (time zone tolerance); each ref is usable once, ever.
 const APPROVAL_REF = /^OWNER-(\d{4})(\d{2})(\d{2})-[A-Za-z0-9]{4,40}$/;
@@ -87,6 +93,49 @@ function parseGrantText(text) {
 class ControlError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
+
+// ---- the read-only-mount rule (CP10 M1) ---------------------------------------------------------------------------------------
+// ONE rule, two callers: the cloud (apps/cloud/src/commissioningAuthority.ts, mountIsReadOnly) decides whether to accept a grant with it, and this
+// controller applies it to what it has just mounted before it reports success. The controller ships as plain files and cannot import TypeScript, and
+// the install manifest lists exactly two controller files, so the function is kept here and in the cloud file as a pair that tests/mount-rule-shared.test.js
+// holds identical (real /proc/self/mountinfo fixtures plus a differential run over generated tables). A change to one without the other fails that test.
+// The best-matching mount point (longest prefix) of `dir` must show "ro" in BOTH the per-mount options (field 6) and the superblock options (after " - ").
+function mountIsReadOnly(dir, mountInfo) {
+  let best = null;
+  for (const line of mountInfo.split("\n")) {
+    const parts = line.split(" ");
+    const dash = parts.indexOf("-");
+    if (parts.length < 7 || dash < 6) continue;
+    const mountPoint = (parts[4] ?? "").replace(/\\040/g, " ");
+    if (!(dir === mountPoint || dir.startsWith(mountPoint.endsWith("/") ? mountPoint : `${mountPoint}/`))) continue;
+    const ro = (parts[5] ?? "").split(",").includes("ro") && (parts[dash + 3] ?? "").split(",").includes("ro");
+    if (best == null || mountPoint.length >= best.mountPoint.length) best = { mountPoint, ro };
+  }
+  return best?.ro === true;
+}
+// True when `dir` itself is a mount point (not merely below one).
+function isMountPoint(dir, mountInfo) {
+  for (const line of mountInfo.split("\n")) {
+    const parts = line.split(" ");
+    const dash = parts.indexOf("-");
+    if (parts.length < 7 || dash < 6) continue;
+    if ((parts[4] ?? "").replace(/\\040/g, " ") === dir) return true;
+  }
+  return false;
+}
+// The real mount host: fixed absolute tools, no shell, no inherited environment, bounded time. Tests inject a fake with the same five functions.
+function realMountOps(spawn = spawnSync) {
+  const run = (args) => { const r = spawn(args[0], args.slice(1), { stdio: ["ignore", "ignore", "ignore"], timeout: 20_000, env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" } }); return r.status === null ? 99 : r.status; };
+  return {
+    mountTmpfs: (dir) => run(["/usr/bin/mount", "-t", "tmpfs", "-o", "nosuid,nodev,noexec,size=1m,mode=0755", "nusa-commissioning", dir]),
+    remount: (dir, mode) => run(["/usr/bin/mount", "-o", `remount,${mode === "ro" ? "ro" : "rw"}`, dir]),
+    // CP11: ONE plain bind of an already read-only mount. Never `-o bind,ro`, never a bind followed by a remount: the propagation must see ro from the start.
+    bind: (src, dst) => run(["/usr/bin/mount", "--bind", src, dst]),
+    umount: (dir) => run(["/usr/bin/umount", dir]),
+    mountinfo: () => fs.readFileSync("/proc/self/mountinfo", "utf8"),
+  };
+}
+const GRANT_MOUNT_STUCK_NAME = "grant-mount-stuck";
 
 // ---- safe file primitives ---------------------------------------------------------------------------------------
 // A directory the controller writes into must be a real directory (not a symlink), owned by the expected user and not
@@ -205,6 +254,20 @@ function writeModeFile(fsx, modeFile, mode, uid, ancestors = false) {
   atomicWrite(fsx, dir, modeFile, `NUSA_RUN_MODE=${mode}\n`, 0o644);
 }
 
+// CP4b D5 (owner decision 2026-12-02, option 1; ADR-RISK-20261202-COMMISSIONING-D5-GRANT-TO-RUN-MODE): the ONLY writer of the commissioning order
+// mode. writeModeFile above still refuses everything but COLLECT_ONLY, and the state file still cannot represent PAPER_ORDERS: the order mode lives
+// only in this mode file, only together with a live valid grant of the same id, and only until stop, collect, expiry, reboot or a crash end it.
+const ORDER_MODE_RE = /^NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=([0-9a-f]{32})\n$/;
+// A close-only grant is issued already expired, so its order mode is bounded by this window after issue instead (one closing order needs no more).
+const CLOSE_ONLY_ORDER_MODE_MS = 60 * 60 * 1000;
+function writeCommissioningModeFile(fsx, modeFile, grantId, uid, ancestors = false) {
+  if (!/^[0-9a-f]{32}$/.test(String(grantId))) throw new ControlError("MODE_REFUSED", "the commissioning order mode needs a grant id");
+  const dir = path.dirname(modeFile);
+  assertSafeDir(fsx, dir, uid, { ancestors });
+  try { const st = fsx.lstatSync(modeFile); if (st.isSymbolicLink() || !st.isFile()) throw new ControlError("UNSAFE_PATH", `${modeFile} is not a regular file`); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  atomicWrite(fsx, dir, modeFile, `NUSA_RUN_MODE=PAPER_ORDERS\nNUSA_COMMISSIONING_GRANT_ID=${grantId}\n`, 0o644);
+}
+
 // ---- systemd and process identity -------------------------------------------------------------------------------
 function unitState(sys, unit) {
   const active = sys(["is-active", "--quiet", unit]);
@@ -263,6 +326,8 @@ const isWrongAnswer = (v) => !v.ok && !NO_ANSWER_REASONS.includes(v.reason);
 // ---- verbs ------------------------------------------------------------------------------------------------------
 function makeController(deps) {
   const cfg = { ...DEFAULTS, ...(deps.config || {}) };
+  // A grant directory that is not the default gets a sibling stage path of its own, so a test (or another host layout) never touches the real stage path.
+  if (!(deps.config && deps.config.grantStageDir)) cfg.grantStageDir = cfg.grantDir === DEFAULTS.grantDir ? DEFAULTS.grantStageDir : `${cfg.grantDir}-stage`;
   const fsx = deps.fs || fs;
   const sys = deps.systemctl;
   const now = deps.now || (() => Date.now());
@@ -303,7 +368,39 @@ function makeController(deps) {
     }
     return problems;
   };
-  const stoppedResult = (code, extra = {}) => { const problems = stopAll(sys); return { ok: false, code, stopped: problems.length === 0, problems, ...extra }; };
+  // Orders end first: the grant is removed and a commissioning order mode in the mode file is put back to COLLECT_ONLY, whatever stops the host.
+  const scrubOrderMode = () => {
+    const problems = [];
+    try { problems.push(...removeGrant()); } catch { problems.push("grant-scrub-failed"); }
+    try { if (readHostMode().kind === "ORDERS") modeWrite(); } catch { problems.push("mode-not-restored"); }
+    return problems;
+  };
+  const stoppedResult = (code, extra = {}) => { scrubOrderMode(); const problems = stopAll(sys); return { ok: false, code, stopped: problems.length === 0, problems, ...extra }; };
+  // The mode file as the controller reads it: COLLECT_ONLY, the commissioning order mode (with its grant id), or something else.
+  const readHostMode = () => {
+    let text; try { text = readNoFollow(fsx, cfg.modeFile); } catch { return { kind: "UNREADABLE" }; }
+    if (text === "NUSA_RUN_MODE=COLLECT_ONLY\n") return { kind: "COLLECT_ONLY" };
+    const m = ORDER_MODE_RE.exec(text);
+    return m ? { kind: "ORDERS", grantId: m[1] } : { kind: "OTHER" };
+  };
+  // A grant that still justifies the order mode: exactly one grant file, of this id, intact, of this boot, and not past its deadline.
+  const liveOrderGrant = (grantId) => {
+    const l = listGrantDir();
+    if (!l.ok) return { ok: false, why: "GRANT_DIR_UNREADABLE" };
+    const names = l.names.filter((n) => /^grant-/.test(n));
+    if (names.length !== 1 || names[0] !== `grant-${grantId}.json`) return { ok: false, why: "GRANT_NOT_ONE_OF_THIS_ID" };
+    let g = null; try { g = parseGrantText(readNoFollow(fsx, path.join(grantDir, names[0]))); } catch { g = null; }
+    if (!g || g.grantId !== grantId) return { ok: false, why: "GRANT_INTEGRITY" };
+    let boot = null; try { boot = deps.bootId(); } catch { boot = null; }
+    if (boot === null || g.bootId !== boot) return { ok: false, why: "GRANT_OTHER_BOOT" };
+    let t; try { t = now(); } catch { t = NaN; }
+    const deadline = g.expiresAt === g.issuedAt ? g.issuedAt + CLOSE_ONLY_ORDER_MODE_MS : g.expiresAt;
+    if (!Number.isSafeInteger(t) || t < g.issuedAt) return { ok: false, why: "CLOCK" };
+    if (t > deadline) return { ok: false, why: "GRANT_EXPIRED" };
+    return { ok: true, grant: g, deadline };
+  };
+  // The mode the runtime must report right now: the commissioning order mode only while its grant is live, otherwise COLLECT_ONLY.
+  const expectedRuntimeMode = () => { const m = readHostMode(); return m.kind === "ORDERS" && liveOrderGrant(m.grantId).ok ? "PAPER_ORDERS" : "COLLECT_ONLY"; };
 
   // ---- volatile control files: the stop marker and the single-use start grant (design C4 sections 3.1 and 3.4) ----------
   const markerFile = path.join(cfg.runDir, "stop-requested");
@@ -469,7 +566,7 @@ function makeController(deps) {
   const status = async () => {
     const r = store.read();
     const units = Object.fromEntries(UNITS.map((u) => [u, unitState(sys, u)]));
-    const runtime = r.ok && r.state.active ? await verifyRuntime(deps, cfg, r.state.active, "COLLECT_ONLY") : null;
+    const runtime = r.ok && r.state.active ? await verifyRuntime(deps, cfg, r.state.active, expectedRuntimeMode()) : null;
     return { ok: true, state: r.ok ? r.state : null, stateProblem: r.ok ? null : r.reason, current: currentSha(), units, runtime, stopMarker: markerState().present };
   };
 
@@ -477,7 +574,7 @@ function makeController(deps) {
   // progress), always stops the units, and records STOPPED afterwards if it can.
   const stop = async () => {
     const markerCreated = createMarker();
-    const grantProblems = removeGrant(); // orders end first: the grant is removed before anything else
+    const grantProblems = [...removeGrant(), ...(() => { try { if (readHostMode().kind === "ORDERS") modeWrite(); return []; } catch { return ["mode-not-restored"]; } })()]; // orders end first: the grant is removed and the mode put back before anything else
     clearWindow(); // a stop request ends any maintenance window at once
     recoverRelease(); // repairs link and record of an interrupted release; the stop below goes on whatever it says
     let r = store.read();
@@ -573,6 +670,7 @@ function makeController(deps) {
       if (!readonly) recoverRelease(); // a dead release is settled to STOPPED before any gate decision
       const deny = (code, extra = {}) => {
         if (readonly) return { ok: false, code, readonly: true, ...extra };
+        scrubOrderMode();
         const problems = gateStop();
         return { ok: false, code, quarantined, stopped: problems.length === 0, problems, ...extra };
       };
@@ -598,7 +696,16 @@ function makeController(deps) {
         const busy = readonly && s.desired === "COLLECT_ONLY" && s.intent === null;
         return resolveStopped(deny(busy ? "GATE_DENIED:CONTROLLER_COMMAND_RUNNING" : stale ? "GATE_DENIED:STALE_OR_UNKNOWN_INTENT" : "GATE_DENIED:STOPPED"));
       }
-      if (!readonly) modeWrite();
+      if (!readonly) {
+        // CP4b D5: a start of nusa.service always begins in COLLECT_ONLY with no grant (a reboot, a crash restart, any restart). The ONE exception is a
+        // start that is not the runtime's own (the research job starts while nusa.service is up): the live commissioning order mode is left as it is.
+        const hm = readHostMode();
+        let runtimeUp = false; try { runtimeUp = unitState(sys, RUNTIME_UNIT).active === "active"; } catch { runtimeUp = false; }
+        if (hm.kind === "ORDERS" && runtimeUp && liveOrderGrant(hm.grantId).ok) return { ok: true, code: "START_PERMITTED_ORDER_MODE_UNCHANGED", quarantined };
+        const left = removeGrant();
+        if (left.length > 0) return deny("GATE_DENIED:GRANT_NOT_REMOVED", { detail: left.join(",") });
+        modeWrite();
+      }
       return { ok: true, code: "START_PERMITTED_COLLECT_ONLY", quarantined };
     } catch (e) {
       if (readonly) return { ok: false, code: `GATE_DENIED:${e.code || "ERROR"}`, readonly: true };
@@ -607,6 +714,13 @@ function makeController(deps) {
     }
   };
   const reconcile = async (o) => reconcileSync(o);
+
+  // CP4b D5: ends the commissioning order mode by the collect verb itself (grant removed, mode file COLLECT_ONLY, runtime restarted and verified in
+  // COLLECT_ONLY). If that cannot be verified, collect stops every unit. The caller's verify therefore never leaves orders on.
+  const endOrderMode = async (code) => {
+    const back = await collect();
+    return back.ok ? { ok: true, code, reverted: true, back: back.code } : { ...back, code: `${code}:${back.code}`, reverted: false };
+  };
 
   // Post-start and periodic check: the recorded desired state must match reality (units, listener identity, build, mode).
   const verify = async ({ readonly = false } = {}) => {
@@ -627,7 +741,20 @@ function makeController(deps) {
       if (s.intent !== null && collectInFlight(s.intent) && s.active === currentSha()) return { ok: true, code: "COLLECT_IN_PROGRESS", verified: false };
       if (s.intent !== null || s.active !== currentSha()) return stoppedResult("VERIFY_STOPPED:MISMATCH_OR_PENDING_INTENT");
       if (unitState(sys, RUNTIME_UNIT).active !== "active") return stoppedResult("VERIFY_STOPPED:RUNTIME_NOT_ACTIVE");
-      let v = await verifyRuntime(deps, cfg, s.active, "COLLECT_ONLY");
+      // CP4b D5: the commissioning order mode is looked at before anything else. A grant that is past its deadline, gone, damaged or from another boot
+      // ends it at once (back to COLLECT_ONLY with no grant); so does a runtime that does not report the order mode. COLLECT_ONLY with a grant
+      // file present means a crash between the steps of the grant verb: the orphan grant is removed.
+      const hostMode = readHostMode();
+      let expectedMode = "COLLECT_ONLY";
+      if (hostMode.kind === "ORDERS") {
+        const live = liveOrderGrant(hostMode.grantId);
+        if (!live.ok) return await endOrderMode(`ORDER_MODE_ENDED:${live.why}`);
+        expectedMode = "PAPER_ORDERS";
+      } else if (hostMode.kind === "COLLECT_ONLY" && (listGrantDir().names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n)) || listGrantDir(stageDir).names.some((n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n)) || (() => { const mi = readMountInfo(); return mi === null || isMountPoint(grantDir, mi) || isMountPoint(stageDir, mi); })())) {
+        const left = removeGrant();
+        if (left.length > 0) return stoppedResult("VERIFY_STOPPED:GRANT_NOT_REMOVED", { detail: left.join(",") });
+      }
+      let v = await verifyRuntime(deps, cfg, s.active, expectedMode);
       // A valid maintenance window tolerates ONLY "no answer yet": every wrong answer, orders not OFF, a stop request, a state problem and an
       // inactive runtime were handled above or below exactly as without a window. No waiting here: the window itself is the allowance.
       if (!v.ok && !isWrongAnswer(v)) {
@@ -641,9 +768,10 @@ function makeController(deps) {
         if (markerState().present) return stoppedResult("VERIFY_STOPPED:STOP_REQUESTED");
         // The runtime may have died while we waited: that is a stop now, not another probe.
         if (unitState(sys, RUNTIME_UNIT).active !== "active") return stoppedResult("VERIFY_STOPPED:RUNTIME_NOT_ACTIVE");
-        v = await verifyRuntime(deps, cfg, s.active, "COLLECT_ONLY");
+        v = await verifyRuntime(deps, cfg, s.active, expectedMode);
       }
-      if (v.ok) return { ok: true, code: "COLLECT_ONLY_VERIFIED" };
+      if (v.ok) return { ok: true, code: expectedMode === "PAPER_ORDERS" ? "COMMISSIONING_ORDER_MODE_VERIFIED" : "COLLECT_ONLY_VERIFIED" };
+      if (expectedMode === "PAPER_ORDERS") return await endOrderMode(`ORDER_MODE_ENDED:RUNTIME_${v.reason}`);
       // A wrong answer stops at once. No answer yet is tolerated only while the unit is younger than the start ceiling.
       // Only "no answer yet" (HEALTH_UNAVAILABLE, SENDER_UNKNOWN) can be a start in progress. Any answer that arrives from a
       // process that identified itself, with another build or any other mode, is wrong at once.
@@ -787,24 +915,75 @@ function makeController(deps) {
   // The verb only writes the grant file, its single-use nonce record and a durable log record. It never changes the desired mode, the
   // mode file or any unit: PAPER_ORDERS stays unrepresentable in the state file (validateState) and unwritable (writeModeFile).
   const grantDir = cfg.grantDir;
+  const stageDir = cfg.grantStageDir;
   const grantLogFile = path.join(cfg.stateDir, GRANT_LOG_NAME);
   const nonceFile = path.join(grantDir, GRANT_NONCE_NAME);
   const grantFilePath = (id) => path.join(grantDir, `grant-${id}.json`);
-  const listGrantDir = () => {
-    try { return { ok: true, names: fsx.readdirSync(grantDir) }; } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? { ok: true, names: [] } : { ok: false, names: [] }; }
+  const stageNonceFile = path.join(stageDir, GRANT_NONCE_NAME);
+  const stageGrantFilePath = (id) => path.join(stageDir, `grant-${id}.json`);
+  const listGrantDir = (dir = grantDir) => {
+    try { return { ok: true, names: fsx.readdirSync(dir) }; } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? { ok: true, names: [] } : { ok: false, names: [] }; }
   };
   const isGrantName = (n) => /^\.?grant-/.test(n) || /^\.?commissioning-nonce/.test(n);
   // Removes every grant artefact (grant files, the nonce record and leftover temp names). Returns the problems; empty means none remain.
-  const removeGrant = () => {
+  const removeGrantFiles = (dir = grantDir) => {
     const problems = [];
-    const l1 = listGrantDir();
+    const l1 = listGrantDir(dir);
     if (!l1.ok) return ["grant-dir-unreadable"];
-    for (const n of l1.names.filter(isGrantName)) { try { fsx.unlinkSync(path.join(grantDir, n)); } catch (e) { if (!(e && e.code === "ENOENT")) problems.push(`grant-not-removed:${n}`); } }
-    const l2 = listGrantDir();
+    for (const n of l1.names.filter(isGrantName)) { try { fsx.unlinkSync(path.join(dir, n)); } catch (e) { if (!(e && e.code === "ENOENT")) problems.push(`grant-not-removed:${n}`); } }
+    const l2 = listGrantDir(dir);
     if (!l2.ok) problems.push("grant-dir-unreadable");
     else for (const n of l2.names.filter(isGrantName)) if (!problems.includes(`grant-not-removed:${n}`)) problems.push(`grant-not-removed:${n}`);
     return problems;
   };
+  // ---- CP10: the grant directory is a tmpfs that the controller seals read-only (seal in grant-orders, unseal here) ----
+  const mountOps = deps.mountOps || realMountOps();
+  const stuckFile = path.join(cfg.stateDir, GRANT_MOUNT_STUCK_NAME);
+  const readMountInfo = () => { try { const t = mountOps.mountinfo(); return typeof t === "string" ? t : null; } catch { return null; } };
+  const mountRc = (f) => { try { const rc = f(); return Number.isInteger(rc) ? rc : 99; } catch { return 99; } };
+  // Unknown (unreadable table) counts as present: a later grant is refused rather than guessed.
+  const stuckPresent = () => { try { fsx.lstatSync(stuckFile); return true; } catch (e) { return !(e && e.code === "ENOENT"); } };
+  // Unseal (CP11, the reverse of the seal): umount the final directory FIRST, then remount the stage rw if needed, delete the grant and nonce files in the stage,
+  // umount the stage, remove both directories. Never a lazy unmount. Returns the problems; empty means no grant file, no mount and no directory remain.
+  // If a mount cannot be removed, or files remain, the unsealed-state marker is written and every later grant is refused until the owner clears it.
+  // A failed remount alone is not a problem when the unmount that follows removes the whole tmpfs (the files go with it).
+  // `weMounted`: true (a plain unseal of whatever the table shows, or blind when it cannot be read) or { stage, final } (this very verb issued that mount, so the table is not trusted to say it is gone).
+  const unsealGrantDir = (weMounted = false) => {
+    const info = readMountInfo();
+    // An unreadable table is "maybe mounted": the same steps are tried blind, and the end state must then be proven by a table that can be read.
+    const issued = (k) => weMounted === true || (weMounted !== false && weMounted && weMounted[k] === true);
+    const finalMaybe = issued("final") || info === null || isMountPoint(grantDir, info);
+    const stageMaybe = issued("stage") || info === null || isMountPoint(stageDir, info);
+    const mountProblems = [];
+    const proveGone = (dir) => {
+      const after = readMountInfo();
+      if (after === null) { if (!mountProblems.includes("grant-mount-unreadable")) mountProblems.push("grant-mount-unreadable"); return false; }
+      if (isMountPoint(dir, after)) { if (!mountProblems.includes("grant-unmount-failed")) mountProblems.push("grant-unmount-failed"); return false; }
+      return true;
+    };
+    const addAll = (into, more) => { for (const p of more) if (!into.includes(p)) into.push(p); };
+    let finalGone = true;
+    if (finalMaybe) { mountRc(() => mountOps.umount(grantDir)); finalGone = proveGone(grantDir); } // step 1: the bind first
+    if (stageMaybe) mountRc(() => mountOps.remount(stageDir, "rw")); // step 2
+    let problems = removeGrantFiles(stageDir); // step 3
+    if (finalGone) addAll(problems, removeGrantFiles(grantDir)); // anything below a removed final mount (none expected)
+    if (stageMaybe) {
+      mountRc(() => mountOps.umount(stageDir)); // step 4
+      if (proveGone(stageDir)) { problems = removeGrantFiles(stageDir); if (finalGone) addAll(problems, removeGrantFiles(grantDir)); } // only what really remains below the removed mount counts
+    }
+    // Step 5: both directories go, but only when this unseal had a mount to take away: with nothing mounted (the idle host, a reboot) there is nothing to undo and an empty directory is left as it is,
+    // and a directory that cannot be removed is a problem only in that case (a stray file in an idle directory is the seal's refusal, not a stuck unseal).
+    if (mountProblems.length === 0 && (finalMaybe || stageMaybe)) {
+      for (const d of [grantDir, stageDir]) {
+        try { fsx.rmdirSync(d); } catch (e) { if (e && e.code !== "ENOENT" && e.code !== "ENOTDIR") problems.push(`grant-dir-not-removed:${path.basename(d)}`); }
+      }
+    }
+    if ((finalMaybe || stageMaybe) && (mountProblems.length > 0 || problems.length > 0)) {
+      try { atomicWrite(fsx, cfg.stateDir, stuckFile, `${JSON.stringify({ code: "GRANT_MOUNT_STUCK", at: now(), problems: [...mountProblems, ...problems] })}\n`, 0o600); } catch { mountProblems.push("stuck-marker-not-written"); }
+    }
+    return [...problems, ...mountProblems];
+  };
+  const removeGrant = unsealGrantDir;
   const readGrantLog = () => {
     let text;
     try { text = readNoFollow(fsx, grantLogFile); } catch (e) { return e && e.code === "ENOENT" ? { ok: true, entries: [] } : { ok: false }; }
@@ -862,6 +1041,10 @@ function makeController(deps) {
     } else if (f["--ttl"] !== undefined) return refuse("BAD_ARGS", "--close-only takes no --ttl");
     const sid = f["--strategy-id"]; const shash = f["--strategy-hash"];
     if (!(typeof sid === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(sid) && typeof shash === "string" && /^[0-9a-f]{64}$/.test(shash))) return refuse("STRATEGY_PIN_INVALID"); // REFUSAL:STRATEGY_PIN
+    // CP8: only the owner baseline pair may be pinned. The values are a table kept equal to the cloud constants by a test; nothing is computed here.
+    if (sid !== BASELINE_STRATEGY.id || shash !== BASELINE_STRATEGY.specificationHash) return refuse("NOT_BASELINE_STRATEGY", `--strategy-id must be ${BASELINE_STRATEGY.id} and --strategy-hash its specification hash`); // REFUSAL:NOT_BASELINE
+    const market = f["--market"];
+    if (!closeOnly && !grantMarketAllowed(market)) return refuse("MARKET_NOT_ALLOWED", `--market must be exactly one of ${GRANT_MARKETS.join(", ")}`); // REFUSAL:MARKET
     // Build the caps first: a request whose minimum order cannot fit under the cap is refused before anything is read or written.
     let maxOrderNotionalKrw = 0;
     if (!closeOnly) {
@@ -872,7 +1055,7 @@ function makeController(deps) {
     }
     if (closeOnly) {
       if (f["--side"] !== "SELL") return refuse("CLOSE_ONLY_SIDE", "only SELL can be closed"); // REFUSAL:CLOSE_SIDE
-      if (f["--market"] !== GRANT_MARKET) return refuse("CLOSE_ONLY_MARKET", `only ${GRANT_MARKET}`); // REFUSAL:CLOSE_MARKET
+      if (!grantMarketAllowed(market)) return refuse("CLOSE_ONLY_MARKET", `only ${GRANT_MARKETS.join(", ")}`); // REFUSAL:CLOSE_MARKET
       if (f["--scaled-max-order-notional"] !== undefined) return refuse("BAD_ARGS");
     }
     // Host facts.
@@ -899,35 +1082,121 @@ function makeController(deps) {
     let qty = null;
     if (closeOnly) {
       let pos = null; try { pos = deps.openCommissioningPosition ? await deps.openCommissioningPosition() : null; } catch { pos = null; }
-      if (!(pos && pos.market === GRANT_MARKET && Number.isFinite(pos.quantity) && pos.quantity > 0)) return refuse("NO_OPEN_POSITION"); // REFUSAL:NO_POSITION
+      if (!(pos && pos.market === market && Number.isFinite(pos.quantity) && pos.quantity > 0)) return refuse("NO_OPEN_POSITION"); // REFUSAL:NO_POSITION
       qty = Number(f["--quantity"]);
       if (f["--quantity"] === undefined || !Number.isFinite(qty) || qty <= 0 || qty > pos.quantity) return refuse("CLOSE_ONLY_QUANTITY", "quantity must be above 0 and at most the open position"); // REFUSAL:CLOSE_QTY
     }
-    try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return refuse("GRANT_DIR_UNSAFE", e.message); }
+    // CP11 seal, step 1: every earlier refusal has passed. A stuck marker, a mount point already (the grant directory or the stage), a directory that is unsafe or not empty refuse here.
+    if (stuckPresent()) return refuse("GRANT_MOUNT_STUCK", "an earlier unseal did not finish; the owner must check the host and clear the marker"); // REFUSAL:MOUNT_STUCK
+    const info0 = readMountInfo();
+    if (info0 === null) return refuse("GRANT_MOUNT_FAILED", "the mount table is unreadable"); // REFUSAL:MOUNT_TABLE
+    if (isMountPoint(grantDir, info0)) return refuse("GRANT_DIR_UNSAFE", `${grantDir} is already a mount point`); // REFUSAL:ALREADY_MOUNTED
+    if (isMountPoint(stageDir, info0)) return refuse("GRANT_DIR_UNSAFE", `${stageDir} is already a mount point`); // REFUSAL:STAGE_ALREADY_MOUNTED
+    // Step 2: the stage (0700) and the final bind target (0755), both root-owned. An existing one must be a real, safe, empty directory.
+    const created = [];
+    const prepDir = (dir, mode) => {
+      let exists = true;
+      try { fsx.lstatSync(dir); } catch (e) { if (e && e.code === "ENOENT") exists = false; else return `${dir} cannot be examined`; }
+      if (exists) {
+        try { assertSafeDir(fsx, dir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return e.message; }
+        const ls = listGrantDir(dir);
+        if (!ls.ok || ls.names.length > 0) return `${dir} is not empty`; // REFUSAL:NOT_EMPTY
+        return null;
+      }
+      try { fsx.mkdirSync(dir, { mode }); fsx.chmodSync(dir, mode); created.push(dir); } catch (e) { return `${dir} could not be created: ${String(e && e.code).slice(0, 40)}`; }
+      return null;
+    };
+    const dirProblem = prepDir(stageDir, 0o700) ?? prepDir(grantDir, 0o755);
+    if (dirProblem !== null) { for (const d of created) { try { fsx.rmdirSync(d); } catch { /* an empty directory this verb made; best effort */ } } return refuse("GRANT_DIR_UNSAFE", dirProblem); }
+    // From the mount on, every failure is undone by the unseal: no grant file, no mount, COLLECT_ONLY (or the stuck marker and GRANT_MOUNT_STUCK).
+    let bindIssued = false;
+    const undo = (code, detail) => {
+      const left = unsealGrantDir({ stage: true, final: bindIssued });
+      if (left.length === 0) return refuse(code, detail);
+      return refuse(left.includes("grant-unmount-failed") || left.includes("grant-mount-unreadable") ? "GRANT_MOUNT_STUCK" : code, `${detail}; cleanup incomplete: ${left.join(",")}`);
+    };
+    if (mountRc(() => mountOps.mountTmpfs(stageDir)) !== 0) return undo("GRANT_MOUNT_FAILED", "the tmpfs could not be mounted"); // step 3, on the STAGE path
+    const info1 = readMountInfo();
+    if (info1 === null || !isMountPoint(stageDir, info1)) return undo("GRANT_MOUNT_FAILED", "the stage is not a mount point after the mount"); // the mount said yes but the table does not show it: the undo takes it away blind
+    try { assertSafeDir(fsx, stageDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return undo("GRANT_MOUNT_FAILED", `the mounted stage is not safe: ${e.message}`); } // step 4
+    const lsMounted = listGrantDir(stageDir);
+    if (!lsMounted.ok || lsMounted.names.length > 0) return undo("GRANT_MOUNT_FAILED", "the mounted stage is not empty");
     // A close-only grant is issued already expired (expiresAt = issuedAt): the contract's after_expiry rule then allows closing SELLs only.
     const body = {
       class: GRANT_CLASS, grantId: grantRandom(), buildSha: sha, bootId: boot, nonce: grantRandom(), issuedAt: t, expiresAt: t + ttlMs,
-      caps: { market: GRANT_MARKET, strategyId: sid, strategyParameterHash: shash, maxOrderNotionalKrw, maxOrdersPerKstDay: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerKstDay, maxOrdersPerGrant: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerGrant, maxOpenPositions: 1 },
+      caps: { market, strategyId: sid, strategyParameterHash: shash, maxOrderNotionalKrw, maxOrdersPerKstDay: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerKstDay, maxOrdersPerGrant: closeOnly ? 1 : GRANT_LIMITS.maxOrdersPerGrant, maxOpenPositions: 1 },
       ownerApprovalRef: ref,
     };
     const text = grantFileText(body);
     const logLine = JSON.stringify({ grantId: body.grantId, issuedAt: t, expiresAt: body.expiresAt, ownerApprovalRef: ref, buildSha: sha, closeOnly, ...(closeOnly ? { quantity: qty } : {}) });
     try {
-      // Order: durable log first (a crash after it burns budget and the ref, never grants), nonce record, and the grant file LAST by atomic rename.
+      // Order: durable log first (a crash after it burns budget and the ref, never grants), nonce record, and the grant file LAST by atomic rename. All inside the stage: nothing is visible at the final path yet.
       atomicWrite(fsx, cfg.stateDir, grantLogFile, `${log.entries.map((e) => JSON.stringify(e)).join("\n")}${log.entries.length ? "\n" : ""}${logLine}\n`, 0o600);
-      atomicWrite(fsx, grantDir, nonceFile, `${body.nonce}\n`, 0o444);
-      atomicWrite(fsx, grantDir, grantFilePath(body.grantId), text, 0o400);
+      atomicWrite(fsx, stageDir, stageNonceFile, `${body.nonce}\n`, 0o444);
+      atomicWrite(fsx, stageDir, stageGrantFilePath(body.grantId), text, 0o400);
     } catch (e) {
-      const left = removeGrant();
-      return refuse("GRANT_WRITE_FAILED", `${String(e && (e.code || e.message)).slice(0, 80)}${left.length ? ` (cleanup incomplete: ${left.join(",")})` : ""}`);
+      return undo("GRANT_WRITE_FAILED", String(e && (e.code || e.message)).slice(0, 80)); // step 5 failed
     }
-    return { ok: true, code: closeOnly ? "CLOSE_ONLY_GRANT_WRITTEN" : "GRANT_WRITTEN", grantId: body.grantId, expiresAt: body.expiresAt, caps: body.caps, ordersEnabledByController: false };
+    // Step 6: the remount makes the per-mount AND the superblock options read-only. Step 7: the cloud's own rule, read back from the kernel's table, for the stage.
+    if (mountRc(() => mountOps.remount(stageDir, "ro")) !== 0) return undo("GRANT_MOUNT_FAILED", "the remount read-only failed");
+    const info2 = readMountInfo();
+    if (info2 === null || !isMountPoint(stageDir, info2) || !mountIsReadOnly(stageDir, info2)) return undo("GRANT_NOT_SEALED", "the mount table does not show the stage read-only in both the mount and the superblock options"); // REFUSAL:NOT_SEALED
+    // Step 8: ONE bind of the already read-only mount to the final directory. Never a bind followed by a remount: the service must see ro from the start.
+    bindIssued = true;
+    if (mountRc(() => mountOps.bind(stageDir, grantDir)) !== 0) return undo("GRANT_MOUNT_FAILED", "the bind to the grant directory failed");
+    // Step 9: the FINAL path, read back from the kernel's table with the cloud's rule, then looked at: a safe directory that shows exactly this grant and nonce.
+    const info3 = readMountInfo();
+    if (info3 === null || !isMountPoint(grantDir, info3) || !mountIsReadOnly(grantDir, info3)) return undo("GRANT_NOT_SEALED", "the mount table does not show the grant directory read-only in both the mount and the superblock options"); // REFUSAL:FINAL_NOT_SEALED
+    try { assertSafeDir(fsx, grantDir, cfg.expectedUid, { ancestors: cfg.checkAncestors }); } catch (e) { return undo("GRANT_NOT_SEALED", `the bound directory is not safe: ${e.message}`); }
+    try {
+      const visible = listGrantDir(grantDir);
+      const gp = grantFilePath(body.grantId);
+      const st = fsx.lstatSync(gp);
+      if (!visible.ok || [...visible.names].sort().join() !== [path.basename(gp), GRANT_NONCE_NAME].sort().join()) throw new ControlError("GRANT_NOT_VISIBLE", "the bound directory does not show exactly the grant and the nonce record");
+      if (!st.isFile() || st.uid !== cfg.expectedUid || (st.mode & 0o777) !== 0o400 || readNoFollow(fsx, gp) !== text || readNoFollow(fsx, nonceFile) !== `${body.nonce}\n`) throw new ControlError("GRANT_NOT_VISIBLE", "the grant file at the grant directory is not the file that was written");
+    } catch (e) { return undo("GRANT_NOT_SEALED", `the grant is not visible at the grant directory: ${String(e && e.message).slice(0, 100)}`); }
+    // CP4b D5, the SAME atomic step: the grant exists, so the order mode is written and the runtime restarted into it. Any failure puts the whole host back
+    // to COLLECT_ONLY with no grant (the collect verb does that and verifies it); nothing is left half done.
+    const entered = await enterOrderMode(body.grantId, cur);
+    if (!entered.ok) {
+      const back = await collect();
+      return refuse("ORDER_MODE_NOT_ENTERED", `${entered.reason}; host ${back.ok ? "back in COLLECT_ONLY with no grant" : `NOT confirmed (${back.code})`}`);
+    }
+    return { ok: true, code: closeOnly ? "CLOSE_ONLY_GRANT_WRITTEN" : "GRANT_WRITTEN", grantId: body.grantId, expiresAt: body.expiresAt, caps: body.caps, ordersEnabledByController: true, mode: "PAPER_ORDERS" };
+  };
+  // Writes the order mode file and restarts the runtime into it, verified by the controller's own identified /health. The state record keeps saying
+  // COLLECT_ONLY (PAPER_ORDERS is unrepresentable there); a collect-style intent lets the gate permit this verb's own restart.
+  const enterOrderMode = async (grantId, cur) => {
+    let intentState;
+    try {
+      const me = deps.selfIdentity();
+      intentState = store.write(cur.version, { ...cur, version: cur.version + 1, intent: { verb: "collect", version: cur.version + 1, at: now(), owner: { pid: me.pid, ident: me.ident, bootId: deps.bootId(), atMono: monotonic() } } });
+    } catch (e) { return { ok: false, reason: `STATE_WRITE_FAILED:${e.code || "ERROR"}` }; }
+    try {
+      writeCommissioningModeFile(fsx, cfg.modeFile, grantId, cfg.expectedUid, cfg.checkAncestors);
+      if (sys(["restart", RUNTIME_UNIT]) !== 0) throw new ControlError("START_FAILED", RUNTIME_UNIT);
+      const deadline = monotonic() + cfg.startCeilingMs;
+      let last = null;
+      while (monotonic() < deadline) {
+        last = await verifyRuntime(deps, cfg, cur.active, "PAPER_ORDERS");
+        if (last.ok) {
+          store.write(intentState.version, { ...intentState, version: intentState.version + 1, intent: null });
+          return { ok: true };
+        }
+        if (isWrongAnswer(last)) throw new ControlError(last.reason, JSON.stringify(last));
+        await sleep(cfg.pollMs);
+      }
+      throw new ControlError("START_CEILING", "the runtime did not report the order mode in time");
+    } catch (e) { return { ok: false, reason: String(e.code || e.message).slice(0, 120) }; }
   };
   // Read-only: never writes, never prints the nonce, the file hash or the approval reference.
   const grantStatus = async () => {
     const l = listGrantDir();
     const log = readGrantLog();
     const out = { ok: true, code: "GRANT_STATUS", grant: null, grantProblem: null, totalMsUsed: log.ok ? totalGrantedMs(log.entries) : null, totalDaysUsed: log.ok ? totalGrantedMs(log.entries) / 86_400_000 : null, budgetDays: 7, logProblem: log.ok ? null : "GRANT_LOG_UNREADABLE" };
+    const mi = readMountInfo();
+    const sealed = mi !== null && isMountPoint(grantDir, mi) && mountIsReadOnly(grantDir, mi);
+    out.sealed = sealed; out.mountStuck = stuckPresent();
     if (!l.ok) return { ...out, grantProblem: "GRANT_DIR_UNREADABLE" };
     const names = l.names.filter((n) => /^grant-/.test(n));
     if (names.length === 0) return out;
@@ -936,7 +1205,7 @@ function makeController(deps) {
     try { g = parseGrantText(readNoFollow(fsx, path.join(grantDir, names[0]))); } catch { g = null; }
     if (!g) return { ...out, grantProblem: "GRANT_INTEGRITY" };
     let boot = null; try { boot = deps.bootId(); } catch { boot = null; }
-    return { ...out, grant: { class: g.class, grantId: g.grantId, issuedAt: g.issuedAt, expiresAt: g.expiresAt, expired: now() > g.expiresAt, bootMatches: boot !== null && g.bootId === boot, remainingOrders: g.caps.maxOrdersPerGrant, remainingOrdersIsUpperBound: true } };
+    return { ...out, grant: { class: g.class, grantId: g.grantId, issuedAt: g.issuedAt, expiresAt: g.expiresAt, expired: now() > g.expiresAt, bootMatches: boot !== null && g.bootId === boot, remainingOrders: g.caps.maxOrdersPerGrant, remainingOrdersIsUpperBound: true, sealed }, ...(sealed ? {} : { grantProblem: "GRANT_NOT_SEALED" }) };
   };
 
   const refuse = async (verb) => ({ ok: false, code: "NOT_AVAILABLE", detail: `${verb} is not available in this version` });
@@ -1141,5 +1410,5 @@ async function main(argv) {
   return out.ok ? 0 : 1;
 }
 
-module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS };
+module.exports = { runHelperActivate, lockHeldBy, ordersOffEverywhere, RELEASE_PHASES, RELEASE_OUTCOMES, DEFAULTS, makeController, validateState, stateStore, writeModeFile, writeCommissioningModeFile, ORDER_MODE_RE, CLOSE_ONLY_ORDER_MODE_MS, assertSafeDir, hostIdentifiedHealth, serverSideInodes, procAddress, UNITS, BOOT_UNITS, SCHEMA_VERSION, ControlError, canonicalJson, grantHash, parseGrantText, GRANT_LIMITS, BASELINE_STRATEGY, mountIsReadOnly, isMountPoint, realMountOps, GRANT_MOUNT_STUCK_NAME };
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { process.stdout.write(`${JSON.stringify({ ok: false, code: "INTERNAL", detail: String(e && e.message) })}\n`); process.exit(70); });

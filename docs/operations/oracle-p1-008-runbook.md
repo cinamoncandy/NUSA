@@ -77,7 +77,84 @@ Before a release switch:
 sudo /opt/nusa/bin/nusa-release-step backup
 ```
 
-Before this command, `/opt/nusa/bin/nusa-release-step` must be installed from and byte-identical to the exact reviewed protected-main source used by the release. Device selection is implemented inside that root-owned helper; it does not execute a not-yet-staged release-owned resolver. The helper allows only ext4/xfs state and backup filesystems that resolve to the same single backing disk, and fails closed on unsupported or ambiguous topology. It runs the existing `scripts/sqlite-backup.js` SQLite `VACUUM INTO` backup inside a transient systemd cgroup capped at exactly 1048576 B/s (1 MiB/s) read and write with low CPU priority, then preserves `PRAGMA integrity_check`, SHA-256 sidecars, and calendar-bucket retention. No uncapped fallback exists. The workflow gives this backup its own calculated timeout and keeps stage/preflight/activation in a separate shorter job so a slow backup cannot terminate a switched-but-unproven release.
+Before this command, `/opt/nusa/bin/nusa-release-step` must be installed from and byte-identical to the exact reviewed protected-main source used by the release. Device selection is implemented inside that root-owned helper; it does not execute a not-yet-staged release-owned resolver. The helper allows only ext4/xfs state and backup filesystems that resolve to the same single backing disk, and fails closed on unsupported or ambiguous topology. It runs the existing `scripts/sqlite-backup.js` SQLite `VACUUM INTO` backup inside a transient systemd cgroup capped at **16,777,216 B/s (16 MiB/s) for both reads and writes**, with low CPU priority, then preserves `PRAGMA integrity_check`, SHA-256 sidecars, and calendar-bucket retention. The cap is one named, checked constant bounded to 1–64 MiB/s; the old 1 MiB/s cap was sized for the former 1 GiB host, while the current Datascale host has 7.8 GiB RAM and 4 CPUs. The `nice -n 19` priority and transient systemd scope are unchanged. The cap remains hard and there is no uncapped fallback. At the reported 3.8 GiB database size, one full pass is about 4 minutes at the cap; copying and verification are estimated at about 12 minutes total, not a runtime measurement or guarantee. Actual duration depends on disk throughput and concurrent workload. The workflow keeps its existing 180-minute backup step and 190-minute job timeouts and keeps stage/preflight/activation in a separate shorter job so a slow backup cannot terminate a switched-but-unproven release.
+
+### Install a reviewed helper before the next release
+
+The helper is root-owned and is not replaced by the release bundle. After the implementation PR has passed independent review and is merged, install the reviewed helper manually **before the next release**, with no release workflow running. Use the exact protected-main SHA planned for the next release and the helper SHA-256 recorded in that PR. `RELEASE_SOURCE_SHA` must equal the current `origin/main` tip at installation time. If protected `main` advances between merge and helper installation, stop and repeat with the new tip SHA, extracting the helper from that exact commit and recomputing its SHA-256. If its bytes or hash differ from the reviewed helper, stop for a fresh review; never pair an old helper hash with a new source SHA. Do not copy the helper from a mutable branch or working tree.
+
+From a clean repository checkout, set the two values from the reviewed PR and verify that the selected release source is still the protected-main tip:
+
+```bash
+set -euo pipefail
+RELEASE_SOURCE_SHA='<full 40-character source_sha for the next release>'
+EXPECTED_HELPER_SHA='<64-character helper SHA-256 recorded in the reviewed PR>'
+[[ "$RELEASE_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$EXPECTED_HELPER_SHA" =~ ^[0-9a-f]{64}$ ]]
+git fetch origin main
+test "$(git rev-parse origin/main)" = "$RELEASE_SOURCE_SHA"
+git merge-base --is-ancestor "$RELEASE_SOURCE_SHA" origin/main
+helper_tmp="$(mktemp)"
+trap 'rm -f "$helper_tmp"' EXIT
+git show "${RELEASE_SOURCE_SHA}:deploy/oracle/nusa-release-step.sh" > "$helper_tmp"
+printf '%s  %s\n' "$EXPECTED_HELPER_SHA" "$helper_tmp" | sha256sum --check
+
+# Preserve the currently installed helper and its SHA as root-owned rollback material first.
+LIVE_HELPER=/opt/nusa/bin/nusa-release-step
+ROLLBACK_DIR=/root/nusa-release-step-backups
+sudo test ! -L "$ROLLBACK_DIR"
+sudo install -d -o root -g root -m 0700 -- "$ROLLBACK_DIR"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_DIR")" = "0:0:700"
+sudo test -f "$LIVE_HELPER"
+sudo test ! -L "$LIVE_HELPER"
+test "$(sudo stat -c '%u:%g:%a' -- "$LIVE_HELPER")" = "0:0:755"
+OLD_HELPER_SHA="$(sudo sha256sum -- "$LIVE_HELPER" | awk '{print $1}')"
+[[ "$OLD_HELPER_SHA" =~ ^[0-9a-f]{64}$ ]]
+ROLLBACK_HELPER="${ROLLBACK_DIR}/nusa-release-step-${OLD_HELPER_SHA}-$(date -u +%Y%m%dT%H%M%SZ)"
+ROLLBACK_SHA_FILE="${ROLLBACK_HELPER}.sha256"
+sudo test ! -e "$ROLLBACK_HELPER"
+sudo test ! -e "$ROLLBACK_SHA_FILE"
+sudo install -o root -g root -m 0755 -- "$LIVE_HELPER" "$ROLLBACK_HELPER"
+printf '%s  %s\n' "$OLD_HELPER_SHA" "$ROLLBACK_HELPER" | sudo tee "$ROLLBACK_SHA_FILE" >/dev/null
+sudo chown root:root -- "$ROLLBACK_SHA_FILE"
+sudo chmod 0600 -- "$ROLLBACK_SHA_FILE"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_HELPER")" = "0:0:755"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_SHA_FILE")" = "0:0:600"
+sudo sha256sum --check "$ROLLBACK_SHA_FILE"
+sudo cmp --silent "$LIVE_HELPER" "$ROLLBACK_HELPER"
+
+# Only after the old helper and its digest are safely preserved, install the reviewed helper.
+git fetch origin main
+test "$(git rev-parse origin/main)" = "$RELEASE_SOURCE_SHA"
+sudo install -o root -g root -m 0755 -- "$helper_tmp" "$LIVE_HELPER"
+printf '%s  %s\n' "$EXPECTED_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check
+sudo cmp --silent "$helper_tmp" "$LIVE_HELPER"
+```
+
+Stop if either digest check or `cmp` fails, if main moved, or if another release is active. The normal workflow independently compares the installed helper with the exact release source before backup; do not bypass that proof. This installation step changes only the root-owned helper and does not back up state, stage or activate a release, restart services, or change execution authority.
+
+### Roll back a helper replacement
+
+If the new helper's digest or byte comparison fails, stop before any release workflow or backup and restore the saved helper. Use the exact paths and SHA recorded by the preservation step above. The backup directory, saved helper, and SHA file must still have the recorded root ownership and modes; if any check fails, stop and obtain owner help rather than copying an unverified file.
+
+```bash
+set -euo pipefail
+LIVE_HELPER=/opt/nusa/bin/nusa-release-step
+ROLLBACK_HELPER='<exact saved path printed by the preservation step>'
+ROLLBACK_SHA_FILE="${ROLLBACK_HELPER}.sha256"
+OLD_HELPER_SHA='<64-character SHA recorded before replacement>'
+[[ "$OLD_HELPER_SHA" =~ ^[0-9a-f]{64}$ ]]
+test "$(sudo stat -c '%u:%g:%a' -- /root/nusa-release-step-backups)" = "0:0:700"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_HELPER")" = "0:0:755"
+test "$(sudo stat -c '%u:%g:%a' -- "$ROLLBACK_SHA_FILE")" = "0:0:600"
+sudo sha256sum --check "$ROLLBACK_SHA_FILE"
+sudo install -o root -g root -m 0755 -- "$ROLLBACK_HELPER" "$LIVE_HELPER"
+printf '%s  %s\n' "$OLD_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check
+sudo cmp --silent "$ROLLBACK_HELPER" "$LIVE_HELPER"
+test "$(sudo stat -c '%u:%g:%a' -- "$LIVE_HELPER")" = "0:0:755"
+```
+
+If the restored helper does not match both the saved SHA and bytes, stop. Do not run a backup or release until the owner has verified and resolved the helper state.
 
 The build job publishes a separate `nusa-paper-release-helper` artifact and its SHA-256 from the same exact source checkout. Before backup, the host downloads only that helper file, verifies its digest, and compares it byte-for-byte with the installed root-owned helper. The full release bundle is downloaded and verified only in the separate release job; backup preparation does not extract it. This avoids consuming the backup window with a full source/dependency tree extraction.
 
@@ -113,6 +190,9 @@ releases:
 2. Wait for the post-merge `CI` push run on that exact SHA to be green; the workflow requires it and fails otherwise.
 3. If main moved before the host recheck, nothing was changed on the host; repeat steps 1-2 with the new tip. If main may
    have moved after it, check which commit is active before assuming the release matches the latest main.
+
+For a manual dispatch, use activation=controller; it is the default and the only offered value. The pre-backup
+activation guard also runs when stage_only is selected, so stage-only dispatches require activation=controller too.
 
 ## Atomic release switch
 

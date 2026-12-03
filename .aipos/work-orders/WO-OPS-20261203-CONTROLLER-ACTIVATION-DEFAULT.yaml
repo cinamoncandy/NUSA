@@ -1,0 +1,54 @@
+id: WO-OPS-20261203-CONTROLLER-ACTIVATION-DEFAULT
+title: "Release workflow: use the handed-over controller as the only activation route"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-03 continuation after the owner asked 'next' on the helper-activation diagnosis. This work order proposes aligning the dispatch workflow with the already-completed C4 controller handover; it does not authorize a host change or a release."
+facts_read:
+  - "PR #3171 (workflow controller option) and PR #3172 (controller sudo handover tools) are merged. The C4 design says the workflow uses the root controller's fixed release verb and the runner no longer needs direct helper activation."
+  - "On main SHA 8b00cc983552fda814f8e24f8692812f413c31d1, Oracle PAPER Release runs 47050937369 and 47053918821 both passed exact-main checks, helper proof, backup, staging and preflight, then failed at `sudo /opt/nusa/bin/nusa-release-step activate <sha>` because sudo required an interactive password."
+  - "On the same SHA, run 47056310716 selected the controller path. The exact-helper proof, backup, staging, controller release, read-only controller status, and final deployment verdict all passed."
+  - "Current main at planning is ca136ed91e899ee0ead1a6b7b46401f853055d30. A later run 47069626223 was stage_only: it intentionally skipped backup and activation and is not evidence of a normal deployment."
+  - "The tracked-repository caller inventory found no script or workflow dispatching oracle-paper-release.yml; the generic convergence dispatchers target Cloudflare, Actual PAPER evidence, Android, Windows, and the deployment receipt. The operator runbook describes owner-triggered manual dispatch, the 2026-11-17 handoff records a successful activation=controller run, and tests cover both existing modes. External UI/API callers are not enumerable from this repository, so preserve the activation input name for controller callers."
+rules:
+  - "For a non-stage release, the workflow uses only `sudo nusa-control release <exact source_sha>`. Remove the `helper` activation option and direct `sudo nusa-release-step activate` job step; do not retain a selectable path that requires a password the runner cannot provide."
+  - "Keep the existing `activation` workflow_dispatch input name for compatibility, with type `choice`, default `controller`, and exactly one choice: `controller`. It is not a route selector: every non-stage run uses the controller path. GitHub's UI must not offer `helper`; any caller explicitly sending `activation=helper` must migrate to `controller` and may be rejected at dispatch before a workflow run starts. Keep a defensive pre-backup guard for any run whose effective activation is missing or not `controller`; such a run must fail closed. Removing the input later requires a separate caller-compatibility decision."
+  - "Inventory repository-local callers and operator instructions before implementation. Do not claim that external callers do not exist; preserve activation=controller compatibility and record that external UI/API callers are not enumerable from this repository. If the inventory finds a caller outside the allowed paths, stop and amend the work order before changing it."
+  - "Keep the helper's existing `stage`, `preflight`, and `backup` uses and exact-source helper proof. The controller's internal delegation to the helper remains unchanged."
+  - "Preserve `stage_only`, exact protected-main equality, exact-source CI, stale-run suppression, backup-before-release, main rechecks, controller outcome parsing, final verdict, rollback/readiness rules, timeouts, permissions, runner labels, and action pins."
+  - "No host commands, release dispatch, sudoers change, secret change, controller/helper code change, or service operation. No permission or authority increase. PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY."
+  - "Implementation remains a separate Draft PR with exact-head CI and non-author review. The owner controls Ready; merge only through the canonical release bot."
+deliverables:
+  - id: C1
+    what: "Make the existing controller release verb the only normal activation route. The parsed `workflow_dispatch` input must be a `choice` with default `controller` and exactly the choice list [`controller`]. Never branch the route on this input. If a workflow run receives a missing or unexpected effective value, reject it in a defensive guard before backup or activation. The verdict step must receive the literal `ACTIVATION=controller`, independent of `inputs.activation`. A successful stage_only run still performs no backup, activation, or deployment."
+  - id: C2
+    what: "Add parsed-YAML workflow tests proving the input is a `choice` with default `controller` and the exact choice list [`controller`], the controller route is fixed regardless of the input, and the verdict environment contains literal `ACTIVATION=controller` rather than `inputs.activation`. Do not expect GitHub to start a run for a value outside the choice list; test the parsed choice list directly, and exercise the defensive pre-backup guard with synthetic missing/unexpected values to prove backup and activation cannot follow. Test stage_only reaches neither activation route. Add release-verdict tests proving missing or unknown activation cannot silently fall back to helper or yield DEPLOYED; preserve explicit helper behavior only if the caller inventory shows it is still needed. Include mutation checks for reintroducing the helper workflow route or weakening the controller/verdict guard."
+  - id: C3
+    what: "Update the handoff and state with the two observed sudo failures, the successful controller run, the implementation SHA/CI evidence, and the fact that no host change was performed by the implementation PR."
+  - id: C4
+    what: "Record the repository-local caller search for workflow_dispatch/REST/gh workflow invocations of oracle-paper-release.yml, activation input references, and invocations of `scripts/release-verdict.js`. Update any discovered caller only if it is within the allowed paths; otherwise stop and amend this work order. Preserve controller-input compatibility because external callers cannot be enumerated here. If explicit legacy helper-mode verdict callers exist, preserve only that explicit mode; missing or unknown activation must fail closed."
+acceptance_tests:
+  - "A1 `tests/oracle-paper-release-workflow.test.js` and `tests/release-verdict.test.js` pass; parsed workflow YAML (LF and CRLF) has activation type `choice`, default `controller`, and only the `controller` choice. A synthetic missing/unexpected value fails at the defensive guard before backup/activation; no test expects an out-of-choice GitHub dispatch to create a run. The verdict receives literal controller mode, and missing/unknown activation cannot yield DEPLOYED or default to helper. Mutations removing these checks fail."
+  - "A2 workflow authority map, action pin/input policy, platform-independent test validation, repository portability, AIPOS strict YAML/drift/provenance/conformance, `pnpm run preflight`, and `pnpm run validate:full` pass."
+  - "A3 exact-head CI passes on the implementation SHA; a fresh non-author reviewer checks the workflow diff and release boundary."
+  - "A4 no workflow path can activate through `sudo nusa-release-step activate`; all existing fail-closed source, backup, controller, verdict, and PAPER authority checks remain."
+  - "A5 the repository-local caller inventory is recorded; existing `activation=controller` dispatches remain accepted. Any explicit `activation=helper` caller is documented as unsupported and must migrate to controller; GitHub may reject it before a run starts, and a defensive guard blocks any missing/unexpected value that reaches a run before backup or activation. No external-caller absence is claimed."
+allowed_paths:
+  - ".github/workflows/oracle-paper-release.yml"
+  - "tests/oracle-paper-release-workflow.test.js"
+  - "tests/release-verdict.test.js (for controller binding and missing/unknown activation fail-closed assertions)"
+  - "scripts/release-verdict.js (only to remove the implicit helper fallback and reject missing/unknown activation; retain explicit helper mode only for inventoried legacy callers; no unrelated verdict changes)"
+  - "docs/operations/oracle-p1-008-runbook.md (only for the workflow operator input instructions)"
+  - ".aipos/handoffs/ and .aipos/state.d/ entries"
+forbidden_paths:
+  - "deploy/control/** and controller implementation"
+  - "deploy/oracle/nusa-release-step.sh and the backup helper"
+  - "sudoers, host configuration, runner configuration, secrets, or credentials"
+  - "any other workflow, risk policy, threshold, capital or order-mode file"
+  - "any host action or release dispatch"
+out_of_scope:
+  - "adding or restoring passwordless sudo for direct helper activation"
+  - "changing the controller's release state machine or host handover"
+  - "running or deploying a release"

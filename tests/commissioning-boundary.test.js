@@ -4,6 +4,7 @@
 // system. No network, no exchange client, no secret. Each refusal test was mutation-checked (the check removed makes it fail).
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BASELINE_ID, BASELINE_HASH } = require("./helpers/baseline-pin.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -22,12 +23,12 @@ const CLOCK = Date.UTC(2026, 11, 2, 3, 0, 0);
 const HOUR = 3_600_000;
 const CAPITAL = 100_000;
 const ABSENT = "PAPER_TRADE_PERMISSION_ABSENT";
-const ALLOC = Number(process.env.ALLOC || 9_000);
+const ALLOC = 9_000;
 
 // ---- grant fixture (independent reading of the grant_file_contract) --------------------------------------------------------------------
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(",")}}` : JSON.stringify(v));
 const grantBody = (o = {}) => ({
-  bootId: "boot-A", buildSha: BUILD, caps: { market: "KRW-BTC", maxOpenPositions: 1, maxOrderNotionalKrw: 10_000, maxOrdersPerGrant: 4, maxOrdersPerKstDay: 4, strategyId: "sma-5-20", strategyParameterHash: "c".repeat(64), ...(o.caps ?? {}) },
+  bootId: "boot-A", buildSha: BUILD, caps: { market: "KRW-BTC", maxOpenPositions: 1, maxOrderNotionalKrw: 10_000, maxOrdersPerGrant: 4, maxOrdersPerKstDay: 4, strategyId: BASELINE_ID, strategyParameterHash: BASELINE_HASH, ...(o.caps ?? {}) },
   class: "COMMISSIONING", expiresAt: CLOCK + 24 * HOUR, grantId: "g1", issuedAt: CLOCK, nonce: "nonce-1", ownerApprovalRef: "OWNER-20261202-abcd", ...(o.top ?? {}),
 });
 const grantText = (body) => `${canon({ ...body, fileSha256: crypto.createHash("sha256").update(canon(body)).digest("hex") })}\n`;
@@ -43,9 +44,9 @@ const memoryMarks = () => { let m = null; return { read: () => m, write: (x) => 
 
 // ---- ticks (same shape as tests/paper-trade-permission-enforcement.test.js) ---------------------------------------------------------------
 const binding = Object.freeze({
-  schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: "sma-5-20",
+  schemaVersion: 1, status: "BOUND_UNVERIFIED", authority: "PAPER_RESEARCH_ONLY", liveAuthority: "NONE", productionMutationAllowed: false, candidateId: BASELINE_ID,
   datasetId: "ds", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 500, periodStartAt: 900, advisoryFingerprintSha256: "b".repeat(64), bindingFingerprintSha256: "c".repeat(64),
-  candidateStrategy: Object.freeze({ candidateId: "sma-5-20", familyId: "sma-crossover", lineageId: "l", specificationHash: "d".repeat(64), codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
+  candidateStrategy: Object.freeze({ candidateId: BASELINE_ID, familyId: "sma-crossover", lineageId: "l", specificationHash: BASELINE_HASH, codeSha: "e".repeat(40), costModelVersion: "v1", parameters: Object.freeze({ shortPeriod: 5, longPeriod: 20 }) }),
 });
 const decision = Object.freeze({
   symbol: "KRW-BTC", action: "BUY", confidence: 1, risk: "LOW", allocation: 0.1, leverage: 1, score: 1, reasons: Object.freeze(["fixture"]), decidedAt: 1_000,
@@ -159,7 +160,8 @@ test("T1: the production composition passes no commissioning option when there i
   const runtime = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8");
   assert.match(runtime, /const paperOrderPathEnabled = effectiveMode === "PAPER_ORDERS"/);
   assert.match(runtime, /productionPaperBoundary\.enableCommissioning\(createCommissioningBoundaryOptions\(/);
-  assert.match(runtime, /new CloudPaperExecutionBoundary\(\{ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority \}\)/, "the qualified construction call is unchanged");
+  assert.match(runtime, /new CloudPaperExecutionBoundary\(\{ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode \? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority \}\)/, "CP4b D5: the construction call differs from the qualified one only by the commissioning-only mode forcing the no-authority source (never the other way)");
+  assert.match(runtime, /const commissioningOnlyMode = paperOrderPathEnabled && isCommissioningOrderMode\(env\) && env\.NUSA_PAPER_ORDER_PATH !== "ON";/);
   const created = runtime.split("createCommissioningBoundaryOptions(").length - 1;
   assert.equal(created, 1, "created once, inside startPaperRuntime (orders ON only)");
   assert.ok(runtime.indexOf("createCommissioningBoundaryOptions({") > runtime.indexOf("const startPaperRuntime"), "inside the order-path start");
@@ -249,7 +251,6 @@ test("a real PERMIT never lifts the grant's caps in the commissioning account: P
   // Over the notional cap (a 20 000 KRW plan, PERMIT valid): refused before the risk gate.
   const big = commissioningBoundary(ACCEPT(), dirOf(grantText(grantBody())), { loop: newLoop() });
   const bigTick = tick(2_000, 1_500, [decision], quote(1_900, 0.5));
-  const saved = process.env.ALLOC; void saved;
   const overCap = { ...bigTick, portfolio: { ...bigTick.portfolio, allocations: [{ ...bigTick.portfolio.allocations[0], capital: 20_000, share: 0.2 }], deployedCapital: 20_000, cashCapital: CAPITAL - 20_000, grossShare: 0.2 }, decisions: [{ ...decision, allocation: 0.2 }] };
   const refused = big.boundary.processTick(overCap);
   assert.equal(refused.status, "BLOCKED");
@@ -265,7 +266,6 @@ test("a real PERMIT never lifts the grant's caps in the commissioning account: P
 
 test("the notional cap keeps 1 % headroom for the fill price (documented in commissioningAuthority.ts)", () => {
   const r = commissioningBoundary(ABSENT_AUTH(), dirOf(grantText(grantBody({ caps: { maxOrderNotionalKrw: 9_000 } }))));
-  const at = process.env.ALLOC; assert.ok(at === undefined || Number(at) > 0);
   // 9 000 KRW plan at the tick price exactly equals the cap, so the headroom refuses it.
   const result = r.boundary.processTick(partialTick());
   assert.equal(result.reason, "COMMISSIONING_CAP_NOTIONAL");
@@ -313,6 +313,22 @@ test("a SELL of a position opened under the grant is allowed after expiry (close
   assert.equal(refused.reason, "COMMISSIONING_EXPIRED", "no BUY after expiry");
   assert.equal(buy.gate.calls, 0);
   assert.equal(buy.loop.snapshot().orders.length, 0);
+});
+
+test("an EXPIRED grant blocks a fill even when a statistical PERMIT is also valid (the commissioning account's caps never lapse with a PERMIT)", () => {
+  const files = dirOf(grantText(grantBody({ top: { issuedAt: CLOCK, expiresAt: CLOCK + HOUR } })));
+  for (const [label, at, expected] of [["inside the closing window", CLOCK + 2 * HOUR, "COMMISSIONING_EXPIRED"], ["after the closing window", CLOCK + 30 * HOUR, "COMMISSIONING_EXPIRED"]]) {
+    const marks = memoryMarks(); marks.write({ grantId: "g1", seenAt: CLOCK });
+    const r = commissioningBoundary(ACCEPT(), files, { now: () => at, marks });
+    const before = JSON.stringify(r.loop.snapshot());
+    const result = r.boundary.processTick(partialTick());
+    assert.equal(result.status, "BLOCKED", label);
+    assert.equal(result.reason, expected, label);
+    assert.equal(result.commissioning, undefined, label);
+    assert.equal(r.gate.calls, 0, `${label}: the risk gate is not asked`);
+    assert.equal(JSON.stringify(r.loop.snapshot()), before, `${label}: no order, no fill`);
+    assert.equal(r.reservations.counts("g1", "x").inGrant, 0, `${label}: no slot`);
+  }
 });
 
 // ---- T4 reservation ----------------------------------------------------------------------------------------------------------------------
@@ -448,6 +464,8 @@ test("T5: the account is opened only while a valid grant exists, and only as pap
 test("source pin: the boundary asks the commissioning authority only through the exact ABSENT code, once, at the four existing sites", () => {
   const src = fs.readFileSync("apps/cloud/src/cloudPaperExecutionBoundary.ts", "utf8");
   assert.equal(src.split("refusePaperTradePermission(this.options.tradePermissionAuthority").length - 1, 4, "the four statistical sites are unchanged in number");
+  // CP4b C2: the commissioning route adds NO statistical question; it is taken only for the "no authority" singleton, whose answer is always ABSENT.
+  assert.match(src, /this\.options\.tradePermissionAuthority === NO_PAPER_TRADE_PERMISSION_AUTHORITY\) \{\s*const routed = this\.routeDecisionToCommissioning\(/);
   assert.equal(src.split("this.commissioningSecondCheck(").length - 1, 4, "one call after each of the four sites");
   assert.match(src, /const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";/);
   assert.match(src, /if \(statistical != null && statistical !== COMMISSIONING_ASKED_ON\) return \{ refusal: statistical \};/);

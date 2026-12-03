@@ -1,0 +1,13 @@
+current_ops_backup_io_cap_datascale_20261203:
+  work_order: WO-OPS-20261203-BACKUP-IO-CAP-DATASCALE
+  pull_request: 3426
+  status: LOCAL_VALIDATED_EXACT_HEAD_CI_PASS_PENDING_NON_AUTHOR_REVIEW
+  review_status: PENDING_NON_AUTHOR_REVIEW
+  branch: WO-OPS-20261203-BACKUP-IO-CAP-DATASCALE
+  base_sha: 03a167367941ce2b5148a09682fcd7cb6563e071
+  validated_code_sha: 7d6969d8cc719e9bf2a928b07aae572ade7c3eb9
+  helper_sha256: 998375f897adfc82ab7a1420203203639cbafb6fa1db320b940e698329fd18fb
+  validation: "Validated implementation/runbook/test HEAD 7d6969d8cc719e9bf2a928b07aae572ade7c3eb9. Focused suite 46/46 across oracle-backup-device, oracle-backup-helper-proof, and oracle-paper-release-workflow; expanded suite 58/58 adds release-verdict. Bash syntax, changed-test syntax, diff check, repository portability, platform-independent tests, workflow authority map 55, action pins, strict YAML, AIPOS drift/conformance/provenance, runtime, Android, architecture and safety validators PASS. Runbook preserves the old helper and SHA as root-owned rollback material and requires RELEASE_SOURCE_SHA to equal current origin/main at install; if main advances, repeat with the new SHA and recompute. Exact-head CI PASS: main run 47046892800 (validation, test, 4 core coverage shards, UI/E2E and aggregate coverage); companions 47046892845, 47046892723, 47046892824, 47046892804, 47046892793, and 47046892818 all PASS. Two causal-regression jobs skipped by configured conditions."
+  runtime: "No host helper installation, backup invocation, release dispatch, activation, service restart, or host mutation."
+  next: "Obtain a fresh non-author review of the corrected exact code head. Any AIPOS receipt commit is documentation-only; inspect its own exact-head CI before relying on the final PR state. Keep Draft; the owner decides Ready. Do not merge or perform host work."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

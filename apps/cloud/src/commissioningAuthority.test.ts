@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  CommissioningAuthority, CommissioningOrderPort, InMemoryCommissioningReservationStore, SqliteCommissioningReservationStore, decideCommissioningOrder, mountIsReadOnly, verifyGrant,
+  COMMISSIONING_MARKETS, CommissioningAuthority, CommissioningOrderPort, InMemoryCommissioningReservationStore, SqliteCommissioningReservationStore, decideCommissioningOrder, mountIsReadOnly, verifyGrant,
   type ClockMarkStore, type CommissioningGrant, type CommissioningOrderRequest, type GrantFileFacts, type GrantFs
 } from "./commissioningAuthority";
 import { SqliteDatabase } from "../../../packages/storage/src/index";
@@ -92,7 +92,7 @@ test("after expiry: no BUY is possible, a closing SELL is possible for 24 h only
   const expired = verify(baseBody(), { now: NOW + 24 * HOUR + 1 });
   assert.equal(expired.ok && expired.phase, "CLOSE_ONLY");
   if (!expired.ok) throw new Error("expected close-only");
-  const req = (side: "BUY" | "SELL", quantity: number): CommissioningOrderRequest => ({ decisionId: "d", strategyId: "baseline-v1", market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW + 25 * HOUR, killSwitchActive: false });
+  const req = (side: "BUY" | "SELL", quantity: number): CommissioningOrderRequest => ({ decisionId: "d", strategyId: "baseline-v1", strategyParameterHash: "c".repeat(64), market: "KRW-BTC", side, quantity, price: 50_000_000, now: NOW + 25 * HOUR, killSwitchActive: false });
   const held = { heldQuantity: 0.0002, openPositions: 1 };
   assert.deepEqual(decideCommissioningOrder(expired.grant, "CLOSE_ONLY", req("BUY", 0.0001), { heldQuantity: 0, openPositions: 0 }, { inGrant: 0, inKstDay: 0 }, "ALLOW"), { ok: false, code: "EXPIRED" }, "no BUY after expiry");
   assert.deepEqual(decideCommissioningOrder(expired.grant, "CLOSE_ONLY", req("SELL", 0.0002), held, { inGrant: 4, inKstDay: 4 }, "ALLOW"), { ok: true, reserve: false }, "a closing SELL is allowed and not counted");
@@ -111,7 +111,7 @@ test("after expiry: no BUY is possible, a closing SELL is possible for 24 h only
 
 // ---- decideCommissioningOrder: every refusal, each with a case where ONLY that check can refuse --------------------------------------
 const grant = (() => { const v = verify(baseBody()); if (!v.ok) throw new Error("fixture"); return v.grant as CommissioningGrant; })();
-const R = (o: Partial<CommissioningOrderRequest> = {}): CommissioningOrderRequest => ({ decisionId: "d1", strategyId: "baseline-v1", market: "KRW-BTC", side: "BUY", quantity: 0.00016, price: 50_000_000, now: NOW, killSwitchActive: false, ...o });
+const R = (o: Partial<CommissioningOrderRequest> = {}): CommissioningOrderRequest => ({ decisionId: "d1", strategyId: "baseline-v1", strategyParameterHash: "c".repeat(64), market: "KRW-BTC", side: "BUY", quantity: 0.00016, price: 50_000_000, now: NOW, killSwitchActive: false, ...o });
 const EMPTY = { heldQuantity: 0, openPositions: 0 };
 const ZERO = { inGrant: 0, inKstDay: 0 };
 const decide = (r: CommissioningOrderRequest, account = EMPTY, counters = ZERO, risk = "ALLOW") => decideCommissioningOrder(grant, "ACTIVE", r, account, counters, risk);
@@ -123,7 +123,9 @@ test("decideCommissioningOrder: the allowed order, and each refusal fires alone"
   assert.deepEqual(decide(R({ quantity: 0.00020001 })), { ok: false, code: "CAP_NOTIONAL" });
   assert.deepEqual(decide(R({ market: "KRW-ETH" })), { ok: false, code: "CAP_MARKET" });
   assert.deepEqual(decide(R({ strategyId: "other" })), { ok: false, code: "NOT_BASELINE_STRATEGY" });
-  assert.deepEqual(decide({ ...R(), strategyParameterHash: "d".repeat(64) }), { ok: false, code: "NOT_BASELINE_STRATEGY" }, "a supplied parameter hash must be the pinned one");
+  assert.deepEqual(decide({ ...R(), strategyParameterHash: "d".repeat(64) }), { ok: false, code: "NOT_BASELINE_SPECIFICATION" }, "a parameter hash other than the pinned one is refused (CP8)");
+  assert.deepEqual(decide({ ...R(), strategyParameterHash: undefined }), { ok: false, code: "NOT_BASELINE_SPECIFICATION" }, "an order that carries no specification hash is refused (CP8, fail closed)");
+  assert.deepEqual(decide(R({ strategyId: "other", strategyParameterHash: "d".repeat(64) })), { ok: false, code: "NOT_BASELINE_STRATEGY" }, "the id is checked first");
   assert.deepEqual(decide(R({ killSwitchActive: true })), { ok: false, code: "KILL_SWITCH" });
   assert.deepEqual(decide(R({ killSwitchActive: undefined as unknown as boolean })), { ok: false, code: "KILL_SWITCH" }, "unknown kill switch state fails closed");
   assert.deepEqual(decide(R(), { heldQuantity: 0.0001, openPositions: 1 }), { ok: false, code: "CAP_OPEN_POSITION" }, "second open position");
@@ -318,4 +320,29 @@ test("mountIsReadOnly reads the kernel mount table and fails closed", () => {
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", info.replace("ro,nosuid,nodev,noexec", "rw,nosuid,nodev,noexec")), false, "mount flag rw");
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", info.replace("tmpfs ro,size", "tmpfs rw,size")), false, "superblock rw");
   assert.equal(mountIsReadOnly("/run/nusa-commissioning", ""), false, "unreadable table");
+});
+
+// ---- CP6: the closed market allow-list {KRW-BTC, KRW-XRP}, one market per grant -----------------------------------------------------------
+const XRP_GRANT = (() => { const v = verify(mod((b) => { b.caps.market = "KRW-XRP"; })); if (!v.ok) throw new Error("fixture"); return v.grant as CommissioningGrant; })();
+test("CP6 the allow-list is exactly the two markets", () => { assert.deepEqual([...COMMISSIONING_MARKETS], ["KRW-BTC", "KRW-XRP"]); });
+test("CP6 a grant for either allowed market is accepted; any other market value is GRANT_INTEGRITY (hash-consistent, so only the market can refuse)", () => {
+  assert.equal(code(verify(mod((b) => { b.caps.market = "KRW-BTC"; }))), "OK");
+  assert.equal(code(verify(mod((b) => { b.caps.market = "KRW-XRP"; }))), "OK");
+  for (const m of ["ALL", "all", "KRW-ETH", "krw-xrp", "KRW-xrp", " KRW-XRP", "KRW-XRP ", "KRW-*", "*", "", "KRW-BTC,KRW-XRP", "KRW-XRPP"]) assert.equal(code(verify(mod((b) => { b.caps.market = m; }))), "GRANT_INTEGRITY", JSON.stringify(m));
+  for (const m of [["KRW-XRP"], ["KRW-BTC", "KRW-XRP"], null, 7, true, {}]) assert.equal(code(verify(mod((b) => { (b.caps as Record<string, unknown>).market = m; }))), "GRANT_INTEGRITY", JSON.stringify(m));
+});
+test("CP6 an XRP grant decides only KRW-XRP and a BTC grant only KRW-BTC; the other one is CAP_MARKET, and so is ETH", () => {
+  const ask = (g: CommissioningGrant, market: string) => decideCommissioningOrder(g, "ACTIVE", { ...R(), market, price: market === "KRW-XRP" ? 2_000 : 50_000_000, quantity: market === "KRW-XRP" ? 4 : 0.00016 }, EMPTY, ZERO, "ALLOW");
+  assert.deepEqual(ask(XRP_GRANT, "KRW-XRP"), { ok: true, reserve: true });
+  assert.deepEqual(ask(XRP_GRANT, "KRW-BTC"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "KRW-ETH"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(grant, "KRW-BTC"), { ok: true, reserve: true });
+  assert.deepEqual(ask(grant, "KRW-XRP"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "ALL"), { ok: false, code: "CAP_MARKET" });
+  assert.deepEqual(ask(XRP_GRANT, "krw-xrp"), { ok: false, code: "CAP_MARKET" });
+});
+test("CP6 the XRP cap arithmetic is the same: 4.95 XRP at 2 000 KRW is 9 900 (9 999 with headroom) and 5 XRP is refused as CAP_NOTIONAL", () => {
+  const ask = (quantity: number) => decideCommissioningOrder(XRP_GRANT, "ACTIVE", { ...R(), market: "KRW-XRP", price: 2_000, quantity }, EMPTY, ZERO, "ALLOW");
+  assert.deepEqual(ask(4.95), { ok: true, reserve: true });
+  assert.deepEqual(ask(5), { ok: false, code: "CAP_NOTIONAL" });
 });
