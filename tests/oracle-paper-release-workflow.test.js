@@ -404,7 +404,7 @@ test("the calculated long backup budget is isolated from the short activation jo
 test("the workflow runs the release verbs in the runbook's order", () => {
   // Staging precedes preflight because the runbook runs both checks from the exact release tree.
   // Activation owns switch + unit convergence + readiness + rollback as one fail-closed boundary.
-  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', '"$STEP" activate']);
+  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', 'sudo /opt/nusa-control/nusa-control.sh release "$SOURCE_SHA"']);
   assert.doesNotMatch(workflow, /"\$STEP"\s+(switch|restart|readiness|rollback)\b/, "activation must not be split across workflow steps");
 });
 
