@@ -27,6 +27,7 @@ const ADDENDUM_DOC = "docs/RESEARCH_PREREG_2026-12-01_ALPHA_LAB_COHORT1_EVALUATI
 const SCHEDULE_FILE = "research/alpha-lab/evaluation-schedule.json";
 const COHORT_UNIVERSE_FILE = "docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json";
 const REGISTRY_FILE = "research/alpha-lab/registry/events.jsonl";
+const REGISTRY_CHECKPOINT_FILE = "research/alpha-lab/registry/anchor.json";
 const REVIEW_LEDGER_FILE = "docs/research-ledger/alpha-lab-reviews.jsonl";
 
 function fail(code) { throw new Error(code); }
@@ -205,7 +206,8 @@ function verifyPublication(publicationText, statusText) {
 /** The input file of the exporter CLI: paths for the files it reads itself, plus every injected value. */
 function assembleExporterInput(parts) {
   return {
-    registryPath: parts.registryPath, cohortUniversePath: parts.cohortUniversePath, schedulePath: parts.schedulePath,
+    registryPath: parts.registryPath, checkpointPath: parts.checkpointPath,
+    cohortUniversePath: parts.cohortUniversePath, schedulePath: parts.schedulePath,
     observation: parts.observation, today: parts.today, scheduleSha256Pinned: parts.scheduleSha256Pinned,
     scheduleCommit: parts.scheduleCommit, firstObservationRun: parts.firstObservationRun,
     scheduleIsAncestorOfFirstRun: parts.scheduleIsAncestorOfFirstRun, runEvent: parts.runEvent, reviewLedgerRows: parts.reviewLedgerRows,
@@ -275,8 +277,11 @@ function build({ inDir, outDir, repoRoot, repository }) {
 
   const ancestorText = exists(path.join(inDir, "ancestor.txt")) ? fs.readFileSync(path.join(inDir, "ancestor.txt"), "utf8").trim() : "false";
   const scheduleCommit = exists(path.join(inDir, "schedule-commit.txt")) ? parseScheduleCommit(fs.readFileSync(path.join(inDir, "schedule-commit.txt"), "utf8")) : null;
+  const registryPath = path.join(repoRoot, REGISTRY_FILE);
+  const checkpointPath = path.join(repoRoot, REGISTRY_CHECKPOINT_FILE);
   const exporterInput = assembleExporterInput({
-    registryPath: path.join(repoRoot, REGISTRY_FILE), cohortUniversePath: path.join(repoRoot, COHORT_UNIVERSE_FILE), schedulePath: path.join(repoRoot, SCHEDULE_FILE),
+    registryPath, checkpointPath,
+    cohortUniversePath: path.join(repoRoot, COHORT_UNIVERSE_FILE), schedulePath: path.join(repoRoot, SCHEDULE_FILE),
     observation, today: nowUtc.slice(0, 10), scheduleSha256Pinned: readSchedulePin(fs.readFileSync(path.join(repoRoot, ADDENDUM_DOC), "utf8")),
     scheduleCommit, firstObservationRun, scheduleIsAncestorOfFirstRun: ancestorText === "true", runEvent, reviewLedgerRows: readReviewLedger(repoRoot),
   });

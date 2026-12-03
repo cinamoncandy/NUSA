@@ -1,10 +1,11 @@
 id: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
 title: "Alpha Lab E1: anchor registry completeness and require single-descriptor reads"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 created: 2026-12-04
-assignee: claude
+assignee: codex
 reviewer: independent_non_author
-owner_decision: "Owner accepted this work order in chat on 2026-12-04 KST. This authorizes Claude to implement the E1 strict reader in a separate Draft PR only; production checkpoint initialization, real registry modification, hypothesis registration, and experiments are not authorized. The accepted trust limitation is that file-pair consistency does not prove approval: local or unmerged results are advisory, and only an owner-reviewed merged state may support authoritative registration or budget decisions. Keep related PRs Draft until applicable review gates pass."
+owner_decision: >-
+  Owner accepted the E1 implementation in chat on 2026-12-04 KST and then explicitly directed Codex to implement it. This authorizes one separate Draft implementation PR. Production checkpoint initialization, real registry modification, hypothesis registration, and experiments are not authorized. The accepted trust limitation is that file-pair consistency does not prove approval: local or unmerged results are advisory, and only an owner-reviewed merged state may support authoritative registration or budget decisions. Keep related PRs Draft until applicable review gates pass.
 related_work:
   - "PR #3358 E4 programme ledger; review target 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79 reported ACCEPT WITH P2. Its later synthetic regression additions cover terminal/retired alpha retention and row-digest/chain-link tampering; E4 single-open integration remains pending."
   - "WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE (E1 registry and E4 programme ledger)."
@@ -49,12 +50,15 @@ trust_model:
     interrupted_update: "Because two files cannot be replaced atomically as a pair, any crash or I/O failure between the event append and checkpoint replacement must leave a detectable mismatch. Return a fixed failure code; all subsequent reads stop. Do not roll back rows, silently recompute the anchor, or auto-heal. Recovery requires an owner-reviewed reconciliation PR that verifies the complete event chain and documents the exact recovery point."
     concurrent_reads: "A reader that observes the brief inconsistent interval may fail closed; it must never accept an unanchored state. Writers remain serialized by the existing lock."
 implementation_scope:
-  owner: "Claude owns the E1 registry core implementation under ADR-OPS-20261128-WORK-SPLIT. This work order PR is specification only."
+  owner: "Codex implements the E1 registry core under the user's explicit 2026-12-04 direction, overriding the ADR-OPS-20261128-WORK-SPLIT default assignment to Claude for this one Draft PR."
   allowed_paths:
     - "scripts/alpha-lab/registry.js"
     - "tests/alpha-lab-registry.test.js"
     - "scripts/alpha-lab/status-export.js and its tests, only if needed to route all production reads through the strict API"
     - "scripts/alpha-lab/status-export-v2.js and its tests, only if present on the implementation base and needed to route all production reads through the strict API"
+    - "scripts/alpha-lab/status-publisher.js and tests/alpha-lab-status-publisher.test.js, only to pass the paired checkpoint through E5 and anchor temporary registry fixtures"
+    - "scripts/alpha-lab/cross-section.js and tests/alpha-lab-cross-section.test.js, only to pass paired checkpoint paths and convert temporary E3 fixtures to anchored synthetic pairs"
+    - "tests/alpha-lab-cohort1-registration.test.js and tests/alpha-lab-status-v2-contract.test.js, only to remove CI test reads of the canonical production registry and replace them with synthetic fixtures; production audit remains a separate owner-authorized task"
     - "docs/ALPHA_LAB_COMPLETION_ROADMAP_2026-11-26.md, only to describe the checkpoint and recovery boundary"
     - ".aipos/work-orders/WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY.yaml"
     - ".aipos/state.d/current_alpha_lab_registry_integrity_20261204.yaml"
@@ -71,8 +75,8 @@ implementation_scope:
 coordination:
   duplicate_check: "A read-only search found no existing open Alpha Lab E1 anchor/strict-registry work order. The cross-section recorder genesis marker is a separate subsystem. Recheck current open WOs/PRs and acquire the required WIP lease before any implementation."
   sequencing:
-    - "Owner reviews and accepts this specification before code work starts."
-    - "Claude creates one separate Draft E1 implementation PR with synthetic fixtures only; a non-author independently reviews the exact head."
+    - "Owner accepted this specification before code work started."
+    - "Codex creates one separate Draft E1 implementation PR with synthetic fixtures only; a non-author independently reviews the exact head."
     - "Codex updates E4 PR #3358 only after the strict reader API is available; #3358 remains Draft until its exact-head CI and independent review are complete."
     - "Only after the reader is merged may an owner-authorized, separate PR establish the initial production checkpoint from an explicitly audited registry snapshot. That operation requires owner approval and must document the verified event count, tip hash and exact byte digest; it is not authorized by this work order."
     - "No hypothesis registration, verdict append, E4 programme admission, or performance-comparison experiment may rely on the registry until the checkpoint is established and independently verified."
@@ -89,6 +93,8 @@ acceptance:
     - "Symlink, non-regular, oversized, invalid UTF-8, malformed row, and corrupt-chain cases remain rejected through the same descriptor."
     - "A static/behavioral regression proves no lstat-then-reopen path is used; missing explicit path through E4's caller returns REGISTRY_FILE_MISSING."
     - "Mutation tests remove the missing-file refusal, checkpoint comparisons, and post-append anchor update guard one at a time; each mutation must be detected."
+    - "E3 and E5 temporary registry consumers provide a matching synthetic checkpoint; tests never read the canonical production registry or its anchor."
+    - "Replace tests that read the canonical registry during CI with synthetic-only contract tests; do not weaken or infer production registry state."
   execution:
     - "Use only temporary directories, synthetic JSONL rows, and synthetic checkpoint files. Never open the canonical registry, actual anchor, real hypotheses/results, market inputs, or protected windows."
     - "Run E1 registry tests, all affected E4/E5 consumer tests, node --check, repository preflight, strict AIPOS validators, diff check, and exact-head CI."
@@ -106,4 +112,4 @@ status_and_safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
   network_in_tests: false
-next: "Owner accepted this work order on 2026-12-04 KST for Claude to implement the E1 strict reader in a separate Draft PR. Keep local/unmerged file-pair results advisory only. Do not initialize the production anchor except through a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until the E1 implementation passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until its E4 reader follow-up passes its own exact-head CI and independent review."
+next: "Codex's local implementation has focused synthetic validation and is ready for one separate Draft PR; exact-head CI and independent review are still pending. Keep local/unmerged file-pair results advisory only. Do not initialize the production anchor except through a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until the E1 implementation passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until its E4 reader follow-up passes its own exact-head CI and independent review."

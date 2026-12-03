@@ -36,11 +36,20 @@ function makeRepo({ specs = IDS.map(readSpec), addendum } = {}) {
   if (addendum !== undefined) fs.writeFileSync(path.join(dir, publisher.ADDENDUM_DOC), addendum);
   fs.writeFileSync(path.join(dir, "programme.json"), exporter.canonical({ annualAlpha: 0.2, schemaVersion: 1 }) + "\n");
   const registryPath = path.join(dir, "research/alpha-lab/registry/events.jsonl");
+  const checkpointPath = path.join(path.dirname(registryPath), "anchor.json");
   fs.mkdirSync(path.dirname(registryPath), { recursive: true });
+  const emptyBytes = Buffer.alloc(0);
+  fs.writeFileSync(registryPath, emptyBytes, { mode: 0o600 });
+  fs.writeFileSync(checkpointPath, `${registry.canonicalJson({
+    schemaVersion: 1,
+    registrySha256: sha256(emptyBytes),
+    registrySequence: 0,
+    tailRowSha256: "0".repeat(64),
+  })}\n`, { mode: 0o600 });
   for (const spec of specs) {
     const file = path.join(dir, `spec-${spec.id}.json`);
     fs.writeFileSync(file, exporter.canonical(spec) + "\n");
-    registry.registerHypothesis(registryPath, file, { programmePath: path.join(dir, "programme.json"), now: () => new Date("2026-12-02T00:00:00Z") });
+    registry.registerHypothesis(registryPath, file, { checkpointPath, programmePath: path.join(dir, "programme.json"), now: () => new Date("2026-12-02T00:00:00Z") });
   }
   return dir;
 }
@@ -98,6 +107,12 @@ const noFiles = (inputs, repo, code) => {
   throwsCode(() => publisher.build({ inDir: inputs, outDir, repoRoot: repo ?? makeRepo(), repository: REPO }), code);
   assert.equal(fs.existsSync(outDir), false, `${code}: nothing was written`);
 };
+
+test("E5 passes the registry's paired checkpoint to the strict v2 exporter", () => {
+  const input = publisher.assembleExporterInput({registryPath: "/synthetic/events.jsonl", checkpointPath: "/synthetic/anchor.json"});
+  assert.equal(input.registryPath, "/synthetic/events.jsonl");
+  assert.equal(input.checkpointPath, "/synthetic/anchor.json");
+});
 
 // ---- A1 ----
 test("A1 happy path: the exporter accepts the build, publication.json is canonical and no return key appears before an evaluation day", () => {

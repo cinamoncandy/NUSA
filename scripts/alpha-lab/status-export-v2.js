@@ -422,14 +422,14 @@ function runCli(argv = process.argv.slice(2), io = process) {
       throw new Error("STATUS_V2_INPUT_PATH_REQUIRED");
     }
     const { readRegistry } = require("./registry.js");
-    const { registryPath, cohortUniversePath, schedulePath, ...builderInputs } = inputs;
+    const { registryPath, checkpointPath, cohortUniversePath, schedulePath, ...builderInputs } = inputs;
     let scheduleBytes = null;
     if (typeof schedulePath === "string") {
       try { scheduleBytes = fs.readFileSync(schedulePath); } catch { /* The builder emits SCHEDULE_UNVERIFIED. */ }
     }
     const normalizedInputs = {
       ...builderInputs,
-      registryState: readRegistry(registryPath),
+      registryState: readRegistry(registryPath, checkpointPath),
       cohortUniverseBytes: fs.readFileSync(cohortUniversePath),
       scheduleBytes,
     };

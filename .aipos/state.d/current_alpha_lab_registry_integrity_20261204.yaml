@@ -1,26 +1,30 @@
 current_alpha_lab_registry_integrity_20261204:
   work_order: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
-  status: READY_FOR_REVIEW
+  status: IN_PROGRESS
   owner_acceptance: ACCEPTED
-  owner_acceptance_evidence: "User explicitly approved in chat on 2026-12-04 KST; scope limited to Claude's separate Draft E1 strict-reader implementation. Production checkpoint initialization remains unauthorized."
+  owner_acceptance_evidence: "User accepted the work order and explicitly directed Codex to implement it on 2026-12-04 KST. Production checkpoint initialization remains unauthorized."
   source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
   current_e4_followup_head: 31c23ec30009e3988370cac04da6f58b1ee032bc
   current_e4_followup_note: "Synthetic tests passed 11/11 on code/test commit 52d6badc7d2509bf1339507a8fefb9ef0df1c44f. Current PR head 31c23ec30009e3988370cac04da6f58b1ee032bc has exact-head CI 6/6 PASS (CI 15523, Actual PAPER 11163, Broker 9527, Capability 9527, Activation 9536, Transport 9530). Fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
-  proposed_owner: claude
-  implementation_started: false
+  proposed_owner: codex (owner-directed implementation)
+  implementation_started: true
+  implementation_branch: codex/alpha-lab-registry-integrity-20261204
+  implementation_base_sha: 8a50cbc96db5995c8abd3898130bbbda4c895f08
+  base_main_sha: f88470ea68e68b36d9932fd7f40b9aad168882b8
+  scope_extension: "Owner-directed continuation includes E3 strict-reader fixtures and E5 publisher checkpoint routing with synthetic E5 registry fixtures, plus replacing CI tests that read the canonical production registry with synthetic-only tests. No production registry or anchor content is accessed."
   trust_limitation_accepted: "A locally self-consistent but unmerged registry/checkpoint pair is advisory only; only the owner-reviewed merged pair may support authoritative registration or budget decisions."
   production_registry_metadata_read: true
   production_registry_content_printed_or_parsed: false
   production_registry_modified: false
   production_anchor_initialized: false
-  blocker: "Canonical E1 registry ENOENT currently may map to emptyState(), which can reset observable annual alpha spend. The E4 lstat/readRegistry sequence also has a TOCTOU race."
+  blocker: "Local E1 implementation is complete and focused checks pass; exact-head CI and independent review remain pending. E4 caller integration and production checkpoint initialization remain separate gated followups."
   proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
-  test_policy: "Synthetic temporary files only. In this documentation task the canonical registry path metadata (tracked-file presence, byte count, and line count) was inspected, but registry row content was not printed, parsed, used as a fixture, or modified. No hypotheses, results, market data, or protected windows were accessed."
+  test_policy: "This implementation used temporary synthetic registry/checkpoint pairs. The canonical production registry and anchor, real hypothesis/result files, market inputs, and protected windows were not opened, parsed, used as fixtures, or modified."
   required_sequence:
-    - "Owner accepted the E1 integrity work order on 2026-12-04 KST; Claude may implement the strict reader in a separate Draft PR. The production checkpoint remains unauthorized."
-    - "Claude implements the E1 strict anchored reader in a separate Draft PR; independent exact-head review and CI pass."
+    - "Owner accepted the E1 integrity work order on 2026-12-04 KST and explicitly directed Codex to implement the strict reader in a separate Draft PR. The production checkpoint remains unauthorized."
+    - "Codex implements the E1 strict anchored reader in a separate Draft PR; independent exact-head review and CI pass."
     - "Codex updates E4 #3358 to use the strict reader and removes lstat prechecking; new exact-head review and CI pass."
     - "Separate owner-authorized audited PR initializes the production checkpoint."
     - "Only then may new registrations or comparison experiments depend on E1/E4 accounting."
-  verification: "Not run; this is a documentation proposal."
+  verification: "Local focused tests pass: E1/E3/E5 v1 synthetic suite 89/89; synthetic v2 contract 10/10; targeted E5 checkpoint-forwarding test 1/1; JavaScript syntax checks pass. Exact preflight script sequence passed through npm run preflight with NODE_PATH pointed at the temporary validation dependency directory, and its components also passed individually. pnpm run preflight attempted to install the 911-package workspace and stopped with ENOSPC before its script ran. Strict AIPOS YAML/provenance/drift checks and git diff check pass. Full status-export-v2 and publisher suites were not run because their existing fixtures read pinned cohort definitions/universe and real hypothesis files. Exact-head CI and independent review are pending. No production registry or anchor content accessed, modified, or used as a fixture."
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"

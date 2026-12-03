@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -11,6 +12,7 @@ const { EXPORT_KEYS, SCHEMA_VERSION, buildStatus, runCli, serializeStatus } = re
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-alpha-status-"));
   const registry = path.join(directory, "registry", "events.jsonl");
+  const checkpointPath = path.join(path.dirname(registry), "anchor.json");
   const hypothesisFile = path.join(directory, "hypothesis.json");
   const resultFile = path.join(directory, "result.json");
   const programmePath = path.join(directory, "programme.json");
@@ -31,16 +33,23 @@ function fixture() {
   fs.mkdirSync(path.dirname(hypothesisFile), { recursive: true });
   fs.writeFileSync(hypothesisFile, `${canonicalJson(spec)}\n`);
   fs.writeFileSync(programmePath, `${canonicalJson({ schemaVersion: 1, annualAlpha: 0.05 })}\n`);
-  return { directory, registry, hypothesisFile, resultFile, programmePath, spec };
+  fs.mkdirSync(path.dirname(registry), { recursive: true });
+  fs.writeFileSync(registry, Buffer.alloc(0), {mode: 0o600});
+  fs.writeFileSync(checkpointPath, `${canonicalJson({schemaVersion: 1,
+    registrySha256: crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex"),
+    registrySequence: 0, tailRowSha256: "0".repeat(64)})}\n`);
+  return { directory, registry, checkpointPath, hypothesisFile, resultFile, programmePath, spec };
 }
 
 function register(f) {
-  return registerHypothesis(f.registry, f.hypothesisFile, { programmePath: f.programmePath, now: () => new Date("2026-11-28T12:00:00.000Z") });
+  return registerHypothesis(f.registry, f.hypothesisFile, { programmePath: f.programmePath, checkpointPath: f.checkpointPath,
+    now: () => new Date("2026-11-28T12:00:00.000Z") });
 }
 
 function record(f, look, resultCode, evaluatedAtUtc) {
   fs.writeFileSync(f.resultFile, `${canonicalJson({ schemaVersion: 1, id: f.spec.id, look, resultCode, evaluatedAtUtc, metric: 123.45 })}\n`);
-  return recordVerdict(f.registry, f.spec.id, look, f.resultFile, { now: () => new Date(`${f.spec.looks.find((item) => item.id === look).date}T12:00:00.000Z`) });
+  return recordVerdict(f.registry, f.spec.id, look, f.resultFile, { checkpointPath: f.checkpointPath,
+    now: () => new Date(`${f.spec.looks.find((item) => item.id === look).date}T12:00:00.000Z`) });
 }
 
 function assertNoNumericFields(value) {
@@ -54,14 +63,14 @@ function assertNoNumericFields(value) {
 
 test("empty registry exports schema version 1 and an empty hypothesis list", () => {
   const f = fixture();
-  assert.deepEqual(buildStatus(f.registry), { schemaVersion: SCHEMA_VERSION, hypotheses: [] });
-  assert.equal(fs.existsSync(f.registry), false);
+  assert.deepEqual(buildStatus(f.registry, f.checkpointPath), { schemaVersion: SCHEMA_VERSION, hypotheses: [] });
+  assert.equal(fs.statSync(f.registry).size, 0);
 });
 
 test("schema exports only display fields; an untested hypothesis has null verdict and no number", () => {
   const f = fixture();
   register(f);
-  const status = buildStatus(f.registry);
+  const status = buildStatus(f.registry, f.checkpointPath);
   assert.deepEqual(Object.keys(status), ["schemaVersion", "hypotheses"]);
   assert.equal(status.schemaVersion, 1);
   assert.equal(status.hypotheses.length, 1);
@@ -82,7 +91,7 @@ test("a nonterminal verdict advances the next date and exports only its code", (
   const f = fixture();
   register(f);
   record(f, "L30", "NO_INFORMATION_YET", "2026-12-29T00:00:00.000Z");
-  const item = buildStatus(f.registry).hypotheses[0];
+  const item = buildStatus(f.registry, f.checkpointPath).hypotheses[0];
   assert.equal(item.state, "OPEN_WITH_VERDICTS");
   assert.equal(item.nextLookDate, "2027-01-28");
   assert.equal(item.lastVerdictCode, "CLAIMED_NO_INFORMATION_YET");
@@ -94,7 +103,7 @@ test("terminal verdict has no next look and the CLI emits a JSON-only isolated s
   const f = fixture();
   register(f);
   record(f, "L30", "PASS", "2026-12-29T00:00:00.000Z");
-  const item = buildStatus(f.registry).hypotheses[0];
+  const item = buildStatus(f.registry, f.checkpointPath).hypotheses[0];
   assert.equal(item.state, "CLAIMED_PASS");
   assert.equal(item.lastVerdictCode, "CLAIMED_PASS");
   assert.equal(item.nextLookDate, null);
@@ -102,13 +111,19 @@ test("terminal verdict has no next look and the CLI emits a JSON-only isolated s
   let stdout = "";
   let stderr = "";
   const emptyCliRegistry = path.join(f.directory, "empty-cli", "events.jsonl");
+  const emptyCliCheckpoint = path.join(path.dirname(emptyCliRegistry), "anchor.json");
+  fs.mkdirSync(path.dirname(emptyCliRegistry), {recursive: true});
+  fs.writeFileSync(emptyCliRegistry, Buffer.alloc(0), {mode: 0o600});
+  fs.writeFileSync(emptyCliCheckpoint, `${canonicalJson({schemaVersion: 1,
+    registrySha256: crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex"),
+    registrySequence: 0, tailRowSha256: "0".repeat(64)})}\n`);
   const code = runCli(
     [],
     { stdout: { write: (text) => { stdout += text; } }, stderr: { write: (text) => { stderr += text; } } },
-    { registryPath: emptyCliRegistry },
+    { registryPath: emptyCliRegistry, checkpointPath: emptyCliCheckpoint },
   );
   assert.equal(code, 0);
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { schemaVersion: 1, hypotheses: [] });
-  assert.equal(fs.existsSync(emptyCliRegistry), false);
+  assert.equal(fs.statSync(emptyCliRegistry).size, 0);
 });

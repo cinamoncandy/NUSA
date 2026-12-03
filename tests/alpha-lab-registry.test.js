@@ -7,25 +7,55 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {
+  DEFAULT_CHECKPOINT,
+  DEFAULT_REGISTRY,
   canonicalJson,
   projectRegistry,
-  readRegistry,
+  readRegistry: readRegistryStrict,
   registerHypothesis: registerWithBudget,
-  retireHypothesis,
-  recordVerdict,
-  runCli,
+  retireHypothesis: retireHypothesisStrict,
+  recordVerdict: recordVerdictStrict,
+  runCli: runCliStrict,
   validateHypothesis,
-  verifyRegistry,
+  verifyRegistry: verifyRegistryStrict,
 } = require("../scripts/alpha-lab/registry.js");
+
+function checkpointPathFor(registry) {
+  return path.join(path.dirname(registry), "anchor.json");
+}
+
+function readRegistry(registry, checkpointPath = checkpointPathFor(registry)) {
+  return readRegistryStrict(registry, checkpointPath);
+}
+
+function verifyRegistry(registry, checkpointPath = checkpointPathFor(registry)) {
+  return verifyRegistryStrict(registry, checkpointPath);
+}
+
+function retireHypothesis(registry, id, reason, options = {}) {
+  return retireHypothesisStrict(registry, id, reason, { ...options, checkpointPath: options.checkpointPath || checkpointPathFor(registry) });
+}
+
+function recordVerdict(registry, id, look, resultFile, options = {}) {
+  return recordVerdictStrict(registry, id, look, resultFile, { ...options, checkpointPath: options.checkpointPath || checkpointPathFor(registry) });
+}
+
+function runCli(argv, io, options = {}) {
+  const registryPath = options.registryPath || DEFAULT_REGISTRY;
+  const checkpointPath = options.checkpointPath || (path.resolve(registryPath) === DEFAULT_REGISTRY
+    ? DEFAULT_CHECKPOINT : checkpointPathFor(registryPath));
+  return runCliStrict(argv, io, { ...options, checkpointPath });
+}
 
 function registerHypothesis(registry, hypothesisFile, options = {}) {
   const programmePath = options.programmePath || path.join(path.dirname(path.dirname(registry)), "programme.json");
-  return registerWithBudget(registry, hypothesisFile, { ...options, programmePath });
+  return registerWithBudget(registry, hypothesisFile, { ...options, checkpointPath: options.checkpointPath || checkpointPathFor(registry), programmePath });
 }
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-alpha-registry-"));
   const registry = path.join(directory, "registry", "events.jsonl");
+  const checkpoint = checkpointPathFor(registry);
   const hypothesisFile = path.join(directory, "hypothesis.json");
   const resultFile = path.join(directory, "result.json");
   const spec = {
@@ -44,7 +74,11 @@ function fixture() {
   };
   writeCanonical(hypothesisFile, spec);
   writeCanonical(path.join(directory, "programme.json"), { schemaVersion: 1, annualAlpha: 0.9 });
-  return { directory, registry, hypothesisFile, resultFile, spec };
+  fs.mkdirSync(path.dirname(registry), { recursive: true });
+  fs.writeFileSync(registry, Buffer.alloc(0), { mode: 0o600 });
+  writeCanonical(checkpoint, { schemaVersion: 1, registrySha256: sha256(Buffer.alloc(0)), registrySequence: 0,
+    tailRowSha256: "0".repeat(64) });
+  return { directory, registry, checkpoint, hypothesisFile, resultFile, spec };
 }
 
 function writeCanonical(filePath, value) {
@@ -60,6 +94,19 @@ function sha256(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
+function writeCheckpointFor(registry, overrides = {}) {
+  const bytes = fs.readFileSync(registry);
+  const rows = bytes.length ? bytes.toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line)) : [];
+  const checkpoint = {
+    schemaVersion: 1,
+    registrySha256: sha256(bytes),
+    registrySequence: rows.length,
+    tailRowSha256: rows.length ? rows.at(-1).rowSha256 : "0".repeat(64),
+    ...overrides,
+  };
+  writeCanonical(checkpointPathFor(registry), checkpoint);
+}
+
 function replaceRegisteredSignalAndReseal(registry, spec, signal) {
   const rows = fs.readFileSync(registry, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
   const row = rows[0];
@@ -71,10 +118,84 @@ function replaceRegisteredSignalAndReseal(registry, spec, signal) {
   fs.writeFileSync(registry, `${rows.map((entry) => canonicalJson(entry)).join("\n")}\n`);
 }
 
-test("empty registry verifies without creating a hypothesis", () => {
-  const { registry } = fixture();
+test("an explicitly anchored empty synthetic registry verifies without creating a hypothesis", () => {
+  const { registry, checkpoint } = fixture();
   assert.deepEqual(verifyRegistry(registry), { valid: true, rows: 0, hypotheses: 0 });
-  assert.equal(fs.existsSync(registry), false);
+  assert.equal(fs.statSync(registry).size, 0);
+  assert.equal(fs.existsSync(checkpoint), true);
+});
+
+test("a missing synthetic registry is never interpreted as an empty ledger", () => {
+  const { registry } = fixture();
+  fs.unlinkSync(registry);
+  assert.throws(() => readRegistry(registry), /REGISTRY_FILE_MISSING/);
+});
+
+test("registry and checkpoint reads reject symlinks and non-regular files", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  const registryLink = path.join(f.directory, "registry-link.jsonl");
+  const checkpointLink = path.join(f.directory, "checkpoint-link.json");
+  const registryDirectory = path.join(f.directory, "registry-directory");
+  fs.symlinkSync(f.registry, registryLink);
+  fs.symlinkSync(f.checkpoint, checkpointLink);
+  fs.mkdirSync(registryDirectory);
+
+  assert.throws(() => readRegistryStrict(registryLink, f.checkpoint), /REGISTRY_FILE_NOT_REGULAR/);
+  assert.throws(() => readRegistryStrict(f.registry, checkpointLink), /REGISTRY_CHECKPOINT_FILE_NOT_REGULAR/);
+  assert.throws(() => readRegistryStrict(registryDirectory, f.checkpoint), /REGISTRY_FILE_NOT_REGULAR/);
+});
+
+test("registry verification opens and reads one descriptor without path stat prechecks", () => {
+  const f = fixture();
+  const oldLstat = fs.lstatSync;
+  const oldStat = fs.statSync;
+  fs.lstatSync = () => { throw new Error("path-based lstat is forbidden"); };
+  fs.statSync = () => { throw new Error("path-based stat is forbidden"); };
+  try {
+    assert.equal(readRegistryStrict(f.registry, f.checkpoint).rows.length, 0);
+  } finally {
+    fs.lstatSync = oldLstat;
+    fs.statSync = oldStat;
+  }
+});
+
+test("invalid UTF-8 and an oversized synthetic registry are refused through the opened file", () => {
+  const f = fixture();
+  fs.writeFileSync(f.registry, Buffer.from([0xff, 0x0a]));
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_UTF8_INVALID/);
+
+  fs.truncateSync(f.registry, 16 * 1024 * 1024 + 1);
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_FILE_TOO_LARGE/);
+});
+
+test("an explicit custom registry path cannot use an unanchored compatibility mode", () => {
+  const { registry, checkpoint } = fixture();
+  assert.throws(() => readRegistryStrict(registry), /REGISTRY_CHECKPOINT_PATH_REQUIRED/);
+  assert.deepEqual(readRegistryStrict(registry, checkpoint).rows, []);
+});
+
+test("missing, noncanonical, malformed, and mismatching synthetic checkpoints fail closed", () => {
+  const f = fixture();
+  fs.unlinkSync(f.checkpoint);
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_FILE_MISSING/);
+  writeCanonical(f.checkpoint, {schemaVersion: 1, registrySha256: sha256(Buffer.alloc(0)), registrySequence: 0,
+    tailRowSha256: "0".repeat(64), extra: false});
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_KEYS_INVALID/);
+  fs.writeFileSync(f.checkpoint, "{bad\n");
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_JSON_INVALID/);
+  fs.writeFileSync(f.checkpoint, '{ "schemaVersion":1,"registrySha256":"' + sha256(Buffer.alloc(0)) +
+    '","registrySequence":0,"tailRowSha256":"' + "0".repeat(64) + '"}\n');
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_NOT_CANONICAL/);
+});
+
+test("an empty checkpoint must bind its exact digest, sequence zero, and zero tail", () => {
+  const f = fixture();
+  writeCheckpointFor(f.registry, {registrySha256: "a".repeat(64)});
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_DIGEST_MISMATCH/);
+  writeCheckpointFor(f.registry, {registrySequence: 1});
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_SEQUENCE_MISMATCH/);
+  writeCheckpointFor(f.registry, {tailRowSha256: "b".repeat(64)});
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_TAIL_MISMATCH/);
 });
 
 test("registration freezes canonical input, records required fields, and starts no earlier than next UTC day", () => {
@@ -91,6 +212,29 @@ test("registration freezes canonical input, records required fields, and starts 
   assert.equal(row.payload.firstEvaluableDate, "2026-11-29");
   assert.match(row.rowSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 1, hypotheses: 1 });
+});
+
+test("a validly rehashed synthetic rewrite is rejected by the unchanged checkpoint", () => {
+  const f = fixture();
+  registerHypothesis(f.registry, f.hypothesisFile, { now: now() });
+  replaceRegisteredSignalAndReseal(f.registry, f.spec, {kind: "momentum", lookbackDays: 29});
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_(?:TAIL|DIGEST)_MISMATCH/);
+});
+
+test("checkpoint replacement failure leaves the appended event detectable and does not auto-repair", () => {
+  const f = fixture();
+  const originalRename = fs.renameSync;
+  fs.renameSync = () => { throw new Error("synthetic checkpoint rename failure"); };
+  try {
+    assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, {now: now()}), /REGISTRY_CHECKPOINT_UPDATE_FAILED/);
+  } finally {
+    fs.renameSync = originalRename;
+  }
+  assert.equal(fs.existsSync(`${f.registry}.lock`), false);
+  assert.throws(() => readRegistry(f.registry), /REGISTRY_CHECKPOINT_(?:SEQUENCE|TAIL|DIGEST)_MISMATCH/);
+  assert.equal(fs.readFileSync(f.registry, "utf8").split("\n").filter(Boolean).length, 1,
+    "the event is preserved for owner-reviewed recovery");
+  assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, {now: now()}), /REGISTRY_CHECKPOINT_(?:SEQUENCE|TAIL|DIGEST)_MISMATCH/);
 });
 
 test("every CLI append prints its new row hash for external anchoring", () => {
@@ -159,7 +303,8 @@ test("registration rejects a look before first evaluable date", () => {
   f.spec.looks[0].date = "2026-11-28";
   writeCanonical(f.hypothesisFile, f.spec);
   assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now("2026-11-28T23:59:59.000Z") }), /HYPOTHESIS_LOOK_BEFORE_FIRST_EVALUABLE/);
-  assert.equal(fs.existsSync(f.registry), false);
+  assert.equal(fs.statSync(f.registry).size, 0, "the existing explicitly anchored empty pair remains unchanged");
+  assert.deepEqual(verifyRegistry(f.registry), { valid: true, rows: 0, hypotheses: 0 });
 });
 
 test("re-registering the same scientific rule is refused across ids and registry metadata", () => {
@@ -449,5 +594,69 @@ test("known cohort signals use exact registered windows and reject extra keys", 
     assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_GRAMMAR_INVALID/);
     writeCanonical(f.hypothesisFile, { ...f.spec, id: "window-" + index, signal: { kind, lookbackDays: lookbackDays + 1 } });
     assert.throws(() => registerHypothesis(f.registry, f.hypothesisFile, { now: now() }), /HYPOTHESIS_SIGNAL_GRAMMAR_INVALID/);
+  }
+});
+
+test("mutation checks detect removal of E1 missing-file, checkpoint-digest, and post-append anchor guards", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../scripts/alpha-lab/registry.js"), "utf8");
+  const mutations = [
+    {
+      name: "missing-file refusal",
+      replace: [
+        'if (error.code === "ENOENT" && missingCode) fail(missingCode);',
+        'if (false) fail(missingCode);',
+      ],
+      exercise(module) {
+        const f = fixture();
+        fs.unlinkSync(f.registry);
+        assert.throws(() => module.readRegistry(f.registry, f.checkpoint), /REGISTRY_FILE_MISSING/);
+      },
+    },
+    {
+      name: "whole-file checkpoint digest comparison",
+      replace: [
+        'if (checkpoint.registrySha256 !== expected.registrySha256) fail("REGISTRY_CHECKPOINT_DIGEST_MISMATCH");',
+        'if (false) fail("REGISTRY_CHECKPOINT_DIGEST_MISMATCH");',
+      ],
+      exercise(module) {
+        const f = fixture();
+        writeCheckpointFor(f.registry, {registrySha256: "a".repeat(64)});
+        assert.throws(() => module.readRegistry(f.registry, f.checkpoint), /REGISTRY_CHECKPOINT_DIGEST_MISMATCH/);
+      },
+    },
+    {
+      name: "post-append checkpoint update",
+      replace: [
+        'writeCheckpointAtomic(resolvedCheckpoint, checkpointFor(nextBytes, state));',
+        '/* synthetic mutation: checkpoint update omitted */',
+      ],
+      exercise(module) {
+        const f = fixture();
+        module.registerHypothesis(f.registry, f.hypothesisFile, {
+          checkpointPath: f.checkpoint,
+          programmePath: path.join(f.directory, "programme.json"),
+          now: now(),
+        });
+        assert.equal(module.readRegistry(f.registry, f.checkpoint).rows.length, 1);
+      },
+    },
+  ];
+
+  for (const mutation of mutations) {
+    assert.doesNotThrow(() => mutation.exercise(require("../scripts/alpha-lab/registry.js")),
+      `unmutated acceptance check passes: ${mutation.name}`);
+    const mutatedSource = source.replace(...mutation.replace);
+    assert.notEqual(mutatedSource, source, `mutation target exists: ${mutation.name}`);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-registry-mutation-"));
+    try {
+      const modulePath = path.join(root, "registry.js");
+      fs.writeFileSync(modulePath, mutatedSource);
+      const mutatedModule = require(modulePath);
+      let detected = false;
+      try { mutation.exercise(mutatedModule); } catch { detected = true; }
+      assert.equal(detected, true, `guard-removal mutation must be detected: ${mutation.name}`);
+    } finally {
+      fs.rmSync(root, {recursive: true, force: true});
+    }
   }
 });

@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
+const DEFAULT_CHECKPOINT = path.join(ROOT, "research/alpha-lab/registry/anchor.json");
 const DEFAULT_PROGRAMME = path.join(ROOT, "research/alpha-lab/programme.json");
 const ZERO_HASH = "0".repeat(64);
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -26,6 +27,7 @@ const FIXED_SIGNAL_LOOKBACKS = Object.freeze({
 });
 const MAX_REGISTRY_BYTES = 16 * 1024 * 1024;
 const EVENT_KEYS = ["schemaVersion", "sequence", "rowType", "id", "recordedAtUtc", "previousRowSha256", "payload", "rowSha256"];
+const CHECKPOINT_KEYS = ["schemaVersion", "registrySha256", "registrySequence", "tailRowSha256"];
 
 function fail(code) {
   throw new Error(code);
@@ -110,13 +112,25 @@ function addUtcDays(dateText, days) {
   return date.toISOString().slice(0, 10);
 }
 
+function noFollowFlag(errorPrefix) {
+  const flag = fs.constants.O_NOFOLLOW;
+  if (!Number.isSafeInteger(flag) || flag === 0) fail(`${errorPrefix}_NOFOLLOW_UNAVAILABLE`);
+  return flag;
+}
+
 function readRegularFile(filePath, missingCode) {
   let fd;
   try {
-    fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    // O_NONBLOCK prevents a malicious or mistaken FIFO path from hanging before
+    // fstat can reject it. It is ignored for ordinary regular files.
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0) |
+      noFollowFlag(missingCode?.replace(/_FILE_MISSING$/, "") || "REGISTRY"));
   } catch (error) {
     if (error.code === "ENOENT" && missingCode) fail(missingCode);
-    if (error.code === "ELOOP") fail("REGISTRY_FILE_NOT_REGULAR");
+    if (error.code === "ELOOP") {
+      const prefix = missingCode?.replace(/_FILE_MISSING$/, "") || "REGISTRY";
+      fail(`${prefix}_FILE_NOT_REGULAR`);
+    }
     throw error;
   }
   try {
@@ -127,6 +141,22 @@ function readRegularFile(filePath, missingCode) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+function readRegularDescriptor(fd, errorPrefix) {
+  const stat = fs.fstatSync(fd);
+  if (!stat.isFile()) fail(`${errorPrefix}_FILE_NOT_REGULAR`);
+  if (stat.size > MAX_REGISTRY_BYTES) fail(`${errorPrefix}_FILE_TOO_LARGE`);
+  return fs.readFileSync(fd);
+}
+
+function resolveCheckpointPath(registryPath, checkpointPath) {
+  const resolvedRegistry = path.resolve(registryPath);
+  if (checkpointPath === undefined || checkpointPath === null || checkpointPath === "") {
+    if (resolvedRegistry === DEFAULT_REGISTRY) return DEFAULT_CHECKPOINT;
+    fail("REGISTRY_CHECKPOINT_PATH_REQUIRED");
+  }
+  return path.resolve(checkpointPath);
 }
 
 function readCanonicalJsonFile(filePath, errorPrefix) {
@@ -297,15 +327,8 @@ function applyRow(state, row) {
   fail("REGISTRY_ROW_TYPE_INVALID");
 }
 
-function readRegistry(registryPath = DEFAULT_REGISTRY) {
-  const resolved = path.resolve(registryPath);
-  let bytes;
-  try {
-    bytes = readRegularFile(resolved);
-  } catch (error) {
-    if (error.code === "ENOENT") return emptyState();
-    throw error;
-  }
+function parseRegistryBytes(bytes) {
+  if (!Buffer.isBuffer(bytes)) fail("REGISTRY_BYTES_INVALID");
   if (bytes.length === 0) return emptyState();
   if (bytes[bytes.length - 1] !== 0x0a || bytes.includes(0x0d)) fail("REGISTRY_NEWLINE_INVALID");
   let text;
@@ -332,6 +355,68 @@ function readRegistry(registryPath = DEFAULT_REGISTRY) {
     previousHash = row.rowSha256;
   }
   return state;
+}
+
+function parseCheckpointBytes(bytes) {
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    fail("REGISTRY_CHECKPOINT_UTF8_INVALID");
+  }
+  if (text.includes("\r")) fail("REGISTRY_CHECKPOINT_MUST_USE_LF");
+  let checkpoint;
+  try {
+    checkpoint = JSON.parse(text);
+  } catch {
+    fail("REGISTRY_CHECKPOINT_JSON_INVALID");
+  }
+  if (text !== `${canonicalJson(checkpoint)}\n`) fail("REGISTRY_CHECKPOINT_NOT_CANONICAL");
+  if (!isRecord(checkpoint) || canonicalJson(Object.keys(checkpoint).sort()) !== canonicalJson([...CHECKPOINT_KEYS].sort())) {
+    fail("REGISTRY_CHECKPOINT_KEYS_INVALID");
+  }
+  if (checkpoint.schemaVersion !== 1) fail("REGISTRY_CHECKPOINT_VERSION_INVALID");
+  if (typeof checkpoint.registrySha256 !== "string" || !HASH_RE.test(checkpoint.registrySha256)) {
+    fail("REGISTRY_CHECKPOINT_DIGEST_INVALID");
+  }
+  if (!Number.isSafeInteger(checkpoint.registrySequence) || checkpoint.registrySequence < 0) {
+    fail("REGISTRY_CHECKPOINT_SEQUENCE_INVALID");
+  }
+  if (typeof checkpoint.tailRowSha256 !== "string" || !HASH_RE.test(checkpoint.tailRowSha256)) {
+    fail("REGISTRY_CHECKPOINT_TAIL_INVALID");
+  }
+  return checkpoint;
+}
+
+function checkpointFor(registryBytes, state) {
+  return {
+    schemaVersion: 1,
+    registrySha256: sha256(registryBytes),
+    registrySequence: state.rows.length,
+    tailRowSha256: state.rows.length ? state.rows.at(-1).rowSha256 : ZERO_HASH,
+  };
+}
+
+function verifyCheckpoint(registryBytes, state, checkpointBytes) {
+  const checkpoint = parseCheckpointBytes(checkpointBytes);
+  const expected = checkpointFor(registryBytes, state);
+  if (checkpoint.registrySequence !== expected.registrySequence) fail("REGISTRY_CHECKPOINT_SEQUENCE_MISMATCH");
+  if (checkpoint.tailRowSha256 !== expected.tailRowSha256) fail("REGISTRY_CHECKPOINT_TAIL_MISMATCH");
+  if (checkpoint.registrySha256 !== expected.registrySha256) fail("REGISTRY_CHECKPOINT_DIGEST_MISMATCH");
+  return state;
+}
+
+function readCheckpoint(checkpointPath) {
+  return readRegularFile(checkpointPath, "REGISTRY_CHECKPOINT_FILE_MISSING");
+}
+
+function readRegistry(registryPath = DEFAULT_REGISTRY, checkpointPath) {
+  const resolved = path.resolve(registryPath);
+  const resolvedCheckpoint = resolveCheckpointPath(resolved, checkpointPath);
+  const registryBytes = readRegularFile(resolved, "REGISTRY_FILE_MISSING");
+  const state = parseRegistryBytes(registryBytes);
+  const checkpointBytes = readCheckpoint(resolvedCheckpoint);
+  return verifyCheckpoint(registryBytes, state, checkpointBytes);
 }
 
 function buildRow(state, rowType, id, payload, now) {
@@ -378,13 +463,50 @@ function assertRegistrationBudget(state, row, programmePath) {
   if (amounts.reduce((sum, amount) => sum + scaled(amount), 0n) > scaled(limit)) fail("PROGRAMME_ALPHA_EXCEEDED");
 }
 
+function openRegistryForAppend(registryPath) {
+  try {
+    return fs.openSync(registryPath, fs.constants.O_RDWR | fs.constants.O_APPEND | noFollowFlag("REGISTRY"));
+  } catch (error) {
+    if (error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
+    if (error.code === "ELOOP") fail("REGISTRY_FILE_NOT_REGULAR");
+    throw error;
+  }
+}
+
+function writeCheckpointAtomic(checkpointPath, checkpoint) {
+  const bytes = Buffer.from(`${canonicalJson(checkpoint)}\n`, "utf8");
+  const directory = path.dirname(checkpointPath);
+  const tempPath = `${checkpointPath}.tmp-${process.pid}-${crypto.randomBytes(8).toString("hex")}`;
+  let fd;
+  try {
+    fd = fs.openSync(tempPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL |
+      noFollowFlag("REGISTRY_CHECKPOINT"), 0o600);
+    let offset = 0;
+    while (offset < bytes.length) offset += fs.writeSync(fd, bytes, offset, bytes.length - offset);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(tempPath, checkpointPath);
+    const directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
+    try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
+  } catch {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* preserve the fixed failure below */ }
+    }
+    try { fs.unlinkSync(tempPath); } catch (error) { if (error.code !== "ENOENT") { /* best-effort temp cleanup */ } }
+    fail("REGISTRY_CHECKPOINT_UPDATE_FAILED");
+  }
+}
+
 function appendRow(registryPath, rowType, id, payload, options = {}) {
   const resolved = path.resolve(registryPath);
+  const resolvedCheckpoint = resolveCheckpointPath(resolved, options.checkpointPath);
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
   const lockPath = `${resolved}.lock`;
   let lockFd;
   try {
-    lockFd = fs.openSync(lockPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0), 0o600);
+    lockFd = fs.openSync(lockPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL |
+      noFollowFlag("REGISTRY_LOCK"), 0o600);
   } catch (error) {
     if (error.code === "EEXIST") fail("REGISTRY_LOCKED");
     throw error;
@@ -394,23 +516,27 @@ function appendRow(registryPath, rowType, id, payload, options = {}) {
     fs.fsyncSync(lockFd);
     fs.closeSync(lockFd);
     lockFd = null;
-    const state = readRegistry(resolved);
-    const row = buildRow(state, rowType, id, payload, options.now || (() => new Date()));
-    applyRow(state, row);
-    if (rowType === "REGISTERED") assertRegistrationBudget(state, row, options.programmePath || DEFAULT_PROGRAMME);
-    const canonicalLine = `${canonicalJson(row)}\n`;
-    const canonicalBuffer = Buffer.from(canonicalLine, "utf8");
-    const registryFd = fs.openSync(resolved, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
+    const registryFd = openRegistryForAppend(resolved);
+    let registryBytes;
     try {
-      const currentSize = fs.fstatSync(registryFd).size;
-      if (currentSize > MAX_REGISTRY_BYTES - canonicalBuffer.length) fail("REGISTRY_FILE_TOO_LARGE");
+      registryBytes = readRegularDescriptor(registryFd, "REGISTRY");
+      const checkpointBytes = readCheckpoint(resolvedCheckpoint);
+      const state = verifyCheckpoint(registryBytes, parseRegistryBytes(registryBytes), checkpointBytes);
+      const row = buildRow(state, rowType, id, payload, options.now || (() => new Date()));
+      applyRow(state, row);
+      if (rowType === "REGISTERED") assertRegistrationBudget(state, row, options.programmePath || DEFAULT_PROGRAMME);
+      const canonicalBuffer = Buffer.from(`${canonicalJson(row)}\n`, "utf8");
+      if (registryBytes.length > MAX_REGISTRY_BYTES - canonicalBuffer.length) fail("REGISTRY_FILE_TOO_LARGE");
       let offset = 0;
       while (offset < canonicalBuffer.length) offset += fs.writeSync(registryFd, canonicalBuffer, offset, canonicalBuffer.length - offset);
       fs.fsyncSync(registryFd);
+      state.rows.push(row);
+      const nextBytes = Buffer.concat([registryBytes, canonicalBuffer]);
+      writeCheckpointAtomic(resolvedCheckpoint, checkpointFor(nextBytes, state));
+      return row;
     } finally {
       fs.closeSync(registryFd);
     }
-    return row;
   } finally {
     if (lockFd !== null && lockFd !== undefined) fs.closeSync(lockFd);
     try { fs.unlinkSync(lockPath); } catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -455,7 +581,7 @@ function readResultFile(resultFile, id, look, lookDate, asOf) {
 function recordVerdict(registryPath, id, lookId, resultFile, options = {}) {
   requireId(id);
   if (typeof lookId !== "string" || !LOOK_ID_RE.test(lookId)) fail("VERDICT_LOOK_INVALID");
-  const state = readRegistry(registryPath);
+  const state = readRegistry(registryPath, options.checkpointPath);
   const hypothesis = state.hypotheses.get(id);
   if (!hypothesis) fail("HYPOTHESIS_NOT_REGISTERED");
   if (hypothesis.retired) fail("HYPOTHESIS_ALREADY_RETIRED");
@@ -509,8 +635,8 @@ function projectRegistry(state) {
   }));
 }
 
-function verifyRegistry(registryPath = DEFAULT_REGISTRY) {
-  const state = readRegistry(registryPath);
+function verifyRegistry(registryPath = DEFAULT_REGISTRY, checkpointPath) {
+  const state = readRegistry(registryPath, checkpointPath);
   return { valid: true, rows: state.rows.length, hypotheses: state.hypotheses.size };
 }
 
@@ -528,6 +654,7 @@ function usage() {
 function runCli(argv = process.argv.slice(2), io = process, options = {}) {
   const [command, ...args] = argv;
   const registryPath = options.registryPath || DEFAULT_REGISTRY;
+  const checkpointPath = options.checkpointPath;
   try {
     if (command === "register" && args.length === 1) {
       io.stdout.write(`${JSON.stringify(registerHypothesis(registryPath, args[0], options))}\n`);
@@ -542,11 +669,11 @@ function runCli(argv = process.argv.slice(2), io = process, options = {}) {
       return 0;
     }
     if (command === "list" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(registryPath)), null, 2)}\n`);
+      io.stdout.write(`${JSON.stringify(projectRegistry(readRegistry(registryPath, checkpointPath)), null, 2)}\n`);
       return 0;
     }
     if (command === "verify" && args.length === 0) {
-      io.stdout.write(`${JSON.stringify(verifyRegistry(registryPath))}\n`);
+      io.stdout.write(`${JSON.stringify(verifyRegistry(registryPath, checkpointPath))}\n`);
       return 0;
     }
     io.stderr.write(`${usage()}\n`);
@@ -560,6 +687,7 @@ function runCli(argv = process.argv.slice(2), io = process, options = {}) {
 if (require.main === module) process.exitCode = runCli();
 
 module.exports = {
+  DEFAULT_CHECKPOINT,
   DEFAULT_REGISTRY,
   RESULT_CODES,
   addUtcDays,
