@@ -1,0 +1,30 @@
+id: WO-OPS-20261203-STAGE-ONLY-WITHOUT-BACKUP
+title: "PAPER host release workflow: a stage_only run must not take the multi-hour state backup"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-03. Run 323 of the PAPER host release workflow (stage_only, source 69cccfa8) failed: the backup step hit its 180-minute limit after 'wal_checkpoint skipped: disk I/O error'. The earlier successful run 318 (2026-11-30) took 2 h 20 min for the same backup. stage_only exists only to put a release directory on the host for the owner's in-place controller upgrade (install.sh --upgrade-controller); it never switches or restarts anything, so the backup protects nothing in that case."
+facts_read:
+  - "oracle-paper-release.yml: job backup (timeout 190 min, step timeout 180 min) always runs before the release job, also when inputs.stage_only is true; the release job skips preflight and activation for stage_only."
+  - "The maintenance window the workflow opens for the controller lasts one hour, while the backup has taken 140 minutes or more, so the periodic controller verify can act on a runtime it sees as unresponsive during a long backup."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host action, no release, no change to the helper, the sudoers rules or any secret."
+  - "ONLY a run with stage_only=true may skip the backup. Every other run (helper or controller activation) keeps the backup exactly as today; a test pins both."
+  - "stage_only must keep every guard it has now: exact-main check, exact-source CI check, stale-run skip, helper proof, and the staging step. It must still be unable to switch, restart or activate (the release job's guards stay)."
+  - "Fail closed: if the input is missing, not boolean true, or the expression is ambiguous, the backup runs."
+  - "One branch, one draft PR, a non-author review of the exact head, no self-approval, no merge by the author. Workflow change on the release path: the owner says Ready."
+deliverables:
+  - id: S1
+    what: "Make the backup job (or its steps) conditional on stage_only != true, and make the release job's needs/if expression work when the backup job is skipped (a skipped dependency must not skip staging, and must not let an activation run without its backup)."
+  - id: S2
+    what: "The final verdict job must still decide correctly: a stage_only run counts as staged-only (not as a deployment), and a skipped backup is shown as 'not required for stage_only' in the job summary."
+  - id: S3
+    what: "Tests (tests/oracle-paper-release-workflow.test.js and related): stage_only=true skips the backup; stage_only=false, empty, or 'false' keeps it; activation=helper and activation=controller runs cannot reach activation without the backup job succeeded; the stale-run and exact-main guards are untouched; the workflow authority map is unchanged or changed only by the ratchet rules."
+acceptance_tests:
+  - "T1 each case of S3 passes and fails when its condition is removed (mutation-checked)."
+  - "T2 validate-workflow-authority-map, validate-workflow-action-pins, validate-platform-independent-tests and the existing release workflow tests pass unchanged."
+allowed_paths: [".github/workflows/oracle-paper-release.yml", "tests/oracle-paper-release-workflow.test.js", "tests/release-*.test.js (only if a lookup test must follow the new job graph)", ".github/workflow-authority-map.json (only if the ratchet requires it)", ".aipos/handoffs/ and .aipos/state.d/ entries"]
+forbidden_paths: ["deploy/**", "any other workflow", "the helper nusa-release-step.sh and its proof", "any policy, threshold, limit or capital file"]
+out_of_scope: ["the disk I/O error on the host (a host question for the owner)", "the Oracle and Cloudflare retirement (PR #3419)", "the backup duration itself"]
