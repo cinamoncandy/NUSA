@@ -138,29 +138,44 @@ test("study sphere numbers do not scale with the OS font and the label never nam
   assert.equal(new Set(sixteen.map((k) => k.node)).size, sixteen.length);
 });
 
-test("owner 2026-12-03: no glow on the sphere; a real rise shocks the ball and ripples the lattice instead", () => {
+test("owner 2026-12-03: no glow and no growing or shrinking ball; a real rise only ripples the lattice", () => {
   const src = read("latticeSphere.tsx");
   assert.doesNotMatch(src, /glowIce|glowPink|glowCount|r=\{3 \+ 5 \* n\.l\}/, "no halo around lit nodes and no glowing edges");
-  assert.match(src, /shockScale\(shown, /);
+  assert.doesNotMatch(src, /shockScale|const shock\b/, "the ball never changes size");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.match(src, /waveLift\(lights\[i\]!\.light\)/);
-  assert.match(src, /moving && live \? shockScale/, "no shock without motion or without data");
-  // no event: exactly 1, so the ball never moves by itself
-  assert.equal(m.shockScale([], Infinity, 1000), 1);
-  const o = [0, 0, 1], d = { born: 0, order: false, origin: o }, ord = { born: 0, order: true, origin: o };
-  let maxD = 0, maxO = 0, minD = 1;
-  for (let ms = 0; ms <= m.LATTICE_SHOCK_MS; ms += 10) {
-    maxD = Math.max(maxD, m.shockScale([d], Infinity, ms)); minD = Math.min(minD, m.shockScale([d], Infinity, ms)); maxO = Math.max(maxO, m.shockScale([ord], Infinity, ms));
-  }
-  assert.ok(maxD > 1.02 && maxD < 1 + m.LATTICE_SHOCK_MAX, `decision shock ${maxD}`);
-  assert.ok(maxO > maxD, "an order hits harder than a decision");
-  assert.ok(minD < 1 && minD > 1 - m.LATTICE_SHOCK_MAX, "one overshoot back, bounded");
-  assert.equal(m.shockScale([d], Infinity, m.LATTICE_SHOCK_MS + 1), 1, "settled");
-  assert.equal(m.shockScale([{ ...d, born: 500 }], Infinity, 100), 1, "a pulse not yet born does nothing");
-  const many = Array.from({ length: 12 }, () => ord);
-  for (let ms = 0; ms <= m.LATTICE_SHOCK_MS; ms += 10) assert.ok(Math.abs(m.shockScale(many, ms, ms) - 1) <= m.LATTICE_SHOCK_MAX + 1e-12, "the sum is capped");
-  assert.ok(m.shockScale([], 80, 0) > 1, "a fill bounces the ball");
-  // the biggest ball plus the biggest lift still sits inside the canvas (radius 0.42 of it)
-  assert.ok(0.42 * (1 + m.LATTICE_SHOCK_MAX) * (1 + m.LATTICE_WAVE_LIFT) < 0.5);
-  assert.equal(m.waveLift(0), 1); assert.equal(m.waveLift(1), 1 + m.LATTICE_WAVE_LIFT);
+  assert.match(src, /moving && live \? waveLift/, "no ripple without motion or without data");
+  const model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK/, "the shock is gone from the model");
+  assert.equal(m.waveLift(0), 1, "no light, no lift");
+  assert.equal(m.waveLift(1), 1 + m.LATTICE_WAVE_LIFT);
   assert.equal(m.waveLift(NaN), 1); assert.equal(m.waveLift(5), 1 + m.LATTICE_WAVE_LIFT); assert.equal(m.waveLift(-1), 1);
+  assert.ok(0.42 * (1 + m.LATTICE_WAVE_LIFT) < 0.5, "the biggest ripple stays inside the canvas");
+});
+
+test("owner 2026-12-03 (Y): after a real rise some bands of lattice lines slip sideways for 0.2 s and snap back; nothing otherwise", () => {
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /moving && live \? glitchShift\(\(cy - q\[1\]\) \/ R, shown, now\) \* R : 0/, "only with motion and live data");
+  assert.match(src, /xy\[a\]!\[0\] \+ slip\[a\]!/, "the lines slip, the nodes do not");
+  const model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Glitch (owner")), /Math\.random|Date\.now/, "pure");
+  const p = { born: 5000, order: false, origin: [0, 0, 1] };
+  assert.equal(m.glitchShift(0.2, [], 5000), 0, "no pulse, no slip");
+  assert.equal(m.glitchShift(0.2, [p], 4999), 0, "not born yet");
+  assert.equal(m.glitchShift(0.2, [p], 5000 + m.LATTICE_GLITCH_MS), 0, "over after 0.2 s");
+  assert.equal(m.glitchShift(NaN, [p], 5050), 0);
+  let slipped = 0, still = 0;
+  for (let k = 0; k < m.LATTICE_GLITCH_BANDS; k += 1) {
+    const y = -1 + ((k + 0.5) / m.LATTICE_GLITCH_BANDS) * 2;
+    for (let ms = 0; ms < m.LATTICE_GLITCH_MS; ms += 10) {
+      const v = m.glitchShift(y, [p], 5000 + ms);
+      assert.ok(Math.abs(v) <= m.LATTICE_GLITCH_SHIFT + 1e-12, "within the cap");
+      if (ms === 0) { if (v !== 0) slipped += 1; else still += 1; }
+    }
+  }
+  assert.ok(slipped >= 2 && still >= 2, `some bands slip and some stay (${slipped}/${still})`);
+  const many = Array.from({ length: 8 }, (_, i) => ({ ...p, born: 5000 + i * 3 }));
+  for (let y = -1; y <= 1; y += 0.1) assert.ok(Math.abs(m.glitchShift(y, many, 5010)) <= m.LATTICE_GLITCH_SHIFT + 1e-12, "many pulses stay capped");
+  assert.deepEqual([m.glitchShift(0.3, [p], 5020)], [m.glitchShift(0.3, [p], 5020)], "deterministic");
+  assert.ok(0.42 * (1 + m.LATTICE_GLITCH_SHIFT) < 0.5 && m.LATTICE_GLITCH_MS <= m.LATTICE_PULSE_MS, "inside the canvas and inside the frame loop's window");
 });

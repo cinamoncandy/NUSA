@@ -1,0 +1,28 @@
+id: WO-UI-20261203-SPHERE-GLITCH
+title: "지금 판단 구: short glitch of the lattice lines after a real rise"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-glitch
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner chose proposal Y (glitch) for the decision sphere."
+objective: "For 0.2 s after a real decision or order rise some horizontal bands of lattice lines slip sideways (at most 3.5% of the ball radius) and snap back. Nodes, colours, size and light are unchanged."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure glitchShift (band and direction from the band number and the pulse's birth time, linear fade, capped)."
+  - "apps/mobile/src/latticeSphere.tsx: slip the edge endpoints sideways only with motion and live data."
+  - "tests/mobile-lattice-sphere.test.js: pins for purity, cap, window, gating, nodes unchanged."
+not_changed:
+  - "Counts, pulses, ripple, colours, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Draft until the owner says Ready. Independent of #3435 and #3436 (separate branch from main); the later one merged needs a trivial conflict resolution in latticeSphere.tsx."
+unverified: "No device rendering was inspected."
