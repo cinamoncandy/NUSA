@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, glitchShift, magnetPull, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -13,7 +13,7 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
 /**
  * The lattice sphere, the motion graphic of "지금" (design E; owner chose a sphere instead of the island on 2026-11-25).
  * It reacts only to real rises: a rise in the decision count sends a ring over the sphere from the point facing the viewer; the
- * lines slip sideways for a moment and nodes lean sideways where the ring passes (owner 2026-12-03: no glow, no growing and shrinking ball, no wriggling ripple);
+ * nodes on the ring change colour only (owner 2026-12-03: no glow, no size change, no ripple, no slip, no sideways pull: the sphere has no event motion);
  * a rise in PAPER orders makes that ring pink; a real fill turns the nodes white. It turns slowly only while live and
  * allowed to move; under reduce-motion (or before the OS answers) nothing moves at all: a real rise shows a brief static
  * highlight at the origin instead of a travelling ring. Without data it is grey, dim and still. `still` keeps it from turning
@@ -107,17 +107,15 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const shown = pulses.current.map((p) => ({ ...p, born: now - (moving ? now - p.born : staticPulseMs(now - p.born)) })).filter((p) => now - p.born <= LATTICE_PULSE_MS);
     const washMs = fillAt.current == null ? Infinity : moving ? now - fillAt.current : staticPulseMs(now - fillAt.current);
     const wash = fillWash(washMs);
-    // The ball and its nodes never move by themselves: only the glitch below slips the lines, and only for a real event with motion allowed.
+    // The ball, its nodes and its lines never move on an event; only the turning below moves them.
     const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
-    const P: Vec3[] = lattice.vertices.map((v) => rotate(moving && live ? magnetPull(v, shown, now) : v, yaw, LATTICE_TILT));
+    const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
-    // A short glitch after a real rise: bands of lattice lines slip sideways (the nodes stay put). Only with motion and live data.
-    const slip = xy.map((q) => (moving && live ? glitchShift((cy - q[1]) / R, shown, now) * R : 0));
     for (const [a, b] of lattice.edges) {
       const target = (P[a]![2] + P[b]![2]) / 2 > 0 ? front : back;
-      target.moveTo(xy[a]![0] + slip[a]!, xy[a]![1]); target.lineTo(xy[b]![0] + slip[b]!, xy[b]![1]);
+      target.moveTo(xy[a]![0], xy[a]![1]); target.lineTo(xy[b]![0], xy[b]![1]);
     }
     const nodes = lattice.vertices.map((v, i) => {
       const l = lights[i]!;
