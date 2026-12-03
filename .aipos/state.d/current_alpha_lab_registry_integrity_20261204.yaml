@@ -1,17 +1,19 @@
 current_alpha_lab_registry_integrity_20261204:
   work_order: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
-  status: PROPOSED
+  status: READY_FOR_REVIEW
+  owner_acceptance: PENDING
   source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
   current_e4_followup_head: ca39be0e340742bdcef2ee07b276c79221e2d535
-  current_e4_followup_note: "Synthetic P2-2 regression tests added; exact-head CI and fresh independent review remain pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
+  current_e4_followup_note: "Synthetic P2-2 regression tests added. Exact-head CI on ca39be0e340742bdcef2ee07b276c79221e2d535 is 6/6 PASS; fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
   proposed_owner: claude
   implementation_started: false
-  production_registry_accessed: false
+  production_registry_metadata_read: true
+  production_registry_content_printed_or_parsed: false
   production_registry_modified: false
   production_anchor_initialized: false
   blocker: "Canonical E1 registry ENOENT currently may map to emptyState(), which can reset observable annual alpha spend. The E4 lstat/readRegistry sequence also has a TOCTOU race."
   proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
-  test_policy: "Synthetic temporary files only. The real registry, hypotheses, results, market data, and protected windows remain unopened."
+  test_policy: "Synthetic temporary files only. In this documentation task the canonical registry path metadata (tracked-file presence, byte count, and line count) was inspected, but registry row content was not printed, parsed, used as a fixture, or modified. No hypotheses, results, market data, or protected windows were accessed."
   required_sequence:
     - "Owner accepts the E1 integrity work order."
     - "Claude implements the E1 strict anchored reader in a separate Draft PR; independent exact-head review and CI pass."
