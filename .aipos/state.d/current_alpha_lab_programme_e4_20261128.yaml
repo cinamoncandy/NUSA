@@ -4,7 +4,7 @@ current_alpha_lab_programme_e4_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-programme-ledger-20261128
   branch_base: main
-  base_sha: 6a182142d1bc6518312177d4edf6898df010d091
+  base_sha: ae2c18172c99e3566abca32b0796a02dd911b47e
   implementation_sha: 7f3b0e60d804ba66cc570a70783c964117184283
   pull_request: 3358
   pull_request_state: DRAFT
