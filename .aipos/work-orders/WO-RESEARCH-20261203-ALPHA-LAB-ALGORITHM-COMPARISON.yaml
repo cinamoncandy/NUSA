@@ -1,0 +1,162 @@
+id: WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON
+title: "Compare bounded LightGBM, symbolic-regression, and Bayesian-search arms against the pinned Alpha Lab screen"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: codex
+reviewer: independent_non_author
+authority_impact: none
+owner_request: >-
+  Improve discovery performance without feature expansion by comparing LightGBM,
+  symbolic regression, and Bayesian optimization as isolated offline arms under
+  the same data, compute budget, trading costs, risk rules, nested walk-forward,
+  purging, embargo, untouched final evaluation, existing alpha budget, and
+  multiple-testing controls. Retain the incumbent unless improvement is
+  independently demonstrated. Preserve PAPER_ONLY, ZERO_AUTHORITY, and
+  FAIL_CLOSED. No new platform, large engine, Cohort 1 changes, sealed-data
+  access, live trading, or unauthorized release.
+
+coordination:
+  duplicate_check:
+    checked_on: 2026-12-03
+    open_pr_queries: ["LightGBM", "symbolic regression", "Bayesian optimization", "Alpha Lab"]
+    result: "No open PR found for the three requested algorithm arms. Existing Alpha Lab PRs and WOs cover registry, screen, recorder, programme ledger, IC decay, and the common Gauntlet evaluator; they are related dependencies, not duplicate implementations."
+    related_work:
+      - "WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3, P1: common Alpha Gauntlet evaluator; required dependency before comparison implementation or execution."
+      - "WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE: E1-E5 lifecycle; reuse the existing registry, screen, recorder, and ledger."
+      - "WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY: existing IC-decay measurement; reuse its declared horizons and output rather than creating a second metric implementation."
+    runtime_audit: "The main package manifest, pnpm lockfile, and Alpha Lab source contain no declared LightGBM dependency or integration. The actual runner image/runtime was not inspected or executed; availability must be proven before implementation. No dependency was installed."
+    current_wip:
+      - "Alpha Lab E1/E2/E3/E4/E5 lifecycle work remains tracked in the existing engine/recorder WOs and state records."
+      - "The Gauntlet P1 common evaluator is specified but is a prerequisite, not permission to build a parallel evaluator here."
+    lease: "No implementation WIP lease is acquired by this documentation order. Before implementation, the Coordinator must repeat the duplicate/branch/state search, create one WIP/lease record for this WO and exact branch, and record the owner-designated Coordinator and Research role."
+
+objective: >-
+  Determine whether any of three isolated, offline algorithm arms improves the
+  existing Alpha Lab discovery process at equal information, compute, cost,
+  risk, and validation conditions. A code-complete comparison is not success:
+  completion requires independent evidence of improvement under this order;
+  otherwise record NO_PROVEN_IMPROVEMENT and retain the incumbent.
+
+baseline:
+  reference_branch: main
+  reference_commit: ae2c18172c99e3566abca32b0796a02dd911b47e
+  incumbent: scripts/alpha-lab/screen.js
+  incumbent_sha256: fcdf4e33404cb67ffed9e7c8ab44c3b20e45eb5e8fe52f20e6b6e3e0feaf1d38
+  cohort1_reference: scripts/alpha-lab/cohort1.js
+  cohort1_sha256: 3daa06e3e88b35a5d0751df2e1b587580a8050164fb325446d41f49967133d43
+  invariants:
+    - "Treat these hashes as the documentation-time reference only. Recompute and pin exact hashes on the implementation base before any experiment; any change requires a new review and pre-registration."
+    - "Do not modify screen.js, cohort1.js, the Cohort 1 registration, its evaluation schedule, existing recorded results, or existing validation thresholds."
+    - "Use the same frozen existing universe, input rows, point-in-time feature matrix, labels, candidate evaluation function, cost model, fill rules, and risk conditions for every arm. Reuse existing feature-generation and validation code; no feature or data-family expansion."
+
+roles:
+  coordinator: "Owner-designated Coordinator; repeat conflict search, record the owner-designated Research/Validator roles, secure the WIP/lease, and freeze prerequisites before implementation or data access."
+  implementation: "Codex; implement only the bounded offline adapters and tests in the existing research path."
+  research: "Owner-designated researcher; run the pre-registered equal-budget comparison and preserve every trial, failure, and result."
+  validator_audit: "Independent non-author; reproduce from the exact implementation head and independently verify hashes, folds, look count, correction, and result."
+  release: "Existing independent review, owner decision, deterministic Audit, and release-bot path; implementation author cannot approve or merge."
+
+blocked_until:
+  - "The shared Alpha Gauntlet P1 evaluator contract is implemented, reviewed, and available on the selected base. Extend/reuse it; do not write a second walk-forward, cost, correction, or result-ledger engine."
+  - "The Coordinator has acquired and recorded the WIP/lease for this exact WO and branch, with no overlapping active implementation."
+  - "Before the first label, trial, or metric inspection, the owner-approved pre-registration freezes the exact permitted development-data manifest and hash, final untouched evaluation manifest/hash and access procedure, point-in-time feature/label definitions, folds, purge/embargo lengths, all search spaces/grammars, seeds, trial/look count, compute budget, primary metrics, practical superiority margins, risk non-inferiority limits, and analysis code hash. Missing any field means STOP; do not inspect outcomes."
+  - "The existing E1 registry and E4 programme ledger are checked on the same base. All candidate hypotheses and declared look contributions fit the existing annual alpha policy. If not, wait for the budget period or a separate owner decision; do not increase alpha, split looks, or bypass registry admission."
+  - "The LightGBM runtime is available in an already locked, approved CPU-only environment. If it requires a new large/native runtime, platform, unpinned download, or license exception, stop and submit a separate dependency work order; do not silently substitute another algorithm."
+
+data_and_blinding:
+  allowed:
+    - "Existing, already available research inputs whose source and hashes are frozen before the run. For historical development, the existing E2 cutoff is inclusive through 2026-11-04 UTC only."
+    - "Synthetic fixtures for all implementation tests."
+  prohibited:
+    - "Prices from the sealed 2026-11-05 through 2026-12-05 window, Cohort 1 protected/evaluation values, or order-book values at or after 2026-11-25T19:00Z before 2026-12-10. Do not open, fetch, inspect, or infer those values."
+    - "Any new network/data fetch, revised or survivorship-biased universe, future data, or unapproved cache."
+  final_evaluation:
+    rule: "The final evaluation manifest and its bytes remain inaccessible to model fitting, feature/grammar choice, hyperparameter/search-space choice, threshold selection, arm selection, stopping, or code changes. Select the single pre-registered finalist from nested development folds; freeze and hash code, model, parameters, and report plan first. Then run the final evaluation exactly once as a terminal audit. Never tune or rerun after seeing it."
+    unavailable_behavior: "If no legally accessible, owner-approved, truly untouched final evaluation set exists, stop after exploratory development reporting. Mark superiority and valid-alpha discovery NOT_ESTABLISHED; do not use the currently sealed Cohort 1 window as a substitute."
+
+arms:
+  incumbent:
+    name: "Pinned screen.js"
+    role: "Frozen reference and paired comparator; same inputs and evaluator as every arm."
+  lightgbm:
+    role: "Nonlinear return prediction using only the frozen existing features and target."
+    constraints: "CPU-only, deterministic seeds, pinned runtime, bounded tree complexity and training calls, no native/unpinned dependency changes, no external data or added features."
+  symbolic_regression:
+    role: "Generate candidate return signals from the frozen existing features."
+    constraints: "Use a finite pre-registered operator grammar, explicit AST/term complexity cap, deterministic seeds and trial cap. No unrestricted code generation, feature invention, or post-result grammar edits."
+  bayesian_optimization:
+    role: "Allocate search trials more efficiently over the same pre-existing candidate/parameter space."
+    constraints: "Only inner-fold outcomes may inform proposals. Compare against the pre-registered incumbent search procedure on the same space and equal total compute/evaluation budget; if no incumbent search procedure exists, include a fixed-seed random-search control. Count every proposal/evaluation, failed trial, seed, and inspected result. It cannot change the candidate universe or validation rules."
+
+comparison_protocol:
+  evaluator: "The reviewed Alpha Gauntlet P1 shared evaluator and immutable result ledger; no parallel evaluator or alternate pass path."
+  nested_walk_forward:
+    - "Freeze chronological outer folds and inner folds before outcomes are viewed. Fit and select features/parameters/thresholds only inside each outer training partition using inner folds."
+    - "Outer folds estimate the pre-registered end-to-end selection procedure; do not use outer-fold outcomes to tune that procedure or pick post hoc settings. Report these results as exploratory."
+    - "Purge every training row whose forward label/holding interval overlaps a validation interval. Embargo at least the maximum of the frozen feature lookback, forward-label horizon, and holding horizon on each boundary, using the evaluator's canonical convention."
+    - "All arms use identical chronological folds and identical purge/embargo masks. Any fold or mask mismatch invalidates the paired comparison."
+  fairness:
+    - "Use the same start capital, point-in-time universe, feature/label matrix, missing-data behavior, fills, position/risk constraints, and benchmarks for all arms."
+    - "Use the existing Alpha Lab/Gauntlet cost contract unchanged: 15 bp per side and the existing 30 bp-per-side stress case where required by that evaluator. Do not tune costs or risk limits by arm."
+    - "Freeze identical per-arm CPU-core-second cap, wall-time cap, memory cap, runner image, thread count, total objective evaluations, and seeds before the first trial. Include preprocessing, failed fits, retries, and search overhead in the budget. No arm may borrow another arm's unused budget."
+  multiplicity:
+    - "Predeclare the total family/look count across all arms before execution; include all model/grammar/parameter alternatives, Bayesian proposals, seeds, reruns, metric horizons, and result peeks that can influence a conclusion. Preserve the existing family-wise correction and data-snooping controls without weakening them."
+    - "Record the total declared and actual search/look counts, including failures and abandoned candidates, in the append-only existing ledger. No deletion, relabeling, or uncorrected best-of-N claim."
+    - "Do not spend or create alpha outside the current E1/E4 policy. Exploration is not a PASS and cannot grant a candidate validation or trading authority."
+
+metrics:
+  paired_primary:
+    - "After-cost net excess return versus the existing cash, buy-and-hold, and equal-weight baselines, on identical folds and dates."
+    - "Maximum drawdown (MDD), calculated from the same after-cost equity series."
+    - "Information-coefficient decay on the existing predeclared horizons 1, 5, 10, and 20, using the existing IC-decay implementation."
+    - "Compute cost: CPU-core-seconds, wall time, peak memory, and number of objective evaluations per arm."
+  discovery_efficiency:
+    numerator: "Number of candidates that later pass the existing independent E3 forward e-process and all unchanged gates. Historical nominations, corrected backtest survivors, and final-holdout wins do not count as valid discoveries."
+    denominator: "Total measured CPU-core-hours for the corresponding arm, including all search and evaluation work."
+    pre_confirmation: "Report valid-alpha discovery rate as NOT_YET_MEASURABLE (zero confirmed candidates is not evidence of algorithm failure); separately report corrected nominations per CPU-core-hour, labelled exploratory only."
+  decision_rule: "Practical improvement margins and risk non-inferiority limits must be signed into the pre-registration before outcomes. An arm is eligible for the single terminal evaluation only if the corrected nested development comparison satisfies them; the final evaluation is run once after that arm and artifacts are frozen. Forward validation then follows E1/E3 and the existing alpha budget. If no arm clears every predeclared gate, record NO_PROVEN_IMPROVEMENT and keep screen.js as incumbent."
+
+implementation_scope:
+  allowed_paths:
+    - "scripts/alpha-lab/algorithm-comparison/**"
+    - "tests/alpha-lab-algorithm-comparison*.test.js"
+    - "docs/ALPHA_LAB_ALGORITHM_COMPARISON_*.md"
+    - "research/alpha-lab/reports/algorithm-comparison/** (hashes, manifests, and reports only; no raw market data)"
+    - ".aipos/work-orders/WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON.yaml"
+    - ".aipos/state.d/current_alpha_lab_algorithm_comparison_20261203.yaml"
+    - ".aipos/handoffs/2026-12-03-alpha-lab-algorithm-comparison.md"
+  forbidden_paths:
+    - "scripts/alpha-lab/screen.js"
+    - "scripts/alpha-lab/cohort1.js"
+    - "research/alpha-lab/registry/** and existing registered hypothesis/result files"
+    - "apps/**, packages/**, deploy/**, .github/workflows/**, order/execution/risk/authority code, or release paths"
+    - "Any protected/sealed data, raw data committed to Git, or new dependency/platform without a separate approved order"
+  rules:
+    - "Keep this work offline and read-only with respect to production, the registry, and existing results. No registration, forward run, host action, trade, release, or deployment is performed by the implementation PR."
+    - "Implementation tests use synthetic data only and must prove no look-ahead, identical fold masks, purge/embargo enforcement, holdout non-access, deterministic replay, exact look counting, budget enforcement, and fail-closed behavior."
+    - "Before every permitted historical experiment, the Research role verifies the exact base/head, frozen manifest and cutoff, WIP lease, and pre-registration. If uncertainty exists, stop without opening data."
+
+acceptance:
+  - "The frozen incumbent baseline and all input/code/runner/model/result hashes are recorded; screen.js and Cohort 1 remain byte-identical to the accepted base."
+  - "The three isolated arms and incumbent run through one shared, reviewed evaluator with the same data, features, nested folds, purge/embargo, costs, risks, and compute caps."
+  - "All declared/actual searches are accounted for and existing alpha and family-wise correction are unchanged."
+  - "No final evaluation byte is read before finalist/code/parameter freeze; exact one-time access and no post-reveal tuning are independently evidenced. If that cannot be proven, the performance-improvement claim fails closed."
+  - "A non-author Validator independently reproduces the comparison on the exact head and verifies that any claimed advantage clears the predeclared corrected statistical and risk criteria."
+  - "Only then may a finalist enter the existing independent E3 forward verification under E1/E4 alpha admission. No offline result is described as confirmed alpha or trading authorization."
+  - "If the incumbent is not beaten under these conditions, the durable result says NO_PROVEN_IMPROVEMENT and the incumbent remains unchanged."
+  - "Code work is a separate Draft PR; exact-head CI and independent review are required. Release remains on the existing owner/Audit/bot path."
+
+validation:
+  - "Strict AIPOS YAML parse, work-order index, repository portability, and diff checks."
+  - "Synthetic-only tests; no network, historical market input, or protected dataset access during implementation testing."
+  - "Exact-head CI and exact-head independent review."
+
+safety:
+  PAPER_ONLY: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+
+next: "Owner reviews this work order. No model implementation or data experiment starts until all blocked_until items are durably satisfied by the Coordinator and the shared Gauntlet P1 evaluator is available."
