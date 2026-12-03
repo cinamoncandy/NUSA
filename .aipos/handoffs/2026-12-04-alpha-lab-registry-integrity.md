@@ -4,7 +4,7 @@
 
 The owner-supplied review of E4 PR #3358 found that the shared E1 reader can treat a missing canonical registry as an empty ledger. That can erase the observable annual alpha spend after file loss. It also found that E4's `lstatSync()` followed by `readRegistry()` can race with deletion because the reader maps `ENOENT` to an empty state.
 
-The review's E4 terminal/retired-alpha and row-digest/chain-link test gaps were subsequently addressed with synthetic tests on E4 head `ca39be0e340742bdcef2ee07b276c79221e2d535`. That does not resolve the E1 missing-registry P1 or the E4 single-open P2. Exact-head CI for the E4 follow-up is now 6/6 PASS; fresh independent review remains pending.
+The synthetic terminal/retired-alpha and row-digest/chain-link tests passed 11/11 on E4 code/test commit `52d6badc7d2509bf1339507a8fefb9ef0df1c44f`. Current PR #3358 head is `31c23ec30009e3988370cac04da6f58b1ee032bc`; its exact-head CI is 6/6 PASS (CI 15523, Actual PAPER 11163, Broker 9527, Capability 9527, Activation 9536, Transport 9530). Fresh independent review remains pending. These tests do not resolve the E1 missing-registry P1 or the E4 single-open P2.
 
 ## Proposed next step
 
