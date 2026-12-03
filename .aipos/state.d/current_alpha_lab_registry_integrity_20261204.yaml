@@ -3,8 +3,8 @@ current_alpha_lab_registry_integrity_20261204:
   status: READY_FOR_REVIEW
   owner_acceptance: PENDING
   source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
-  current_e4_followup_head: ca39be0e340742bdcef2ee07b276c79221e2d535
-  current_e4_followup_note: "Synthetic P2-2 regression tests added. Exact-head CI on ca39be0e340742bdcef2ee07b276c79221e2d535 is 6/6 PASS; fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
+  current_e4_followup_head: 31c23ec30009e3988370cac04da6f58b1ee032bc
+  current_e4_followup_note: "Synthetic tests passed 11/11 on code/test commit 52d6badc7d2509bf1339507a8fefb9ef0df1c44f. Current PR head 31c23ec30009e3988370cac04da6f58b1ee032bc has 5/6 exact-head workflows successful; CI run 15523 is queued. Fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
   proposed_owner: claude
   implementation_started: false
   production_registry_metadata_read: true
