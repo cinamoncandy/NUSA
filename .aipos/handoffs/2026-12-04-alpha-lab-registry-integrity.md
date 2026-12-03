@@ -10,7 +10,7 @@ The review's E4 terminal/retired-alpha and row-digest/chain-link test gaps were 
 
 `WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY` proposes a strict reader and a Git-reviewed checkpoint for the full registry bytes, row count/sequence and tail row hash. The checkpoint is stored separately from the event chain, so a truncated or replaced registry cannot appear fresh. The reader must open once with `O_NOFOLLOW`, inspect and read the same descriptor, and reject `ENOENT`; no `lstat`-then-reopen sequence is allowed.
 
-The work order is `READY_FOR_REVIEW`, but is not owner-approved. Its implementation owner is Claude under ADR-OPS-20261128-WORK-SPLIT. No implementation, registration, verdict append, registry repair, or production checkpoint initialization has started.
+The work order is `READY_FOR_REVIEW`, but is not owner-approved. Its implementation owner is Claude under ADR-OPS-20261128-WORK-SPLIT. Code implementation waits for owner acceptance. No registration, verdict append, registry repair, or production checkpoint initialization has started; those actions remain blocked until the E1 implementation and separately authorized checkpoint are independently verified.
 
 ## Data and recovery boundary
 

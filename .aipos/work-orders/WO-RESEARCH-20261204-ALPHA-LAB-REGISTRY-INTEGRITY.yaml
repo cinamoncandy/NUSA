@@ -105,4 +105,4 @@ status_and_safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
   network_in_tests: false
-next: "Owner reviews this proposed order. Do not implement the core change, initialize an anchor, register hypotheses, append results, run experiments, or mark PR #3358 Ready until the required owner decisions and exact-head reviews are complete."
+next: "Owner reviews this proposal. No code implementation starts until the owner accepts the work order. Do not initialize the production anchor except through a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until the E1 implementation passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until its E4 reader follow-up passes its own exact-head CI and independent review."
