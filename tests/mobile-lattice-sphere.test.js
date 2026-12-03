@@ -138,19 +138,13 @@ test("study sphere numbers do not scale with the OS font and the label never nam
   assert.equal(new Set(sixteen.map((k) => k.node)).size, sixteen.length);
 });
 
-test("owner 2026-12-03: no glow and no growing or shrinking ball; a real rise only ripples the lattice", () => {
+test("owner 2026-12-03: no glow, no growing or shrinking ball and no wriggling lattice; a real rise only slips the lines", () => {
   const src = read("latticeSphere.tsx");
   assert.doesNotMatch(src, /glowIce|glowPink|glowCount|r=\{3 \+ 5 \* n\.l\}/, "no halo around lit nodes and no glowing edges");
-  assert.doesNotMatch(src, /shockScale|const shock\b/, "the ball never changes size");
+  assert.doesNotMatch(src, /shockScale|const shock\b|waveLift|magnetPull/, "the ball never changes size and the nodes never move");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
-  assert.match(src, /waveLift\(lights\[i\]!\.light\)/);
-  assert.match(src, /moving && live \? waveLift/, "no ripple without motion or without data");
   const model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK/, "the shock is gone from the model");
-  assert.equal(m.waveLift(0), 1, "no light, no lift");
-  assert.equal(m.waveLift(1), 1 + m.LATTICE_WAVE_LIFT);
-  assert.equal(m.waveLift(NaN), 1); assert.equal(m.waveLift(5), 1 + m.LATTICE_WAVE_LIFT); assert.equal(m.waveLift(-1), 1);
-  assert.ok(0.42 * (1 + m.LATTICE_WAVE_LIFT) < 0.5, "the biggest ripple stays inside the canvas");
+  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK|waveLift|LATTICE_WAVE_LIFT|magnetPull/, "the shock and the wave are gone from the model");
 });
 
 test("owner 2026-12-03 (Y): after a real rise some bands of lattice lines slip sideways for 0.2 s and snap back; nothing otherwise", () => {
@@ -177,5 +171,5 @@ test("owner 2026-12-03 (Y): after a real rise some bands of lattice lines slip s
   const many = Array.from({ length: 8 }, (_, i) => ({ ...p, born: 5000 + i * 3 }));
   for (let y = -1; y <= 1; y += 0.1) assert.ok(Math.abs(m.glitchShift(y, many, 5010)) <= m.LATTICE_GLITCH_SHIFT + 1e-12, "many pulses stay capped");
   assert.deepEqual([m.glitchShift(0.3, [p], 5020)], [m.glitchShift(0.3, [p], 5020)], "deterministic");
-  assert.ok(0.42 * (1 + m.LATTICE_GLITCH_SHIFT) < 0.5 && m.LATTICE_GLITCH_MS <= m.LATTICE_PULSE_MS, "inside the canvas and inside the frame loop's window");
+  assert.ok(0.42 * (1 + m.LATTICE_GLITCH_SHIFT) < 0.5 && m.LATTICE_GLITCH_MS <= m.LATTICE_PULSE_MS && m.LATTICE_GLITCH_SHIFT >= 0.09, "inside the canvas and inside the frame loop's window");
 });

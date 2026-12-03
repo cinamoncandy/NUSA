@@ -114,9 +114,9 @@ export function fillWash(ms: number): number {
 }
 
 /** Glitch (owner 2026-12-03, proposal Y): for a moment after a real rise some horizontal bands of lattice lines slip sideways and snap back. */
-export const LATTICE_GLITCH_MS = 200;
+export const LATTICE_GLITCH_MS = 320;
 /** Largest slip, as a fraction of the ball radius. */
-export const LATTICE_GLITCH_SHIFT = 0.035;
+export const LATTICE_GLITCH_SHIFT = 0.09;
 export const LATTICE_GLITCH_BANDS = 14;
 
 /**
@@ -133,7 +133,7 @@ export function glitchShift(y: number, pulses: readonly LatticePulse[], now: num
     if (!(ms >= 0) || ms >= LATTICE_GLITCH_MS) continue;
     const h = Math.sin(band * 12.9898 + p.born * 0.0007) * 43758.5453;
     const dir = (h - Math.floor(h)) * 2 - 1;
-    if (Math.abs(dir) < 0.35) continue;
+    if (Math.abs(dir) < 0.2) continue;
     sum += dir * (1 - ms / LATTICE_GLITCH_MS);
   }
   return Math.max(-1, Math.min(1, sum)) * LATTICE_GLITCH_SHIFT;
@@ -194,14 +194,6 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   const angle = (p: Vec3): number => { const a = Math.atan2(p[0], p[1]); return a < 0 ? a + Math.PI * 2 : a; };
   const ordered = [...chosen].sort((a, b) => angle(a.p) - angle(b.p) || a.i - b.i);
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
-}
-
-/** How far a node is pushed out along its radius at full wave light: the lattice ripples as the ring passes. */
-export const LATTICE_WAVE_LIFT = 0.05;
-
-/** Radial factor for a node at wave light `light` (0..1): 1 at rest, up to 1 + LATTICE_WAVE_LIFT where the ring passes. */
-export function waveLift(light: number): number {
-  return 1 + LATTICE_WAVE_LIFT * Math.max(0, Math.min(1, Number.isFinite(light) ? light : 0));
 }
 
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
