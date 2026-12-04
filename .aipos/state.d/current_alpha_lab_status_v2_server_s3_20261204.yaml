@@ -1,32 +1,32 @@
 current_alpha_lab_status_v2_server_s3_20261204:
   work_order: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
-  status: OWNER_READY_INDEPENDENT_REVIEW_FIXES_PENDING
-  branch: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_FRESH_REVIEW
+  branch: fix/alpha-lab-status-v2-review-findings
   base_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
-  implementation_commit_sha: 83befb3a7a946a78fb2a5e956f98c61c43ee5775
-  last_reviewed_head_sha: 456ee42cb0acef3b2171ae85601ec327ec0494e8
   original_pull_request: 3448
   original_merge_commit_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
   pull_request: 3449
   pull_request_state: OPEN_DRAFT
-  initial_pr_head_sha: 1ed97c592e737b651675f22050808517e5b03c00
-  verified_code_sha: c4e3df3a95504d2510faf354c42f02c861bdce9d
-  exact_head_ci_run: 47242852457
-  exact_head_ci_result: PASS
+  prior_reviewed_head_sha: 07f9d084ccd9a448af95fe36750047f23bfe5bb4
+  prior_review_result: ACCEPT_WITH_P2
+  latest_code_test_commit_sha: 910706437505afb1175f5039de153c3960c7777e
   authority_impact: none
   changed_paths:
     - .aipos/handoffs/2026-12-04-alpha-lab-status-v2-server-s3.md
     - .aipos/state.d/current_alpha_lab_status_v2_server_s3_20261204.yaml
-    - apps/cloud/src/alphaLabStatusHttp.test.ts
-    - apps/cloud/src/alphaLabStatusHttp.ts
     - apps/cloud/src/alphaLabStatusV2Source.test.ts
     - apps/cloud/src/alphaLabStatusV2Source.ts
-    - apps/cloud/src/server.ts
-    - tests/mobile-alpha-lab-status.test.js
-  behavior: "No schema parameter preserves the v1 response. Exactly one schema=2 selects the separately validated v2 response. Other or repeated schema values return 400 after the same GET/auth gate. Source and validation failures return fixed 503 JSON. The read-only two-file raw branch cache is bounded, canonical/digest verified, retried at most once per 5 minutes including failed cold starts, refreshed every 5 minutes, and stale after 36 hours. Stale snapshots become UNKNOWN, lose review, and withhold published returns while preserving schedule-unverified status. Runtime source disable stops the refresh timer. PUBLISHED points dated after publication are refused."
-  source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It is unset by default; the host allow-list and environment were not changed. Enabling the source remains a separate final rollout action requiring owner confirmation of the exact allow-list host."
-  validation: "Historical: exact PR head 456ee42cb0acef3b2171ae85601ec327ec0494e8 had 7/7 PR-event checks pass and workflow_dispatch CI run 47238470108 pass. Fresh review of that head requested changes: P1 stale transformation bypass for SCHEDULE_UNVERIFIED and future PUBLISHED evaluation points; P2 cold-start retry throttle, dynamic source-flag shutdown, canonical JSON/type checks, and stale AIPOS evidence. Follow-up code head c4e3df3a95504d2510faf354c42f02c861bdce9d passed exact PR CI run 47242852457 and six associated workflow checks; two causal-regression jobs were skipped by conditions. Its local focused suite passes 24/24, targeted TypeScript check passes, and repository portability, provenance, cross-AI conformance, and strict AIPOS YAML validation pass. This state-documentation commit changes the PR head, so new exact-head checks are pending for the resulting SHA; do not use c4e3df3a checks as proof for that newer SHA. Auxiliary bridge run 47242851594 had startup_failure with no jobs and was not a PR status check. The earlier pre-fix CI failure 47236274308 was the route wiring assertion; it was fixed in 456ee42. pnpm run preflight wrapper remains unrun because the configured store path is unavailable."
-  owner_decision: "Owner previously requested Ready, merge and deploy for PR 3448. PR 3448 merged at 2b6a304b9186d29c53c001510019c7eac4e756ff before review fixes were applied. Follow-up PR 3449 remains Draft until its exact-head CI and fresh non-author review satisfy the work order; no host deployment or source-flag enablement was performed."
-  unverified: "Exact-head GitHub CI after this state-documentation commit; fresh independent review; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. No CI artifact was opened, no live source request was made, and no host mutation or deployment was performed."
-  next: "Verify exact-head checks for follow-up PR 3449 after this state update without opening artifacts, then obtain fresh non-author review before Ready. Merge only through the established bot path. The route remains source-disabled; the work order forbids changing host or network allow-list, and the production host target is not confirmed."
+  repairs:
+    - "P2: refresh() itself enforces the five-minute retry interval for HTTP, direct, and timer callers, including failed attempts."
+    - "P2: runtime disable closes the production source, clears its timer, aborts pending reads, and generation-checks loads and cache writes so late responses cannot succeed after re-enable."
+    - "P2: timer shutdown regression now toggles the dynamic predicate and advances the timer without invoking load(); it also verifies that a later load can restart refresh."
+    - "P3: branch, base, and changed_paths identify the actual follow-up PR."
+  behavior: "V1 response remains unchanged when schema is absent; exactly one schema=2 selects the validated v2 snapshot. Source remains read-only and disabled by default. Refresh attempts are throttled inside refresh() to at most one per five-minute interval. Disable clears the timer, aborts tracked requests, and invalidates in-flight generations. Stale snapshots become UNKNOWN, lose review, and withhold published returns; future-dated published points are refused."
+  source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It remains unset; host allow-list, host configuration, deployment, and orders were not changed. Enabling the source requires a separate owner decision after the exact allow-list host and production target are confirmed."
+  local_validation: "Latest code/test commit 91070643 (source fixes in 44fa08a9): Node 24 source and HTTP tests 25/25 pass; five mutation checks each failed as expected after removing the retry guard, timer close, load-generation guard, in-flight identity guard, and production-entry close; focused and repository TypeScript checks pass. Full pnpm run preflight passes with task-local XDG_DATA_HOME=/tmp/nusa-pnpm-data after the default pnpm data directory was unavailable. Repository portability, AIPOS YAML (895 files), work-order provenance, cross-AI conformance, runtime, platform-independent tests, Android contract, and git diff --check pass."
+  exact_head_ci_result: PENDING
+  independent_review: PENDING_NEW_HEAD
+  owner_decision: "PR #3448 merged before fresh review repairs; PR #3449 remains Draft. Previous ACCEPT WITH P2 review is bound to 07f9d084 and is not approval of the new code. No host deployment, raw-source request, or feature-flag enablement was performed."
+  unverified: "Exact-head GitHub checks for the new code/AIPOS commit; fresh non-author review; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. No CI artifacts were opened and no live source request or host mutation was performed."
+  next: "Update the existing Draft PR branch, verify checks on its exact new head without opening artifacts, then obtain fresh non-author review before any Ready transition. Merge only through the established bot path. Keep the source flag disabled; deployment and S4 remain separate."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
