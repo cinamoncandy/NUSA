@@ -1,0 +1,253 @@
+import { createHash } from "node:crypto";
+import { validateAlphaLabStatusSnapshotV2, type AlphaLabStatusSnapshotV2, type AlphaLabV2Hypothesis } from "../../../packages/contracts/src/alphaLabStatusV2";
+
+export const ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV = "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED";
+export const ALPHA_LAB_STATUS_V2_RAW_ROOT = "https://raw.githubusercontent.com/cinamoncandy/NUSA/alpha-lab-status";
+export const ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS = 5 * 60_000;
+export const ALPHA_LAB_STATUS_V2_MAX_AGE_MS = 36 * 60 * 60_000;
+export const ALPHA_LAB_STATUS_V2_FETCH_TIMEOUT_MS = 5_000;
+export const ALPHA_LAB_STATUS_V2_MAX_STATUS_BYTES = 64 * 1024;
+export const ALPHA_LAB_STATUS_V2_MAX_PUBLICATION_BYTES = 4 * 1024;
+
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+type PublishedSnapshot = { readonly snapshot: AlphaLabStatusSnapshotV2; readonly publishedAtMs: number };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}`;
+  }
+  const encoded = JSON.stringify(value);
+  if (encoded === undefined) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  return encoded;
+}
+
+function decodeUtf8(bytes: Uint8Array): string {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID"); }
+}
+
+function parseCanonicalJson(bytes: Uint8Array): unknown {
+  const text = decodeUtf8(bytes);
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); }
+  catch { throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID"); }
+  if (`${canonical(parsed)}\n` !== text) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  return parsed;
+}
+
+function parseUtcInstant(value: unknown): number | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return null;
+  const millis = Date.parse(value);
+  if (!Number.isFinite(millis)) return null;
+  const normalized = new Date(millis).toISOString().replace(/\.000Z$/, "Z");
+  return normalized === value ? millis : null;
+}
+
+function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function validatePublication(value: unknown, statusBytes: Uint8Array): number {
+  if (!isRecord(value) || !hasExactKeys(value, [
+    "schemaVersion", "sourceRunId", "sourceRunConclusion", "sourceRunAttempt", "sourceHeadSha", "publishedAtUtc", "snapshotSha256", "firstObservationRun",
+  ]) || value.schemaVersion !== 1 || !Number.isSafeInteger(value.sourceRunId) || (value.sourceRunId as number) < 1 ||
+      !["success", "failure", "cancelled", "timed_out"].includes(String(value.sourceRunConclusion)) ||
+      !Number.isSafeInteger(value.sourceRunAttempt) || (value.sourceRunAttempt as number) < 1 ||
+      typeof value.sourceHeadSha !== "string" || !/^[a-f0-9]{40}$/.test(value.sourceHeadSha) ||
+      typeof value.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.snapshotSha256) || value.snapshotSha256 !== sha256(statusBytes)) {
+    throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  }
+  const publishedAtMs = parseUtcInstant(value.publishedAtUtc);
+  if (publishedAtMs === null) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  const firstObservationRun = value.firstObservationRun;
+  if (firstObservationRun !== null && (!isRecord(firstObservationRun) ||
+      !hasExactKeys(firstObservationRun, ["id", "headSha", "createdAtUtc"]) ||
+      !Number.isSafeInteger(firstObservationRun.id) || (firstObservationRun.id as number) < 1 ||
+      typeof firstObservationRun.headSha !== "string" || !/^[a-f0-9]{40}$/.test(firstObservationRun.headSha) ||
+      parseUtcInstant(firstObservationRun.createdAtUtc) === null)) {
+    throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  }
+  return publishedAtMs;
+}
+
+function withholdPublishedPoints(hypothesis: AlphaLabV2Hypothesis): AlphaLabV2Hypothesis {
+  if ("status" in hypothesis.evaluation) return hypothesis;
+  return Object.freeze({
+    ...hypothesis,
+    evaluation: Object.freeze({ points: Object.freeze(hypothesis.evaluation.points.map((point) => point.status === "PUBLISHED"
+      ? Object.freeze({
+        pointIndex: point.pointIndex,
+        evaluationDay: point.evaluationDay,
+        minimumOkDays: point.minimumOkDays,
+        windowFromDay: point.windowFromDay,
+        lowSample: point.lowSample,
+        status: "WITHHELD" as const,
+        reasonCode: "RECORDING_STALE" as const,
+      })
+      : point)) }),
+    recording: Object.freeze({ ...hypothesis.recording, status: "UNKNOWN" as const, interruption: null }),
+    review: null,
+  });
+}
+
+/** Parse and verify the publisher's exact two-file format before it enters the cache. */
+export function validatePublishedAlphaLabStatusV2(
+  statusBytes: Uint8Array,
+  publicationBytes: Uint8Array,
+  nowMs: number,
+): PublishedSnapshot {
+  if (!(statusBytes instanceof Uint8Array) || statusBytes.byteLength < 2 || statusBytes.byteLength > ALPHA_LAB_STATUS_V2_MAX_STATUS_BYTES ||
+      !(publicationBytes instanceof Uint8Array) || publicationBytes.byteLength < 2 || publicationBytes.byteLength > ALPHA_LAB_STATUS_V2_MAX_PUBLICATION_BYTES ||
+      !Number.isFinite(nowMs)) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  const publication = parseCanonicalJson(publicationBytes);
+  const publishedAtMs = validatePublication(publication, statusBytes);
+  if (publishedAtMs > nowMs) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  const snapshot = validateAlphaLabStatusSnapshotV2(parseCanonicalJson(statusBytes));
+  return Object.freeze({ snapshot, publishedAtMs });
+}
+
+function staleSnapshot(snapshot: AlphaLabStatusSnapshotV2): AlphaLabStatusSnapshotV2 {
+  return validateAlphaLabStatusSnapshotV2(Object.freeze({
+    schemaVersion: 2,
+    hypotheses: Object.freeze(snapshot.hypotheses.map(withholdPublishedPoints)),
+  }));
+}
+
+async function readBoundedBody(response: Response, limit: number): Promise<Uint8Array> {
+  const declared = response.headers.get("content-length");
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+    try { await response.body?.cancel(); } catch { /* the bounded read is already being refused */ }
+    throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  }
+  if (response.body === null) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* preserve the fixed refusal below */ }
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
+}
+
+export interface AlphaLabStatusV2PublishedSourceOptions {
+  readonly enabled: boolean;
+  readonly fetchImpl?: FetchLike;
+  readonly now?: () => number;
+}
+
+/**
+ * Read-only, bounded cache of the publisher's two-file public branch. It is opt-in: the host's
+ * outbound raw-content access remains dormant until the separately approved final rollout sets
+ * the source flag. No caller can provide a URL or redirect the request to another host.
+ */
+export class AlphaLabStatusV2PublishedSource {
+  private readonly fetchImpl: FetchLike;
+  private readonly now: () => number;
+  private readonly enabled: boolean;
+  private snapshot: AlphaLabStatusSnapshotV2 | undefined;
+  private publishedAtMs: number | undefined;
+  private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
+  private refreshInFlight: Promise<boolean> | undefined;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(options: AlphaLabStatusV2PublishedSourceOptions) {
+    this.enabled = options.enabled;
+    this.fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+    this.now = options.now ?? Date.now;
+  }
+
+  async load(): Promise<AlphaLabStatusSnapshotV2> {
+    if (!this.enabled) throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+    this.startTimer();
+    if (this.snapshot === undefined) await this.refresh();
+    if (this.snapshot === undefined || this.publishedAtMs === undefined) throw new Error("ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE");
+    if (this.now() - this.lastRefreshStartedAt >= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) void this.refresh();
+    return this.now() - this.publishedAtMs > ALPHA_LAB_STATUS_V2_MAX_AGE_MS ? staleSnapshot(this.snapshot) : this.snapshot;
+  }
+
+  async refresh(): Promise<boolean> {
+    if (!this.enabled) return false;
+    if (this.refreshInFlight !== undefined) return this.refreshInFlight;
+    this.lastRefreshStartedAt = this.now();
+    this.refreshInFlight = this.refreshPublishedFiles().then((published) => {
+      this.snapshot = published.snapshot;
+      this.publishedAtMs = published.publishedAtMs;
+      return true;
+    }).catch(() => false).finally(() => { this.refreshInFlight = undefined; });
+    return this.refreshInFlight;
+  }
+
+  close(): void {
+    if (this.timer !== undefined) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private startTimer(): void {
+    if (this.timer !== undefined) return;
+    this.timer = setInterval(() => { void this.refresh(); }, ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
+    this.timer.unref?.();
+  }
+
+  private async readFile(name: "status-v2.json" | "publication.json", limit: number): Promise<Uint8Array> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), ALPHA_LAB_STATUS_V2_FETCH_TIMEOUT_MS);
+    try {
+      const response = await this.fetchImpl(`${ALPHA_LAB_STATUS_V2_RAW_ROOT}/${name}`, {
+        method: "GET",
+        headers: { accept: "application/json" },
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (response.status !== 200) {
+        try { await response.body?.cancel(); } catch { /* failed fetch body is never used */ }
+        throw new Error("ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE");
+      }
+      return await readBoundedBody(response, limit);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async refreshPublishedFiles(): Promise<PublishedSnapshot> {
+    const [statusBytes, publicationBytes] = await Promise.all([
+      this.readFile("status-v2.json", ALPHA_LAB_STATUS_V2_MAX_STATUS_BYTES),
+      this.readFile("publication.json", ALPHA_LAB_STATUS_V2_MAX_PUBLICATION_BYTES),
+    ]);
+    return validatePublishedAlphaLabStatusV2(statusBytes, publicationBytes, this.now());
+  }
+}
+
+let sharedSource: AlphaLabStatusV2PublishedSource | undefined;
+
+/** The route's production source. It never makes an outbound request unless explicitly enabled in the host environment. */
+export function loadAlphaLabStatusV2FromPublishedSource(): Promise<AlphaLabStatusSnapshotV2> {
+  if (process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] !== "true") throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+  sharedSource ??= new AlphaLabStatusV2PublishedSource({ enabled: true });
+  return sharedSource.load();
+}

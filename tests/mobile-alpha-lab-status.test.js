@@ -10,7 +10,10 @@ test("the authenticated Lab route is wired to the existing E5 source and exclude
   const server = read("apps/cloud/src/server.ts");
   const anonymous = read("apps/cloud/src/observation/anonymousObservationScope.ts");
   const runtime = read("apps/cloud/src/runtime.ts");
-  assert.match(server, /\/api\/alpha-lab\/status.*handleAlphaLabStatusHttp\(dashboardRequest/);
+  const alphaLabRoute = server.match(/if \(path === ["']\/api\/alpha-lab\/status["']\) \{([\s\S]*?)\n\s*return;\s*\}/);
+  assert.ok(alphaLabRoute, "the authenticated Alpha Lab status path is routed");
+  assert.match(alphaLabRoute[1], /await handleAlphaLabStatusHttp\(dashboardRequest/);
+  assert.match(alphaLabRoute[1], /alphaLabStatusSchemaValuesFromUrl\(req\.url/);
   assert.match(runtime, /loadAlphaLabStatus:\s*loadAlphaLabStatusFromRepository/);
   assert.doesNotMatch(anonymous, /\/api\/alpha-lab\/status/);
 });
