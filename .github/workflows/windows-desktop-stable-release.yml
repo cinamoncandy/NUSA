@@ -35,7 +35,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      applicable: ${{ steps.freshness.outputs.applicable }}
+      applicable: ${{ steps.decision.outputs.applicable }}
+      reason: ${{ steps.decision.outputs.reason }}
     steps:
       - name: Skip stale workflow_run release candidate
         id: freshness
@@ -46,16 +47,100 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" != "workflow_run" ]; then
-            echo 'applicable=true' >> "$GITHUB_OUTPUT"
+            echo 'current=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           CURRENT_MAIN="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           if [ "$WORKFLOW_RUN_SHA" != "$CURRENT_MAIN" ]; then
-            echo 'applicable=false' >> "$GITHUB_OUTPUT"
+            echo 'current=false' >> "$GITHUB_OUTPUT"
             echo "Skipping stale Windows workflow_run $WORKFLOW_RUN_SHA; current main is $CURRENT_MAIN."
             exit 0
           fi
-          echo 'applicable=true' >> "$GITHUB_OUTPUT"
+          echo 'current=true' >> "$GITHUB_OUTPUT"
+
+      - name: Checkout exact current-main source for path classification
+        id: impact_checkout
+        if: github.event_name == 'workflow_run' && steps.freshness.outputs.current == 'true'
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Classify changed paths since the last stable Windows publish
+        id: impact
+        if: github.event_name == 'workflow_run' && steps.freshness.outputs.current == 'true' && steps.impact_checkout.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          INPUT_JSON=''
+          if ! RELEASE_TARGET="$(gh release view nusa-windows --json targetCommitish --jq '.targetCommitish' 2>/dev/null)"; then
+            INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" '{sourceSha:$source,apiError:"release_target_unavailable"}')"
+          elif ! printf '%s' "$RELEASE_TARGET" | grep -Eq '^[0-9a-fA-F]{40}$'; then
+            INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" '{sourceSha:$source,publishedSha:$published}')"
+          elif ! COMPARE_PAGES="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/compare/$RELEASE_TARGET...$SOURCE_SHA?per_page=100" 2>/dev/null)"; then
+            INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" '{sourceSha:$source,publishedSha:$published,apiError:"compare_api_unavailable"}')"
+          elif ! printf '%s' "$COMPARE_PAGES" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" '{sourceSha:$source,publishedSha:$published,apiError:"compare_response_invalid"}')"
+          else
+            INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" --argjson pages "$COMPARE_PAGES" '{sourceSha:$source,publishedSha:$published,comparisonPages:$pages}')"
+          fi
+
+          DECISION="$(printf '%s\n' "$INPUT_JSON" | node scripts/windows-release-impact.js)"
+          APPLICABLE="$(jq -er '.applicable | select(. == "publish" or . == "skip")' <<<"$DECISION")"
+          REASON="$(jq -er '.reason | select(type == "string" and test("^[a-z0-9_]+$"))' <<<"$DECISION")"
+          printf 'applicable=%s\nreason=%s\n' "$APPLICABLE" "$REASON" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve publish decision and write summary
+        id: decision
+        if: always()
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FRESHNESS_OUTCOME: ${{ steps.freshness.outcome }}
+          CURRENT_MAIN_MATCH: ${{ steps.freshness.outputs.current }}
+          IMPACT_CHECKOUT_OUTCOME: ${{ steps.impact_checkout.outcome }}
+          IMPACT_OUTCOME: ${{ steps.impact.outcome }}
+          IMPACT_APPLICABLE: ${{ steps.impact.outputs.applicable }}
+          IMPACT_REASON: ${{ steps.impact.outputs.reason }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            APPLICABLE=true
+            REASON=manual_dispatch_always_publishes
+          elif [ "$FRESHNESS_OUTCOME" != "success" ]; then
+            echo 'Exact-main verification failed; refusing to release without it.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          elif [ "$CURRENT_MAIN_MATCH" != "true" ]; then
+            APPLICABLE=false
+            REASON=stale_workflow_run
+          elif [ "$IMPACT_CHECKOUT_OUTCOME" != "success" ]; then
+            APPLICABLE=true
+            REASON=impact_source_unavailable_publish
+          elif [ "$IMPACT_OUTCOME" != "success" ]; then
+            APPLICABLE=true
+            REASON=impact_decision_unavailable_publish
+          elif [ "$IMPACT_APPLICABLE" = "publish" ] && printf '%s' "$IMPACT_REASON" | grep -Eq '^[a-z0-9_]+$'; then
+            APPLICABLE=true
+            REASON="$IMPACT_REASON"
+          elif [ "$IMPACT_APPLICABLE" = "skip" ] && printf '%s' "$IMPACT_REASON" | grep -Eq '^non_app_paths_only_[1-9][0-9]*$'; then
+            APPLICABLE=false
+            REASON="$IMPACT_REASON"
+          else
+            APPLICABLE=true
+            REASON=impact_output_unverified_publish
+          fi
+          printf 'applicable=%s\nreason=%s\n' "$APPLICABLE" "$REASON" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Windows stable publish decision'
+            echo
+            echo "- applicable: $APPLICABLE"
+            echo "- reason: $REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Build and publish exact-main Windows installer
