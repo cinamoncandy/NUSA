@@ -5,7 +5,9 @@ import {
   ALPHA_LAB_STATUS_V2_MAX_AGE_MS,
   ALPHA_LAB_STATUS_V2_RAW_ROOT,
   ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS,
+  ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV,
   AlphaLabStatusV2PublishedSource,
+  loadAlphaLabStatusV2FromPublishedSource,
   validatePublishedAlphaLabStatusV2,
 } from "./alphaLabStatusV2Source";
 
@@ -309,6 +311,36 @@ test("a close invalidates and aborts in-flight loads even if the flag is re-enab
     assert.equal(await joinedRefresh, true);
   } finally {
     source.close();
+  }
+});
+
+test("the production entry closes its shared source when the runtime flag is disabled", async () => {
+  const priorFlag = process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV];
+  const priorFetch = globalThis.fetch;
+  const files = makeFiles();
+  const pending: Array<{ url: string; signal: AbortSignal | null | undefined; resolve: (response: Response) => void }> = [];
+  try {
+    process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] = "true";
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => new Promise<Response>((resolve) => {
+      pending.push({ url: String(input), signal: init?.signal, resolve });
+    })) as typeof fetch;
+
+    const pendingLoad = loadAlphaLabStatusV2FromPublishedSource();
+    assert.equal(pending.length, 2);
+    delete process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV];
+    assert.throws(() => loadAlphaLabStatusV2FromPublishedSource(), /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+    assert.ok(pending.every(({ signal }) => signal?.aborted === true));
+
+    // Re-enable before the stub resolves: the old production load must still be invalidated.
+    process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] = "true";
+    for (const request of pending) {
+      request.resolve(new Response(request.url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }));
+    }
+    await assert.rejects(pendingLoad, /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+  } finally {
+    globalThis.fetch = priorFetch;
+    if (priorFlag === undefined) delete process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV];
+    else process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] = priorFlag;
   }
 });
 
