@@ -1,0 +1,20 @@
+current_alpha_lab_status_v2_server_s3_20261204:
+  work_order: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
+  status: LOCAL_VALIDATED_PENDING_PR
+  branch: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
+  base_sha: f88470ea68e68b36d9932fd7f40b9aad168882b8
+  implementation_commit_sha: 83befb3a7a946a78fb2a5e956f98c61c43ee5775
+  pull_request: NOT_OPENED
+  authority_impact: none
+  changed_paths:
+    - apps/cloud/src/alphaLabStatusHttp.ts
+    - apps/cloud/src/alphaLabStatusHttp.test.ts
+    - apps/cloud/src/alphaLabStatusV2Source.ts
+    - apps/cloud/src/alphaLabStatusV2Source.test.ts
+    - apps/cloud/src/server.ts
+  behavior: "No schema parameter preserves the v1 response. Exactly one schema=2 selects the separately validated v2 response. Other or repeated schema values return 400 after the same GET/auth gate. Source and validation failures return fixed 503 JSON. The read-only two-file raw branch cache is bounded, canonical/digest verified, refreshed every 5 minutes, and stale after 36 hours; stale snapshots become UNKNOWN and contain no published returns."
+  source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It is unset by default; the host allow-list and environment were not changed. Enabling the source remains a separate final rollout action requiring owner confirmation of the exact allow-list host."
+  validation: "13/13 focused synthetic tests pass; focused TypeScript check of server and Cloud/contract dependencies passes; preflight component scripts check-runtime, validate-repository-portability, validate-platform-independent-tests, validate-android-release-contract, validate-aipos-yaml, and git diff --check pass. pnpm run preflight not run: pnpm dependency auto-install failed because its configured store path is unavailable; no repository dependencies were installed."
+  unverified: "Exact-head GitHub CI and independent review; actual HTTP server integration; actual raw-host connectivity and host allow-list; deployed runtime and phone behavior. No source request, CI artifact read, host operation, or deployment was performed."
+  next: "Push the locally validated implementation/AIPOS commit, create a Draft PR, inspect only exact-head check metadata, obtain a fresh non-author review, and keep the source flag and host allow-list disabled until the final separately approved step."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
