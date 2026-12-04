@@ -195,15 +195,50 @@ test("a failed cold-start fetch is retried only after the five-minute attempt in
   }
 });
 
+test("direct refresh calls share the five-minute retry throttle after a failed refresh", async () => {
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  let calls = 0;
+  let failRefresh = false;
+  const files = makeFiles();
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    now: () => now,
+    fetchImpl: async (url) => {
+      calls += 1;
+      if (failRefresh) throw new Error("synthetic refresh failure");
+      return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
+    },
+  });
+  try {
+    await source.load();
+    assert.equal(calls, 2);
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    failRefresh = true;
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 4);
+
+    // A timer or another direct caller inside this interval must share the same retry gate.
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 4);
+
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS - 1;
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 4);
+  } finally {
+    source.close();
+  }
+});
+
 test("a runtime-disabled source closes its timer and makes no further request until re-enabled", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let enabled = true;
   let calls = 0;
+  let now = Date.parse("2026-12-27T00:00:00Z");
   const files = makeFiles();
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
     isEnabled: () => enabled,
-    now: () => Date.parse("2026-12-27T00:00:00Z"),
+    now: () => now,
     fetchImpl: async (url) => {
       calls += 1;
       return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
@@ -213,14 +248,65 @@ test("a runtime-disabled source closes its timer and makes no further request un
     await source.load();
     assert.equal(calls, 2);
     enabled = false;
-    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+    // Exercise the interval callback itself: do not call load(), which would close the timer directly.
     t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     enabled = true;
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     // The disabled interval callback must clear the old timer; without a fresh load, the next interval cannot fetch.
     t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     assert.equal(calls, 2);
     assert.equal((await source.load()).hypotheses[0]?.recording.status, "RECORDING");
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
+    await source.refresh();
+
+    // A later load may start a fresh timer; only that new timer may refresh again.
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
+    assert.equal(calls, 6);
+  } finally {
+    source.close();
+  }
+});
+
+test("a close invalidates and aborts in-flight loads even if the flag is re-enabled before they settle", async () => {
+  let enabled = true;
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  const files = makeFiles();
+  const pending: Array<{ url: string; signal: AbortSignal | null | undefined; resolve: (response: Response) => void }> = [];
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    isEnabled: () => enabled,
+    now: () => now,
+    fetchImpl: (url, init) => new Promise<Response>((resolve) => {
+      pending.push({ url, signal: init.signal, resolve });
+    }),
+  });
+  try {
+    const firstLoad = source.load();
+    assert.equal(pending.length, 2);
+    enabled = false;
+    source.close();
+    assert.ok(pending.every(({ signal }) => signal?.aborted === true));
+    enabled = true;
+
+    // Start a new generation while the old fetch is still unresolved.
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    const secondLoad = source.load();
+    assert.equal(pending.length, 4);
+    for (const request of pending.slice(0, 2)) {
+      request.resolve(new Response(request.url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }));
+    }
+    await assert.rejects(firstLoad, /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+
+    // A new load must join the second refresh, not start a third pair after the old finally runs.
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    const joinedRefresh = source.refresh();
+    assert.equal(pending.length, 4);
+    for (const request of pending.slice(2)) {
+      request.resolve(new Response(request.url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }));
+    }
+    assert.equal((await secondLoad).hypotheses[0]?.recording.status, "RECORDING");
+    assert.equal(await joinedRefresh, true);
   } finally {
     source.close();
   }
@@ -229,6 +315,7 @@ test("a runtime-disabled source closes its timer and makes no further request un
 test("rejects an oversized streamed status body without accepting a partial snapshot", async () => {
   const files = makeFiles();
   let calls = 0;
+  let cancelled = false;
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
     fetchImpl: async (url) => {
@@ -237,14 +324,16 @@ test("rejects an oversized streamed status body without accepting a partial snap
       return new Response(new ReadableStream({
         start(controller) {
           controller.enqueue(new Uint8Array(64 * 1024 + 1));
-          controller.close();
         },
-      }), { status: 200 });
+        pull(controller) { controller.close(); },
+        cancel() { cancelled = true; },
+      }, { highWaterMark: 0 }), { status: 200 });
     },
   });
   try {
     await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
     assert.equal(calls, 2);
+    assert.equal(cancelled, true);
   } finally {
     source.close();
   }
