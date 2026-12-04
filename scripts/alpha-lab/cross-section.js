@@ -8,6 +8,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const registryModule = require("./registry.js");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
@@ -19,7 +20,6 @@ const HASH_RE = /^[a-f0-9]{64}$/;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LOOK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const MARKET_RE = /^KRW-[A-Z0-9]{1,12}$/;
-const MAX_REGISTRY_BYTES = 16 * 1024 * 1024;
 const MIN_FETCH_AT = Date.parse("2026-12-10T00:00:00.000Z");
 const MIN_ALLOWED_LOOKBACK_DATE = "2026-12-06";
 const DAILY_CLOSE_SETTLE_MS = 15 * 60 * 1000;
@@ -34,13 +34,6 @@ const HYPOTHESIS_KEYS = [
   "schemaVersion", "id", "shortNameKo", "kContribution", "alphaSpent",
   "hold", "universe", "signal", "looks",
 ];
-const REGISTRY_ROW_KEYS = ["schemaVersion", "sequence", "rowType", "id", "recordedAtUtc", "previousRowSha256", "payload", "rowSha256"];
-const REGISTRATION_PAYLOAD_KEYS = [
-  "hypothesisSha256", "kContribution", "alphaSpent", "hold", "universe",
-  "firstEvaluableDate", "shortNameKo", "signal", "looks",
-];
-const REGISTRATION_ROW_TYPES = new Set(["REGISTERED", "VERDICT", "RETIRED"]);
-const REGISTRY_RESULT_CODES = new Set(["PASS", "FAIL", "FAIL_EARLY", "NOT_INFORMATIVE", "NO_INFORMATION_YET"]);
 const TERMINAL_RESULTS = new Set(["PASS", "FAIL", "FAIL_EARLY"]);
 const OBSERVATION_KEYS = [
   "schemaVersion", "sequence", "rowType", "id", "signalDate", "recordedAtUtc",
@@ -190,40 +183,6 @@ function validateHypothesis(spec, options = {}) {
   return spec;
 }
 
-function registrationPayloadToSpec(id, payload, recordedAtUtc, rowSha256) {
-  if (!sameKeys(payload, REGISTRATION_PAYLOAD_KEYS)) fail("REGISTRY_REGISTRATION_PAYLOAD_INVALID");
-  const spec = {
-    schemaVersion: 1,
-    id,
-    shortNameKo: payload.shortNameKo,
-    kContribution: payload.kContribution,
-    alphaSpent: payload.alphaSpent,
-    hold: payload.hold,
-    universe: payload.universe,
-    signal: payload.signal,
-    looks: payload.looks,
-  };
-  validateHypothesis(spec, { allowUnsupported: true });
-  requireDate(payload.firstEvaluableDate, "REGISTRY_FIRST_EVALUABLE_DATE_INVALID");
-  if (typeof payload.hypothesisSha256 !== "string" || !HASH_RE.test(payload.hypothesisSha256)) fail("REGISTRY_HYPOTHESIS_HASH_INVALID");
-  const expectedHash = sha256(Buffer.from(canonicalJson(spec) + "\n", "utf8"));
-  if (payload.hypothesisSha256 !== expectedHash) fail("REGISTRY_HYPOTHESIS_HASH_MISMATCH");
-  const earliestFirstDate = addUtcDays(recordedAtUtc.slice(0, 10), 1);
-  if (payload.firstEvaluableDate < earliestFirstDate) fail("REGISTRY_FIRST_EVALUABLE_DATE_TOO_EARLY");
-  if (spec.looks.some((look) => look.date < payload.firstEvaluableDate)) fail("REGISTRY_LOOK_BEFORE_FIRST_EVALUABLE_DATE");
-  return {
-    spec,
-    firstEvaluableDate: payload.firstEvaluableDate,
-    hypothesisSha256: expectedHash,
-    registeredAtUtc: recordedAtUtc,
-    registrationRowSha256: rowSha256,
-    verdicts: [],
-    retired: false,
-    active: true,
-    supported: supportsCrossSection(spec),
-  };
-}
-
 function normalizeDecimal(value) {
   let { coefficient, scale } = value;
   while (scale > 0 && coefficient % 10n === 0n) {
@@ -310,76 +269,6 @@ function assertAnnualAlphaBudget(registrations, registryPath, programmePath) {
   }
 }
 
-function validateRegistryRow(row, expectedSequence, expectedPreviousHash) {
-  if (!sameKeys(row, REGISTRY_ROW_KEYS)) fail("REGISTRY_ROW_KEYS_INVALID");
-  if (row.schemaVersion !== 1 || row.sequence !== expectedSequence || !REGISTRATION_ROW_TYPES.has(row.rowType)) fail("REGISTRY_ROW_TYPE_OR_SEQUENCE_INVALID");
-  requireId(row.id, "REGISTRY_ID_INVALID");
-  requireUtcTimestamp(row.recordedAtUtc, "REGISTRY_TIMESTAMP_INVALID");
-  if (!isRecord(row.payload)) fail("REGISTRY_PAYLOAD_INVALID");
-  if (row.previousRowSha256 !== expectedPreviousHash) fail("REGISTRY_CHAIN_LINK_INVALID");
-  if (typeof row.rowSha256 !== "string" || !HASH_RE.test(row.rowSha256)) fail("REGISTRY_ROW_HASH_INVALID");
-  const { rowSha256, ...body } = row;
-  if (sha256(Buffer.from(canonicalJson(body), "utf8")) !== rowSha256) fail("REGISTRY_ROW_HASH_MISMATCH");
-}
-
-function applyRegistryRow(state, row) {
-  const previousRow = state.rows.at(-1);
-  if (previousRow && row.recordedAtUtc < previousRow.recordedAtUtc) fail("REGISTRY_TIMESTAMP_REGRESSED");
-  const registration = state.hypotheses.get(row.id);
-  if (!isRecord(row.payload)) fail("REGISTRY_PAYLOAD_INVALID");
-  if (row.rowType === "REGISTERED") {
-    if (registration) fail("REGISTRY_DUPLICATE_HYPOTHESIS_ID:" + row.id);
-    const item = registrationPayloadToSpec(row.id, row.payload, row.recordedAtUtc, row.rowSha256);
-    if (state.hashes.has(item.hypothesisSha256)) fail("REGISTRY_DUPLICATE_HYPOTHESIS_HASH");
-    const semanticHash = sha256(Buffer.from(canonicalJson({
-      schemaVersion: item.spec.schemaVersion,
-      hold: item.spec.hold,
-      universe: item.spec.universe,
-      signal: item.spec.signal,
-    }), "utf8"));
-    if (state.semanticHashes.has(semanticHash)) fail("REGISTRY_HYPOTHESIS_SEMANTIC_DUPLICATE");
-    state.hashes.set(item.hypothesisSha256, row.id);
-    state.semanticHashes.set(semanticHash, row.id);
-    state.hypotheses.set(row.id, item);
-    return;
-  }
-  if (!registration) fail("REGISTRY_EVENT_BEFORE_REGISTRATION:" + row.id);
-  if (row.rowType === "VERDICT") {
-    if (registration.retired || registration.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode))) fail("REGISTRY_VERDICT_AFTER_TERMINAL_STATE");
-    if (!sameKeys(row.payload, ["evidenceEvaluatedAtUtc", "evidenceSha256", "look", "lookDate", "resultCode"])) fail("REGISTRY_VERDICT_PAYLOAD_INVALID");
-    const look = registration.spec.looks.find((candidate) => candidate.id === row.payload.look);
-    if (!look || look.date !== row.payload.lookDate) fail("REGISTRY_VERDICT_LOOK_INVALID");
-    requireDate(row.payload.lookDate, "REGISTRY_VERDICT_LOOK_DATE_INVALID");
-    if (row.recordedAtUtc.slice(0, 10) < row.payload.lookDate) fail("REGISTRY_VERDICT_RECORDED_BEFORE_LOOK");
-    requireUtcTimestamp(row.payload.evidenceEvaluatedAtUtc, "REGISTRY_VERDICT_EVIDENCE_TIME_INVALID");
-    if (row.payload.evidenceEvaluatedAtUtc.slice(0, 10) < row.payload.lookDate || row.payload.evidenceEvaluatedAtUtc > row.recordedAtUtc) fail("REGISTRY_VERDICT_EVIDENCE_TIME_INVALID");
-    if (!REGISTRY_RESULT_CODES.has(row.payload.resultCode)) fail("REGISTRY_VERDICT_RESULT_INVALID");
-    if (typeof row.payload.evidenceSha256 !== "string" || !HASH_RE.test(row.payload.evidenceSha256)) fail("REGISTRY_VERDICT_EVIDENCE_HASH_INVALID");
-    if (row.payload.lookDate < registration.firstEvaluableDate) fail("REGISTRY_VERDICT_BEFORE_FIRST_EVALUABLE");
-    if (registration.verdicts.some((verdict) => verdict.look === row.payload.look)) fail("REGISTRY_DUPLICATE_LOOK_VERDICT");
-    const nextLook = registration.spec.looks.find((candidate) => !registration.verdicts.some((verdict) => verdict.look === candidate.id));
-    if (!nextLook || nextLook.id !== row.payload.look) fail("REGISTRY_VERDICT_LOOK_OUT_OF_ORDER");
-    registration.verdicts.push({
-      look: row.payload.look,
-      lookDate: row.payload.lookDate,
-      resultCode: row.payload.resultCode,
-      evidenceSha256: row.payload.evidenceSha256,
-    });
-    if (TERMINAL_RESULTS.has(row.payload.resultCode) || registration.verdicts.length >= registration.spec.looks.length) registration.active = false;
-    return;
-  }
-  if (row.rowType === "RETIRED") {
-    if (!sameKeys(row.payload, ["reason"]) || typeof row.payload.reason !== "string" || row.payload.reason.trim() !== row.payload.reason || row.payload.reason.length < 1 || row.payload.reason.length > 1000) {
-      fail("REGISTRY_RETIRED_PAYLOAD_INVALID");
-    }
-    if (registration.retired) fail("REGISTRY_DUPLICATE_RETIREMENT");
-    registration.retired = true;
-    registration.active = false;
-    return;
-  }
-  fail("REGISTRY_ROW_TYPE_INVALID");
-}
-
 function assertRegularFileOrMissing(filePath, codePrefix) {
   try {
     const stat = fs.lstatSync(filePath);
@@ -391,12 +280,11 @@ function assertRegularFileOrMissing(filePath, codePrefix) {
   return true;
 }
 
-function readRegularBytes(filePath, codePrefix, maximumBytes, missingAllowed = false) {
+function readRegularBytes(filePath, codePrefix, maximumBytes) {
   let fd;
   try {
     fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
   } catch (error) {
-    if (error && error.code === "ENOENT" && missingAllowed) return null;
     if (error && error.code === "ELOOP") fail(codePrefix + "_PATH_NOT_REGULAR_FILE");
     if (error && error.code === "ENOENT") fail(codePrefix + "_FILE_NOT_FOUND");
     throw error;
@@ -411,95 +299,72 @@ function readRegularBytes(filePath, codePrefix, maximumBytes, missingAllowed = f
   }
 }
 
-function readRegistry(filePath = DEFAULT_REGISTRY) {
-  let registryModule;
-  try {
-    registryModule = require("./registry.js");
-  } catch (error) {
-    if (error.code !== "MODULE_NOT_FOUND" || !String(error.message).includes("./registry.js")) throw error;
-  }
-  if (registryModule && typeof registryModule.readRegistry === "function") {
-    const state = registryModule.readRegistry(path.resolve(filePath));
-    if (!state || !(state.hypotheses instanceof Map) || !Array.isArray(state.rows)) fail("E1_REGISTRY_PROJECTION_INVALID");
-    const registrations = [];
-    for (const item of state.hypotheses.values()) {
-      const spec = validateHypothesis({
-        schemaVersion: 1,
-        id: item.id,
-        shortNameKo: item.shortNameKo,
-        kContribution: item.kContribution,
-        alphaSpent: item.alphaSpent,
-        hold: item.hold,
-        universe: item.universe,
-        signal: item.signal,
-        looks: item.looks,
-      }, { allowUnsupported: true });
-      const hypothesisSha256 = sha256(Buffer.from(canonicalJson(spec) + "\n", "utf8"));
-      if (hypothesisSha256 !== item.hypothesisSha256) fail("E1_REGISTRY_HYPOTHESIS_HASH_MISMATCH");
-      const registrationRow = state.rows.find((row) => row.rowType === "REGISTERED" && row.id === item.id);
-      if (!registrationRow) fail("E1_REGISTRY_REGISTERED_ROW_MISSING");
-      const active = !item.retired &&
-        !item.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode)) &&
-        item.verdicts.length < item.looks.length;
-      registrations.push({
-        spec,
-        firstEvaluableDate: item.firstEvaluableDate,
-        hypothesisSha256,
-        registeredAtUtc: item.registeredAtUtc,
-        registrationRowSha256: registrationRow.rowSha256,
-        verdicts: item.verdicts,
-        retired: Boolean(item.retired),
-        active,
-        supported: supportsCrossSection(spec),
-      });
-    }
-    return registrations;
-  }
-  const registryPath = path.resolve(filePath);
-  const bytes = readRegularBytes(registryPath, "REGISTRY", MAX_REGISTRY_BYTES, true);
-  if (bytes === null) return [];
-  if (bytes.length === 0) return [];
-  if (bytes[bytes.length - 1] !== 0x0a || bytes.includes(0x0d)) fail("REGISTRY_JSONL_INVALID");
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    fail("REGISTRY_UTF8_INVALID");
-  }
-  const lines = text.slice(0, -1).split("\n");
-  if (lines.some((line) => line.length === 0)) fail("REGISTRY_BLANK_ROW_INVALID");
-  const state = { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map() };
-  let previousHash = ZERO_SHA256;
-  for (let index = 0; index < lines.length; index += 1) {
-    let row;
-    try {
-      row = JSON.parse(lines[index]);
-    } catch {
-      fail("REGISTRY_JSON_INVALID_AT_LINE:" + (index + 1));
-    }
-    if (canonicalJson(row) !== lines[index]) fail("REGISTRY_ROW_NOT_CANONICAL_AT_LINE:" + (index + 1));
-    validateRegistryRow(row, index + 1, previousHash);
-    applyRegistryRow(state, row);
-    state.rows.push(row);
-    previousHash = row.rowSha256;
-  }
-  return [...state.hypotheses.values()];
+function checkpointPathForRegistry(filePath, checkpointPath) {
+  if (checkpointPath !== undefined && checkpointPath !== null && checkpointPath !== "") return path.resolve(checkpointPath);
+  const resolved = path.resolve(filePath);
+  if (resolved === path.resolve(DEFAULT_REGISTRY)) return registryModule.DEFAULT_CHECKPOINT;
+  // E3 temporary registries use a fixed paired filename beside events.jsonl.
+  // The strict E1 reader still opens and verifies both files; this is not an unanchored fallback.
+  return path.join(path.dirname(resolved), "anchor.json");
 }
 
-function verifyRegistryAnchor(filePath, sequence, expectedHash, approvedAtUtc) {
+function projectStrictRegistryState(state) {
+  if (!state || !(state.hypotheses instanceof Map) || !Array.isArray(state.rows)) fail("E1_REGISTRY_PROJECTION_INVALID");
+  const registrations = [];
+  for (const item of state.hypotheses.values()) {
+    const spec = validateHypothesis({
+      schemaVersion: 1,
+      id: item.id,
+      shortNameKo: item.shortNameKo,
+      kContribution: item.kContribution,
+      alphaSpent: item.alphaSpent,
+      hold: item.hold,
+      universe: item.universe,
+      signal: item.signal,
+      looks: item.looks,
+    }, { allowUnsupported: true });
+    const hypothesisSha256 = sha256(Buffer.from(canonicalJson(spec) + "\n", "utf8"));
+    if (hypothesisSha256 !== item.hypothesisSha256) fail("E1_REGISTRY_HYPOTHESIS_HASH_MISMATCH");
+    const registrationRow = state.rows.find((row) => row.rowType === "REGISTERED" && row.id === item.id);
+    if (!registrationRow) fail("E1_REGISTRY_REGISTERED_ROW_MISSING");
+    const active = !item.retired &&
+      !item.verdicts.some((verdict) => TERMINAL_RESULTS.has(verdict.resultCode)) &&
+      item.verdicts.length < item.looks.length;
+    registrations.push({
+      spec,
+      firstEvaluableDate: item.firstEvaluableDate,
+      hypothesisSha256,
+      registeredAtUtc: item.registeredAtUtc,
+      registrationRowSha256: registrationRow.rowSha256,
+      verdicts: item.verdicts,
+      retired: Boolean(item.retired),
+      active,
+      supported: supportsCrossSection(spec),
+    });
+  }
+  return registrations;
+}
+
+function readRegistry(filePath = DEFAULT_REGISTRY, checkpointPath) {
+  const resolved = path.resolve(filePath);
+  const pairedCheckpoint = checkpointPathForRegistry(resolved, checkpointPath);
+  const state = registryModule.readRegistry(resolved, pairedCheckpoint);
+  return projectStrictRegistryState(state);
+}
+
+function verifyRegistryAnchor(filePath, sequence, expectedHash, approvedAtUtc, checkpointPath) {
   if (!Number.isSafeInteger(sequence) || sequence < 0 || typeof expectedHash !== "string" || !HASH_RE.test(expectedHash)) {
     fail("REGISTRY_ANCHOR_INVALID");
   }
-  // Validate every row and chain link before comparing the approved historical tip.
-  readRegistry(filePath);
-  const bytes = readRegularBytes(path.resolve(filePath), "REGISTRY", MAX_REGISTRY_BYTES, true);
-  const lines = bytes === null || bytes.length === 0 ? [] : bytes.toString("utf8").trimEnd().split("\n");
+  // Use the single strict E1 read: chain validation and historical-tip checks share one byte snapshot.
+  const resolved = path.resolve(filePath);
+  const state = registryModule.readRegistry(resolved, checkpointPathForRegistry(resolved, checkpointPath));
+  const lines = state.rows;
   if (sequence > lines.length) fail("REGISTRY_ANCHOR_MISMATCH");
-  const actualHash = sequence === 0 ? ZERO_SHA256 : JSON.parse(lines[sequence - 1]).rowSha256;
+  const actualHash = sequence === 0 ? ZERO_SHA256 : lines[sequence - 1].rowSha256;
   if (actualHash !== expectedHash) fail("REGISTRY_ANCHOR_MISMATCH");
   if (typeof approvedAtUtc !== "string" || !Number.isFinite(Date.parse(approvedAtUtc))) fail("REGISTRY_ANCHOR_INVALID");
-  for (const line of lines.slice(sequence)) {
-    const row = JSON.parse(line);
+  for (const row of lines.slice(sequence)) {
     if (row.rowType === "REGISTERED" && Date.parse(row.recordedAtUtc) < Date.parse(approvedAtUtc)) {
       fail("REGISTRY_ANCHOR_OLD_REGISTRATION");
     }
