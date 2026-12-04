@@ -5,8 +5,8 @@ Original S3 PR #3448 merged at `2b6a304b9186d29c53c001510019c7eac4e756ff` before
 Follow-up branch: `fix/alpha-lab-status-v2-review-findings`.
 Follow-up base: `2b6a304b9186d29c53c001510019c7eac4e756ff`.
 Follow-up PR: [#3449](https://github.com/cinamoncandy/NUSA/pull/3449), OPEN/Draft.
-Latest verified remote PR head before the next push: `4628f366b9a93c2ad153a8fb6901609b351486d3`.
-Local code/test candidate: `02292ec5b7b35bfb1de43951aa8768af663660531` (backward wall-clock regression test; not yet pushed at the time of this handoff update).
+Remote PR head before the previous push: `4628f366b9a93c2ad153a8fb6901609b351486d3`.
+Code/test commit `02292ec5b7b35bfb1de43951aa8768af663660531` and AIPOS commit `cc21749a7f7f6f9abad59bbf68df499b09a4d001` were pushed to the existing Draft branch. The exact PR head at the last GitHub check was `cc21749a7f7f6f9abad59bbf68df499b09a4d001`; this further AIPOS-only update creates a successor, so re-read the live PR before the next action.
 Prior reviewed PR head: `07f9d084ccd9a448af95fe36750047f23bfe5bb4` (ACCEPT WITH P2; its CI is historical for the new changes).
 Latest source/test commit: `02292ec5b7b35bfb1de43951aa8768af663660531` (adds monotonic refresh timing, distinct-snapshot generation-race coverage, and the backward-wall-clock regression).
 
@@ -36,7 +36,7 @@ The owner supplied a fresh read-only non-author review of exact PR head `4628f36
 
 - P3 AIPOS freshness: this handoff/state reconciliation records the reviewed head, its CI runs, review result, and the separate local test candidate.
 - P3 backward wall-clock case: addressed in code/test commit `02292ec5`; the focused regression test passed, and a wall-clock timing mutant was detected.
-- The PR remains Draft. The new test and AIPOS reconciliation still require push, exact-head checks, and a fresh review of the resulting head.
+- The PR remains Draft. The backward-clock test and first AIPOS reconciliation were pushed; exact-head checks for `cc21749a` passed 6/6. This further AIPOS-only update changes the branch head, so verify the resulting exact head/checks and obtain a fresh review of that head.
 
 ## Validation
 
@@ -48,10 +48,11 @@ The owner supplied a fresh read-only non-author review of exact PR head `4628f36
 - Repository `pnpm run typecheck`: pass for cloud/server and mobile projects.
 - With task-local `XDG_DATA_HOME=/tmp/nusa-pnpm-data`, `pnpm run preflight` passed: runtime, repository portability, platform-independent tests, Android release contract, and strict AIPOS YAML (895 files). Dependencies came from the existing lockfile; no lockfile change was made.
 - `git diff --check`: pass.
-- PR HEAD `4628f366b9a93c2ad153a8fb6901609b351486d3` had exact-head GitHub checks 6/6 pass: CI `47254415690`, Actual PAPER `47254415724`, Broker `47254415817`, Capability `47254415688`, Activation `47254415676`, Transport `47254415708`. The reviewer report is bound to this SHA. The local code/test candidate `02292ec5` and subsequent AIPOS reconciliation are not validated by those runs.
+- PR HEAD `cc21749a7f7f6f9abad59bbf68df499b09a4d001` had exact-head GitHub checks 6/6 pass: CI `47263010236`, Actual PAPER `47263010426`, Broker `47263010354`, Capability `47263010285`, Activation `47263010626`, Transport `47263010284`. This SHA includes code/test commit `02292ec5` plus the first AIPOS reconciliation commit. The further AIPOS-only update in this commit creates a successor head that must be checked live.
+- Previous reviewed PR HEAD `4628f366b9a93c2ad153a8fb6901609b351486d3` had 6/6 checks and the owner-supplied ACCEPT WITH P3 report; that review is not acceptance of a successor head.
 - The earlier code HEAD `c18fd59659a33b3196b437f1c6ddfc8fc161cd52` also had 6/6, but that evidence is historical and does not validate later commits.
 - No real outbound source request, host test, workflow dispatch, CI artifact read, or deployment was performed.
 
 ## Current gate and remaining
 
-The v2 source flag remains unset; no raw-host request is made by default. The remote PR currently has the reviewed `4628f366` head; local test commit `02292ec5` and this AIPOS reconciliation are ready to push to the same Draft branch. Exact-head checks must then complete for the resulting PR head and a fresh non-author review must cover it before any Ready transition. Merge remains through the established bot path only. Host allow-list confirmation, production deployment, and the separate S4 phone rollout remain outside this task.
+The v2 source flag remains unset; no raw-host request is made by default. The last verified remote PR head was `cc21749a`, with 6/6 exact-head checks. This handoff/state update adds only AIPOS metadata and therefore creates a successor head; read the live GitHub head and checks before further action. A fresh non-author review must cover that exact head before any Ready transition. Merge remains through the established bot path only. Host allow-list confirmation, production deployment, and the separate S4 phone rollout remain outside this task.
