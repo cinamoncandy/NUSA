@@ -5,8 +5,12 @@
 const SHA = /^[0-9a-f]{40}$/;
 const CONTROLLER_OUTCOMES = new Set(["DEPLOYED", "ROLLED_BACK", "STOPPED_SAFE", "REFUSED", "STOPPED_UNCONFIRMED", "SUPERSEDED"]);
 
-// input: { sourceSha, backupJob, releaseJob, deploymentResult, healthSha, healthOk, activation?, controllerOutcome?, controllerActiveSha?, controllerRuntimeOk? }
-// activation "controller": the controller's outcome, its own reported active build and its runtime verification are ALL required.
+function isControllerActivation(activation) {
+  return activation === "controller";
+}
+
+// input: { sourceSha, backupJob, releaseJob, deploymentResult, healthSha, healthOk, activation, controllerOutcome?, controllerActiveSha?, controllerRuntimeOk? }
+// activation must explicitly be "controller" before any successful deployment can be reported.
 function decide(input) {
   const i = input && typeof input === "object" ? input : {};
   const no = (result, reason) => ({ deployed: false, result, reason });
@@ -19,9 +23,13 @@ function decide(input) {
   if (i.deploymentResult === "STAGED_ONLY") return i.releaseJob === "success" ? no("STAGED_ONLY", "NOT_A_DEPLOYMENT") : no("FAILED", "STAGED_ONLY_WITHOUT_SUCCESSFUL_JOB");
   if (i.deploymentResult !== "DEPLOYED") return no("FAILED", String(i.deploymentResult || "RESULT_MISSING"));
   if (i.releaseJob !== "success") return no("FAILED", `RELEASE_JOB_${i.releaseJob.toUpperCase()}`);
-  // Once the release goes through the controller its one-line outcome must say DEPLOYED as well; an unknown word is not a success,
-  // and in controller mode a missing outcome is a failure (never an unreported success).
-  const controllerMode = i.activation === "controller";
+  if (!isControllerActivation(i.activation)) {
+    const missing = i.activation === undefined || i.activation === null || i.activation === "";
+    return no("FAILED", missing ? "ACTIVATION_MISSING" : "ACTIVATION_UNSUPPORTED");
+  }
+  // The controller's one-line outcome must say DEPLOYED as well; an unknown word is not a success,
+  // and a missing outcome is a failure (never an unreported success).
+  const controllerMode = isControllerActivation(i.activation);
   const hasOutcome = i.controllerOutcome !== undefined && i.controllerOutcome !== "";
   if (controllerMode && !hasOutcome) return no("FAILED", "CONTROLLER_OUTCOME_MISSING");
   if (hasOutcome) {
@@ -41,13 +49,13 @@ function decide(input) {
 }
 
 function main(env) {
-  const v = decide({ sourceSha: env.SOURCE_SHA, backupJob: env.BACKUP_JOB, releaseJob: env.RELEASE_JOB, deploymentResult: env.DEPLOYMENT_RESULT, healthSha: env.HEALTH_SHA, healthOk: env.HEALTH_OK, activation: env.ACTIVATION || "helper", controllerOutcome: env.CONTROLLER_OUTCOME, controllerActiveSha: env.CONTROLLER_ACTIVE_SHA, controllerRuntimeOk: env.CONTROLLER_RUNTIME_OK });
+  const v = decide({ sourceSha: env.SOURCE_SHA, backupJob: env.BACKUP_JOB, releaseJob: env.RELEASE_JOB, deploymentResult: env.DEPLOYMENT_RESULT, healthSha: env.HEALTH_SHA, healthOk: env.HEALTH_OK, activation: env.ACTIVATION, controllerOutcome: env.CONTROLLER_OUTCOME, controllerActiveSha: env.CONTROLLER_ACTIVE_SHA, controllerRuntimeOk: env.CONTROLLER_RUNTIME_OK });
   const lines = [`deploymentResult=${v.result}`, `reason=${v.reason}`];
   if (!v.deployed) lines.push(`NOT DEPLOYED: ${v.result} (${v.reason})`);
   return { v, text: lines.join("\n") };
 }
 
-module.exports = { decide, main };
+module.exports = { decide, main, isControllerActivation };
 if (require.main === module) {
   const { v, text } = main(process.env);
   process.stdout.write(`${text}\n`);

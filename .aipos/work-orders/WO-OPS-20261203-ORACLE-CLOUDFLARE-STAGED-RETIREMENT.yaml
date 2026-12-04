@@ -1,0 +1,33 @@
+id: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
+title: "Staged retirement plan: remove the Oracle names and the Cloudflare paths now that the PAPER host is on Datascale"
+status: BLOCKED
+created: 2026-12-03
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. This is a plan; each stage needs the owner's start word and its own draft PR with a non-author review."
+blocked_by: "Owner start word per stage. Stage O1 may start at once (read-only inventory, docs only)."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host change, no release, no secret value is read, printed or rotated by an agent; deleting a repository secret is the owner's own step."
+  - "One stage = one branch = one draft PR. No rename or delete without a rehearsal of everything that looks the name up (deployment-convergence-receipt.yml finds the release run by the name 'Oracle PAPER Release'; watchdogs, tests, the workflow authority map and the release verdict do too)."
+  - "Never remove a safety check to make a rename easier. The release path guards (exact-main, exact-source CI, stale-run skip, helper proof, maintenance window) stay byte-for-byte."
+facts_read_2026-12-03:
+  - "On main there are exactly three Oracle-named workflows left: oracle-paper-release.yml, oracle-host-diagnose.yml, oracle-host-forward-records.yml. All run on the self-hosted runner nusa-paper-host (the Datascale host) and use no repository secrets."
+  - "The old Oracle diagnostic workflows (OCI credential, SSH no-auth, connectivity, Cloudflare tunnel) no longer exist as files on main; GitHub still lists them as registered workflows with old runs."
+  - "Five Cloudflare workflows remain: autopilot-cloudflare-credential-preflight, autopilot-cloudflare-deploy, autopilot-cloudflare-promote, autopilot-cloudflare-runtime-proof, cloudflare-deployment-readiness; the first, second and fifth use CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; apps/autopilot still contains Cloudflare sandbox code."
+  - "The Cloudflare removal has its own track (WO-ARCH-20261114-CLOUDFLARE-REMOVAL-S0, S1 findings, S2 shadow merged as #3204, S3 design 2026-11-20)."
+stages:
+  - id: O1
+    what: "Read-only inventory: every file, test, doc, secret NAME (never value) and receipt that mentions Oracle or Cloudflare, classified as dead, legacy-name-only or live. Output is a table in docs/ for the owner. No code change."
+  - id: O2
+    what: "Oracle legacy names: rename oracle-paper-release.yml, oracle-host-diagnose.yml and oracle-host-forward-records.yml and the workflow names to a Datascale-neutral name (for example 'PAPER Host Release'), in ONE PR that also updates deployment-convergence-receipt, the watchdog, paper-run-mode, tests, the authority map and docs, with a rehearsal that the receipt still finds the run. The runner label nusa-paper-host stays."
+  - id: O3
+    what: "Remove the stale GitHub registrations of the deleted Oracle diagnostic workflows and their old runs only if the owner wants them gone (owner action in the GitHub UI); docs and runbooks (oracle-p1-008-runbook, oracle-health-guard) renamed or merged."
+  - id: C1
+    what: "Cloudflare: continue the existing S3 track (switch the release check from the Worker to the file in git) after its rehearsal; the agent only drafts and reviews."
+  - id: C2
+    what: "Cloudflare workflows and secrets: after C1 is merged and the owner confirms the Worker is no longer used, delete the five workflows and apps/autopilot Cloudflare code in separate PRs; the owner deletes CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from the repository secrets AFTER the last workflow that uses them is gone."
+acceptance:
+  - "Each stage passes the AIPOS validators, validate-workflow-authority-map, validate-workflow-action-pins and the touched tests; the rename PR shows the convergence receipt, watchdog and release verdict still resolve the renamed workflow."
+  - "No stage changes a gate threshold, risk limit, capital or authority."
+out_of_scope: ["host provider migration steps", "any change to the Datascale host itself", "strategy or commissioning work"]

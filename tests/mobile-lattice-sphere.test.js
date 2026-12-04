@@ -137,3 +137,26 @@ test("study sphere numbers do not scale with the OS font and the label never nam
   assert.ok(sixteen.length >= 12, "most of 16 markers fit on the front");
   assert.equal(new Set(sixteen.map((k) => k.node)).size, sixteen.length);
 });
+
+test("owner 2026-12-03: no glow, no growing or shrinking ball and no wriggling lattice; a real rise only slips the lines", () => {
+  const src = read("latticeSphere.tsx");
+  assert.doesNotMatch(src, /glowIce|glowPink|glowCount|r=\{3 \+ 5 \* n\.l\}/, "no halo around lit nodes and no glowing edges");
+  assert.doesNotMatch(src, /shockScale|const shock\b|waveLift/, "the ball never changes size and the nodes never move");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  const model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model, /shockScale|shockSpring|LATTICE_SHOCK|waveLift|LATTICE_WAVE_LIFT/, "the shock and the wave are gone from the model");
+});
+
+test("owner 2026-12-03: the orbit dot was cancelled; nothing orbits the ball", () => {
+  assert.doesNotMatch(read("latticeSphere.tsx"), /orbitDot|scene\.dots|ORBIT/);
+  assert.doesNotMatch(read("latticeSphereModel.ts"), /orbitDot|LATTICE_ORBIT/);
+});
+
+test("owner 2026-12-03: the sphere has no event motion; a real rise only changes node colours", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(src, /glitchShift|magnetPull|waveLift|shockScale|trembleOffset|orbitDot|slip\[/, "nothing slips, leans, ripples, shocks, trembles or orbits");
+  assert.doesNotMatch(model, /glitchShift|LATTICE_GLITCH|magnetPull|LATTICE_MAGNET|waveLift|LATTICE_WAVE|shockScale|LATTICE_SHOCK|trembleOffset|orbitDot/, "none of those exist in the model");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.match(src, /rotate\(v, yaw, LATTICE_TILT\)/, "the nodes only follow the turning");
+  assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes");
+});

@@ -1,0 +1,24 @@
+current_post_signal_quote_comparison_20261202:
+  work_order: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AFTER_MAIN_SYNC
+  branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  pull_request: 3400
+  implementation_sha: 97970412d802afa77c48b5de2c85bb01a41af056
+  reviewed_previous_head: d5b9513c5de1e43c2c240f16d35beed202eed6b2
+  independent_review_head: 2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9
+  base_sha: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
+  scope: offline_single_market_close_vs_post_decision_top_of_book_round_trip
+  main_sync_sha: af10d19fa
+  sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
+  latest_main_sync_sha: 4ca057f431b6d72bc2b676b9eecb0fdbed67efa4
+  latest_sync_merge_commit: 979508219641b2f29c37b1fcd19040a824119372
+  validation: "Follow-up code commit 97970412d802afa77c48b5de2c85bb01a41af056: focused synthetic suite 11/11 PASS; implementation/test node --check, git diff --check, runtime, repository portability, platform-independent test contract, Android release contract, 55-workflow authority map, AIPOS provenance/drift/cross-AI, CURRENT_TRUTH generation/test, and Python YAML syntax all PASS after the output-flag addition. Full pnpm preflight was not run; dependency installation previously hit ENOSPC."
+  review: "Owner-provided non-author independent review of exact head 2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9: ACCEPT, zero P0/P1/P2. Reviewer confirmed both earlier P2 fixes and checked all six exact-head workflows, but did not rerun tests or open CI artifacts. Author marked the PR Ready after this review; no GitHub approval or merge occurred."
+  limitations: "Not connected to Alpha Lab signal generation. Supplied quote completeness/source, queue/impact, fills, venue tick size, minimum order value, and achievable profit remain unverified. Delay caps are caller assumptions; Number.MAX_SAFE_INTEGER effectively removes freshness protection and the result flag surfaces this."
+  prior_exact_head_ci: "PR head d5b9513c5de1e43c2c240f16d35beed202eed6b2: CI 46857844180 passed validation, all four core coverage shards, aggregate coverage, UI/E2E; Actual PAPER 46857844090, read-only broker 46857844125, LIVE capability 46857843942, LIVE activation rehearsal 46857843957, and LIVE transport 46857844136 all passed. No artifacts were opened. These checks validate d5b9513, not the new implementation commit."
+  last_implementation_head_ci: "All six required workflows passed on exact PR head 2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9: CI 46869561671, Actual PAPER 46869561957, read-only broker 46869561817, LIVE capability 46869561643, LIVE activation 46869562062, and LIVE transport 46869561752. These IDs apply only to 2fbdaa64."
+  current_exact_head_ci: "The latest-main sync and this AIPOS evidence update change the PR head; verify all six required workflows on the live exact head before deterministic Audit. Historical run IDs are SHA-bound."
+  latest_sync_validation: "After merging current main, quote plus main-added commissioning tests passed 21/21; syntax, git diff, runtime, platform-independent-test, Android contract, AIPOS provenance, drift and cross-AI validators passed. Exact-head CI 46878084665 on acfae147 failed repository portability because this evidence contained a machine-specific absolute home path; it is being replaced with path-neutral wording. pnpm preflight could not create its configured store directory (ENOENT); no install retry. The js-yaml validator was unavailable; Python YAML parsing is recorded for changed AIPOS files."
+  latest_exact_head_failure: "Run 46878084665 on acfae147: CI preflight failed repository portability because the handoff, state, and work order contained a machine-specific absolute Unix home path; replace it with path-neutral wording and run portability locally before pushing."
+  next: "After the local portability repair passes, push the AIPOS evidence update and confirm all six exact-head workflows, then continue through deterministic Audit/Release. PR is Ready; AI must not approve or merge."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

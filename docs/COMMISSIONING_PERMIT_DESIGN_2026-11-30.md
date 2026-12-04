@@ -30,8 +30,8 @@ Consequence: **orders cannot be switched on before blocker 1 is cleared by the o
 Account facts: the host PAPER account is **100,000 KRW** (`deploy/oracle/paper-account.json`); scaled risk limits are min(fixed, ratio x capital) (`paperRiskLimitScaling.ts`), so `maxOrderNotional` = 20,000 KRW and `maxDailyLoss` = 10,000 KRW. The Upbit minimum order is 5,000 KRW (`UPBIT_KRW_MINIMUM_ORDER_KRW`, with 1% headroom, enforced in `paperExecutionIntent.ts`).
 | Cap | Proposal | Why |
 |---|---|---|
-| Market | `KRW-BTC` only | most liquid |
-| Strategy | the named baseline strategy only: exact strategy id and parameter hash pinned in the grant (CP2 fills them from the repository's baseline definition) | no back door for a candidate |
+| Market | ONE market per grant, from the closed allow-list `{KRW-BTC, KRW-XRP}` (CP6, 2026-12-02); named by the owner with `--market`, never defaulted, written into the grant | the owner chose Ripple (KRW-XRP), the only market the PAPER feed carries (KRW-BTC is accepted by the grant but idle: the feed never ticks it, so a BTC grant could never order); "all Upbit markets", a list, a wildcard, other case or padding, KRW-ETH and any further market are refused (controller `MARKET_NOT_ALLOWED`, cloud `GRANT_INTEGRITY` / `CAP_MARKET`); a change of the list needs a new owner-visible PR |
+| Strategy | the named baseline strategy only: exact strategy id `owner-baseline-sma-5-20` and specification hash `0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d` pinned in the grant (CP8). The id is `OWNER_BASELINE_CANDIDATE_ID` and the hash is `OWNER_BASELINE_SPECIFICATION_HASH` in `ownerBaselinePaperStrategy.ts`, computed by the function that builds the baseline binding; the controller accepts only that pair and the boundary refuses (`NOT_BASELINE_STRATEGY`, `NOT_BASELINE_SPECIFICATION`) any binding whose id or specification hash differs | no back door for a candidate |
 | Notional per order | `min(10,000 KRW, 0.5 x scaled maxOrderNotional)`, never below the 5,050 KRW exchange minimum with headroom; if the minimum cannot fit, the grant is refused | always at or below half the risk limit, never above it |
 | Orders | at most **4 per KST calendar day and 4 per grant** (two round trips: BUY, SELL, BUY, SELL); every order that reaches the simulator counts, filled or not (a partial fill's continuation reuses its slot) | coherent with the round-trip rule |
 | Open positions | at most 1 | easy recovery test |
@@ -75,3 +75,42 @@ Order is fixed: CP3 must be merged and released before CP5. Timing: CP0-CP4 abou
 
 ## 10. Not done here
 No code, workflow, controller change, grant, release, gate, limit, capital or authority change. No order is possible because of this document.
+
+
+## CP6 addendum (2026-12-03 work order): the market allow-list
+
+The commissioning market is a CLOSED allow-list of exactly `{KRW-BTC, KRW-XRP}`, one market per grant. The controller verb takes `--market` (required, exact upper-case, unpadded; absent or anything else is refused as `MARKET_NOT_ALLOWED` before any file is written) and writes it into `caps.market`; a close-only grant must name the market of the open commissioning position. The cloud parser accepts only an allowed market (anything else is `GRANT_INTEGRITY`), the order check compares the order's market with the grant's (`CAP_MARKET`), and the plan source takes its per-market minimum from the grant's market, never a constant. Every other cap is unchanged: 10 000 KRW notional with the 1 % headroom, 4 orders per KST day and per grant, 1 open position, 24 h per grant, 7 days in total. Upbit's KRW-market minimum order is 5 000 KRW for both markets, so the plan minimum (5 050) and the minimum cap with headroom (5 100.5) are the same for both and are computed per market in code. The plan source also rejects a budget-limited or floored BUY fill (see the CP6 PR), because XRP's whole-KRW price grid exposed a BUY whose closing SELL the ledger could refuse. With no grant nothing changes (the CP2 golden test and the CP4 default-off pins are unchanged). A KRW-BTC entry is accepted by the grant but unreachable: the PAPER feed (`deploy/oracle/paper-markets.json`) carries only KRW-XRP, so a BTC grant would sit idle (a test pins this). The first usable grant market is KRW-XRP, and only after CP6 is merged and released.
+
+## CP10 addendum (2026-12-03 work order): the grant directory is a read-only tmpfs that the controller seals
+
+| Item | Before CP10 | CP10 |
+|---|---|---|
+| Who creates `/run/nusa-commissioning` | nobody (the install did not, and no verb did) | `grant-orders`, as root, `0755`, only when it is absent or an empty real directory that is not a mount point |
+| Why the grant could not be accepted | the cloud accepts a grant only if the best mount of its directory shows `ro` in the per-mount options AND in the superblock options; a plain directory, a systemd bind or `ProtectSystem=strict` sets at most one of them | a tmpfs mounted `nosuid,nodev,noexec,size=1m,mode=0755`, filled, then `mount -o remount,ro` (both option sets become `ro`) |
+| Order of the verb (after every existing refusal) | write nonce, grant | check directory, mount, check the mounted directory, write log, nonce, grant (atomic rename), remount ro, read `/proc/self/mountinfo` and apply the cloud's own rule, then enter the order mode |
+| Failure from the mount step on | n/a | remove the grant, remount rw if needed, unmount, refuse: no grant file, no mount, `COLLECT_ONLY`; if the unmount cannot be shown to be done, an unsealed-state marker (`grant-mount-stuck` in the controller state directory) is written and every later grant is refused `GRANT_MOUNT_STUCK` until the owner clears it |
+| Unseal | grant files deleted | remount rw, delete, unmount, on stop, collect, expiry (verify), gate denial, boot start gate and crash restart; the `stop` fallback of `nusa-control.sh` does the same |
+| New refusals | | `GRANT_MOUNT_FAILED` (mount, remount or table step failed), `GRANT_NOT_SEALED` (the table does not show `ro`/`ro`), `GRANT_MOUNT_STUCK` (marker present, or the undo could not finish) |
+| `grant-status` | grant fields | adds `sealed` and `mountStuck` |
+
+The read-only-mount rule stays exactly as it is. The controller applies a copy of it (the install manifest ships exactly two controller files, so the controller cannot import the TypeScript function); `tests/mount-rule-shared.test.js` holds the two copies identical on real mountinfo lines and on 20,000 generated cases. The cloud never mounts, remounts, writes or deletes anything there. Open question that only the host can answer: whether the new mount, created in the host's mount namespace, appears inside `nusa.service`'s own mount namespace with `ro` in both option sets. A per-mount `ro` set by a later remount may not propagate to a namespace that received the mount while it was still read-write. Host rehearsal H1 (`docs/operations/commissioning-cp10-mount-rehearsal.md`) answers it before any grant; if the answer is no, a follow-up work order decides a unit drop-in, never a weaker check.
+
+
+Note (CP10 review): the controller's own `ro`/`ro` proof runs in the HOST mount namespace and passes even if H1 fails; only H1 shows what `nusa.service` sees. Likely failure: the remount to `ro` changes the shared superblock, but the per-mount `ro` flag may not propagate into the service's slave copy (mount `rw`, superblock `ro`), which the cloud correctly refuses (fail closed). Rule: anything other than `ro`/`ro` inside the service namespace means STOP; the follow-up is a separate work order (for example a `BindReadOnlyPaths=` drop-in or a staging mount plus a one-step read-only bind), never a weaker cloud check. An unmount can fail with EBUSY if the cloud holds a file open; that ends in the stuck marker, never a wrong allow.
+
+
+## CP11 addendum (2026-12-03 work order): stage, remount read-only, then ONE bind to the grant directory
+
+Host rehearsal H1 (owner, 2026-12-03) refuted the CP10 seal order: a tmpfs mounted at `/run/nusa-commissioning` and remounted read-only later shows `rw,... - tmpfs ... ro,...` inside `nusa.service` (mount options `rw`, superblock `ro`), which the cloud correctly refuses. H1b showed `ro`/`ro` in both views for a read-only mount made on a staging path and bound with `mount --bind`.
+
+| Item | CP10 | CP11 |
+|---|---|---|
+| Where the tmpfs is mounted and filled | `/run/nusa-commissioning` | `/run/nusa-commissioning-stage` (root-owned `0700`; the tmpfs root stays `0755` because the bind shows the same root) |
+| Order of the verb (after every existing refusal) | mount, write, remount ro, read the table | check both directories, create stage `0700` and final `0755`, mount the stage, write log, nonce, grant, remount the stage ro, read the table (stage ro/ro), ONE `mount --bind stage final`, read the table (final ro/ro with the shared rule, safe directory, exactly the grant and the nonce with the expected bytes), then the order mode |
+| Forbidden | | a bind followed by a separate remount, `-o bind,ro`, a mount of the final path, a lazy unmount, a grant readable at the final path before the stage is ro/ro |
+| Failure from the stage mount on | remove the grant, remount rw, unmount | unmount the final path if it appeared, remount the stage rw, delete, unmount the stage, remove both directories; no grant file, no mount, `COLLECT_ONLY`, or the stuck marker (`GRANT_MOUNT_STUCK`) |
+| Unseal | remount rw, delete, unmount | unmount the final path FIRST, remount the stage rw, delete, unmount the stage, remove both directories; same triggers, same stop fallback order |
+
+Unchanged: the cloud's check and grant directory constant, the shared rule, every refusal and cap, the refusal codes and the stuck marker. The service sees the stage mount too (rw mount flag, ro superblock); it lives at a path the cloud never reads. Because the controller reads only the host view, the first real grant is the final proof; the tests model the service view on a fake host.
+
+The staging tmpfs is ALSO visible inside the service namespace at `/run/nusa-commissioning-stage` (propagated while its mount flag was rw; its superblock is ro after the remount). It holds the same bytes as the final path, but the service user cannot write it (root-owned root directory, read-only superblock), and the cloud reads only `/run/nusa-commissioning`, so it is harmless to the grant check. The stage tmpfs root has mode 0755 because the bind shows the same root; the 0700 applies to the mountpoint directory underneath only.
