@@ -1,6 +1,6 @@
 id: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
 title: Diagnose empty independent-review Responses and keep the low-cost retry usable
-status: IN_PROGRESS
+status: COMPLETED
 created: 2026-11-29
 implementation_branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
 source_work_order: WO-OPS-20261114-INDEPENDENT-REVIEW-R2
@@ -53,9 +53,9 @@ validation_results:
   exact_head_ci_before_aipos_reconciliation: "PASS: CI 46236587204; Actual PAPER 46236587174; LIVE activation 46236587217; LIVE capability 46236587198; LIVE transport readiness 46236587197; read-only broker 46236587196"
   exact_head_ci_after_reconciliation: "PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad: CI 46259376693; Actual PAPER 46259376666; LIVE activation 46259376620; LIVE capability 46259376690; LIVE transport readiness 46259376664; read-only broker 46259376674"
   aipos_reconciliation_validation: "PASS: AIPOS YAML/provenance/drift/conformance/index, repository truth, workflow authority (52), AI zero-authority, direct preflight components, and diff check. Full pnpm run preflight attempt stopped at dependency linking with ENOSPC; no source changes were made by that attempt."
-  latest_recorded_exact_head_ci: PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad
-  independent_review: PENDING_DISTINCT_REVIEWER
-  review_state: "GitHub review list is empty. This PR is authored by the connected account; the same-account review attempt on #3363 was rejected with HTTP 422. No review identity or permission was changed."
+  latest_recorded_exact_head_ci: PASS_6_OF_6_ON_6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+  independent_review: OWNER_REPORTED_ACCEPT_F0A52; PR_SPECIFIC_REVIEW_FILES_UNCHANGED_ON_6C; NO_FORMAL_GITHUB_REVIEW
+  review_state: "The owner supplied an advisory ACCEPT report on f0a52ad; the PR-specific independent-review workflow, caller, and tests did not change between that reviewed commit and final PR head 6c34236. The formal GitHub review list remains empty. This advisory report is not a GitHub approval or review event."
 review_followup_2026_11_30:
   source: "Owner-provided read-only subagent report on PR #3367 HEAD b846fe1f10c8417433b204ec4036e51689b8e3e9; advisory report only, no GitHub review was submitted."
   reported_verdict: ACCEPT_WITH_MINOR_FINDINGS
@@ -85,7 +85,7 @@ review_followup_2026_11_30:
     repaired_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
     repaired_head_exact_ci: PASS_6_OF_6
     repaired_head_runs: "CI 46423127643; Actual PAPER 46423127686; LIVE activation 46423127897; LIVE capability 46423127571; LIVE transport 46423127624; read-only broker 46423127663"
-  next_action: "Keep #3367 Draft. Obtain a fresh distinct non-author review of the latest PR head. Do not trigger another paid API call before protected inclusion. After protected inclusion, perform one owner-watched exact-head dispatch and record only the sanitized result."
+  next_action: "Historical at 64addfd. The work was subsequently validated, independently reviewed by owner report, and merged; see post_merge_live_observation_2026_12_01."
 
 review_followup_owner_report_64addfd_20261130:
   source: "Owner-provided read-only independent review; no GitHub review was submitted."
@@ -120,4 +120,46 @@ review_followup_owner_report_64addfd_20261130:
     code_and_test_head: 224a581360e5cda27ca07c91cb62b03364c35390
     code_and_test_head_ci: PASS_6_OF_6
     code_and_test_head_runs: "CI 46430796549; Actual PAPER 46430796778; LIVE activation 46430796548; LIVE capability 46430796568; LIVE transport 46430798007; read-only broker 46430796614"
-  next_action: "Keep #3367 Draft and obtain a fresh non-author review of the latest PR head. Keep the post-inclusion API observation for later; do not make a paid API call before protected-main inclusion."
+  next_action: "Historical at 64addfd. Later commits added executable tests and AIPOS evidence; see post_merge_live_observation_2026_12_01 for the merged PR and watched dispatch."
+
+post_merge_live_observation_2026_12_01:
+  pull_request:
+    number: 3367
+    state: MERGED
+    head_sha: 6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+    merge_commit: 99493ace62ce97acc5e744ac9bb6afecbd6aab03
+    merged_at: "2026-11-30T22:38:40Z"
+  watched_dispatch:
+    run_id: 46534712936
+    event: workflow_dispatch
+    actor: cinamoncandy
+    head_sha: 99493ace62ce97acc5e744ac9bb6afecbd6aab03
+    conclusion: success
+    jobs: 3
+    successful_jobs: 3
+  final_pr_head_ci:
+    head_sha: 6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+    result: PASS_6_OF_6
+    runs:
+      ci: 46527715450
+      actual_paper: 46527715408
+      restricted_live_activation: 46527715413
+      restricted_live_capability: 46527715498
+      restricted_live_transport: 46527715478
+      readonly_broker: 46527715332
+  checked_comment:
+    issue_number: 3372
+    comment_id: 7294884733
+    created_at: "2026-11-30T23:14:39Z"
+    reviewed_head: e109259e44356019011f787387fe8a9287c2f1b0
+    verdict: REJECT
+    stale_at_creation: false
+    scope_note: "Only fixed comment metadata was inspected. PR #3372 later advanced to aec3092bdaa22972ed4157c3a8acb12998e0ed91 and merged; this comment applies only to the earlier reviewed head. Its review body and workflow artifacts were not read."
+  disposition:
+    - "The owner-watched post-merge dispatch returned a checked, sanitized result comment, satisfying the real-service response-shape acceptance item."
+    - "This proves the configured workflow produced a comment for this dispatch; it does not certify reviewer accuracy, replace human review, or make the REJECT finding applicable to #3372's later head."
+    - "No additional paid API call is needed for this work order. Any future call requires an owner request."
+  verification_limits:
+    - "No workflow job logs, artifacts, raw provider response, prompt, model output body, or API usage payload was read or retained."
+    - "The reported verdict was extracted from the sanitized comment's fixed verdict line only; the finding content was not reviewed in this reconciliation."
+  completion_basis: "PR #3367 is merged; its exact merged commit received the owner-watched workflow_dispatch; all three jobs succeeded and one sanitized fixed-verdict comment was posted."
