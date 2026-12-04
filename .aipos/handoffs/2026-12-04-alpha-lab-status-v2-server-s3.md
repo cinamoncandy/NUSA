@@ -4,6 +4,7 @@ Work order: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
 Branch: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
 Base: `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
 Implementation commit: `83befb3a7a946a78fb2a5e956f98c61c43ee5775`.
+Draft PR: [#3448](https://github.com/cinamoncandy/NUSA/pull/3448), currently based on `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
 
 ## Change
 
@@ -20,8 +21,9 @@ No market source, prices, registry, schedule, review ledger, recorder, publisher
 - Preflight component checks run directly: runtime, repository portability, platform-independent tests, Android release contract, and strict AIPOS YAML (894 files) all pass.
 - `git diff --check`: pass.
 - `pnpm run preflight` was not run. `pnpm exec` attempted workspace dependency auto-install and failed because its configured store path is unavailable in this workspace. No repository dependencies were installed.
+- PR #3448 was opened Draft at `17bed7445e326ef7437d530f531c43c1b8bf46f4`; at that time, seven workflow runs were in progress and the PR was mergeable. The AIPOS reconciliation commit below will move HEAD, so those runs are not evidence for the resulting PR head.
 - No real outbound source request, host test, workflow dispatch, CI artifact read, or deployment was performed.
 
 ## Remaining
 
-The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. Create a Draft PR, verify exact-head CI without opening artifacts, then request fresh independent review. Keep S4 phone rollout separate and do not mark Ready, merge, or deploy here.
+The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. After the AIPOS-only synchronization commit, fetch PR #3448's new exact head and confirm its own checks without opening artifacts, then request fresh independent review. Keep S4 phone rollout separate and do not mark Ready, merge, or deploy here.
