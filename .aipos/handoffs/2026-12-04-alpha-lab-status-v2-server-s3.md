@@ -1,10 +1,11 @@
 # Alpha Lab status v2 server route (S3)
 
 Work order: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
-Branch: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
-Base: `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
-Implementation commit: `83befb3a7a946a78fb2a5e956f98c61c43ee5775`.
-PR: [#3448](https://github.com/cinamoncandy/NUSA/pull/3448), currently Ready for review at the owner's request and based on `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
+Original S3 PR #3448 was merged at `2b6a304b9186d29c53c001510019c7eac4e756ff` before the fresh review fixes were applied.
+Follow-up branch: `fix/alpha-lab-status-v2-review-findings`.
+Follow-up base: `2b6a304b9186d29c53c001510019c7eac4e756ff`.
+Follow-up implementation commit: `1ed97c592e737b651675f22050808517e5b03c00`.
+PR: [#3449](https://github.com/cinamoncandy/NUSA/pull/3449), currently Draft, with exact-head checks pending.
 
 ## Change
 
@@ -30,9 +31,9 @@ No market source, prices, registry, schedule, review ledger, recorder, publisher
 - Updated the regression assertion to locate that path's route block, require the awaited authenticated handler, and require schema URL extraction in that same block. `node --test tests/mobile-alpha-lab-status.test.js` passes 2/2 locally. The production route was not changed.
 - The route assertion repair was pushed in `456ee42cb0acef3b2171ae85601ec327ec0494e8`. GitHub reported 7/7 PR-event checks successful, and manual CI run `47238470108` also completed successfully on that SHA. Those checks do not cover the follow-up fixes described below.
 - A fresh review of `456ee42` requested changes: two P1s (stale handling skipped schedule-unverified evaluations; future-dated PUBLISHED evaluation points were accepted) and four P2s (cold-start retry throttle, runtime feature-flag shutdown, canonical JSON/type validation, and stale AIPOS evidence). The current candidate addresses those findings and adds tests for the 36-hour boundary, stream-size limit, and request timeout. The candidate SHA still needs its own exact-head checks and another fresh non-author review; do not reuse the `456ee42` checks as evidence for it.
-- The owner requested Ready, merge and deployment; the PR remains Ready. Merge still requires the repaired exact-head CI and a fresh non-author review per the work order. The established bot merge path remains required.
+- The original PR #3448 is merged, but that merge does not include the review repairs. The follow-up PR #3449 is Draft because its new exact head needs GitHub checks and a fresh non-author review before Ready. Merge remains through the established bot path only.
 - The connected `nusa-paper-codex` host is offline; the connected `nusa-datascale` host's role as the production app host is unverified. The v2 source flag remains disabled. The work order forbids changing host configuration or the network allow-list; enabling the raw-content source remains a separate owner decision.
 
 ## Current gate and remaining
 
-The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. Run the repaired candidate's exact-head checks without opening artifacts, then obtain a fresh independent review. Merge only through the established bot path. Deploy only after merge and a confirmed production host/allow-list decision; keep S4 phone rollout separate until S3 is deployed.
+The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. Verify the final #3449 head's checks without opening artifacts, then obtain a fresh independent review before Ready. Merge only through the established bot path. Deploy only after merge and a confirmed production host/allow-list decision; keep S4 phone rollout separate until S3 is deployed.

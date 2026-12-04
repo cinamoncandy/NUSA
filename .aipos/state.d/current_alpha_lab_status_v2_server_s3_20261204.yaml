@@ -2,13 +2,14 @@ current_alpha_lab_status_v2_server_s3_20261204:
   work_order: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
   status: OWNER_READY_INDEPENDENT_REVIEW_FIXES_PENDING
   branch: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
-  base_sha: f88470ea68e68b36d9932fd7f40b9aad168882b8
+  base_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
   implementation_commit_sha: 83befb3a7a946a78fb2a5e956f98c61c43ee5775
   last_reviewed_head_sha: 456ee42cb0acef3b2171ae85601ec327ec0494e8
-  pull_request: 3448
-  pull_request_state: OPEN_READY
-  initial_pr_head_sha: 17bed7445e326ef7437d530f531c43c1b8bf46f4
-  mergeable_at_initial_pr_check: true
+  original_pull_request: 3448
+  original_merge_commit_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
+  pull_request: 3449
+  pull_request_state: OPEN_DRAFT
+  initial_pr_head_sha: 1ed97c592e737b651675f22050808517e5b03c00
   authority_impact: none
   changed_paths:
     - .aipos/handoffs/2026-12-04-alpha-lab-status-v2-server-s3.md
@@ -21,8 +22,8 @@ current_alpha_lab_status_v2_server_s3_20261204:
     - tests/mobile-alpha-lab-status.test.js
   behavior: "No schema parameter preserves the v1 response. Exactly one schema=2 selects the separately validated v2 response. Other or repeated schema values return 400 after the same GET/auth gate. Source and validation failures return fixed 503 JSON. The read-only two-file raw branch cache is bounded, canonical/digest verified, retried at most once per 5 minutes including failed cold starts, refreshed every 5 minutes, and stale after 36 hours. Stale snapshots become UNKNOWN, lose review, and withhold published returns while preserving schedule-unverified status. Runtime source disable stops the refresh timer. PUBLISHED points dated after publication are refused."
   source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It is unset by default; the host allow-list and environment were not changed. Enabling the source remains a separate final rollout action requiring owner confirmation of the exact allow-list host."
-  validation: "Historical: exact PR head 456ee42cb0acef3b2171ae85601ec327ec0494e8 had 7/7 PR-event checks pass and workflow_dispatch CI run 47238470108 pass. Fresh review of that head requested changes: P1 stale transformation bypass for SCHEDULE_UNVERIFIED and future PUBLISHED evaluation points; P2 cold-start retry throttle, dynamic source-flag shutdown, canonical JSON/type checks, and stale AIPOS evidence. The candidate repair adds synthetic regression cases for those findings, the 36-hour boundary, oversized stream, and timeout; local focused suite passes 24/24 and targeted TypeScript check passes. These local results do not validate the candidate GitHub SHA; its exact-head checks and a fresh non-author review are pending. The earlier pre-fix CI failure 47236274308 was the route wiring assertion; it was fixed in 456ee42. pnpm run preflight wrapper remains unrun because the configured store path is unavailable."
-  owner_decision: "Owner explicitly requested Ready, merge and deploy. PR was moved to Ready. Merge remains gated on new exact-head CI and fresh non-author review under the work order; no merge or deployment was performed."
+  validation: "Historical: exact PR head 456ee42cb0acef3b2171ae85601ec327ec0494e8 had 7/7 PR-event checks pass and workflow_dispatch CI run 47238470108 pass. Fresh review of that head requested changes: P1 stale transformation bypass for SCHEDULE_UNVERIFIED and future PUBLISHED evaluation points; P2 cold-start retry throttle, dynamic source-flag shutdown, canonical JSON/type checks, and stale AIPOS evidence. Follow-up commit 1ed97c592e737b651675f22050808517e5b03c00 adds synthetic regression cases for those findings, the 36-hour boundary, oversized stream, and timeout; local focused suite passes 24/24 and targeted TypeScript check passes. Repository portability and strict AIPOS YAML validation also pass. No exact-head GitHub checks have started for the follow-up; its current SHA must be checked after this state update too. The earlier pre-fix CI failure 47236274308 was the route wiring assertion; it was fixed in 456ee42. pnpm run preflight wrapper remains unrun because the configured store path is unavailable."
+  owner_decision: "Owner previously requested Ready, merge and deploy for PR 3448. PR 3448 merged at 2b6a304b9186d29c53c001510019c7eac4e756ff before review fixes were applied. Follow-up PR 3449 remains Draft until its exact-head CI and fresh non-author review satisfy the work order; no host deployment or source-flag enablement was performed."
   unverified: "Candidate exact-head GitHub CI and fresh independent review; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. No CI artifact was opened, no live source request was made, and no host mutation or deployment was performed."
-  next: "Commit and push the review repairs and corrected status history, then verify the candidate exact-head checks without opening artifacts. Obtain fresh non-author review. Merge only through the established bot path. The route remains source-disabled; the work order forbids changing host or network allow-list, and the production host target is not confirmed."
+  next: "Verify exact-head checks for follow-up PR 3449 after the state update without opening artifacts, then obtain fresh non-author review before Ready. Merge only through the established bot path. The route remains source-disabled; the work order forbids changing host or network allow-list, and the production host target is not confirmed."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
