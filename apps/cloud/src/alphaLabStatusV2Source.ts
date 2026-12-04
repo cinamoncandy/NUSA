@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { validateAlphaLabStatusSnapshotV2, type AlphaLabStatusSnapshotV2, type AlphaLabV2Hypothesis } from "../../../packages/contracts/src/alphaLabStatusV2";
 
 export const ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV = "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED";
@@ -34,7 +35,8 @@ function canonical(value: unknown): string {
 }
 
 function decodeUtf8(bytes: Uint8Array): string {
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  // Preserve a leading BOM so the canonical-byte comparison below refuses it instead of silently stripping it.
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
   catch { throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID"); }
 }
 
@@ -63,7 +65,7 @@ function validatePublication(value: unknown, statusBytes: Uint8Array): number {
   if (!isRecord(value) || !hasExactKeys(value, [
     "schemaVersion", "sourceRunId", "sourceRunConclusion", "sourceRunAttempt", "sourceHeadSha", "publishedAtUtc", "snapshotSha256", "firstObservationRun",
   ]) || value.schemaVersion !== 1 || !Number.isSafeInteger(value.sourceRunId) || (value.sourceRunId as number) < 1 ||
-      !["success", "failure", "cancelled", "timed_out"].includes(String(value.sourceRunConclusion)) ||
+      typeof value.sourceRunConclusion !== "string" || !["success", "failure", "cancelled", "timed_out"].includes(value.sourceRunConclusion) ||
       !Number.isSafeInteger(value.sourceRunAttempt) || (value.sourceRunAttempt as number) < 1 ||
       typeof value.sourceHeadSha !== "string" || !/^[a-f0-9]{40}$/.test(value.sourceHeadSha) ||
       typeof value.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.snapshotSha256) || value.snapshotSha256 !== sha256(statusBytes)) {
@@ -83,10 +85,9 @@ function validatePublication(value: unknown, statusBytes: Uint8Array): number {
 }
 
 function withholdPublishedPoints(hypothesis: AlphaLabV2Hypothesis): AlphaLabV2Hypothesis {
-  if ("status" in hypothesis.evaluation) return hypothesis;
-  return Object.freeze({
-    ...hypothesis,
-    evaluation: Object.freeze({ points: Object.freeze(hypothesis.evaluation.points.map((point) => point.status === "PUBLISHED"
+  const evaluation = "status" in hypothesis.evaluation
+    ? hypothesis.evaluation
+    : Object.freeze({ points: Object.freeze(hypothesis.evaluation.points.map((point) => point.status === "PUBLISHED"
       ? Object.freeze({
         pointIndex: point.pointIndex,
         evaluationDay: point.evaluationDay,
@@ -96,7 +97,10 @@ function withholdPublishedPoints(hypothesis: AlphaLabV2Hypothesis): AlphaLabV2Hy
         status: "WITHHELD" as const,
         reasonCode: "RECORDING_STALE" as const,
       })
-      : point)) }),
+      : point)) });
+  return Object.freeze({
+    ...hypothesis,
+    evaluation,
     recording: Object.freeze({ ...hypothesis.recording, status: "UNKNOWN" as const, interruption: null }),
     review: null,
   });
@@ -115,6 +119,11 @@ export function validatePublishedAlphaLabStatusV2(
   const publishedAtMs = validatePublication(publication, statusBytes);
   if (publishedAtMs > nowMs) throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
   const snapshot = validateAlphaLabStatusSnapshotV2(parseCanonicalJson(statusBytes));
+  const publishedDay = new Date(publishedAtMs).toISOString().slice(0, 10);
+  if (snapshot.hypotheses.some((hypothesis) => "points" in hypothesis.evaluation && hypothesis.evaluation.points.some((point) =>
+    point.status === "PUBLISHED" && point.evaluationDay > publishedDay))) {
+    throw new Error("ALPHA_LAB_STATUS_SOURCE_INVALID");
+  }
   return Object.freeze({ snapshot, publishedAtMs });
 }
 
@@ -157,8 +166,10 @@ async function readBoundedBody(response: Response, limit: number): Promise<Uint8
 
 export interface AlphaLabStatusV2PublishedSourceOptions {
   readonly enabled: boolean;
+  readonly isEnabled?: () => boolean;
   readonly fetchImpl?: FetchLike;
   readonly now?: () => number;
+  readonly monotonicNow?: () => number;
 }
 
 /**
@@ -169,43 +180,75 @@ export interface AlphaLabStatusV2PublishedSourceOptions {
 export class AlphaLabStatusV2PublishedSource {
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
-  private readonly enabled: boolean;
+  private readonly monotonicNow: () => number;
+  private readonly isEnabled: () => boolean;
   private snapshot: AlphaLabStatusSnapshotV2 | undefined;
   private publishedAtMs: number | undefined;
-  private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
+  private lastRefreshStartedAtMonotonicMs = Number.NEGATIVE_INFINITY;
   private refreshInFlight: Promise<boolean> | undefined;
+  private refreshGeneration = 0;
+  private readonly activeControllers = new Set<AbortController>();
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: AlphaLabStatusV2PublishedSourceOptions) {
-    this.enabled = options.enabled;
+    this.isEnabled = () => options.enabled && (options.isEnabled?.() ?? true);
     this.fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
     this.now = options.now ?? Date.now;
+    this.monotonicNow = options.monotonicNow ?? (() => performance.now());
   }
 
   async load(): Promise<AlphaLabStatusSnapshotV2> {
-    if (!this.enabled) throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+    this.assertEnabled();
+    const generation = this.refreshGeneration;
     this.startTimer();
     if (this.snapshot === undefined) await this.refresh();
+    // A disabled flag may cancel the refresh while this load is awaiting it; never return a late success.
+    this.assertEnabled(generation);
     if (this.snapshot === undefined || this.publishedAtMs === undefined) throw new Error("ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE");
-    if (this.now() - this.lastRefreshStartedAt >= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) void this.refresh();
+    if (this.monotonicNow() - this.lastRefreshStartedAtMonotonicMs >= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) void this.refresh();
+    this.assertEnabled(generation);
     return this.now() - this.publishedAtMs > ALPHA_LAB_STATUS_V2_MAX_AGE_MS ? staleSnapshot(this.snapshot) : this.snapshot;
   }
 
   async refresh(): Promise<boolean> {
-    if (!this.enabled) return false;
+    if (!this.isEnabled()) {
+      this.close();
+      return false;
+    }
     if (this.refreshInFlight !== undefined) return this.refreshInFlight;
-    this.lastRefreshStartedAt = this.now();
-    this.refreshInFlight = this.refreshPublishedFiles().then((published) => {
+    if (this.monotonicNow() - this.lastRefreshStartedAtMonotonicMs < ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) return false;
+    this.lastRefreshStartedAtMonotonicMs = this.monotonicNow();
+    const generation = this.refreshGeneration;
+    let trackedRefresh: Promise<boolean>;
+    trackedRefresh = this.refreshPublishedFiles().then((published) => {
+      if (generation !== this.refreshGeneration || !this.isEnabled()) return false;
       this.snapshot = published.snapshot;
       this.publishedAtMs = published.publishedAtMs;
       return true;
-    }).catch(() => false).finally(() => { this.refreshInFlight = undefined; });
-    return this.refreshInFlight;
+    }).catch(() => false).finally(() => {
+      // A refresh invalidated by close() must not clear a newer refresh started after re-enable.
+      if (this.refreshInFlight === trackedRefresh) this.refreshInFlight = undefined;
+    });
+    this.refreshInFlight = trackedRefresh;
+    return trackedRefresh;
   }
 
   close(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
+    this.refreshGeneration += 1;
+    this.refreshInFlight = undefined;
+    for (const controller of this.activeControllers) controller.abort();
+  }
+
+  private assertEnabled(expectedGeneration?: number): void {
+    if (!this.isEnabled()) {
+      this.close();
+      throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+    }
+    if (expectedGeneration !== undefined && expectedGeneration !== this.refreshGeneration) {
+      throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+    }
   }
 
   private startTimer(): void {
@@ -216,6 +259,7 @@ export class AlphaLabStatusV2PublishedSource {
 
   private async readFile(name: "status-v2.json" | "publication.json", limit: number): Promise<Uint8Array> {
     const controller = new AbortController();
+    this.activeControllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), ALPHA_LAB_STATUS_V2_FETCH_TIMEOUT_MS);
     try {
       const response = await this.fetchImpl(`${ALPHA_LAB_STATUS_V2_RAW_ROOT}/${name}`, {
@@ -231,6 +275,7 @@ export class AlphaLabStatusV2PublishedSource {
       return await readBoundedBody(response, limit);
     } finally {
       clearTimeout(timeout);
+      this.activeControllers.delete(controller);
     }
   }
 
@@ -247,7 +292,13 @@ let sharedSource: AlphaLabStatusV2PublishedSource | undefined;
 
 /** The route's production source. It never makes an outbound request unless explicitly enabled in the host environment. */
 export function loadAlphaLabStatusV2FromPublishedSource(): Promise<AlphaLabStatusSnapshotV2> {
-  if (process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] !== "true") throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
-  sharedSource ??= new AlphaLabStatusV2PublishedSource({ enabled: true });
+  if (process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] !== "true") {
+    sharedSource?.close();
+    throw new Error("ALPHA_LAB_STATUS_SOURCE_DISABLED");
+  }
+  sharedSource ??= new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    isEnabled: () => process.env[ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV] === "true",
+  });
   return sharedSource.load();
 }
