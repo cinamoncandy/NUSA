@@ -282,6 +282,40 @@ test("refresh cadence uses a monotonic clock when the wall clock jumps forward",
   }
 });
 
+test("refresh cadence uses a monotonic clock when the wall clock jumps backward", async () => {
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
+  let calls = 0;
+  const files = makeFiles();
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    now: () => now,
+    monotonicNow: () => monotonicNow,
+    fetchImpl: async (url) => {
+      calls += 1;
+      return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
+    },
+  });
+  try {
+    await source.load();
+    assert.equal(calls, 2);
+
+    // A backward wall-clock correction must not make the elapsed refresh interval negative.
+    now -= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS * 20;
+    await source.load();
+    assert.equal(calls, 2);
+
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS - 1;
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 2);
+    monotonicNow += 1;
+    assert.equal(await source.refresh(), true);
+    assert.equal(calls, 4);
+  } finally {
+    source.close();
+  }
+});
+
 test("a runtime-disabled source closes its timer and makes no further request until re-enabled", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let enabled = true;
