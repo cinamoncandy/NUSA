@@ -3,7 +3,7 @@
 // CI exercises the E1 -> phone projection contract with a temporary synthetic
 // registry. Production registry contents are audited separately and are never
 // opened by this test.
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -11,6 +11,7 @@ const os = require("node:os");
 const path = require("node:path");
 const registry = require("../scripts/alpha-lab/registry.js");
 const statusExport = require("../scripts/alpha-lab/status-export.js");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
@@ -49,6 +50,7 @@ function syntheticRegistry(t) {
   return { registryPath, checkpointPath, hypothesisPath, programmePath };
 }
 
+describe("phone projection with strict registry file access", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry reads"}, () => {
 test("the phone projection accepts only an explicitly anchored synthetic registration", (t) => {
   const fixture = syntheticRegistry(t);
   registry.registerHypothesis(fixture.registryPath, fixture.hypothesisPath, {
@@ -83,4 +85,12 @@ test("the phone projection refuses a stale synthetic checkpoint", (t) => {
   const fixture = syntheticRegistry(t);
   fs.writeFileSync(fixture.registryPath, "synthetic-but-unanchored\n");
   assert.throws(() => statusExport.buildStatus(fixture.registryPath, fixture.checkpointPath), /REGISTRY_/);
+});
+});
+
+test("the phone projection fails closed before reading when O_NOFOLLOW is unavailable", {skip: supportsNoFollow}, (t) => {
+  const fixture = syntheticRegistry(t);
+  const before = fs.readFileSync(fixture.registryPath);
+  assert.throws(() => statusExport.buildStatus(fixture.registryPath, fixture.checkpointPath), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
+  assert.deepEqual(fs.readFileSync(fixture.registryPath), before);
 });

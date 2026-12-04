@@ -1,7 +1,7 @@
 "use strict";
 // Synthetic-only tests of scripts/alpha-lab/status-publisher.js with the REAL exporter, the REAL registry writer and cohort1's OWN chain and checkpoint
 // functions. Nothing is fetched; no price, candle or order-book value exists in any fixture (the closes/status files hold a placeholder line).
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -11,6 +11,7 @@ const registry = require("../scripts/alpha-lab/registry.js");
 const cohort = require("../scripts/alpha-lab/cohort1.js");
 const exporter = require("../scripts/alpha-lab/status-export-v2.js");
 const publisher = require("../scripts/alpha-lab/status-publisher.js");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 
 const ROOT = path.resolve(__dirname, "..");
 const REPO = "owner/nusa";
@@ -114,6 +115,7 @@ test("E5 passes the registry's paired checkpoint to the strict v2 exporter", () 
   assert.equal(input.checkpointPath, "/synthetic/anchor.json");
 });
 
+describe("E5 publisher filesystem integration with strict registry reads", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry reads"}, () => {
 // ---- A1 ----
 test("A1 happy path: the exporter accepts the build, publication.json is canonical and no return key appears before an evaluation day", () => {
   const { status, statusText, publicationText, outDir } = buildWith(makeInputs());
@@ -413,4 +415,5 @@ test("the workflow takes only UNEXPIRED recorder artifacts of that exact name an
   assert.doesNotMatch(workflow, /alpha-lab-cohort1-failed-attempt/);
   assert.equal((workflow.match(/heads="\$\(git ls-remote --heads origin alpha-lab-status\)"/g) ?? []).length, 2, "build and publish");
   assert.doesNotMatch(workflow, /\[ -n "\$\(git ls-remote/);
+});
 });

@@ -1,11 +1,12 @@
 "use strict";
 
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 const {
   DEFAULT_CHECKPOINT,
   DEFAULT_REGISTRY,
@@ -118,6 +119,7 @@ function replaceRegisteredSignalAndReseal(registry, spec, signal) {
   fs.writeFileSync(registry, `${rows.map((entry) => canonicalJson(entry)).join("\n")}\n`);
 }
 
+describe("strict registry filesystem contract", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative file reads"}, () => {
 test("an explicitly anchored empty synthetic registry verifies without creating a hypothesis", () => {
   const { registry, checkpoint } = fixture();
   assert.deepEqual(verifyRegistry(registry), { valid: true, rows: 0, hypotheses: 0 });
@@ -659,4 +661,38 @@ test("mutation checks detect removal of E1 missing-file, checkpoint-digest, and 
       fs.rmSync(root, {recursive: true, force: true});
     }
   }
+});
+});
+
+test("strict registry refuses filesystem access before opening when O_NOFOLLOW is unavailable", (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.directory, {recursive: true, force: true}));
+  const registryBytes = fs.readFileSync(f.registry);
+  const checkpointBytes = fs.readFileSync(f.checkpoint);
+  const sourcePath = path.join(__dirname, "../scripts/alpha-lab/registry.js");
+  const source = fs.readFileSync(sourcePath, "utf8");
+  const unsupportedSource = source.replace("const flag = fs.constants.O_NOFOLLOW;", "const flag = undefined;");
+  assert.notEqual(unsupportedSource, source, "unsupported-capability mutation target exists");
+  const moduleDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-registry-no-follow-unavailable-"));
+  const modulePath = path.join(moduleDirectory, "registry.js");
+  fs.writeFileSync(modulePath, unsupportedSource);
+  const unsupportedRegistry = require(modulePath);
+  const originalOpen = fs.openSync;
+  let openCalls = 0;
+  fs.openSync = function (...args) { openCalls += 1; return originalOpen.apply(this, args); };
+  try {
+    assert.throws(() => unsupportedRegistry.readRegistry(f.registry, f.checkpoint), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
+    assert.throws(() => unsupportedRegistry.registerHypothesis(f.registry, f.hypothesisFile, {
+      checkpointPath: f.checkpoint,
+      programmePath: path.join(f.directory, "programme.json"),
+      now: now(),
+    }), /HYPOTHESIS_NOFOLLOW_UNAVAILABLE/);
+  } finally {
+    fs.openSync = originalOpen;
+    fs.rmSync(moduleDirectory, {recursive: true, force: true});
+  }
+  assert.equal(openCalls, 0, "unsupported platforms stop before opening any file");
+  assert.deepEqual(fs.readFileSync(f.registry), registryBytes);
+  assert.deepEqual(fs.readFileSync(f.checkpoint), checkpointBytes);
+  assert.equal(fs.existsSync(`${f.registry}.lock`), false);
 });

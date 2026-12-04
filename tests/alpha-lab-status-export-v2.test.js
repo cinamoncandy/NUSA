@@ -5,6 +5,7 @@ const { serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 const COHORT_UNIVERSE_PATH = path.resolve(__dirname, "../docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json");
 const COHORT_UNIVERSE_BYTES = fs.readFileSync(COHORT_UNIVERSE_PATH);
 const COHORT_UNIVERSE_DOC = JSON.parse(COHORT_UNIVERSE_BYTES.toString("utf8"));
@@ -295,9 +296,15 @@ test("CLI emits a fail-closed snapshot when the schedule file is missing", () =>
     let output = "", error = "";
     const result = runCli([input], {stdout: {write: (s) => { output += s; }},
       stderr: {write: (s) => { error += s; }}});
-    assert.equal(result, 0);
-    assert.equal(error, "");
-    assert.deepEqual(JSON.parse(output), {schemaVersion: 2, hypotheses: []});
+    if (supportsNoFollow) {
+      assert.equal(result, 0);
+      assert.equal(error, "");
+      assert.deepEqual(JSON.parse(output), {schemaVersion: 2, hypotheses: []});
+    } else {
+      assert.equal(result, 1);
+      assert.match(error, /REGISTRY_NOFOLLOW_UNAVAILABLE/);
+      assert.equal(output, "", "an unsupported platform must not publish an empty snapshot");
+    }
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
 
@@ -624,7 +631,7 @@ test("a matching cohort ID with a different signal cannot receive cohort results
     runEvent: null, reviewLedgerRows: []}), /COHORT_REGISTRY_MISMATCH/);
 });
 
-test("E1 registry round-trips the pinned cohort universe including KRW-A", () => {
+test("E1 registry round-trips the pinned cohort universe including KRW-A", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry writes"}, () => {
   const { canonicalJson, readRegistry, registerHypothesis } = require("../scripts/alpha-lab/registry");
   const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-v2-e1-roundtrip-"));

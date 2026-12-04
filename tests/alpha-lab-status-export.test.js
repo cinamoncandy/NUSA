@@ -1,11 +1,12 @@
 "use strict";
 
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 const { canonicalJson, registerHypothesis, recordVerdict } = require("../scripts/alpha-lab/registry.js");
 const { EXPORT_KEYS, SCHEMA_VERSION, buildStatus, runCli, serializeStatus } = require("../scripts/alpha-lab/status-export.js");
 
@@ -61,6 +62,7 @@ function assertNoNumericFields(value) {
   }
 }
 
+describe("v1 status exporter with strict registry file access", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry reads"}, () => {
 test("empty registry exports schema version 1 and an empty hypothesis list", () => {
   const f = fixture();
   assert.deepEqual(buildStatus(f.registry, f.checkpointPath), { schemaVersion: SCHEMA_VERSION, hypotheses: [] });
@@ -126,4 +128,11 @@ test("terminal verdict has no next look and the CLI emits a JSON-only isolated s
   assert.equal(stderr, "");
   assert.deepEqual(JSON.parse(stdout), { schemaVersion: 1, hypotheses: [] });
   assert.equal(fs.statSync(emptyCliRegistry).size, 0);
+});
+});
+
+test("v1 status exporter fails closed when O_NOFOLLOW is unavailable", {skip: supportsNoFollow}, (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.directory, {recursive: true, force: true}));
+  assert.throws(() => buildStatus(f.registry, f.checkpointPath), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
 });

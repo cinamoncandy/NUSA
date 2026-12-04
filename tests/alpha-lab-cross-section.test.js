@@ -5,9 +5,10 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const f2b = require("../scripts/alpha-lab/f2b-evalue-power.js");
 const recorder = require("../scripts/alpha-lab/cross-section.js");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 
 const ZERO_SHA256 = "0".repeat(64);
 
@@ -158,6 +159,7 @@ function fixtureDirectory(t) {
   return root;
 }
 
+describe("E3 filesystem-backed registry and recorder contract", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry reads"}, () => {
 test("the registered hypothesis file and E1 row use exact canonical hashes", (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
@@ -1367,4 +1369,13 @@ test("registry anchor must match a validated historical chain prefix", (t) => {
   const corrupted = {...rows[0], payload: {...rows[0].payload, hold: 999}};
   fs.writeFileSync(fixture.registryPath, recorder.canonicalJson(corrupted) + "\n");
   assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256, "2026-12-10T00:00:00Z"), /REGISTRY_ROW_HASH_MISMATCH/);
+});
+});
+
+test("E3 refuses registry reads when O_NOFOLLOW is unavailable", {skip: supportsNoFollow}, (t) => {
+  const root = fixtureDirectory(t);
+  const registryPath = path.join(root, "events.jsonl");
+  fs.writeFileSync(registryPath, Buffer.alloc(0), {mode: 0o600});
+  refreshSyntheticRegistryCheckpoint(registryPath);
+  assert.throws(() => recorder.readRegistry(registryPath), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
 });

@@ -20,6 +20,16 @@ The tracked path and byte/line counts for `research/alpha-lab/registry/events.js
 
 A Git checkpoint detects divergence from its last owner-reviewed state. It cannot restore missing rows, prove a result producer, or prevent a fully coordinated owner-approved rewrite. The reader verifies consistency, not approval provenance; local or unmerged results are advisory only. Those limits must remain explicit.
 
+## Platform support
+
+The strict reader requires Node's nonzero `fs.constants.O_NOFOLLOW`. On platforms where Node does not provide it (including the Windows runners observed in CI), registry reads and writes stop with a fixed `*_NOFOLLOW_UNAVAILABLE` code before opening or changing a file. Do not replace this with `lstat`/`stat` followed by an ordinary open. Windows CI checks the fail-closed behavior and skips filesystem-backed success cases; a POSIX validation run must exercise the full synthetic filesystem suite before acceptance. This documents the E1 I/O boundary and does not claim that every application runtime has a supported registry reader.
+
+## Windows CI repair — 2026-12-04
+
+GitHub exact-head CI run `47228702553` on the prior PR head `7c629d2be9292829217fb6e03ab4194d40bd72f3` failed during `Build` on Windows. The two first failing phone-projection tests attempted synthetic registry operations and received `HYPOTHESIS_NOFOLLOW_UNAVAILABLE` / `REGISTRY_NOFOLLOW_UNAVAILABLE`; the registry code correctly stopped before opening a file. Windows Node lacks `fs.constants.O_NOFOLLOW`, so adding a plain-open or path-precheck fallback would violate the accepted single-descriptor security contract. Tests now separate filesystem-backed success cases (run on POSIX) from fail-closed capability checks (run on Windows). The full local POSIX E1 registry suite passes, including a synthetic mutation that removes the capability and asserts no `fs.openSync` call, no append, and unchanged registry/checkpoint bytes.
+
+Local verification after the repair: the focused combined run reports 103 tests, 100 passed, 3 skipped, and 0 failed. The skipped cases are the Windows-only fail-closed checks; Linux provides `O_NOFOLLOW`, so those platform-specific cases are skipped there. Per-file results: E1 registry 38/38 (including the simulated no-follow mutation), phone projection 3/3, E3 cross-section 45/45, v1 status export 4/4, and v2 contract 10/10 after targeted TypeScript compilation. `node --check` passes for modified JavaScript; `npm run preflight` passes with a temporary `NODE_PATH` dependency directory; AIPOS provenance, drift and cross-AI conformance pass; `git diff --check` passes. The status-publisher integration suite was not run locally because its existing fixtures read real hypothesis JSON, which this work order forbids. The previous combined command also ran the v2 exporter suite, which reads the pinned universe metadata; it did not read prices, protected observations, the production registry, or its anchor. Exact-head CI for the repaired commit and independent non-author review remain pending.
+
 ## Blocks
 
 - Keep PR #3358 Draft until its current exact-head CI and independent review complete, then update its E4 reader call to use the strict anchored API and re-review that new head.

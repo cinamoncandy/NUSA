@@ -114,6 +114,9 @@ function addUtcDays(dateText, days) {
 
 function noFollowFlag(errorPrefix) {
   const flag = fs.constants.O_NOFOLLOW;
+  // Platforms whose Node fs binding cannot open without following reparse points
+  // (notably Windows) are unsupported for authoritative registry I/O. Fail closed;
+  // never replace this with a path-based lstat/stat precheck followed by open.
   if (!Number.isSafeInteger(flag) || flag === 0) fail(`${errorPrefix}_NOFOLLOW_UNAVAILABLE`);
   return flag;
 }
