@@ -1,0 +1,20 @@
+current_paper_orderbook_failure_diagnostics_20261204:
+  work_order: WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS
+  status: IN_PROGRESS
+  branch: WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS
+  base_sha: 30bf63765c1140aa9b916916e77e507a9b884542
+  related_pr: 3359
+  implementation_pr: 3451
+  implementation_pr_status: OPEN_DRAFT
+  initial_implementation_head: 4994742ef3ce4ed34771ae67f58b27a8f338774b
+  review_finding: "ACCEPT_WITH_P2_P3: invalid pre-2020 lastMarketEventAt was categorized as OVER_10M; exact boundary and broader sensitive-field sentinel tests requested."
+  failing_head: 5abb03bd77cc15d69518e94b86575177cdd54b6a
+  actual_paper_run: 46324460790
+  observation: "Sanitized failure evidence: CLEAN_STARTUP with 2 clean snapshots; then 31.283s, 32 samples, 0 decision cycles; PAPER_RUNTIME_NOT_RUNNING; HALTED/KILL_SWITCH_ACTIVE; scheduler true; PAPER_ORDERBOOK_UNRECONCILED."
+  diagnosis: "Observation-time orderbook reconciliation failure is established. Feed gap versus missing/expired/invalid REST snapshot remains UNKNOWN."
+  implementation: "Add existing read-only feed counters and last-market-event age bands to the sanitized failure tuple only. Do not change runtime, orderbook reconciliation, retries, grace periods, or failure classification."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  prior_exact_head_ci: "PASS 6/6 on 4994742ef3ce4ed34771ae67f58b27a8f338774b; CI 47354202541; Actual PAPER 47354202718; Activation 47354202561; Transport 47354202476; Capability 47354202771; Broker 47354202478."
+  current_validation: "PASS: focused observation tests 43/43; syntax and diff checks; pnpm preflight; AIPOS YAML (906 files), drift, provenance, and conformance."
+  github_ci: "Initial head 4994742ef3ce4ed34771ae67f58b27a8f338774b passed 6/6; corrected working tree awaits push and new exact-head CI."
+  next: "Commit and push review fixes to existing Draft PR #3451. Keep Draft and do not manually rerun Actual PAPER."
