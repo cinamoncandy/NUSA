@@ -17,6 +17,8 @@ No helper, host, secret, permission, authority, activation policy, other workflo
 
 The implementation PR description records the owner's report of an independent non-author ACCEPT review. This reconciliation did not independently verify that reviewer's account identity and does not claim a formal GitHub approval by the author.
 
+The supplied independent-review report names `1dc6aee354ecbbf83a17b337d9713a19036a46cf` as its reviewed PR head; the final merged PR head was `c52bdc9daa50a2aef25c0c7b4f3b09c88f41bd0f`. A GitHub comparison between those commits lists only two added documentation files (`docs/COMMISSIONING_CP5_OWNER_GUIDE_2026-12-02.md` and `docs/ORACLE_CLOUDFLARE_INVENTORY_2026-12-03.md`); `.github/**`, `scripts/**`, and `tests/**` are unchanged. The implementation and test code reviewed at the earlier head therefore carries through to the final head; this does not claim that the added documents were part of that review.
+
 The exact PR head passed all six checks:
 
 - CI: `47012635931`
