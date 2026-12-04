@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { validateAlphaLabStatusSnapshotV2, type AlphaLabStatusSnapshotV2, type AlphaLabV2Hypothesis } from "../../../packages/contracts/src/alphaLabStatusV2";
 
 export const ALPHA_LAB_STATUS_V2_SOURCE_ENABLED_ENV = "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED";
@@ -168,6 +169,7 @@ export interface AlphaLabStatusV2PublishedSourceOptions {
   readonly isEnabled?: () => boolean;
   readonly fetchImpl?: FetchLike;
   readonly now?: () => number;
+  readonly monotonicNow?: () => number;
 }
 
 /**
@@ -178,10 +180,11 @@ export interface AlphaLabStatusV2PublishedSourceOptions {
 export class AlphaLabStatusV2PublishedSource {
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
+  private readonly monotonicNow: () => number;
   private readonly isEnabled: () => boolean;
   private snapshot: AlphaLabStatusSnapshotV2 | undefined;
   private publishedAtMs: number | undefined;
-  private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
+  private lastRefreshStartedAtMonotonicMs = Number.NEGATIVE_INFINITY;
   private refreshInFlight: Promise<boolean> | undefined;
   private refreshGeneration = 0;
   private readonly activeControllers = new Set<AbortController>();
@@ -191,6 +194,7 @@ export class AlphaLabStatusV2PublishedSource {
     this.isEnabled = () => options.enabled && (options.isEnabled?.() ?? true);
     this.fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
     this.now = options.now ?? Date.now;
+    this.monotonicNow = options.monotonicNow ?? (() => performance.now());
   }
 
   async load(): Promise<AlphaLabStatusSnapshotV2> {
@@ -201,7 +205,7 @@ export class AlphaLabStatusV2PublishedSource {
     // A disabled flag may cancel the refresh while this load is awaiting it; never return a late success.
     this.assertEnabled(generation);
     if (this.snapshot === undefined || this.publishedAtMs === undefined) throw new Error("ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE");
-    if (this.now() - this.lastRefreshStartedAt >= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) void this.refresh();
+    if (this.monotonicNow() - this.lastRefreshStartedAtMonotonicMs >= ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) void this.refresh();
     this.assertEnabled(generation);
     return this.now() - this.publishedAtMs > ALPHA_LAB_STATUS_V2_MAX_AGE_MS ? staleSnapshot(this.snapshot) : this.snapshot;
   }
@@ -212,8 +216,8 @@ export class AlphaLabStatusV2PublishedSource {
       return false;
     }
     if (this.refreshInFlight !== undefined) return this.refreshInFlight;
-    if (this.now() - this.lastRefreshStartedAt < ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) return false;
-    this.lastRefreshStartedAt = this.now();
+    if (this.monotonicNow() - this.lastRefreshStartedAtMonotonicMs < ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS) return false;
+    this.lastRefreshStartedAtMonotonicMs = this.monotonicNow();
     const generation = this.refreshGeneration;
     let trackedRefresh: Promise<boolean>;
     trackedRefresh = this.refreshPublishedFiles().then((published) => {

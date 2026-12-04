@@ -55,6 +55,17 @@ function makeFiles(publishedAtUtc = "2026-12-26T00:00:00Z", snapshot: unknown = 
   };
 }
 
+function snapshotWithStrategyNetReturn(strategyNetReturn: number): unknown {
+  const snapshot = JSON.parse(JSON.stringify(publishedSnapshot)) as {
+    hypotheses: Array<{ evaluation: { points: Array<{ status: string; result?: { strategyNetReturn: number; benchmarkReturn: number; excessReturn: number } }> } }>;
+  };
+  const point = snapshot.hypotheses[0]?.evaluation.points[0];
+  if (!point || point.status !== "PUBLISHED" || !point.result) throw new Error("synthetic published point is missing");
+  point.result.strategyNetReturn = strategyNetReturn;
+  point.result.excessReturn = strategyNetReturn - point.result.benchmarkReturn;
+  return snapshot;
+}
+
 function makePublicationBytes(statusBytes: Uint8Array, publishedAtUtc = "2026-12-26T00:00:00Z", sourceRunConclusion: unknown = "success"): Uint8Array {
   const publication = {
     schemaVersion: 1,
@@ -179,8 +190,9 @@ test("stale snapshots also mark schedule-unverified recordings unknown and remov
 
 test("a failed cold-start fetch is retried only after the five-minute attempt interval", async () => {
   let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
   let calls = 0;
-  const source = new AlphaLabStatusV2PublishedSource({ enabled: true, now: () => now, fetchImpl: async () => {
+  const source = new AlphaLabStatusV2PublishedSource({ enabled: true, now: () => now, monotonicNow: () => monotonicNow, fetchImpl: async () => {
     calls += 1;
     throw new Error("synthetic network failure");
   } });
@@ -190,6 +202,7 @@ test("a failed cold-start fetch is retried only after the five-minute attempt in
     await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
     assert.equal(calls, 2);
     now += 5 * 60_000;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
     assert.equal(calls, 4);
   } finally {
@@ -199,12 +212,14 @@ test("a failed cold-start fetch is retried only after the five-minute attempt in
 
 test("direct refresh calls share the five-minute retry throttle after a failed refresh", async () => {
   let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
   let calls = 0;
   let failRefresh = false;
   const files = makeFiles();
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
     now: () => now,
+    monotonicNow: () => monotonicNow,
     fetchImpl: async (url) => {
       calls += 1;
       if (failRefresh) throw new Error("synthetic refresh failure");
@@ -215,6 +230,7 @@ test("direct refresh calls share the five-minute retry throttle after a failed r
     await source.load();
     assert.equal(calls, 2);
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     failRefresh = true;
     assert.equal(await source.refresh(), false);
     assert.equal(calls, 4);
@@ -224,7 +240,42 @@ test("direct refresh calls share the five-minute retry throttle after a failed r
     assert.equal(calls, 4);
 
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS - 1;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS - 1;
     assert.equal(await source.refresh(), false);
+    assert.equal(calls, 4);
+  } finally {
+    source.close();
+  }
+});
+
+test("refresh cadence uses a monotonic clock when the wall clock jumps forward", async () => {
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
+  let calls = 0;
+  const files = makeFiles();
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    now: () => now,
+    monotonicNow: () => monotonicNow,
+    fetchImpl: async (url) => {
+      calls += 1;
+      return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
+    },
+  });
+  try {
+    await source.load();
+    assert.equal(calls, 2);
+
+    // A wall-clock correction must not make an immediate refresh appear five minutes old.
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS * 20;
+    await source.load();
+    assert.equal(calls, 2);
+
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS - 1;
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 2);
+    monotonicNow += 1;
+    assert.equal(await source.refresh(), true);
     assert.equal(calls, 4);
   } finally {
     source.close();
@@ -236,11 +287,13 @@ test("a runtime-disabled source closes its timer and makes no further request un
   let enabled = true;
   let calls = 0;
   let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
   const files = makeFiles();
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
     isEnabled: () => enabled,
     now: () => now,
+    monotonicNow: () => monotonicNow,
     fetchImpl: async (url) => {
       calls += 1;
       return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
@@ -254,6 +307,7 @@ test("a runtime-disabled source closes its timer and makes no further request un
     t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     enabled = true;
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     // The disabled interval callback must clear the old timer; without a fresh load, the next interval cannot fetch.
     t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     assert.equal(calls, 2);
@@ -263,6 +317,7 @@ test("a runtime-disabled source closes its timer and makes no further request un
 
     // A later load may start a fresh timer; only that new timer may refresh again.
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     assert.equal(calls, 6);
   } finally {
@@ -273,12 +328,14 @@ test("a runtime-disabled source closes its timer and makes no further request un
 test("a close invalidates and aborts in-flight loads even if the flag is re-enabled before they settle", async () => {
   let enabled = true;
   let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
   const files = makeFiles();
   const pending: Array<{ url: string; signal: AbortSignal | null | undefined; resolve: (response: Response) => void }> = [];
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
     isEnabled: () => enabled,
     now: () => now,
+    monotonicNow: () => monotonicNow,
     fetchImpl: (url, init) => new Promise<Response>((resolve) => {
       pending.push({ url, signal: init.signal, resolve });
     }),
@@ -293,6 +350,7 @@ test("a close invalidates and aborts in-flight loads even if the flag is re-enab
 
     // Start a new generation while the old fetch is still unresolved.
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     const secondLoad = source.load();
     assert.equal(pending.length, 4);
     for (const request of pending.slice(0, 2)) {
@@ -302,6 +360,7 @@ test("a close invalidates and aborts in-flight loads even if the flag is re-enab
 
     // A new load must join the second refresh, not start a third pair after the old finally runs.
     now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
     const joinedRefresh = source.refresh();
     assert.equal(pending.length, 4);
     for (const request of pending.slice(2)) {
@@ -309,6 +368,57 @@ test("a close invalidates and aborts in-flight loads even if the flag is re-enab
     }
     assert.equal((await secondLoad).hypotheses[0]?.recording.status, "RECORDING");
     assert.equal(await joinedRefresh, true);
+  } finally {
+    source.close();
+  }
+});
+
+test("a late old generation cannot replace a distinct snapshot cached by the new generation", async () => {
+  let enabled = true;
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  let monotonicNow = 0;
+  const oldFiles = makeFiles("2026-12-26T00:00:00Z", snapshotWithStrategyNetReturn(-0.19));
+  const newFiles = makeFiles("2026-12-26T00:00:00Z", snapshotWithStrategyNetReturn(-0.2));
+  const pending: Array<{ url: string; signal: AbortSignal | null | undefined; resolve: (response: Response) => void }> = [];
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    isEnabled: () => enabled,
+    now: () => now,
+    monotonicNow: () => monotonicNow,
+    fetchImpl: (url, init) => new Promise<Response>((resolve) => {
+      pending.push({ url, signal: init.signal, resolve });
+    }),
+  });
+  const resolvePair = (requests: typeof pending, files: ReturnType<typeof makeFiles>) => {
+    for (const request of requests) {
+      request.resolve(new Response(request.url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }));
+    }
+  };
+  try {
+    const oldLoad = source.load();
+    assert.equal(pending.length, 2);
+    enabled = false;
+    source.close();
+    assert.ok(pending.every(({ signal }) => signal?.aborted === true));
+    enabled = true;
+    now += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+    monotonicNow += ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS;
+
+    const newLoad = source.load();
+    assert.equal(pending.length, 4);
+    resolvePair(pending.slice(2), newFiles);
+    const freshSnapshot = await newLoad;
+    assert.equal(freshSnapshot.hypotheses[0]?.evaluation.points[0]?.status, "PUBLISHED");
+    assert.equal(freshSnapshot.hypotheses[0]?.evaluation.points[0]?.status === "PUBLISHED" ?
+      freshSnapshot.hypotheses[0].evaluation.points[0].result.strategyNetReturn : undefined, -0.2);
+
+    // The aborted fetch stub ignores its signal and resolves after the new cache is committed.
+    resolvePair(pending.slice(0, 2), oldFiles);
+    await assert.rejects(oldLoad, /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+    const cachedSnapshot = await source.load();
+    const cachedPoint = cachedSnapshot.hypotheses[0]?.evaluation.points[0];
+    assert.equal(cachedPoint?.status, "PUBLISHED");
+    assert.equal(cachedPoint?.status === "PUBLISHED" ? cachedPoint.result.strategyNetReturn : undefined, -0.2);
   } finally {
     source.close();
   }
