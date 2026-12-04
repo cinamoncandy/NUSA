@@ -25,8 +25,9 @@ current_alpha_lab_programme_e4_20261128:
       - "Missing checkpoint fails closed."
       - "Checkpoint digest mismatch fails closed."
       - "Symlink replacement at registry open fails closed on O_NOFOLLOW platforms."
-    exact_head_ci: PENDING_FOR_PATCH_HEAD
-    local_test_execution: "ISOLATED_TEMP_COPY_NODE24: node --check PASS; alpha-lab-programme 14/14 PASS; full-repository preflight NOT_RUN_NO_CHECKOUT"
+      - "On platforms without O_NOFOLLOW, E4 refuses reads and leaves synthetic registry/checkpoint bytes unchanged."
+    exact_head_ci: PENDING_FOR_WINDOWS_COMPATIBILITY_PATCH_HEAD
+    local_test_execution: "ISOLATED_TEMP_COPY_NODE24: node --check PASS; E4 suite 15 total/14 pass/1 platform-only skip; simulated no-O_NOFOLLOW path 2 pass/13 platform-specific skips; first exact-head CI found Windows tests needed unsupported-platform handling; full-repository preflight NOT_RUN_NO_CHECKOUT"
     independent_review: PENDING_NON_AUTHOR
     prior_review_followup_tests: "11/11 PASS on earlier follow-up; historical and not evidence for this patch."
   review_findings:

@@ -9,6 +9,11 @@ const test = require("node:test");
 const registry = require("../scripts/alpha-lab/registry.js");
 const { checkRegistration, main, reportProgramme } = require("../scripts/alpha-lab/programme.js");
 
+const strictRegistrySupported = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
+function strictRegistryTest(name, fn) {
+  return test(name, { skip: strictRegistrySupported ? false : "E1 registry I/O requires O_NOFOLLOW" }, fn);
+}
+
 function temporary() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-programme-"));
   const registryPath = path.join(dir, "events.jsonl");
@@ -54,7 +59,7 @@ function defaultProgramme(files, annualAlpha = 0.05) {
   writeCanonical(files.programmePath, { annualAlpha, schemaVersion: 1 });
 }
 
-test("empty registry reports zero spend against the canonical programme budget", () => {
+strictRegistryTest("empty registry reports zero spend against the canonical programme budget", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -66,7 +71,7 @@ test("empty registry reports zero spend against the canonical programme budget",
   } finally { files.cleanup(); }
 });
 
-test("report groups tests and alpha by registration year and lists only open look dates", () => {
+strictRegistryTest("report groups tests and alpha by registration year and lists only open look dates", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -92,7 +97,7 @@ test("report groups tests and alpha by registration year and lists only open loo
   } finally { files.cleanup(); }
 });
 
-test("registered test count includes each hypothesis's declared K contribution", () => {
+strictRegistryTest("registered test count includes each hypothesis's declared K contribution", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -109,7 +114,7 @@ test("registered test count includes each hypothesis's declared K contribution",
   } finally { files.cleanup(); }
 });
 
-test("registered test count fails closed when K contributions exceed the safe integer range", () => {
+strictRegistryTest("registered test count fails closed when K contributions exceed the safe integer range", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -119,7 +124,7 @@ test("registered test count fails closed when K contributions exceed the safe in
   } finally { files.cleanup(); }
 });
 
-test("budget check passes at the limit, fails closed above it, and never edits the registry", () => {
+strictRegistryTest("budget check passes at the limit, fails closed above it, and never edits the registry", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -153,7 +158,7 @@ test("budget check passes at the limit, fails closed above it, and never edits t
   } finally { files.cleanup(); }
 });
 
-test("CLI returns a distinct denial code for an over-budget candidate", () => {
+strictRegistryTest("CLI returns a distinct denial code for an over-budget candidate", () => {
   const files = temporary();
   try {
     defaultProgramme(files, 0.01);
@@ -167,7 +172,7 @@ test("CLI returns a distinct denial code for an over-budget candidate", () => {
   } finally { files.cleanup(); }
 });
 
-test("budget precheck derives the registration year from current UTC time", () => {
+strictRegistryTest("budget precheck derives the registration year from current UTC time", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -190,14 +195,15 @@ test("corrupt registry and invalid programme configuration fail closed", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
-    fs.writeFileSync(files.registryPath, "{}\n");
-    assert.throws(() => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }));
+    if (strictRegistrySupported) {
+      fs.writeFileSync(files.registryPath, "{}\\n");
+      assert.throws(() => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }));
+    }
     defaultProgramme(files, 1);
     assert.throws(() => reportProgramme({ registryPath: path.join(files.dir, "missing.jsonl"), programmePath: files.programmePath }), /PROGRAMME_ALPHA_INVALID/);
   } finally { files.cleanup(); }
 });
-
-test("an explicitly supplied missing registry path is not treated as an empty ledger", () => {
+strictRegistryTest("an explicitly supplied missing registry path is not treated as an empty ledger", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -225,7 +231,7 @@ test("an explicitly supplied missing registry path is not treated as an empty le
   } finally { files.cleanup(); }
 });
 
-test("programme refuses an existing synthetic registry without its checkpoint", () => {
+strictRegistryTest("programme refuses an existing synthetic registry without its checkpoint", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -242,7 +248,28 @@ test("programme refuses an existing synthetic registry without its checkpoint", 
   } finally { files.cleanup(); }
 });
 
-test("programme refuses a checkpoint whose registry digest does not match", () => {
+test("programme refuses registry reads when O_NOFOLLOW is unavailable", { skip: strictRegistrySupported }, () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    const beforeRegistry = fs.readFileSync(files.registryPath);
+    const beforeCheckpoint = fs.readFileSync(files.checkpointPath);
+    const candidatePath = files.hypothesisPath("NOFOLLOW_UNAVAILABLE");
+    writeCanonical(candidatePath, hypothesis("NOFOLLOW_UNAVAILABLE", 0.01));
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_NOFOLLOW_UNAVAILABLE/,
+    );
+    assert.throws(
+      () => checkRegistration({ candidatePath, registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_NOFOLLOW_UNAVAILABLE/,
+    );
+    assert.deepEqual(fs.readFileSync(files.registryPath), beforeRegistry);
+    assert.deepEqual(fs.readFileSync(files.checkpointPath), beforeCheckpoint);
+  } finally { files.cleanup(); }
+});
+
+strictRegistryTest("programme refuses a checkpoint whose registry digest does not match", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -289,7 +316,7 @@ test("E4 rejects a registry path replaced with a symlink at open", {
   } finally { files.cleanup(); }
 });
 
-test("terminal verdicts and retired hypotheses close open looks without refunding alpha", () => {
+strictRegistryTest("terminal verdicts and retired hypotheses close open looks without refunding alpha", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
@@ -321,7 +348,7 @@ test("terminal verdicts and retired hypotheses close open looks without refundin
   } finally { files.cleanup(); }
 });
 
-test("valid-shaped registry rows fail closed when a digest or chain link is altered", () => {
+strictRegistryTest("valid-shaped registry rows fail closed when a digest or chain link is altered", () => {
   const files = temporary();
   try {
     defaultProgramme(files);
