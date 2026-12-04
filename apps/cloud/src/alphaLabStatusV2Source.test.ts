@@ -28,12 +28,13 @@ const publishedSnapshot = Object.freeze({
       pointIndex: 1, evaluationDay: "2026-12-25", minimumOkDays: 1, windowFromDay: "2026-12-25", lowSample: true, status: "PUBLISHED",
       result: Object.freeze({ fromDay: "2026-12-25", toDay: "2026-12-25", okDays: 1, strategyNetReturn: -0.19, benchmarkReturn: -0.36, excessReturn: 0.17 }),
     })]) }),
-    review: null,
+    review: Object.freeze({ reviewedThroughDay: "2026-12-25", recordTipSha256: "c".repeat(64), observationCount: 1, verdictCode: "CONFIRMED",
+      coversThroughDay: "2026-12-25", observationsSinceReview: 0, currentTipMatches: true }),
   })]),
 });
 
-function makeFiles(publishedAtUtc = "2026-12-04T00:00:00Z") {
-  const statusText = `${canonical(publishedSnapshot)}\n`;
+function makeFiles(publishedAtUtc = "2026-12-26T00:00:00Z", snapshot: unknown = publishedSnapshot) {
+  const statusText = `${canonical(snapshot)}\n`;
   const statusBytes = Buffer.from(statusText, "utf8");
   const publication = {
     schemaVersion: 1,
@@ -51,25 +52,59 @@ function makeFiles(publishedAtUtc = "2026-12-04T00:00:00Z") {
   };
 }
 
+function makePublicationBytes(statusBytes: Uint8Array, publishedAtUtc = "2026-12-26T00:00:00Z", sourceRunConclusion: unknown = "success"): Uint8Array {
+  const publication = {
+    schemaVersion: 1,
+    sourceRunId: 123,
+    sourceRunConclusion,
+    sourceRunAttempt: 1,
+    sourceHeadSha: "a".repeat(40),
+    publishedAtUtc,
+    snapshotSha256: createHash("sha256").update(statusBytes).digest("hex"),
+    firstObservationRun: { id: 100, headSha: "b".repeat(40), createdAtUtc: "2026-12-03T00:00:00Z" },
+  };
+  return Buffer.from(`${canonical(publication)}\n`, "utf8");
+}
+
 test("validates the canonical publisher files and binds publication.json to exact snapshot bytes", () => {
   const files = makeFiles();
-  const result = validatePublishedAlphaLabStatusV2(files.statusBytes, files.publicationBytes, Date.parse("2026-12-04T01:00:00Z"));
+  const result = validatePublishedAlphaLabStatusV2(files.statusBytes, files.publicationBytes, Date.parse("2026-12-26T01:00:00Z"));
   assert.equal(result.snapshot.schemaVersion, 2);
-  assert.equal(result.publishedAtMs, Date.parse("2026-12-04T00:00:00Z"));
+  assert.equal(result.publishedAtMs, Date.parse("2026-12-26T00:00:00Z"));
   const badHash = Buffer.from(files.publicationBytes.toString("utf8").replace(/[a-f0-9]{64}/, "0".repeat(64)), "utf8");
-  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, badHash, Date.parse("2026-12-04T01:00:00Z")), /ALPHA_LAB_STATUS_SOURCE_INVALID/);
+  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, badHash, Date.parse("2026-12-26T01:00:00Z")), /ALPHA_LAB_STATUS_SOURCE_INVALID/);
 });
 
 test("rejects malformed, noncanonical, future-dated, oversized, and schema-invalid publications", () => {
   const files = makeFiles();
-  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, Buffer.from("{bad\n"), Date.parse("2026-12-04T01:00:00Z")));
-  assert.throws(() => validatePublishedAlphaLabStatusV2(Buffer.from(`${files.statusBytes.toString("utf8")} `), files.publicationBytes, Date.parse("2026-12-04T01:00:00Z")));
-  const future = makeFiles("2026-12-04T02:00:00Z");
-  assert.throws(() => validatePublishedAlphaLabStatusV2(future.statusBytes, future.publicationBytes, Date.parse("2026-12-04T01:00:00Z")));
-  assert.throws(() => validatePublishedAlphaLabStatusV2(new Uint8Array(64 * 1024 + 1), files.publicationBytes, Date.parse("2026-12-04T01:00:00Z")));
+  const now = Date.parse("2026-12-27T01:00:00Z");
+  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, Buffer.from("{bad\n"), now));
+  const noncanonical = Buffer.from(`${files.statusBytes.toString("utf8")} `);
+  assert.throws(() => validatePublishedAlphaLabStatusV2(noncanonical, makePublicationBytes(noncanonical), now));
+  const future = makeFiles("2026-12-27T02:00:00Z");
+  assert.throws(() => validatePublishedAlphaLabStatusV2(future.statusBytes, future.publicationBytes, now));
+  assert.throws(() => validatePublishedAlphaLabStatusV2(new Uint8Array(64 * 1024 + 1), files.publicationBytes, now));
   const extra = Buffer.from(`${canonical({ ...publishedSnapshot, extra: true })}\n`, "utf8");
   const extraPublication = Buffer.from(files.publicationBytes.toString("utf8").replace(/[a-f0-9]{64}/, createHash("sha256").update(extra).digest("hex")), "utf8");
-  assert.throws(() => validatePublishedAlphaLabStatusV2(extra, extraPublication, Date.parse("2026-12-04T01:00:00Z")), /ALPHA_LAB_STATUS/);
+  assert.throws(() => validatePublishedAlphaLabStatusV2(extra, extraPublication, now), /ALPHA_LAB_STATUS/);
+});
+
+test("rejects a PUBLISHED point before its evaluation day even when the snapshot digest is valid", () => {
+  const files = makeFiles("2026-12-24T23:59:59Z");
+  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, files.publicationBytes, Date.parse("2026-12-26T01:00:00Z")), /ALPHA_LAB_STATUS_SOURCE_INVALID/);
+});
+
+test("rejects a BOM-prefixed snapshot when publication hash matches the exact BOM bytes", () => {
+  const files = makeFiles();
+  const bomSnapshot = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), files.statusBytes]);
+  const publication = makePublicationBytes(bomSnapshot);
+  assert.throws(() => validatePublishedAlphaLabStatusV2(bomSnapshot, publication, Date.parse("2026-12-27T01:00:00Z")), /ALPHA_LAB_STATUS_SOURCE_INVALID/);
+});
+
+test("rejects publication conclusions with the wrong JSON type instead of string-coercing arrays", () => {
+  const files = makeFiles();
+  const publication = makePublicationBytes(files.statusBytes, "2026-12-26T00:00:00Z", ["success"]);
+  assert.throws(() => validatePublishedAlphaLabStatusV2(files.statusBytes, publication, Date.parse("2026-12-27T01:00:00Z")), /ALPHA_LAB_STATUS_SOURCE_INVALID/);
 });
 
 test("disabled source makes no network request", async () => {
@@ -83,7 +118,7 @@ test("disabled source makes no network request", async () => {
 test("enabled source reads only the two fixed files, caches the validated snapshot, and strips stale figures", async () => {
   const files = makeFiles();
   const calls: string[] = [];
-  let now = Date.parse("2026-12-04T01:00:00Z");
+  let now = Date.parse("2026-12-27T00:00:00Z");
   let failRefresh = false;
   const source = new AlphaLabStatusV2PublishedSource({
     enabled: true,
@@ -113,4 +148,135 @@ test("enabled source reads only the two fixed files, caches the validated snapsh
   } finally {
     source.close();
   }
+});
+
+test("stale snapshots also mark schedule-unverified recordings unknown and remove any review", async () => {
+  const withheldSnapshot = {
+    ...publishedSnapshot,
+    hypotheses: publishedSnapshot.hypotheses.map((hypothesis) => ({
+      ...hypothesis,
+      evaluation: { status: "WITHHELD", reasonCode: "SCHEDULE_UNVERIFIED", points: [] },
+    })),
+  };
+  const files = makeFiles("2026-12-26T00:00:00Z", withheldSnapshot);
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    now: () => Date.parse("2026-12-28T00:00:00Z"),
+    fetchImpl: async (url) => new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }),
+  });
+  try {
+    const stale = await source.load();
+    assert.equal(stale.hypotheses[0]?.recording.status, "UNKNOWN");
+    assert.deepEqual(stale.hypotheses[0]?.evaluation, { status: "WITHHELD", reasonCode: "SCHEDULE_UNVERIFIED", points: [] });
+    assert.equal(stale.hypotheses[0]?.review, null);
+  } finally {
+    source.close();
+  }
+});
+
+test("a failed cold-start fetch is retried only after the five-minute attempt interval", async () => {
+  let now = Date.parse("2026-12-27T00:00:00Z");
+  let calls = 0;
+  const source = new AlphaLabStatusV2PublishedSource({ enabled: true, now: () => now, fetchImpl: async () => {
+    calls += 1;
+    throw new Error("synthetic network failure");
+  } });
+  try {
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
+    assert.equal(calls, 2);
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
+    assert.equal(calls, 2);
+    now += 5 * 60_000;
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
+    assert.equal(calls, 4);
+  } finally {
+    source.close();
+  }
+});
+
+test("a runtime-disabled source closes its timer and makes no further request until re-enabled", async () => {
+  let enabled = true;
+  let calls = 0;
+  const files = makeFiles();
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    isEnabled: () => enabled,
+    now: () => Date.parse("2026-12-27T00:00:00Z"),
+    fetchImpl: async (url) => {
+      calls += 1;
+      return new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 });
+    },
+  });
+  try {
+    await source.load();
+    assert.equal(calls, 2);
+    enabled = false;
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
+    assert.equal(await source.refresh(), false);
+    assert.equal(calls, 2);
+    enabled = true;
+    assert.equal((await source.load()).hypotheses[0]?.recording.status, "RECORDING");
+    assert.equal(calls, 2);
+  } finally {
+    source.close();
+  }
+});
+
+test("rejects an oversized streamed status body without accepting a partial snapshot", async () => {
+  const files = makeFiles();
+  let calls = 0;
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    fetchImpl: async (url) => {
+      calls += 1;
+      if (!url.endsWith("status-v2.json")) return new Response(files.publicationBytes, { status: 200 });
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(64 * 1024 + 1));
+          controller.close();
+        },
+      }), { status: 200 });
+    },
+  });
+  try {
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
+    assert.equal(calls, 2);
+  } finally {
+    source.close();
+  }
+});
+
+test("aborts a stalled source request at the fixed timeout", async () => {
+  let calls = 0;
+  const source = new AlphaLabStatusV2PublishedSource({
+    enabled: true,
+    fetchImpl: async (_url, init) => {
+      calls += 1;
+      return await new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("synthetic timeout")), { once: true });
+      });
+    },
+  });
+  try {
+    await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_UNAVAILABLE/);
+    assert.equal(calls, 2);
+  } finally {
+    source.close();
+  }
+});
+
+test("the stale-age boundary is fresh at 36 hours and stale one millisecond later", async () => {
+  const files = makeFiles();
+  const publishedAtMs = Date.parse("2026-12-26T00:00:00Z");
+  async function statusAt(ageMs: number) {
+    const source = new AlphaLabStatusV2PublishedSource({
+      enabled: true,
+      now: () => publishedAtMs + ageMs,
+      fetchImpl: async (url) => new Response(url.endsWith("status-v2.json") ? files.statusBytes : files.publicationBytes, { status: 200 }),
+    });
+    try { return (await source.load()).hypotheses[0]?.evaluation.points[0]?.status; }
+    finally { source.close(); }
+  }
+  assert.equal(await statusAt(ALPHA_LAB_STATUS_V2_MAX_AGE_MS), "PUBLISHED");
+  assert.equal(await statusAt(ALPHA_LAB_STATUS_V2_MAX_AGE_MS + 1), "WITHHELD");
 });
