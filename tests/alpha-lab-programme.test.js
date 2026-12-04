@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -11,10 +12,18 @@ const { checkRegistration, main, reportProgramme } = require("../scripts/alpha-l
 function temporary() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-programme-"));
   const registryPath = path.join(dir, "events.jsonl");
+  const checkpointPath = path.join(dir, "anchor.json");
   fs.writeFileSync(registryPath, "");
+  writeCanonical(checkpointPath, {
+    schemaVersion: 1,
+    registrySha256: crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex"),
+    registrySequence: 0,
+    tailRowSha256: "0".repeat(64),
+  });
   return {
     dir,
     registryPath,
+    checkpointPath,
     programmePath: path.join(dir, "programme.json"),
     hypothesisPath: (id) => path.join(dir, `${id}.json`),
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
@@ -39,7 +48,7 @@ function hypothesis(id, alphaSpent, lookDate = "2026-12-01", secondLookDate = "2
 function registerAt(files, value, recordedAtUtc = "2026-11-28T12:00:00.000Z") {
   const file = files.hypothesisPath(value.id);
   writeCanonical(file, value);
-  return registry.registerHypothesis(files.registryPath, file, { now: () => new Date(recordedAtUtc) });
+  return registry.registerHypothesis(files.registryPath, file, { checkpointPath: files.checkpointPath, programmePath: files.programmePath, now: () => new Date(recordedAtUtc) });
 }
 function defaultProgramme(files, annualAlpha = 0.05) {
   writeCanonical(files.programmePath, { annualAlpha, schemaVersion: 1 });
@@ -209,10 +218,74 @@ test("an explicitly supplied missing registry path is not treated as an empty le
     );
     const stdout = { value: "", write(s) { this.value += s; } };
     const stderr = { value: "", write(s) { this.value += s; } };
-    const exit = main(["check", candidatePath, files.registryPath], { stdout, stderr });
+    const exit = main(["check", candidatePath, files.registryPath, files.programmePath], { stdout, stderr });
     assert.equal(exit, 1);
     assert.equal(stdout.value, "");
     assert.equal(stderr.value, "REGISTRY_FILE_MISSING\n");
+  } finally { files.cleanup(); }
+});
+
+test("programme refuses an existing synthetic registry without its checkpoint", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    writeCanonical(files.hypothesisPath("NO_CHECKPOINT"), hypothesis("NO_CHECKPOINT", 0.01));
+    fs.unlinkSync(files.checkpointPath);
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_CHECKPOINT_FILE_MISSING/,
+    );
+    assert.throws(
+      () => checkRegistration({ candidatePath: files.hypothesisPath("NO_CHECKPOINT"), registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_CHECKPOINT_FILE_MISSING/,
+    );
+  } finally { files.cleanup(); }
+});
+
+test("programme refuses a checkpoint whose registry digest does not match", () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    writeCanonical(files.checkpointPath, {
+      schemaVersion: 1,
+      registrySha256: "f".repeat(64),
+      registrySequence: 0,
+      tailRowSha256: "0".repeat(64),
+    });
+    assert.throws(
+      () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+      /REGISTRY_CHECKPOINT_DIGEST_MISMATCH/,
+    );
+  } finally { files.cleanup(); }
+});
+
+test("E4 rejects a registry path replaced with a symlink at open", {
+  skip: !Number.isSafeInteger(fs.constants.O_NOFOLLOW) || fs.constants.O_NOFOLLOW === 0,
+}, () => {
+  const files = temporary();
+  try {
+    defaultProgramme(files);
+    const replacementPath = path.join(files.dir, "replacement.jsonl");
+    fs.writeFileSync(replacementPath, "");
+    const openSync = fs.openSync;
+    let swapped = false;
+    fs.openSync = function patchedOpen(filePath, ...args) {
+      if (!swapped && path.resolve(String(filePath)) === path.resolve(files.registryPath)) {
+        fs.unlinkSync(files.registryPath);
+        fs.symlinkSync(replacementPath, files.registryPath);
+        swapped = true;
+      }
+      return openSync.call(fs, filePath, ...args);
+    };
+    try {
+      assert.throws(
+        () => reportProgramme({ registryPath: files.registryPath, programmePath: files.programmePath }),
+        /REGISTRY_FILE_NOT_REGULAR/,
+      );
+      assert.equal(swapped, true);
+    } finally {
+      fs.openSync = openSync;
+    }
   } finally { files.cleanup(); }
 });
 
@@ -232,9 +305,11 @@ test("terminal verdicts and retired hypotheses close open looks without refundin
       evaluatedAtUtc: "2026-12-02T12:00:00.000Z",
     });
     registry.recordVerdict(files.registryPath, "TERMINAL_A", "L1", resultPath, {
+      checkpointPath: files.checkpointPath,
       now: () => new Date("2026-12-02T12:01:00.000Z"),
     });
     registry.retireHypothesis(files.registryPath, "RETIRED_B", "synthetic retirement fixture", {
+      checkpointPath: files.checkpointPath,
       now: () => new Date("2026-12-02T12:02:00.000Z"),
     });
 

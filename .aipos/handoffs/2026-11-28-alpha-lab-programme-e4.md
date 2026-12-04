@@ -2,15 +2,14 @@
 
 ## Current status (updated 2026-12-04 KST)
 
-- PR #3358 remains OPEN / Draft. At the time of this reconciliation, its head was `ca39be0e340742bdcef2ee07b276c79221e2d535`, based on main `ae2c18172c99e3566abca32b0796a02dd911b47e`. This AIPOS status update will create a new head; read the live PR for the current SHA.
-- E1 is merged. Its `readRegistry()` still maps a missing canonical registry to an empty state. The owner-supplied review classified this as an existing E1 P1 because loss can reset observable annual alpha spend.
-- The E4 follow-up adds 11 synthetic tests. `node --check scripts/alpha-lab/programme.js` and `node --test tests/alpha-lab-programme.test.js` passed; the 11 tests include terminal/retired alpha retention and valid-shaped digest/chain-link tampering.
-- Exact-head GitHub CI on `ca39be0e340742bdcef2ee07b276c79221e2d535` passed 6/6 (run IDs 47150402136, 47150402355, 47150402488, 47150402490, 47150402386, 47150402208). The upcoming AIPOS-only status change requires fresh exact-head CI. Independent non-author review of the follow-up head remains pending.
-- The current E4 implementation still does `lstatSync()` before E1 `readRegistry()`. The deletion race is not fixed. The E1 missing-registry P1 and E4 single-open P2 remain open.
-- During the later status reconciliation, only the tracked registry path metadata and its byte/line counts were inspected. Row content was not printed or parsed, used as a fixture, or modified. No hypotheses, results, market data, or order-book values were accessed.
-- The separate E1 integrity work order is in Draft PR #3444, status `READY_FOR_REVIEW`, and is not owner-approved. It requires a strict single-descriptor reader, a Git-reviewed checkpoint and a separately owner-authorized production initialization. Keep #3358 Draft; no registry admission, merge, or release is authorized by this status update.
+- PR #3358 is OPEN / Draft on the live branch. Its updated base is main `ec1ead9762a9191730cfeda79c38f5ba92691455`; use GitHub for the current head and checks.
+- E1's strict anchored `readRegistry(registryPath, checkpointPath)` is merged on main in PR #3447. E4 no longer performs `lstatSync()` before reading: it delegates registry and checkpoint opens, no-follow checks, chain replay, and digest/sequence/tail verification to that reader. The canonical registry binds to E1's default checkpoint; an explicit synthetic registry path uses its sibling `anchor.json`, unless an explicit checkpoint path is supplied.
+- E4 now fails closed for a missing registry, missing checkpoint, and a registry/checkpoint digest mismatch. Three synthetic regressions cover missing checkpoint, digest mismatch, and replacing the registry path with a symlink at open. All fixtures are under temporary directories.
+- In an isolated temporary copy containing only the merged E1 reader plus E4 code and synthetic fixtures, `node --check scripts/alpha-lab/programme.js` passed and `node --test tests/alpha-lab-programme.test.js` passed 14/14 on Node v24.22.3. Full-repository preflight was not run because this workspace has no NUSA checkout. Exact-head GitHub CI is pending for the new patch. No production registry/checkpoint contents or actual hypotheses, outcomes, market data, or order-book data were opened or used; no registry file was modified.
+- The E4 report remains advisory and read-only; E1 registration is the atomic alpha admission boundary. The separate production checkpoint remains owner-authorized work and was not initialized or inspected. The main E1 AIPOS state is stale about #3447's Draft status and must be reconciled before being treated as current.
+- No formal self-review or approval was submitted. Keep this code PR Draft until a non-author review evaluates the new exact head.
 
-**Next:** after the E1 order is accepted and its reader is implemented, Codex updates the E4 caller to remove `lstat` prechecking. Then obtain new exact-head CI and a fresh non-author review before any Ready decision. Do not treat E4's report as atomic admission or start new registration while the production checkpoint is absent or unverified.
+**Next:** verify exact-head CI and obtain non-author review. Never use a report as alpha admission or initialize/inspect the production checkpoint from this E4 PR.
 
 ## Historical implementation log
 

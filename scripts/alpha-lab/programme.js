@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { DEFAULT_REGISTRY, canonicalJson, readRegistry, validateHypothesis } = require("./registry.js");
+const { DEFAULT_CHECKPOINT, DEFAULT_REGISTRY, canonicalJson, readRegistry, validateHypothesis } = require("./registry.js");
 
 const DEFAULT_PROGRAMME = path.resolve(__dirname, "../../research/alpha-lab/programme.json");
 const MAX_CONFIG_BYTES = 64 * 1024;
@@ -103,18 +103,18 @@ function loadProgramme(programmePath = DEFAULT_PROGRAMME) {
   return { annualAlpha: config.annualAlpha, configSha256: sha256(parsed.bytes) };
 }
 
-function readLedgerRegistry(registryPath, pathWasExplicit) {
+function readLedgerRegistry(registryPath, checkpointPath) {
   if (typeof registryPath !== "string" || registryPath.length === 0) fail("REGISTRY_PATH_INVALID");
-  if (pathWasExplicit) {
-    let stat;
-    try { stat = fs.lstatSync(registryPath); }
-    catch (error) {
-      if (error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
-      throw error;
-    }
-    if (!stat.isFile()) fail("REGISTRY_FILE_INVALID");
+  if (checkpointPath !== undefined && (typeof checkpointPath !== "string" || checkpointPath.length === 0)) {
+    fail("REGISTRY_CHECKPOINT_PATH_INVALID");
   }
-  return readRegistry(registryPath);
+  const resolvedRegistry = path.resolve(registryPath);
+  const resolvedCheckpoint = checkpointPath ??
+    (resolvedRegistry === path.resolve(DEFAULT_REGISTRY)
+      ? DEFAULT_CHECKPOINT
+      : path.join(path.dirname(resolvedRegistry), "anchor.json"));
+  // E1 owns the no-follow, single-open read and verifies the registry/checkpoint pair.
+  return readRegistry(resolvedRegistry, resolvedCheckpoint);
 }
 
 function calendarYearFromTimestamp(value) {
@@ -161,7 +161,7 @@ function reportProgramme(options = {}) {
   const registryPath = options.registryPath ?? DEFAULT_REGISTRY;
   const programmePath = options.programmePath ?? DEFAULT_PROGRAMME;
   const config = loadProgramme(programmePath);
-  const state = readLedgerRegistry(registryPath, options.registryPath !== undefined);
+  const state = readLedgerRegistry(registryPath, options.checkpointPath);
   const registrations = registrationsByYear(state);
   const years = [...registrations.keys()].sort((a, b) => a - b).map((year) => {
     const entry = registrations.get(year);
@@ -194,7 +194,7 @@ function checkRegistration(options) {
   const registrationYear = observedAt.getUTCFullYear();
   if (registrationYear < 2000 || registrationYear > 9999) fail("REGISTRATION_YEAR_INVALID");
   const config = loadProgramme(programmePath);
-  const state = readLedgerRegistry(registryPath, options.registryPath !== undefined);
+  const state = readLedgerRegistry(registryPath, options.checkpointPath);
   const candidate = readCanonicalJson(candidatePath, "HYPOTHESIS", 1024 * 1024).value;
   const hypothesis = validateHypothesis(candidate);
   const entry = registrationsByYear(state).get(registrationYear) || {
@@ -234,24 +234,26 @@ function checkRegistration(options) {
 function usage() {
   return [
     "Usage:",
-    "  node scripts/alpha-lab/programme.js report [registry.jsonl] [programme.json]",
-    "  node scripts/alpha-lab/programme.js check <hypothesis.json> [registry.jsonl] [programme.json]",
+    "  node scripts/alpha-lab/programme.js report [registry.jsonl] [programme.json] [checkpoint.json]",
+    "  node scripts/alpha-lab/programme.js check <hypothesis.json> [registry.jsonl] [programme.json] [checkpoint.json]",
   ].join("\n");
 }
 
 function main(argv = process.argv.slice(2), io = process) {
   const [command, ...args] = argv;
   try {
-    if (command === "report" && args.length <= 2) {
+    if (command === "report" && args.length <= 3) {
       const options = { programmePath: args.length > 1 ? args[1] : DEFAULT_PROGRAMME };
       if (args.length > 0) options.registryPath = args[0];
+      if (args.length > 2) options.checkpointPath = args[2];
       const result = reportProgramme(options);
       io.stdout.write(`${canonicalJson(result)}\n`);
       return 0;
     }
-    if (command === "check" && args.length >= 1 && args.length <= 3) {
+    if (command === "check" && args.length >= 1 && args.length <= 4) {
       const options = { candidatePath: args[0], programmePath: args.length > 2 ? args[2] : DEFAULT_PROGRAMME };
       if (args.length > 1) options.registryPath = args[1];
+      if (args.length > 3) options.checkpointPath = args[3];
       const result = checkRegistration(options);
       io.stdout.write(`${canonicalJson(result)}\n`);
       return result.withinBudget ? 0 : 3;

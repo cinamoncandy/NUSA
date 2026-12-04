@@ -4,42 +4,40 @@ current_alpha_lab_programme_e4_20261128:
   status: IN_PROGRESS
   branch: codex/alpha-lab-programme-ledger-20261128
   branch_base: main
-  base_sha: ae2c18172c99e3566abca32b0796a02dd911b47e
-  implementation_sha: 7f3b0e60d804ba66cc570a70783c964117184283
-  review_test_followup_sha: 52d6badc7d2509bf1339507a8fefb9ef0df1c44f
-  last_observed_pr_head_before_status_reconciliation: ca39be0e340742bdcef2ee07b276c79221e2d535
+  base_sha: ec1ead9762a9191730cfeda79c38f5ba92691455
+  pre_patch_head: d303288a428c88ceb41989128aa8fee5f962883e
   pull_request: 3358
   pull_request_state: DRAFT
   scope: offline_read_only_programme_alpha_ledger
-  owner_decisions:
-    - "Use the design's assumed annual alpha 0.05 as the initial editable config; owner may amend research/alpha-lab/programme.json."
-    - "Stack on E1 so report/check uses its canonical chain-verifying reader; do not duplicate or change registry writes."
   implementation:
     files:
       - scripts/alpha-lab/programme.js
       - tests/alpha-lab-programme.test.js
       - research/alpha-lab/programme.json
+    registry_read: "Uses merged E1 readRegistry(registryPath, checkpointPath); no lstat precheck in E4."
+    explicit_test_checkpoint: "Synthetic custom registry paths use sibling anchor.json unless a checkpoint path is supplied."
     registry_mutated: false
     market_data_read: false
     order_book_data_read: false
     production_or_trading_effect: false
   verification:
-    node_check: PASS
-    focused_tests: "11/11 PASS on review_test_followup_sha; includes terminal VERDICT and RETIRED alpha retention, plus valid-shaped digest and chain-link tampering. Earlier 9/9 implementation tests remain covered."
-    preflight: "npm run preflight PASS on the identical package script; pnpm wrapper could not start because the managed container cannot create its default store directory. No dependency install was attempted."
-    aipos_yaml: "PASS in preflight (893 files); repository portability, platform-independent tests, and Android release contract also PASS"
-    prior_exact_head_ci: "PASS 6/6 on ca39be0e340742bdcef2ee07b276c79221e2d535 (runs 47150402136, 47150402355, 47150402488, 47150402490, 47150402386, 47150402208)"
-    exact_head_ci: PENDING_AFTER_STATUS_RECONCILIATION
-    independent_review: PENDING_ON_UPDATED_HEAD
+    added_synthetic_regressions:
+      - "Missing checkpoint fails closed."
+      - "Checkpoint digest mismatch fails closed."
+      - "Symlink replacement at registry open fails closed on O_NOFOLLOW platforms."
+    exact_head_ci: PENDING_FOR_PATCH_HEAD
+    local_test_execution: "ISOLATED_TEMP_COPY_NODE24: node --check PASS; alpha-lab-programme 14/14 PASS; full-repository preflight NOT_RUN_NO_CHECKOUT"
+    independent_review: PENDING_NON_AUTHOR
+    prior_review_followup_tests: "11/11 PASS on earlier follow-up; historical and not evidence for this patch."
   review_findings:
-    p1_existing_e1: "OPEN: missing canonical registry is treated by E1 as an empty registry; budget-history loss can reset reported spend. Separate E1 anchored-registry work order is required before claiming complete programme-budget integrity or starting new registrations."
-    p2_toctou: "OPEN: E4 lstat then readRegistry has a time-of-check/time-of-use gap. Needs an E1 single-open strict-existing reader API and an E4 race regression; this change is outside the E4 subtask paths and is not silently folded into this PR."
-    p2_terminal_and_chain_tests: "RESOLVED: 11/11 synthetic E4 tests cover terminal verdict, retired hypothesis, no alpha refund, digest mismatch, and chain-link mismatch."
+    prior_e1_missing_registry_p1: "RESOLVED_BY_MERGED_E1_STRICT_READER: missing registry/checkpoint and mismatched checkpoint fail closed. Production checkpoint initialization remains a separate owner-authorized gate."
+    e4_lstat_toctou_p2: "PATCHED: E4 no longer performs a path-based lstat precheck; a synthetic open-time symlink replacement regression covers the strict reader."
+    terminal_and_chain_tests: "RESOLVED on the earlier E4 follow-up; preserved."
   known_limits:
-    - "E4's check command is an advisory snapshot, not an atomic reservation. Current E1 register enforces annual alpha from the verified registry while holding its append lock; use that register path for admission."
-    - "The precheck derives its year from the current UTC clock; callers cannot select a less-spent historical or future year."
-    - "annualAlpha is one current global policy value. Changing it recalculates all displayed years under the new policy; the config hash identifies the value, but this tool does not preserve per-year historical policy snapshots."
-    - "An explicitly supplied missing registry path fails closed. A missing canonical default registry remains indistinguishable from a legitimate empty first-use registry under the E1 reader contract."
-    - "No hypothesis or registry row was created by this E4 follow-up. During later status reconciliation, only the tracked registry path metadata and byte/line counts were read; row content was not printed or parsed, used as a fixture, or modified."
-  next: "Keep Draft. E1 integrity work order #3444 is READY_FOR_REVIEW but not owner-approved. Do not merge or register until E1 strict anchored reads and the separately authorized production checkpoint are implemented and verified. After this AIPOS status reconciliation, rerun exact-head CI and obtain fresh non-author review; then update the E4 caller to remove lstat prechecking once the E1 API is available. No merge or release."
+    - "E4 check is an advisory snapshot, not an atomic reservation. E1 register enforces the annual alpha policy inside its append lock."
+    - "annualAlpha remains the configured policy value; policy history is not stored by this reporter."
+    - "The production registry/checkpoint were not read, initialized, used as fixtures, or modified. Separate owner-authorized initialization is required before registration or comparison."
+    - "No market, order-book, hypothesis, or result data were accessed in this patch."
+    - "The main E1 AIPOS state is stale about PR #3447's Draft status; reconcile it before treating the state file as current evidence."
+  next: "Read exact-head CI and obtain non-author review for this patch. Keep Draft; do not use E4 output as admission or touch the production checkpoint."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
