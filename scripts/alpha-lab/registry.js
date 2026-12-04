@@ -33,6 +33,20 @@ function fail(code) {
   throw new Error(code);
 }
 
+function readBoundedDescriptor(fd, initialSize, tooLargeCode, changedCode) {
+  const buffer = Buffer.allocUnsafe(initialSize + 1);
+  let total = 0;
+  while (total < buffer.length) {
+    const count = fs.readSync(fd, buffer, total, buffer.length - total, total);
+    if (count === 0) break;
+    total += count;
+  }
+  if (total > MAX_REGISTRY_BYTES) fail(tooLargeCode);
+  const finalStat = fs.fstatSync(fd);
+  if (total !== initialSize || finalStat.size !== initialSize) fail(changedCode);
+  return buffer.subarray(0, total);
+}
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -140,7 +154,7 @@ function readRegularFile(filePath, missingCode) {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) fail("REGISTRY_FILE_NOT_REGULAR");
     if (stat.size > MAX_REGISTRY_BYTES) fail("REGISTRY_FILE_TOO_LARGE");
-    return fs.readFileSync(fd);
+    return readBoundedDescriptor(fd, stat.size, "REGISTRY_FILE_TOO_LARGE", "REGISTRY_FILE_CHANGED_DURING_READ");
   } finally {
     fs.closeSync(fd);
   }
@@ -150,7 +164,7 @@ function readRegularDescriptor(fd, errorPrefix) {
   const stat = fs.fstatSync(fd);
   if (!stat.isFile()) fail(`${errorPrefix}_FILE_NOT_REGULAR`);
   if (stat.size > MAX_REGISTRY_BYTES) fail(`${errorPrefix}_FILE_TOO_LARGE`);
-  return fs.readFileSync(fd);
+  return readBoundedDescriptor(fd, stat.size, `${errorPrefix}_FILE_TOO_LARGE`, `${errorPrefix}_FILE_CHANGED_DURING_READ`);
 }
 
 function resolveCheckpointPath(registryPath, checkpointPath) {

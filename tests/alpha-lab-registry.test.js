@@ -161,6 +161,27 @@ test("registry verification opens and reads one descriptor without path stat pre
   }
 });
 
+test("registry read is bounded and fails closed when the opened file grows after its size check", (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.directory, {recursive: true, force: true}));
+  const originalFstatSync = fs.fstatSync;
+  let appended = false;
+  fs.fstatSync = function (...args) {
+    const stat = originalFstatSync.apply(this, args);
+    if (!appended) {
+      appended = true;
+      fs.appendFileSync(f.registry, Buffer.from("x"));
+    }
+    return stat;
+  };
+  try {
+    assert.throws(() => readRegistry(f.registry), /REGISTRY_FILE_CHANGED_DURING_READ/);
+  } finally {
+    fs.fstatSync = originalFstatSync;
+  }
+  assert.equal(appended, true);
+});
+
 test("invalid UTF-8 and an oversized synthetic registry are refused through the opened file", () => {
   const f = fixture();
   fs.writeFileSync(f.registry, Buffer.from([0xff, 0x0a]));
