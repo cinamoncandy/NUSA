@@ -5,14 +5,27 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const f2b = require("../scripts/alpha-lab/f2b-evalue-power.js");
 const recorder = require("../scripts/alpha-lab/cross-section.js");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 
 const ZERO_SHA256 = "0".repeat(64);
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function refreshSyntheticRegistryCheckpoint(registryPath) {
+  const bytes = fs.readFileSync(registryPath);
+  const rows = bytes.length ? bytes.toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line)) : [];
+  const checkpoint = {
+    schemaVersion: 1,
+    registrySha256: sha256(bytes),
+    registrySequence: rows.length,
+    tailRowSha256: rows.length ? rows.at(-1).rowSha256 : ZERO_SHA256,
+  };
+  fs.writeFileSync(path.join(path.dirname(registryPath), "anchor.json"), recorder.canonicalJson(checkpoint) + "\n", { mode: 0o600 });
 }
 
 function specFor(id = "synthetic-fixture-only", hold = 20) {
@@ -60,9 +73,10 @@ function writeRegisteredFixture(directory, spec = specFor(), firstEvaluableDate 
   const registryPath = path.join(directory, "events.jsonl");
   const hypothesisPath = path.join(directory, "hypothesis.json");
   fs.writeFileSync(registryPath, recorder.canonicalJson(row) + "\n", { mode: 0o600 });
+  refreshSyntheticRegistryCheckpoint(registryPath);
   fs.writeFileSync(hypothesisPath, hypothesisText, { mode: 0o600 });
   fs.writeFileSync(path.join(directory, "programme.json"), recorder.canonicalJson({ annualAlpha: 0.05, schemaVersion: 1 }) + "\n", { mode: 0o600 });
-  return { spec, registryPath, hypothesisPath, registration: recorder.readRegistry(registryPath)[0] };
+  return { spec, registryPath, checkpointPath: path.join(directory, "anchor.json"), hypothesisPath, registration: recorder.readRegistry(registryPath)[0] };
 }
 
 function appendRegisteredFixture(registryPath, spec, firstEvaluableDate = "2026-12-10", recordedAtUtc = "2026-12-09T23:00:00.000Z") {
@@ -90,6 +104,7 @@ function appendRegisteredFixture(registryPath, spec, firstEvaluableDate = "2026-
   };
   const row = { ...body, rowSha256: sha256(Buffer.from(recorder.canonicalJson(body), "utf8")) };
   fs.appendFileSync(registryPath, recorder.canonicalJson(row) + "\n");
+  refreshSyntheticRegistryCheckpoint(registryPath);
 }
 
 function syntheticFetcher() {
@@ -144,6 +159,7 @@ function fixtureDirectory(t) {
   return root;
 }
 
+describe("E3 filesystem-backed registry and recorder contract", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry reads"}, () => {
 test("the registered hypothesis file and E1 row use exact canonical hashes", (t) => {
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
@@ -158,6 +174,8 @@ test("unregistered hypotheses fail before any public-data request", async (t) =>
   const root = fixtureDirectory(t);
   const fixture = writeRegisteredFixture(root);
   const emptyRegistry = path.join(root, "empty-events.jsonl");
+  fs.writeFileSync(emptyRegistry, "", { mode: 0o600 });
+  refreshSyntheticRegistryCheckpoint(emptyRegistry);
   let requests = 0;
   await assert.rejects(
     recorder.recordFromFile(fixture.hypothesisPath, path.join(root, "data"), {
@@ -791,6 +809,7 @@ test("terminal E1 verdicts and retirement stop future market-data access", async
   };
   const verdictRow = { ...verdictBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(verdictBody), "utf8")) };
   fs.appendFileSync(fixture.registryPath, recorder.canonicalJson(verdictRow) + "\n");
+  refreshSyntheticRegistryCheckpoint(fixture.registryPath);
   const registrations = recorder.readRegistry(fixture.registryPath);
   assert.equal(registrations[0].active, false);
   let requests = 0;
@@ -816,6 +835,7 @@ test("terminal E1 verdicts and retirement stop future market-data access", async
   };
   const retirementRow = { ...retirementBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(retirementBody), "utf8")) };
   fs.appendFileSync(retired.registryPath, recorder.canonicalJson(retirementRow) + "\n");
+  refreshSyntheticRegistryCheckpoint(retired.registryPath);
   assert.equal(recorder.readRegistry(retired.registryPath)[0].active, false);
 });
 
@@ -850,6 +870,7 @@ test("registry reader rejects a validly hashed later verdict when the first look
   const secondBody = { ...body, sequence: 3, previousRowSha256: firstRow.rowSha256 };
   const secondRow = { ...secondBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(secondBody), "utf8")) };
   fs.writeFileSync(fixture.registryPath, [registered, firstRow, secondRow].map((entry) => recorder.canonicalJson(entry)).join("\n") + "\n");
+  refreshSyntheticRegistryCheckpoint(fixture.registryPath);
   assert.equal(recorder.readRegistry(fixture.registryPath)[0].verdicts.length, 2);
 });
 
@@ -890,6 +911,7 @@ test("unsupported registered signals and observations past the last look never f
   };
   const supportedRow = { ...supportedBody, rowSha256: sha256(Buffer.from(recorder.canonicalJson(supportedBody), "utf8")) };
   fs.appendFileSync(unsupported.registryPath, recorder.canonicalJson(supportedRow) + "\n");
+  refreshSyntheticRegistryCheckpoint(unsupported.registryPath);
   const ready = recorder.listReadyRegistrations(unsupported.registryPath, new Date("2026-12-12T00:20:00.000Z"));
   assert.deepEqual(ready.ready.map((registration) => registration.spec.id), [supportedSpec.id]);
   assert.equal(ready.reason, null);
@@ -964,14 +986,19 @@ test("the combined baseline/adaptive e-process matches the synthetic F2b null an
   assert.ok(alternativePasses > 0, "IC 0.04 / hold 20 synthetic alternatives should pass at a nonzero rate");
 });
 
-test("the workflow readiness query is a no-op without a registered hypothesis and before the fetch date", (t) => {
+test("the workflow readiness query requires an anchored registry and is a no-op before the fetch date", (t) => {
   const root = fixtureDirectory(t);
   const absentRegistry = path.join(root, "missing-events.jsonl");
-  assert.deepEqual(recorder.listReadyRegistrations(absentRegistry, new Date("2026-12-20T00:20:00.000Z")), {
+  assert.throws(() => recorder.listReadyRegistrations(absentRegistry, new Date("2026-12-20T00:20:00.000Z")), /REGISTRY_FILE_MISSING/);
+  const emptyRegistry = path.join(root, "empty", "events.jsonl");
+  fs.mkdirSync(path.dirname(emptyRegistry), { recursive: true });
+  fs.writeFileSync(emptyRegistry, "", { mode: 0o600 });
+  refreshSyntheticRegistryCheckpoint(emptyRegistry);
+  assert.deepEqual(recorder.listReadyRegistrations(emptyRegistry, new Date("2026-12-20T00:20:00.000Z")), {
     ready: [],
     reason: "NO_ELIGIBLE_REGISTERED_HYPOTHESIS",
   });
-  assert.deepEqual(recorder.listReadyRegistrations(absentRegistry, new Date("2026-12-09T12:00:00.000Z")), {
+  assert.deepEqual(recorder.listReadyRegistrations(emptyRegistry, new Date("2026-12-09T12:00:00.000Z")), {
     ready: [],
     reason: "FETCH_DATE_NOT_REACHED",
   });
@@ -1259,6 +1286,11 @@ function checkpointSelectorFixture(t) {
   fs.mkdirSync(path.dirname(marker), { recursive: true });
   fs.mkdirSync(path.join(root, "scripts/alpha-lab"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "../scripts/alpha-lab/cross-section.js"), path.join(root, "scripts/alpha-lab/cross-section.js"));
+  fs.copyFileSync(path.join(__dirname, "../scripts/alpha-lab/registry.js"), path.join(root, "scripts/alpha-lab/registry.js"));
+  const syntheticRegistry = path.join(root, "research/alpha-lab/registry/events.jsonl");
+  fs.mkdirSync(path.dirname(syntheticRegistry), { recursive: true });
+  fs.writeFileSync(syntheticRegistry, Buffer.alloc(0), { mode: 0o600 });
+  refreshSyntheticRegistryCheckpoint(syntheticRegistry);
   fs.writeFileSync(path.join(root, "gh"), '#!/bin/sh\ncase "$2" in *artifacts*) echo "$ARTIFACTS";; */attempts/*) echo "$PRIOR_ATTEMPT";; *) echo "$RUNS";; esac\n', { mode: 0o700 });
   const boot = { state: "UNINITIALIZED" };
   const pinned = { state: "INITIALIZED", schemaVersion: 1, repositoryId: "42", workflowId: "7", genesisRunId: "10", registrySequence: 0, registryHeadSha256: ZERO_SHA256, ownerApprovedAtUtc: "2026-12-01T00:00:00Z" };
@@ -1337,4 +1369,13 @@ test("registry anchor must match a validated historical chain prefix", (t) => {
   const corrupted = {...rows[0], payload: {...rows[0].payload, hold: 999}};
   fs.writeFileSync(fixture.registryPath, recorder.canonicalJson(corrupted) + "\n");
   assert.throws(() => recorder.verifyRegistryAnchor(fixture.registryPath, 1, rows[0].rowSha256, "2026-12-10T00:00:00Z"), /REGISTRY_ROW_HASH_MISMATCH/);
+});
+});
+
+test("E3 refuses registry reads when O_NOFOLLOW is unavailable", {skip: supportsNoFollow}, (t) => {
+  const root = fixtureDirectory(t);
+  const registryPath = path.join(root, "events.jsonl");
+  fs.writeFileSync(registryPath, Buffer.alloc(0), {mode: 0o600});
+  refreshSyntheticRegistryCheckpoint(registryPath);
+  assert.throws(() => recorder.readRegistry(registryPath), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
 });
