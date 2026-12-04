@@ -411,8 +411,124 @@ test("non-running PAPER snapshots retain only a bounded sanitized diagnostic tup
     assert.deepEqual(result.evidence.failure_diagnostic, {
       observed_at: new Date(BASE_TIME).toISOString(),
       ...item.expected,
+      feed_diagnostics: {
+        disconnect_count: "UNKNOWN",
+        stale_gap_count: "UNKNOWN",
+        max_gap_ms: "UNKNOWN",
+        counts_since_utc: "UNKNOWN",
+        last_market_event_age: "UNKNOWN",
+      },
     });
     assert.doesNotMatch(JSON.stringify(result.evidence), /private-token|should-not-escape/);
+  }
+});
+
+test("failure diagnostics expose bounded public-feed counters without quote data", async () => {
+  const quotePriceSentinel = 987654321987;
+  const result = await runObservation({
+    snapshotOverrides: () => ({
+      markets: [{ market: "KRW-PRIVATE-SENTINEL", price: quotePriceSentinel }],
+      operations: {
+        runtimeState: "HALTED",
+        runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"],
+        schedulerRunning: true,
+        heartbeat: {
+          startedAt: BASE_TIME - 1_000,
+          lastHeartbeatAt: BASE_TIME,
+          lastError: "PAPER_ORDERBOOK_UNRECONCILED",
+          feedDisconnectCount: 2,
+          feedStaleGapCount: 3,
+          feedMaxGapMs: 31_283,
+          feedCountsSince: BASE_TIME - 20_000,
+          lastMarketEventAt: BASE_TIME - 31_283,
+        },
+      },
+    }),
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.equal(result.evidence.failure_code, "PAPER_RUNTIME_NOT_RUNNING");
+  assert.deepEqual(result.evidence.failure_diagnostic.feed_diagnostics, {
+    disconnect_count: 2,
+    stale_gap_count: 3,
+    max_gap_ms: 31_283,
+    counts_since_utc: new Date(BASE_TIME - 20_000).toISOString(),
+    last_market_event_age: "30S_TO_2M",
+  });
+  assert.doesNotMatch(JSON.stringify(result.evidence), /KRW-PRIVATE-SENTINEL/);
+  assert.doesNotMatch(JSON.stringify(result.evidence), new RegExp(`(?<![0-9])${quotePriceSentinel}(?![0-9])`));
+});
+
+test("invalid feed counters and future market-event times become UNKNOWN", async () => {
+  const result = await runObservation({
+    snapshotOverrides: () => ({
+      operations: {
+        runtimeState: "HALTED",
+        runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"],
+        schedulerRunning: true,
+        heartbeat: {
+          startedAt: BASE_TIME - 1_000,
+          lastHeartbeatAt: BASE_TIME,
+          lastError: "PAPER_ORDERBOOK_UNRECONCILED",
+          feedDisconnectCount: -1,
+          feedStaleGapCount: 1.5,
+          feedMaxGapMs: "31s",
+          feedCountsSince: BASE_TIME + 120_000,
+          lastMarketEventAt: BASE_TIME + 120_000,
+        },
+      },
+    }),
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.deepEqual(result.evidence.failure_diagnostic.feed_diagnostics, {
+    disconnect_count: "UNKNOWN",
+    stale_gap_count: "UNKNOWN",
+    max_gap_ms: "UNKNOWN",
+    counts_since_utc: "UNKNOWN",
+    last_market_event_age: "UNKNOWN",
+  });
+});
+
+test("market-event age diagnostics use closed bands and flag over-limit counters", async () => {
+  const cases = [
+    { ageMs: 30_000, expected: "0_TO_30S" },
+    { ageMs: 30_001, expected: "30S_TO_2M" },
+    { ageMs: 120_001, expected: "2M_TO_10M" },
+    { ageMs: 600_001, expected: "OVER_10M" },
+    { ageMs: -30_000, expected: "FUTURE_WITHIN_60S" },
+    { ageMs: -60_001, expected: "UNKNOWN" },
+  ];
+
+  for (const item of cases) {
+    const result = await runObservation({
+      snapshotOverrides: () => ({
+        operations: {
+          runtimeState: "HALTED",
+          runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"],
+          schedulerRunning: true,
+          heartbeat: {
+            startedAt: BASE_TIME - 1_000,
+            lastHeartbeatAt: BASE_TIME,
+            lastError: "PAPER_ORDERBOOK_UNRECONCILED",
+            feedDisconnectCount: 1_000_001,
+            feedStaleGapCount: 1,
+            feedMaxGapMs: 86_400_001,
+            feedCountsSince: BASE_TIME,
+            lastMarketEventAt: BASE_TIME - item.ageMs,
+          },
+        },
+      }),
+    });
+
+    assert.equal(result.status, "FAIL");
+    assert.deepEqual(result.evidence.failure_diagnostic.feed_diagnostics, {
+      disconnect_count: "OVER_LIMIT",
+      stale_gap_count: 1,
+      max_gap_ms: "OVER_LIMIT",
+      counts_since_utc: new Date(BASE_TIME).toISOString(),
+      last_market_event_age: item.expected,
+    });
   }
 });
 
