@@ -28,5 +28,5 @@ current_alpha_lab_status_v2_server_s3_20261204:
   independent_review: PENDING_NEW_HEAD
   owner_decision: "PR #3448 merged before fresh review repairs; PR #3449 remains Draft. Previous ACCEPT WITH P2 review is bound to 07f9d084 and is not approval of the new code. No host deployment, raw-source request, or feature-flag enablement was performed."
   unverified: "Exact-head GitHub checks for the new code/AIPOS commit; fresh non-author review; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. No CI artifacts were opened and no live source request or host mutation was performed."
-  next: "Update the existing Draft PR branch, verify checks on its exact new head without opening artifacts, then obtain fresh non-author review before any Ready transition. Merge only through the established bot path. Keep the source flag disabled; deployment and S4 remain separate."
+  next: "Verify GitHub checks on the updated exact PR head without opening artifacts, then obtain fresh non-author review before any Ready transition. Merge only through the established bot path. Keep the source flag disabled; deployment and S4 remain separate."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
