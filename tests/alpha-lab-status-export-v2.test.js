@@ -5,6 +5,7 @@ const { serializeStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const supportsNoFollow = Number.isSafeInteger(fs.constants.O_NOFOLLOW) && fs.constants.O_NOFOLLOW !== 0;
 const COHORT_UNIVERSE_PATH = path.resolve(__dirname, "../docs/research-data/broad-universe-filter-count-20bp-2026-11-24.json");
 const COHORT_UNIVERSE_BYTES = fs.readFileSync(COHORT_UNIVERSE_PATH);
 const COHORT_UNIVERSE_DOC = JSON.parse(COHORT_UNIVERSE_BYTES.toString("utf8"));
@@ -21,8 +22,8 @@ function syntheticRegistryState(specs = []) {
   return {rows: [], hypotheses, hashes: new Map(), semanticHashes: new Map()};
 }
 function buildForRegistryPath(inputs) {
-  const { registryPath, ...rest } = inputs;
-  const registryState = inputs.registryState || require("../scripts/alpha-lab/registry").readRegistry(registryPath);
+  const { registryPath, checkpointPath, ...rest } = inputs;
+  const registryState = inputs.registryState || require("../scripts/alpha-lab/registry").readRegistry(registryPath, checkpointPath);
   const { buildStatusV2 } = require("../scripts/alpha-lab/status-export-v2");
   return buildStatusV2({
     registryState,
@@ -283,17 +284,27 @@ test("CLI emits a fail-closed snapshot when the schedule file is missing", () =>
   try {
     const input = path.join(dir, "input.json");
     const registryPath = path.join(dir, "empty-registry.jsonl");
+    const checkpointPath = path.join(dir, "anchor.json");
     fs.writeFileSync(registryPath, "");
-    fs.writeFileSync(input, JSON.stringify({registryPath, cohortUniversePath: COHORT_UNIVERSE_PATH,
+    fs.writeFileSync(checkpointPath, `${require("../scripts/alpha-lab/registry").canonicalJson({schemaVersion: 1,
+      registrySha256: require("node:crypto").createHash("sha256").update(Buffer.alloc(0)).digest("hex"),
+      registrySequence: 0, tailRowSha256: "0".repeat(64)})}\n`);
+    fs.writeFileSync(input, JSON.stringify({registryPath, checkpointPath, cohortUniversePath: COHORT_UNIVERSE_PATH,
       schedulePath: path.join(dir, "missing"), scheduleSha256Pinned: null, observation: null, today: null,
       scheduleCommit: null, firstObservationRun: null, scheduleIsAncestorOfFirstRun: false,
       runEvent: null, reviewLedgerRows: []}));
     let output = "", error = "";
     const result = runCli([input], {stdout: {write: (s) => { output += s; }},
       stderr: {write: (s) => { error += s; }}});
-    assert.equal(result, 0);
-    assert.equal(error, "");
-    assert.deepEqual(JSON.parse(output), {schemaVersion: 2, hypotheses: []});
+    if (supportsNoFollow) {
+      assert.equal(result, 0);
+      assert.equal(error, "");
+      assert.deepEqual(JSON.parse(output), {schemaVersion: 2, hypotheses: []});
+    } else {
+      assert.equal(result, 1);
+      assert.match(error, /REGISTRY_NOFOLLOW_UNAVAILABLE/);
+      assert.equal(output, "", "an unsupported platform must not publish an empty snapshot");
+    }
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
 
@@ -460,7 +471,7 @@ test("builder performs no network requests or file writes for injected inputs", 
   const fs = require("node:fs"), http = require("node:http"), https = require("node:https");
   const { buildStatusV2, canonical } = require("../scripts/alpha-lab/status-export-v2");
   const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
-  const registryState = require("../scripts/alpha-lab/registry").readRegistry("/nonexistent/isolated-registry");
+  const registryState = syntheticRegistryState();
   const entry = {maxNoDataDays: 0, maxGapMarketDays: 0, evaluationPoints: [
     {evaluationDay: "2026-12-25", minimumOkDays: 20, lowSample: true}]};
   const scheduleBytes = canonical({cohort: "alpha-lab-cohort-1", schemaVersion: 1, windowFromDay: "2026-12-06",
@@ -620,11 +631,12 @@ test("a matching cohort ID with a different signal cannot receive cohort results
     runEvent: null, reviewLedgerRows: []}), /COHORT_REGISTRY_MISMATCH/);
 });
 
-test("E1 registry round-trips the pinned cohort universe including KRW-A", () => {
+test("E1 registry round-trips the pinned cohort universe including KRW-A", {skip: supportsNoFollow ? false : "requires O_NOFOLLOW for authoritative registry writes"}, () => {
   const { canonicalJson, readRegistry, registerHypothesis } = require("../scripts/alpha-lab/registry");
   const { HYPOTHESES } = require("../scripts/alpha-lab/cohort1");
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "alpha-lab-v2-e1-roundtrip-"));
   const registryPath = path.join(directory, "registry", "events.jsonl");
+  const checkpointPath = path.join(path.dirname(registryPath), "anchor.json");
   const hypothesisPath = path.join(directory, "hypothesis.json");
   const programmePath = path.join(directory, "programme.json");
   const hypothesis = {
@@ -639,14 +651,20 @@ test("E1 registry round-trips the pinned cohort universe including KRW-A", () =>
     looks: [{id: "L20", date: "2026-12-26"}],
   };
   try {
+    fs.mkdirSync(path.dirname(registryPath), {recursive: true});
+    fs.writeFileSync(registryPath, Buffer.alloc(0), {mode: 0o600});
+    fs.writeFileSync(checkpointPath, `${canonicalJson({schemaVersion: 1,
+      registrySha256: require("node:crypto").createHash("sha256").update(Buffer.alloc(0)).digest("hex"),
+      registrySequence: 0, tailRowSha256: "0".repeat(64)})}\n`);
     fs.writeFileSync(hypothesisPath, `${canonicalJson(hypothesis)}\n`);
     fs.writeFileSync(programmePath, `${canonicalJson({schemaVersion: 1, annualAlpha: 0.025})}\n`);
     assert.ok(COHORT_UNIVERSE.includes("KRW-A"));
     registerHypothesis(registryPath, hypothesisPath, {
       programmePath,
+      checkpointPath,
       now: () => new Date("2026-11-28T12:00:00.000Z"),
     });
-    const restored = readRegistry(registryPath).hypotheses.get(HYPOTHESES[0].id);
+    const restored = readRegistry(registryPath, checkpointPath).hypotheses.get(HYPOTHESES[0].id);
     assert.deepEqual(restored.universe, COHORT_UNIVERSE);
     assert.equal(restored.universe.includes("KRW-A"), true);
   } finally {

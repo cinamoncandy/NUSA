@@ -61,7 +61,7 @@ import { anonymousObservationEnabled, createAnonymousObservationScope, hasAuthor
 import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./liveReadinessHttp";
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
-import { handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
+import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
@@ -1031,7 +1031,13 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
       if (req.url === "/api/evolution-learning") { respond("evolution_learning", handleEvolutionLearningSupervisorHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadEvolutionLearning ?? (() => { throw new Error("Evolution learning snapshot not configured"); }) })); return; }
       // Alpha Lab state contains private hypothesis metadata, so it uses an explicit authenticated request
       // and is intentionally absent from the anonymous observation route allowlist.
-      if (req.url === "/api/alpha-lab/status") { respond("alpha_lab_status", handleAlphaLabStatusHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }) })); return; }
+      if (path === "/api/alpha-lab/status") {
+        respond("alpha_lab_status", await handleAlphaLabStatusHttp(dashboardRequest, {
+          tokenVerifier: requestTokenVerifier,
+          loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
+        }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }
       if (req.url === "/api/operator/users") { respond("operator_users", handleOperatorUserAccessHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, repository: userAccessRepository })); return; }
       if (req.url === "/api/settings/investment-allocation" && options.investmentAllocationSettings != null) {

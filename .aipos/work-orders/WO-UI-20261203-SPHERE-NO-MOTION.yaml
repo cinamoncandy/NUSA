@@ -1,0 +1,27 @@
+id: WO-UI-20261203-SPHERE-NO-MOTION
+title: "지금 판단 구: remove every event motion (glitch and sideways pull)"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-no-motion
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner asked to delete all sphere motion effects."
+objective: "A real decision, order or fill no longer moves the ball, its nodes or its lines. Events only change node colours (ice, pink, white). The slow turning stays; the owner can ask to remove it too."
+change:
+  - "apps/mobile/src/latticeSphere.tsx and latticeSphereModel.ts: remove glitchShift and magnetPull and their constants."
+  - "tests/mobile-lattice-sphere.test.js: replace the glitch and magnet tests with one pin that no event motion exists."
+not_changed:
+  - "Node colours, pulses, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Owner asked for this directly; Ready on the owner's word."
+unverified: "No device rendering was inspected."
