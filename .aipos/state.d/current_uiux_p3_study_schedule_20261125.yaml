@@ -1,0 +1,16 @@
+current_uiux_p3_study_schedule_20261125:
+  work_order: WO-UI-20261125-UIUX-P3-STUDY-SCHEDULE
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_NONAUTHOR_REVIEW
+  branch: claude/uiux-p3-study-schedule
+  pull_request: 3297
+  pull_request_state: OPEN_DRAFT
+  previous_head_sha: 7a18b5b439f9abe022339111d84283166d6d5917
+  current_main_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
+  code_merge_commit_sha: 16788b86ba2401eb3f3464a2ff8a1d7770586c2f
+  validation: "pnpm run preflight PASS; pnpm run build PASS; focused study schedule, mobile learning, cloud runtime, and cloud operations tests 190/190 PASS; AIPOS validators PASS; scoped PR diff whitespace check PASS."
+  merge_resolution: "Preserved latest main Alpha Lab and collect-only UI, then reconnected the scheduled-study data from the heartbeat to both App render paths and StudyTimeline."
+  exact_head_ci: PENDING_AFTER_PUSH
+  review: "No non-author review was performed. Keep Draft; do not claim independent approval or merge readiness."
+  unverified: "Exact-head GitHub checks after push; phone rendering; host runtime behavior; release after 2026-12-10. No host access, market-data request, or deployment."
+  next: "Check exact-head CI after push, retain Draft pending a genuine non-author review, and leave phone/host verification to their authorized steps."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
