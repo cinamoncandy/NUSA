@@ -31,13 +31,19 @@ Missing, malformed, or excessive values become `UNKNOWN` or `OVER_LIMIT`. Do not
 
 ## Validation and limits
 
-Local validation completed before opening the PR:
+Initial implementation validation before the review-driven correction:
 
 - `node --test tests/actual-paper-runtime-observation.test.js`: 41/41 passed.
 - `node --check scripts/actual-paper-runtime-e2e.js` and `git diff --check`: passed.
 - `pnpm run preflight`: passed, including Node 24.22.3 runtime, portability, platform-independent tests, Android release contract, AIPOS work-order status, and strict YAML parsing.
 - `pnpm run aipos:yaml`, `pnpm run aipos:drift`, `pnpm run aipos:provenance`, and `pnpm run aipos:conformance`: passed.
 
-GitHub exact-head CI has not yet run. The PR must remain Draft. Standard exact-head CI may run its existing one public-ticker check; do not manually rerun the failed workflow. No host access, deployment, market-history fetch/look, or order is authorized.
+The initial PR head `4994742ef3ce4ed34771ae67f58b27a8f338774b` passed exact-head GitHub CI 6/6 (runs `47354202541`, `47354202718`, `47354202561`, `47354202476`, `47354202771`, `47354202478`). The Actual PAPER standard check passed; its artifact was not opened. This evidence applies only to the initial head.
+
+## Review findings and correction
+
+A read-only review of the initial head found that negative or pre-2020 `lastMarketEventAt` values were classified as `OVER_10M`, and requested exact boundary and sensitive-field sentinel tests. The implementation now requires valid epoch timestamps from 2020 through the JavaScript Date maximum before calculating age. New synthetic tests cover exact inclusive counters/date skew and inject order, credential, account, raw-error, response-body, and unknown heartbeat sentinels. Focused tests pass 43/43; `node --check`, `git diff --check`, preflight, and AIPOS YAML/drift/provenance/conformance checks pass on the corrected working tree. The corrected code has not yet been pushed, so its exact-head CI is pending; do not reuse the initial head's CI as evidence for the corrected head.
+
+PR #3451 remains OPEN/Draft. Push the correction only after final local validation; then use standard exact-head CI, without manually rerunning the prior failed workflow. No host access, deployment, market-history fetch/look, or order is authorized.
 
 Even if new telemetry points to a provider/feed issue, this change is diagnostic only. A subsequent runtime fix requires separate evidence and scope; do not claim this work order resolves the underlying failure.

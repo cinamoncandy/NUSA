@@ -459,6 +459,92 @@ test("failure diagnostics expose bounded public-feed counters without quote data
   assert.doesNotMatch(JSON.stringify(result.evidence), new RegExp(`(?<![0-9])${quotePriceSentinel}(?![0-9])`));
 });
 
+test("failure diagnostics expose exact counter limits and the inclusive future timestamp boundary", async () => {
+  const result = await runObservation({
+    snapshotOverrides: () => ({
+      operations: {
+        runtimeState: "HALTED",
+        runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"],
+        schedulerRunning: true,
+        heartbeat: {
+          startedAt: BASE_TIME - 1_000,
+          lastHeartbeatAt: BASE_TIME,
+          lastError: "PAPER_ORDERBOOK_UNRECONCILED",
+          feedDisconnectCount: 1_000_000,
+          feedStaleGapCount: 1_000_000,
+          feedMaxGapMs: 86_400_000,
+          feedCountsSince: BASE_TIME + 60_000,
+          lastMarketEventAt: BASE_TIME,
+        },
+      },
+    }),
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.deepEqual(result.evidence.failure_diagnostic.feed_diagnostics, {
+    disconnect_count: 1_000_000,
+    stale_gap_count: 1_000_000,
+    max_gap_ms: 86_400_000,
+    counts_since_utc: new Date(BASE_TIME + 60_000).toISOString(),
+    last_market_event_age: "0_TO_30S",
+  });
+});
+
+test("failure diagnostics ignore unapproved heartbeat and operations fields", async () => {
+  const privateSentinels = [
+    "DIAG_SENTINEL_ORDER_ID_B9F2",
+    "DIAG_SENTINEL_ORDER_QUANTITY_C3A8",
+    "DIAG_SENTINEL_API_KEY_D5E1",
+    "DIAG_SENTINEL_CREDENTIAL_F7B4",
+    "DIAG_SENTINEL_ACCOUNT_ID_A2C6",
+    "DIAG_SENTINEL_ACCOUNT_BALANCE_E4D9",
+    "DIAG_SENTINEL_RAW_ERROR_8C31",
+    "DIAG_SENTINEL_RESPONSE_BODY_6F05",
+    "DIAG_SENTINEL_UNAPPROVED_HEARTBEAT_FIELD_2A73",
+  ];
+  const result = await runObservation({
+    snapshotOverrides: () => ({
+      operations: {
+        runtimeState: "HALTED",
+        runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"],
+        schedulerRunning: true,
+        orderId: privateSentinels[0],
+        orderQuantity: privateSentinels[1],
+        apiKey: privateSentinels[2],
+        credential: privateSentinels[3],
+        accountId: privateSentinels[4],
+        accountBalance: privateSentinels[5],
+        rawError: privateSentinels[6],
+        responseBody: privateSentinels[7],
+        heartbeat: {
+          startedAt: BASE_TIME - 1_000,
+          lastHeartbeatAt: BASE_TIME,
+          lastError: "PAPER_ORDERBOOK_UNRECONCILED",
+          feedDisconnectCount: 1,
+          feedStaleGapCount: 2,
+          feedMaxGapMs: 3,
+          feedCountsSince: BASE_TIME,
+          lastMarketEventAt: BASE_TIME,
+          orderId: privateSentinels[0],
+          orderQuantity: privateSentinels[1],
+          apiKey: privateSentinels[2],
+          credential: privateSentinels[3],
+          accountId: privateSentinels[4],
+          accountBalance: privateSentinels[5],
+          rawError: privateSentinels[6],
+          responseBody: privateSentinels[7],
+          unapprovedField: privateSentinels[8],
+        },
+      },
+    }),
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.equal(result.evidence.failure_code, "PAPER_RUNTIME_NOT_RUNNING");
+  const serializedEvidence = JSON.stringify(result.evidence);
+  for (const sentinel of privateSentinels) assert.doesNotMatch(serializedEvidence, new RegExp(sentinel));
+});
+
 test("invalid feed counters and future market-event times become UNKNOWN", async () => {
   const result = await runObservation({
     snapshotOverrides: () => ({
@@ -494,10 +580,15 @@ test("market-event age diagnostics use closed bands and flag over-limit counters
   const cases = [
     { ageMs: 30_000, expected: "0_TO_30S" },
     { ageMs: 30_001, expected: "30S_TO_2M" },
+    { ageMs: 120_000, expected: "30S_TO_2M" },
     { ageMs: 120_001, expected: "2M_TO_10M" },
+    { ageMs: 600_000, expected: "2M_TO_10M" },
     { ageMs: 600_001, expected: "OVER_10M" },
     { ageMs: -30_000, expected: "FUTURE_WITHIN_60S" },
+    { ageMs: -60_000, expected: "FUTURE_WITHIN_60S" },
     { ageMs: -60_001, expected: "UNKNOWN" },
+    { eventAtMs: 1, expected: "UNKNOWN" },
+    { eventAtMs: -1, expected: "UNKNOWN" },
   ];
 
   for (const item of cases) {
@@ -515,7 +606,7 @@ test("market-event age diagnostics use closed bands and flag over-limit counters
             feedStaleGapCount: 1,
             feedMaxGapMs: 86_400_001,
             feedCountsSince: BASE_TIME,
-            lastMarketEventAt: BASE_TIME - item.ageMs,
+            lastMarketEventAt: item.eventAtMs ?? BASE_TIME - item.ageMs,
           },
         },
       }),

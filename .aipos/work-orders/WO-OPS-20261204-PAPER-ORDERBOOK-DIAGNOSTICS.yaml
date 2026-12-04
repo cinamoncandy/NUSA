@@ -21,8 +21,8 @@ scope:
   - "Emit disconnect_count and stale_gap_count as nonnegative safe integers up to 1,000,000; emit OVER_LIMIT above that bound and UNKNOWN for absent or malformed values."
   - "Emit max_gap_ms as a nonnegative safe integer up to 86,400,000; emit OVER_LIMIT above that bound and UNKNOWN for absent or malformed values."
   - "Emit counts_since_utc only when feedCountsSince is a safe epoch-millisecond value from 2020 onward and no more than 60 seconds after the diagnostic observation time; otherwise emit UNKNOWN."
-  - "Emit last_market_event_age as one of 0_TO_30S, 30S_TO_2M, 2M_TO_10M, OVER_10M, FUTURE_WITHIN_60S, or UNKNOWN. Derive it from the existing lastMarketEventAt timestamp and observation time; never emit the raw market event timestamp."
-  - "Add synthetic-only tests for valid counters, absent and malformed counters, each age band, over-limit values, and non-disclosure of market symbols and quote-price sentinels."
+  - "Emit last_market_event_age as one of 0_TO_30S, 30S_TO_2M, 2M_TO_10M, OVER_10M, FUTURE_WITHIN_60S, or UNKNOWN. Require lastMarketEventAt to be a safe epoch-millisecond timestamp from 2020 onward and within the JavaScript Date range; reject timestamps more than 60 seconds after observation as UNKNOWN. Never emit the raw market event timestamp."
+  - "Add synthetic-only tests for valid counters, absent and malformed counters, exact inclusive counter/date boundaries, every age-band boundary, pre-2020 and invalid timestamps, over-limit values, and non-disclosure of market symbols, quote prices, order identifiers/quantities, credentials, account values, raw errors, response bodies, and unapproved heartbeat fields."
   - "Record the diagnosis and limits in a handoff and a new state.d entry."
 exclusions:
   - "No change to apps/cloud runtime, Upbit REST/WebSocket handling, orderbook reconciliation, risk, scheduler, writer lease, readiness, observation classification, minimum/maximum duration, decision-cycle threshold, retries, or authority."
@@ -32,7 +32,9 @@ exclusions:
 acceptance:
   - "A synthetic HALTED/KILL_SWITCH_ACTIVE/PAPER_ORDERBOOK_UNRECONCILED snapshot preserves the same FAIL classification and includes the bounded feed_diagnostics object."
   - "Missing, malformed, future-dated, or out-of-range telemetry produces UNKNOWN or OVER_LIMIT and never throws or changes the failure decision."
-  - "Tests prove the failure evidence omits market-name and quote-price sentinels."
+  - "lastMarketEventAt values before 2020, outside the Date range, or more than 60 seconds ahead produce UNKNOWN; exact 60-second future skew is accepted."
+  - "Tests cover the inclusive 1,000,000 counter and 86,400,000 ms gap limits, 120,000/600,000 ms age boundaries, and the inclusive 60-second future boundary for both permitted timestamps."
+  - "Tests prove the failure evidence omits market-name, quote-price, order, credential, account, raw-error, response-body, and unknown-field sentinels."
   - "No new retry, grace period, success path, runtime behavior, or authority is introduced."
   - "Focused tests, syntax check, AIPOS validation, and preflight pass before opening a Draft implementation PR."
   - "Any later Actual PAPER run is standard exact-head CI only; do not manually rerun the failed job. Inspect only the new safe diagnostic fields if it fails."
@@ -60,13 +62,17 @@ verification_commands:
   - "pnpm run aipos:conformance"
   - "pnpm run preflight"
 validation_record:
-  local_status: PASS
-  focused_test: "node --test tests/actual-paper-runtime-observation.test.js — 41/41 pass"
-  syntax_and_diff: "node --check scripts/actual-paper-runtime-e2e.js and git diff --check — pass"
-  preflight: "pnpm run preflight — pass; Node 24.22.3 runtime, portability, platform-independent tests, Android contract, AIPOS status and YAML checks"
-  aipos_yaml: "PASS — 904 files"
-  aipos_drift: PASS
-  aipos_provenance: PASS
-  aipos_conformance: PASS
-  github_ci: "Not yet run; branch push and Draft PR will start normal exact-head CI."
-next_action: "Open a Draft implementation PR from the validated branch. Keep it Draft. Do not rerun Actual PAPER manually; wait for exact-head CI and use only sanitized feed diagnostics to decide whether a separate root-cause work order is justified."
+  initial_pr_head: 4994742ef3ce4ed34771ae67f58b27a8f338774b
+  initial_exact_head_ci: "PASS 6/6; CI 47354202541, Actual PAPER 47354202718, Activation 47354202561, Transport 47354202476, Capability 47354202771, Broker 47354202478."
+  review: "User-provided read-only review: ACCEPT WITH P2/P3. P2: invalid pre-2020 lastMarketEventAt values were categorized as OVER_10M. P3: add exact boundary and broader sensitive-field non-disclosure tests; clarify AIPOS status."
+  review_fix_validation:
+    local_status: PASS
+    focused_test: "node --test tests/actual-paper-runtime-observation.test.js — 43/43 pass"
+    syntax_and_diff: "node --check scripts/actual-paper-runtime-e2e.js and git diff --check — pass"
+    preflight: "pnpm run preflight — pass; Node 24.22.3 runtime, portability, platform-independent tests, Android contract, AIPOS status and strict YAML checks"
+    aipos_yaml: "PASS — 906 files"
+    aipos_drift: PASS
+    aipos_provenance: PASS
+    aipos_conformance: PASS
+    corrected_head_ci: "Pending push to existing Draft PR #3451; the initial head's CI is not evidence for the corrected head."
+next_action: "Commit and push the validated review fixes to existing Draft PR #3451. Keep Draft. Do not rerun Actual PAPER manually; use standard exact-head CI only and inspect only safe diagnostic fields if it fails."

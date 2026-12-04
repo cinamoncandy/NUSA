@@ -520,7 +520,9 @@ function safeRuntimeFailureDiagnostic(response, observedAtMs) {
     : "UNKNOWN";
   const lastMarketEventAt = heartbeat?.lastMarketEventAt;
   let lastMarketEventAge = "UNKNOWN";
-  if (Number.isSafeInteger(lastMarketEventAt) && Number.isSafeInteger(observedAtMs)) {
+  if (Number.isSafeInteger(lastMarketEventAt) && lastMarketEventAt >= MIN_DIAGNOSTIC_EPOCH_MS
+    && lastMarketEventAt <= MAX_DIAGNOSTIC_DATE_MS && Number.isSafeInteger(observedAtMs)
+    && observedAtMs >= MIN_DIAGNOSTIC_EPOCH_MS && observedAtMs <= MAX_DIAGNOSTIC_DATE_MS) {
     const ageMs = observedAtMs - lastMarketEventAt;
     if (!Number.isSafeInteger(ageMs) || ageMs < -MAX_DIAGNOSTIC_FUTURE_SKEW_MS) lastMarketEventAge = "UNKNOWN";
     else if (ageMs < 0) lastMarketEventAge = "FUTURE_WITHIN_60S";
