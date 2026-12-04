@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   ALPHA_LAB_STATUS_V2_MAX_AGE_MS,
   ALPHA_LAB_STATUS_V2_RAW_ROOT,
+  ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS,
   AlphaLabStatusV2PublishedSource,
   validatePublishedAlphaLabStatusV2,
 } from "./alphaLabStatusV2Source";
@@ -194,7 +195,8 @@ test("a failed cold-start fetch is retried only after the five-minute attempt in
   }
 });
 
-test("a runtime-disabled source closes its timer and makes no further request until re-enabled", async () => {
+test("a runtime-disabled source closes its timer and makes no further request until re-enabled", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
   let enabled = true;
   let calls = 0;
   const files = makeFiles();
@@ -212,9 +214,11 @@ test("a runtime-disabled source closes its timer and makes no further request un
     assert.equal(calls, 2);
     enabled = false;
     await assert.rejects(source.load(), /ALPHA_LAB_STATUS_SOURCE_DISABLED/);
-    assert.equal(await source.refresh(), false);
-    assert.equal(calls, 2);
+    t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
     enabled = true;
+    // The disabled interval callback must clear the old timer; without a fresh load, the next interval cannot fetch.
+    t.mock.timers.tick(ALPHA_LAB_STATUS_V2_REFRESH_INTERVAL_MS);
+    assert.equal(calls, 2);
     assert.equal((await source.load()).hypotheses[0]?.recording.status, "RECORDING");
     assert.equal(calls, 2);
   } finally {
