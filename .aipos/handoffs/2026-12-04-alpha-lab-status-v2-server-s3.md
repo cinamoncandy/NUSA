@@ -4,7 +4,7 @@ Work order: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
 Branch: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
 Base: `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
 Implementation commit: `83befb3a7a946a78fb2a5e956f98c61c43ee5775`.
-Draft PR: [#3448](https://github.com/cinamoncandy/NUSA/pull/3448), currently based on `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
+PR: [#3448](https://github.com/cinamoncandy/NUSA/pull/3448), currently Ready for review at the owner's request and based on `f88470ea68e68b36d9932fd7f40b9aad168882b8`.
 
 ## Change
 
@@ -24,6 +24,14 @@ No market source, prices, registry, schedule, review ledger, recorder, publisher
 - PR #3448 was opened Draft at `17bed7445e326ef7437d530f531c43c1b8bf46f4`; at that time, seven workflow runs were in progress and the PR was mergeable. The AIPOS reconciliation commit below will move HEAD, so those runs are not evidence for the resulting PR head.
 - No real outbound source request, host test, workflow dispatch, CI artifact read, or deployment was performed.
 
+## Exact-head CI failure and repair
+
+- The pre-fix exact PR HEAD `5b568348af9b10cb90facdfbb356f170425968a7` had `coverage-core-0` fail in `tests/mobile-alpha-lab-status.test.js`. Its static assertion required `/api/alpha-lab/status` and `handleAlphaLabStatusHttp(dashboardRequest` on one line, while the current authenticated route parses `path` and then awaits the handler in a block.
+- Updated the regression assertion to locate that path's route block, require the awaited authenticated handler, and require schema URL extraction in that same block. `node --test tests/mobile-alpha-lab-status.test.js` passes 2/2 locally. The production route was not changed.
+- The fix and this handoff update are local and pending push; no exact-head CI exists for them yet. Do not treat the pre-fix CI as passing.
+- The owner requested Ready, merge and deployment; the PR is Ready. Merge still requires new exact-head CI and a fresh non-author review per the work order. The established bot merge path remains required.
+- The connected `nusa-paper-codex` host is offline; the connected `nusa-datascale` host's role as the production app host is unverified. The v2 source flag remains disabled. The work order forbids changing host configuration or the network allow-list; enabling the raw-content source remains a separate owner decision.
+
 ## Remaining
 
-The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. After the AIPOS-only synchronization commit, fetch PR #3448's new exact head and confirm its own checks without opening artifacts, then request fresh independent review. Keep S4 phone rollout separate and do not mark Ready, merge, or deploy here.
+The feature flag remains unset, so the production route returns the fixed 503 for v2 until the separately approved final source-read step. That later step must confirm the exact raw-content allow-list entry and then set the flag; neither is part of S3. Push the current regression repair, verify its exact-head checks without opening artifacts, and obtain a fresh independent review after 16:00 KST. Merge only through the established bot path. Deploy only after merge and a confirmed production host/allow-list decision; keep S4 phone rollout separate until S3 is deployed.
