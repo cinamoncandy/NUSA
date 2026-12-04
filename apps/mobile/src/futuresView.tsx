@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { IslandCore } from "./islandCore";
-import { futuresIsland } from "./islandCoreModel";
+import { LatticeSphere } from "./latticeSphere";
+import { CornerSphere, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 import { IslandWidth } from "./islandWidth";
 import { AiShell } from "./aiKit";
 import { futuresScreenChip } from "./stageTraceModel";
@@ -10,7 +10,7 @@ import { FUTURES_SAMPLE_NOW, FUTURES_SAMPLE_SNAPSHOT } from "./futuresSample";
 import { buildFuturesScreen } from "./futuresScreenModel";
 import { futuresSafetyRows } from "./futuresSafetyRows";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
-import { CalmRow } from "./uiKit";
+import { CalmRow, CalmTiles } from "./uiKit";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 import { readableFont } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
@@ -30,13 +30,18 @@ export function FuturesView({ futures = null }: Readonly<{ futures?: unknown }>)
     { title: "고정 한도", rows: futuresSafetyRows() },
   ];
   return <AiShell chip={futuresScreenChip(model.started, preview, model.resting)}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="futures-view">
-    <InstrumentHero index="04 / 선물" lines={[{ text: model.headline[0] }, { text: model.headline[1], amber: !model.started }]} />
+    {model.started
+      ? <InstrumentHero index="04 / 선물" lines={[{ text: model.headline[0] }, { text: model.headline[1] }]} />
+      : <View style={styles.heroWrap}>
+        <InstrumentHero index="04 / 선물" reserve={CORNER_SPHERE_RESERVE} lines={[{ text: model.headline[0] }, { text: model.headline[1], amber: true }]} />
+        <View style={styles.heroSphere} pointerEvents="none"><CornerSphere testID="futures-empty-sphere" /></View>
+      </View>}
     <View style={styles.sub}><SectionLabel left={model.sub} /></View>
-    <IslandWidth>{(w) => <IslandCore decisionCount={null} orderCount={null} live={false} width={w} reducedMotion={reduced} still={futuresIsland(model.started, model.headline)} testID="futures-island" />}</IslandWidth>
+    {model.started ? <IslandWidth>{(w) => <LatticeSphere decisionCount={null} orderCount={null} live={false} still width={Math.min(w, 260)} reducedMotion={reduced} testID="futures-sphere" />}</IslandWidth> : null}
     {preview ? <View style={styles.banner} testID="futures-preview-banner" accessible accessibilityLabel="예시 데이터예요. 실제 거래가 아니에요"><Text style={[fieldFonts.mono, styles.bannerText]}>예시 데이터 · 실제 거래가 아니에요</Text></View> : null}
     {sections.map((s, g) => <Reveal key={s.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={s.title} right={`${s.rows.length}`} />
-      {s.rows.map((row, i) => <View key={`${i}-${row.label}`}>
+      {s.title === "상태" ? <CalmTiles rows={s.rows} testID="futures-status-tiles" /> : s.rows.map((row, i) => <View key={`${i}-${row.label}`}>
         <CalmRow label={row.label} hint={row.hint} value={row.value} tone={row.tone} />
         {s.bars && "bar" in row && row.bar ? <UsageBar bar={row.bar} tone={row.tone} /> : null}
       </View>)}
@@ -67,6 +72,8 @@ function UsageBar({ bar, tone }: { readonly bar: FuturesBar; readonly tone: Calm
 }
 
 const styles = StyleSheet.create({
+  heroWrap: { position: "relative" },
+  heroSphere: { position: "absolute", right: 20, top: 14, width: 76, height: 76 },
   track: { height: 4, backgroundColor: calmColors.line, marginTop: -6, marginBottom: 12, position: "relative" },
   fill: { position: "absolute", left: 0, top: 0, bottom: 0 },
   limitLine: { position: "absolute", top: -3, bottom: -3, width: 1, marginLeft: -1, backgroundColor: calmColors.attention },

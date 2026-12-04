@@ -1,7 +1,9 @@
+import { fieldFonts } from "./fieldFonts";
 import React from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useTheme } from "./ThemeProvider";
 import { fieldRadii, labelFont, readableFont } from "./designSystem";
+import { CornerSphere, CORNER_SPHERE_HEAD_MIN_HEIGHT, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 
 export type IntelligenceTone = "neutral" | "primary" | "success" | "warning" | "danger" | "info";
 
@@ -27,16 +29,18 @@ export function AuthorityRail({ detail, status, tone = "success", testID }: Read
   </View>;
 }
 
-export function ScreenLead({ eyebrow, title, detail, badge, badgeTone = "neutral", testID }: Readonly<{ eyebrow: string; title: string; detail: string; badge?: string; badgeTone?: IntelligenceTone; testID?: string }>) {
+export function ScreenLead({ eyebrow, title, detail, badge, badgeTone = "neutral", testID, sphere = false }: Readonly<{ /** Opt-in: a small still lattice sphere in the corner; the text keeps clear of it. */ sphere?: boolean; eyebrow: string; title: string; detail: string; badge?: string; badgeTone?: IntelligenceTone; testID?: string }>) {
   const { theme } = useTheme();
   const badgeColor = toneColor(theme, badgeTone);
-  return <View style={styles.lead} testID={testID}>
-    <View style={styles.leadTopRow}>
+  const clear = sphere ? { paddingRight: CORNER_SPHERE_RESERVE } : null;
+  return <View style={[styles.lead, sphere ? { minHeight: CORNER_SPHERE_HEAD_MIN_HEIGHT } : null]} testID={testID}>
+    {sphere ? <CornerSphere testID="screen-lead-sphere" /> : null}
+    <View style={[styles.leadTopRow, clear]}>
       <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>{eyebrow}</Text>
       {badge ? <View style={[styles.badge, { borderColor: badgeColor }]}><Text style={[styles.badgeText, { color: badgeColor }]}>{badge}</Text></View> : null}
     </View>
-    <Text style={[styles.leadTitle, { color: theme.colors.text }]}>{title}</Text>
-    <Text style={[styles.leadDetail, { color: theme.colors.textMuted }]}>{detail}</Text>
+    <Text style={[styles.leadTitle, clear, { color: theme.colors.text }]}>{title}</Text>
+    <Text style={[styles.leadDetail, clear, { color: theme.colors.textMuted }]}>{detail}</Text>
   </View>;
 }
 
@@ -80,7 +84,8 @@ export function FactRow({ label, value, note, tone = "neutral", testID }: Readon
 export function StateNotice({ title, detail, tone = "warning", testID }: Readonly<{ title: string; detail: string; tone?: IntelligenceTone; testID?: string }>) {
   const { theme } = useTheme();
   const color = toneColor(theme, tone);
-  return <View style={[styles.notice, { borderColor: color, backgroundColor: theme.colors.surfaceSunken }]} testID={testID}>
+  return <View style={[styles.notice, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceSunken }]} testID={testID}>
+    <View style={[styles.noticeBar, { backgroundColor: color }]} />
     <Text style={[styles.noticeTitle, { color }]}>{title}</Text>
     <Text style={[styles.noticeDetail, { color: theme.colors.textMuted }]}>{detail}</Text>
   </View>;
@@ -96,8 +101,9 @@ const styles = StyleSheet.create({
   authorityStatusText: { fontSize: labelFont(12), lineHeight: 16, fontWeight: "600" },
   lead: { gap: 4, paddingTop: 2 },
   leadTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
-  eyebrow: { fontSize: labelFont(9), lineHeight: 15, fontWeight: "600", letterSpacing: 0.1 },
-  leadTitle: { fontSize: 24, lineHeight: 30, fontWeight: "600", letterSpacing: -0.65 },
+  eyebrow: { fontSize: labelFont(9), lineHeight: 15, letterSpacing: 0.6, ...fieldFonts.monoMedium },
+  // The shared head: the same light display face and size as the 기록 / 더보기 hero title.
+  leadTitle: { fontSize: 28, lineHeight: 36, ...fieldFonts.displayLight },
   leadDetail: { maxWidth: 720, fontSize: readableFont(11), lineHeight: 17 },
   badge: { minHeight: 24, borderRadius: 999, borderWidth: 1, justifyContent: "center", paddingHorizontal: 8 },
   badgeText: { fontSize: labelFont(8), lineHeight: 15, fontWeight: "600", letterSpacing: 0 },
@@ -117,7 +123,9 @@ const styles = StyleSheet.create({
   factLabel: { fontSize: readableFont(11), lineHeight: 17, fontWeight: "500" },
   factNote: { fontSize: readableFont(10), lineHeight: 17 },
   factValue: { maxWidth: "52%", textAlign: "right", fontSize: 13, lineHeight: 18, fontWeight: "500", fontVariant: ["tabular-nums"] },
-  notice: { borderWidth: 1, borderRadius: fieldRadii.md, padding: 13, gap: 4 },
+  notice: { borderWidth: StyleSheet.hairlineWidth, borderRadius: fieldRadii.lg, paddingVertical: 14, paddingLeft: 18, paddingRight: 14, gap: 4, overflow: "hidden" },
+  // The tone lives in one slim bar on the left edge, not in a bright outline around the whole box.
+  noticeBar: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3 },
   noticeTitle: { fontSize: 12, lineHeight: 17, fontWeight: "600" },
   noticeDetail: { fontSize: readableFont(11), lineHeight: 17 },
 });

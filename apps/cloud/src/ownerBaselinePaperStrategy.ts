@@ -95,10 +95,21 @@ export const OWNER_BASELINE_CODE_IDENTITY: string = sha256({ ownerBaselineImplem
 export function ownerBaselineStrategySpec(sourceCommitSha: string): PaperCandidateStrategySpec {
   const deployedCommit = sourceCommitSha.trim().toLowerCase();
   if (!isOwnerBaselineSourceCommitSha(deployedCommit)) throw new Error("owner baseline strategy requires the exact 40-hex source commit");
-  const parameters = Object.freeze({ shortPeriod: 5, longPeriod: 20 });
-  const identity = { candidateId: OWNER_BASELINE_CANDIDATE_ID, familyId: "sma-crossover", lineageId: "owner-baseline", parameters, costModelVersion: "nusa-paper-cost-v1" };
+  const identity = ownerBaselineSpecificationIdentity();
   return Object.freeze({ ...identity, specificationHash: sha256(identity), codeSha: OWNER_BASELINE_CODE_IDENTITY });
 }
+
+/** The exact object the baseline's specification hash is taken over. One function, used by the binding and by the pinned constant below. */
+function ownerBaselineSpecificationIdentity() {
+  const parameters = Object.freeze({ shortPeriod: 5, longPeriod: 20 });
+  return { candidateId: OWNER_BASELINE_CANDIDATE_ID, familyId: "sma-crossover", lineageId: "owner-baseline", parameters, costModelVersion: "nusa-paper-cost-v1" };
+}
+
+/**
+ * CP8: the baseline's specification hash, computed by the same function the binding uses (never typed by hand). A commissioning grant pins
+ * this value; any change of the id, family, lineage, parameters or cost model version changes it and the boundary then refuses.
+ */
+export const OWNER_BASELINE_SPECIFICATION_HASH: string = sha256(ownerBaselineSpecificationIdentity());
 
 /** Deterministic baseline binding for one market and Asia/Seoul day, so a restart or a deploy keeps the same binding. */
 export function ownerBaselineBinding(market: string, decisionAt: number, sourceCommitSha: string): PaperCandidateExecutionBinding {

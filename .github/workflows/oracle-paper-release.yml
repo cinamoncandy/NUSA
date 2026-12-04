@@ -22,12 +22,11 @@ on:
         default: false
         type: boolean
       activation:
-        description: "helper = the reviewed host helper activates (default, unchanged). controller = the host controller release verb (needs the controller that has the release verb and its runner rule)."
+        description: "Controller is the only supported normal activation route. Existing dispatch callers must select controller."
         required: false
-        default: helper
+        default: controller
         type: choice
         options:
-          - helper
           - controller
 
 permissions:
@@ -80,6 +79,13 @@ jobs:
         with:
           node-version: 24
 
+      - name: Require controller-only activation before backup
+        env:
+          ACTIVATION: ${{ inputs.activation }}
+        run: |
+          set -euo pipefail
+          node -e 'const { isControllerActivation } = require("./scripts/release-verdict.js"); if (!isControllerActivation(process.env.ACTIVATION)) { console.error("Only activation=controller is supported"); process.exit(1); }'
+
       - name: Install locked dependencies and build
         run: |
           set -euo pipefail
@@ -127,6 +133,8 @@ jobs:
   backup:
     name: Back up exact-main Cloud PAPER state
     needs: prepare
+    # Only the literal boolean true (not a missing, string, or otherwise ambiguous value) may skip the backup.
+    if: ${{ toJSON(inputs.stage_only) != 'true' }}
     # Backup is isolated from activation so a slow verified backup can fail before any release
     # switch. The step budget is derived from the observed production envelope below; it does not
     # consume the separate 40-minute stage/preflight/activation job budget.
@@ -205,6 +213,9 @@ jobs:
   release:
     name: Release exact-main Cloud PAPER runtime
     needs: [prepare, backup]
+    # Always override GitHub's default success() so stage_only can proceed after the intentional
+    # backup skip. Every other input requires a successful backup; a skipped/failed backup blocks activation.
+    if: ${{ always() && needs.prepare.result == 'success' && ((toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped') || (toJSON(inputs.stage_only) != 'true' && needs.backup.result == 'success')) }}
     # Backup has its own bounded job/step above. Keep the release mutation window independently
     # bounded so stage/preflight/activation cannot inherit a long backup timeout.
     runs-on: [self-hosted, Linux, nusa-paper-host]
@@ -284,15 +295,11 @@ jobs:
             exit 1
           }
 
-      - name: Atomically activate exact release and prove both runtimes (helper)
-        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'helper'
-        run: sudo "$STEP" activate "$SOURCE_SHA"
-
       # The controller runs the same reviewed helper as a child under its own start gate, verifies the runtime itself and
       # records the build; its one-line result is the outcome (only DEPLOYED is a deployment; the verdict job checks it again).
       - name: Release through the host controller
         id: controller
-        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'controller'
+        if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only
         run: |
           set +e -uo pipefail   # the runner shell is `bash -e`: without this a controller refusal aborts the step before its output is printed
           OUT="$(sudo /opt/nusa-control/nusa-control.sh release "$SOURCE_SHA")"; RC=$?
@@ -305,7 +312,7 @@ jobs:
       # The verdict job needs both in controller mode (an outcome alone is not enough).
       - name: Read the controller status (read-only)
         id: cstatus
-        if: always() && steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only && inputs.activation == 'controller'
+        if: always() && steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only
         run: |
           set -uo pipefail
           OUT="$(sudo /opt/nusa-control/nusa-control.sh status)" || true
@@ -355,14 +362,22 @@ jobs:
     timeout-minutes: 10
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
-      BACKUP_JOB: ${{ needs.backup.result }}
+      # The existing pure verdict requires a successful backup for deployments. Translate only
+      # the intentional stage_only skip into that neutral prerequisite; release outcome is still
+      # checked independently, and this can never turn a release failure into a deployment.
+      BACKUP_JOB: ${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' && 'success' || needs.backup.result }}
       RELEASE_JOB: ${{ needs.release.result }}
       DEPLOYMENT_RESULT: ${{ needs.release.outputs.deploymentResult }}
       CONTROLLER_OUTCOME: ${{ needs.release.outputs.controllerOutcome }}
-      ACTIVATION: ${{ inputs.activation }}
+      ACTIVATION: controller
       CONTROLLER_ACTIVE_SHA: ${{ needs.release.outputs.controllerActiveSha }}
       CONTROLLER_RUNTIME_OK: ${{ needs.release.outputs.controllerRuntimeOk }}
     steps:
+      - name: Explain the intentionally skipped stage_only backup
+        if: ${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' }}
+        run: |
+          printf '%s\n' 'Backup: not required for stage_only (skipped by design).' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.source_sha }}

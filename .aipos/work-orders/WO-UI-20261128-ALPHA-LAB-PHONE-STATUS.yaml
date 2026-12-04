@@ -1,0 +1,33 @@
+id: WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
+title: "Connect the display-only Alpha Lab status export to the authenticated phone Lab screen"
+status: IN_PROGRESS
+created: 2026-11-28
+implementation_branch: codex/WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
+assignee: codex
+reviewer: owner
+owner_decision: "2026-11-28: owner directed Codex to proceed with the proposed small user-facing slice: connect the existing E5 status export to the phone Lab screen. This work order records that direct scope instruction for the server/app integration."
+objective: "Expose the existing hash-chain-validated E5 registry projection through an authenticated, GET-only Cloud endpoint and show only hypothesis state, last verdict code and next look date in the existing mobile Lab screen."
+change:
+  - "packages/contracts/src/alphaLabStatus.ts and validation tests: exact-field schema, valid states/dates, duplicate rejection, no measurement fields."
+  - "apps/cloud/src/alphaLabStatusHttp.ts and alphaLabStatusSource.ts: authenticated read-only response from the existing E5 exporter; corrupt, missing or unavailable registry returns 503 rather than a false empty result."
+  - "apps/cloud/src/server.ts and runtime.ts: bind the route to the checked-out repository's E5 exporter. Do not add it to the anonymous observation allowlist."
+  - "apps/mobile/src/alphaLabStatusClient.ts, alphaLabStatusPanel.tsx, learningView.tsx and App.tsx: load via the verified endpoint and display registry state and next look date in Lab."
+  - "Tests for contract, authorization, source failure, verified-endpoint credential handling, and anonymous-route exclusion."
+not_changed:
+  - "Registry writes, hypothesis registration/verdict generation, prices, returns, order data, strategy promotion, PAPER order paths, Risk, permission, capital, limits, run mode, host units, deployment or service state."
+  - "Anonymous access to the new endpoint."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "Build with tsc -p tsconfig.json, then run the compiled focused tests for the shared contract, Cloud handler/source, mobile client, anonymous route boundary and Lab screen wiring."
+  - "Typecheck the mobile project with tsc -p apps/mobile/tsconfig.json --noEmit and run node scripts/lint-mobile.js."
+  - "Run the preflight component validators directly: check-runtime, repository-portability, platform-independent-tests, android-release-contract, and aipos-yaml."
+acceptance:
+  - "Independent review of the exact PR head; no merge, release or host operation by the implementer."
+unverified: "No deployed host or physical phone was changed or inspected. No live registry hypotheses or events.jsonl exist in this source tree; the endpoint returns 503 when the release bundle lacks that file. This PR does not create registry rows, prove populated host data, or prove actual device rendering. The pnpm preflight wrapper could not run because pnpm attempted a workspace dependency reinstall without a TTY; each preflight component validator passed directly."
