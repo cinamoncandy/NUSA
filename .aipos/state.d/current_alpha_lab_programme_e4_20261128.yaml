@@ -1,0 +1,44 @@
+current_alpha_lab_programme_e4_20261128:
+  work_order: WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE
+  subtask: E4
+  status: IN_PROGRESS
+  branch: codex/alpha-lab-programme-ledger-20261128
+  branch_base: main
+  base_sha: ec1ead9762a9191730cfeda79c38f5ba92691455
+  pre_patch_head: d303288a428c88ceb41989128aa8fee5f962883e
+  pull_request: 3358
+  pull_request_state: DRAFT
+  scope: offline_read_only_programme_alpha_ledger
+  implementation:
+    files:
+      - scripts/alpha-lab/programme.js
+      - tests/alpha-lab-programme.test.js
+      - research/alpha-lab/programme.json
+    registry_read: "Uses merged E1 readRegistry(registryPath, checkpointPath); no lstat precheck in E4."
+    explicit_test_checkpoint: "Synthetic custom registry paths use sibling anchor.json unless a checkpoint path is supplied."
+    registry_mutated: false
+    market_data_read: false
+    order_book_data_read: false
+    production_or_trading_effect: false
+  verification:
+    added_synthetic_regressions:
+      - "Missing checkpoint fails closed."
+      - "Checkpoint digest mismatch fails closed."
+      - "Symlink replacement at registry open fails closed on O_NOFOLLOW platforms."
+      - "On platforms without O_NOFOLLOW, E4 refuses reads and leaves synthetic registry/checkpoint bytes unchanged."
+    exact_head_ci: "PASS_ON_CODE_TEST_HEAD_e2b6f766262c9b08365b22973f9251c4aa105062: 13_SUCCESS_2_OPTIONAL_SKIPPED; current PR head after this AIPOS refresh requires a live exact-head check"
+    local_test_execution: "ISOLATED_TEMP_COPY_NODE24: node --check PASS; E4 suite 15 total/14 pass/1 platform-only skip; simulated no-O_NOFOLLOW path 2 pass/13 platform-specific skips; first exact-head CI found Windows tests needed unsupported-platform handling; full-repository preflight NOT_RUN_NO_CHECKOUT"
+    independent_review: PENDING_NON_AUTHOR
+    prior_review_followup_tests: "11/11 PASS on earlier follow-up; historical and not evidence for this patch."
+  review_findings:
+    prior_e1_missing_registry_p1: "RESOLVED_BY_MERGED_E1_STRICT_READER: missing registry/checkpoint and mismatched checkpoint fail closed. Production checkpoint initialization remains a separate owner-authorized gate."
+    e4_lstat_toctou_p2: "PATCHED: E4 no longer performs a path-based lstat precheck; a synthetic open-time symlink replacement regression covers the strict reader."
+    terminal_and_chain_tests: "RESOLVED on the earlier E4 follow-up; preserved."
+  known_limits:
+    - "E4 check is an advisory snapshot, not an atomic reservation. E1 register enforces the annual alpha policy inside its append lock."
+    - "annualAlpha remains the configured policy value; policy history is not stored by this reporter."
+    - "The production registry/checkpoint were not read, initialized, used as fixtures, or modified. Separate owner-authorized initialization is required before registration or comparison."
+    - "No market, order-book, hypothesis, or result data were accessed in this patch."
+    - "The main E1 AIPOS state is stale about PR #3447's Draft status; reconcile it before treating the state file as current evidence."
+  next: "Read exact-head CI and obtain non-author review for this patch. Keep Draft; do not use E4 output as admission or touch the production checkpoint."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
