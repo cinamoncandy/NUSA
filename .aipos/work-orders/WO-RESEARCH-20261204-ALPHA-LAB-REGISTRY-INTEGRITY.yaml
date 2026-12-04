@@ -60,6 +60,7 @@ implementation_scope:
     - "scripts/alpha-lab/status-publisher.js and tests/alpha-lab-status-publisher.test.js, only to pass the paired checkpoint through E5 and anchor temporary registry fixtures"
     - "scripts/alpha-lab/cross-section.js and tests/alpha-lab-cross-section.test.js, only to pass paired checkpoint paths and convert temporary E3 fixtures to anchored synthetic pairs"
     - "tests/alpha-lab-cohort1-registration.test.js and tests/alpha-lab-status-v2-contract.test.js, only to remove CI test reads of the canonical production registry and replace them with synthetic fixtures; production audit remains a separate owner-authorized task"
+    - "apps/cloud/src/alphaLabStatusSource.test.ts only, as a narrow test-only scope extension after exact-head CI exposed its outdated E5 fixture: create a matching synthetic empty checkpoint on POSIX and assert the fixed fail-closed code without mutation when O_NOFOLLOW is unavailable; do not modify apps/cloud/src/alphaLabStatusSource.ts or any other apps runtime/product source"
     - "docs/ALPHA_LAB_COMPLETION_ROADMAP_2026-11-26.md, only to describe the checkpoint and recovery boundary"
     - ".aipos/work-orders/WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY.yaml"
     - ".aipos/state.d/current_alpha_lab_registry_integrity_20261204.yaml"
@@ -72,7 +73,7 @@ implementation_scope:
     - "research/alpha-lab/registry/anchor.json (production checkpoint initialization is a separate owner-authorized operation after the actual registry is audited; do not synthesize it from unseen production state)"
     - "research/alpha-lab/hypotheses/** and any result/evidence files"
     - "scripts/alpha-lab/cohort1.js, evaluation schedules, sealed data, prices, order-book data, or market feeds"
-    - "apps/**, packages/**, deploy/**, .github/workflows/**, host/controller/helper code, permissions, capital, risk limits, thresholds, or authority settings"
+    - "All apps/** runtime/product source and all app files except the single test-only exception apps/cloud/src/alphaLabStatusSource.test.ts above; packages/**, deploy/**, .github/workflows/**, host/controller/helper code, permissions, capital, risk limits, thresholds, or authority settings"
 coordination:
   duplicate_check: "A read-only search found no existing open Alpha Lab E1 anchor/strict-registry work order. The cross-section recorder genesis marker is a separate subsystem. Recheck current open WOs/PRs and acquire the required WIP lease before any implementation."
   sequencing:
@@ -94,6 +95,7 @@ acceptance:
     - "Symlink, non-regular, oversized, invalid UTF-8, malformed row, and corrupt-chain cases remain rejected through the same descriptor."
     - "A static/behavioral regression proves no lstat-then-reopen path is used; missing explicit path through E4's caller returns REGISTRY_FILE_MISSING."
     - "When O_NOFOLLOW is unavailable, E1/E3/E5 registry operations fail before open or write with a fixed *_NOFOLLOW_UNAVAILABLE code; Windows tests assert this behavior, while POSIX validation runs the full filesystem-backed synthetic suite."
+    - "The cloud E5 repository-source test creates an explicitly anchored synthetic empty registry on supported platforms and asserts REGISTRY_NOFOLLOW_UNAVAILABLE without changing bytes on unsupported platforms; no app runtime source changes are in scope."
     - "Mutation tests remove the missing-file refusal, checkpoint comparisons, and post-append anchor update guard one at a time; each mutation must be detected."
     - "E3 and E5 temporary registry consumers provide a matching synthetic checkpoint; tests never read the canonical production registry or its anchor."
     - "Replace tests that read the canonical registry during CI with synthetic-only contract tests; do not weaken or infer production registry state."
@@ -114,4 +116,4 @@ status_and_safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
   network_in_tests: false
-next: "PR #3447 remains OPEN Draft. Exact CI run 47228702553 failed in Windows build tests because Node on Windows lacks fs.constants.O_NOFOLLOW; fix the tests without weakening the strict no-follow contract, verify synthetic filesystem behavior on POSIX, then push and re-query exact-head CI. A non-author review is still required; do not mark Ready or merge. Keep local/unmerged registry/checkpoint pairs advisory only. Production checkpoint initialization remains a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until E1 passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until E1 is merged and the E4 reader follow-up passes its own exact-head CI and independent review."
+next: "PR #3447 remains OPEN Draft. The first Windows O_NOFOLLOW failures were resolved without weakening strict I/O. Exact-head CI run 47277845588 then passed 5/6 checks and failed only the existing E5 test apps/cloud/src/alphaLabStatusSource.test.ts: it assumed Windows could open the registry and its synthetic fixture had no paired checkpoint. Following the owner's continue instruction, the only scope extension is this test file; the matching synthetic sequence-0 anchor and Windows fail-closed/no-mutation assertion are now implemented locally. The targeted TypeScript compile and POSIX run pass (2 passed, 1 platform-only skip). Do not edit app runtime source or any other forbidden path. Finish local preflight/AIPOS checks, push and re-query exact-head CI. A non-author review remains required; do not mark Ready or merge. Keep local/unmerged registry/checkpoint pairs advisory only. Production checkpoint initialization remains a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until E1 passes exact-head CI and independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until E1 is merged and the E4 reader follow-up passes its own exact-head CI and independent review."
