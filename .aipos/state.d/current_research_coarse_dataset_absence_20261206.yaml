@@ -1,10 +1,11 @@
 current_research_coarse_dataset_absence_20261206:
   work_order: WO-RESEARCH-20261111-COARSE-DATASET-ABSENCE
-  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: PUBLISHED_REVIEW_FIX_PENDING_FINAL_HEAD_CI
   branch: wo-research-absence-proof-main-20261111
   related_pr: 3081
   remote_start_head: 3cde3944a7e8a1601747bbfdbf57baa98a4e1d1d
   validated_code_commit: 9925280d6cabd62f888a9b17b6f144ae868d0483
+  published_code_and_initial_checkpoint_head: cd03853cbbb5783cbcbcd2d18209ad05864a1029
   base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   external_review: "Owner supplied and selected OpenCode/DeepSeek for advisory review of this PR on 2026-12-06; author verified the cited runner mismatch and implemented the correction."
   finding: "The runner refused genuine 15m/60m ALLOW manifests because it looked for absence records at the target interval although the materializer stores exchange absence evidence at 1m."
@@ -19,9 +20,9 @@ current_research_coarse_dataset_absence_20261206:
     focused_tests: "51/51 PASS: research-candle-material, research-experiment-pipeline, research-experiment-composition."
     preflight: "PASS on Node 24.22.3; portability, platform-independent tests, Android release contract, 819 work orders, and strict YAML parsing of 911 files."
     diff_check: PASS
-  remaining: "Source, tests, and AIPOS checkpoint are committed locally. The final branch tip will be re-read before publishing; then verify that exact PR head and its GitHub checks, and obtain a fresh review of that head."
+  remaining: "The code and first checkpoint are published to the existing PR. Push the current AIPOS status checkpoint, then verify GitHub checks against the resulting exact head and obtain a fresh review of that head."
   pr_status: OPEN_DRAFT
   audit_release_merge_deploy: NOT_AUTHORIZED_BY_THIS_CHANGE
   runtime_or_market_data: NOT_ACCESSED
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Commit and publish only to existing Draft PR #3081 after final metadata checks; then verify exact-head CI and fresh review. No Ready, approval, merge, manifest rebuild, deployment, or protected-data read."
+  next: "Publish only to the existing Draft PR #3081 after final metadata checks; then verify exact-head CI and obtain a fresh review. No Ready, approval, merge, manifest rebuild, deployment, or protected-data read."

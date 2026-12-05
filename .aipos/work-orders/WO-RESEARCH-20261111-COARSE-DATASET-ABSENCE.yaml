@@ -23,4 +23,4 @@ validation:
 review: "Research-integrity code: draft until a non-author review."
 validated_code_commit: 9925280d6cabd62f888a9b17b6f144ae868d0483
 external_review_record: "Owner named OpenCode using DeepSeek for this PR's advisory review in chat on 2026-12-06; the author independently checked the finding against the runner and implemented the correction. This record does not grant approval, Ready, merge, release, or production authority."
-next_action: "Publish only to the existing Draft PR #3081 after final AIPOS validation; verify exact-head CI and obtain a fresh owner-designated review of the resulting head. Keep Draft; no merge, release, manifest rebuild, or production data inspection in this change."
+next_action: "Publish the validated successor only to the existing Draft PR #3081 after checking the remote branch head; verify exact-head CI and obtain a fresh owner-designated review of the resulting head. Keep Draft; no merge, release, manifest rebuild, or production data inspection in this change."
