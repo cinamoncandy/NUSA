@@ -1,6 +1,6 @@
 current_research_coarse_dataset_absence_20261206:
   work_order: WO-RESEARCH-20261111-COARSE-DATASET-ABSENCE
-  status: CODE_COMMIT_VALIDATED_PENDING_AIPOS_CHECKPOINT_AND_EXACT_HEAD_CI
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
   branch: wo-research-absence-proof-main-20261111
   related_pr: 3081
   remote_start_head: 3cde3944a7e8a1601747bbfdbf57baa98a4e1d1d
@@ -19,7 +19,7 @@ current_research_coarse_dataset_absence_20261206:
     focused_tests: "51/51 PASS: research-candle-material, research-experiment-pipeline, research-experiment-composition."
     preflight: "PASS on Node 24.22.3; portability, platform-independent tests, Android release contract, 819 work orders, and strict YAML parsing of 911 files."
     diff_check: PASS
-  remaining: "Validated source/test commit is recorded; this AIPOS checkpoint will create the final local PR head. After publish, verify that exact PR head and its GitHub checks, then obtain a fresh review of that head."
+  remaining: "Source, tests, and AIPOS checkpoint are committed locally. The final branch tip will be re-read before publishing; then verify that exact PR head and its GitHub checks, and obtain a fresh review of that head."
   pr_status: OPEN_DRAFT
   audit_release_merge_deploy: NOT_AUTHORIZED_BY_THIS_CHANGE
   runtime_or_market_data: NOT_ACCESSED

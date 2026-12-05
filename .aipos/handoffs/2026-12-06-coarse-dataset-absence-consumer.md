@@ -34,6 +34,6 @@ These tests use synthetic local data only. No protected research/market data, pr
 
 ## State and next gate
 
-The validated source/test change is commit `9925280d6cabd62f888a9b17b6f144ae868d0483`; the AIPOS checkpoint is the only remaining local commit before publication. Then update only the existing #3081 branch, keep the PR Draft, and require fresh exact-head CI plus a fresh review of the resulting exact head. Do not mark Ready, approve, merge, rebuild operational manifests, deploy, or inspect protected/production data in this task.
+The validated source/test change is commit `9925280d6cabd62f888a9b17b6f144ae868d0483`; the AIPOS checkpoint is also committed locally. Re-read the local candidate and remote PR head, then update only the existing #3081 branch, keep the PR Draft, and require fresh exact-head CI plus a fresh review of the resulting exact head. Do not mark Ready, approve, merge, rebuild operational manifests, deploy, or inspect protected/production data in this task.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
