@@ -147,7 +147,7 @@ function independentlyCalculateRealityCheck(matrix, options) {
 function verifyGauntletAssessment(request, result, errors) {
   const policy = request.gauntlet;
   const assessment = result.gauntlet;
-  if (!assessment || result.status !== "P1_CORE_INCOMPLETE") return;
+  if (!assessment) return;
   if (assessment.completionStatus !== "P1_CORE_INCOMPLETE" || !Array.isArray(assessment.blockers) || assessment.blockers.length === 0) errors.push("Gauntlet evaluator gaps must remain explicitly fail-closed");
   const expectedKeys = request.parameterGrid.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`).sort((a, b) => {
     const [as, al] = a.split("/").map(Number); const [bs, bl] = b.split("/").map(Number);
@@ -190,6 +190,58 @@ function verifyGauntletAssessment(request, result, errors) {
     });
     if (assessment.ledger.tailHash !== previousHash || assessment.ledger.recordCount !== ledgerRecords.length) errors.push("Gauntlet ledger checkpoint mismatch");
   }
+  const trialRecords = assessment.trialLedger?.records;
+  if (!Array.isArray(trialRecords)) {
+    errors.push("Gauntlet trial ledger records are missing");
+  } else {
+    let previousTrialHash = "0".repeat(64);
+    trialRecords.forEach((record, index) => {
+      const { hash, ...body } = record ?? {};
+      if (record?.schemaVersion !== 1 || record.sequence !== index + 1 || record.previousHash !== previousTrialHash || canonicalHash(body) !== hash) errors.push(`Gauntlet trial ledger chain invalid at record ${index + 1}`);
+      const payload = record?.payload ?? {};
+      if (payload.recordType !== "GAUNTLET_CANDIDATE_TRIAL" || payload.requestId !== request.id) errors.push(`Gauntlet trial ledger identity mismatch at record ${index + 1}`);
+      if (payload.requestSha256 !== result.hashes?.requestSha256 || payload.datasetContentSha256 !== result.dataset?.datasetContentSha256) errors.push(`Gauntlet trial ledger input hash mismatch at record ${index + 1}`);
+      if (payload.attemptIndex !== index + 1) errors.push(`Gauntlet trial ledger attempt sequence mismatch at record ${index + 1}`);
+      if (!expectedKeys.includes(payload.candidateKey) || !["TRAIN", "VALIDATION", "TEST"].includes(payload.stage) || !Number.isSafeInteger(payload.windowIndex) || payload.windowIndex < 0 || payload.windowIndex >= foldWindows.length) errors.push(`Gauntlet trial ledger context invalid at record ${index + 1}`);
+      if (payload.outcome !== "SUCCEEDED") errors.push(`unexpected failed trial in a completed candidate assessment at record ${index + 1}`);
+      previousTrialHash = hash;
+    });
+    if (assessment.trialLedger?.recordCount !== trialRecords.length || assessment.trialLedger?.tailHash !== previousTrialHash || assessment.actualTrialCount !== trialRecords.length) errors.push("Gauntlet trial ledger checkpoint/count mismatch");
+    const expectedTrialCount = foldWindows.reduce((sum, window) => {
+      const eligibleCount = (window.candidateEvaluations ?? []).filter((candidate) => candidate.eligible).length;
+      const validations = request.windows.validationCandles > 0 && !window.failureReason
+        ? Math.min(3, eligibleCount)
+        : 0;
+      return sum + expectedKeys.length * 2 + validations;
+    }, 0);
+    if (result.failureKind !== "CANDIDATE_TRIAL_FAILED" && trialRecords.length !== expectedTrialCount) errors.push(`Gauntlet trial count mismatch: expected ${expectedTrialCount}, got ${trialRecords.length}`);
+    if (result.failureKind !== "CANDIDATE_TRIAL_FAILED") {
+      const counts = new Map();
+      const candidateCounts = new Map();
+      for (const record of trialRecords) {
+        const key = `${record.payload.windowIndex}:${record.payload.stage}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        const candidateKey = `${key}:${record.payload.candidateKey}`;
+        candidateCounts.set(candidateKey, (candidateCounts.get(candidateKey) ?? 0) + 1);
+      }
+      for (const window of foldWindows) {
+        const eligibleCount = (window.candidateEvaluations ?? []).filter((candidate) => candidate.eligible).length;
+        const expectedValidationCount = request.windows.validationCandles > 0 && !window.failureReason ? Math.min(3, eligibleCount) : 0;
+        if (counts.get(`${window.index}:TRAIN`) !== expectedKeys.length) errors.push(`window ${window.index}: Gauntlet training trial count mismatch`);
+        if (counts.get(`${window.index}:TEST`) !== expectedKeys.length) errors.push(`window ${window.index}: Gauntlet test trial count mismatch`);
+        if ((counts.get(`${window.index}:VALIDATION`) ?? 0) !== expectedValidationCount) errors.push(`window ${window.index}: Gauntlet validation trial count mismatch`);
+        for (const key of expectedKeys) {
+          if (candidateCounts.get(`${window.index}:TRAIN:${key}`) !== 1) errors.push(`window ${window.index}: training trial missing or duplicated for ${key}`);
+          if (candidateCounts.get(`${window.index}:TEST:${key}`) !== 1) errors.push(`window ${window.index}: test trial missing or duplicated for ${key}`);
+        }
+        const eligibleKeys = new Set((window.candidateEvaluations ?? []).filter((candidate) => candidate.eligible).map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`));
+        const validationKeys = trialRecords
+          .filter((record) => record.payload.windowIndex === window.index && record.payload.stage === "VALIDATION")
+          .map((record) => record.payload.candidateKey);
+        if (new Set(validationKeys).size !== validationKeys.length || validationKeys.some((key) => !eligibleKeys.has(key))) errors.push(`window ${window.index}: validation trials must be unique eligible candidates`);
+      }
+    }
+  }
   const bootstrap = policy.bootstrap;
   const baselineSeries = { cash: foldWindows.map(() => 0), buyAndHold: expectedBuyHold, equalWeightBasket: expectedBuyHold };
   const excessByCandidate = Object.fromEntries(expectedKeys.map((key) => [key, Object.fromEntries(Object.entries(baselineSeries).map(([name, series]) => [name, matrix[key].map((value, index) => value - series[index])]))]));
@@ -226,11 +278,14 @@ function verifyWalkForwardResult(request, result) {
   const errors = [];
 
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
+  if (request?.gauntlet && result.failureKind === "CANDIDATE_TRIAL_FAILED") {
+    return verifyCandidateTrialFailure(request, result);
+  }
   if (result.status === "FAIL" && result.windows.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
 
   const candles = request.candles;
-  if (request.gauntlet && result.status !== "FAIL") {
-    if (result.status !== "P1_CORE_INCOMPLETE") errors.push("Gauntlet result must remain P1_CORE_INCOMPLETE until all evaluator blockers are resolved");
+  if (request.gauntlet) {
+    if (result.status !== "FAIL" && result.status !== "P1_CORE_INCOMPLETE") errors.push("Gauntlet result must remain exploration-only until all evaluator blockers are resolved");
     if (result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("Gauntlet Stage 1 must remain exploration-only and not eligible for promotion");
     if (result.untouchedOos?.accessed !== false) errors.push("Gauntlet final OOS tail must be reported as unaccessed");
     if (result.untouchedOos?.startIndex !== candles.length - request.gauntlet.untouchedOosCandles || result.untouchedOos?.candleCount !== request.gauntlet.untouchedOosCandles) errors.push("Gauntlet untouched OOS tail boundary mismatch");
@@ -332,4 +387,53 @@ function verifyWalkForwardResult(request, result) {
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }
 
-module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment };
+function verifyTrialLedgerChain(records, requestId, requestSha256, datasetContentSha256, policy, failLast = false) {
+  const errors = [];
+  if (!Array.isArray(records) || records.length === 0) return { status: "FAIL", errors: ["failed-trial ledger is missing records"] };
+  let previousHash = "0".repeat(64);
+  const expectedKeys = new Set(policy.parameterGrid.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`));
+  records.forEach((record, index) => {
+    const { hash, ...body } = record ?? {};
+    if (record?.schemaVersion !== 1 || record.sequence !== index + 1 || record.previousHash !== previousHash || canonicalHash(body) !== hash) errors.push(`failed-trial ledger chain invalid at record ${index + 1}`);
+    const payload = record?.payload ?? {};
+    if (payload.recordType !== "GAUNTLET_CANDIDATE_TRIAL" || payload.requestId !== requestId || payload.requestSha256 !== requestSha256 || payload.datasetContentSha256 !== datasetContentSha256) errors.push(`failed-trial ledger identity/hash mismatch at record ${index + 1}`);
+    if (payload.attemptIndex !== index + 1 || !expectedKeys.has(payload.candidateKey) || !["TRAIN", "VALIDATION", "TEST"].includes(payload.stage) || !Number.isSafeInteger(payload.windowIndex) || payload.windowIndex < 0) errors.push(`failed-trial ledger context invalid at record ${index + 1}`);
+    const expectedOutcome = failLast && index === records.length - 1 ? "FAILED" : "SUCCEEDED";
+    if (payload.outcome !== expectedOutcome) errors.push(`failed-trial ledger outcome invalid at record ${index + 1}`);
+    if (expectedOutcome === "FAILED" && payload.failureCode !== "CANDIDATE_EXECUTION_FAILED") errors.push("failed-trial ledger failure code is not normalized");
+    previousHash = hash;
+  });
+  return { status: errors.length === 0 ? "PASS" : "FAIL", errors, tailHash: previousHash, count: records.length };
+}
+
+function verifyCandidateTrialFailure(request, result) {
+  const errors = [];
+  const assessment = result.gauntlet;
+  const records = assessment?.trialLedger?.records;
+  if (result.status !== "FAIL" || result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("candidate trial failure must remain FAIL and exploration-only");
+  if (result.windows?.length !== 0 || result.untouchedOos?.accessed !== false) errors.push("candidate trial failure must not publish windows or access the final tail");
+  if (result.untouchedOos?.startIndex !== request.candles.length - request.gauntlet.untouchedOosCandles || result.untouchedOos?.candleCount !== request.gauntlet.untouchedOosCandles) errors.push("candidate trial failure reserved-tail boundary mismatch");
+  if (assessment?.stage !== "EXPLORATION" || assessment?.decisionAuthority !== "NONE" || assessment?.actualLookCount !== 0 || assessment?.failedTrialCount !== 1) errors.push("candidate trial failure authority/count boundary is invalid");
+  const expectedBoundaries = rebuildProtectedBoundaries(request.candles.length, request.windows, request.gauntlet);
+  if (result.windowPlan?.totalWindows !== expectedBoundaries.length) errors.push("candidate trial failure fold count mismatch");
+  if (result.dataset?.candleCount !== request.candles.length - request.gauntlet.untouchedOosCandles || result.hashes?.datasetContentSha256 !== result.dataset?.datasetContentSha256) errors.push("candidate trial failure dataset boundary/hash mismatch");
+  if (assessment?.ledger?.recordCount !== 0 || assessment?.ledger?.records?.length !== 0) errors.push("failed candidate run must not contain a candidate-result ledger");
+  if (assessment?.actualTrialCount !== records?.length || assessment?.trialLedger?.recordCount !== records?.length) errors.push("candidate trial failure attempt count mismatch");
+  const chain = verifyTrialLedgerChain(records, request.id, result.hashes?.requestSha256, result.dataset?.datasetContentSha256, request, true);
+  errors.push(...chain.errors);
+  if (assessment?.trialLedger?.tailHash !== chain.tailHash) errors.push("candidate trial failure ledger tail hash mismatch");
+  const failedRecord = records?.at(-1)?.payload;
+  const failedTrial = assessment?.failedTrials?.[0];
+  if (!failedRecord || failedRecord.outcome !== "FAILED" || failedTrial?.stage !== failedRecord.stage || failedTrial?.windowIndex !== failedRecord.windowIndex || failedTrial?.candidateKey !== failedRecord.candidateKey || failedTrial?.attemptIndex !== failedRecord.attemptIndex || failedTrial?.failureCode !== failedRecord.failureCode) errors.push("candidate trial failure summary does not match the ledger tail");
+  if (failedRecord && failedRecord.windowIndex >= expectedBoundaries.length) errors.push("failed candidate trial references an unknown fold");
+  if (records?.some((record) => record.payload?.windowIndex >= expectedBoundaries.length)) errors.push("candidate trial ledger references an unknown fold");
+  if (result.hashes?.gauntletResultSha256 !== canonicalHash(assessment)) errors.push("candidate trial failure assessment hash mismatch");
+  const expectedRequestHash = canonicalHash({
+    ...request,
+    candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles }
+  });
+  if (result.hashes?.requestSha256 !== expectedRequestHash) errors.push("candidate trial failure request hash mismatch");
+  return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
+}
+
+module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment, verifyCandidateTrialFailure };

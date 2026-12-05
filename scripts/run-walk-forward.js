@@ -41,32 +41,46 @@ function main() {
     process.exitCode = 1;
     return;
   }
+  let ledgerPath = null;
+  let allowedLedgerRoot = null;
   if (request.gauntlet) {
     const repositoryRoot = path.resolve(__dirname, "..");
-    const ledgerPath = path.isAbsolute(args.ledger) ? path.resolve(args.ledger) : path.resolve(repositoryRoot, args.ledger);
+    allowedLedgerRoot = path.join(repositoryRoot, "research", "alpha-lab", "reports", "gauntlet");
+    ledgerPath = path.isAbsolute(args.ledger) ? path.resolve(args.ledger) : path.resolve(repositoryRoot, args.ledger);
     const outputPath = path.isAbsolute(args.output) ? path.resolve(args.output) : path.resolve(process.cwd(), args.output);
     if (ledgerPath === outputPath) {
       console.error("result output and append-only ledger must be different files");
       process.exitCode = 1;
       return;
     }
+    if (path.dirname(ledgerPath) !== allowedLedgerRoot) {
+      console.error("Gauntlet ledger must be a direct child of research/alpha-lab/reports/gauntlet/");
+      process.exitCode = 1;
+      return;
+    }
   }
   console.log(`[walk-forward] running request ${request.id}`);
-  const result = runWalkForwardRequest(request);
+  let persistedLedger = null;
+  const result = runWalkForwardRequest(request, request.gauntlet ? {
+    onTrialRecord(payload) {
+      fs.mkdirSync(allowedLedgerRoot, { recursive: true });
+      const ledger = appendLedgerFileSync(ledgerPath, [{
+        runId: `${request.id}:trial:${payload.attemptIndex}`,
+        parentRunId: request.id,
+        ...payload
+      }], { allowedRoot: allowedLedgerRoot });
+      persistedLedger = { recordCount: ledger.count, tailHash: ledger.tailHash, status: ledger.status };
+    }
+  } : {});
 
   for (const window of result.windows ?? []) console.log(`[walk-forward] window ${window.index}: ${window.status}`);
 
-  const verification = result.status === "FAIL" && result.windows.length === 0
+  const verification = result.status === "FAIL" && result.windows.length === 0 && result.failureKind !== "CANDIDATE_TRIAL_FAILED"
     ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
     : verifyWalkForwardResult(request, result);
 
   console.log(`[walk-forward] status: ${result.status}, independent verification: ${verification.status}`);
-  let persistedLedger = null;
-  if (request.gauntlet && result.status === "P1_CORE_INCOMPLETE" && verification.status === "PASS") {
-    const repositoryRoot = path.resolve(__dirname, "..");
-    const allowedLedgerRoot = path.join(repositoryRoot, "research", "alpha-lab", "reports", "gauntlet");
-    fs.mkdirSync(allowedLedgerRoot, { recursive: true });
-    const ledgerPath = path.isAbsolute(args.ledger) ? args.ledger : path.resolve(repositoryRoot, args.ledger);
+  if (request.gauntlet && verification.status === "PASS" && result.gauntlet?.ledger?.records?.length > 0) {
     const payloads = result.gauntlet.ledger.records.map((record) => ({
       runId: request.id,
       requestSha256: result.hashes.requestSha256,

@@ -16,10 +16,11 @@
  *
  * Consequences that must be disclosed, not hidden:
  *   - There is a single dataset content hash, not a source/normalized pair.
- *   - runBacktest() fills at the SAME candle's close (adjusted by spread/slippage), not
- *     at the next candle's open. This is a real, deterministic, cost-adjusted execution
- *     model, but it is NOT literally "next-candle execution" -- `execution.latencyCandles`
- *     is therefore only accepted as 0 and rejected otherwise, rather than silently ignored.
+ *   - runBacktest() uses close-only BacktestPoint values and schedules a signal formed
+ *     from completed observation t for the next eligible observation's close, adjusted
+ *     by spread/slippage. It does not model the next candle's open or intrabar OHLC stops.
+ *     `execution.latencyCandles` is only accepted as 0 because this runner does not add
+ *     any configurable delay beyond the production engine's next-observation execution.
  *   - Only rolling windows are supported (anchored is explicitly out of scope, matching
  *     the WO's own "초기 구현은 rolling window 하나만 지원" recommendation).
  *   - Only one selection metric (RETURN_OVER_DRAWDOWN) is implemented.
@@ -177,15 +178,57 @@ function runCandidate(modules, points, param, execConfig) {
   return modules.backtestEngine.runBacktest(points, factory, execConfig);
 }
 
-function evaluateCandidates(modules, grid, points, execConfig, minimumTrades) {
+class CandidateTrialExecutionError extends Error {
+  constructor(context, records) {
+    super("CANDIDATE_EXECUTION_FAILED");
+    this.name = "CandidateTrialExecutionError";
+    this.context = context;
+    this.trialRecords = records;
+  }
+}
+
+function runCandidateAttempt(modules, points, param, execConfig, attemptContext) {
+  if (!attemptContext) return runCandidate(modules, points, param, execConfig);
+
+  const attemptIndex = attemptContext.records.length + 1;
+  const payload = {
+    recordType: "GAUNTLET_CANDIDATE_TRIAL",
+    requestId: attemptContext.requestId,
+    requestSha256: attemptContext.requestSha256,
+    datasetContentSha256: attemptContext.datasetContentSha256,
+    attemptIndex,
+    stage: attemptContext.stage,
+    windowIndex: attemptContext.windowIndex,
+    candidateKey: `${param.shortWindow}/${param.longWindow}`
+  };
+  let result;
+  try {
+    result = runCandidate(modules, points, param, execConfig);
+  } catch {
+    const failedPayload = { ...payload, outcome: "FAILED", failureCode: "CANDIDATE_EXECUTION_FAILED" };
+    attemptContext.record(failedPayload);
+    throw new CandidateTrialExecutionError({
+      stage: payload.stage,
+      windowIndex: payload.windowIndex,
+      candidateKey: payload.candidateKey,
+      failureCode: failedPayload.failureCode,
+      attemptIndex
+    }, attemptContext.records);
+  }
+  attemptContext.record({ ...payload, outcome: "SUCCEEDED" });
+  return result;
+}
+
+function evaluateCandidates(modules, grid, points, execConfig, minimumTrades, attemptContextFor = null) {
   return grid.map((param) => {
-    const result = runCandidate(modules, points, param, execConfig);
+    const attemptContext = attemptContextFor?.("TRAIN", param) ?? null;
+    const result = runCandidateAttempt(modules, points, param, execConfig, attemptContext);
     const eligible = result.performance.trades >= minimumTrades;
     return { param, result, eligible, score: eligible ? computeScore(result) : null };
   });
 }
 
-function selectCandidate(evaluatedTraining, validationPoints, modules, execConfig) {
+function selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, attemptContextFor = null) {
   const eligible = evaluatedTraining.filter((c) => c.eligible);
   if (eligible.length === 0) return { error: "ALL_CANDIDATES_INVALID" };
 
@@ -198,7 +241,8 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
 
   const shortlist = rankedByTraining.slice(0, Math.min(VALIDATION_SHORTLIST_SIZE, rankedByTraining.length));
   const withValidation = shortlist.map((candidate) => {
-    const validationResult = runCandidate(modules, validationPoints, candidate.param, execConfig);
+    const attemptContext = attemptContextFor?.("VALIDATION", candidate.param) ?? null;
+    const validationResult = runCandidateAttempt(modules, validationPoints, candidate.param, execConfig, attemptContext);
     return { ...candidate, validationResult, validationScore: computeScore(validationResult) };
   });
   withValidation.sort((a, b) => (b.validationScore - a.validationScore) || compareTieBreak(
@@ -350,7 +394,7 @@ function buildWarnings(aggregate, _windowResults) {
   return warnings;
 }
 
-function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, initialCash) {
+function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, initialCash, options = {}) {
   const keyFor = (candidate) => candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`;
   const keys = grid.map(keyFor);
   const matrix = Object.fromEntries(keys.map((key) => [key, outcomes.get(key).map((result) => result.metrics.totalReturn)]));
@@ -418,6 +462,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     holmAdjustedPValue: candidate.holmAdjustedPValue,
     decision: candidate.decision
   }), []);
+  const trialRecords = options.trialRecords;
   return {
     stage: "EXPLORATION",
     completionStatus: "P1_CORE_INCOMPLETE",
@@ -427,6 +472,12 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     declaredLookCount: policy.declaredLookCount,
     actualLookCount: keys.length,
     candidateFoldEvaluationCount: keys.length * baselines.cash.length,
+    actualTrialCount: Array.isArray(trialRecords) ? trialRecords.length : null,
+    trialLedger: Array.isArray(trialRecords) ? {
+      records: trialRecords,
+      recordCount: trialRecords.length,
+      tailHash: trialRecords.at(-1)?.hash ?? "0".repeat(64)
+    } : null,
     dataSnoopingControl: realityCheck,
     baselines: baselineSeries,
     candidates: candidateSummaries,
@@ -437,14 +488,14 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
       "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
-      "FAILED_TRIAL_LEDGER_PENDING: a thrown candidate fit currently aborts the run before a durable failed-trial record can be appended",
-      "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol"
+      "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
+      ...(options.additionalBlockers ?? [])
     ],
     disclaimer: "Exploratory selection aid only. This result is not confirmation, alpha admission, PASS, or trading authority."
   };
 }
 
-function runWalkForwardRequest(request, options = {}) {
+function runWalkForwardRequestImpl(request, options = {}) {
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
   const modules = options.modules || loadProductionModules(repositoryRoot);
 
@@ -474,6 +525,33 @@ function runWalkForwardRequest(request, options = {}) {
     executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: request.execution.executionCosts?.slippageBps ?? 0 }
   };
 
+  const gauntletDatasetContentSha256 = request.gauntlet
+    ? modules.researchDataset.calculateCandleSha256(candles)
+    : null;
+  const gauntletRequestSha256 = request.gauntlet
+    ? canonicalHash({
+      ...request,
+      candles: {
+        evaluatedCount: candles.length,
+        evaluatedSha256: gauntletDatasetContentSha256,
+        reservedOosCount: reservedOosCount
+      }
+    })
+    : null;
+  const trialState = { records: [] };
+  const attemptContextFor = (stage, windowIndex) => request.gauntlet ? ({
+    requestId: request.id,
+    requestSha256: gauntletRequestSha256,
+    datasetContentSha256: gauntletDatasetContentSha256,
+    stage,
+    windowIndex,
+    get records() { return trialState.records; },
+    record(payload) {
+      trialState.records = appendLedgerRecord(trialState.records, payload);
+      options.onTrialRecord?.(payload);
+    }
+  }) : null;
+
   const failures = [];
   const windowResults = [];
   const gauntletOutcomes = request.gauntlet ? new Map(grid.map((param) => [`${param.shortWindow}/${param.longWindow}`, []])) : null;
@@ -485,14 +563,30 @@ function runWalkForwardRequest(request, options = {}) {
     const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
     const testPoints = points.slice(boundary.testStartIndex, boundary.testEndIndex + 1);
 
-    const evaluatedTraining = evaluateCandidates(modules, grid, trainPoints, execConfig, request.minimumTrades);
-    const selection = selectCandidate(evaluatedTraining, validationPoints, modules, execConfig);
+    const evaluatedTraining = evaluateCandidates(
+      modules,
+      grid,
+      trainPoints,
+      execConfig,
+      request.minimumTrades,
+      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null
+    );
+    const selection = selectCandidate(
+      evaluatedTraining,
+      validationPoints,
+      modules,
+      execConfig,
+      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null
+    );
 
     // Every declared candidate is measured on the same outer test folds. These
     // returns are collected only for the corrected Stage 1 report and never feed
     // back into training, validation, or the selected parameter.
     const testCandidateRuns = request.gauntlet
-      ? grid.map((param) => ({ param, result: runCandidate(modules, testPoints, param, execConfig) }))
+      ? grid.map((param) => ({
+        param,
+        result: runCandidateAttempt(modules, testPoints, param, execConfig, attemptContextFor("TEST", boundary.index, param))
+      }))
       : null;
     const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result) })) ?? null;
     if (testCandidateRuns) {
@@ -540,8 +634,8 @@ function runWalkForwardRequest(request, options = {}) {
   const overallStatus = failures.length === 0 ? "PASS" : "FAIL";
   const aggregate = buildAggregate(windowResults, request.execution.initialCash);
   const warnings = buildWarnings(aggregate, windowResults);
-  const gauntletAssessment = request.gauntlet && overallStatus === "PASS"
-    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash)
+  const gauntletAssessment = request.gauntlet
+    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash, { trialRecords: trialState.records })
     : null;
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
@@ -561,7 +655,7 @@ function runWalkForwardRequest(request, options = {}) {
     schemaVersion: 1,
     requestId: request.id,
     status: request.gauntlet && overallStatus === "PASS" ? "P1_CORE_INCOMPLETE" : overallStatus,
-    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
+    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: gauntletDatasetContentSha256 ?? modules.researchDataset.calculateCandleSha256(candles) },
     windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED", ...(request.gauntlet ? { purgeCandles: request.gauntlet.purgeCandles, embargoCandles: request.gauntlet.embargoCandles, untouchedOosCandles: reservedOosCount, reservedOosStartIndex: request.candles.length - reservedOosCount } : {}) },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
@@ -579,7 +673,7 @@ function runWalkForwardRequest(request, options = {}) {
   };
   result.hashes = {
     requestSha256: request.gauntlet
-      ? canonicalHash({ ...request, candles: { evaluatedCount: candles.length, evaluatedSha256: result.dataset.datasetContentSha256, reservedOosCount } })
+      ? gauntletRequestSha256
       : canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
     windowPlanSha256: canonicalHash(windowsForHash),
@@ -588,6 +682,90 @@ function runWalkForwardRequest(request, options = {}) {
     ...(request.gauntlet ? { gauntletResultSha256: canonicalHash(gauntletAssessment) } : {})
   };
   return result;
+}
+
+function buildCandidateTrialFailureResult(request, modules, error) {
+  const reservedOosCount = request.gauntlet.untouchedOosCandles;
+  const candles = request.candles.slice(0, request.candles.length - reservedOosCount);
+  const datasetContentSha256 = modules.researchDataset.calculateCandleSha256(candles);
+  const requestSha256 = canonicalHash({
+    ...request,
+    candles: { evaluatedCount: candles.length, evaluatedSha256: datasetContentSha256, reservedOosCount }
+  });
+  const trialRecords = error.trialRecords;
+  const failedTrial = error.context;
+  const assessment = {
+    stage: "EXPLORATION",
+    completionStatus: "P1_CORE_INCOMPLETE",
+    decisionAuthority: "NONE",
+    declaredLookCount: request.gauntlet.declaredLookCount,
+    actualLookCount: 0,
+    actualTrialCount: trialRecords.length,
+    failedTrialCount: 1,
+    failedTrials: [failedTrial],
+    candidates: [],
+    ledger: { records: [], recordCount: 0, tailHash: "0".repeat(64) },
+    trialLedger: {
+      records: trialRecords,
+      recordCount: trialRecords.length,
+      tailHash: trialRecords.at(-1)?.hash ?? "0".repeat(64)
+    },
+    blockers: [
+      "NET_R_MULTIPLE_UNAVAILABLE: the reused BacktestResult trade contract has no initial per-trade risk amount",
+      "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
+      "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
+      "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
+      "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
+      "CANDIDATE_TRIAL_FAILED: the run stopped at the first failed candidate attempt and no candidate can be considered eligible"
+    ],
+    disclaimer: "Exploratory selection aid only. This result is not confirmation, alpha admission, PASS, or trading authority."
+  };
+  const result = {
+    schemaVersion: 1,
+    requestId: request.id,
+    status: "FAIL",
+    failureKind: "CANDIDATE_TRIAL_FAILED",
+    stage: "EXPLORATION",
+    promotionDecision: "NOT_ELIGIBLE",
+    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256 },
+    windowPlan: {
+      trainingCandles: request.windows.trainingCandles,
+      validationCandles: request.windows.validationCandles,
+      testCandles: request.windows.testCandles,
+      stepCandles: request.windows.stepCandles,
+      purgeCandles: request.gauntlet.purgeCandles,
+      embargoCandles: request.gauntlet.embargoCandles,
+      untouchedOosCandles: reservedOosCount,
+      reservedOosStartIndex: candles.length,
+      totalWindows: buildProtectedWindowPlan(request.candles.length, request.windows, request.gauntlet).length
+    },
+    windows: [],
+    aggregate: null,
+    benchmarks: null,
+    warnings: [],
+    failures: ["candidate execution failed; see the sanitized failed-trial ledger record"],
+    gauntlet: assessment,
+    untouchedOos: { startIndex: request.candles.length - reservedOosCount, candleCount: reservedOosCount, accessed: false },
+    hashes: {
+      requestSha256,
+      datasetContentSha256,
+      gauntletResultSha256: canonicalHash(assessment)
+    }
+  };
+  return result;
+}
+
+function runWalkForwardRequest(request, options = {}) {
+  const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
+  const modules = options.modules || loadProductionModules(repositoryRoot);
+  try {
+    return runWalkForwardRequestImpl(request, { ...options, repositoryRoot, modules });
+  } catch (error) {
+    if (request?.gauntlet && error instanceof CandidateTrialExecutionError) {
+      return buildCandidateTrialFailureResult(request, modules, error);
+    }
+    throw error;
+  }
 }
 
 module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment };

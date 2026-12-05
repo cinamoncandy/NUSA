@@ -231,6 +231,9 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   assert.deepEqual(result.untouchedOos, { startIndex: 54, candleCount: 6, accessed: false });
   assert.ok(result.windows.every((window) => window.boundaries.testEndIndex < 54));
   assert.ok(result.gauntlet.candidates.every((candidate) => candidate.decision === "NOT_ELIGIBLE_P1_CORE_INCOMPLETE"));
+  assert.equal(result.gauntlet.actualTrialCount, result.gauntlet.trialLedger.recordCount);
+  assert.ok(result.gauntlet.trialLedger.records.length > 0);
+  assert.ok(result.gauntlet.trialLedger.records.every((record) => record.payload.outcome === "SUCCEEDED"));
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
   const alteredMetrics = structuredClone(result);
@@ -239,6 +242,17 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   const independentMetricsCheck = verifyWalkForwardResult(request, alteredMetrics);
   assert.equal(independentMetricsCheck.status, "FAIL");
   assert.ok(independentMetricsCheck.errors.some((error) => error.includes("baseline metrics mismatch")));
+});
+
+test("no eligible candidate still emits a verified fail-closed exploration ledger", () => {
+  const request = baseRequest();
+  request.minimumTrades = 3;
+  const result = runWalkForwardRequest(request, { modules: makeModules() });
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.gauntlet);
+  assert.ok(result.windows.every((window) => window.status === "FAIL"));
+  assert.ok(result.gauntlet.ledger.records.every((record) => record.payload.decision === "NOT_ELIGIBLE_P1_CORE_INCOMPLETE"));
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
 });
 
 test("outer-fold selection is unchanged when only that fold's test values change", () => {
@@ -250,3 +264,48 @@ test("outer-fold selection is unchanged when only that fold's test values change
   const secondResult = runWalkForwardRequest(second, { modules });
   assert.deepEqual(firstResult.windows[0].selectedParameter, secondResult.windows[0].selectedParameter);
 });
+
+if (!Number.isSafeInteger(fs.constants.O_NOFOLLOW) || fs.constants.O_NOFOLLOW === 0) {
+  test("failed Gauntlet candidate attempts are represented in the result ledger", { skip: true }, () => {});
+} else {
+  test("failed Gauntlet candidate attempts remain sanitized and durably appended", () => {
+    const request = baseRequest();
+    const modules = makeModules();
+    const runBacktest = modules.backtestEngine.runBacktest;
+    let calls = 0;
+    modules.backtestEngine.runBacktest = (...args) => {
+      calls += 1;
+      if (calls === 2) throw new Error("synthetic secret diagnostic that must not escape");
+      return runBacktest(...args);
+    };
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-gauntlet-failed-trial-"));
+    const ledgerPath = path.join(root, "results.jsonl");
+    try {
+      const result = runWalkForwardRequest(request, {
+        modules,
+        onTrialRecord(payload) {
+          appendLedgerFileSync(ledgerPath, [{
+            runId: `${request.id}:trial:${payload.attemptIndex}`,
+            parentRunId: request.id,
+            ...payload
+          }], { allowedRoot: root });
+        }
+      });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.failureKind, "CANDIDATE_TRIAL_FAILED");
+      assert.equal(result.promotionDecision, "NOT_ELIGIBLE");
+      assert.equal(result.gauntlet.trialLedger.recordCount, 2);
+      assert.deepEqual(result.gauntlet.trialLedger.records.map((record) => record.payload.outcome), ["SUCCEEDED", "FAILED"]);
+      assert.equal(result.gauntlet.failedTrials[0].failureCode, "CANDIDATE_EXECUTION_FAILED");
+      assert.equal(JSON.stringify(result).includes("synthetic secret diagnostic"), false);
+      assert.equal(verifyLedgerFileSync(ledgerPath, { allowedRoot: root }).status, "PASS");
+      const persistedRecords = verifyLedgerFileSync(ledgerPath, { allowedRoot: root }).records;
+      assert.equal(persistedRecords.length, 2);
+      assert.equal(persistedRecords[1].payload.outcome, "FAILED");
+      const verification = verifyWalkForwardResult(request, result);
+      assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}

@@ -387,7 +387,9 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
       cash: baselineResults.map(() => 0),
       buyAndHold,
       equalWeightBasket: buyAndHold
-    }, regimes, request.gauntlet, request.execution.initialCash);
+    }, regimes, request.gauntlet, request.execution.initialCash, {
+      additionalBlockers: ["FAILED_TRIAL_LEDGER_PENDING: a candidate fit failure in the parameter-robustness runner is not yet converted into a durable trial record"]
+    });
     gauntletAssessment.totalBacktestRunCount = candidateResults.length * request.costConditions.length * foldPlan.length;
     gauntletAssessment.costConditionNames = request.costConditions.map((condition) => condition.name);
     gauntletAssessment.blockers = [...gauntletAssessment.blockers, "PARAMETER_ROBUSTNESS_LEDGER_SINK_PENDING: this runner returns the hash-chained records but has no approved persistent-ledger writer entrypoint"];
