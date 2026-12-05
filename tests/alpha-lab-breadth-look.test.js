@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { spawnSync } = require("node:child_process");
 
 const {
   FIRST_HELD_DAY,
@@ -28,6 +29,7 @@ const {
   runLook,
   serializeJson,
   sha256,
+  validateLedgerRecord,
   validateLookProgress,
   validatePriorComputations,
   validateSourceRun,
@@ -90,6 +92,7 @@ function makeSourceRun(runId, { branch = "main", path = ".github/workflows/resea
     head_branch: branch,
     head_repository: { full_name: "cinamoncandy/NUSA" },
     head_sha: String(runId).padStart(40, "0"),
+    validatedMainSha: "f".repeat(40),
     status: "completed",
     conclusion: "success",
   };
@@ -403,8 +406,12 @@ test("a prior successful computation blocks replay while a fetch-only failure ca
     ] }],
   }];
   assert.equal(validatePriorComputations("L30", failedBeforeCompute, 99), true);
-  const computeStepUnknown = [{ run: makeSourceRun(77), jobs: [{ name: "Breadth look L30", status: "completed", steps: [] }] }];
-  assert.throws(() => validatePriorComputations("L30", computeStepUnknown, 99), /STEP_UNKNOWN/);
+  const canceledBeforeCompute = [{ run: makeSourceRun(77), jobs: [{ name: "Breadth look L30", status: "completed", conclusion: "cancelled", steps: [] }] }];
+  assert.equal(validatePriorComputations("L30", canceledBeforeCompute, 99), true);
+  const missingComputeOnSuccess = [{ run: makeSourceRun(78), jobs: [{ name: "Breadth look L30", status: "completed", conclusion: "success", steps: [] }] }];
+  assert.throws(() => validatePriorComputations("L30", missingComputeOnSuccess, 99), /STEP_UNKNOWN/);
+  const computeStepUnknown = [{ run: makeSourceRun(79), jobs: [{ name: "Breadth look L30", status: "completed", steps: null }] }];
+  assert.throws(() => validatePriorComputations("L30", computeStepUnknown, 99), /STEPS_UNKNOWN/);
   assert.throws(() => validatePriorComputations("L30", [{ ...completed[0], run: makeSourceRun(73, { branch: "topic" }) }], 99), /PROVENANCE_INVALID/);
 });
 
@@ -412,6 +419,7 @@ test("durable writer is main workflow_run only; dispatch path has no write autho
   const dispatchWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-look.yml"), "utf8").replace(/\r\n/g, "\n");
   const writerWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-ledger.yml"), "utf8").replace(/\r\n/g, "\n");
   assert.match(dispatchWorkflow, /workflow_dispatch:/);
+  assert.match(dispatchWorkflow, /persist-credentials:\s*false/);
   assert.match(dispatchWorkflow, /pull-requests:\s*read|issues:\s*read/);
   assert.doesNotMatch(dispatchWorkflow, /(?:issues|pull-requests|contents|actions):\s*write/);
   assert.match(dispatchWorkflow, /issues\/3359\/comments/);
@@ -427,9 +435,167 @@ test("durable writer is main workflow_run only; dispatch path has no write autho
   assert.match(writerWorkflow, /\.path == "\.github\/workflows\/research-breadth-look\.yml"/);
   assert.match(writerWorkflow, /persist-credentials: false/);
   assert.match(writerWorkflow, /ref: main/);
+  assert.match(writerWorkflow, /fetch-depth:\s*0/);
+  assert.match(writerWorkflow, /git merge-base --is-ancestor \"\$source_head_sha\" \"\$validated_main_sha\"/);
+  assert.match(writerWorkflow, /validatedMainSha/);
+  assert.match(writerWorkflow, /BREADTH_ARTIFACT_POLL_BEGIN[\s\S]*for attempt in 1 2 3 4 5 6[\s\S]*BREADTH_ARTIFACT_POLL_END/);
   assert.doesNotMatch(writerWorkflow, /secrets\.[A-Z_]+/);
   assert.doesNotThrow(() => validateSourceRun(makeSourceRun(75)));
   assert.throws(() => validateSourceRun(makeSourceRun(76, { event: "pull_request" })), /PROVENANCE_INVALID/);
+});
+
+test("ledger records bind the source run to a validated default-branch head", () => {
+  const record = makeLedgerRecord("L30", "CONTINUE", 79);
+  assert.equal(record.validatedMainSha, "f".repeat(40));
+  assert.match(formatLedgerComment(record), /Validated default-branch head/);
+  assert.throws(() => validateLedgerRecord({ ...record, validatedMainSha: "not-a-commit" }), /LEDGER_RECORD_INVALID/);
+});
+
+test("ledger ancestry guard accepts only source commits in the validated main history", (t) => {
+  const bashProbe = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  const jqProbe = spawnSync("jq", ["--version"], { encoding: "utf8" });
+  const gitProbe = spawnSync("git", ["--version"], { encoding: "utf8" });
+  if ([bashProbe, jqProbe, gitProbe].some((probe) => probe.error?.code === "ENOENT")) {
+    t.skip("bash, jq, and git are required to execute the workflow's extracted shell block");
+    return;
+  }
+  const workflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-ledger.yml"), "utf8").replace(/\r\n/g, "\n");
+  const lines = workflow.split("\n");
+  const start = lines.findIndex((line) => line.includes("BREADTH_SOURCE_ANCESTRY_BEGIN"));
+  const end = lines.findIndex((line) => line.includes("BREADTH_SOURCE_ANCESTRY_END"));
+  assert.ok(start >= 0 && end > start, "source-ancestry markers must bracket the workflow block");
+  const block = lines.slice(start + 1, end).map((line) => line.replace(/^ {10}/, "")).join("\n");
+
+  function git(directory, args) {
+    const result = spawnSync("git", args, { cwd: directory, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  function createRepo(label) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-main-history-"));
+    git(directory, ["init", "--quiet", "--initial-branch=main"]);
+    git(directory, ["config", "core.autocrlf", "false"]);
+    git(directory, ["config", "core.eol", "lf"]);
+    git(directory, ["config", "user.name", "Synthetic Test"]);
+    git(directory, ["config", "user.email", "synthetic@example.invalid"]);
+    fs.writeFileSync(path.join(directory, "source.txt"), `${label} registered\n`);
+    git(directory, ["add", "source.txt"]);
+    git(directory, ["commit", "--quiet", "-m", "registered source"]);
+    const ancestor = git(directory, ["rev-parse", "HEAD"]);
+    fs.writeFileSync(path.join(directory, "source.txt"), `${label} validated main\n`);
+    git(directory, ["add", "source.txt"]);
+    git(directory, ["commit", "--quiet", "-m", "validated main head"]);
+    const mainHead = git(directory, ["rev-parse", "HEAD"]);
+    return { directory, ancestor, mainHead };
+  }
+  function runBlock(repository, sourceSha) {
+    const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-ancestry-temp-"));
+    const program = `run_json='{"head_sha":"${sourceSha}"}'\n${block}`;
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-u", "-o", "pipefail", "-c", program], {
+      cwd: repository.directory,
+      encoding: "utf8",
+      env: { ...process.env, RUNNER_TEMP: runnerTemp },
+      timeout: 5000,
+    });
+    let recorded = null;
+    const sourceRunPath = path.join(runnerTemp, "breadth-source-run.json");
+    if (fs.existsSync(sourceRunPath)) recorded = JSON.parse(fs.readFileSync(sourceRunPath, "utf8"));
+    fs.rmSync(runnerTemp, { recursive: true, force: true });
+    return { ...result, recorded };
+  }
+
+  const trusted = createRepo("trusted");
+  const accepted = runBlock(trusted, trusted.ancestor);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(accepted.recorded.head_sha, trusted.ancestor);
+  assert.equal(accepted.recorded.validatedMainSha, trusted.mainHead);
+
+  const unrelated = createRepo("unrelated");
+  const rejected = runBlock(trusted, unrelated.mainHead);
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr + rejected.stdout, /BREADTH_SOURCE_HEAD_NOT_IN_CURRENT_MAIN_HISTORY/);
+  assert.equal(rejected.recorded, null);
+  fs.rmSync(trusted.directory, { recursive: true, force: true });
+  fs.rmSync(unrelated.directory, { recursive: true, force: true });
+});
+
+test("ledger workflow retries artifact visibility and distinguishes absence from API failure", (t) => {
+  const bashProbe = spawnSync("bash", ["--version"], { encoding: "utf8" });
+  const jqProbe = spawnSync("jq", ["--version"], { encoding: "utf8" });
+  if (bashProbe.error?.code === "ENOENT" || jqProbe.error?.code === "ENOENT") {
+    t.skip("bash and jq are required to execute the workflow's extracted shell block");
+    return;
+  }
+  const workflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/research-breadth-ledger.yml"), "utf8").replace(/\r\n/g, "\n");
+  const lines = workflow.split("\n");
+  const start = lines.findIndex((line) => line.includes("BREADTH_ARTIFACT_POLL_BEGIN"));
+  const end = lines.findIndex((line) => line.includes("BREADTH_ARTIFACT_POLL_END"));
+  assert.ok(start >= 0 && end > start, "artifact-poll markers must bracket the workflow block");
+  const block = lines.slice(start + 1, end).map((line) => line.replace(/^ {10}/, "")).join("\n");
+
+  function runScenario(scenario) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-breadth-artifact-poll-"));
+    const outputFile = path.join(directory, "github-output.txt");
+    fs.writeFileSync(outputFile, "");
+    const shell = [
+      "printf '0\\n' > \"$RUNNER_TEMP/calls\"",
+      "waited=0",
+      "gh() {",
+      "  calls=\"$(cat \"$RUNNER_TEMP/calls\")\"",
+      "  calls=$((calls + 1))",
+      "  printf '%s\\n' \"$calls\" > \"$RUNNER_TEMP/calls\"",
+      "  if [[ \"$SCENARIO\" == \"api_error\" || ( \"$SCENARIO\" == \"transient_error\" && \"$calls\" -eq 1 ) ]]; then return 22; fi",
+      "  if [[ \"$SCENARIO\" == \"missing\" || \"$SCENARIO\" == \"transient_error\" ]]; then printf '{\"artifacts\":[]}\\n'; return 0; fi",
+      "  if [[ \"$SCENARIO\" == \"delayed\" && \"$calls\" -lt 3 ]]; then printf '{\"artifacts\":[]}\\n'; return 0; fi",
+      "  printf '{\"artifacts\":[{\"name\":\"breadth-look-L30\",\"expired\":false,\"id\":123}]}\\n'",
+      "}",
+      "sleep() { waited=$((waited + $1)); }",
+      "finish_probe() { printf 'calls=%s\\nwaited=%s\\n' \"$(cat \"$RUNNER_TEMP/calls\")\" \"$waited\" > \"$RUNNER_TEMP/probe.txt\"; }",
+      "trap finish_probe EXIT",
+      "look=\"$LOOK\"",
+      block,
+    ].join("\n");
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-u", "-o", "pipefail", "-c", shell], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: outputFile,
+        GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+        LOOK: "L30",
+        RUNNER_TEMP: directory,
+        SCENARIO: scenario,
+        SOURCE_RUN_ID: "123",
+      },
+      timeout: 5000,
+    });
+    const probe = fs.readFileSync(path.join(directory, "probe.txt"), "utf8");
+    const outputs = fs.readFileSync(outputFile, "utf8");
+    fs.rmSync(directory, { recursive: true, force: true });
+    return { ...result, probe, outputs };
+  }
+
+  const delayed = runScenario("delayed");
+  assert.equal(delayed.status, 0, delayed.stderr);
+  assert.equal(delayed.probe, "calls=3\nwaited=3\n");
+  assert.match(delayed.outputs, /artifact_present=true/);
+  assert.doesNotMatch(delayed.outputs, /artifact_present=false/);
+
+  const absent = runScenario("missing");
+  assert.equal(absent.status, 0, absent.stderr);
+  assert.equal(absent.probe, "calls=6\nwaited=31\n");
+  assert.match(absent.outputs, /artifact_present=false/);
+
+  const unavailable = runScenario("api_error");
+  assert.notEqual(unavailable.status, 0);
+  assert.equal(unavailable.probe, "calls=6\nwaited=31\n");
+  assert.doesNotMatch(unavailable.outputs, /artifact_present=false/);
+  assert.match(unavailable.stderr + unavailable.stdout, /BREADTH_ARTIFACT_ABSENCE_UNCONFIRMED/);
+
+  const transientError = runScenario("transient_error");
+  assert.notEqual(transientError.status, 0);
+  assert.equal(transientError.probe, "calls=6\nwaited=31\n");
+  assert.doesNotMatch(transientError.outputs, /artifact_present=false/);
+  assert.match(transientError.stderr + transientError.stdout, /BREADTH_ARTIFACT_ABSENCE_UNCONFIRMED/);
 });
 
 test("workflow authority baseline records only the ledger writer's issue-write scope", () => {

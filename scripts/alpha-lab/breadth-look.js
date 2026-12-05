@@ -98,6 +98,14 @@ function validateSourceRun(run, repository = LEDGER_REPOSITORY) {
   return run;
 }
 
+function validatedMainSha(sourceRun) {
+  const sha = sourceRun?.validatedMainSha;
+  if (typeof sha !== "string" || !/^[0-9a-f]{40}$/i.test(sha)) {
+    throw new Error("BREADTH_SOURCE_MAIN_SHA_INVALID");
+  }
+  return sha;
+}
+
 function validOutcomeForLook(lookName, outcome) {
   if (lookName === "L30" || lookName === "L60") {
     return ["NO_INFORMATION_YET", "CONTINUE", "FAIL_EARLY"].includes(outcome);
@@ -108,6 +116,7 @@ function validOutcomeForLook(lookName, outcome) {
 function createResultLedgerRecord({ lookName, manifestEnvelope, resultEnvelope, sourceRun, recordedAt = new Date().toISOString() }) {
   assertLookName(lookName);
   validateSourceRun(sourceRun);
+  const validatedDefaultBranchSha = validatedMainSha(sourceRun);
   const manifest = verifyEnvelope(manifestEnvelope, "LEDGER_MANIFEST");
   const result = verifyEnvelope(resultEnvelope, "LEDGER_RESULT");
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.files)) throw new Error("BREADTH_LEDGER_MANIFEST_INVALID");
@@ -128,6 +137,7 @@ function createResultLedgerRecord({ lookName, manifestEnvelope, resultEnvelope, 
     sourceRunId: String(sourceRun.id),
     sourceRunConclusion: sourceRun.conclusion,
     sourceHeadSha: sourceRun.head_sha,
+    validatedMainSha: validatedDefaultBranchSha,
     sourceHeadBranch: sourceRun.head_branch,
     sourceRepository: sourceRun.head_repository.full_name,
     sourceWorkflowPath: sourceRun.path,
@@ -144,6 +154,7 @@ function createResultLedgerRecord({ lookName, manifestEnvelope, resultEnvelope, 
 function createIndeterminateLedgerRecord({ lookName, sourceRun, reason, recordedAt = new Date().toISOString() }) {
   assertLookName(lookName);
   validateSourceRun(sourceRun);
+  const validatedDefaultBranchSha = validatedMainSha(sourceRun);
   if (!["RESULT_ARTIFACT_MISSING", "RESULT_ARTIFACT_INVALID"].includes(reason)) {
     throw new Error("BREADTH_LEDGER_INDETERMINATE_REASON_INVALID");
   }
@@ -157,6 +168,7 @@ function createIndeterminateLedgerRecord({ lookName, sourceRun, reason, recorded
     sourceRunId: String(sourceRun.id),
     sourceRunConclusion: sourceRun.conclusion,
     sourceHeadSha: sourceRun.head_sha,
+    validatedMainSha: validatedDefaultBranchSha,
     sourceHeadBranch: sourceRun.head_branch,
     sourceRepository: sourceRun.head_repository.full_name,
     sourceWorkflowPath: sourceRun.path,
@@ -176,6 +188,7 @@ function validateLedgerRecord(record) {
     || !Number.isSafeInteger(Number(record.sourceRunId))
     || typeof record.sourceRunConclusion !== "string"
     || !/^[0-9a-f]{40}$/i.test(record.sourceHeadSha ?? "")
+    || !/^[0-9a-f]{40}$/i.test(record.validatedMainSha ?? "")
     || record.sourceHeadBranch !== "main"
     || record.sourceRepository !== LEDGER_REPOSITORY
     || record.sourceWorkflowPath !== BREADTH_WORKFLOW_PATH
@@ -285,7 +298,13 @@ function validatePriorComputations(lookName, runs, currentRunId) {
     if (job.status === "queued" || job.status === "in_progress") throw new Error("BREADTH_PRIOR_COMPUTATION_STILL_ACTIVE");
     if (!Array.isArray(job.steps)) throw new Error("BREADTH_PRIOR_COMPUTATION_STEPS_UNKNOWN");
     const compute = job.steps.find((step) => step.name === BREADTH_COMPUTE_STEP);
-    if (!compute) throw new Error("BREADTH_PRIOR_COMPUTATION_STEP_UNKNOWN");
+    // A job canceled before GitHub reports any step can have no compute step.
+    // Treat only that explicit pre-compute cancellation as non-participating;
+    // unknown successful/failed job shapes remain fail-closed.
+    if (!compute) {
+      if (job.conclusion === "cancelled") continue;
+      throw new Error("BREADTH_PRIOR_COMPUTATION_STEP_UNKNOWN");
+    }
     // Once the compute step was entered, its outcome may be uncertain unless
     // the writer has archived a result or an INDETERMINATE record. A failed or
     // cancelled compute step must not be treated like a pre-compute fetch
@@ -308,6 +327,7 @@ function formatLedgerComment(record) {
     statusText,
     "",
     `**Source run:** https://github.com/${record.sourceRepository}/actions/runs/${record.sourceRunId} (head \`${record.sourceHeadSha}\`, conclusion \`${record.sourceRunConclusion}\`)`,
+    `**Validated default-branch head:** \`${record.validatedMainSha}\` (source head must be its ancestor)`,
     `**Manifest SHA-256:** \`${record.manifestSha256 ?? "unavailable"}\``,
     "",
     `${LEDGER_MARKER_START}\n${JSON.stringify(record)}\n${LEDGER_MARKER_END}`,
