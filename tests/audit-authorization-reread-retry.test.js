@@ -217,5 +217,6 @@ test("the actual jq publication and re-read validators reject invalid ids and st
   assert.notEqual(runJq(readbackArgs, { ...validStatusObject, id: statusId + 1 }).status, 0, "different status id must fail");
   assert.notEqual(runJq(readbackArgs, { ...validStatusObject, context: "other" }).status, 0, "wrong context must fail");
   assert.notEqual(runJq(readbackArgs, { ...validStatusObject, state: "failure" }).status, 0, "non-success status must fail");
+  assert.notEqual(runJq(readbackArgs, { ...validStatusObject, state: "pending" }).status, 0, "pending status must fail");
   assert.notEqual(runJq(readbackArgs, "not JSON").status, 0, "malformed status output must fail");
 });
