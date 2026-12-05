@@ -1353,9 +1353,9 @@ claimed_state:
   base_commit: 10bda0338d23141ea78e368977e179d853ac7d41
   scope: "Patch cross-spawn advisory 1251581 in development/build tooling; keep the security gate, exceptions, and trading authority unchanged."
   safety: "PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY"
-  implementation_commit: "PR #3452 candidate before AIPOS conformance correction: f07c3055458be37c90e7b63bd1951e7511268fd0."
+  implementation_commit: "PR #3452 implementation candidate reviewed at b36ca85f7a2e6ad5902527d14a15b502ec3b1aef; this names the reviewed candidate, not a later AIPOS-only tip."
   pull_request: 3452
-  validation: "PR #3452 remains Draft. Its exact-head CI reported ACTIVE_WORK_ORDER_ID_CONTRADICTION because claimed_state still named WO-0051 while next pointed to the cross-spawn work order; correcting this AIPOS state and rechecking the new exact head. WO-0051 remains the separate human/environment gate."
+  validation: "PR #3452 remains Draft. GitHub check-runs on implementation candidate b36ca85f report 16 success, 3 skipped, 0 failure, including validation and Security gate success. A read-only review report returned ACCEPT WITH P3; it was not submitted as an official GitHub review. AIPOS follow-up changes require a fresh exact-head status lookup. WO-0051 remains the separate human/environment gate."
 previous_claimed_state:
   work_order: WO-ISSUE-661-LIVE-READY-OBSERVABILITY
   status: COMPLETED
