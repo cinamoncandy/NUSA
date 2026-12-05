@@ -44,6 +44,79 @@ function independentlyRebuildGauntletFolds(candles, windows, policy) {
   return folds;
 }
 
+function expectedGauntletAttempts(request, foldCount) {
+  return [...(request.candidateGrid ?? [])]
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .flatMap((candidate) => (request.costConditions ?? []).flatMap((condition) =>
+      Array.from({ length: foldCount }, (_, foldIndex) => ({
+        candidateKey: candidate.key,
+        costCondition: condition.name,
+        foldIndex
+      }))));
+}
+
+function validateTrialRecord(record, expected, index, request, result, previousHash, errors, allowFailure) {
+  const payload = record?.payload ?? {};
+  const expectedKeys = [
+    "recordType", "requestId", "requestSha256", "datasetContentSha256", "attemptIndex",
+    "stage", "foldIndex", "candidateKey", "costCondition", "outcome"
+  ];
+  if (payload.outcome === "FAILED") expectedKeys.push("failureCode");
+  const { hash, ...body } = record ?? {};
+  if (record?.schemaVersion !== 1 || record.sequence !== index + 1 || record.previousHash !== previousHash || canonicalHash(body) !== hash) errors.push(`parameter-robustness trial ledger chain invalid at record ${index + 1}`);
+  if (canonicalHash(Object.keys(payload).sort()) !== canonicalHash(expectedKeys.sort())) errors.push(`parameter-robustness trial record contains missing or unexpected fields at record ${index + 1}`);
+  if (payload.recordType !== "GAUNTLET_PARAMETER_ROBUSTNESS_TRIAL" || payload.requestId !== request.id) errors.push(`parameter-robustness trial identity mismatch at record ${index + 1}`);
+  if (payload.requestSha256 !== result.hashes?.requestSha256 || payload.datasetContentSha256 !== result.dataset?.datasetContentSha256) errors.push(`parameter-robustness trial input hash mismatch at record ${index + 1}`);
+  if (payload.attemptIndex !== index + 1 || payload.stage !== "OOS" || payload.foldIndex !== expected.foldIndex || payload.candidateKey !== expected.candidateKey || payload.costCondition !== expected.costCondition) errors.push(`parameter-robustness trial order/context mismatch at record ${index + 1}`);
+  if (payload.outcome === "SUCCEEDED") {
+    if (Object.hasOwn(payload, "failureCode")) errors.push(`successful parameter-robustness trial has a failure code at record ${index + 1}`);
+  } else if (payload.outcome === "FAILED") {
+    if (!allowFailure || payload.failureCode !== "CANDIDATE_EXECUTION_FAILED") errors.push(`parameter-robustness failed trial is not normalized at record ${index + 1}`);
+  } else errors.push(`parameter-robustness trial outcome invalid at record ${index + 1}`);
+  return hash;
+}
+
+function verifyGenericParameterRobustnessFailure(request, result) {
+  const errors = [];
+  if (result.status !== "FAIL" || result.failureKind !== "CANDIDATE_TRIAL_FAILED" || result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("candidate trial failure must remain FAIL and exploration-only");
+  if (!Array.isArray(result.candidates) || result.candidates.length !== 0 || !Array.isArray(result.references) || result.references.length !== 0 || result.aggregate !== null) errors.push("failed candidate run must not expose a partial assessment as a complete result");
+  const expectedCandleCount = request.candles.length - request.gauntlet.untouchedOosCandles;
+  if (result.dataset?.candleCount !== expectedCandleCount || result.untouchedOos?.accessed !== false || result.untouchedOos?.startIndex !== expectedCandleCount || result.untouchedOos?.candleCount !== request.gauntlet.untouchedOosCandles) errors.push("failed run dataset boundary or untouched OOS marker mismatch");
+  if (typeof result.dataset?.datasetContentSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.dataset.datasetContentSha256)) errors.push("failed run dataset hash is missing or invalid");
+
+  const folds = independentlyRebuildGauntletFolds(request.candles, request.evaluation.oosWindows, request.gauntlet);
+  if (canonicalHash(folds) !== canonicalHash(result.windowPlan?.folds) || result.windowPlan?.foldCount !== folds.length || canonicalHash(folds) !== result.hashes?.foldPlanSha256) errors.push("failed run protected fold plan mismatch");
+  const expectedRequestHash = canonicalHash({
+    ...request,
+    candles: { evaluatedCount: expectedCandleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles }
+  });
+  if (result.hashes?.requestSha256 !== expectedRequestHash || result.hashes?.datasetContentSha256 !== result.dataset?.datasetContentSha256) errors.push("failed run request/dataset hash mismatch");
+
+  const records = result.gauntlet?.trialLedger?.records;
+  const expectedAttempts = expectedGauntletAttempts(request, folds.length);
+  if (!Array.isArray(records) || records.length === 0 || records.length > expectedAttempts.length) errors.push("failed run trial ledger is missing or exceeds the declared run plan");
+  else {
+    let previousHash = "0".repeat(64);
+    records.forEach((record, index) => {
+      previousHash = validateTrialRecord(record, expectedAttempts[index], index, request, result, previousHash, errors, true);
+      if (index < records.length - 1 && record.payload?.outcome !== "SUCCEEDED") errors.push("a failed trial must be the final attempted record");
+    });
+    const finalRecord = records.at(-1);
+    if (finalRecord?.payload?.outcome !== "FAILED" || canonicalHash(result.failedTrial) !== canonicalHash(finalRecord.payload)) errors.push("failed-trial summary does not match the final ledger record");
+    if (result.gauntlet?.trialLedger?.recordCount !== records.length || result.gauntlet?.trialLedger?.tailHash !== previousHash || result.gauntlet?.actualTrialCount !== records.length || result.gauntlet?.totalBacktestRunCount !== records.length) errors.push("failed run trial ledger count/tail mismatch");
+    const persistence = result.gauntlet?.trialLedgerPersistence;
+    const persistencePending = persistence?.status === "PENDING";
+    if (!Number.isSafeInteger(persistence?.acknowledgedRecordCount) || persistence.acknowledgedRecordCount < 0 || persistence.acknowledgedRecordCount > records.length || (persistence.status === "ACKNOWLEDGED") !== (persistence.acknowledgedRecordCount === records.length)) errors.push("failed run trial persistence acknowledgement mismatch");
+    if (persistencePending !== result.gauntlet?.blockers?.some((blocker) => blocker.startsWith("PARAMETER_ROBUSTNESS_LEDGER_PERSISTENCE_PENDING:"))) errors.push("failed run ledger-persistence blocker mismatch");
+    const actualLookCount = new Set(records.map((record) => record.payload.candidateKey)).size;
+    if (result.gauntlet?.actualLookCount !== actualLookCount || result.gauntlet?.declaredLookCount !== request.gauntlet.declaredLookCount) errors.push("failed run look count mismatch");
+    if (!result.gauntlet?.blockers?.includes("CANDIDATE_TRIAL_FAILED")) errors.push("failed run must expose the candidate failure blocker");
+    if (result.hashes?.trialLedgerSha256 !== canonicalHash(result.gauntlet.trialLedger) || result.hashes?.gauntletResultSha256 !== canonicalHash(result.gauntlet)) errors.push("failed run ledger or Gauntlet hash mismatch");
+  }
+  if (canonicalHash(result.failures) !== canonicalHash(["candidate execution failed; see the sanitized failed-trial ledger record"])) errors.push("failed run must not expose raw exception details");
+  return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
+}
+
 function verifyGenericParameterRobustnessResult(request, result) {
   const errors = [];
   if (request.gauntlet) {
@@ -80,6 +153,20 @@ function verifyGenericParameterRobustnessResult(request, result) {
     if (result.gauntlet?.candidates?.length !== actualKeys.length) errors.push("Gauntlet assessment candidate count mismatch");
     if (result.gauntlet?.totalBacktestRunCount !== actualKeys.length * result.windowPlan?.foldCount * request.costConditions.length) errors.push("Gauntlet totalBacktestRunCount mismatch");
     if (canonicalHash(result.gauntlet?.costConditionNames) !== canonicalHash(request.costConditions.map((condition) => condition.name))) errors.push("Gauntlet cost-condition count/order mismatch");
+    const trialRecords = result.gauntlet?.trialLedger?.records;
+    const expectedTrials = expectedGauntletAttempts(request, result.windowPlan?.foldCount ?? 0);
+    if (!Array.isArray(trialRecords) || trialRecords.length !== expectedTrials.length) errors.push("Gauntlet parameter-robustness trial count mismatch");
+    else {
+      let previousTrialHash = "0".repeat(64);
+      trialRecords.forEach((record, index) => {
+        previousTrialHash = validateTrialRecord(record, expectedTrials[index], index, request, result, previousTrialHash, errors, false);
+      });
+      if (result.gauntlet?.trialLedger?.recordCount !== trialRecords.length || result.gauntlet?.trialLedger?.tailHash !== previousTrialHash || result.gauntlet?.actualTrialCount !== trialRecords.length) errors.push("Gauntlet parameter-robustness trial ledger count/tail mismatch");
+      const persistence = result.gauntlet?.trialLedgerPersistence;
+      const persistencePending = persistence?.status === "PENDING";
+      if (!Number.isSafeInteger(persistence?.acknowledgedRecordCount) || persistence.acknowledgedRecordCount < 0 || persistence.acknowledgedRecordCount > trialRecords.length || (persistence.status === "ACKNOWLEDGED") !== (persistence.acknowledgedRecordCount === trialRecords.length)) errors.push("Gauntlet parameter-robustness trial persistence acknowledgement mismatch");
+      if (persistencePending !== result.gauntlet?.blockers?.some((blocker) => blocker.startsWith("PARAMETER_ROBUSTNESS_LEDGER_PERSISTENCE_PENDING:"))) errors.push("Gauntlet parameter-robustness ledger-persistence blocker mismatch");
+    }
     for (const [index, key] of actualKeys.entries()) {
       const source = actual.get(key)?.costResults?.BASE?.oos;
       const assessed = result.gauntlet?.candidates?.[index];
@@ -154,7 +241,8 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
 function verifyParameterRobustnessResult(request, result) {
   const errors = [];
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
-  if (result.status === "FAIL" && result.candidates.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
+  if (request?.gauntlet && result.failureKind === "CANDIDATE_TRIAL_FAILED") return verifyGenericParameterRobustnessFailure(request, result);
+  if (result.status === "FAIL" && Array.isArray(result.candidates) && result.candidates.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
   if (isGenericFamilyRequest(request)) return verifyGenericParameterRobustnessResult(request, result);
 
   // Grid completeness + tuple uniqueness, rebuilt independently from the raw request.

@@ -19,7 +19,7 @@
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildWindowPlan, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment } = require("./walk-forward-runner.js");
-const { validateGauntletPolicy, buildProtectedWindowPlan, classifyRegime } = require("./walk-forward-gauntlet.js");
+const { validateGauntletPolicy, buildProtectedWindowPlan, classifyRegime, appendLedgerRecord } = require("./walk-forward-gauntlet.js");
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
@@ -265,7 +265,79 @@ function summarizeFullSample(result) {
   return { totalReturn: result.metrics.totalReturn, maxDrawdown: result.metrics.maxDrawdown, profitFactor: result.performance.profitFactor ?? null, tradeCount: result.performance.trades, benchmarkExcessReturn: result.benchmark.outperformance };
 }
 
-function runGenericParameterRobustnessRequest(request, modules, candles, points) {
+class ParameterRobustnessTrialExecutionError extends Error {
+  constructor(failedPayload, records, persistedCount) {
+    super("CANDIDATE_EXECUTION_FAILED");
+    this.name = "ParameterRobustnessTrialExecutionError";
+    this.failedPayload = failedPayload;
+    this.trialRecords = records;
+    this.persistedCount = persistedCount;
+  }
+}
+
+function buildParameterRobustnessTrialFailureResult(request, candles, datasetContentSha256, requestSha256, foldPlan, error) {
+  const trialRecords = error.trialRecords;
+  const tailHash = trialRecords.at(-1)?.hash ?? "0".repeat(64);
+  const trialLedger = { records: trialRecords, recordCount: trialRecords.length, tailHash };
+  const attemptedCandidateCount = new Set(trialRecords.map((record) => record.payload.candidateKey)).size;
+  const gauntlet = {
+    stage: "EXPLORATION",
+    completionStatus: "P1_CORE_INCOMPLETE",
+    decisionAuthority: "NONE",
+    declaredLookCount: request.gauntlet.declaredLookCount,
+    actualLookCount: attemptedCandidateCount,
+    candidateFoldEvaluationCount: trialRecords.length,
+    actualTrialCount: trialRecords.length,
+    totalBacktestRunCount: trialRecords.length,
+    costConditionNames: request.costConditions.map((condition) => condition.name),
+    trialLedger,
+    trialLedgerPersistence: {
+      status: error.persistedCount === trialRecords.length ? "ACKNOWLEDGED" : "PENDING",
+      acknowledgedRecordCount: error.persistedCount
+    },
+    blockers: [
+      "CANDIDATE_TRIAL_FAILED",
+      "P1_CORE_INCOMPLETE: the candidate grid was not fully evaluated",
+      ...(error.persistedCount === trialRecords.length ? [] : ["PARAMETER_ROBUSTNESS_LEDGER_PERSISTENCE_PENDING: the caller did not confirm durable append of every attempted trial"])
+    ]
+  };
+  const result = {
+    schemaVersion: 1,
+    requestId: request.id,
+    status: "FAIL",
+    failureKind: "CANDIDATE_TRIAL_FAILED",
+    stage: "EXPLORATION",
+    promotionDecision: "NOT_ELIGIBLE",
+    strategyFamily: request.strategyFamily,
+    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256 },
+    references: [],
+    candidates: [],
+    aggregate: null,
+    warnings: [],
+    failures: ["candidate execution failed; see the sanitized failed-trial ledger record"],
+    failedTrial: error.failedPayload,
+    windowPlan: {
+      ...request.evaluation.oosWindows,
+      purgeCandles: request.gauntlet.purgeCandles,
+      embargoCandles: request.gauntlet.embargoCandles,
+      untouchedOosCandles: request.gauntlet.untouchedOosCandles,
+      foldCount: foldPlan.length,
+      folds: foldPlan
+    },
+    untouchedOos: { startIndex: candles.length, candleCount: request.gauntlet.untouchedOosCandles, accessed: false },
+    gauntlet
+  };
+  result.hashes = {
+    requestSha256,
+    datasetContentSha256,
+    foldPlanSha256: canonicalHash(foldPlan),
+    gauntletResultSha256: canonicalHash(gauntlet),
+    trialLedgerSha256: canonicalHash(trialLedger)
+  };
+  return result;
+}
+
+function runGenericParameterRobustnessRequest(request, modules, candles, points, options = {}) {
   const grid = request.candidateGrid.map((candidate) => ({
     candidateKey: candidate.key,
     familyId: request.strategyFamily,
@@ -286,7 +358,42 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
       testEndTime: points[boundary.testEndIndex].timestamp
     }))
     : null;
-  const runCandidate = (candidate, execConfig, oosWindows) => {
+  const datasetContentSha256 = modules.researchDataset.calculateCandleSha256(candles);
+  const requestSha256 = request.gauntlet
+    ? canonicalHash({ ...request, candles: { evaluatedCount: candles.length, evaluatedSha256: datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles } })
+    : null;
+  const trialState = { records: [], persistedCount: 0 };
+  const runTrial = (candidate, costCondition, boundary, run) => {
+    if (!request.gauntlet) return run();
+    const attemptIndex = trialState.records.length + 1;
+    const basePayload = {
+      recordType: "GAUNTLET_PARAMETER_ROBUSTNESS_TRIAL",
+      requestId: request.id,
+      requestSha256,
+      datasetContentSha256,
+      attemptIndex,
+      stage: "OOS",
+      foldIndex: boundary.index,
+      candidateKey: candidate.candidateKey,
+      costCondition
+    };
+    const record = (payload) => {
+      trialState.records = appendLedgerRecord(trialState.records, payload);
+      const persisted = options.onTrialRecord?.(payload);
+      if (persisted?.status === "PASS") trialState.persistedCount += 1;
+    };
+    let value;
+    try {
+      value = run();
+    } catch {
+      const failedPayload = { ...basePayload, outcome: "FAILED", failureCode: "CANDIDATE_EXECUTION_FAILED" };
+      record(failedPayload);
+      throw new ParameterRobustnessTrialExecutionError(failedPayload, trialState.records, trialState.persistedCount);
+    }
+    record({ ...basePayload, outcome: "SUCCEEDED" });
+    return value;
+  };
+  const runCandidate = (candidate, execConfig, oosWindows, costCondition) => {
     const factory = strategyFactoryFor(modules, candidate.familyId, candidate.parameters);
     const fullSampleResult = request.evaluation.mode !== "WALK_FORWARD_OOS_WINDOWS" ? modules.backtestEngine.runBacktest(points, factory, execConfig) : null;
     let oosResult = null;
@@ -294,7 +401,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
     if (request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH") {
       const plan = protectedPlan ?? buildWindowPlan(points.map((p) => ({ market: execConfig.market, interval: "1m", openTime: p.timestamp - 1, closeTime: p.timestamp, open: p.close, high: p.close, low: p.close, close: p.close, volume: 1 })), { trainingCandles: oosWindows.trainingCandles, validationCandles: 0, testCandles: oosWindows.testCandles, stepCandles: oosWindows.stepCandles });
       if (plan.length > 0) {
-        const testResults = plan.map((boundary) => runScoredOosBacktest(modules, points, boundary, factory, execConfig));
+        const testResults = plan.map((boundary) => runTrial(candidate, costCondition, boundary, () => runScoredOosBacktest(modules, points, boundary, factory, execConfig)));
         foldResults = testResults;
         const compoundedReturn = compoundedSequence(testResults.map((result) => result.metrics.totalReturn));
         const compoundedBenchmarkReturn = compoundedSequence(testResults.map((result) => result.benchmark.buyAndHoldReturn));
@@ -318,20 +425,28 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
   const selectedBenchmarkExcess = (candidate) => prefersOos
     ? (candidate.costResults.BASE.oos?.benchmarkExcessReturn ?? 0)
     : (candidate.costResults.BASE.fullSample?.benchmarkExcessReturn ?? 0);
-  const candidateResults = grid.map((candidate) => {
-    const costResults = {};
-    let baseFoldResults = null;
-    for (const cost of request.costConditions) {
-      const run = runCandidate(candidate, execConfigFor(cost), request.evaluation.oosWindows);
-      if (cost.name === "BASE") baseFoldResults = run.foldResults;
-      costResults[cost.name] = { fullSample: run.fullSample, oos: run.oos };
+  let candidateResults;
+  try {
+    candidateResults = grid.map((candidate) => {
+      const costResults = {};
+      let baseFoldResults = null;
+      for (const cost of request.costConditions) {
+        const run = runCandidate(candidate, execConfigFor(cost), request.evaluation.oosWindows, cost.name);
+        if (cost.name === "BASE") baseFoldResults = run.foldResults;
+        costResults[cost.name] = { fullSample: run.fullSample, oos: run.oos };
+      }
+      const base = costResults.BASE;
+      const eligible = prefersOos
+        ? (base.oos?.totalTrades ?? 0) >= request.minimumTrades
+        : (base.fullSample?.tradeCount ?? 0) >= request.minimumTrades;
+      return { ...candidate, status: "EVALUATED", eligible, costResults, ...(request.gauntlet ? { _baseFoldResults: baseFoldResults } : {}) };
+    });
+  } catch (error) {
+    if (request.gauntlet && error instanceof ParameterRobustnessTrialExecutionError) {
+      return buildParameterRobustnessTrialFailureResult(request, candles, datasetContentSha256, requestSha256, protectedPlan, error);
     }
-    const base = costResults.BASE;
-    const eligible = prefersOos
-      ? (base.oos?.totalTrades ?? 0) >= request.minimumTrades
-      : (base.fullSample?.tradeCount ?? 0) >= request.minimumTrades;
-    return { ...candidate, status: "EVALUATED", eligible, costResults, ...(request.gauntlet ? { _baseFoldResults: baseFoldResults } : {}) };
-  });
+    throw error;
+  }
   const byKey = new Map(candidateResults.map((candidate) => [candidate.candidateKey, candidate]));
   const baseReturn = (candidate) => selectedReturn(candidate);
   const benchmarkExcess = (candidate) => selectedBenchmarkExcess(candidate);
@@ -388,13 +503,18 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
       buyAndHold,
       equalWeightBasket: buyAndHold
     }, regimes, request.gauntlet, request.execution.initialCash, {
-      additionalBlockers: ["FAILED_TRIAL_LEDGER_PENDING: a candidate fit failure in the parameter-robustness runner is not yet converted into a durable trial record"]
+      trialRecords: trialState.records,
+      additionalBlockers: trialState.persistedCount === trialState.records.length
+        ? []
+        : ["PARAMETER_ROBUSTNESS_LEDGER_PERSISTENCE_PENDING: the caller did not confirm durable append of every attempted trial"]
     });
-    gauntletAssessment.totalBacktestRunCount = candidateResults.length * request.costConditions.length * foldPlan.length;
+    gauntletAssessment.totalBacktestRunCount = trialState.records.length;
     gauntletAssessment.costConditionNames = request.costConditions.map((condition) => condition.name);
-    gauntletAssessment.blockers = [...gauntletAssessment.blockers, "PARAMETER_ROBUSTNESS_LEDGER_SINK_PENDING: this runner returns the hash-chained records but has no approved persistent-ledger writer entrypoint"];
+    gauntletAssessment.trialLedgerPersistence = {
+      status: trialState.persistedCount === trialState.records.length ? "ACKNOWLEDGED" : "PENDING",
+      acknowledgedRecordCount: trialState.persistedCount
+    };
   }
-  const datasetContentSha256 = modules.researchDataset.calculateCandleSha256(candles);
   const result = {
     schemaVersion: 1,
     requestId: request.id,
@@ -417,11 +537,9 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
       gauntlet: gauntletAssessment
     } : {})
   };
-  const requestSha256 = request.gauntlet
-    ? canonicalHash({ ...request, candles: { evaluatedCount: candles.length, evaluatedSha256: datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles } })
-    : canonicalHash(request);
+  const finalRequestSha256 = request.gauntlet ? requestSha256 : canonicalHash(request);
   result.hashes = {
-    requestSha256,
+    requestSha256: finalRequestSha256,
     datasetContentSha256: result.dataset.datasetContentSha256,
     referenceParametersSha256: canonicalHash(request.referenceParameters),
     neighborhoodGridSha256: canonicalHash(request.candidateGrid),
@@ -445,7 +563,7 @@ function runParameterRobustnessRequest(request, options = {}) {
   const reservedOosCandles = request.gauntlet?.untouchedOosCandles ?? 0;
   const candles = request.gauntlet ? request.candles.slice(0, request.candles.length - reservedOosCandles) : request.candles;
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
-  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points);
+  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, options);
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;
   const grid = buildCandidateGrid(request.referenceParameters, request.neighborhood, trainingBound);
   const validCandidates = grid.filter((c) => c.valid);
