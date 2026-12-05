@@ -8,7 +8,8 @@ implementation_branch: codex/breadth-look-workflows-20261128
 implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
 pull_request: 3359
 pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
-validated_code_head_sha: 4683163f5e4bbbf39a128c96ffce8e965c070afa
+validated_code_head_sha: 184e617ccde447a1f625b6153544f319ec9b717f
+current_main_base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
 main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
 owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
 spec:
@@ -60,3 +61,17 @@ review_followup:
     - "P1: treat HTTP 200 with an empty candle array for a fixed registered market as a fetch failure instead of saving an empty file that silently shrinks the registered universe."
     - "P2: correct the stale AIPOS CI claim and record the review-fix code head with its successful exact-head CI evidence."
   validation: "22/22 synthetic tests, node --check, diff check, workflow authority validation (54 workflows), and CI=true XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight PASS. Six exact-head workflows on code head 4683163f5e4bbbf39a128c96ffce8e965c070afa succeeded (CI 46257420492, Actual PAPER Public-Market Runtime Evidence 46257420498, Read-only Broker Credential Integration 46257420494, Restricted LIVE Capability Surface Guard 46257420462, Restricted LIVE Activation Rehearsal 46257420469, and Restricted LIVE Transport Credential Readiness 46257420484). An initial unconfigured pnpm invocation hit sandbox data-directory/TTY restrictions; the configured preflight passed. First exact-head CI attempt 46241086115 on 14cf3b602 failed repository portability validation because AIPOS notes contained a sandbox-specific absolute home path; the path was removed. No real fetch/look or historical candle read."
+latest_advisory_review:
+  source: "Owner-supplied OpenCode using DeepSeek; static/read-only advisory, not the separately required non-author review or GitHub approval."
+  reviewed_head: 5abb03bd77cc15d69518e94b86575177cdd54b6a
+  fixes_in_code_head: 184e617ccde447a1f625b6153544f319ec9b717f
+  findings_and_resolutions:
+    - "P2 provenance: require source head to be an ancestor of current main; fetch full history and record both source SHA and validated main SHA in result and INDETERMINATE ledger records."
+    - "P2 artifact visibility: retry the same artifact listing up to six times with 1/2/4/8/16 second waits. Only six successful empty reads produce INDETERMINATE; any API error or incomplete polling fails the writer. This bounds and reduces the race but cannot rule out visibility delay beyond the polling window."
+    - "P3 credential persistence: set persist-credentials=false on the dispatch workflow checkout."
+    - "P3 cancellation liveness: allow only explicitly cancelled prior jobs with no compute step to be non-participating; unknown shapes remain fail-closed."
+    - "Known trust/data limits remain: repository administrators can edit or delete PR-comment ledger records; raw manifests and candles are not retained. No signing key or additional storage surface was authorized."
+  local_validation: "On code head 184e617ccde447a1f625b6153544f319ec9b717f: 33/33 synthetic breadth tests pass; syntax, git diff check, runtime, platform-independent tests, repository portability, workflow authority, action pins/inputs, Android release contract, AIPOS YAML/provenance/drift/conformance pass. pnpm run preflight and validate:full not run because available disk was insufficient for another dependency install."
+  exact_head_ci: "Pending for the final PR head after this AIPOS evidence update; earlier SHA results do not transfer."
+  data_boundary: "No fetch/look, market-data values, registry, evaluation result, CI log, or artifact accessed."
+  next: "Keep Draft; verify fresh exact-head CI and obtain the non-author review required by acceptance before any owner/release-path merge decision."

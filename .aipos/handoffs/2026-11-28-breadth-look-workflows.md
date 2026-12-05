@@ -3,11 +3,12 @@
 ## Current work
 
 - Work order: `WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS`
-- Status: Draft PR open; CI passed on code-validation head `a3390bcf8028b6df9bacacb71d75ee5853eb4fc9`. AIPOS evidence-only follow-up creates a new head that must receive fresh exact-head CI before independent review.
+- Status: OPEN Draft. The branch is synced with main at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. Review-fix code commit `184e617ccde447a1f625b6153544f319ec9b717f` passed local synthetic tests and direct validators; the final PR head after this AIPOS update still requires fresh exact-head CI and the separately required non-author review.
 - Branch: `codex/breadth-look-workflows-20261128`
 - Implementation base: `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Draft PR: [#3359](https://github.com/cinamoncandy/NUSA/pull/3359), opened from code commit `39acf818a503dd4c58f5095fafe58b1df55e0b53`. Main was `859d218a8477f5f24c149d58dc64d392dc974e24` when the PR was opened.
-- The AIPOS follow-up commit advances the PR head and requires fresh exact-head CI.
+- The PR branch was updated with current main before the review-fix commit; `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4` is now the base ancestor.
+- The preregistration amendment `docs/RESEARCH_PREREG_AMENDMENT_2026-11-26_BREADTH_STAGED_LOOKS.md` was already on main in commit `b5f0fd1d4d31c49714c306eccfebbd03325f01e6`, before its `2026-12-06T00:00Z` cutoff. PR #3359 implements the staged-look workflow; it is not the initial registration.
 
 ## Scope and safety
 
@@ -36,6 +37,24 @@ Review fix `60dc3088e0966a44d1c44a96b5bd7b518666ac9a` removes conditioning the p
 **Replay limitation:** artifacts expire after 90 days or can be deleted. Once absent, this workflow cannot know a result existed. Do not rerun a look after its artifact expires; a durable replay marker would require separately approved persistent-write scope. The workflow is read-only, so a dispatch from a non-main ref cannot write official artifacts or host state; however that ref runs its own editable workflow guard, and only same-repository main artifacts count as official prior results. No real fetch/look has been run.
 
 Keep PR #3359 in Draft and obtain independent review after exact-head CI. Do not run a real fetch/look, merge, release, access a host, or change safety authority.
+
+## Owner-selected advisory review follow-up (2026-12-06)
+
+The owner supplied a static, read-only review prepared with OpenCode and DeepSeek. It is advisory evidence only: it is not a GitHub review, a non-author account review, or the reviewer required by the work order. No official review or approval was submitted.
+
+On the reviewed pre-fix head `5abb03bd77cc15d69518e94b86575177cdd54b6a`, the report found that the ledger trusted any syntactically valid source `head_sha`, artifact visibility was checked once, the dispatch checkout retained credentials, and a cancelled run with no compute step could block future looks. It also restated known work-order limitations: repository administrators can edit or delete ledger comments, and the full manifest/candles are not retained for independent raw-input replay. No market data, registry, look result, CI log, or artifact was opened for this follow-up.
+
+Review-fix code commit `184e617ccde447a1f625b6153544f319ec9b717f`:
+
+- The dispatch checkout now sets `persist-credentials: false`.
+- The default-branch ledger checkout fetches full history. Before recording, it requires the source run's commit to be an ancestor of the checked-out current `main` and records that validated `main` SHA with the source SHA in both result and `INDETERMINATE` records.
+- Artifact listing now makes at most six reads with 1, 2, 4, 8, and 16 second waits. Only six successful empty reads lead to an `INDETERMINATE` record; an API error or incomplete sequence fails the writer job. This reduces the visibility race but cannot prove an artifact will not become visible after the bounded polling window.
+- A cancelled prior job with an explicitly absent compute step is treated as pre-compute/non-participating. Unknown or successful job shapes without the compute step remain fail-closed.
+- The administrator-editable comment trust boundary and lack of retained raw manifest/candles remain disclosed limitations; the approved work order does not authorize adding a signing key or another storage surface.
+
+Local validation on the review-fix code commit: `node --test tests/alpha-lab-breadth-look.test.js` 33/33 PASS; Node syntax checks, `git diff --check`, runtime, platform-independent-test, repository-portability, workflow authority-map, action-pin, action-input, and Android release-contract validators PASS. `pnpm run preflight` and `validate:full` were not run because the workspace had insufficient disk for another dependency install; direct component validators were run instead. The AIPOS evidence commit that follows changes the PR HEAD, so exact-head CI must be checked on the resulting SHA. No real `fetch`/`look`, manual workflow dispatch, CI rerun, market-data read, or artifact access was performed.
+
+Keep the PR Draft. The separate non-author review and fresh exact-head checks remain pending; do not merge, run a real fetch/look, or access hosts or safety-authority paths.
 
 ## Owner-approved P1 follow-up (2026-11-29)
 
