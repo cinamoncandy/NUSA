@@ -24,6 +24,7 @@ scope:
     - "pnpm-workspace.yaml: replace only the ineffective cross-spawn override."
     - "pnpm-lock.yaml: change only cross-spawn package metadata, its resolution, and references to that resolution."
     - "tests/security-gate.test.js: require 7.1.2 and reject 7.1.0."
+    - ".aipos/state.yaml: update only active branch, pull-request, claimed-work-order, and next pointers for this work; do not change the serialized WO-0051 human/environment gate."
     - "This work order, its AIPOS state entry, and its handoff."
   forbidden:
     - "Do not change scripts/security-gate.js, scripts/security-gate-backports.js, CI workflows, audit thresholds, license allow-list, COMPENSATED, OWNER_EXCEPTIONS, or any exception/expiry."
