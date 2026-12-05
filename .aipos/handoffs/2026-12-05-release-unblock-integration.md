@@ -33,6 +33,8 @@
 
 ## Protected path and release
 
+- A subsequent non-author review of HEAD `c36a1d2ea10eae14afd166aeb7838d42b2daaa3f` found that the final readback validator could be followed by `|| true` without the tests detecting it. A new focused test executes the extracted loop and final validator in one shell, verifies failure after five unsuccessful reads and success for a valid status, and detects that exact mutation in an isolated temporary copy. Focused release/security tests passed 17/17 and `pnpm run preflight` passed locally. The successor HEAD needs its own CI and fresh review.
+
 - The PR modifies .github/workflows/autopilot-deterministic-audit-release.yml, which the S3a path rule treats as owner-only and NO_ACTION for the release bot.
 - Owner authorized temporary branch-protection relaxation and owner manual merge after exact-head CI and fresh exact-head review pass, with immediate restoration of the prior protection rule.
 - The assistant has not changed branch protection, approved, merged, or deployed.

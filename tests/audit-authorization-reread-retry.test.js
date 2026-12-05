@@ -15,6 +15,10 @@ const readbackLoop = step.slice(loopStart, loopDone + "\n          done".length)
   .split("\n")
   .map((line) => line.startsWith("          ") ? line.slice(10) : line)
   .join("\n");
+const validatorStart = step.indexOf('          jq -e --argjson id "$status_id"', loopDone);
+const validatorEnd = step.indexOf("\n", validatorStart);
+assert.ok(validatorStart > loopDone && validatorEnd > validatorStart, "the readback validator follows the loop");
+const readbackValidator = step.slice(validatorStart, validatorEnd).trimStart();
 
 const statusId = 424242;
 const statusContext = "nusa/release-authorized";
@@ -38,7 +42,7 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
-function runReadback(responses) {
+function runReadback(responses, validate = false) {
   const cases = responses.map((response, index) =>
     `    ${index + 1}) printf '%s' ${shellQuote(response.stdout)}; return ${response.exitCode} ;;`).join("\n");
   const script = `set -euo pipefail
@@ -46,6 +50,10 @@ status_id=${statusId}
 AUTH_GH_TOKEN=synthetic-token
 EXPECTED_HEAD=0123456789abcdef0123456789abcdef01234567
 GITHUB_REPOSITORY=cinamoncandy/NUSA
+AUTH_CONTEXT=${shellQuote(statusContext)}
+expected_target_url=${shellQuote(statusTargetUrl)}
+expected_status_url=${shellQuote(statusUrl)}
+expected_creator=${shellQuote(statusCreator)}
 CALL_FILE="$(mktemp)"
 TRACE_FILE="$(mktemp)"
 trap 'rm -f "$CALL_FILE" "$TRACE_FILE"' EXIT
@@ -66,6 +74,7 @@ sleep() {
   sleep_count=$((sleep_count + 1))
 }
 ${readbackLoop}
+${validate ? readbackValidator : ""}
 call_count=0
 if [ -f "$CALL_FILE" ]; then IFS= read -r call_count < "$CALL_FILE"; fi
 printf 'NUSA_ATTEMPTS=%s\\n' "$call_count"
@@ -81,6 +90,7 @@ printf 'NUSA_TRACE_END\\n'
     windowsHide: true,
   });
   assert.ifError(result.error);
+  if (validate) return result;
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const attempts = result.stdout.match(/NUSA_ATTEMPTS=(\d+)/);
   const sleeps = result.stdout.match(/NUSA_SLEEPS=(\d+)/);
@@ -111,6 +121,21 @@ test("the authorization re-read retries the same status id at most five times an
   assert.match(after, /\.id == \$id and \.state == "success" and \.context == \$context/);
   assert.match(step, /set -euo pipefail/);
   assert.match(step, /\.creator\.login == \$creator/);
+});
+
+test("the actual readback validator stops the shell when all five reads fail", (t) => {
+  const jqVersion = spawnSync("jq", ["--version"], { encoding: "utf8", windowsHide: true });
+  if (jqVersion.error && jqVersion.error.code === "ENOENT") {
+    t.skip("jq is not installed");
+    return;
+  }
+  assert.ifError(jqVersion.error);
+  const failure = runReadback(Array.from({ length: 5 }, () => ({ stdout: validStatus, exitCode: 7 })), true);
+  assert.notEqual(failure.status, 0, "failed reads must make the real validator stop the shell");
+  assert.doesNotMatch(failure.stdout, /NUSA_ATTEMPTS=/, "commands after the validator must not run");
+  const success = runReadback([{ stdout: validStatus, exitCode: 0 }], true);
+  assert.equal(success.status, 0, success.stderr || success.stdout);
+  assert.match(success.stdout, /NUSA_ATTEMPTS=1/);
 });
 
 test("the actual shell loop retries a failed gh call even when it prints success-shaped JSON", () => {

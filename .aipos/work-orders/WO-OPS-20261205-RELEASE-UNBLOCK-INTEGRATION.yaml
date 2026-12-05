@@ -75,6 +75,8 @@ review_findings_follow_up_2026_12_05:
   limitations: "The statuses API remains bounded to per_page=100; a missing item still fails closed. Exact-head CI above covers code candidate e5e83be; any docs-only successor PR head must be re-read from GitHub and its checks verified separately. No actual Audit/Release workflow, GitHub status API write, artifact, or host action was performed."
   next: "Re-read the current PR head after the AIPOS-only successor update, verify all pull_request checks on that exact head, then obtain a fresh read-only review of that final head. Keep Draft; no owner-only release step before fresh review."
 
+final_readback_review_follow_up: "For review of c36a1d2ea10eae14afd166aeb7838d42b2daaa3f, test the extracted workflow readback loop together with the final jq command. Five failed reads must stop the shell; a valid status must pass; adding || true to the final validator must make the test fail. Local focused tests and preflight passed; successor HEAD CI and fresh review remain pending."
+
 architecture_impact:
   acknowledged: true
   analysis: "The change only adjusts a bounded read in the existing release-control workflow and patches a development/build-tool dependency. It does not alter runtime architecture, trading execution, order authority, or the sealed production dependency set."
