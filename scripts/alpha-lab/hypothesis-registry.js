@@ -240,25 +240,29 @@ function applyEvent(registry, event) {
   registry.events.push(event);
 }
 
-function assertRegularFileOrMissing(filePath) {
+function registrySafetyFlags(constants = fs.constants) {
+  const noFollow = constants && constants.O_NOFOLLOW;
+  if (!Number.isSafeInteger(noFollow) || noFollow <= 0) fail("REGISTRY_NOFOLLOW_UNAVAILABLE");
+  const nonblock = constants && constants.O_NONBLOCK;
+  if (!Number.isSafeInteger(nonblock) || nonblock <= 0) fail("REGISTRY_NONBLOCK_UNAVAILABLE");
+  return noFollow | nonblock;
+}
+
+function openRegistryDescriptor(filePath, flags, safetyFlags, mode) {
   try {
-    const stat = fs.lstatSync(filePath);
-    if (!stat.isFile() || stat.isSymbolicLink()) fail("REGISTRY_PATH_NOT_REGULAR_FILE");
+    return fs.openSync(filePath, flags | safetyFlags, mode);
   } catch (error) {
-    if (error && error.code === "ENOENT") return;
+    if (error && error.code === "ELOOP") fail("REGISTRY_PATH_NOT_REGULAR_FILE");
     throw error;
   }
 }
 
-function readRegistry(filePath = DEFAULT_REGISTRY) {
-  assertRegularFileOrMissing(filePath);
-  let contents;
-  try {
-    contents = fs.readFileSync(filePath, "utf8");
-  } catch (error) {
-    if (error && error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
-    throw error;
-  }
+function assertRegularRegistryDescriptor(fd) {
+  const stat = fs.fstatSync(fd);
+  if (!stat.isFile()) fail("REGISTRY_PATH_NOT_REGULAR_FILE");
+}
+
+function parseRegistryContents(contents) {
   if (contents.length === 0) fail("REGISTRY_EMPTY_FILE_INVALID");
   if (contents.includes("\r") || !contents.endsWith("\n")) fail("REGISTRY_JSONL_TERMINATION_INVALID");
   const lines = contents.slice(0, -1).split("\n");
@@ -280,6 +284,34 @@ function readRegistry(filePath = DEFAULT_REGISTRY) {
   return registry;
 }
 
+function readRegistryDescriptor(fd) {
+  assertRegularRegistryDescriptor(fd);
+  const bytes = fs.readFileSync(fd);
+  let contents;
+  try {
+    contents = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    fail("REGISTRY_UTF8_INVALID");
+  }
+  return parseRegistryContents(contents);
+}
+
+function readRegistry(filePath = DEFAULT_REGISTRY) {
+  const safetyFlags = registrySafetyFlags();
+  let fd;
+  try {
+    try {
+      fd = openRegistryDescriptor(filePath, fs.constants.O_RDONLY, safetyFlags);
+    } catch (error) {
+      if (error && error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
+      throw error;
+    }
+    return readRegistryDescriptor(fd);
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 function createEvent(registry, eventType, hypothesisId, payload, now) {
   const sequence = registry.events.length + 1;
   const body = {
@@ -298,8 +330,10 @@ function createEvent(registry, eventType, hypothesisId, payload, now) {
 function appendEvent(filePath, eventType, hypothesisId, payload, options = {}) {
   const registryPath = path.resolve(filePath);
   const lockPath = registryPath + ".lock";
+  const safetyFlags = registrySafetyFlags();
   fs.mkdirSync(path.dirname(registryPath), { recursive: true });
   let lockFd;
+  let registryFd;
   let locked = false;
   try {
     try {
@@ -318,13 +352,21 @@ function appendEvent(filePath, eventType, hypothesisId, payload, options = {}) {
     let registry;
     let initializingMissingRegistry = false;
     try {
-      registry = readRegistry(registryPath);
+      registryFd = openRegistryDescriptor(
+        registryPath,
+        fs.constants.O_RDWR | fs.constants.O_APPEND,
+        safetyFlags,
+      );
     } catch (error) {
-      if (!(error instanceof Error) || error.message !== "REGISTRY_FILE_MISSING") throw error;
-      if (eventType !== "HYPOTHESIS_REGISTERED") throw error;
+      if (!error || error.code !== "ENOENT") throw error;
+      if (eventType !== "HYPOTHESIS_REGISTERED") fail("REGISTRY_FILE_MISSING");
       if (options.initializeNewRegistry !== true) fail("REGISTRY_INITIALIZATION_REQUIRED");
-      registry = createEmptyRegistry();
       initializingMissingRegistry = true;
+    }
+    if (initializingMissingRegistry) {
+      registry = createEmptyRegistry();
+    } else {
+      registry = readRegistryDescriptor(registryFd);
     }
     if (options.initializeNewRegistry === true && !initializingMissingRegistry) {
       fail("REGISTRY_INITIALIZATION_NOT_NEEDED");
@@ -332,17 +374,25 @@ function appendEvent(filePath, eventType, hypothesisId, payload, options = {}) {
     const event = createEvent(registry, eventType, hypothesisId, payload, options.now || (() => new Date()));
     validateEnvelope(event, registry.events.length + 1, registry.events.length ? registry.events[registry.events.length - 1].eventSha256 : ZERO_SHA256);
     applyEvent(registry, event);
-    assertRegularFileOrMissing(registryPath);
-    const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
-    const fd = fs.openSync(registryPath, flags, 0o600);
-    try {
-      fs.writeSync(fd, canonicalJson(event) + "\n", null, "utf8");
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+    if (initializingMissingRegistry) {
+      try {
+        registryFd = openRegistryDescriptor(
+          registryPath,
+          fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_EXCL,
+          safetyFlags,
+          0o600,
+        );
+      } catch (error) {
+        if (error && error.code === "EEXIST") fail("REGISTRY_INITIALIZATION_RACE");
+        throw error;
+      }
+      assertRegularRegistryDescriptor(registryFd);
     }
+    fs.writeSync(registryFd, canonicalJson(event) + "\n", null, "utf8");
+    fs.fsyncSync(registryFd);
     return event;
   } finally {
+    if (registryFd !== undefined) fs.closeSync(registryFd);
     if (lockFd !== undefined) fs.closeSync(lockFd);
     if (locked) fs.unlinkSync(lockPath);
   }
@@ -563,6 +613,7 @@ module.exports = {
   projectRegistry,
   readCanonicalSpec,
   readRegistry,
+  registrySafetyFlags,
   runCli,
   validateSpec,
 };

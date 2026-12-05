@@ -15,8 +15,23 @@ const {
   projectRegistry,
   readCanonicalSpec,
   readRegistry,
+  registrySafetyFlags,
   runCli,
 } = require("./hypothesis-registry.js");
+
+const supportsSafeRegistryIO = (() => {
+  try {
+    registrySafetyFlags();
+    return true;
+  } catch (error) {
+    if (error instanceof Error && /^REGISTRY_(NOFOLLOW|NONBLOCK)_UNAVAILABLE$/.test(error.message)) return false;
+    throw error;
+  }
+})();
+
+function registryTest(name, fn) {
+  test(name, { skip: !supportsSafeRegistryIO }, fn);
+}
 
 function makeFixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-alpha-registry-"));
@@ -25,6 +40,22 @@ function makeFixture(t) {
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 10, 28, 1, 0, tick++));
   return { dir, registryFile, now, options: { now, attestedNoPriorDataAccess: true } };
+}
+
+function canCreateSymlink(dir) {
+  const target = path.join(dir, "symlink-probe-target");
+  const link = path.join(dir, "symlink-probe-link");
+  fs.writeFileSync(target, "probe\n");
+  try {
+    fs.symlinkSync(target, link);
+    return true;
+  } catch (error) {
+    if (error && ["EACCES", "EPERM", "ENOSYS", "ENOTSUP"].includes(error.code)) return false;
+    throw error;
+  } finally {
+    fs.rmSync(link, { force: true });
+    fs.rmSync(target, { force: true });
+  }
 }
 
 function spec(overrides = {}) {
@@ -54,7 +85,7 @@ function register(fixture, input = {}) {
   }, { ...fixture.options, initializeNewRegistry });
 }
 
-test("a missing registry is unknown and reads fail closed without creating a ledger", (t) => {
+registryTest("a missing registry is unknown and reads fail closed without creating a ledger", (t) => {
   const fixture = makeFixture(t);
   assert.throws(() => readRegistry(fixture.registryFile), /REGISTRY_FILE_MISSING/);
   assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /REGISTRY_FILE_MISSING/);
@@ -64,7 +95,7 @@ test("a missing registry is unknown and reads fail closed without creating a led
   assert.equal(fs.existsSync(fixture.registryFile), false);
 });
 
-test("only an explicit first-registration option may create a missing registry", (t) => {
+registryTest("only an explicit first-registration option may create a missing registry", (t) => {
   const fixture = makeFixture(t);
   const input = {
     hypothesisId: "h1", familyId: "family", kIndex: 1, kTotal: 1,
@@ -86,7 +117,7 @@ test("only an explicit first-registration option may create a missing registry",
   }, { ...fixture.options, initializeNewRegistry: true }), /REGISTRY_INITIALIZATION_NOT_NEEDED/);
 });
 
-test("deleting a registered ledger does not permit a silent empty reset or duplicate registration", (t) => {
+registryTest("deleting a registered ledger does not permit a silent empty reset or duplicate registration", (t) => {
   const fixture = makeFixture(t);
   register(fixture, { kTotal: 1 });
   fs.unlinkSync(fixture.registryFile);
@@ -99,14 +130,30 @@ test("deleting a registered ledger does not permit a silent empty reset or dupli
   assert.equal(fs.existsSync(fixture.registryFile), false);
 });
 
-test("an existing zero-byte registry fails closed instead of being treated as empty", (t) => {
+registryTest("an existing zero-byte registry fails closed instead of being treated as empty", (t) => {
   const fixture = makeFixture(t);
   fs.mkdirSync(path.dirname(fixture.registryFile), { recursive: true });
   fs.writeFileSync(fixture.registryFile, "");
   assert.throws(() => readRegistry(fixture.registryFile), /REGISTRY_EMPTY_FILE_INVALID/);
 });
 
-test("spec registration freezes canonical content and records the explicit no-prior-data attestation", (t) => {
+test("registry file access fails closed when no-follow or nonblocking open is unavailable", () => {
+  assert.throws(() => registrySafetyFlags({ O_NONBLOCK: 2048 }), /REGISTRY_NOFOLLOW_UNAVAILABLE/);
+  assert.throws(() => registrySafetyFlags({ O_NOFOLLOW: 131072 }), /REGISTRY_NONBLOCK_UNAVAILABLE/);
+});
+
+test("unsupported registry platforms reject reads and writes without changing file bytes", (t) => {
+  if (supportsSafeRegistryIO) return t.skip("platform supports the required safe open flags");
+  const fixture = makeFixture(t);
+  fs.mkdirSync(path.dirname(fixture.registryFile), { recursive: true });
+  fs.writeFileSync(fixture.registryFile, "sentinel registry bytes\n");
+  const before = fs.readFileSync(fixture.registryFile);
+  assert.throws(() => readRegistry(fixture.registryFile), /REGISTRY_(NOFOLLOW|NONBLOCK)_UNAVAILABLE/);
+  assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /REGISTRY_(NOFOLLOW|NONBLOCK)_UNAVAILABLE/);
+  assert.deepEqual(fs.readFileSync(fixture.registryFile), before);
+});
+
+registryTest("spec registration freezes canonical content and records the explicit no-prior-data attestation", (t) => {
   const fixture = makeFixture(t);
   const event = register(fixture);
   const reread = readRegistry(fixture.registryFile);
@@ -118,7 +165,7 @@ test("spec registration freezes canonical content and records the explicit no-pr
   assert.equal(fs.readFileSync(fixture.registryFile, "utf8").split("\n").filter(Boolean).length, 1);
 });
 
-test("the registry requires an attestation and rejects non-canonical or incomplete specs", (t) => {
+registryTest("the registry requires an attestation and rejects non-canonical or incomplete specs", (t) => {
   const fixture = makeFixture(t);
   assert.throws(() => appendRegistration(fixture.registryFile, {
     hypothesisId: "h1", familyId: "family", kIndex: 1, kTotal: 1, relation: "NEW", spec: spec(),
@@ -136,7 +183,7 @@ test("the registry requires an attestation and rejects non-canonical or incomple
   assert.throws(() => readCanonicalSpec(nonCanonical), /HYPOTHESIS_SPEC_NOT_CANONICAL/);
 });
 
-test("fixed family K and unique K slots are enforced; exact specs cannot be silently re-registered", (t) => {
+registryTest("fixed family K and unique K slots are enforced; exact specs cannot be silently re-registered", (t) => {
   const fixture = makeFixture(t);
   register(fixture);
   const before = fs.readFileSync(fixture.registryFile, "utf8");
@@ -147,7 +194,7 @@ test("fixed family K and unique K slots are enforced; exact specs cannot be sile
   assert.equal(fs.readFileSync(fixture.registryFile, "utf8"), before);
 });
 
-test("data access, result and negative verdict are append-only and remain visible", (t) => {
+registryTest("data access, result and negative verdict are append-only and remain visible", (t) => {
   const fixture = makeFixture(t);
   register(fixture);
   assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /HYPOTHESIS_FAMILY_K_INCOMPLETE_BEFORE_DATA:momentum-family/);
@@ -176,7 +223,7 @@ test("data access, result and negative verdict are append-only and remain visibl
   assert.equal(fs.readFileSync(fixture.registryFile, "utf8").split("\n").filter(Boolean).length, 5);
 });
 
-test("a newly recorded result remains pending while earlier negative verdicts remain visible", (t) => {
+registryTest("a newly recorded result remains pending while earlier negative verdicts remain visible", (t) => {
   const fixture = makeFixture(t);
   register(fixture, { kTotal: 1 });
   appendDataAccessStarted(fixture.registryFile, "h1", fixture.options);
@@ -197,7 +244,7 @@ test("a newly recorded result remains pending while earlier negative verdicts re
   assert.deepEqual(projected.verdicts.map((verdict) => verdict.verdict), ["FAIL"]);
 });
 
-test("registration revisions are linked and consume a distinct slot", (t) => {
+registryTest("registration revisions are linked and consume a distinct slot", (t) => {
   const fixture = makeFixture(t);
   register(fixture);
   const revision = register(fixture, {
@@ -211,7 +258,7 @@ test("registration revisions are linked and consume a distinct slot", (t) => {
   assert.equal(projectRegistry(readRegistry(fixture.registryFile)).families[0].registeredSlots, 2);
 });
 
-test("result and verdict transitions fail closed before their prerequisites", (t) => {
+registryTest("result and verdict transitions fail closed before their prerequisites", (t) => {
   const fixture = makeFixture(t);
   assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /REGISTRY_FILE_MISSING/);
   register(fixture);
@@ -225,7 +272,7 @@ test("result and verdict transitions fail closed before their prerequisites", (t
   assert.equal(readRegistry(fixture.registryFile).events.length, 2);
 });
 
-test("tampering, a truncated line, or a stale writer lock fail closed", (t) => {
+registryTest("tampering, a truncated line, or a stale writer lock fail closed", (t) => {
   const fixture = makeFixture(t);
   register(fixture);
   const original = fs.readFileSync(fixture.registryFile, "utf8");
@@ -241,8 +288,9 @@ test("tampering, a truncated line, or a stale writer lock fail closed", (t) => {
   assert.equal(fs.existsSync(fixture.registryFile), false);
 });
 
-test("a symlink cannot redirect the append target", (t) => {
+registryTest("a symlink cannot redirect the append target", (t) => {
   const fixture = makeFixture(t);
+  if (!canCreateSymlink(fixture.dir)) return t.skip("platform does not permit creating a test symlink");
   fs.mkdirSync(path.dirname(fixture.registryFile), { recursive: true });
   const sentinel = path.join(fixture.dir, "sentinel.txt");
   fs.writeFileSync(sentinel, "untouched\n");
@@ -251,7 +299,73 @@ test("a symlink cannot redirect the append target", (t) => {
   assert.equal(fs.readFileSync(sentinel, "utf8"), "untouched\n");
 });
 
-test("CLI rejects unknown flags and never silently supplies the prior-data attestation", (t) => {
+registryTest("read and append reject a symlink swapped in immediately before open", (t) => {
+  const fixture = makeFixture(t);
+  if (!canCreateSymlink(fixture.dir)) return t.skip("platform does not permit creating a test symlink");
+  register(fixture, { kTotal: 1 });
+  const expectedLedger = fs.readFileSync(fixture.registryFile);
+
+  function swapAtOpenAndRun(operation, sentinelName) {
+    const sentinel = path.join(fixture.dir, sentinelName);
+    fs.writeFileSync(sentinel, expectedLedger);
+    const originalOpenSync = fs.openSync;
+    let swapped = false;
+    fs.openSync = function interceptedOpenSync(filePath, ...args) {
+      if (!swapped && typeof filePath === "string" && path.resolve(filePath) === path.resolve(fixture.registryFile)) {
+        swapped = true;
+        fs.unlinkSync(fixture.registryFile);
+        fs.symlinkSync(sentinel, fixture.registryFile);
+      }
+      return originalOpenSync.call(fs, filePath, ...args);
+    };
+    try {
+      assert.throws(operation, /REGISTRY_PATH_NOT_REGULAR_FILE/);
+    } finally {
+      fs.openSync = originalOpenSync;
+    }
+    assert.equal(swapped, true);
+    assert.deepEqual(fs.readFileSync(sentinel), expectedLedger);
+  }
+
+  swapAtOpenAndRun(() => readRegistry(fixture.registryFile), "read-sentinel.jsonl");
+
+  fs.unlinkSync(fixture.registryFile);
+  fs.writeFileSync(fixture.registryFile, expectedLedger);
+  swapAtOpenAndRun(
+    () => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options),
+    "append-sentinel.jsonl",
+  );
+});
+
+registryTest("explicit initial registration does not follow a path created during exclusive initialization", (t) => {
+  const fixture = makeFixture(t);
+  const input = {
+    hypothesisId: "h1", familyId: "family", kIndex: 1, kTotal: 1,
+    relation: "NEW", revisesHypothesisId: null, spec: spec(),
+  };
+  const originalOpenSync = fs.openSync;
+  let raced = false;
+  fs.openSync = function interceptExclusiveCreate(filePath, flags, ...args) {
+    const creating = typeof flags === "number" && (flags & fs.constants.O_CREAT) !== 0;
+    if (!raced && creating && typeof filePath === "string" && path.resolve(filePath) === path.resolve(fixture.registryFile)) {
+      raced = true;
+      fs.writeFileSync(fixture.registryFile, "concurrent file\n");
+    }
+    return originalOpenSync.call(fs, filePath, flags, ...args);
+  };
+  try {
+    assert.throws(() => appendRegistration(fixture.registryFile, input, {
+      ...fixture.options,
+      initializeNewRegistry: true,
+    }), /REGISTRY_INITIALIZATION_RACE/);
+  } finally {
+    fs.openSync = originalOpenSync;
+  }
+  assert.equal(raced, true);
+  assert.equal(fs.readFileSync(fixture.registryFile, "utf8"), "concurrent file\n");
+});
+
+registryTest("CLI rejects unknown flags and never silently supplies the prior-data attestation", (t) => {
   const fixture = makeFixture(t);
   const io = { stdout: { write() {} } };
   assert.throws(() => runCli(["validate", "--typo", "x"], io), /CLI_OPTION_UNKNOWN:typo/);
@@ -267,7 +381,7 @@ test("CLI rejects unknown flags and never silently supplies the prior-data attes
   assert.equal(readRegistry(fixture.registryFile).events.length, 1);
 });
 
-test("CLI registration and listing use the same validated append-only ledger", (t) => {
+registryTest("CLI registration and listing use the same validated append-only ledger", (t) => {
   const fixture = makeFixture(t);
   const specFile = path.join(fixture.dir, "frozen.json");
   fs.writeFileSync(specFile, canonicalSpecText(spec()));

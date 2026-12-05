@@ -4,17 +4,20 @@ current_alpha_lab_hypothesis_registry_20261128:
   branch: codex/WO-RESEARCH-20261128-ALPHA-LAB-HYPOTHESIS-REGISTRY
   pull_request: 3351
   base_sha: 11058d27b50e518f764fe7ffb17e5be2e498a14b
-  implementation_head: a3d3a8cfb49f50c1a6eb1b193dfa29bc719ab053
-  implementation_head_note: "Current PR head before the 2026-12-05 missing-ledger correction."
+  implementation_head: 67064ea5cbac9cdce821a0515210021a3d28e022
+  implementation_head_note: "Current published PR head. A TOCTOU/O_NOFOLLOW follow-up is present only on the local branch, is not pushed, and has no exact-head CI yet."
   implementation: offline_append_only_hypothesis_registry_core
-  tests: 13_passed
-  preflight: PASS
+  tests: "18 PASS / 1 platform-conditional SKIP on local candidate"
+  preflight: "PASS_WITH_WARN: all preflight scripts completed using verify-deps-before-run=warn; pnpm warned workspace node_modules were out of sync. No full dependency installation completed."
   last_verified_head: da6b54ff0c972d8db82d6f57f4e42326ba392a4d
   last_verified_exact_head_ci: "PASS: CI 46114812378; Actual PAPER 46114812488; read-only broker 46114812435; LIVE transport readiness 46114812409; activation rehearsal 46114812537; capability guard 46114812408; event bridge 46114810376. Optional causal-regression checks were SKIPPED."
-  current_followup_head_ci: "PASS for da6b54ff0c972d8db82d6f57f4e42326ba392a4d; this AIPOS evidence update changes the PR head, so re-check exact-head CI before review or merge."
-  review_p1_followup: "LOCAL_VALIDATED: missing registry now fails closed; first registration requires explicit initialization; focused tests 15/15 PASS; preflight PASS; strict AIPOS YAML 834 files PASS; work-order index PASS; git diff --check PASS. Exact-head CI was not run during local validation and must be checked on the updated PR head before review."
-  unresolved_review_findings: "The separate path-based TOCTOU and O_NOFOLLOW portability findings are not addressed by this follow-up."
+  current_followup_head_ci: "NOT RUN for the local candidate. The recorded PASS applies only to historical head da6b54ff0c972d8db82d6f57f4e42326ba392a4d."
+  review_p1_followup: "HISTORICAL published follow-up: missing registry fails closed; first registration requires explicit initialization; focused tests 15/15 PASS; preflight PASS; strict AIPOS YAML and work-order index PASS; git diff --check PASS. These results do not apply to the current local candidate."
+  unresolved_review_findings: "The path-based TOCTOU and O_NOFOLLOW fallback findings have local fixes and synthetic regression coverage. They are pending preflight/AIPOS validation, push, exact-head CI, and fresh review."
   pr_update_precheck: "2026-12-05: origin/main 10bda0338d23141ea78e368977e179d853ac7d41; PR #3351 prior head a3d3a8cfb49f50c1a6eb1b193dfa29bc719ab053 is OPEN/Draft/mergeable. Direct checks show all six PR paths absent from main; compare API file list was capped at 300. No base refresh required by non-overlap rule."
   production_registry_created: false
-  next: "Publish the locally validated correction to the existing Draft PR branch. Keep it Draft; check exact-head CI and obtain independent review before any readiness decision; no merge or release."
+  latest_main_merged_locally: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  local_candidate_base: 13262148a15496f57feb21469210b9c4a27fe9f4
+  local_file_access_followup_validation: "Focused tests 18 PASS / 1 platform-conditional SKIP; pnpm preflight scripts PASS with verify-deps-before-run=warn (runtime, portability, platform-independent tests, Android contract, strict YAML 913 files); work-order index, AIPOS provenance/drift/conformance, changed YAML duplicate-key parse, node --check, and git diff --check PASS. Pnpm warned node_modules were out of sync; full dependency installation hit ENOSPC and partial node_modules was removed. Lockfile unchanged."
+  next: "Publish this validated candidate only to the existing Draft PR branch; verify exact-head CI. Keep Draft pending fresh review; no Ready, merge, or release."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
