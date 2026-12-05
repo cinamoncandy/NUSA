@@ -19,7 +19,7 @@ trigger_evidence:
   - "The status-list read-after-write cause is inferred from the empty jq -e read and is not asserted as proven."
 change:
   - ".github/workflows/autopilot-deterministic-audit-release.yml: read the same newly published status id at most 5 times, 2 seconds apart; keep the final strict jq validation and every existing Audit/Release guard unchanged."
-  - "tests/audit-authorization-reread-retry.test.js: retain bounded-loop and strict-guard contract coverage."
+  - "tests/audit-authorization-reread-retry.test.js: execute the extracted Bash retry loop with synthetic gh/sleep responses; verify failed commands discard stdout, the same status id is queried no more than five times, only four waits occur, and strict jq validators reject invalid ids or status content."
   - "pnpm-workspace.yaml: replace only the ineffective cross-spawn override with cross-spawn@>=7.0.0 <7.1.1 -> 7.1.2."
   - "pnpm-lock.yaml: update only cross-spawn package metadata, integrity, snapshot and references."
   - "tests/security-gate.test.js: require exactly one cross-spawn resolution, version 7.1.2, with no 7.1.0 entry."
@@ -37,7 +37,9 @@ safety:
   fail_closed: true
 authority_impact: "release_path_reliability_and_development_build_dependency_security_only"
 acceptance:
-  - "Status reread is bounded to five attempts at two-second intervals, queries the same status id, and leaves the final strict validation unchanged."
+  - "Status reread is bounded to five attempts, queries the same status id, discards stdout whenever gh exits nonzero, waits two seconds only between attempts, and leaves the final strict validation fail-closed."
+  - "Both the posted and re-read status ids must be positive integers; synthetic jq tests reject zero, negative, fractional, string, null, wrong-id, and malformed status values."
+  - "The retry regression test executes the actual workflow loop using synthetic gh and sleep functions, and fails when the previous '|| true' behavior is restored."
   - "The combined candidate resolves exactly one cross-spawn version, 7.1.2; 7.1.0 is absent; recorded integrity matches registry dist.integrity."
   - "Security gate has zero unmitigated high/critical findings with exceptions and thresholds unchanged."
   - "Focused tests and repository preflight components pass locally; exact-head CI passes on the final PR head."
@@ -58,7 +60,20 @@ verification:
 review: "Keep PR #3261 Draft until a fresh read-only review of the combined exact head is complete. The previous PR-specific reviews do not cover this combined head."
 owner_merge_path: "Owner-authorized only after the exact-head review and all required checks pass: temporarily relax the main branch-protection rule required by S3a, manually merge the protected-path PR, then restore the exact prior rule. Do not weaken or skip required CI."
 initial_local_validation: "Combined source merge had no conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43. Node 24 runtime, portability, platform-independent test, Android release contract, and strict AIPOS YAML preflight components passed directly. AIPOS provenance, drift, cross-AI conformance, work-order index, architecture checks, repository truth, zero-authority, safety-architecture, and git diff checks passed. The pnpm run preflight wrapper could not initialize its configured store in this environment; dependencies were not installed. The first combined exact-head CI run failed because three AIPOS files contained a forbidden Unix home absolute path; this is being corrected, with no gate waived."
-next: "Push correction commit 67b5ad04010a9d46db8258f234aa3b4a35733f20 to #3261 while Draft, update exact-head evidence, wait for all pull_request workflows, then request fresh read-only review. Do not alter branch protection or merge before these gates."
+next: "Finish AIPOS evidence validation and commit, then push the validated code commit plus docs-only state update to existing PR #3261 while Draft. Update the PR description, verify every required pull_request workflow on the resulting exact head, then request a fresh read-only review of that head. Do not alter branch protection, mark Ready, or merge before those gates; the protected-path merge remains the owner's action."
+
+review_findings_follow_up_2026_12_05:
+  reviewed_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
+  fix_commit: f180bbb6d3035e722db37f48d1383aec30758542
+  status: LOCAL_VALIDATED_PENDING_PUSH_AND_EXACT_HEAD_CI
+  addressed:
+    - "P2-1: a nonzero gh exit no longer contributes its stdout to observed_status; the same status ID is retried and the existing strict final jq validator still fails closed."
+    - "P3-1: both issued and re-read status IDs now require a positive integer."
+    - "P3-2: the regression test executes the workflow's actual extracted Bash loop against synthetic gh/sleep functions and runs the actual jq validators against invalid status fixtures."
+    - "P3-3: the loop skips sleep after its fifth attempt."
+  verification: "Node 24 focused release/security/packaging tests 77/77 PASS; pnpm run preflight PASS; pnpm run validate:full PASS; node scripts/apply-security-backports.js PASS; pnpm run security:gate PASS; pnpm audit --audit-level high exited 0 with 0 high/critical (21 low/moderate); git diff --check PASS. A temp-copy mutation restoring the old '|| true' behavior failed the executable regression test as expected."
+  limitations: "The statuses API remains bounded to per_page=100; a missing item still fails closed. No actual Audit/Release workflow, GitHub status API write, artifact, or host action was performed."
+  next: "Push only after AIPOS validators and final local diff checks pass; keep Draft and obtain fresh read-only review plus exact-head CI before any owner-only release step."
 
 architecture_impact:
   acknowledged: true

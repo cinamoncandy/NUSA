@@ -23,6 +23,14 @@
 - pnpm run preflight could not start because pnpm's configured store location is unavailable in this environment. The component validators above passed directly; no dependencies were installed.
 - Combined candidate HEAD `ce9cf1cdfbc22401df78f808593ce11e3d7914e9` was pushed to PR #3261 while Draft. Its exact-head CI run `47486570696` failed at `validate-repository-portability` because these three AIPOS files contained a forbidden Unix home absolute path: this handoff, the combined state record, and the combined work order. No artifacts were opened. The path was removed in local correction commit `67b5ad04010a9d46db8258f234aa3b4a35733f20`; portability, strict YAML, AIPOS drift/conformance/provenance/index, architecture, repository-truth, zero-authority, safety-architecture, and `git diff --check` validations pass locally. Exact-head CI for the correction is pending. No CI requirement was waived.
 
+## Review finding correction (2026-12-05)
+
+- A read-only review supplied for prior candidate `c687c3c0f4d7f8111281ade9f2f523f914ac6a39` found that the status reread could accept stdout from a failed `gh` command. It also requested positive-integer status IDs, executable shell regression tests, and no sleep after the final retry.
+- The workflow now captures each read in an `if` command substitution and assigns `observed_status` only when `gh` exits successfully and returns non-empty output. It still queries the same `status_id` at most five times; the existing strict status/context/URL/creator check remains fail-closed. The posted and re-read IDs must be positive integers. The loop waits only between reads. The `per_page=100` query is unchanged; absence after those results remains a failure.
+- The retry test runs the exact loop extracted from the workflow using local synthetic `gh` and `sleep` functions. It covers four empty responses then success, nonzero `gh` with success-shaped stdout, five failed reads, same-ID requests, four waits, and actual `jq` validation of invalid IDs and wrong/malformed status content. An isolated temp-copy mutation restoring the old `|| true` loop caused the executable regression tests to fail, as expected.
+- Local validation after the correction: focused release/security/packaging tests 77/77 PASS; `pnpm run preflight` PASS; `pnpm run validate:full` PASS; `node scripts/apply-security-backports.js` PASS; `pnpm run security:gate` PASS; `pnpm audit --audit-level high` exited 0 with 0 high/critical findings (21 low/moderate); `git diff --check` PASS. The first security-gate attempt followed an install with `--ignore-scripts`, so the repository's normal postinstall backports had not run; after running the declared backport script, the gate passed.
+- Code and regression tests are committed as `f180bbb6d3035e722db37f48d1383aec30758542`. AIPOS follow-up changes are docs-only and locally validated; the final combined candidate has not yet been pushed. Exact-head GitHub checks and fresh review of the corrected final head remain pending. PR #3261 stays OPEN/Draft. No branch-protection change, official review, approval, merge, artifact access, Audit/Release dispatch, or host action occurred.
+
 ## Protected path and release
 
 - The PR modifies .github/workflows/autopilot-deterministic-audit-release.yml, which the S3a path rule treats as owner-only and NO_ACTION for the release bot.
@@ -32,8 +40,8 @@
 
 ## Next permitted steps
 
-1. Push correction commit `67b5ad04010a9d46db8258f234aa3b4a35733f20` to the existing PR #3261 branch while keeping it Draft; update the PR body with the new exact head and CI status.
-2. Confirm all applicable workflows pass on the final combined exact head; inspect failure logs only when needed and do not open artifacts.
+1. Complete AIPOS evidence validation and commit, then push the validated code commit plus docs-only state update to the existing PR #3261 branch while keeping it Draft; update the PR body with the resulting exact head.
+2. Confirm all applicable workflows pass on that exact combined head; inspect failure logs only when needed and do not open artifacts.
 3. Obtain a fresh read-only review of that exact combined head. Do not mark Ready or approve from the author session.
 4. After the gates pass, the owner performs the authorized protected-path branch-protection step and manual merge, then restores the prior rule. Do not bypass CI or the S3a rule.
 5. Once merged, mark #3452 superseded/close it only after verifying the combined merge contains its exact dependency patch; run post-merge main checks.

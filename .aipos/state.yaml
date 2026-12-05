@@ -1775,7 +1775,7 @@ in_progress:
     summary: "Terminal human/environment gate remains in progress for LIVE and real-money transition only; automation cannot complete it."
   - id: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
     evidence: ".aipos/work-orders/WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.yaml"
-    summary: "Combine the bounded release-authorization status reread with the cross-spawn 7.1.2 security patch so exact-head CI and canonical release can proceed without relaxing the security gate."
+    summary: "Combined release-unblock candidate is locally validated; review fixes now discard failed gh stdout, require positive integer status IDs, and test the actual bounded shell reread. Final exact-head CI and fresh read-only review remain pending; no gate is relaxed."
 serialized_human_environment_gate:
   work_order: WO-0051
   evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
