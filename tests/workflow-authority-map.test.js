@@ -29,6 +29,13 @@ test("the repository's own workflows satisfy the committed authority map", () =>
   assert.equal(result.ok, true);
 });
 
+test("the scheduled security gate watch declares only its issue-writing authority", () => {
+  const job = collect()["security-gate-watch.yml"].jobs.watch;
+  assert.deepEqual(job.write, ["issues"]);
+  assert.equal(job.secrets, false);
+  assert.equal(job.environment, null);
+});
+
 test("the map records every workflow and reports real write authority", () => {
   const map = collect();
   assert.ok(Object.keys(map).length >= 30, "all workflows are parsed");
@@ -147,4 +154,22 @@ test("every acknowledged debt entry names the issue that owns it", () => {
       assert.ok((entry.note ?? "").length > 0, `${rule}:${entry.job} must say what removes it`);
     }
   }
+});
+
+test("the scheduled health watch declares only its issue-writing authority", () => {
+  const job = collect()["health-watch.yml"].jobs.watch;
+  assert.deepEqual(job.write, ["issues"]);
+  assert.equal(job.secrets, false);
+  assert.equal(job.environment, null);
+});
+
+test("the automatic independent review declares a comment-writing post job and a review job whose only secret is the API key", () => {
+  const workflow = collect()["independent-review.yml"].jobs;
+  assert.deepEqual(workflow.select.write, []);
+  assert.deepEqual(workflow.review.write, []);
+  assert.deepEqual(workflow.post.write, ["pull-requests"]);
+  assert.equal(workflow.select.secrets, false);
+  assert.equal(workflow.review.secrets, true);
+  assert.equal(workflow.post.secrets, false);
+  for (const job of Object.values(workflow)) assert.equal(job.environment, null);
 });

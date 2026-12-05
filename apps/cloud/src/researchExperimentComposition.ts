@@ -8,7 +8,7 @@ import { ResearchRuntimeCoordinator } from "./researchRuntimeCoordinator";
 import { backfillMarket, createUpbitMinuteCandleFetcher, fillRecentGaps, type BackfillResult, type GapFillResult } from "./researchCandleBackfill";
 import { AggregatedResearchCandleSource } from "./researchCandleAggregation";
 import { requiredHistoryMs } from "./researchWalkForwardWindows";
-import { materializeResearchDatasetManifest } from "./researchDatasetManifestMaterializer";
+import { materializeResearchDatasetManifestAsync, readResearchBarsInSlices } from "./researchDatasetManifestMaterializer";
 import type { ResearchRecoveryResult } from "../../../packages/contracts/src/researchRecovery";
 
 /**
@@ -49,7 +49,15 @@ export const DONCHIAN_TIMEOUT_BARS = 12;
 export const RESEARCH_INTERVAL_MINUTES: readonly number[] = Object.freeze([1, 15, 60, 240]);
 
 export interface ResearchExperimentSettings {
+  /** Markets whose candles are collected, backfilled and gap-filled. */
   readonly markets: readonly string[];
+  /**
+   * Markets the experiment orchestrator runs on (docs/RESEARCH_MARKET_EXPANSION_DESIGN_2026-11-19.md). Always a subset of `markets` with
+   * the same first entry. Defaults to `markets` (unchanged behaviour) when NUSA_RESEARCH_EXPERIMENT_MARKETS is not set. The orchestrator
+   * receives ONLY this list, so widening `markets` adds no experiment, configuration or holdout use and leaves every existing session
+   * identity (datasetId, deterministic config) unchanged.
+   */
+  readonly experimentMarkets: readonly string[];
   readonly windows: { readonly intervalMs: number; readonly trainMs: number; readonly validationMs: number; readonly holdoutMs: number; readonly maxMissingRatio: number };
   readonly tickMs: number;
   readonly dailyBudgetPerVariant: number;
@@ -60,6 +68,13 @@ export interface ResearchExperimentSettings {
   readonly backfill: boolean;
   /** K-of-N rolling holdout: OFF (default) or SHADOW (display only; see docs/DESIGN_ROLLING_HOLDOUT_WIRING.md). */
   readonly rollingHoldout: "OFF" | "SHADOW";
+  /**
+   * Optional NUSA_RESEARCH_BACKFILL_DAYS (1..45): reach the historical candle BACKFILL this many days back. It only deepens the backfill
+   * walk; windows, manifests, gap-fill, experiments and every identity use researchTargetSpanMs and ignore it. Absent when unset.
+   */
+  readonly backfillDays?: number;
+  /** True when NUSA_RESEARCH_BACKFILL_DAYS was set but not a plain integer 1..45: the value is IGNORED (default depth) and logged; a typo never disables research. */
+  readonly backfillDaysIgnored?: true;
 }
 
 export type ResearchExperimentSettingsResult =
@@ -83,18 +98,51 @@ export function researchTargetSpanMs(settings: Pick<ResearchExperimentSettings, 
   return (settings.rollingHoldout === "SHADOW" ? requiredHistoryMs(w) : w.trainMs + w.validationMs + w.holdoutMs) + DAY_MS;
 }
 
+/** Hard ceiling of NUSA_RESEARCH_BACKFILL_DAYS: 45 days = 64,800 one-minute rows, leaving about 24 days of live growth inside the candle store's 100,000-row cap per market and interval before the oldest rows are trimmed. */
+export const RESEARCH_BACKFILL_DAYS_MAX = 45;
+
+/** How far back the historical backfill (only) reaches: the target span, or the owner's deeper backfill days when that is longer. */
+export function researchBackfillSpanMs(settings: Pick<ResearchExperimentSettings, "windows" | "rollingHoldout" | "backfillDays">): number {
+  const target = researchTargetSpanMs(settings);
+  return settings.backfillDays === undefined ? target : Math.max(target, settings.backfillDays * DAY_MS);
+}
+
+/**
+ * Whether a finished backfill run is scheduled again (at most twice more, 10 minutes apart). Unchanged when the depth setting is unset: any market that is not COMPLETE
+ * retries. With a deeper span only a rate limit or an error retries: an INCOMPLETE result (a hole in the older part of a long walk) would re-request every page and re-hash
+ * the window on each retry without ever healing, so it is accepted as final for the run (the candle_extent probe shows the missing minutes).
+ */
+export function shouldRetryBackfill(results: readonly { readonly status: string }[], markets: number, deepened: boolean): boolean {
+  const done = results.length === markets && results.every((r) => r.status === "COMPLETE");
+  if (done) return false;
+  if (!deepened) return true;
+  return results.length !== markets || results.some((r) => r.status === "RATE_LIMITED" || r.status === "ERROR");
+}
+
 export function readResearchExperimentSettings(env: NodeJS.ProcessEnv): ResearchExperimentSettingsResult {
   if (env[RESEARCH_FLAG] !== "1") return Object.freeze({ status: "DISABLED" });
   const commit = (env.NUSA_SOURCE_COMMIT_SHA ?? env.NUSA_SOURCE_COMMIT ?? "").trim();
   if (!/^[a-f0-9]{40}$/.test(commit)) return Object.freeze({ status: "INVALID", reason: "SOURCE_COMMIT_MISSING_OR_MALFORMED" });
   const markets = (env.NUSA_RESEARCH_MARKETS ?? "KRW-BTC").split(",").map((m) => m.trim().toUpperCase()).filter((m) => m !== "");
   if (markets.length === 0 || markets.length > 5 || markets.some((m) => !/^KRW-[A-Z0-9-]+$/.test(m)) || new Set(markets).size !== markets.length) return Object.freeze({ status: "INVALID", reason: "MARKETS_INVALID" });
+  let experimentMarkets: readonly string[] = markets;
+  if (env.NUSA_RESEARCH_EXPERIMENT_MARKETS !== undefined) {
+    const listed = env.NUSA_RESEARCH_EXPERIMENT_MARKETS.split(",").map((m) => m.trim().toUpperCase()).filter((m) => m !== "");
+    if (listed.length === 0 || listed.length > markets.length || listed.some((m) => !markets.includes(m)) || new Set(listed).size !== listed.length || listed[0] !== markets[0]) {
+      return Object.freeze({ status: "INVALID", reason: "EXPERIMENT_MARKETS_INVALID" });
+    }
+    experimentMarkets = listed;
+  }
   const train = intIn(env.NUSA_RESEARCH_TRAIN_DAYS, 7, 1, 30);
   const validation = intIn(env.NUSA_RESEARCH_VALIDATION_DAYS, 2, 1, 14);
   const holdout = intIn(env.NUSA_RESEARCH_HOLDOUT_DAYS, 2, 1, 14);
   const tickMinutes = intIn(env.NUSA_RESEARCH_TICK_MINUTES, 30, 5, 360);
   const budget = intIn(env.NUSA_RESEARCH_DAILY_BUDGET, 48, 1, 288);
   if (train == null || validation == null || holdout == null || tickMinutes == null || budget == null) return Object.freeze({ status: "INVALID", reason: "NUMERIC_SETTING_INVALID" });
+  // Unset (or blank) keeps today's behaviour exactly. A plain integer 1..45 (no sign, no leading zero, no exponent, no hex) deepens the backfill only; anything else is IGNORED with a
+  // logged warning (default depth): the knob can only add history, so a typo in an owner paste must not switch the whole research runtime off.
+  const backfillRaw = (env.NUSA_RESEARCH_BACKFILL_DAYS ?? "").trim();
+  const backfillDays = backfillRaw === "" ? undefined : /^[1-9][0-9]?$/.test(backfillRaw) && Number(backfillRaw) <= RESEARCH_BACKFILL_DAYS_MAX ? Number(backfillRaw) : null;
   const intervalsRaw = (env.NUSA_RESEARCH_INTERVAL_MINUTES ?? "1").split(",").map((value) => value.trim()).filter((value) => value !== "");
   const intervalsMinutes = intervalsRaw.map(Number);
   if (intervalsMinutes.length === 0 || intervalsMinutes.some((value) => !RESEARCH_INTERVAL_MINUTES.includes(value)) || new Set(intervalsMinutes).size !== intervalsMinutes.length) {
@@ -104,6 +152,7 @@ export function readResearchExperimentSettings(env: NodeJS.ProcessEnv): Research
     status: "ENABLED",
     settings: Object.freeze({
       markets: Object.freeze(markets),
+      experimentMarkets: Object.freeze([...experimentMarkets]),
       windows: Object.freeze({ intervalMs: M, trainMs: train * DAY_MS, validationMs: validation * DAY_MS, holdoutMs: holdout * DAY_MS, maxMissingRatio: 0.05 }),
       tickMs: tickMinutes * M,
       dailyBudgetPerVariant: budget,
@@ -112,6 +161,8 @@ export function readResearchExperimentSettings(env: NodeJS.ProcessEnv): Research
       backfill: env.NUSA_RESEARCH_BACKFILL === undefined || env.NUSA_RESEARCH_BACKFILL === "ENABLED",
       // Anything but the exact word SHADOW is OFF: a typo can never turn the rolling check on.
       rollingHoldout: env.NUSA_RESEARCH_ROLLING_HOLDOUT === "SHADOW" ? ("SHADOW" as const) : ("OFF" as const),
+      ...(typeof backfillDays === "number" ? { backfillDays } : {}),
+      ...(backfillDays === null ? { backfillDaysIgnored: true as const } : {}),
     }),
   });
 }
@@ -156,6 +207,7 @@ export function composeResearchExperiments(input: {
   const parsed = readResearchExperimentSettings(input.env);
   if (parsed.status === "DISABLED") return undefined;
   if (parsed.status === "INVALID") { log(`[research-experiments] disabled: ${parsed.reason}`); return undefined; }
+  if (parsed.status === "ENABLED" && parsed.settings.backfillDaysIgnored === true) log("[research-experiments] NUSA_RESEARCH_BACKFILL_DAYS ignored: expected a plain integer 1..45");
   const settings = parsed.settings;
   const now = input.now ?? Date.now;
   const yieldControl = input.yieldControl ?? (() => new Promise<void>((resolve) => setImmediate(resolve)));
@@ -277,7 +329,7 @@ export function composeResearchExperiments(input: {
     });
     const variants: ResearchVariant[] = [...smaVariants, ...rsiVariants, ...donchianVariants];
     const orchestrator = new ResearchExperimentOrchestrator({
-      variants, sessions, markets: settings.markets, intervalMs, windows: Object.freeze({ ...settings.windows, intervalMs }), dailyBudgetPerVariant: settings.dailyBudgetPerVariant, precommitStore: precommits,
+      variants, sessions, markets: settings.experimentMarkets, intervalMs, windows: Object.freeze({ ...settings.windows, intervalMs }), dailyBudgetPerVariant: settings.dailyBudgetPerVariant, precommitStore: precommits,
       // The canonical 1m series is fed only by Upbit REST candles with raw-source receipts (backfill + gap fill, which now
       // reaches the newest closed minute). Ticker-aggregated candles carry no receipt or volume, so writing them here blocked
       // every dataset manifest; since 2026-10-17 they also failed silently. Collection is therefore off by design.
@@ -305,6 +357,14 @@ export function composeResearchExperiments(input: {
   let backfilling = false;
   let researchTickActive = false;
   const targetSpanMs = researchTargetSpanMs(settings);
+  // Deeper only for the historical backfill walk; manifests, gap-fill and experiments keep targetSpanMs.
+  const backfillSpanMs = researchBackfillSpanMs(settings);
+  // The hand-back inside a manifest build: after it, a stop request ends the build (caught and logged per interval below), so a stopped
+  // composition does not keep reading, hashing and persisting on a database that is about to close.
+  const buildStepYield = async (): Promise<void> => {
+    await yieldControl();
+    if (stopped) throw new Error("research composition stopped");
+  };
   const materializeConfiguredManifests = async (market: string, firstClose: number, lastClose: number, sourceChanged = false): Promise<void> => {
     const fromBaseClose = Math.max(firstClose, lastClose - targetSpanMs + M);
     const createdAt = new Date(now()).toISOString();
@@ -323,7 +383,9 @@ export function composeResearchExperiments(input: {
           // for the PAPER writer heartbeat to become due. Yield even when this interval is a no-op.
         } else {
           manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose);
-          const candles = bars.read(market, intervalMs, fromBaseClose, lastClose);
+          // Read and build in bounded steps with a hand-back to the event loop between them (the same rows and the same manifest as one synchronous read
+          // and build): the PAPER writer heartbeat, the health endpoint and the market feed keep running while a long history is processed.
+          const candles = await readResearchBarsInSlices(bars, market, intervalMs, M, fromBaseClose, lastClose, buildStepYield);
           if (candles.length === 0) {
             log(`[research-manifest] ${market}/${intervalName} blocked: no complete interval candles`);
           } else {
@@ -331,27 +393,31 @@ export function composeResearchExperiments(input: {
               ? `upbit-1m-closed:${market}:${M}`
               : `upbit-1m-aggregated:${market}:${intervalMs}`;
             const manifestBuildStarted = performance.now();
-            materializeResearchDatasetManifest({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha });
+            const phases: string[] = [];
+            await materializeResearchDatasetManifestAsync({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha, yieldControl: buildStepYield, onPhase: (phase, durationMs) => { phases.push(`${phase}=${Math.round(durationMs)}`); } });
             log(`[research-manifest] ${market}/${intervalName} materialized dataset manifest`);
             log(`[research-manifest] ${market}/${intervalName} build durationMs=${Math.max(0, Math.round(performance.now() - manifestBuildStarted))}`);
+            log(`[research-manifest] ${market}/${intervalName} build phasesMs candles=${candles.length} ${phases.join(" ")}`);
           }
         }
       } catch (error) {
         log(`[research-manifest] ${market}/${intervalName} blocked: ${error instanceof Error ? error.message : "unknown"}`);
       }
-      // Manifest construction is synchronous and can be CPU/I/O heavy for the maximum history
-      // window. Let lease heartbeats and other bounded runtime timers run between intervals.
+      // Manifest construction is CPU/I/O heavy for the maximum history window; it now hands the thread back between bounded steps
+      // (and here between intervals), so lease heartbeats and other bounded runtime timers run in between.
       await yieldControl();
     }
   };
   const backfill = async (): Promise<readonly BackfillResult[]> => {
-    if (backfilling || researchTickActive || stopped) return Object.freeze([]);
+    // Backfill and gap-fill both write candles and both build manifests in steps that hand the thread back, so they exclude each other (a
+    // build must not see candles change between its steps); the experiment tick is excluded by both as before.
+    if (backfilling || gapFilling || researchTickActive || stopped) return Object.freeze([]);
     backfilling = true;
     const results: BackfillResult[] = [];
     for (const market of settings.markets) {
       if (stopped) break;
       try {
-        const result = await backfillMarket({ market, targetSpanMs, nowMs: now(), store, fetchPage, sleep, yieldControl: () => new Promise((resolve) => setImmediate(resolve)) });
+        const result = await backfillMarket({ market, targetSpanMs: backfillSpanMs, nowMs: now(), store, fetchPage, sleep, yieldControl: () => new Promise((resolve) => setImmediate(resolve)) });
         results.push(result);
         if (result.status === "COMPLETE") {
           const firstClose = store.earliestCloseTime(market, M);
@@ -379,7 +445,7 @@ export function composeResearchExperiments(input: {
   let gapTimer: ReturnType<typeof setInterval> | undefined;
   let gapRetry: ReturnType<typeof setTimeout> | undefined;
   const fillGaps = async (): Promise<readonly GapFillResult[]> => {
-    if (gapFilling || researchTickActive || stopped) return Object.freeze([]);
+    if (gapFilling || backfilling || researchTickActive || stopped) return Object.freeze([]);
     gapFilling = true;
     const results: GapFillResult[] = [];
     let fillMs = 0, readMs = 0, materializeMs = 0;
@@ -450,8 +516,7 @@ export function composeResearchExperiments(input: {
     if (stopped || !settings.backfill) return;
     backfillTimer = setTimeout(() => {
       void backfill().then((results) => {
-        const done = results.length === settings.markets.length && results.every((r) => r.status === "COMPLETE");
-        if (!done && attempt < 3) scheduleBackfill(attempt + 1, 10 * M);
+        if (shouldRetryBackfill(results, settings.markets.length, settings.backfillDays !== undefined) && attempt < 3) scheduleBackfill(attempt + 1, 10 * M);
         else scheduleGapFill();
       });
     }, delayMs);
@@ -566,7 +631,7 @@ export function composeResearchExperiments(input: {
       timer = setInterval(scheduleTick, settings.tickMs);
       timer.unref?.();
       if (settings.backfill) { gapTimer = setInterval(() => scheduleGapFill(), RESEARCH_GAP_FILL_INTERVAL_MS); gapTimer.unref?.(); }
-      log(`[research-experiments] enabled: markets=${settings.markets.join(",")} variants=${variantCount} intervals=${settings.intervalsMinutes.join(",")}m tickMinutes=${settings.tickMs / M} backfill=${settings.backfill ? "ENABLED" : "DISABLED"}`);
+      log(`[research-experiments] enabled: markets=${settings.markets.join(",")} experimentMarkets=${settings.experimentMarkets.join(",")} variants=${variantCount} intervals=${settings.intervalsMinutes.join(",")}m tickMinutes=${settings.tickMs / M} backfill=${settings.backfill ? "ENABLED" : "DISABLED"}`);
     },
     stop: () => { preparationActive = false; clearPreparedRecovery(); stopped = true; if (gapTimer != null) clearInterval(gapTimer); if (gapRetry != null) clearTimeout(gapRetry); if (backfillTimer != null) clearTimeout(backfillTimer); if (tickRetry != null) clearTimeout(tickRetry); if (first != null) clearTimeout(first); if (timer != null) clearInterval(timer); },
   });

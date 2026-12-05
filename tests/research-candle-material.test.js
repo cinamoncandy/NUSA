@@ -168,3 +168,88 @@ test("a gapped 1m dataset does not claim contiguity in its quality provenance", 
   assert.equal(build(false).provenance.qualitySuiteSha256, contiguousSuite, "gap-free keeps the original suite identity");
   assert.notEqual(build(true).provenance.qualitySuiteSha256, contiguousSuite);
 });
+
+test("a 15m dataset may skip bars only when every missing minute is exchange-confirmed absent; unconfirmed minutes still refuse", () => {
+  const { UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+  const { AggregatedResearchCandleSource } = require("../dist/apps/cloud/src/researchCandleAggregation.js");
+  const M = 60_000;
+  const Q = 15 * M;
+  const make = (skip, confirmed) => {
+    const db = new SqliteDatabase(":memory:");
+    const store = new SqliteResearchCandleStore(db);
+    let run = [];
+    const flush = () => { if (run.length) store.appendWithMaterial("KRW-BTC", M, run, { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: createHash("sha256").update(String(run[0].closeTimeMs)).digest("hex"), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 }); run = []; };
+    for (let k = 1; k <= 120; k += 1) {
+      if (skip.has(k)) { flush(); continue; }
+      const row = { closeTimeMs: k * M, open: 10, high: 11, low: 9, close: 10.5, volume: 1 };
+      if (run.length && row.closeTimeMs !== run.at(-1).closeTimeMs + M) flush();
+      run.push(row);
+    }
+    flush();
+    if (confirmed) store.recordAbsence({ market: "KRW-BTC", intervalMs: M, firstAbsentCloseMs: 20 * M, lastAbsentCloseMs: 40 * M, beforeCloseMs: 19 * M, afterCloseMs: 41 * M, evidenceFingerprintSha256: "e".repeat(64), observedAt: "2026-11-10T00:00:00.000Z" });
+    return { store, manifests: new SqliteResearchDatasetManifestStore(db) };
+  };
+  const materialize = ({ store, manifests }) => materializeResearchDatasetManifest({ store: manifests, candleStore: store, market: "KRW-BTC", intervalMs: Q, candles: new AggregatedResearchCandleSource(store, M).read("KRW-BTC", Q, 0, 200 * M), source: "upbit-1m-closed:KRW-BTC:900000", createdAt: "2026-11-11T00:00:00.000Z", sourceCommitSha: "f".repeat(40) });
+
+  const gap = new Set(Array.from({ length: 21 }, (_, i) => 20 + i));
+  assert.throws(() => materialize(make(gap, false)), /missing intervals/, "no exchange proof: refused");
+  const ok = materialize(make(gap, true));
+  assert.equal(ok.missingCandlePolicy, "ALLOW");
+  assert.ok(ok.missingCandleCount > 0);
+  assert.ok(ok.provenance.rawSourceIdentitySha256s.includes("e".repeat(64)));
+  const extra = new Set([...gap, 90]);
+  assert.throws(() => materialize(make(extra, true)), /missing intervals/, "one unconfirmed minute still refuses the whole dataset");
+});
+
+test("coarse absence tolerance is limited to 15m/60m; a 5m dataset, a partly proven gap and another market's proof still refuse; 60m works", () => {
+  const { UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+  const { AggregatedResearchCandleSource } = require("../dist/apps/cloud/src/researchCandleAggregation.js");
+  const M = 60_000;
+  const make = (proof) => {
+    const db = new SqliteDatabase(":memory:");
+    const store = new SqliteResearchCandleStore(db);
+    const rows = [];
+    for (let k = 1; k <= 240; k += 1) if (!(k >= 70 && k <= 80) && !(k >= 90 && k <= 100)) rows.push({ closeTimeMs: k * M, open: 10, high: 11, low: 9, close: 10.5, volume: 1 });
+    let run = [];
+    const flush = () => { if (run.length) store.appendWithMaterial("KRW-BTC", M, run, { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: createHash("sha256").update(String(run[0].closeTimeMs)).digest("hex"), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 }); run = []; };
+    for (const row of rows) { if (run.length && row.closeTimeMs !== run.at(-1).closeTimeMs + M) flush(); run.push(row); }
+    flush();
+    const prove = (first, last) => store.recordAbsence({ market: "KRW-BTC", intervalMs: M, firstAbsentCloseMs: first * M, lastAbsentCloseMs: last * M, beforeCloseMs: (first - 1) * M, afterCloseMs: (last + 1) * M, evidenceFingerprintSha256: "e".repeat(64), observedAt: "2026-11-10T00:00:00.000Z" });
+    if (proof === "both") { prove(70, 80); prove(90, 100); } else if (proof === "first") prove(70, 80);
+    return { store, manifests: new SqliteResearchDatasetManifestStore(db) };
+  };
+  const runM = ({ store, manifests }, interval) => materializeResearchDatasetManifest({ store: manifests, candleStore: store, market: "KRW-BTC", intervalMs: interval, candles: new AggregatedResearchCandleSource(store, M).read("KRW-BTC", interval, 0, 300 * M), source: `upbit-1m-closed:KRW-BTC:${interval}`, createdAt: "2026-11-11T00:00:00.000Z", sourceCommitSha: "f".repeat(40) });
+
+  assert.equal(runM(make("both"), 60 * M).missingCandlePolicy, "ALLOW", "60m works with full proof");
+  assert.throws(() => runM(make("first"), 60 * M), /missing intervals/, "one proven gap and one unproven gap refuses");
+  assert.throws(() => runM(make(null), 60 * M), /missing intervals/, "no proof refuses");
+  assert.throws(() => runM(make("both"), 5 * M), /missing intervals|coverage is incomplete/, "5m is not widened");
+});
+
+test("manifest materialization reports its phase durations without changing the manifest or the stored rows", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nusa-dataset-phases-"));
+  try {
+    const run = (name, withPhases) => {
+      const db = new SqliteDatabase(join(dir, `${name}.db`));
+      const candleStore = new SqliteResearchCandleStore(db); const store = new SqliteResearchDatasetManifestStore(db);
+      const M = 60_000; const rows = Array.from({ length: 12 }, (_, i) => ({ closeTimeMs: (i + 1) * M, open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 5 + i }));
+      candleStore.appendWithMaterial("KRW-BTC", M, rows, { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: require("../dist/apps/cloud/src/researchCandleBackfill.js").UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: "a".repeat(64), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 });
+      const phases = [];
+      const manifest = materializeResearchDatasetManifest({ store, candleStore, market: "KRW-BTC", intervalMs: M, candles: candleStore.read("KRW-BTC", M, M, 12 * M), source: `upbit-1m-closed:KRW-BTC:${M}`, createdAt: "2026-11-17T00:00:00.000Z", sourceCommitSha: "b".repeat(40), ...(withPhases ? { onPhase: (phase, ms) => phases.push([phase, ms]) } : {}) });
+      const stored = store.read(manifest.datasetId);
+      db.close();
+      return { manifest, stored, phases };
+    };
+    const plain = run("plain", false); const observed = run("observed", true);
+    assert.deepEqual(observed.manifest, plain.manifest, "the manifest is identical with and without the observer");
+    assert.deepEqual(observed.stored, plain.stored);
+    assert.deepEqual(observed.phases.map(([p]) => p), ["validate_and_gaps", "read_source_candles", "derive_and_hash", "receipt_coverage", "persist"]);
+    assert.ok(observed.phases.every(([, ms]) => Number.isFinite(ms) && ms >= 0));
+    // an observer that throws never breaks the build
+    const db = new SqliteDatabase(join(dir, "thrower.db"));
+    const candleStore = new SqliteResearchCandleStore(db); const store = new SqliteResearchDatasetManifestStore(db);
+    candleStore.appendWithMaterial("KRW-BTC", 60_000, [{ closeTimeMs: 60_000, open: 1, high: 2, low: 1, close: 2, volume: 1 }], { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: require("../dist/apps/cloud/src/researchCandleBackfill.js").UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: "a".repeat(64), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 });
+    assert.doesNotThrow(() => materializeResearchDatasetManifest({ store, candleStore, market: "KRW-BTC", intervalMs: 60_000, candles: candleStore.read("KRW-BTC", 60_000, 60_000, 60_000), source: "upbit-1m-closed:KRW-BTC:60000", createdAt: "2026-11-17T00:00:00.000Z", sourceCommitSha: "b".repeat(40), onPhase: () => { throw new Error("observer failure"); } }));
+    db.close();
+  } finally { try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may release the SQLite handle after the test turn. */ } }
+});

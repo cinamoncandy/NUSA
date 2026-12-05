@@ -1,3 +1,4 @@
+import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
 import { paperLedgerFingerprint } from "./paperLedgerFingerprint";
@@ -16,6 +17,7 @@ import { configurePaperExitOrderNotionalCap } from "./paperExecutionIntent";
 import { attributeTodayLosses, type PaperLossAttribution } from "./paperLossAttribution";
 import { classifyPaperWait } from "./paperWaitReason";
 import { CloudPaperExecutionBoundary } from "./cloudPaperExecutionBoundary";
+import { NO_PAPER_TRADE_PERMISSION_AUTHORITY, type PaperTradePermissionAuthority } from "./paperTradePermissionGuard";
 import { SqliteP0AlertRepository } from "./p0AlertRepository";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,6 +25,7 @@ import { createShutdownController, handleRuntimeFault, type ShutdownController }
 import { readPreviousRuntimeFailure, recordRuntimeFailure } from "./runtimeFailureRecord";
 import { paperExecutionObservedAt } from "./paperExecutionObservation";
 import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudReadinessSnapshot } from "./server";
+import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
@@ -100,10 +103,45 @@ import {
 } from "./engineeringOperatingReadModel";
 import { composeResearchExperiments } from "./researchExperimentComposition";
 import { readOrderBookStudyDisplay } from "./researchStudyResult";
+import { RESEARCH_STUDY_SCHEDULE } from "./researchStudySchedule";
 import { learningLoopVerdict } from "./learningLoopVerdict";
 import { learningPipelineProjection } from "./learningPipelineStage";
 import { OrderBookCoverageWatch } from "./orderBookCoverage";
+import { TradeTickCoverageWatch } from "./tradeTickCoverage";
 
+/**
+ * The single rule for the operator switches. FAIL CLOSED: the PAPER order path exists only when NUSA_PAPER_ORDER_PATH is
+ * exactly "ON" AND the host mode, if the host controller wrote one, allows it: NUSA_RUN_MODE (from /etc/nusa/run-mode.env,
+ * written only by nusa-control) may only REMOVE the order path. When NUSA_RUN_MODE is set to anything but exactly
+ * "PAPER_ORDERS" (COLLECT_ONLY, STOPPED, a typo, empty) there is no order path, whatever NUSA_PAPER_ORDER_PATH says. When
+ * it is unset the legacy switch alone decides (until the controller is installed; its drop-in sets
+ * NUSA_REQUIRE_RUN_MODE=1, after which an unset NUSA_RUN_MODE also means no order path). Every entry point that touches the
+ * PAPER writer lease must use this function, so two entry points can never disagree about whether the lease exists.
+ */
+export function isPaperOrderPathEnabled(env: NodeJS.ProcessEnv): boolean {
+  if (env.NUSA_RUN_MODE !== undefined && env.NUSA_RUN_MODE !== "PAPER_ORDERS") return false;
+  // CP4b D5 (owner decision 2026-12-02, option 1): the controller's grant verb, and only it, writes NUSA_RUN_MODE=PAPER_ORDERS together with
+  // NUSA_COMMISSIONING_GRANT_ID in the same atomic step as the grant. That pair, under a mandatory host mode, is the commissioning order path.
+  if (isCommissioningOrderMode(env)) return true;
+  // After the controller is installed its unit drop-in sets NUSA_REQUIRE_RUN_MODE=1: from then on a missing host mode (an
+  // absent or emptied mode file) can never fall back to the legacy switch, it simply means no order path.
+  if (env.NUSA_REQUIRE_RUN_MODE === "1" && env.NUSA_RUN_MODE === undefined) return false;
+  return env.NUSA_PAPER_ORDER_PATH === "ON";
+}
+/**
+ * True only for the controller's commissioning mode: the host mode is mandatory (NUSA_REQUIRE_RUN_MODE=1), the mode is exactly PAPER_ORDERS and a
+ * grant id (32 lower-case hex, the controller's own format) is named. The legacy switch plays no part. This is NOT a permit: every order is still
+ * refused unless a valid grant file exists (the commissioning authority), the strategy path keeps the "no authority" TradePermission source, and
+ * the controller returns the host to COLLECT_ONLY on stop, collect, expiry, reboot and crash.
+ */
+export function isCommissioningOrderMode(env: NodeJS.ProcessEnv): boolean {
+  return env.NUSA_RUN_MODE === "PAPER_ORDERS" && env.NUSA_REQUIRE_RUN_MODE === "1" && typeof env.NUSA_COMMISSIONING_GRANT_ID === "string" && /^[0-9a-f]{32}$/.test(env.NUSA_COMMISSIONING_GRANT_ID);
+}
+/** The mode this process actually runs in, derived from the same rule; published in /health as runtime.runMode. */
+export type CloudEffectiveRunMode = "COLLECT_ONLY" | "PAPER_ORDERS";
+export function effectiveRunMode(env: NodeJS.ProcessEnv): CloudEffectiveRunMode {
+  return isPaperOrderPathEnabled(env) ? "PAPER_ORDERS" : "COLLECT_ONLY";
+}
 export interface CloudRuntimeDashboardHydratorLike { hydrate(provider: CloudDashboardStateProvider, observations?: readonly IntelligenceObservation[]): void; }
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
 export interface CloudRuntimeResearchRuntimeLike { onMarketData(tick: ResearchRuntimeMarketDataTick): void; }
@@ -209,6 +247,8 @@ export interface CloudRuntimeOptions {
   readonly deferPaperRuntimeStart?: boolean;
   readonly deferResearchRecovery?: boolean;
   readonly researchRollingHoldout?: Parameters<typeof startCloudRuntime>[22];
+  /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
+  readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
@@ -237,6 +277,7 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.deferPaperRuntimeStart,
     options.deferResearchRecovery,
     options.researchRollingHoldout,
+    options.tradePermissionAuthority,
   );
 }
 
@@ -257,7 +298,7 @@ export function startCloudRuntime(
   realReadOnlyObservabilityProvider?: CloudRuntimeRealReadOnlyObservabilityProvider,
   engineeringOperatingSource?: NusaEngineeringOperatingSource,
   /** Display-only status of the production closed-learning loop (see closedLearningLoopStatus.ts). */
-  closedLearningStatus?: () => Readonly<Record<string, string | number | undefined | Readonly<Record<string, string | number | undefined>>>> | null,
+  closedLearningStatus?: () => Readonly<Record<string, string | number | undefined | readonly string[] | Readonly<Record<string, string | number | undefined>>>> | null,
   /** Display-only research experiment tick summaries keyed by bar length ("1m", "15m", ...). */
   researchIntervalTicks?: () => Readonly<Record<string, { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null>> | null,
   /** Research-only recorder of the public order book and trades this runtime already receives (see marketMicrostructureRecorder.ts). */
@@ -269,7 +310,9 @@ export function startCloudRuntime(
   deferPaperRuntimeStart?: boolean,
   deferResearchRecovery?: boolean,
   /** Display-only SHADOW rolling-holdout summaries keyed by bar length; empty or null unless the mode is SHADOW. */
-  researchRollingHoldout?: () => Readonly<Record<string, object>> | null
+  researchRollingHoldout?: () => Readonly<Record<string, object>> | null,
+  /** Canonical TradePermission source for strategy orders (#3108); the default has no permit, so no strategy order is created. */
+  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY
 ): CloudRuntimeHandle {
   const config = readCloudRuntimeConfig(env);
   const paperSupervisor = readPaperRuntimeSupervisorProjection(env);
@@ -407,6 +450,8 @@ export function startCloudRuntime(
       return study == null ? {} : { orderBookStudy: study };
     } catch { return {}; }
   };
+  // Display only: the registered research studies and their first verdict times (a fixed list; nothing is read or measured).
+  const studyScheduleHeartbeat = (): { studySchedule: typeof RESEARCH_STUDY_SCHEDULE } => ({ studySchedule: RESEARCH_STUDY_SCHEDULE });
   const readHeartbeat = (): PersonalPaperRuntimeHeartbeat => {
     if (productionPaperBoundary == null && !config.upbitPublicDataEnabled) return Object.freeze({ ...heartbeat });
     rollBuyWindow(Date.now());
@@ -422,7 +467,7 @@ export function startCloudRuntime(
     const research = researchProgress != null
       ? { researchCollection: researchProgress }
       : { researchCollectionState: researchSettings?.status === "DISABLED" ? "DISABLED" as const : researchSettings?.status === "INVALID" ? "INVALID" as const : "UNAVAILABLE" as const };
-    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat() });
+    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
   };
   const tokenVerifier = createSharedSecretTokenVerifier(config.dashboardToken, env);
   const durableRepository = snapshotRepository ?? (env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : createSnapshotRepository(config.cloudStateDbPath));
@@ -444,7 +489,7 @@ export function startCloudRuntime(
   const paperMarketObservationRepository = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new SqlitePaperMarketObservationRepository(durableRepository.database())
     : undefined;
-  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: paperAccountIdForCapital(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
+  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: strategyPaperAccountId(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
   let effectivePaperLoop: PaperTradingExecutionLoop | undefined;
   const paperRealizedPeriodProducer = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new PaperRealizedPeriodProducer(new SqlitePaperRealizedPeriodRepository(durableRepository.database()), {
@@ -498,13 +543,27 @@ export function startCloudRuntime(
     : undefined;
   let productionPaperBoundary: CloudPaperExecutionBoundary | undefined;
   let paperRuntimeStarted = false;
+  // Operator switch that isolates the PAPER order path without stopping market data, research collection or the
+  // read-only dashboard. FAIL CLOSED: only exactly "ON" creates the order path. Unset, empty or any other value
+  // (including a typo) is OFF: no writer lease, no execution loop and no order boundary are created, so no order can
+  // be produced. The mode is decided once here and the same value is published in /health (runMode), so the report
+  // cannot drift from what was started.
+  const effectiveMode = effectiveRunMode(env);
+  const paperOrderPathEnabled = effectiveMode === "PAPER_ORDERS";
+  // The commissioning mode never opens the strategy path: only the legacy switch (exactly "ON") can leave the statistical authority in place.
+  const commissioningOnlyMode = paperOrderPathEnabled && isCommissioningOrderMode(env) && env.NUSA_PAPER_ORDER_PATH !== "ON";
   const startPaperRuntime = (): void => {
     if (paperRuntimeStarted) return;
+    if (!paperOrderPathEnabled) { paperRuntimeStarted = true; return; }
     effectivePaperRepository?.startWriterLease?.();
     effectivePaperLoop = paperExecutionLoop ?? (config.paperInitialCapitalKrw === undefined || effectivePaperRepository === undefined ? undefined : new PaperTradingExecutionLoop({ initialCapital: config.paperInitialCapitalKrw, repository: effectivePaperRepository, readP0State: readPaperP0State }));
     productionPaperBoundary = effectivePaperLoop != null && productionPaperRiskGate != null
-      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State })
+      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode ? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority })
       : undefined;
+    // CP2: the commissioning authority only READS a grant and is asked only after an exact "permit absent". With no grant file nothing changes.
+    if (productionPaperBoundary != null && durableRepository instanceof SqliteCloudDashboardSnapshotRepository && config.cloudStateDbPath) {
+      productionPaperBoundary.enableCommissioning(createCommissioningBoundaryOptions({ database: durableRepository.database(), sourceCommitSha: env.NUSA_SOURCE_COMMIT?.trim() || env.GITHUB_SHA?.trim() || "", readP0State: readPaperP0State, clockMarkPath: path.join(path.dirname(config.cloudStateDbPath), "commissioning-clock-mark.json") }));
+    }
     paperRuntimeStarted = true;
   };
   if (!deferPaperRuntimeStart) startPaperRuntime();
@@ -807,6 +866,9 @@ export function startCloudRuntime(
   // Display only: order-book hour coverage over the last 192 hours (the study's own definition), so a gap shows while it can still be repaired.
   const orderBookCoverageWatch = env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : new OrderBookCoverageWatch(config.cloudStateDbPath, (env.NUSA_RESEARCH_MARKETS ?? "KRW-BTC").split(",").map((m) => m.trim()).find((m) => m !== "") ?? "KRW-BTC");
   const orderBookCoverageLiveness = () => { try { const value = orderBookCoverageWatch?.snapshot(); return value == null ? {} : { orderBookCoverage: value }; } catch { return {}; } };
+  // Display only: trade-tick hour coverage over the last 192 hours for the same first research market (no study bar: the trade-flow data bar is not fixed yet).
+  const tradeTickCoverageWatch = env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : new TradeTickCoverageWatch(config.cloudStateDbPath, (env.NUSA_RESEARCH_MARKETS ?? "KRW-BTC").split(",").map((m) => m.trim()).find((m) => m !== "") ?? "KRW-BTC");
+  const tradeTickCoverageLiveness = () => { try { const value = tradeTickCoverageWatch?.snapshot(); return value == null ? {} : { tradeTickCoverage: value }; } catch { return {}; } };
   const futuresCollectorLiveness = () => { try { return futuresCollector == null ? {} : { futuresCollector: futuresCollector.status() }; } catch { return {}; } };
   const orderBookCollectorLiveness = () => { try { return orderBookCollector == null ? {} : { orderBookCollector: orderBookCollector.status() }; } catch { return {}; } };
   const closedLearningLiveness = () => { let status = null; try { status = closedLearningStatus?.() ?? null; } catch { status = null; } return status == null ? {} : { closedLearningLoop: status }; };
@@ -878,6 +940,10 @@ export function startCloudRuntime(
     runtimeLiveness: (livenessSnapshotForApp = () => Object.freeze({
       // The exact commit this process was built from, so main = deployed = running can be read directly.
       sourceCommitSha: (env.NUSA_SOURCE_COMMIT_SHA ?? env.NUSA_SOURCE_COMMIT ?? "").trim(),
+      // The mode this process really runs in (same function that decides whether the writer lease and order path exist).
+      runMode: effectiveMode,
+      // True only when the execution loop and the order boundary really exist (not merely selected): the readiness signal.
+      orderPathReady: effectivePaperLoop != null && productionPaperBoundary != null,
       startedAt: heartbeat.startedAt,
       lastHeartbeatAt: heartbeat.lastHeartbeatAt,
       lastMarketEventAt: heartbeat.lastMarketEventAt,
@@ -901,6 +967,7 @@ export function startCloudRuntime(
       ...microstructureLiveness(),
       ...orderBookCollectorLiveness(),
       ...orderBookCoverageLiveness(),
+      ...tradeTickCoverageLiveness(),
       ...futuresCollectorLiveness(),
       ...dataIntegrityLiveness(),
       ...paperLedgerLiveness(),
@@ -927,6 +994,7 @@ export function startCloudRuntime(
     loadLiveReadiness: () => liveReadinessSourceProvider.getSnapshot(),
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
+    loadAlphaLabStatus: loadAlphaLabStatusFromRepository,
     submitPaperOrder,
     investmentAllocationSettings
   });

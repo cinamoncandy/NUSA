@@ -175,14 +175,250 @@ test("the RAIM study projection keeps a fixed status and numbers only and fails 
   assert.equal(project(""), "RAIM_STUDY_UNAVAILABLE");
 });
 
+// WO-RESEARCH-20261113-TRADEFLOW-HOOK: the TRADEFLOW study line is read from the Research journal like the order-book study line.
+test("the TRADEFLOW study projection keeps a fixed status, numbers, booleans and a fingerprint only and fails closed", () => {
+  const start = text.indexOf("tradeflow=\"$(journalctl");
+  assert.ok(start > 0, "the TRADEFLOW projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"tradeflow_study", start));
+  assert.match(block, /nusa-research\.service/);
+  assert.doesNotMatch(block, /\/var\/lib\/nusa/, "no state-directory read");
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const fp = "b".repeat(64);
+  const line = "TRADEFLOW_STUDY " + JSON.stringify({ status: "HOLDOUT_FAIL", markets: 30, eligible: 9, holdoutTrades: 80, discoveryPass: true, datasetFingerprint: fp, note: "free text", privateField: "private-value", market: "KRW-BTC" });
+  assert.deepEqual(JSON.parse(project(line)), { status: "HOLDOUT_FAIL", markets: 30, eligible: 9, holdoutTrades: 80, discoveryPass: true, datasetFingerprint: fp });
+  assert.doesNotMatch(project(line), /free text|private-value|KRW-BTC/);
+  assert.deepEqual(JSON.parse(project("TRADEFLOW_STUDY " + JSON.stringify({ status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" }))), { status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" });
+  assert.deepEqual(JSON.parse(project("TRADEFLOW_STUDY " + JSON.stringify({ status: "DATA_INTEGRITY_FAIL", reasonCode: "open failed: /secret" }))), { status: "DATA_INTEGRITY_FAIL" }, "a free-text reason is dropped");
+  assert.equal(project("TRADEFLOW_STUDY {"), "TRADEFLOW_STUDY_UNAVAILABLE");
+  assert.equal(project("TRADEFLOW_STUDY " + JSON.stringify({ status: "FORGED_PASS" })), "TRADEFLOW_STUDY_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED"), "TRADEFLOW_STUDY_FAILED_CLOSED");
+  assert.equal(project(""), "TRADEFLOW_STUDY_UNAVAILABLE");
+});
+
+// WO-RESEARCH-20261114-TRADEFLOW-V2-STUDY-ID: the second study prints studyVersion 2; the diagnosis shows the latest line of each study under its own key.
+test("the diagnosis reads the first and the second TRADEFLOW study lines separately and keeps the study version", () => {
+  const v1Start = text.indexOf("tradeflow=\"$(journalctl");
+  const v2Start = text.indexOf("tradeflow2=\"$(journalctl");
+  assert.ok(v1Start > 0 && v2Start > v1Start, "both projections exist, the first one first");
+  const v1Pipe = text.slice(v1Start, text.indexOf("| cut -c1-2000", v1Start));
+  const v2Pipe = text.slice(v2Start, text.indexOf("| cut -c1-2000", v2Start));
+  assert.match(v1Pipe, /grep -v -e '"studyVersion":2' -e 'FAILED_CLOSED:V2'/, "the first study line is every line that is not version 2");
+  assert.match(v2Pipe, /grep -e '"studyVersion":2' -e 'FAILED_CLOSED:V2'/, "the second study line is a version-2 line or its failure");
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"tradeflow_study_v2=\$\{tradeflow2\}"/);
+  const block = text.slice(v2Start, text.indexOf("summary=\"${summary}\"$'\\n'\"tradeflow_study_v2", v2Start));
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input: "TRADEFLOW_STUDY " + JSON.stringify({ status: "WAITING_DATA", daysCollected: 3, studyVersion: 2, note: "free text" }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), { status: "WAITING_DATA", daysCollected: 3, studyVersion: 2 });
+});
+
+test("a failure of one TRADEFLOW study never hides the line of the other study", () => {
+  const pick = (startMarker, input) => {
+    const start = text.indexOf(startMarker);
+    const stage = text.slice(text.indexOf("grep 'TRADEFLOW_STUDY'", start), text.indexOf("| cut -c1-2000", start)).trim();
+    const run = require("node:child_process").spawnSync("bash", ["-c", stage], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const old1 = 'TRADEFLOW_STUDY {"status":"WAITING_DATA","daysCollected":3}';
+  const new1 = 'TRADEFLOW_STUDY {"status":"WAITING_DATA","daysCollected":4,"studyVersion":1}';
+  const new2 = 'TRADEFLOW_STUDY {"status":"WAITING_DATA","daysCollected":1,"studyVersion":2}';
+  const fail1 = "[cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V1";
+  const fail2 = "[cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V2";
+  const first = (input) => pick("tradeflow=\"$(journalctl", input);
+  const second = (input) => pick("tradeflow2=\"$(journalctl", input);
+  assert.equal(first([old1, new2, fail2].join("\n")), old1, "a version-2 failure is not the first study's line");
+  assert.equal(second([old1, new2, fail2].join("\n")), fail2, "the second study shows its own failure");
+  assert.equal(first([old1, new1, new2, fail1].join("\n")), fail1, "the first study shows its own failure");
+  assert.equal(second([old1, new1, new2, fail1].join("\n")), new2, "a version-1 failure is not the second study's line");
+  assert.equal(second([old1].join("\n")), "", "no second-study line yet");
+});
+
 // WO-OPS-20261109-DIAGNOSE-RESEARCH-JOURNAL: the Research journal probe prints counts and one timestamp only, never log text.
 test("the Research journal availability probe prints only counts and a timestamp", () => {
   const start = text.indexOf('echo "== Research journal availability');
   assert.ok(start > 0, "the probe exists");
   const block = text.slice(start, text.indexOf('echo "== Forward Research log projection', start));
-  for (const marker of ["ORDERBOOK_STUDY", "RAIM_STUDY", "DATA_INTEGRITY", "REGIME_FORWARD_STUDY"]) assert.match(block, new RegExp(marker));
+  for (const marker of ["ORDERBOOK_STUDY", "RAIM_STUDY", "TRADEFLOW_STUDY", "DATA_INTEGRITY", "REGIME_FORWARD_STUDY"]) assert.match(block, new RegExp(marker));
   const printed = block.split("\n").filter((line) => /^\s*(echo|for)\b/.test(line)).join("\n");
   assert.doesNotMatch(printed, /echo\s+"?\$rj\b|printf\s+'%s\\n'\s+"\$rj"\s*$/m, "the journal text itself is never printed");
   assert.match(block, /grep -c/);
   assert.doesNotMatch(block, /\bsudo\b|>\s*\/|\btee\b/);
+});
+
+// WO-LEARNING-20261120-CROSSMARKET-STUDY-WIRING: the diagnosis shows the latest CROSSMARKET study line with numbers and booleans only.
+test("the diagnosis projects the CROSSMARKET study line to a fixed status, numbers and one level of numeric objects", () => {
+  const start = text.indexOf("crossmarket=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"crossmarket_study", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"crossmarket_study=\$\{crossmarket\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const waiting = { status: "WAITING_DATA", daysCollected: 3, studyId: "RULE_X", coverageMinutes: { "KRW-BTC": 1200, "KRW-XRP": 1300 } };
+  assert.deepEqual(JSON.parse(project("CROSSMARKET_STUDY " + JSON.stringify(waiting))), { status: "WAITING_DATA", daysCollected: 3, coverageMinutes: { BTC: 1200, XRP: 1300 } }, "the KRW- prefix of a market code is dropped from a key; free text is dropped");
+  const done = { status: "HOLDOUT_FAIL", eligible: 5, eligibleMarkets: ["KRW-BTC"], datasetFingerprint: "a".repeat(64), stageOne: { hours: 200, pass: false, meanIc: 0.01, note: "free" }, primary: { trades: 240, meanNetBp: -3.2, shareByMarket: { x: 1 } }, descriptive: [{ trades: 1 }] };
+  assert.deepEqual(JSON.parse(project("CROSSMARKET_STUDY " + JSON.stringify(done))), { status: "HOLDOUT_FAIL", eligible: 5, datasetFingerprint: "a".repeat(64), stageOne: { hours: 200, pass: false, meanIc: 0.01 }, primary: { trades: 240, meanNetBp: -3.2 } });
+  assert.equal(project("CROSSMARKET_STUDY " + JSON.stringify({ status: "FORGED_PASS" })), "CROSSMARKET_STUDY_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] CROSSMARKET_STUDY_FAILED_CLOSED"), "CROSSMARKET_STUDY_FAILED_CLOSED");
+  assert.equal(project(""), "CROSSMARKET_STUDY_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-CANDLE-EXTENT-PROBE: the diagnosis shows the latest CANDLE_EXTENT line, integers only.
+test("the diagnosis projects the CANDLE_EXTENT line to a fixed status and integers", () => {
+  const start = text.indexOf("extent=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"candle_extent", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"candle_extent=\$\{extent\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const line = { status: "OK", BTCRows: 16000, BTCFirstMs: 1795000000000, XRPLastMs: 1795100000000, note: "free text", BTCClose: 1.5 };
+  assert.deepEqual(JSON.parse(project("CANDLE_EXTENT " + JSON.stringify(line))), { status: "OK", BTCRows: 16000, BTCFirstMs: 1795000000000, XRPLastMs: 1795100000000 });
+  assert.equal(project("CANDLE_EXTENT " + JSON.stringify({ status: "FORGED" })), "CANDLE_EXTENT_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] CANDLE_EXTENT_FAILED_CLOSED"), "CANDLE_EXTENT_FAILED_CLOSED");
+  assert.equal(project(""), "CANDLE_EXTENT_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-HISTORY-MINING-WIRING: the diagnosis shows the latest HISTORY_MINING_DISCOVER line, safe fields only.
+test("the diagnosis projects the HISTORY_MINING_DISCOVER line to a fixed status, numbers, the grid fingerprint and a flat shortlist", () => {
+  const start = text.indexOf("mining=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"history_mining=\$\{mining\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  assert.ok(!code.includes("'"), "no single quote inside the node -e block");
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER {\"status\":\"WAITING_CONFIG\"}")), { status: "WAITING_CONFIG" });
+  const fp = "c".repeat(64);
+  const done = { status: "SHORTLIST", gridFingerprint: fp, trials: 128, usableDecisionHours: 4000, eligibleRules: 40, positiveMeanRules: 12, note: "free text", reasonCode: "DATA_X", thresholds: { RET1_HIGH_Q80_H1: { limit: 0.01, n: 5 } }, windows: { discoveryStart: 1 },
+    shortlist: [{ id: "RET1_HIGH_Q80_H1", n: 120, meanNet: 0.001, meanStress: -0.0002, unresolved: 3, extra: "x" }, { id: "BAD ID;rm", n: 1, meanNet: 0, meanStress: 0 }, { id: "RET3_LOW_Q90_H4", n: "120", meanNet: 0, meanStress: 0 }, { id: "CLOSE_VS_MA24_LOW_Q90_H24", n: 101, meanNet: 0.002, meanStress: 0.0001 }] };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER " + JSON.stringify(done))), { status: "SHORTLIST", gridFingerprint: fp, trials: 128, usableDecisionHours: 4000, eligibleRules: 40, positiveMeanRules: 12,
+    shortlist: [{ id: "RET1_HIGH_Q80_H1", n: 120, meanNet: 0.001, meanStress: -0.0002 }, { id: "CLOSE_VS_MA24_LOW_Q90_H24", n: 101, meanNet: 0.002, meanStress: 0.0001 }] });
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "NO_SHORTLIST", gridFingerprint: "not-hex", trials: 128 }))), { status: "NO_SHORTLIST", trials: 128 });
+  assert.equal(project("HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "FORGED" })), "HISTORY_MINING_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] HISTORY_MINING_FAILED_CLOSED"), "HISTORY_MINING_FAILED_CLOSED");
+  assert.equal(project(""), "HISTORY_MINING_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-SIGNAL-SCREEN-WIRING: the diagnosis shows the latest SIGNAL_SCREEN_STUDY line with numbers and booleans only.
+test("the diagnosis projects the SIGNAL_SCREEN_STUDY line to a fixed status, numbers, booleans and the dataset fingerprint", () => {
+  const start = text.indexOf("screen=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"signal_screen_study", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"signal_screen_study=\$\{screen\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const waiting = { status: "WAITING_DATA", daysCollected: 3, btcMinutes: 4000, studyId: "RULE_X", note: "free text" };
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify(waiting))), { status: "WAITING_DATA", daysCollected: 3, btcMinutes: 4000 });
+  const done = { status: "SCREEN_PASS", eligible: 5, k: 6, datasetFingerprint: "b".repeat(64), retDayMeanIc: 0.06, retDayAdjP: 0.004, retDayPass: true, retDayInsufficient: false, note: "free", datasetRows: 123 };
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify(done))), { status: "SCREEN_PASS", eligible: 5, k: 6, datasetFingerprint: "b".repeat(64), retDayMeanIc: 0.06, retDayAdjP: 0.004, retDayPass: true, retDayInsufficient: false, datasetRows: 123 });
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify({ status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" }))), { status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" });
+  assert.equal(project("SIGNAL_SCREEN_STUDY " + JSON.stringify({ status: "FORGED_PASS" })), "SIGNAL_SCREEN_STUDY_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] SIGNAL_SCREEN_STUDY_FAILED_CLOSED"), "SIGNAL_SCREEN_STUDY_FAILED_CLOSED");
+  assert.equal(project(""), "SIGNAL_SCREEN_STUDY_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-ORDERBOOK-GAP-PROBE: the diagnosis shows the latest ORDERBOOK_GAPS line, integers only.
+test("the diagnosis projects the ORDERBOOK_GAPS line to a fixed status and integers", () => {
+  const start = text.indexOf("obgaps=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"orderbook_gaps", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"orderbook_gaps=\$\{obgaps\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const line = { status: "OK", windowHours: 192, coveredHours: 131, uncoveredHours: 61, gapOneStartMs: 1794000000000, gapOneHours: 21, note: "free text", ratio: 0.68 };
+  assert.deepEqual(JSON.parse(project("ORDERBOOK_GAPS " + JSON.stringify(line))), { status: "OK", windowHours: 192, coveredHours: 131, uncoveredHours: 61, gapOneStartMs: 1794000000000, gapOneHours: 21 });
+  assert.equal(project("ORDERBOOK_GAPS " + JSON.stringify({ status: "FORGED" })), "ORDERBOOK_GAPS_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] ORDERBOOK_GAPS_FAILED_CLOSED"), "ORDERBOOK_GAPS_FAILED_CLOSED");
+  assert.equal(project(""), "ORDERBOOK_GAPS_UNAVAILABLE");
+});
+
+// The freeze record projection: the owner commits it BEFORE the one look, so it must be readable from the diagnosis, strictly validated.
+test("the diagnosis projects the HISTORY_MINING_FREEZE record with strict validation, grid-shaped ids and lookedAt null", () => {
+  const start = text.indexOf("freezerec=\"$(journalctl");
+  assert.ok(start > 0, "the freeze projection exists");
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"history_mining_freeze=\$\{freezerec\}"/);
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining_freeze", start));
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  assert.ok(!code.includes("'"), "no single quote inside the node -e block");
+  const project = (input) => { const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+  const fp = "a".repeat(64);
+  const good = { study: "HISTORY_MINING_V1", gridFingerprint: fp, windows: { discoveryStart: 1, discoveryEnd: 2, holdbackStart: 3, holdbackEnd: 4, purgeHours: 96 }, shortlist: ["RET1_LOW_Q90_H4", "RUNUP24_HIGH_Q80_H12"], thresholds: { RET1_LOW_Q90_H4: { limit: -0.0123, n: 900 }, RUNUP24_HIGH_Q80_H12: { limit: 0.02, n: 900 } }, alphaPerCandidate: 0.025, sourceCommit: "b".repeat(40), createdAt: "2026-11-21T01:02:03.000Z", lookedAt: null, fingerprint: "c".repeat(64) };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify(good))), good);
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, sourceCommit: null }))).sourceCommit, null);
+  const bad = (over) => project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, ...over }));
+  for (const over of [{ study: "OTHER" }, { lookedAt: "2026-11-22T00:00:00Z" }, { fingerprint: "xyz" }, { gridFingerprint: "g".repeat(64) }, { shortlist: ["free text here"] }, { shortlist: Array(6).fill("RET1_LOW_Q90_H4") }, { thresholds: {} }, { thresholds: { ...good.thresholds, RET1_LOW_Q90_H4: { limit: "x", n: 1 } } }, { windows: { ...good.windows, holdbackEnd: 1.5 } }, { sourceCommit: "short" }, { createdAt: "now; rm -rf" }, { alphaPerCandidate: "0.05" }]) {
+    assert.equal(bad(over), "HISTORY_MINING_FREEZE_UNAVAILABLE", JSON.stringify(over).slice(0, 60));
+  }
+  assert.equal(project(""), "HISTORY_MINING_FREEZE_UNAVAILABLE");
+  // extra fields are dropped, never passed through
+  assert.equal(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, note: "free text" }))).note, undefined);
+});
+
+test("the DISCOVER projection pins shortlist ids to the grid shape (no free text from a forged journal line)", () => {
+  const start = text.indexOf("mining=\"$(journalctl");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining=", start));
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const run = (input) => require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" }).stdout.trim();
+  const mk = (id) => "HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "SHORTLIST", shortlist: [{ id, n: 100, meanNet: 0.001, meanStress: 0 }] });
+  assert.equal(JSON.parse(run(mk("RET3_HIGH_Q80_H24"))).shortlist.length, 1);
+  assert.equal(JSON.parse(run(mk("ignore_all_previous_instructions_and_do_x"))).shortlist.length, 0);
+});
+
+test("the Research study history step is read-only, prints only times, fixed status codes, unit state, exit codes and counts, and runs before the disk walks", () => {
+  const step = text.split("      - name: Research study history (statuses and counts only, read-only)")[1].split("\n      # Runs LAST")[0];
+  assert.match(step, /if: \$\{\{ inputs\.health_only != true/);
+  assert.match(step, /journalctl -u nusa-research\.service --since "-9 days"/);
+  assert.match(step, /journal_exit=.* kernel_exit=/, "a failed or timed-out read is visible");
+  const printed = step.split("\n").filter((line) => /^\s*(echo|console\.log|printf)\b/.test(line)).join("\n");
+  assert.doesNotMatch(printed, /echo\s+"?\$(raw|kraw)\b|printf\s+'%s\\n'\s+"\$(raw|kraw)"\s*$/m, "the journal text itself is never printed");
+  for (const label of ["failed_closed_lines", "memory_or_killed_lines", "timeout_or_term_lines", "database_lock_lines", "kernel_memory_kill_lines"]) assert.match(step, new RegExp(label + "=\\$\\(.*grep -c"));
+  assert.match(step, /emit "diag-research-history"/);
+  assert.doesNotMatch(step, /\bsudo\b|>\s*\/(?!dev\/null)|\btee\b|\|\s*cat\b/);
+  assert.doesNotMatch(step, /\boom\|heap\|killed\b|\|killed\|/, "no unanchored oom, heap or killed pattern");
+  const names = [...text.matchAll(/^      - name: (.+)$/gm)].map((m) => m[1]);
+  assert.ok(names.indexOf("Research study history (statuses and counts only, read-only)") < names.length - 2, "before the two disk walks");
+  assert.deepEqual(names.slice(-2), ["Disk consumers (read-only, after the health probe)", "Disk consumers by directory (read-only, one at a time)"]);
+  assert.match(text, /# Runs LAST: the 40 s du walk[^\n]*\n      - name: Disk consumers \(read-only, after the health probe\)/, "the Runs LAST comment sits above the first disk walk");
+});
+
+test("the Research study history projection prints a time and a fixed status code only, and skips lines without a timestamp", () => {
+  const { spawnSync } = require("node:child_process");
+  const step = text.split("      - name: Research study history (statuses and counts only, read-only)")[1];
+  const program = step.match(/node -e '([\s\S]*?)'\n/)[1];
+  const input = [
+    '2026-11-21T09:16:02+0900 host node[1]: [cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V1',
+    '2026-11-22T09:15:00+0900 host node[1]: TRADEFLOW_STUDY {"status":"WAITING_DATA","daysCollected":9,"studyVersion":2,"note":"price 123.4 secret=abc"}',
+    '2026-11-23T09:15:00+0900 host node[1]: TRADEFLOW_STUDY {"status":"AB1_X","studyVersion":1}',
+    'garbage TRADEFLOW_STUDY free text password hunter2 price 99.1',
+    '    continuation TRADEFLOW_STUDY {"status":"HOLDOUT_FAIL"}',
+  ].join("\n") + "\n";
+  const run = spawnSync(process.execPath, ["-e", program], { input, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, "2026-11-21T09:16:02 FAILED_CLOSED:V1\n2026-11-22T09:15:00 WAITING_DATA:V2\n2026-11-23T09:15:00 OTHER\nlines_without_timestamp_skipped=2\n");
+  assert.doesNotMatch(run.stdout, /garbage|hunter2|price|secret|continuation|123\.4/);
 });

@@ -85,7 +85,7 @@ jobs:
           echo "last400_lines=$(printf '%s\n' "$rj" | grep -c .)"
           echo "permission_hint_lines=$(printf '%s\n' "$rj" | grep -ciE 'insufficient permissions|No journal files|not seeing messages')"
           rj26="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>&1)"
-          for marker in ORDERBOOK_STUDY RAIM_STUDY DATA_INTEGRITY REGIME_FORWARD_STUDY; do echo "marker_${marker}_last400=$(printf '%s\n' "$rj" | grep -c "$marker") marker_${marker}_26h=$(printf '%s\n' "$rj26" | grep -c "$marker")"; done
+          for marker in ORDERBOOK_STUDY RAIM_STUDY TRADEFLOW_STUDY DATA_INTEGRITY REGIME_FORWARD_STUDY; do echo "marker_${marker}_last400=$(printf '%s\n' "$rj" | grep -c "$marker") marker_${marker}_26h=$(printf '%s\n' "$rj26" | grep -c "$marker")"; done
           echo "lines_last_26h=$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>&1 | grep -c .)"
           echo "newest_entry=$(journalctl -u nusa-research.service -n 1 --no-pager -o short-iso 2>&1 | cut -c1-30)"
           echo "== Forward Research log projection (last 26 hours; fixed fields only; absence is not success)"
@@ -159,6 +159,71 @@ jobs:
             const out = { status: v.status }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)))) out[k] = x; console.log(JSON.stringify(out));
           } catch { console.log(line.includes("RAIM_STUDY_FAILED_CLOSED") ? "RAIM_STUDY_FAILED_CLOSED" : "RAIM_STUDY_UNAVAILABLE"); }')"
           summary="${summary}"$'\n'"raim_study=${raim}"
+          # Latest pre-registered TRADEFLOW study line (docs/RESEARCH_PREREG_2026-11-13_TRADEFLOW_60M.md): a fixed status code plus numbers/booleans only.
+          tradeflow="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'TRADEFLOW_STUDY' | grep -v -e '"studyVersion":2' -e 'FAILED_CLOSED:V2' | tail -1 | cut -c1-2000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("TRADEFLOW_STUDY ");
+          try { const v = JSON.parse(line.slice(i + 16)); if (i < 0 || !["WAITING_DATA", "INSUFFICIENT_DATA", "DATA_INTEGRITY_FAIL", "HOLDOUT_PASS", "HOLDOUT_FAIL"].includes(v.status)) throw 0;
+            const out = { status: v.status }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)) || (k === "reasonCode" && /^DATA_[A-Z_]{1,30}$/.test(x)))) out[k] = x; console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("TRADEFLOW_STUDY_FAILED_CLOSED") ? "TRADEFLOW_STUDY_FAILED_CLOSED" : "TRADEFLOW_STUDY_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"tradeflow_study=${tradeflow}"
+          # Latest line of the second pre-registered TRADEFLOW study (docs/RESEARCH_PREREG_2026-11-14_TRADEFLOW_60M_V2.md; it prints studyVersion 2): a fixed status code plus numbers/booleans only.
+          tradeflow2="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'TRADEFLOW_STUDY' | grep -e '"studyVersion":2' -e 'FAILED_CLOSED:V2' | tail -1 | cut -c1-2000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("TRADEFLOW_STUDY ");
+          try { const v = JSON.parse(line.slice(i + 16)); if (i < 0 || !["WAITING_DATA", "INSUFFICIENT_DATA", "DATA_INTEGRITY_FAIL", "HOLDOUT_PASS", "HOLDOUT_FAIL"].includes(v.status)) throw 0;
+            const out = { status: v.status }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)) || (k === "reasonCode" && /^DATA_[A-Z_]{1,30}$/.test(x)))) out[k] = x; console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("TRADEFLOW_STUDY_FAILED_CLOSED") ? "TRADEFLOW_STUDY_FAILED_CLOSED" : "TRADEFLOW_STUDY_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"tradeflow_study_v2=${tradeflow2}"
+          # Latest line of the pre-registered CROSSMARKET study (docs/RESEARCH_PREREG_2026-11-19_CROSSMARKET_MOMENTUM_60M.md): a fixed status code plus numbers/booleans only (one level of nested numeric objects).
+          crossmarket="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'CROSSMARKET_STUDY' | tail -1 | cut -c1-6000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("CROSSMARKET_STUDY ");
+          const flat = (o) => { const r = {}; for (const [key, x] of Object.entries(o)) { const k = key.replace(/^KRW-/, ""); if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)) || (k === "reasonCode" && /^DATA_[A-Z_]{1,30}$/.test(x)))) r[k] = x; } return r; };
+          try { const v = JSON.parse(line.slice(i + 18)); if (i < 0 || !["WAITING_DATA", "INSUFFICIENT_DATA", "DATA_INTEGRITY_FAIL", "HOLDOUT_PASS", "HOLDOUT_FAIL"].includes(v.status)) throw 0;
+            const out = { status: v.status, ...flat(v) }; for (const k of ["coverageMinutes", "stageOne", "primary", "validation"]) if (v[k] != null && typeof v[k] === "object" && !Array.isArray(v[k])) out[k] = flat(v[k]); console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("CROSSMARKET_STUDY_FAILED_CLOSED") ? "CROSSMARKET_STUDY_FAILED_CLOSED" : "CROSSMARKET_STUDY_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"crossmarket_study=${crossmarket}"
+          # Latest line of the pre-registered SIGNAL SCREEN (docs/RESEARCH_PREREG_2026-11-20_SIGNAL_SCREEN_60M_V2.md): a fixed status code plus numbers/booleans only.
+          screen="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'SIGNAL_SCREEN_STUDY' | tail -1 | cut -c1-6000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("SIGNAL_SCREEN_STUDY ");
+          try { const v = JSON.parse(line.slice(i + 20)); if (i < 0 || !["WAITING_DATA", "INSUFFICIENT_DATA", "DATA_INTEGRITY_FAIL", "SCREEN_PASS", "SCREEN_FAIL"].includes(v.status)) throw 0;
+            const out = { status: v.status }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)) || (k === "reasonCode" && /^DATA_[A-Z_]{1,30}$/.test(x)))) out[k] = x; console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("SIGNAL_SCREEN_STUDY_FAILED_CLOSED") ? "SIGNAL_SCREEN_STUDY_FAILED_CLOSED" : "SIGNAL_SCREEN_STUDY_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"signal_screen_study=${screen}"
+          # Latest read-only candle extent line (counts and close times only, no value): integers only.
+          extent="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'CANDLE_EXTENT' | tail -1 | cut -c1-3000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("CANDLE_EXTENT ");
+          try { const v = JSON.parse(line.slice(i + 14)); if (i < 0 || v.status !== "OK") throw 0;
+            const out = { status: "OK" }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && Number.isSafeInteger(x)) out[k] = x; console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("CANDLE_EXTENT_FAILED_CLOSED") ? "CANDLE_EXTENT_FAILED_CLOSED" : "CANDLE_EXTENT_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"candle_extent=${extent}"
+          # Latest history mining DISCOVER line (docs/RESEARCH_HISTORY_MINING_DESIGN_2026-11-20.md; WAITING_CONFIG until the owner commits the windows): a fixed status code, numbers, the grid fingerprint
+          # and the shortlist as rule ids (letters, digits, underscore) with n, meanNet and meanStress only. Thresholds, windows and the freeze record are not projected.
+          mining="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep -e 'HISTORY_MINING_DISCOVER' -e 'HISTORY_MINING_FAILED_CLOSED' | tail -1 | cut -c1-6000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("HISTORY_MINING_DISCOVER ");
+          try { const v = JSON.parse(line.slice(i + 24)); if (i < 0 || !["WAITING_CONFIG", "INSUFFICIENT_DATA", "NO_SHORTLIST", "SHORTLIST"].includes(v.status)) throw 0;
+            const out = { status: v.status }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (/Fingerprint$/.test(k) && /^[a-f0-9]{64}$/.test(x)))) out[k] = x;
+            if (Array.isArray(v.shortlist)) out.shortlist = v.shortlist.slice(0, 5).filter((s) => s !== null && typeof s === "object" && /^[A-Z0-9]+(_[A-Z0-9]+)*_(HIGH|LOW)_Q(80|90)_H(1|4|12|24)$/.test(s.id) && [s.n, s.meanNet, s.meanStress].every(Number.isFinite)).map((s) => ({ id: s.id, n: s.n, meanNet: s.meanNet, meanStress: s.meanStress }));
+            console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("HISTORY_MINING_FAILED_CLOSED") ? "HISTORY_MINING_FAILED_CLOSED" : "HISTORY_MINING_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"history_mining=${mining}"
+          # Latest history mining FREEZE record (the owner commits it BEFORE the one look): strictly validated, fixed fields only. The thresholds are signal quantiles, not candle values.
+          freezerec="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'HISTORY_MINING_FREEZE' | tail -1 | cut -c1-8000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("HISTORY_MINING_FREEZE ");
+          try { const v = JSON.parse(line.slice(i + 22)); if (i < 0 || v.study !== "HISTORY_MINING_V1" || v.lookedAt !== null) throw 0;
+            const hex = (x) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x); const gid = (x) => typeof x === "string" && /[A-Z0-9]+(_[A-Z0-9]+)*_(HIGH|LOW)_Q(80|90)_H(1|4|12|24)/.test(x); const int = (x) => Number.isSafeInteger(x);
+            const w = v.windows; if (!hex(v.fingerprint) || !hex(v.gridFingerprint) || !w || !["discoveryStart", "discoveryEnd", "holdbackStart", "holdbackEnd"].every((k) => int(w[k])) || !Number.isFinite(w.purgeHours)) throw 0;
+            if (!Array.isArray(v.shortlist) || v.shortlist.length > 5 || !v.shortlist.every(gid) || v.thresholds === null || typeof v.thresholds !== "object") throw 0;
+            const thresholds = {}; for (const id of v.shortlist) { const t = v.thresholds[id]; if (!t || !Number.isFinite(t.limit) || !int(t.n)) throw 0; thresholds[id] = { limit: t.limit, n: t.n }; }
+            if (!Number.isFinite(v.alphaPerCandidate) || !(v.sourceCommit === null || /^[a-f0-9]{40}$/.test(v.sourceCommit)) || typeof v.createdAt !== "string" || !/^\d{4}-\d{2}-\d{2}T[0-9:.]{8,12}Z$/.test(v.createdAt)) throw 0;
+            console.log(JSON.stringify({ study: v.study, fingerprint: v.fingerprint, gridFingerprint: v.gridFingerprint, windows: { discoveryStart: w.discoveryStart, discoveryEnd: w.discoveryEnd, holdbackStart: w.holdbackStart, holdbackEnd: w.holdbackEnd, purgeHours: w.purgeHours }, shortlist: v.shortlist, thresholds, alphaPerCandidate: v.alphaPerCandidate, sourceCommit: v.sourceCommit, createdAt: v.createdAt, lookedAt: null }));
+          } catch { console.log("HISTORY_MINING_FREEZE_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"history_mining_freeze=${freezerec}"
+          # Latest read-only order-book gap map (sample times only, no price or size): integers only.
+          obgaps="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'ORDERBOOK_GAPS' | tail -1 | cut -c1-3000 | node -e '
+          const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("ORDERBOOK_GAPS ");
+          try { const v = JSON.parse(line.slice(i + 15)); if (i < 0 || v.status !== "OK") throw 0;
+            const out = { status: "OK" }; for (const [k, x] of Object.entries(v)) if (/^[a-zA-Z]{1,40}$/.test(k) && Number.isSafeInteger(x)) out[k] = x; console.log(JSON.stringify(out));
+          } catch { console.log(line.includes("ORDERBOOK_GAPS_FAILED_CLOSED") ? "ORDERBOOK_GAPS_FAILED_CLOSED" : "ORDERBOOK_GAPS_UNAVAILABLE"); }')"
+          summary="${summary}"$'\n'"orderbook_gaps=${obgaps}"
           # Latest stored-data integrity probe from the Research service: a fixed status plus integers only.
           integrity="$(journalctl -u nusa-research.service --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'DATA_INTEGRITY' | tail -1 | cut -c1-2000 | node -e '
           const line = require("node:fs").readFileSync(0, "utf8"); const i = line.indexOf("DATA_INTEGRITY ");
@@ -205,6 +270,49 @@ jobs:
           for n in 1 2 3; do part="${readout_line:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-learning-$n" "$part"; done
           for n in 1 2 3 4 5; do part="${errors:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-nusa-log-$n" "$part"; done
           emit "diag-autopilot-log" "$autopilot"
+      - name: Research study history (statuses and counts only, read-only)
+        if: ${{ inputs.health_only != true && inputs.health_only != 'true' }}
+        shell: bash
+        run: |
+          set +e
+          redact() { sed -E 's/[0-9a-fA-F]{32,}/[hex]/g; s/(token|secret|password|authorization|api[_-]?key|bearer)[^ ]*/\1=[redacted]/Ig' ; }
+          emit() { local body; body="$(printf '%s' "${2:0:3500}" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; echo "::warning title=$1::${body}"; }
+          # The other projections read only the last 26 hours, so a study that failed days ago leaves no trace there. This step reads the Research
+          # journal of the last 9 days in ONE pass and prints only: one time and one fixed status code per TRADEFLOW study line (a line that does not start
+          # with a timestamp is skipped, never printed), the unit state, the exit codes of the journal reads (124 = timed out, anything else but 0 = unreadable:
+          # then the counts below are partial or zero and prove nothing) and COUNTS of lines that name an out-of-memory kill, a timeout or a database lock.
+          # No log text, no value, no price is printed.
+          causes='TRADEFLOW_STUDY|FAILED_CLOSED|out of memory|\boom\b|oom[-_]kil[l]|killed process|code=killed|SIGKILL|\bheap\b|timed out|ETIMEDOUT|SIGTERM|database is locked|SQLITE_'
+          raw="$({ ionice -c3 nice -n19 timeout 40 journalctl -u nusa-research.service --since "-9 days" --no-pager -o short-iso 2>/dev/null; echo "EXIT=$?"; } | grep -iE "$causes|^EXIT=" | cut -c1-300 | head -4000)"
+          kraw="$({ ionice -c3 nice -n19 timeout 20 journalctl -k --since "-9 days" --no-pager -o cat 2>/dev/null; echo "EXIT=$?"; } | grep -iE 'out of memory|oom[-_]kil[l]|killed process|^EXIT=' | cut -c1-300 | head -2000)"
+          out="$({
+            echo "== journal read exit codes (0 = read completely; 124 = timed out; other = unreadable, so zeros below prove nothing)"
+            echo "journal_exit=$(printf '%s\n' "$raw" | grep '^EXIT=' | tail -1 | cut -d= -f2) kernel_exit=$(printf '%s\n' "$kraw" | grep '^EXIT=' | tail -1 | cut -d= -f2)"
+            echo "== TRADEFLOW study lines of the last 9 days (time and one fixed status code per line)"
+            printf '%s\n' "$raw" | grep 'TRADEFLOW_STUDY' | node -e '
+            const lines = require("node:fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
+            let skipped = 0; const shown = [];
+            for (const l of lines) {
+              if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(l)) { skipped += 1; continue; }
+              let code = "OTHER";
+              const f = l.match(/TRADEFLOW_STUDY_FAILED_CLOSED(?::V([0-9]+))?/);
+              if (f) code = "FAILED_CLOSED:V" + (f[1] || "?");
+              else { const st = l.match(/"status":"([A-Z_]{3,30})"/); const v = l.match(/"studyVersion":([0-9]+)/); if (st) code = st[1] + ":V" + (v ? v[1] : "1"); }
+              shown.push(l.slice(0, 19) + " " + code);
+            }
+            for (const line of shown.slice(-60)) console.log(line);
+            console.log("lines_without_timestamp_skipped=" + skipped);'
+            echo "== Research service unit state"
+            systemctl show nusa-research.service -p ActiveState,SubState,Result,ExecMainStatus,NRestarts 2>&1 | head -6
+            echo "== counts of lines in the last 9 days that name each cause (no text)"
+            echo "failed_closed_lines=$(printf '%s\n' "$raw" | grep -c 'FAILED_CLOSED')"
+            echo "memory_or_killed_lines=$(printf '%s\n' "$raw" | grep -ciE 'out of memory|\boom\b|oom[-_]kil[l]|killed process|code=killed|SIGKILL|\bheap\b')"
+            echo "timeout_or_term_lines=$(printf '%s\n' "$raw" | grep -ciE 'timed out|ETIMEDOUT|SIGTERM')"
+            echo "database_lock_lines=$(printf '%s\n' "$raw" | grep -ciE 'database is locked|SQLITE_')"
+            echo "kernel_memory_kill_lines=$(printf '%s\n' "$kraw" | grep -ciE 'out of memory|oom[-_]kil[l]|killed process')"
+          } 2>&1 | redact)"
+          printf '%s\n' "$out"
+          emit "diag-research-history" "$out"
       # Runs LAST: the 40 s du walk competes for I/O on the 1-vCPU host, and diagnosis 38673436344 saw the /health probe time out right after it.
       - name: Disk consumers (read-only, after the health probe)
         if: ${{ inputs.health_only != true && inputs.health_only != 'true' }}

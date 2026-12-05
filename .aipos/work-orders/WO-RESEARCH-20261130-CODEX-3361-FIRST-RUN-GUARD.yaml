@@ -1,0 +1,53 @@
+id: WO-RESEARCH-20261130-CODEX-3361-FIRST-RUN-GUARD
+title: "Codex: PR #3361 P1 - tell a genuine first run from record loss (Git genesis marker, no external storage)"
+status: READY_FOR_REVIEW
+created: 2026-11-30
+assignee: codex
+reviewer: claude
+owner_decision: "2026-11-30: owner approved the Git-only approach (no AWS or other new storage). #3361 stays unmerged until this is fixed and re-reviewed."
+finding:
+  severity: P1
+  where: ".github/workflows/research-cross-section.yml 'Find the latest successful main-run checkpoint' (about lines 59-64); scripts/alpha-lab/cross-section.js recordRegistered (1327-1395, backfill 1359-1375)"
+  what: "An empty list of successful previous runs is treated as a genuine first run and the recorder starts an empty chain, then backfills every day from firstSignalDate stamped with the current time. Runs deleted by hand, a renamed workflow file, a transferred repo, or total loss all look like a first run. Deleting only the newest successful run silently rolls the chain back to an older run. Reproduced with a stubbed gh (empty workflow_runs gives exit 0, no run_id); the rollback case is reasoned only."
+rules:
+  - "Fix on the existing #3361 branch; the PR stays Draft. Touch only the recorder workflow, cross-section.js, their tests and docs. No gate, threshold, authority, protected-data or blind-window change. Synthetic data only; no real record, market data or server."
+  - "No external storage. The only trust roots are the Git repository (owner-approved PR) and the run history."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate, threshold, limit or capital change. Blind windows: S2-S4 holdout prices 2026-11-05..2026-12-05 and order-book values from 2026-11-25T19:00Z before 2026-12-10; nothing here, and no re-baseline, reads or touches them."
+  - "Do not edit scripts/alpha-lab/cohort1.js (pinned by hash in the pre-registration) or .github/workflows/research-alpha-lab-cohort1.yml."
+allowed_paths:
+  - ".github/workflows/research-cross-section.yml"
+  - "scripts/alpha-lab/cross-section.js and its tests under tests/ (synthetic only)"
+  - "research/alpha-lab/cross-section-genesis.json (new marker; the INITIALIZED/REBASELINED content only by an owner-approved PR)"
+  - "docs and .aipos/handoffs or state.d entries for this work"
+forbidden_paths:
+  - "scripts/alpha-lab/cohort1.js, scripts/alpha-lab/registry.js, .github/workflows/research-alpha-lab-cohort1.yml, other workflows, apps/**, packages/**, deploy/**, docs/research-ledger/** real files"
+precedence: "The followup_after_review_of_5fe20e68 block is the current definition. The top-level fix and tests below are the ORIGINAL proposal and are superseded wherever they differ (no workflow_dispatch input FIRST_RUN_CONFIRMED and no GitHub Environment; no registry tripwire unless P2-2 implements it). Tests 5 and 6 of the original list that mention FIRST_RUN_CONFIRMED do not apply."
+fix:
+  - "Add research/alpha-lab/cross-section-genesis.json: {\"state\":\"UNINITIALIZED\"} before the first run; after the first run (committed by an owner-approved PR) {state:INITIALIZED, schemaVersion, genesisRunId, registryHeadSha256, registrySequence, ownerApprovedAtUtc}. Read it only from the checkout of github.sha."
+  - "In the previous-run step: with no previous run, exit 0 only if the marker is UNINITIALIZED, or if workflow_dispatch input FIRST_RUN_CONFIRMED=true was given (never from schedule; use a GitHub Environment with a required reviewer so only the owner can approve). Otherwise fail with RECORDER_NO_PREVIOUS_RUN_BUT_GENESIS_EXISTS. A missing or malformed marker fails closed."
+  - "Tripwire: if the registry holds a hypothesis registered before today-1 and there is no previous run, refuse unless the marker is UNINITIALIZED with a confirmation or FIRST_RUN_CONFIRMED is present."
+  - "Rollback guard: require the selected run's manifest previousMainRunId chain to be consistent with the run listing, or require the selected run's created_at to be within 3 days of today; a larger gap fails closed with a documented owner recovery (FIRST_RUN_CONFIRMED style confirmation recorded in the marker by PR). This also gives the 60-90 day gap (artifact expiry, scheduled-workflow auto-disable) a recovery path."
+  - "Optional: query the workflow by numeric id instead of file name so a rename cannot produce an empty list."
+  - "Document honestly: the marker proves a record should exist; it cannot restore a lost record. Recovery on loss is a fail-closed stop plus an owner decision."
+tests:
+  - "Stubbed gh and synthetic JSON, no real data: (1) empty list + marker UNINITIALIZED -> exit 0; (2) empty list + marker INITIALIZED, no confirmation -> exit non-zero with the named code; (3) empty list + old registration + no marker/confirmation -> exit non-zero; (4) newest run missing, older run present (previousMainRunId mismatch or stale created_at) -> exit non-zero; (5) FIRST_RUN_CONFIRMED works only for workflow_dispatch, never schedule; (6) missing or malformed marker -> exit non-zero; (7) existing cases (expired artifact, 5xx, malformed JSON, ambiguous anchor) still fail closed; (8) empty data dir with a non-empty anchor fails verifyCheckpointTips."
+  - "Run the real Bash block of the YAML step through the stub (as tests/independent-review.test.js does), not regex assertions only."
+report_in_pr: "what changed, tests run, what was not verified (no real scheduled run, artifact restore, Environment approval or run deletion was exercised), and that no real record, market data or server was touched. A non-author reviews the exact head before Ready; no merge before that."
+followup_after_review_of_5fe20e68:
+  date: 2026-11-30
+  result: "Independent review of #3361 head 5fe20e68ca26d1e8290794ec237f5153a9a9bd28: ACCEPT WITH P2. The P1 (empty previous-run list started an empty chain) is fixed: genesis marker research/alpha-lab/cross-section-genesis.json, run_number must equal current-1, attempt must be 1, first run only while UNINITIALIZED; all lost-history cases fail closed. CI 14 success / 3 skipped / 0 failed; 41 tests pass."
+  owner_decision: "2026-11-30: the owner said to proceed with the reviewer's recommendation."
+  remaining_findings:
+    - id: P2-1
+      what: "Any single failed run, or a run on an ineligible day, permanently blocks the chain (predecessor must be N-1 and attempt must be 1, so a re-run is rejected as RECORDER_UNEXPECTED_RUN). If run 1 fails, no marker can name a valid genesis run; if run 1 succeeds but the INITIALIZED marker PR is not merged before the next 00:17 run, run 2 fails and the chain is dead. There is no workflow_dispatch, no owner re-baseline and no documented recovery."
+      fix: "DECIDED: option (a), an owner-confirmed re-baseline by marker PR (option (b), re-running a failed attempt, conflicts with the attempt==1 rule and is not chosen). Marker state REBASELINED with fields: failedRunIds (list of numbers), reason (short text), ownerApprovedAtUtc, genesisRunId (the new first valid run), previousChainTipSha256 (the verified tip being continued, or null only if no records exist). The guard accepts REBASELINED only when the registry and every stored record file verify intact (hash chain verifies to previousChainTipSha256, no missing day inside the continued range); otherwise it fails closed. Artifacts are kept about 90 days, so a re-baseline must be made before the last good artifact expires; after that the owner decides on a new registration. Never a silent reset. Add to the tests: failed run N then N+1 is blocked; the documented recovery (REBASELINED marker with intact records) unblocks; a REBASELINED marker without an owner-approved PR, or with records that do not verify, fails closed."
+    - id: P2-2
+      what: "registryHeadSha256 and registrySequence in the marker are only format-checked and never compared to the real registry; the registry tripwire in this work order is not implemented. The fields are inert."
+      fix: "DECIDED: remove the claim (informational only). registryHeadSha256 and registrySequence stay in the marker as informational fields; the guard does not compare them. State this plainly in the PR body, the handoff and the docs, and delete every sentence that says a registry tripwire exists (the original fix bullet about a tripwire is not implemented). Documents to correct: the #3361 PR body, docs for the recorder, and the handoff entry for this work."
+    - id: P2-3
+      what: "No workflow_dispatch input; owner confirmation is only through the merged marker PR."
+      fix: "Acceptable under the Git-only design; record the deviation from this work order in the PR body and handoff."
+    - id: P3
+      what: "Genesis check relies on GITHUB_RUN_NUMBER == 1; if the workflow file already ran on main, a legitimate first run cannot satisfy it."
+      fix: "Before the first scheduled day, read the workflow run history on main (read-only, REST) and record the result in the PR body. If earlier runs exist, the owner-approved marker PR sets the explicit field genesisRunId (the run the chain starts from) and the guard uses it instead of GITHUB_RUN_NUMBER == 1. Approval is the owner's merge of that marker PR."
+  rules: "Fix on the existing #3361 branch; PR stays Draft; no gate, threshold, authority or blind-window change; synthetic data only; a non-author reviews the exact new head before Ready."

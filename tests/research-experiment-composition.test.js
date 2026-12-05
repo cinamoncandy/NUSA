@@ -211,7 +211,8 @@ test("verified base receipts materialize each configured interval manifest on ba
     const [backfill] = await composition.backfill();
     assert.equal(backfill.status, "COMPLETE");
     assert.equal(fetchCalls, 0);
-    assert.equal(yieldedIntervals, 4, "the event loop yields after each configured interval's synchronous materialization");
+    // One hand-back after each configured interval at least, plus the hand-backs inside each bounded build step (the build no longer holds the thread).
+    assert.ok(yieldedIntervals >= 4, `the event loop yields after each configured interval and inside each build (${yieldedIntervals} hand-backs)`);
     // The 240m window begins inside a 4-hour bar, so its partial leading bar is correctly omitted.
     const expectedCounts = new Map([["1m", count], ["15m", count / 15], ["60m", count / 60], ["240m", count / 240 - 1]]);
     const initial = new Map();
@@ -226,8 +227,9 @@ test("verified base receipts materialize each configured interval manifest on ba
     // A later successful no-op pass has the same source identity but a different observation time.
     // It must preserve the immutable existing manifest instead of conflicting on createdAt.
     now += 1_000;
+    const yieldsBeforeNoOp = yieldedIntervals;
     assert.equal((await composition.backfill())[0].status, "COMPLETE");
-    assert.equal(yieldedIntervals, 8, "no-op intervals also provide event-loop checkpoints between markets/intervals");
+    assert.equal(yieldedIntervals - yieldsBeforeNoOp, 4, "no-op intervals (no build) still provide exactly one event-loop checkpoint each");
     assert.equal((await composition.fillGaps())[0].status, "NO_GAPS");
     for (const [interval, prior] of initial) {
       const replay = composition.datasetManifests.latest("KRW-BTC", interval);
@@ -247,6 +249,13 @@ test("verified base receipts materialize each configured interval manifest on ba
       assert.match(durationLines[0], /durationMs=\d+$/);
     }
     assert.ok(!lines.some((line) => /\[research-manifest\].*blocked/.test(line)), lines.join("\n"));
+    // Backfill and gap-fill both write candles and build manifests in steps that hand the thread back: while one runs, the other declines.
+    const running = composition.backfill();
+    assert.deepEqual(await composition.fillGaps(), [], "gap-fill declines while a backfill is running");
+    assert.equal((await running)[0].status, "COMPLETE");
+    const gaps = composition.fillGaps();
+    assert.deepEqual(await composition.backfill(), [], "backfill declines while a gap-fill is running");
+    assert.equal((await gaps)[0].status, "NO_GAPS");
   } finally { composition.stop(); db.close(); }
 });
 
@@ -918,4 +927,74 @@ test("the history target stays 12 days when OFF and grows to 34 days only in rol
   assert.equal(researchTargetSpanMs(readResearchExperimentSettings({ ...base, NUSA_RESEARCH_ROLLING_HOLDOUT: "shadow" }).settings), (7 + 2 + 2 + 1) * DAY, "a typo is OFF");
   const custom = readResearchExperimentSettings({ ...base, NUSA_RESEARCH_ROLLING_HOLDOUT: "SHADOW", NUSA_RESEARCH_TRAIN_DAYS: "10", NUSA_RESEARCH_VALIDATION_DAYS: "3", NUSA_RESEARCH_HOLDOUT_DAYS: "3" }).settings;
   assert.equal(researchTargetSpanMs(custom), (3 * 16 + 1) * DAY, "follows the configured windows");
+});
+
+test("experiment markets: the gate defaults to the research markets, validates fail closed, and never widens experiments with the collection", () => {
+  const ok = (over) => readResearchExperimentSettings(env(over));
+  assert.deepEqual([...ok({ NUSA_RESEARCH_MARKETS: "KRW-XRP" }).settings.experimentMarkets], ["KRW-XRP"], "unset: the research markets, unchanged behaviour");
+  const wide = ok({ NUSA_RESEARCH_MARKETS: "KRW-XRP,KRW-BTC,KRW-ETH", NUSA_RESEARCH_EXPERIMENT_MARKETS: "KRW-XRP" });
+  assert.deepEqual([...wide.settings.markets], ["KRW-XRP", "KRW-BTC", "KRW-ETH"]);
+  assert.deepEqual([...wide.settings.experimentMarkets], ["KRW-XRP"]);
+  assert.deepEqual([...ok({ NUSA_RESEARCH_MARKETS: "KRW-XRP,KRW-BTC", NUSA_RESEARCH_EXPERIMENT_MARKETS: " krw-xrp , KRW-BTC " }).settings.experimentMarkets], ["KRW-XRP", "KRW-BTC"]);
+  for (const bad of ["", " , ", "KRW-BTC", "KRW-XRP,KRW-ETH", "KRW-XRP,KRW-XRP", "KRW-BTC,KRW-XRP", "BTC-KRW", "KRW-XRP,KRW-BTC,KRW-ETH"]) {
+    const result = ok({ NUSA_RESEARCH_MARKETS: "KRW-XRP,KRW-BTC", NUSA_RESEARCH_EXPERIMENT_MARKETS: bad });
+    assert.equal(result.status, "INVALID", JSON.stringify(bad));
+    assert.equal(result.reason, "EXPERIMENT_MARKETS_INVALID", JSON.stringify(bad));
+  }
+});
+
+test("five collected markets start no experiment on the new markets and leave the existing experiment identity byte-identical", () => {
+  const build = (markets, experimentMarkets) => {
+    const db = open();
+    const store = new SqliteResearchCandleStore(db, 200_000);
+    const count = 11 * 1440;
+    for (const market of markets) {
+      const rows = Array.from({ length: count }, (_, i) => { const close = Number((100 + 15 * Math.sin(i / 90) + (i % 11) * 0.2).toFixed(4)); return { closeTimeMs: T_END - (count - 1 - i) * M, open: close, high: close + 1, low: close - 1, close, volume: 1 }; });
+      store.appendWithMaterial(market, M, rows, { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: "d".repeat(64), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 });
+    }
+    const over = { NUSA_RESEARCH_MARKETS: markets.join(","), NUSA_RESEARCH_DAILY_BUDGET: "10" };
+    if (experimentMarkets !== undefined) over.NUSA_RESEARCH_EXPERIMENT_MARKETS = experimentMarkets;
+    const composition = composeResearchExperiments({ env: env(over), database: db, now: () => T_END, log: () => {} });
+    for (const market of markets) {
+      materializeResearchDatasetManifest({ store: composition.datasetManifests, candleStore: store, market, intervalMs: M, candles: store.read(market, M, 0, T_END), source: `upbit-1m-closed:${market}:60000`, createdAt: new Date(T_END).toISOString(), sourceCommitSha: SHA });
+    }
+    return { db, composition };
+  };
+  const baseline = build(["KRW-XRP"]);
+  const gated = build(["KRW-XRP", "KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-NEAR"], "KRW-XRP");
+  try {
+    assert.equal(baseline.composition.orchestrator.recover().status, "READY");
+    assert.equal(gated.composition.orchestrator.recover().status, "READY");
+    const a = baseline.composition.tickOnce();
+    const b = gated.composition.tickOnce();
+    assert.equal(a.started, 10);
+    assert.equal(b.started, 10, "ten variant sessions, as before");
+    assert.equal(b.experiments.length, 10);
+    assert.equal(JSON.stringify(b.experiments), JSON.stringify(a.experiments), "every experiment identity and result is byte-identical to the XRP-only run");
+    for (const e of b.experiments) assert.ok(!/KRW-(BTC|ETH|SOL|NEAR)/.test(JSON.stringify(e)), "no new market in any experiment");
+    // Stored identity (review P2): the experiment rows (dataset, content hash, walk-forward config, result) and the status projection match too.
+    const rows = (x) => x.db.connection.prepare("SELECT market, interval, dataset_id, content_sha256, walk_forward_config_json, result_json, hypothesis_id FROM research_experiment_records ORDER BY id").all();
+    assert.ok(rows(baseline).length >= 10, "experiment rows exist");
+    assert.equal(JSON.stringify(rows(gated)), JSON.stringify(rows(baseline)), "stored experiment rows are identical");
+    assert.ok(rows(gated).every((r) => r.dataset_id === "upbit-1m-closed:KRW-XRP:60000" && !/KRW-(BTC|ETH|SOL|NEAR)/.test(JSON.stringify(r))), "every stored experiment is on the XRP-only dataset");
+    assert.equal(JSON.stringify(gated.composition.orchestrator.statusProjection()), JSON.stringify(baseline.composition.orchestrator.statusProjection()), "status projection is identical");
+    const second = gated.composition.tickOnce();
+    assert.equal(second.started, 0);
+    // Negative control: without the gate the same five markets would start an experiment per variant on every market.
+    const ungated = build(["KRW-XRP", "KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-NEAR"]);
+    try {
+      assert.equal(ungated.composition.orchestrator.recover().status, "READY");
+      assert.equal(ungated.composition.tickOnce().experiments.length, 50, "without the gate every variant runs on every market (10 variants x 5 markets): the test would notice a missing gate");
+    } finally { ungated.composition.stop(); ungated.db.close(); }
+  } finally { for (const x of [baseline, gated]) { x.composition.stop(); x.db.close(); } }
+});
+
+test("the committed owner markets file, through the launcher, gives five collected markets and experiments on KRW-XRP only", () => {
+  const { buildRuntimeEnv, readOwnerPaperMarkets } = require("../scripts/start-cloud-runtime.js");
+  const { env: launched } = buildRuntimeEnv({}, "t".repeat(32), null, readOwnerPaperMarkets(), null);
+  assert.equal(launched.NUSA_CLOUD_UPBIT_MARKETS, "KRW-XRP", "the PAPER feed is not widened");
+  const result = readResearchExperimentSettings(env({ NUSA_RESEARCH_MARKETS: launched.NUSA_RESEARCH_MARKETS, NUSA_RESEARCH_EXPERIMENT_MARKETS: launched.NUSA_RESEARCH_EXPERIMENT_MARKETS }));
+  assert.equal(result.status, "ENABLED");
+  assert.deepEqual([...result.settings.markets], ["KRW-XRP", "KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-NEAR"]);
+  assert.deepEqual([...result.settings.experimentMarkets], ["KRW-XRP"]);
 });

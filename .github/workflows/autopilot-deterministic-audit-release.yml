@@ -78,6 +78,21 @@ jobs:
             exit 0
           fi
 
+          # S3a path rule (docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md): a PR that touches the release-control gate files is never
+          # auto-merged; the owner merges it by hand. The rule script is read from the AUDITED BASE (never the PR head), so a PR cannot
+          # change the rule that judges it. Any read or parse failure fails this job closed.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" > "$RUNNER_TEMP/nusa-deterministic-audit/pr-files.json"
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-path-rule.js?ref=$current_main" > "$RUNNER_TEMP/nusa-deterministic-audit/release-control-path-rule.js"
+          path_rule="$(node "$RUNNER_TEMP/nusa-deterministic-audit/release-control-path-rule.js" "$RUNNER_TEMP/nusa-deterministic-audit/pr-files.json")"
+          echo "$path_rule"
+          if [ "$path_rule" != "${path_rule#RELEASE_CONTROL_PATH_RULE result=PROTECTED}" ]; then
+            echo 'applicable=false' >> "$GITHUB_OUTPUT"
+            echo 'authority=NONE' >> "$GITHUB_OUTPUT"
+            echo "audited_base=$current_main" >> "$GITHUB_OUTPUT"
+            echo "NO_ACTION owner-only paths: the PR touches a release-control gate file and is not auto-merged (pr=$PR_NUMBER head=$REQUESTED_HEAD)"
+            exit 0
+          fi
+
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$RUNNER_TEMP/nusa-deterministic-audit/open-issues-pages.json"
           PR_JSON="$(cat "$RUNNER_TEMP/nusa-deterministic-audit/pr.json")" node - <<'NODE'
           const fs = require('fs');
@@ -234,6 +249,7 @@ jobs:
           NODE
 
       - name: Verify durable control-plane Release clearance
+        id: worker_check_1
         env:
           NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
         run: |
@@ -257,6 +273,36 @@ jobs:
           console.log(`Durable Release control CLEAR: pr=${payload.prNumber} head=${payload.headSha} base=${payload.baseSha} hold=${body.holdState}`);
           NODE
           node "$RUNNER_TEMP/nusa-release-control-check.mjs"
+
+      - name: Shadow release-control check 1 (non-gating, never fails the job)
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          WORKER_OUTCOME: ${{ steps.worker_check_1.outcome }}
+        run: |
+          set +e
+          # S2 shadow (docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md): the Worker stays authoritative. The replacement reads
+          # config/release-control.json and its checker from the AUDITED BASE sha (never the PR head) and only prints a comparison.
+          rm -f "$RUNNER_TEMP/release-control.json" "$RUNNER_TEMP/release-control-check.js"
+          if ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/config/release-control.json?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control.json.tmp" 2>/dev/null \
+            || ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-check.js?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control-check.js.tmp" 2>/dev/null; then
+            echo "RELEASE_CONTROL_SHADOW check=1 match=na reason=base_files_not_readable"
+            exit 0
+          fi
+          mv "$RUNNER_TEMP/release-control.json.tmp" "$RUNNER_TEMP/release-control.json"
+          mv "$RUNNER_TEMP/release-control-check.js.tmp" "$RUNNER_TEMP/release-control-check.js"
+          # The fetched checker is reviewed main code; it still runs with an empty environment so it cannot see the job token.
+          RESULT="$(timeout 20 env -i PATH="$PATH" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$RUNNER_TEMP/release-control-check.js" "$RUNNER_TEMP/release-control.json" 2>/dev/null | tail -1)"
+          case "$RESULT" in decision=CLEAR*) SHADOW=CLEAR;; *) SHADOW=BLOCK;; esac
+          case "$WORKER_OUTCOME" in
+            success) WORKER=CLEAR;;
+            failure) WORKER=BLOCK;;
+            *) echo "RELEASE_CONTROL_SHADOW check=1 match=na worker_outcome=$WORKER_OUTCOME"; exit 0;;
+          esac
+          if [ "$SHADOW" = "$WORKER" ]; then MATCH=true; else MATCH=false; fi
+          echo "RELEASE_CONTROL_SHADOW check=1 match=$MATCH worker=$WORKER shadow=$SHADOW pr=$PR_NUMBER detail=${RESULT:-no_result}"
+          exit 0
 
       - name: Mint dedicated release authority token
         id: release_authority_token
@@ -297,9 +343,40 @@ jobs:
           echo "Dedicated release authority published and re-read $AUTH_CONTEXT on exact head $EXPECTED_HEAD for audited base $AUDITED_BASE"
 
       - name: Re-verify durable control-plane clearance before merge
+        id: worker_check_2
         env:
           NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
         run: node "$RUNNER_TEMP/nusa-release-control-check.mjs"
+
+      - name: Shadow release-control check 2 (non-gating, never fails the job)
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          WORKER_OUTCOME: ${{ steps.worker_check_2.outcome }}
+        run: |
+          set +e
+          # S2 shadow (docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md): the Worker stays authoritative. The replacement reads
+          # config/release-control.json and its checker from the AUDITED BASE sha (never the PR head) and only prints a comparison.
+          rm -f "$RUNNER_TEMP/release-control.json" "$RUNNER_TEMP/release-control-check.js"
+          if ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/config/release-control.json?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control.json.tmp" 2>/dev/null \
+            || ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-check.js?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control-check.js.tmp" 2>/dev/null; then
+            echo "RELEASE_CONTROL_SHADOW check=2 match=na reason=base_files_not_readable"
+            exit 0
+          fi
+          mv "$RUNNER_TEMP/release-control.json.tmp" "$RUNNER_TEMP/release-control.json"
+          mv "$RUNNER_TEMP/release-control-check.js.tmp" "$RUNNER_TEMP/release-control-check.js"
+          # The fetched checker is reviewed main code; it still runs with an empty environment so it cannot see the job token.
+          RESULT="$(timeout 20 env -i PATH="$PATH" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$RUNNER_TEMP/release-control-check.js" "$RUNNER_TEMP/release-control.json" 2>/dev/null | tail -1)"
+          case "$RESULT" in decision=CLEAR*) SHADOW=CLEAR;; *) SHADOW=BLOCK;; esac
+          case "$WORKER_OUTCOME" in
+            success) WORKER=CLEAR;;
+            failure) WORKER=BLOCK;;
+            *) echo "RELEASE_CONTROL_SHADOW check=2 match=na worker_outcome=$WORKER_OUTCOME"; exit 0;;
+          esac
+          if [ "$SHADOW" = "$WORKER" ]; then MATCH=true; else MATCH=false; fi
+          echo "RELEASE_CONTROL_SHADOW check=2 match=$MATCH worker=$WORKER shadow=$SHADOW pr=$PR_NUMBER detail=${RESULT:-no_result}"
+          exit 0
 
       - name: Re-verify authorization is still current before merge
         run: |

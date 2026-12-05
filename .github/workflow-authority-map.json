@@ -251,11 +251,6 @@
       "secrets": false,
       "environment": null
     },
-    "ios-testflight.yml:upload-testflight": {
-      "write": [],
-      "secrets": true,
-      "environment": "testflight"
-    },
     "mobile-native.yml:android-debug": {
       "write": [],
       "secrets": false,
@@ -267,21 +262,6 @@
       "environment": null
     },
     "mobile-native.yml:foundation-smoke": {
-      "write": [],
-      "secrets": false,
-      "environment": null
-    },
-    "mobile-native.yml:ios-debug": {
-      "write": [],
-      "secrets": false,
-      "environment": null
-    },
-    "mobile-native.yml:ios-release-candidate": {
-      "write": [],
-      "secrets": false,
-      "environment": null
-    },
-    "oracle-codex-dev.yml:oracle-codex": {
       "write": [],
       "secrets": false,
       "environment": null
@@ -311,6 +291,20 @@
       "secrets": false,
       "environment": null
     },
+    "health-watch.yml:watch": {
+      "write": [
+        "issues"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "security-gate-watch.yml:watch": {
+      "write": [
+        "issues"
+      ],
+      "secrets": false,
+      "environment": null
+    },
     "windows-desktop-stable-release.yml:release": {
       "write": [
         "contents"
@@ -331,6 +325,42 @@
     "autopilot-cloudflare-credential-preflight.yml:blocker": {
       "write": [
         "issues"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "independent-review.yml:select": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "independent-review.yml:review": {
+      "write": [],
+      "secrets": true,
+      "environment": null
+    },
+    "independent-review.yml:post": {
+      "write": [
+        "pull-requests"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "health-watch-deadman.yml:deadman": {
+      "write": [
+        "issues"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "research-cross-section.yml:record": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "research-alpha-lab-status-publisher.yml:publish": {
+      "write": [
+        "contents"
       ],
       "secrets": false,
       "environment": null
