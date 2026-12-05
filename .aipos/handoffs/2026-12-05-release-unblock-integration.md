@@ -29,7 +29,7 @@
 - The workflow now captures each read in an `if` command substitution and assigns `observed_status` only when `gh` exits successfully and returns non-empty output. It still queries the same `status_id` at most five times; the existing strict status/context/URL/creator check remains fail-closed. The posted and re-read IDs must be positive integers. The loop waits only between reads. The `per_page=100` query is unchanged; absence after those results remains a failure.
 - The retry test runs the exact loop extracted from the workflow using local synthetic `gh` and `sleep` functions. It covers four empty responses then success, nonzero `gh` with success-shaped stdout, five failed reads, same-ID requests, four waits, and actual `jq` validation of invalid IDs and wrong/malformed status content. An isolated temp-copy mutation restoring the old `|| true` loop caused the executable regression tests to fail, as expected.
 - Local validation after the correction: focused release/security/packaging tests 77/77 PASS; `pnpm run preflight` PASS; `pnpm run validate:full` PASS; `node scripts/apply-security-backports.js` PASS; `pnpm run security:gate` PASS; `pnpm audit --audit-level high` exited 0 with 0 high/critical findings (21 low/moderate); `git diff --check` PASS. The first security-gate attempt followed an install with `--ignore-scripts`, so the repository's normal postinstall backports had not run; after running the declared backport script, the gate passed.
-- Code and regression tests are committed as `f180bbb6d3035e722db37f48d1383aec30758542`. AIPOS follow-up changes are docs-only and locally validated; the final combined candidate has not yet been pushed. Exact-head GitHub checks and fresh review of the corrected final head remain pending. PR #3261 stays OPEN/Draft. No branch-protection change, official review, approval, merge, artifact access, Audit/Release dispatch, or host action occurred.
+- Code and regression tests are committed as `f180bbb6d3035e722db37f48d1383aec30758542`. Pushed code candidate HEAD `e5e83be6157b2221c8b5f2bcb0daeaa033467cb6` has 19 exact-head check-runs: 16 success, 3 optional skipped, 0 failures. This AIPOS-only verification update records that evidence and creates a successor PR head; re-read exact-head checks on that successor before review. PR #3261 stays OPEN/Draft. No branch-protection change, official review, approval, merge, artifact access, Audit/Release dispatch, or host action occurred.
 
 ## Protected path and release
 
@@ -40,9 +40,9 @@
 
 ## Next permitted steps
 
-1. Complete AIPOS evidence validation and commit, then push the validated code commit plus docs-only state update to the existing PR #3261 branch while keeping it Draft; update the PR body with the resulting exact head.
-2. Confirm all applicable workflows pass on that exact combined head; inspect failure logs only when needed and do not open artifacts.
-3. Obtain a fresh read-only review of that exact combined head. Do not mark Ready or approve from the author session.
+1. Confirm the docs-only verification update is pushed to the existing PR #3261 branch while keeping it Draft.
+2. Resolve the resulting exact PR head and confirm all applicable workflows pass on it; inspect failure logs only when needed and do not open artifacts.
+3. Obtain a fresh read-only review of that exact final head. Do not mark Ready or approve from the author session.
 4. After the gates pass, the owner performs the authorized protected-path branch-protection step and manual merge, then restores the prior rule. Do not bypass CI or the S3a rule.
 5. Once merged, mark #3452 superseded/close it only after verifying the combined merge contains its exact dependency patch; run post-merge main checks.
 

@@ -60,20 +60,20 @@ verification:
 review: "Keep PR #3261 Draft until a fresh read-only review of the combined exact head is complete. The previous PR-specific reviews do not cover this combined head."
 owner_merge_path: "Owner-authorized only after the exact-head review and all required checks pass: temporarily relax the main branch-protection rule required by S3a, manually merge the protected-path PR, then restore the exact prior rule. Do not weaken or skip required CI."
 initial_local_validation: "Combined source merge had no conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43. Node 24 runtime, portability, platform-independent test, Android release contract, and strict AIPOS YAML preflight components passed directly. AIPOS provenance, drift, cross-AI conformance, work-order index, architecture checks, repository truth, zero-authority, safety-architecture, and git diff checks passed. The pnpm run preflight wrapper could not initialize its configured store in this environment; dependencies were not installed. The first combined exact-head CI run failed because three AIPOS files contained a forbidden Unix home absolute path; this is being corrected, with no gate waived."
-next: "Finish AIPOS evidence validation and commit, then push the validated code commit plus docs-only state update to existing PR #3261 while Draft. Update the PR description, verify every required pull_request workflow on the resulting exact head, then request a fresh read-only review of that head. Do not alter branch protection, mark Ready, or merge before those gates; the protected-path merge remains the owner's action."
+next: "Re-read the resulting exact PR head and verify its applicable checks, then request a fresh read-only review of that final head. Do not alter branch protection, mark Ready, or merge before those gates; the protected-path merge remains the owner's action."
 
 review_findings_follow_up_2026_12_05:
   reviewed_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
   fix_commit: f180bbb6d3035e722db37f48d1383aec30758542
-  status: LOCAL_VALIDATED_PENDING_PUSH_AND_EXACT_HEAD_CI
+  status: CODE_FIX_PUSHED_EXACT_HEAD_CI_PASS_PENDING_FRESH_REVIEW
   addressed:
     - "P2-1: a nonzero gh exit no longer contributes its stdout to observed_status; the same status ID is retried and the existing strict final jq validator still fails closed."
     - "P3-1: both issued and re-read status IDs now require a positive integer."
     - "P3-2: the regression test executes the workflow's actual extracted Bash loop against synthetic gh/sleep functions and runs the actual jq validators against invalid status fixtures."
     - "P3-3: the loop skips sleep after its fifth attempt."
-  verification: "Node 24 focused release/security/packaging tests 77/77 PASS; pnpm run preflight PASS; pnpm run validate:full PASS; node scripts/apply-security-backports.js PASS; pnpm run security:gate PASS; pnpm audit --audit-level high exited 0 with 0 high/critical (21 low/moderate); git diff --check PASS. A temp-copy mutation restoring the old '|| true' behavior failed the executable regression test as expected."
-  limitations: "The statuses API remains bounded to per_page=100; a missing item still fails closed. No actual Audit/Release workflow, GitHub status API write, artifact, or host action was performed."
-  next: "Push only after AIPOS validators and final local diff checks pass; keep Draft and obtain fresh read-only review plus exact-head CI before any owner-only release step."
+  verification: "Code/test commit f180bbb6d3035e722db37f48d1383aec30758542 was included in pushed PR head e5e83be6157b2221c8b5f2bcb0daeaa033467cb6. Its GitHub exact-head check-runs: 19 total, 16 success, 3 optional skipped, 0 failure. Node 24 focused release/security/packaging tests 77/77 PASS; pnpm run preflight and pnpm run validate:full PASS; security backports and security:gate PASS; pnpm audit high/critical=0; git diff --check PASS. A temp-copy mutation restoring old '|| true' fails the executable regression test as expected."
+  limitations: "The statuses API remains bounded to per_page=100; a missing item still fails closed. Exact-head CI above covers code candidate e5e83be; any docs-only successor PR head must be re-read from GitHub and its checks verified separately. No actual Audit/Release workflow, GitHub status API write, artifact, or host action was performed."
+  next: "Re-read the current PR head after the AIPOS-only successor update, verify all pull_request checks on that exact head, then obtain a fresh read-only review of that final head. Keep Draft; no owner-only release step before fresh review."
 
 architecture_impact:
   acknowledged: true
