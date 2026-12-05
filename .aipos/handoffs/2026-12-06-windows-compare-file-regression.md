@@ -22,7 +22,7 @@ No workflow permissions, exact-main or CI gates, classifier behavior, signing, p
 - `node --test tests/windows-desktop-stable-release-workflow.test.js`: 17/17 PASS.
 - Runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML, workflow authority map, and pinned-action validators were run directly; all passed.
 - `node --check tests/windows-desktop-stable-release-workflow.test.js` and `git diff --check`: PASS.
-- The `pnpm run preflight` wrapper could not start because pnpm attempted to create its default store at `/home/agent/.local/share/pnpm`, which is unavailable. Its component scripts listed above passed directly; no dependency or lockfile change was made.
+- The `pnpm run preflight` wrapper could not start because pnpm attempted to create its default store at `the environment default user-level pnpm store path`, which is unavailable. Its component scripts listed above passed directly; no dependency or lockfile change was made.
 
 No release workflow was dispatched. No release API response, CI artifact/log, signing credential, host, market data, or publication path was accessed.
 

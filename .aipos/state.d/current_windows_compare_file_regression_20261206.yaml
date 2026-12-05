@@ -15,7 +15,7 @@ current_windows_compare_file_regression_20261206:
     focused: "node --test tests/windows-desktop-stable-release-workflow.test.js: 17/17 PASS."
     preflight_components: "Direct runtime, portability, platform-independent-test, Android contract, strict AIPOS YAML, workflow-authority, and action-pin validators all PASS."
     syntax_diff: "node --check and git diff --check PASS."
-    wrapper_limit: "pnpm run preflight wrapper could not create /home/agent/.local/share/pnpm; components were run directly. No lockfile/dependency changes."
+    wrapper_limit: "pnpm run preflight wrapper could not create its default user-level pnpm store in this runtime; components were run directly. No lockfile/dependency changes."
   pr_status: OPEN_DRAFT
   exact_head_ci_after_publish: PENDING
   runtime_publish: NOT_DISPATCHED
