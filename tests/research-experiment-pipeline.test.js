@@ -166,6 +166,9 @@ test("a dataset whose only gap is exchange-confirmed absent runs; the same gap w
     assert.equal(guarded(() => []).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
     assert.equal(guarded(() => { throw new Error("unavailable"); }).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
     assert.equal(guarded((...args) => proved.store.listAbsence(...args).map((run) => ({ ...run, evidenceFingerprintSha256: "4".repeat(64) }))).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+    // More fail-closed scenarios. The checks overlap by design (the config hash is recomputed from the absence runs, and a missing port throws inside the guarded try), so these pin the behaviour, not one single check.
+    assert.equal(guarded(undefined).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED", "no verifier port means refuse, never honour the ALLOW");
+    assert.equal(guarded((...args) => proved.store.listAbsence(...args).map((run) => ({ ...run, firstAbsentCloseMs: run.lastAbsentCloseMs }))).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED", "an absence run that does not cover every missing close is refused even with a genuine fingerprint");
     ledgerDb.close();
   } finally { proved.db.close(); }
 });
