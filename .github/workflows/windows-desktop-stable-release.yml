@@ -87,10 +87,12 @@ jobs:
           elif ! printf '%s' "$COMPARE_PAGES" | jq -e 'type == "array"' >/dev/null 2>&1; then
             INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" '{sourceSha:$source,publishedSha:$published,apiError:"compare_response_invalid"}')"
           else
+            # BEGIN TESTED FILE-BACKED COMPARE BLOCK
             COMPARE_FILE="$(mktemp)"
             trap 'rm -f "$COMPARE_FILE"' EXIT
             printf '%s' "$COMPARE_PAGES" > "$COMPARE_FILE"
             INPUT_JSON="$(jq -cn --arg source "$SOURCE_SHA" --arg published "$RELEASE_TARGET" --slurpfile pages "$COMPARE_FILE" '{sourceSha:$source,publishedSha:$published,comparisonPages:$pages[0]}')"
+            # END TESTED FILE-BACKED COMPARE BLOCK
           fi
 
           DECISION="$(printf '%s\n' "$INPUT_JSON" | node scripts/windows-release-impact.js)"
