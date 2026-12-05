@@ -28,12 +28,19 @@ blocked_until_owner:
   - "X5 registry allowlist and recorder support for the new signal kinds"
   - "X6 TimesFM harness (needs E3 weights source, licence and runner)"
 report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data was touched."
+owner_approved_followups:
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R
+    status: IN_PROGRESS
+    scope: "Optional per-trade initial-risk provenance; no risk model or broker behavior change."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT
+    status: IN_PROGRESS
+    scope: "Paired equal-initial-cash multi-market basket in the existing Gauntlet; no market data requests or experiments."
 implementation_progress:
   updated_on: 2026-12-06
-  branch: codex/alpha-gauntlet-p1-net-r-20261206
-  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
-  latest_code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
-  completed_increment: "The 2026-12-05 trial-ledger increment remains on the parent candidate branch. Owner approval now scopes the per-trade initial-risk provenance contract as a separate work order WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R; implementation is limited to that contract and does not create a risk model or alter broker behavior."
-  validation: "Parent P1 tests remain 20/20 PASS; this net-R increment adds 10/10 backtest analytics tests executed against edited TypeScript source via Node 24 experimental type transformation. Platform-independent test scan, changed JavaScript syntax, git diff --check, AIPOS status/YAML validation (912 files) PASS. Full TypeScript build and pnpm preflight remain incomplete because the sparse worktree has no tsc/dependencies and disk space is limited."
-  unresolved: "WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R is implementing per-trade R provenance; the current risk layer still supplies no initialRiskAmount and the serialized Gauntlet runner must remain NOT_ELIGIBLE until a provider exists. Multi-market equal-weight fills, OHLC stop/target execution, hard CPU/wall/memory budgets, and the one-time terminal-holdout audit remain separate owner-approved contracts. Exact-head independent review and full validation remain pending."
-  next: "Finish and validate only WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R, then stop for exact-head review. Do not inspect sealed data or run experiments. Continue another evaluator contract only in its own approved work order after this scoped head is validated and reviewed."
+  branch: codex/alpha-gauntlet-p1-equal-weight-20261206
+  base_sha: cd1d0a269205d6f5721b6a64c979ca2a765ce18a
+  latest_code_commit: 675be015b2135fde6eb7d0b53161b42243758b0f
+  completed_increment: "The optional per-trade initial-risk provenance increment is carried forward from WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R. The paired multi-market equal-weight baseline is committed under its separate owner-approved work order; it does not create eligibility or alpha authority."
+  validation: "Equal-weight synthetic Gauntlet suite 18/18 PASS; changed JavaScript syntax and git diff --check PASS. Full repository preflight and static TypeScript build remain pending in the sparse worktree."
+  unresolved: "No configured per-trade initialRiskAmount provider exists, so net R remains unavailable and candidates remain NOT_ELIGIBLE. Adverse same-bar OHLC fills, hard CPU/wall/memory budgets, terminal holdout audit, exact-head independent review, and full validation remain pending."
+  next: "Keep full validation and exact-head independent review pending for the completed increments; continue only separately approved evaluator contracts on separate branches. Do not inspect sealed data or run experiments. Keep the parent P1 work order IN_PROGRESS."

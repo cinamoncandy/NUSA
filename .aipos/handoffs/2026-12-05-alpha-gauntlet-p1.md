@@ -47,3 +47,30 @@ Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=fa
 The owner approved the first of five separate evaluator contracts: per-trade initial risk and net R provenance. It is tracked separately in `WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R` on branch `codex/alpha-gauntlet-p1-net-r-20261206`, based on the existing P1 candidate head `9b5e6a42a5857c038e9f9b21721a4aa709de06e8`.
 
 Repository inspection found no per-trade risk amount in the existing `PaperRiskPolicy`; cumulative `maxRealizedLoss` is not a valid substitute. The new contract may carry a positive amount from an explicitly supplied risk-layer resolver, but it does not define a risk model. Until a provider is connected, serialized Gauntlet results continue to report net R as unavailable and remain P1-ineligible. The other four evaluator contracts remain out of scope.
+
+## 2026-12-06 owner-approved equal-weight follow-up
+
+The owner approved the equal-weight multi-market baseline as the second separately
+scoped evaluator contract. It is tracked in
+`WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT` on branch
+`codex/alpha-gauntlet-p1-equal-weight-20261206`, based on local candidate
+`cd1d0a269205d6f5721b6a64c979ca2a765ce18a`.
+
+The implementation accepts a primary market plus sorted additional panels, rejects any
+incomplete or misaligned evaluated panel before candidate execution, uses equal initial
+cash shares and no rebalance, and binds all evaluated panel hashes. Multi-market
+candidates run on every market under the same declared conditions; the paired buy-and-
+hold baseline uses the same market set and common timestamps. Candidate/look alpha
+counts are unchanged, and underlying market-level backtest executions are counted
+separately. Synthetic testing and the independent verifier cover the contract. This
+does not claim performance improvement or alpha discovery.
+
+The parent P1 work order remains `IN_PROGRESS`: no per-trade risk provider is
+configured; close-only input still cannot model adverse same-bar OHLC fills; synchronous
+execution still has no hard CPU/wall/memory isolation; and no frozen-finalist terminal
+holdout audit exists. Full repository validation and exact-head independent review are
+pending. No protected data or experiments were used.
+
+Implementation commit for this second increment: `675be015b2135fde6eb7d0b53161b42243758b0f`.
+The code is committed locally; full repository validation and exact-head independent
+review remain pending.

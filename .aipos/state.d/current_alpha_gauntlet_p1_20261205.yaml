@@ -1,18 +1,18 @@
 current_alpha_gauntlet_p1_20261205:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   status: IN_PROGRESS
-  branch: codex/alpha-gauntlet-p1-net-r-20261206
-  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
-  code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
-  validation: "Parent P1 synthetic suites 20/20 PASS; net-R increment backtest analytics tests 10/10 against edited TypeScript source via Node 24 experimental type transformation; platform-independent test scan, changed JavaScript syntax, git diff --check, AIPOS status/YAML validation (912 files) PASS. Full TypeScript build and pnpm preflight remain incomplete because this sparse worktree has no tsc/dependencies and disk space is limited."
+  branch: codex/alpha-gauntlet-p1-equal-weight-20261206
+  base_sha: cd1d0a269205d6f5721b6a64c979ca2a765ce18a
+  code_commit: 675be015b2135fde6eb7d0b53161b42243758b0f
+  validation: "Equal-weight synthetic Gauntlet suite 18/18 PASS; changed JavaScript syntax and git diff --check PASS. Full repository preflight, static TypeScript build, and exact-head independent review remain pending."
   completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
   blockers:
     - "A per-trade risk provenance contract is in progress under WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R; no actual risk-layer provider is configured, so Gauntlet R remains unavailable and candidates stay ineligible."
-    - "Single-market request cannot produce a cross-market equal-weight basket."
     - "Close-only BacktestPoint cannot model adverse OHLC same-bar stop/target fills."
     - "Synchronous runner does not enforce CPU, wall-time, or memory caps."
     - "Frozen-finalist one-time terminal holdout audit remains pending."
-    - "Multi-market equal-weight baseline, OHLC same-bar fills, hard CPU/wall/memory caps, and terminal-holdout audit still require their own owner-approved evaluator contracts."
+    - "Multi-market equal-weight implementation is committed at 675be015b2135fde6eb7d0b53161b42243758b0f under WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT; exact-head independent review and full validation remain pending. This does not claim improved performance or alpha discovery."
+    - "OHLC same-bar fills, hard CPU/wall/memory caps, and terminal-holdout audit remain open."
     - "Exact-head independent review and full validation remain pending."
-  next: "Complete and validate the separately approved per-trade risk provenance work order, then stop for exact-head review. Do not inspect sealed data or run experiments; keep all remaining evaluator contracts separately scoped."
+  next: "Keep the equal-weight exact-head review and full validation pending; continue only the next separately authorized evaluator contract on its own branch. Do not inspect sealed data or run experiments; keep the parent P1 work order IN_PROGRESS."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
