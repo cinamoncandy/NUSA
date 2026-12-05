@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 
 const workflowPath = path.join(process.cwd(), '.github', 'workflows', 'windows-desktop-stable-release.yml');
 const rawWorkflow = fs.readFileSync(workflowPath, 'utf8');
@@ -20,6 +22,30 @@ function testBothLineEndings(name, assertWorkflow) {
 function assertWorkflowWithNormalizedLineEndings(source, assertWorkflow) {
   assertWorkflow(normalizeLineEndings(source));
 }
+
+test('large comparison pages are passed to jq through a file', (t) => {
+  const jq = spawnSync('jq', ['--version'], { encoding: 'utf8' });
+  if (jq.error?.code === 'ENOENT') return t.skip('jq is not available');
+  assert.ifError(jq.error);
+  const workflow = normalizeLineEndings(rawWorkflow);
+  const line = workflow.split('\n').find((entry) => entry.includes('INPUT_JSON=') && entry.includes('--slurpfile pages'));
+  assert.ok(line, 'file-backed comparison must be used');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nusa-windows-compare-'));
+  try {
+    const compareFile = path.join(dir, 'compare.json');
+    const pages = [{ status: 'ahead', ahead_by: 1, behind_by: 0, total_commits: 1,
+      files: [{ filename: 'docs/readme.md', status: 'modified' }], commits: [{ message: 'x'.repeat(200000) }] }];
+    fs.writeFileSync(compareFile, JSON.stringify(pages));
+    const command = `${line.trim()}\nprintf '%s' "$INPUT_JSON"`;
+    const result = spawnSync('bash', ['-c', command], { encoding: 'utf8', maxBuffer: 1024 * 1024,
+      env: { ...process.env, SOURCE_SHA: 'a'.repeat(40), RELEASE_TARGET: 'b'.repeat(40), COMPARE_FILE: compareFile } });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).comparisonPages, pages);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('multiline workflow assertions require the shared CRLF normalizer', () => {
   const crlfWorkflow = workflowVariants[1].source;
