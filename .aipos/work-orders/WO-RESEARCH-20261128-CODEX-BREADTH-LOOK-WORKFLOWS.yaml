@@ -65,6 +65,7 @@ latest_advisory_review:
   source: "Owner-supplied OpenCode using DeepSeek; static/read-only advisory, not the separately required non-author review or GitHub approval."
   reviewed_head: 5abb03bd77cc15d69518e94b86575177cdd54b6a
   fixes_in_code_head: 184e617ccde447a1f625b6153544f319ec9b717f
+  verified_evidence_head_sha: bcaed4dd637f8d8c97d3f35946e97229df4925bd
   findings_and_resolutions:
     - "P2 provenance: require source head to be an ancestor of current main; fetch full history and record both source SHA and validated main SHA in result and INDETERMINATE ledger records."
     - "P2 artifact visibility: retry the same artifact listing up to six times with 1/2/4/8/16 second waits. Only six successful empty reads produce INDETERMINATE; any API error or incomplete polling fails the writer. This bounds and reduces the race but cannot rule out visibility delay beyond the polling window."
@@ -72,6 +73,6 @@ latest_advisory_review:
     - "P3 cancellation liveness: allow only explicitly cancelled prior jobs with no compute step to be non-participating; unknown shapes remain fail-closed."
     - "Known trust/data limits remain: repository administrators can edit or delete PR-comment ledger records; raw manifests and candles are not retained. No signing key or additional storage surface was authorized."
   local_validation: "On code head 184e617ccde447a1f625b6153544f319ec9b717f: 33/33 synthetic breadth tests pass; syntax, git diff check, runtime, platform-independent tests, repository portability, workflow authority, action pins/inputs, Android release contract, AIPOS YAML/provenance/drift/conformance pass. pnpm run preflight and validate:full not run because available disk was insufficient for another dependency install."
-  exact_head_ci: "Pending for the final PR head after this AIPOS evidence update; earlier SHA results do not transfer."
+  exact_head_ci: "PASS on evidence head bcaed4dd637f8d8c97d3f35946e97229df4925bd: CI 47543552977, Actual PAPER 47543552992, Broker 47543553023, Capability 47543552989, Activation 47543553129, and Transport 47543553019 all succeeded. This additional AIPOS evidence update creates a new PR head that must be checked separately."
   data_boundary: "No fetch/look, market-data values, registry, evaluation result, CI log, or artifact accessed."
   next: "Keep Draft; verify fresh exact-head CI and obtain the non-author review required by acceptance before any owner/release-path merge decision."

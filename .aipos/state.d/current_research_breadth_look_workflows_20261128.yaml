@@ -1,19 +1,20 @@
 current_research_breadth_look_workflows_20261128:
   work_order: WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS
-  status: REVIEW_FIX_CODE_COMMITTED_EXACT_HEAD_CI_PENDING_NONAUTHOR_REVIEW
+  status: REVIEW_FIX_EVIDENCE_HEAD_CI_PASS_AIPOS_UPDATE_HEAD_CHECK_PENDING_NONAUTHOR_REVIEW
   pull_request: 3359
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
   pull_request_state: OPEN_DRAFT
   validated_code_head_sha: 184e617ccde447a1f625b6153544f319ec9b717f
   current_main_base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
-  exact_head_ci: "PENDING for the final PR head after this AIPOS update. Historical CI on 4683163f5e4bbbf39a128c96ffce8e965c070afa is not evidence for the new code."
+  verified_evidence_head_sha: bcaed4dd637f8d8c97d3f35946e97229df4925bd
+  exact_head_ci: "PASS on evidence head bcaed4dd637f8d8c97d3f35946e97229df4925bd: CI 47543552977, Actual PAPER 47543552992, Broker 47543553023, Capability 47543552989, Activation 47543553129, and Transport 47543553019 all succeeded. This AIPOS update advances the PR head; its checks must be queried separately and earlier-head results do not transfer."
   branch: codex/breadth-look-workflows-20261128
   base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
   review_source: "Owner-supplied OpenCode/DeepSeek static advisory on pre-fix head 5abb03bd77cc15d69518e94b86575177cdd54b6a; not a GitHub review, non-author account review, or approval."
   review_findings: "Advisory P2 findings: source head was not bound to current main history; one-shot artifact listing could record INDETERMINATE during delayed visibility. P3 findings: dispatch checkout persisted credentials; cancelled-before-compute jobs could block future looks. Known limitations remain: repository administrators can edit/delete ledger comments and raw manifest/candles are not retained."
-  validation: "Review-fix code head 184e617ccde447a1f625b6153544f319ec9b717f: node --test tests/alpha-lab-breadth-look.test.js 33/33 PASS; node syntax checks, git diff --check, runtime, platform-independent-test, repository-portability, workflow authority-map (57 workflows), action-pin, action-input, and Android release-contract validators PASS. pnpm run preflight and validate:full were not run due insufficient workspace disk for another dependency install. Fresh exact-head CI is pending on the PR head created by this AIPOS update. No real fetch/look, market-data read, CI rerun, or artifact access."
+  validation: "Review-fix code head 184e617ccde447a1f625b6153544f319ec9b717f: node --test tests/alpha-lab-breadth-look.test.js 33/33 PASS; node syntax checks, git diff --check, runtime, platform-independent-test, repository-portability, workflow authority-map (57 workflows), action-pin, action-input, and Android release-contract validators PASS. pnpm run preflight and validate:full were not run due insufficient workspace disk for another dependency install. Evidence head bcaed4dd637f8d8c97d3f35946e97229df4925bd passed exact-head CI 6/6 (run IDs above); this AIPOS update creates a new head whose checks are not yet known. No real fetch/look, market-data read, CI rerun, or artifact access."
   replay_guard: "Owner-approved default-branch workflow_run ledger appends result/INDETERMINATE records to existing PR #3359 with issues:write as the sole write scope. Dispatch checkout disables persisted credentials. The writer requires source head to be an ancestor of current main and records both SHAs. Artifact visibility is polled up to six times with bounded backoff; only six successful empty responses produce INDETERMINATE, while API errors fail the writer. The bounded poll reduces but cannot eliminate an artifact visibility delay longer than its polling window. Result payload survives artifact expiry; repository admins can edit/delete comments. Same-main run history blocks unledgered compute attempts while retained; after 90 days without an archived record, the guard fails closed and refuses the look."
   data_boundary: "Only registered market symbols were extracted. No historical daily-candle values were read or used for this study; no breadth fetch/look has run. Separate Actual PAPER runtime CI may query a current public ticker, which is not study input."
-  next: "Check exact-head CI after the AIPOS update, then obtain the separately required non-author review of Draft PR #3359. No real fetch/look, merge, release, host, or app work."
+  next: "Check exact-head CI after this AIPOS update, then obtain the separately required non-author review of Draft PR #3359. No real fetch/look, merge, release, host, or app work."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

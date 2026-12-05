@@ -3,7 +3,7 @@
 ## Current work
 
 - Work order: `WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS`
-- Status: OPEN Draft. The branch is synced with main at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. Review-fix code commit `184e617ccde447a1f625b6153544f319ec9b717f` passed local synthetic tests and direct validators; the final PR head after this AIPOS update still requires fresh exact-head CI and the separately required non-author review.
+- Status: OPEN Draft. The branch is synced with main at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. Review-fix code commit `184e617ccde447a1f625b6153544f319ec9b717f` passed local synthetic tests and direct validators. The evidence head `bcaed4dd637f8d8c97d3f35946e97229df4925bd` then passed all six exact-head workflows; this AIPOS evidence update creates a new head that must receive its own fresh checks. The separately required non-author review remains outstanding.
 - Branch: `codex/breadth-look-workflows-20261128`
 - Implementation base: `9884340356e9320a38f6e2c08519c7f2749cd9cb`.
 - Draft PR: [#3359](https://github.com/cinamoncandy/NUSA/pull/3359), opened from code commit `39acf818a503dd4c58f5095fafe58b1df55e0b53`. Main was `859d218a8477f5f24c149d58dc64d392dc974e24` when the PR was opened.
@@ -53,6 +53,8 @@ Review-fix code commit `184e617ccde447a1f625b6153544f319ec9b717f`:
 - The administrator-editable comment trust boundary and lack of retained raw manifest/candles remain disclosed limitations; the approved work order does not authorize adding a signing key or another storage surface.
 
 Local validation on the review-fix code commit: `node --test tests/alpha-lab-breadth-look.test.js` 33/33 PASS; Node syntax checks, `git diff --check`, runtime, platform-independent-test, repository-portability, workflow authority-map, action-pin, action-input, and Android release-contract validators PASS. `pnpm run preflight` and `validate:full` were not run because the workspace had insufficient disk for another dependency install; direct component validators were run instead. The AIPOS evidence commit that follows changes the PR HEAD, so exact-head CI must be checked on the resulting SHA. No real `fetch`/`look`, manual workflow dispatch, CI rerun, market-data read, or artifact access was performed.
+
+The evidence head `bcaed4dd637f8d8c97d3f35946e97229df4925bd` completed all six exact-head workflows successfully: CI `47543552977`, Actual PAPER `47543552992`, Broker `47543553023`, Capability `47543552989`, Activation `47543553129`, and Transport `47543553019`. This AIPOS-only update advances the branch again; verify checks on the new head rather than carrying these results forward.
 
 Keep the PR Draft. The separate non-author review and fresh exact-head checks remain pending; do not merge, run a real fetch/look, or access hosts or safety-authority paths.
 
