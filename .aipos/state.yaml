@@ -1285,9 +1285,9 @@ aipos_completion_reconciliation_20261019:
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
 
 base_branch: main
-active_branch: main
+active_branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
 active_successor_branch: null
-active_pull_request: null
+active_pull_request: 3452
 current_non_live_work_order:
   id: WO-0070
   # WO-0070 is a historical collision. The bare id is retained for compatibility, but it is
@@ -1347,15 +1347,15 @@ repository_maintenance:
     status: MERGED
     scope: "Actual mobile visual redesign across tokens, Home, Markets, Chart, bottom navigation, and bounded terrain/signal visual; no logo or authority change."
 claimed_state:
-  work_order: WO-0051
+  work_order: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
   status: IN_PROGRESS
-  branch: main
-  base_commit: 57952f14485e816a7ac88e11ba5f8f3e11dba34c
-  scope: "Terminal human/environment gate for LIVE and real-money transition; automated work remains fail-closed."
+  branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+  base_commit: 10bda0338d23141ea78e368977e179d853ac7d41
+  scope: "Patch cross-spawn advisory 1251581 in development/build tooling; keep the security gate, exceptions, and trading authority unchanged."
   safety: "PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY"
-  implementation_commit: "57952f14485e816a7ac88e11ba5f8f3e11dba34c; PR #1313 exact head 11d6f8bc9f7fb0d10433c3854c7e1eaed8373d3d merged with post-merge main gates PASS."
-  pull_request: null
-  validation: "PR #1313 exact-head protected checks PASS; merge 57952f14485e816a7ac88e11ba5f8f3e11dba34c; post-merge main CI 33363161756, Sandbox Guard 33363161696, and Actual PAPER Runtime 33363161755 PASS; WO-0051 remains human/environment only."
+  implementation_commit: "PR #3452 implementation candidate reviewed at b36ca85f7a2e6ad5902527d14a15b502ec3b1aef; this names the reviewed candidate, not a later AIPOS-only tip."
+  pull_request: 3452
+  validation: "PR #3452 remains Draft. GitHub check-runs on implementation candidate b36ca85f report 16 success, 3 skipped, 0 failure, including validation and Security gate success. A read-only review report returned ACCEPT WITH P3; it was not submitted as an official GitHub review. AIPOS follow-up changes require a fresh exact-head status lookup. WO-0051 remains the separate human/environment gate."
 previous_claimed_state:
   work_order: WO-ISSUE-661-LIVE-READY-OBSERVABILITY
   status: COMPLETED
@@ -1773,6 +1773,9 @@ in_progress:
   - id: WO-0051
     evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
     summary: "Terminal human/environment gate remains in progress for LIVE and real-money transition only; automation cannot complete it."
+  - id: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+    evidence: ".aipos/work-orders/WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH.yaml"
+    summary: "Patch the post-merge cross-spawn high advisory with a same-major fixed version; keep the security gate, exceptions, allow-lists, and all trading authority unchanged."
 serialized_human_environment_gate:
   work_order: WO-0051
   evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
@@ -1799,8 +1802,8 @@ scope_reclassified:
     status: NOT_APPLICABLE_PERSONAL_USE
     reason: "Public Windows distribution is out of scope for the current private/personal-use product. Reopen only if public distribution is approved."
 next:
-  work_order: .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
-  reason: "Issue #905 READY work supply successor completed and is recorded in completed; continue WO-0051 as the mandatory human/environment gate for LIVE and real-money transition."
+  work_order: .aipos/work-orders/WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH.yaml
+  reason: "Restore the existing fail-closed security gate by patching cross-spawn advisory 1251581; preserve WO-0051 as the separate mandatory human/environment gate for any LIVE or real-money transition."
 verification:
   wo_0057:
     parent_pull_request: 552
