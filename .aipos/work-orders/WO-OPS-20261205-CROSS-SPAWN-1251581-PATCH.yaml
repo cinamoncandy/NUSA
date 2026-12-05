@@ -23,7 +23,7 @@ scope:
   allowed:
     - "pnpm-workspace.yaml: replace only the ineffective cross-spawn override."
     - "pnpm-lock.yaml: change only cross-spawn package metadata, its resolution, and references to that resolution."
-    - "tests/security-gate.test.js: require 7.1.2 and reject 7.1.0."
+    - "tests/security-gate.test.js: assert the parsed lockfile has exactly one cross-spawn resolution, version 7.1.2."
     - ".aipos/state.yaml: update only active branch, pull-request, claimed-work-order, implementation-commit evidence, validation, and next pointers for this work; do not change the serialized WO-0051 human/environment gate."
     - "This work order, its AIPOS state entry, and its handoff."
   forbidden:
@@ -32,7 +32,7 @@ scope:
     - "Do not open CI artifacts or use an older green CI result as evidence for the candidate head."
     - "Do not mark Ready, approve, merge, deploy, or run a host operation from this work order."
 acceptance:
-  - "The lockfile resolves one cross-spawn version, 7.1.2; 7.1.0 is absent, and the recorded integrity equals the registry's dist.integrity."
+  - "The lockfile resolves exactly one cross-spawn package/version entry, 7.1.2; 7.1.0 is absent, and the recorded integrity equals the registry's dist.integrity. The regression test directly asserts the exact resolution list."
   - "pnpm audit --json reports no high or critical cross-spawn finding; the exact-head Security gate reports no unmitigated high/critical finding."
   - "The gate scripts, workflow files, exception data, license allow-list, and all unrelated package resolutions remain byte-identical to main."
   - "Focused security-gate, Windows packaging, and Oracle release-contract tests plus the Windows package validator and AIPOS validators pass."
@@ -40,6 +40,7 @@ acceptance:
 verification:
   local:
     - "Parse pnpm-lock.yaml and confirm the cross-spawn package block, snapshot dependency graph, integrity, and all consumer references."
+    - "Verify the focused security-gate regression test fails if any additional cross-spawn version is introduced."
     - "node --test tests/security-gate.test.js"
     - "node --test tests/windows-packaging.test.js tests/oracle-paper-release-workflow.test.js"
     - "node scripts/validate-windows-package.js"
