@@ -1,0 +1,27 @@
+current_research_coarse_dataset_absence_20261206:
+  work_order: WO-RESEARCH-20261111-COARSE-DATASET-ABSENCE
+  status: CODE_COMMIT_VALIDATED_PENDING_AIPOS_CHECKPOINT_AND_EXACT_HEAD_CI
+  branch: wo-research-absence-proof-main-20261111
+  related_pr: 3081
+  remote_start_head: 3cde3944a7e8a1601747bbfdbf57baa98a4e1d1d
+  validated_code_commit: 9925280d6cabd62f888a9b17b6f144ae868d0483
+  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  external_review: "Owner supplied and selected OpenCode/DeepSeek for advisory review of this PR on 2026-12-06; author verified the cited runner mismatch and implemented the correction."
+  finding: "The runner refused genuine 15m/60m ALLOW manifests because it looked for absence records at the target interval although the materializer stores exchange absence evidence at 1m."
+  implementation: "For 1m/15m/60m ALLOW manifests, derive missing target closes from manifest content; map coarse missing bars to their 1m source ranges; reject malformed/duplicate source rows; re-read 1m absence proof and bind every missing source close, evidence fingerprint, and transformation hash before excluding only proven target bars."
+  changed_paths:
+    - apps/cloud/src/researchExperimentRunner.ts
+    - tests/research-experiment-pipeline.test.js
+    - .aipos/work-orders/WO-RESEARCH-20261111-COARSE-DATASET-ABSENCE.yaml
+    - .aipos/handoffs/2026-12-06-coarse-dataset-absence-consumer.md
+  local_validation:
+    build: "PASS; TypeScript compile passed; changed-test fast gate skipped outside primary PR CI."
+    focused_tests: "51/51 PASS: research-candle-material, research-experiment-pipeline, research-experiment-composition."
+    preflight: "PASS on Node 24.22.3; portability, platform-independent tests, Android release contract, 819 work orders, and strict YAML parsing of 911 files."
+    diff_check: PASS
+  remaining: "Validated source/test commit is recorded; this AIPOS checkpoint will create the final local PR head. After publish, verify that exact PR head and its GitHub checks, then obtain a fresh review of that head."
+  pr_status: OPEN_DRAFT
+  audit_release_merge_deploy: NOT_AUTHORIZED_BY_THIS_CHANGE
+  runtime_or_market_data: NOT_ACCESSED
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  next: "Commit and publish only to existing Draft PR #3081 after final metadata checks; then verify exact-head CI and fresh review. No Ready, approval, merge, manifest rebuild, deployment, or protected-data read."
