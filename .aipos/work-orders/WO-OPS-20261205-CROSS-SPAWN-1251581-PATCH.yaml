@@ -1,6 +1,6 @@
 id: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
 title: "Patch the cross-spawn high advisory without changing the security gate"
-status: IN_PROGRESS
+status: SUPERSEDED
 created: 2026-12-05
 assignee: codex
 reviewer: "fresh read-only review session that did not author this change"
@@ -60,3 +60,6 @@ architecture_impact:
     - .aipos/architecture.md
     - .aipos/AI_HANDOFF_CONTRACT.md
     - .aipos/work-orders/WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION.yaml
+
+superseded_by: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+superseded_reason: "Owner-authorized combination of both blocker fixes into existing PR #3261; original evidence and constraints remain preserved."

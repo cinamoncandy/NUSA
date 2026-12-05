@@ -1,0 +1,16 @@
+current_release_unblock_integration_20261205:
+  work_order: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+  status: IN_PROGRESS
+  branch: claude/audit-authz-reread-retry
+  pull_request: 3261
+  base_sha: 10bda0338d23141ea78e368977e179d853ac7d41
+  integrated_source_commit: d6574dae7c204a68e4241ac8a8119b2efb8011eb
+  source_prs: [3261, 3452]
+  local_tests: "30/30 release/security focused tests and 43/43 Windows packaging/Oracle release tests passed on the combined source branch."
+  preflight_components: "Node 24 runtime, portability, platform-independent tests, Android release contract, strict AIPOS YAML, provenance, drift, cross-AI conformance, work-order index, architecture, repository truth, zero-authority, safety-architecture: PASS."
+  preflight_wrapper: "pnpm run preflight could not create /home/agent/.local/share/pnpm; direct component scripts passed and no dependencies were installed."
+  exact_head_ci: PENDING
+  reviewer: "Fresh read-only review of the combined exact head required; keep PR Draft."
+  owner_authorization: "2026-12-05: combine the two fixes and, after all gates pass, use the protected-path owner procedure; no CI or review waiver."
+  next: "Commit the validated AIPOS reconciliation, update the existing #3261 PR description, push while Draft, confirm exact-head CI, obtain fresh review, then owner handles protected-path branch protection and manual merge."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

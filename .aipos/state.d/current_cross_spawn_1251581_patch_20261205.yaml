@@ -1,6 +1,6 @@
 current_cross_spawn_1251581_patch_20261205:
   work_order: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
-  status: IN_PROGRESS
+  status: SUPERSEDED
   branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
   base_sha: 10bda0338d23141ea78e368977e179d853ac7d41
   trigger: "Post-merge CI run 47446090002; validation job 145435790754; Security gate high finding 1251581 for cross-spawn 7.1.0."
@@ -13,5 +13,9 @@ current_cross_spawn_1251581_patch_20261205:
   exact_head_ci_counts: "16 success, 3 skipped, 0 failure; validation and Security gate succeeded."
   local_validation: "Prior candidate audit via pnpm 11.25.0: low=4, moderate=17, high=0, critical=0; no cross-spawn advisory. Gate backports/unmitigated/secrets PASS/0/0; both gate CLIs stop only at license verification because this checkout has no node_modules. On unmodified main the same gate also stops at license, with high=1. Follow-up: security test 10/10; a temp lockfile mutant adding cross-spawn@7.1.0 was caught by the exact-version assertion; Windows packaging test 3/3; Oracle release workflow test 40/40 with preinstalled js-yaml via NODE_PATH; Windows package validator, AIPOS YAML (908 files), provenance, drift, and work-order index PASS. Exact-head CI for the new candidate is pending."
   blocker: "Pinned pnpm 11.7.0 download/regeneration and installed-license verification were unavailable locally; the recorded implementation-head CI passed. The exact-version regression test is now locally validated, but the resulting PR head still needs exact-head CI and fresh read-only review."
-  next: "Push the bounded regression-test follow-up, then query the resulting PR head and its exact-head CI. Keep Draft; no approval, merge, release, or host action. After an eventual authorized merge, restore the prior WO-0051 claimed_state pointers in a separate state reconciliation."
+  next: "Superseded by WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION in PR #3261; the dependency patch is carried forward unchanged."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+
+  superseded_by: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+  integration_pr: 3261
+  superseded_reason: "The cross-spawn source patch is included unchanged in the owner-authorized combined release-unblock candidate."
