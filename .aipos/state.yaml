@@ -1287,7 +1287,7 @@ aipos_completion_reconciliation_20261019:
 base_branch: main
 active_branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
 active_successor_branch: null
-active_pull_request: null
+active_pull_request: 3452
 current_non_live_work_order:
   id: WO-0070
   # WO-0070 is a historical collision. The bare id is retained for compatibility, but it is
@@ -1347,15 +1347,15 @@ repository_maintenance:
     status: MERGED
     scope: "Actual mobile visual redesign across tokens, Home, Markets, Chart, bottom navigation, and bounded terrain/signal visual; no logo or authority change."
 claimed_state:
-  work_order: WO-0051
+  work_order: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
   status: IN_PROGRESS
-  branch: main
-  base_commit: 57952f14485e816a7ac88e11ba5f8f3e11dba34c
-  scope: "Terminal human/environment gate for LIVE and real-money transition; automated work remains fail-closed."
+  branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+  base_commit: 10bda0338d23141ea78e368977e179d853ac7d41
+  scope: "Patch cross-spawn advisory 1251581 in development/build tooling; keep the security gate, exceptions, and trading authority unchanged."
   safety: "PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY"
-  implementation_commit: "57952f14485e816a7ac88e11ba5f8f3e11dba34c; PR #1313 exact head 11d6f8bc9f7fb0d10433c3854c7e1eaed8373d3d merged with post-merge main gates PASS."
-  pull_request: null
-  validation: "PR #1313 exact-head protected checks PASS; merge 57952f14485e816a7ac88e11ba5f8f3e11dba34c; post-merge main CI 33363161756, Sandbox Guard 33363161696, and Actual PAPER Runtime 33363161755 PASS; WO-0051 remains human/environment only."
+  implementation_commit: "PR #3452 candidate before AIPOS conformance correction: f07c3055458be37c90e7b63bd1951e7511268fd0."
+  pull_request: 3452
+  validation: "PR #3452 remains Draft. Its exact-head CI reported ACTIVE_WORK_ORDER_ID_CONTRADICTION because claimed_state still named WO-0051 while next pointed to the cross-spawn work order; correcting this AIPOS state and rechecking the new exact head. WO-0051 remains the separate human/environment gate."
 previous_claimed_state:
   work_order: WO-ISSUE-661-LIVE-READY-OBSERVABILITY
   status: COMPLETED
