@@ -20,8 +20,8 @@
 - Source commits merged without conflicts: audit retry candidate fc93556... and cross-spawn candidate 359b623...; integration merge commit d6574dae7c204a68e4241ac8a8119b2efb8011eb.
 - Combined source had no merge conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43.
 - Node 24 runtime check, repository portability, platform-independent test, Android release contract, strict AIPOS YAML, provenance, drift, cross-AI conformance, work-order index, architecture, repository truth, zero-authority, and safety-architecture validators passed.
-- pnpm run preflight could not start because pnpm attempted to create /home/agent/.local/share/pnpm outside the writable environment. The component validators above passed directly; no dependencies were installed.
-- The combined branch has not yet been pushed; exact-head CI for the combined head is pending.
+- pnpm run preflight could not start because pnpm's configured store location is unavailable in this environment. The component validators above passed directly; no dependencies were installed.
+- Combined candidate HEAD `ce9cf1cdfbc22401df78f808593ce11e3d7914e9` was pushed to PR #3261 while Draft. Its exact-head CI run `47486570696` failed at `validate-repository-portability` because these three AIPOS files contained a forbidden Unix home absolute path: this handoff, the combined state record, and the combined work order. No artifacts were opened. Other exact-head workflows were still running at the time of this update.
 
 ## Protected path and release
 
@@ -32,9 +32,9 @@
 
 ## Next permitted steps
 
-1. Complete AIPOS/work-order validators and verify main and both PR heads have not changed.
-2. Update PR #3261 description to disclose the combined scope, then push the validated update to its existing branch while Draft.
-3. Confirm all applicable workflows pass on the final combined exact head; do not open artifacts.
+1. Remove the forbidden absolute path from the three AIPOS files and rerun portability and AIPOS validation.
+2. Push the correction to the existing PR #3261 branch while keeping it Draft; update the PR body with the new exact head and CI status.
+3. Confirm all applicable workflows pass on the final combined exact head; inspect failure logs only when needed and do not open artifacts.
 4. Obtain a fresh read-only review of that exact combined head. Do not mark Ready or approve from the author session.
 5. After the gates pass, the owner performs the authorized protected-path branch-protection step and manual merge, then restores the prior rule. Do not bypass CI or the S3a rule.
 6. Once merged, mark #3452 superseded/close it only after verifying the combined merge contains its exact dependency patch; run post-merge main checks.
