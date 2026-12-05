@@ -43,6 +43,7 @@ const {
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
+const MAX_GAUNTLET_MARKETS = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
 
 function loadProductionModules(repositoryRoot) {
@@ -69,8 +70,50 @@ function validateRequest(request, modules) {
   } else {
     const reserved = Number.isSafeInteger(request.gauntlet?.untouchedOosCandles) && request.gauntlet.untouchedOosCandles > 0 ? request.gauntlet.untouchedOosCandles : 0;
     const evaluationCandles = request.candles.slice(0, Math.max(0, request.candles.length - reserved));
-    try { modules.researchDataset.validateResearchCandles(evaluationCandles, { allowMissing: false }); }
+    try {
+      modules.researchDataset.validateResearchCandles(evaluationCandles, { allowMissing: false });
+      if (request.marketPanels !== undefined && evaluationCandles[0]?.market !== request.market) errors.push("request.candles market must match request.market when marketPanels are supplied");
+    }
     catch (error) { errors.push(`candles failed validation: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+
+  if (request.marketPanels !== undefined && request.gauntlet === undefined) errors.push("marketPanels are supported only for the exploration Gauntlet request");
+  if (request.marketPanels !== undefined) {
+    if (!Array.isArray(request.marketPanels) || request.marketPanels.length < 1 || request.marketPanels.length >= MAX_GAUNTLET_MARKETS) {
+      errors.push(`marketPanels must contain between 1 and ${MAX_GAUNTLET_MARKETS - 1} additional markets`);
+    } else if (Array.isArray(request.candles) && request.candles.length > 0) {
+      const reserved = Number.isSafeInteger(request.gauntlet?.untouchedOosCandles) && request.gauntlet.untouchedOosCandles > 0 ? request.gauntlet.untouchedOosCandles : 0;
+      const evaluationCount = Math.max(0, request.candles.length - reserved);
+      const primary = request.candles.slice(0, evaluationCount);
+      const seenMarkets = new Set([request.market]);
+      let previousMarket = "";
+      for (const panel of request.marketPanels) {
+        if (panel == null || typeof panel !== "object" || typeof panel.market !== "string" || panel.market.length === 0) {
+          errors.push("each marketPanels entry needs a non-empty market");
+          continue;
+        }
+        if (seenMarkets.has(panel.market)) errors.push(`duplicate market panel: ${panel.market}`);
+        if (previousMarket && panel.market <= previousMarket) errors.push("marketPanels must be sorted by market in ascending lexical order");
+        previousMarket = panel.market;
+        seenMarkets.add(panel.market);
+        if (!Array.isArray(panel.candles) || panel.candles.length !== request.candles.length) {
+          errors.push(`market panel ${panel.market} candle count must match the primary market`);
+          continue;
+        }
+        const evaluationCandles = panel.candles.slice(0, evaluationCount);
+        try { modules.researchDataset.validateResearchCandles(evaluationCandles, { allowMissing: false }); }
+        catch (error) { errors.push(`market panel ${panel.market} failed validation: ${error instanceof Error ? error.message : String(error)}`); continue; }
+        if (evaluationCandles[0]?.market !== panel.market) errors.push(`market panel ${panel.market} must match its candle market`);
+        if (evaluationCandles.length !== primary.length) errors.push(`market panel ${panel.market} evaluation count differs from the primary market`);
+        for (let index = 0; index < Math.min(primary.length, evaluationCandles.length); index += 1) {
+          const left = primary[index]; const right = evaluationCandles[index];
+          if (left.interval !== right.interval || left.openTime !== right.openTime || left.closeTime !== right.closeTime) {
+            errors.push(`market panel ${panel.market} timestamps must exactly align with the primary market`);
+            break;
+          }
+        }
+      }
+    }
   }
 
   const windows = request.windows ?? {};
@@ -114,6 +157,34 @@ function validateRequest(request, modules) {
 
 function sortedGrid(grid) {
   return [...grid].sort((a, b) => a.shortWindow - b.shortWindow || a.longWindow - b.longWindow);
+}
+
+function resolveMarketPanels(request, evaluationCandles) {
+  const panels = [{ market: request.market, candles: evaluationCandles }];
+  for (const panel of request.marketPanels ?? []) {
+    panels.push({ market: panel.market, candles: panel.candles.slice(0, evaluationCandles.length) });
+  }
+  return panels;
+}
+
+function computeMarketDatasetHashes(modules, panels) {
+  return panels.map(({ market, candles }) => ({
+    market,
+    candleCount: candles.length,
+    contentSha256: modules.researchDataset.calculateCandleSha256(candles)
+  }));
+}
+
+function createGauntletRequestHash(request, primaryCandleCount, marketHashes, reservedOosCount) {
+  const { contentSha256: primaryHash } = marketHashes[0];
+  const hashInput = {
+    ...request,
+    candles: { evaluatedCount: primaryCandleCount, evaluatedSha256: primaryHash, reservedOosCount }
+  };
+  if (request.marketPanels !== undefined) {
+    hashInput.marketPanels = marketHashes.slice(1).map(({ market, candleCount, contentSha256 }) => ({ market, evaluatedCount: candleCount, evaluatedSha256: contentSha256 }));
+  }
+  return canonicalHash(hashInput);
 }
 
 function buildWindowPlan(candles, windows, gauntletPolicy = null) {
@@ -173,9 +244,101 @@ function compareTieBreak(a, b) {
   return a.param.longWindow - b.param.longWindow;
 }
 
-function runCandidate(modules, points, param, execConfig) {
+function runCandidate(modules, points, param, execConfig, marketPointPanels = null) {
   const factory = () => new modules.strategyEngine.SmaCrossoverStrategy(param.shortWindow, param.longWindow);
+  if (marketPointPanels && marketPointPanels.length > 1) {
+    const allocation = execConfig.initialCash / marketPointPanels.length;
+    const riskPolicy = { ...(execConfig.riskPolicy ?? {}) };
+    // maxRealizedLoss is a quote-currency portfolio ceiling. Split it across
+    // the independently managed, equally funded market subaccounts.
+    if (Number.isFinite(riskPolicy.maxRealizedLoss)) riskPolicy.maxRealizedLoss /= marketPointPanels.length;
+    const results = marketPointPanels.map(({ market, points: panelPoints }) => modules.backtestEngine.runBacktest(panelPoints, factory, {
+      ...execConfig,
+      market,
+      initialCash: allocation,
+      riskPolicy
+    }));
+    return aggregateMarketResults(results, marketPointPanels, execConfig.initialCash, execConfig.market);
+  }
   return modules.backtestEngine.runBacktest(points, factory, execConfig);
+}
+
+function aggregateMarketResults(results, marketPointPanels, initialCash, primaryMarket) {
+  if (results.length === 0 || results.length !== marketPointPanels.length) throw new Error("EQUAL_WEIGHT_MARKET_RESULT_COUNT_MISMATCH");
+  const referenceCurve = results[0].equityCurve;
+  if (!Array.isArray(referenceCurve) || referenceCurve.length === 0) throw new Error("EQUAL_WEIGHT_EQUITY_CURVE_MISSING");
+  for (const result of results) {
+    if (!Array.isArray(result.equityCurve) || result.equityCurve.length !== referenceCurve.length) throw new Error("EQUAL_WEIGHT_EQUITY_CURVE_LENGTH_MISMATCH");
+    for (let index = 0; index < referenceCurve.length; index += 1) {
+      if (result.equityCurve[index].timestamp !== referenceCurve[index].timestamp) throw new Error("EQUAL_WEIGHT_EQUITY_CURVE_TIMESTAMP_MISMATCH");
+    }
+  }
+  const equityCurve = referenceCurve.map((point, index) => ({
+    timestamp: point.timestamp,
+    equity: results.reduce((sum, result) => sum + result.equityCurve[index].equity, 0)
+  }));
+  const finalEquity = equityCurve.at(-1).equity;
+  const totalReturn = finalEquity / initialCash - 1;
+  const maxDrawdown = computeMaxDrawdownFromCurve(equityCurve);
+  const primaryIndex = marketPointPanels.findIndex(({ market }) => market === primaryMarket);
+  if (primaryIndex < 0) throw new Error("EQUAL_WEIGHT_PRIMARY_MARKET_MISSING");
+  const primaryMarketBuyAndHoldReturn = results[primaryIndex].benchmark.buyAndHoldReturn;
+  const equalWeightBasketReturn = results.reduce((sum, result) => sum + result.benchmark.buyAndHoldReturn, 0) / results.length;
+  // The multi-market portfolio comparator uses the same declared market set as
+  // the strategy. Keep the primary-market-only number as diagnostic metadata.
+  const buyAndHoldReturn = equalWeightBasketReturn;
+  const trades = results.flatMap((result, index) => result.trades.map((trade) => ({ ...trade, market: marketPointPanels[index].market })));
+  const tradeCount = results.reduce((sum, result) => sum + result.performance.trades, 0);
+  const grossProfit = results.reduce((sum, result) => sum + (result.performance.grossProfit ?? 0), 0);
+  const grossLoss = results.reduce((sum, result) => sum + (result.performance.grossLoss ?? 0), 0);
+  const netWinningProfit = results.reduce((sum, result) => sum + (result.performance.netWinningProfit ?? 0), 0);
+  const netLosingLoss = results.reduce((sum, result) => sum + (result.performance.netLosingLoss ?? 0), 0);
+  const netProfit = results.reduce((sum, result) => sum + (result.performance.netProfit ?? 0), 0);
+  const winCount = results.reduce((sum, result) => sum + result.performance.winRate * result.performance.trades, 0);
+  const lossCount = results.reduce((sum, result) => sum + result.performance.lossRate * result.performance.trades, 0);
+  const performance = {
+    profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : netWinningProfit > 0 ? undefined : 0,
+    expectancy: tradeCount > 0 ? netProfit / tradeCount : undefined,
+    averageWin: winCount > 0 ? netWinningProfit / winCount : undefined,
+    averageLoss: lossCount > 0 ? netLosingLoss / lossCount : undefined,
+    winRate: tradeCount > 0 ? winCount / tradeCount : 0,
+    lossRate: tradeCount > 0 ? lossCount / tradeCount : 0,
+    exposure: results.reduce((sum, result) => sum + result.performance.exposure, 0) / results.length,
+    trades: tradeCount,
+    grossProfit,
+    grossLoss,
+    netWinningProfit,
+    netLosingLoss,
+    netProfit
+  };
+  const sumMetric = (key) => results.reduce((sum, result) => sum + (result.metrics[key] ?? 0), 0);
+  const metrics = {
+    initialEquity: initialCash,
+    finalEquity,
+    totalReturn,
+    benchmarkReturn: buyAndHoldReturn,
+    excessReturn: totalReturn - buyAndHoldReturn,
+    outperformance: totalReturn - buyAndHoldReturn,
+    maxDrawdown,
+    turnover: results.reduce((sum, result) => sum + result.metrics.turnover * result.metrics.initialEquity, 0) / initialCash,
+    fillCount: sumMetric("fillCount"),
+    rejectionCount: sumMetric("rejectionCount"),
+    feesPaid: sumMetric("feesPaid"),
+    spreadCost: sumMetric("spreadCost"),
+    slippageCost: sumMetric("slippageCost"),
+    totalTradingCost: sumMetric("totalTradingCost")
+  };
+  return {
+    metrics,
+    decisions: results.flatMap((result) => result.decisions),
+    equityCurve,
+    trades,
+    performance,
+    equityAnalytics: { maximumDrawdown: maxDrawdown },
+    benchmark: { strategyReturn: totalReturn, buyAndHoldReturn, primaryMarketBuyAndHoldReturn, equalWeightBasketReturn, outperformance: totalReturn - buyAndHoldReturn },
+    openPosition: { status: results.some((result) => result.openPosition.status === "OPEN_POSITION") ? "OPEN_POSITION" : "FLAT", markets: results.map((result, index) => ({ market: marketPointPanels[index].market, ...result.openPosition })) },
+    finalPaperState: Object.fromEntries(results.map((result, index) => [marketPointPanels[index].market, result.finalPaperState]))
+  };
 }
 
 class CandidateTrialExecutionError extends Error {
@@ -187,8 +350,8 @@ class CandidateTrialExecutionError extends Error {
   }
 }
 
-function runCandidateAttempt(modules, points, param, execConfig, attemptContext) {
-  if (!attemptContext) return runCandidate(modules, points, param, execConfig);
+function runCandidateAttempt(modules, points, param, execConfig, attemptContext, marketPointPanels = null) {
+  if (!attemptContext) return runCandidate(modules, points, param, execConfig, marketPointPanels);
 
   const attemptIndex = attemptContext.records.length + 1;
   const payload = {
@@ -203,7 +366,7 @@ function runCandidateAttempt(modules, points, param, execConfig, attemptContext)
   };
   let result;
   try {
-    result = runCandidate(modules, points, param, execConfig);
+    result = runCandidate(modules, points, param, execConfig, marketPointPanels);
   } catch {
     const failedPayload = { ...payload, outcome: "FAILED", failureCode: "CANDIDATE_EXECUTION_FAILED" };
     attemptContext.record(failedPayload);
@@ -219,16 +382,16 @@ function runCandidateAttempt(modules, points, param, execConfig, attemptContext)
   return result;
 }
 
-function evaluateCandidates(modules, grid, points, execConfig, minimumTrades, attemptContextFor = null) {
+function evaluateCandidates(modules, grid, points, execConfig, minimumTrades, attemptContextFor = null, marketPointPanels = null) {
   return grid.map((param) => {
     const attemptContext = attemptContextFor?.("TRAIN", param) ?? null;
-    const result = runCandidateAttempt(modules, points, param, execConfig, attemptContext);
+    const result = runCandidateAttempt(modules, points, param, execConfig, attemptContext, marketPointPanels);
     const eligible = result.performance.trades >= minimumTrades;
     return { param, result, eligible, score: eligible ? computeScore(result) : null };
   });
 }
 
-function selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, attemptContextFor = null) {
+function selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, attemptContextFor = null, validationMarketPointPanels = null) {
   const eligible = evaluatedTraining.filter((c) => c.eligible);
   if (eligible.length === 0) return { error: "ALL_CANDIDATES_INVALID" };
 
@@ -242,7 +405,7 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
   const shortlist = rankedByTraining.slice(0, Math.min(VALIDATION_SHORTLIST_SIZE, rankedByTraining.length));
   const withValidation = shortlist.map((candidate) => {
     const attemptContext = attemptContextFor?.("VALIDATION", candidate.param) ?? null;
-    const validationResult = runCandidateAttempt(modules, validationPoints, candidate.param, execConfig, attemptContext);
+    const validationResult = runCandidateAttempt(modules, validationPoints, candidate.param, execConfig, attemptContext, validationMarketPointPanels);
     return { ...candidate, validationResult, validationScore: computeScore(validationResult) };
   });
   withValidation.sort((a, b) => (b.validationScore - a.validationScore) || compareTieBreak(
@@ -253,8 +416,8 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
   return { selected: winner.param, trainResult: winner.result, validationResult: winner.validationResult, selectionReason: `best validation RETURN_OVER_DRAWDOWN score among top ${shortlist.length} training-ranked candidates` };
 }
 
-function summarize(result) {
-  return {
+function summarize(result, gauntlet = false) {
+  const summary = {
     totalReturn: result.metrics.totalReturn,
     maxDrawdown: result.metrics.maxDrawdown,
     profitFactor: result.performance.profitFactor ?? null,
@@ -275,6 +438,11 @@ function summarize(result) {
     netRMultiple: null,
     netRMultipleUnavailableReason: "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable"
   };
+  if (gauntlet) {
+    summary.primaryMarketBuyAndHoldReturn = result.benchmark.primaryMarketBuyAndHoldReturn ?? result.benchmark.buyAndHoldReturn;
+    summary.equalWeightBasketReturn = result.benchmark.equalWeightBasketReturn ?? result.benchmark.buyAndHoldReturn;
+  }
+  return summary;
 }
 
 function computeMaxDrawdownFromCurve(curve) {
@@ -463,6 +631,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     decision: candidate.decision
   }), []);
   const trialRecords = options.trialRecords;
+  const marketCount = options.marketCount ?? 1;
   return {
     stage: "EXPLORATION",
     completionStatus: "P1_CORE_INCOMPLETE",
@@ -472,6 +641,15 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     declaredLookCount: policy.declaredLookCount,
     actualLookCount: keys.length,
     candidateFoldEvaluationCount: keys.length * baselines.cash.length,
+    marketCount,
+    actualBacktestExecutionCount: Array.isArray(trialRecords) ? trialRecords.length * marketCount : null,
+    equalWeightBasket: {
+      method: "EQUAL_INITIAL_CASH_BUY_AND_HOLD_NO_REBALANCE",
+      marketCount,
+      markets: options.markets ?? [],
+      initialAllocationPerMarket: initialCash / marketCount,
+      missingMarketDataPolicy: "FAIL_CLOSED"
+    },
     actualTrialCount: Array.isArray(trialRecords) ? trialRecords.length : null,
     trialLedger: Array.isArray(trialRecords) ? {
       records: trialRecords,
@@ -485,7 +663,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     ledger: { records: ledgerRecords, recordCount: ledgerRecords.length, tailHash: ledgerRecords.at(-1)?.hash ?? "0".repeat(64) },
     blockers: [
       "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
-      "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
+      ...(marketCount === 1 ? ["SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold because this request declares only one market"] : []),
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
       "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
@@ -516,6 +694,11 @@ function runWalkForwardRequestImpl(request, options = {}) {
   }
 
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
+  const gauntletMarketPanels = request.gauntlet ? resolveMarketPanels(request, candles) : null;
+  const marketPointPanels = gauntletMarketPanels?.map(({ market, candles: panelCandles }) => ({
+    market,
+    points: modules.researchDataset.candlesToBacktestPoints(panelCandles)
+  })) ?? null;
   const execConfig = {
     market: request.market,
     initialCash: request.execution.initialCash,
@@ -525,18 +708,12 @@ function runWalkForwardRequestImpl(request, options = {}) {
     executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: request.execution.executionCosts?.slippageBps ?? 0 }
   };
 
+  const gauntletMarketHashes = request.gauntlet ? computeMarketDatasetHashes(modules, gauntletMarketPanels) : null;
   const gauntletDatasetContentSha256 = request.gauntlet
-    ? modules.researchDataset.calculateCandleSha256(candles)
+    ? gauntletMarketHashes.length === 1 ? gauntletMarketHashes[0].contentSha256 : canonicalHash(gauntletMarketHashes)
     : null;
   const gauntletRequestSha256 = request.gauntlet
-    ? canonicalHash({
-      ...request,
-      candles: {
-        evaluatedCount: candles.length,
-        evaluatedSha256: gauntletDatasetContentSha256,
-        reservedOosCount: reservedOosCount
-      }
-    })
+    ? createGauntletRequestHash(request, candles.length, gauntletMarketHashes, reservedOosCount)
     : null;
   const trialState = { records: [] };
   const attemptContextFor = (stage, windowIndex) => request.gauntlet ? ({
@@ -562,6 +739,9 @@ function runWalkForwardRequestImpl(request, options = {}) {
     const trainPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
     const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
     const testPoints = points.slice(boundary.testStartIndex, boundary.testEndIndex + 1);
+    const trainingMarketPointPanels = marketPointPanels?.map(({ market, points: panelPoints }) => ({ market, points: panelPoints.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1) })) ?? null;
+    const validationMarketPointPanels = boundary.validationStartIndex == null ? null : marketPointPanels?.map(({ market, points: panelPoints }) => ({ market, points: panelPoints.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1) })) ?? null;
+    const testMarketPointPanels = marketPointPanels?.map(({ market, points: panelPoints }) => ({ market, points: panelPoints.slice(boundary.testStartIndex, boundary.testEndIndex + 1) })) ?? null;
 
     const evaluatedTraining = evaluateCandidates(
       modules,
@@ -569,14 +749,16 @@ function runWalkForwardRequestImpl(request, options = {}) {
       trainPoints,
       execConfig,
       request.minimumTrades,
-      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null
+      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null,
+      trainingMarketPointPanels
     );
     const selection = selectCandidate(
       evaluatedTraining,
       validationPoints,
       modules,
       execConfig,
-      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null
+      request.gauntlet ? (stage) => attemptContextFor(stage, boundary.index) : null,
+      validationMarketPointPanels
     );
 
     // Every declared candidate is measured on the same outer test folds. These
@@ -585,19 +767,18 @@ function runWalkForwardRequestImpl(request, options = {}) {
     const testCandidateRuns = request.gauntlet
       ? grid.map((param) => ({
         param,
-        result: runCandidateAttempt(modules, testPoints, param, execConfig, attemptContextFor("TEST", boundary.index, param))
+        result: runCandidateAttempt(modules, testPoints, param, execConfig, attemptContextFor("TEST", boundary.index, param), testMarketPointPanels)
       }))
       : null;
-    const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result) })) ?? null;
+    const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result, true) })) ?? null;
     if (testCandidateRuns) {
       for (const { param, result } of testCandidateRuns) gauntletOutcomes.get(`${param.shortWindow}/${param.longWindow}`).push(result);
       gauntletRegimes.push(classifyRegime(testPoints, request.gauntlet.regimeLookbackCandles, request.gauntlet.regimeThreshold));
       const benchmark = testCandidateRuns[0]?.result.benchmark.buyAndHoldReturn ?? 0;
+      const equalWeightBenchmark = testCandidateRuns[0]?.result.benchmark.equalWeightBasketReturn ?? benchmark;
       gauntletBaselines.cash.push(0);
       gauntletBaselines.buyAndHold.push(benchmark);
-      // The current shared runner is single-market. Its equal-weight basket
-      // baseline is therefore exactly the same one-market buy-and-hold series.
-      gauntletBaselines.equalWeightBasket.push(benchmark);
+      gauntletBaselines.equalWeightBasket.push(equalWeightBenchmark);
     }
 
     if (selection.error) {
@@ -616,9 +797,9 @@ function runWalkForwardRequestImpl(request, options = {}) {
       candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })),
       selectedParameter: selection.selected,
       selectionReason: selection.selectionReason,
-      training: { summary: summarize(selection.trainResult) },
-      validation: selection.validationResult ? { summary: summarize(selection.validationResult) } : null,
-      test: { summary: summarize(testResult), equityCurve: testResult.equityCurve },
+      training: { summary: summarize(selection.trainResult, Boolean(request.gauntlet)) },
+      validation: selection.validationResult ? { summary: summarize(selection.validationResult, Boolean(request.gauntlet)) } : null,
+      test: { summary: summarize(testResult, Boolean(request.gauntlet)), equityCurve: testResult.equityCurve },
       ...(candidateTestEvaluations ? { candidateTestEvaluations } : {}),
       status: request.gauntlet ? "EVALUATED" : "PASS"
     };
@@ -635,7 +816,7 @@ function runWalkForwardRequestImpl(request, options = {}) {
   const aggregate = buildAggregate(windowResults, request.execution.initialCash);
   const warnings = buildWarnings(aggregate, windowResults);
   const gauntletAssessment = request.gauntlet
-    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash, { trialRecords: trialState.records })
+    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash, { trialRecords: trialState.records, marketCount: gauntletMarketPanels.length, markets: gauntletMarketPanels.map(({ market }) => market) })
     : null;
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
@@ -651,11 +832,17 @@ function runWalkForwardRequestImpl(request, options = {}) {
   const fixedCompounded = compoundedSequence(fixedResults.map((r) => r.metrics.totalReturn));
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
+  const datasetResult = {
+    market: request.market,
+    candleCount: candles.length,
+    datasetContentSha256: gauntletDatasetContentSha256 ?? modules.researchDataset.calculateCandleSha256(candles),
+    ...(request.gauntlet ? { markets: gauntletMarketHashes } : {})
+  };
   const result = {
     schemaVersion: 1,
     requestId: request.id,
     status: request.gauntlet && overallStatus === "PASS" ? "P1_CORE_INCOMPLETE" : overallStatus,
-    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: gauntletDatasetContentSha256 ?? modules.researchDataset.calculateCandleSha256(candles) },
+    dataset: datasetResult,
     windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED", ...(request.gauntlet ? { purgeCandles: request.gauntlet.purgeCandles, embargoCandles: request.gauntlet.embargoCandles, untouchedOosCandles: reservedOosCount, reservedOosStartIndex: request.candles.length - reservedOosCount } : {}) },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
@@ -665,7 +852,9 @@ function runWalkForwardRequestImpl(request, options = {}) {
     benchmarks: {
       cash: { compoundedReturn: 0 },
       buyAndHold: { compoundedReturn: buyAndHoldCompounded },
-      ...(request.gauntlet ? {} : { fixedParameter5x20: { compoundedReturn: fixedCompounded, vsSelected: aggregate.compoundedOosReturn - fixedCompounded } })
+      ...(request.gauntlet
+        ? { equalWeightBasket: { compoundedReturn: compoundedSequence(passedWindows.map((window) => window.test.summary.equalWeightBasketReturn)) } }
+        : { fixedParameter5x20: { compoundedReturn: fixedCompounded, vsSelected: aggregate.compoundedOosReturn - fixedCompounded } })
     },
     warnings,
     failures,
@@ -687,11 +876,11 @@ function runWalkForwardRequestImpl(request, options = {}) {
 function buildCandidateTrialFailureResult(request, modules, error) {
   const reservedOosCount = request.gauntlet.untouchedOosCandles;
   const candles = request.candles.slice(0, request.candles.length - reservedOosCount);
-  const datasetContentSha256 = modules.researchDataset.calculateCandleSha256(candles);
-  const requestSha256 = canonicalHash({
-    ...request,
-    candles: { evaluatedCount: candles.length, evaluatedSha256: datasetContentSha256, reservedOosCount }
-  });
+  const marketPanels = resolveMarketPanels(request, candles);
+  const marketHashes = computeMarketDatasetHashes(modules, marketPanels);
+  const datasetContentSha256 = marketHashes.length === 1 ? marketHashes[0].contentSha256 : canonicalHash(marketHashes);
+  const requestSha256 = createGauntletRequestHash(request, candles.length, marketHashes, reservedOosCount);
+  const marketCount = marketPanels.length;
   const trialRecords = error.trialRecords;
   const failedTrial = error.context;
   const assessment = {
@@ -701,6 +890,15 @@ function buildCandidateTrialFailureResult(request, modules, error) {
     declaredLookCount: request.gauntlet.declaredLookCount,
     actualLookCount: 0,
     actualTrialCount: trialRecords.length,
+    marketCount,
+    plannedBacktestExecutionCount: trialRecords.length * marketCount,
+    equalWeightBasket: {
+      method: "EQUAL_INITIAL_CASH_BUY_AND_HOLD_NO_REBALANCE",
+      marketCount,
+      markets: marketPanels.map(({ market }) => market),
+      initialAllocationPerMarket: request.execution.initialCash / marketCount,
+      missingMarketDataPolicy: "FAIL_CLOSED"
+    },
     failedTrialCount: 1,
     failedTrials: [failedTrial],
     candidates: [],
@@ -712,7 +910,7 @@ function buildCandidateTrialFailureResult(request, modules, error) {
     },
     blockers: [
       "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
-      "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
+      ...(marketCount === 1 ? ["SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold because this request declares only one market"] : []),
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
       "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
@@ -727,7 +925,7 @@ function buildCandidateTrialFailureResult(request, modules, error) {
     failureKind: "CANDIDATE_TRIAL_FAILED",
     stage: "EXPLORATION",
     promotionDecision: "NOT_ELIGIBLE",
-    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256 },
+    dataset: { market: request.market, candleCount: candles.length, datasetContentSha256, markets: marketHashes },
     windowPlan: {
       trainingCandles: request.windows.trainingCandles,
       validationCandles: request.windows.validationCandles,

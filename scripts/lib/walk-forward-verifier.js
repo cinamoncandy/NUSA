@@ -1,4 +1,5 @@
 "use strict";
+const { createHash } = require("node:crypto");
 /**
  * Independent verification of a Walk-Forward result (WO-0027). Deliberately does NOT
  * call scripts/lib/walk-forward-runner.js's window-plan, aggregate, or hash-input
@@ -7,6 +8,70 @@
  * be baked into its own verifier.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+
+function canonicalCandleDatasetHash(candles) {
+  const canonical = candles.map((candle) => {
+    const output = { market: candle.market, interval: candle.interval, openTime: candle.openTime, closeTime: candle.closeTime, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume };
+    if (candle.quoteVolume != null) output.quoteVolume = candle.quoteVolume;
+    if (candle.tradeCount != null) output.tradeCount = candle.tradeCount;
+    return output;
+  });
+  return createHash("sha256").update(JSON.stringify(canonical), "utf8").digest("hex");
+}
+
+function sourceMarketPanels(request) {
+  return [{ market: request.market, candles: request.candles }, ...(request.marketPanels ?? [])];
+}
+
+function independentlyBuildGauntletInput(request, reservedOosCount) {
+  const evaluatedCount = request.candles.length - reservedOosCount;
+  const panels = sourceMarketPanels(request);
+  const marketHashes = panels.map(({ market, candles }) => ({
+    market,
+    candleCount: evaluatedCount,
+    contentSha256: canonicalCandleDatasetHash(candles.slice(0, evaluatedCount))
+  }));
+  const datasetContentSha256 = marketHashes.length === 1 ? marketHashes[0].contentSha256 : canonicalHash(marketHashes);
+  const hashInput = {
+    ...request,
+    candles: { evaluatedCount, evaluatedSha256: marketHashes[0].contentSha256, reservedOosCount }
+  };
+  if (request.marketPanels !== undefined) {
+    hashInput.marketPanels = marketHashes.slice(1).map(({ market, candleCount, contentSha256 }) => ({ market, evaluatedCount: candleCount, evaluatedSha256: contentSha256 }));
+  }
+  return { panels, marketHashes, datasetContentSha256, requestSha256: canonicalHash(hashInput) };
+}
+
+function requestHashFromResult(request, result) {
+  if (request.marketPanels?.length) return independentlyBuildGauntletInput(request, request.gauntlet.untouchedOosCandles).requestSha256;
+  return canonicalHash({
+    ...request,
+    candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles }
+  });
+}
+
+function independentlyBuyAndHoldReturn(candles, startIndex, endIndex, execution) {
+  const firstPrice = candles[startIndex]?.close;
+  const finalPrice = candles[endIndex]?.close;
+  if (!Number.isFinite(firstPrice) || !Number.isFinite(finalPrice) || firstPrice <= 0 || finalPrice <= 0) return null;
+  const halfSpreadRate = (execution.executionCosts?.spreadBps ?? 0) / 20_000;
+  const slippageRate = (execution.executionCosts?.slippageBps ?? 0) / 10_000;
+  const entryPrice = firstPrice * (1 + halfSpreadRate + slippageRate);
+  const allocation = execution.initialCash;
+  const quantity = allocation / (entryPrice * (1 + execution.feeRate));
+  return quantity * finalPrice / allocation - 1;
+}
+
+function numericSeriesMatch(left, right, tolerance = 1e-12) {
+  return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Number.isFinite(value) && Number.isFinite(right[index]) && Math.abs(value - right[index]) <= tolerance);
+}
+
+function baselineExcessMatch(left, right) {
+  if (left == null || right == null) return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return canonicalHash(leftKeys) === canonicalHash(rightKeys) && leftKeys.every((key) => numericSeriesMatch(left[key], right[key]));
+}
 
 function rebuildBoundaries(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
@@ -155,7 +220,21 @@ function verifyGauntletAssessment(request, result, errors) {
   });
   const matrix = Object.fromEntries(expectedKeys.map((key) => [key, []]));
   const expectedBuyHold = [];
+  const expectedEqualWeightBasket = [];
   const foldWindows = [...result.windows].sort((a, b) => a.index - b.index);
+  const marketPanels = sourceMarketPanels(request);
+  const independentlyHashedInput = independentlyBuildGauntletInput(request, policy.untouchedOosCandles);
+  const hasMultipleMarkets = marketPanels.length > 1;
+  if (hasMultipleMarkets) {
+    if (result.dataset?.datasetContentSha256 !== independentlyHashedInput.datasetContentSha256) errors.push("Gauntlet multi-market dataset hash mismatch");
+    if (canonicalHash(result.dataset?.markets) !== canonicalHash(independentlyHashedInput.marketHashes)) errors.push("Gauntlet per-market dataset hash set mismatch");
+    if (result.hashes?.requestSha256 !== independentlyHashedInput.requestSha256) errors.push("Gauntlet request hash does not bind the evaluated market panels");
+  }
+  if (assessment.marketCount !== marketPanels.length || assessment.equalWeightBasket?.marketCount !== marketPanels.length) errors.push("Gauntlet equal-weight market count mismatch");
+  if (canonicalHash(assessment.equalWeightBasket?.markets) !== canonicalHash(marketPanels.map(({ market }) => market))) errors.push("Gauntlet equal-weight declared market set mismatch");
+  if (assessment.equalWeightBasket?.method !== "EQUAL_INITIAL_CASH_BUY_AND_HOLD_NO_REBALANCE" || assessment.equalWeightBasket?.missingMarketDataPolicy !== "FAIL_CLOSED") errors.push("Gauntlet equal-weight methodology or missing-data policy mismatch");
+  if (Math.abs(assessment.equalWeightBasket?.initialAllocationPerMarket - request.execution.initialCash / marketPanels.length) > 1e-9) errors.push("Gauntlet equal-weight initial allocation mismatch");
+  if (assessment.actualBacktestExecutionCount !== assessment.actualTrialCount * marketPanels.length) errors.push("Gauntlet market-level backtest execution count mismatch");
   for (const window of foldWindows) {
     if (!Array.isArray(window.candidateTestEvaluations) || window.candidateTestEvaluations.length !== expectedKeys.length) {
       errors.push(`window ${window.index}: missing paired candidate test evaluations`);
@@ -167,10 +246,20 @@ function verifyGauntletAssessment(request, result, errors) {
       if (!entry || !Number.isFinite(entry.summary?.totalReturn)) errors.push(`window ${window.index}: candidate test return missing for ${key}`);
       else matrix[key].push(entry.summary.totalReturn);
     }
-    const first = window.candidateTestEvaluations[0]?.summary?.benchmarkReturn;
-    if (Number.isFinite(first)) expectedBuyHold.push(first);
+    const primaryMarketReturn = hasMultipleMarkets
+      ? independentlyBuyAndHoldReturn(request.candles, window.boundaries.testStartIndex, window.boundaries.testEndIndex, request.execution)
+      : window.candidateTestEvaluations[0]?.summary?.benchmarkReturn;
+    const marketReturns = hasMultipleMarkets
+      ? marketPanels.map(({ candles }) => independentlyBuyAndHoldReturn(candles, window.boundaries.testStartIndex, window.boundaries.testEndIndex, request.execution))
+      : [primaryMarketReturn];
+    const equalWeightReturn = marketReturns.every(Number.isFinite) ? marketReturns.reduce((sum, value) => sum + value, 0) / marketReturns.length : null;
+    const portfolioBuyAndHoldReturn = hasMultipleMarkets ? equalWeightReturn : primaryMarketReturn;
+    if (Number.isFinite(portfolioBuyAndHoldReturn)) expectedBuyHold.push(portfolioBuyAndHoldReturn);
+    if (Number.isFinite(equalWeightReturn)) expectedEqualWeightBasket.push(equalWeightReturn);
     for (const entry of window.candidateTestEvaluations) {
-      if (Math.abs(entry.summary.benchmarkReturn - first) > 1e-12) errors.push(`window ${window.index}: candidate benchmark dates/costs differ`);
+      if (!Number.isFinite(portfolioBuyAndHoldReturn) || Math.abs(entry.summary.benchmarkReturn - portfolioBuyAndHoldReturn) > 1e-12) errors.push(`window ${window.index}: portfolio buy-and-hold benchmark mismatch`);
+      if (!Number.isFinite(primaryMarketReturn) || Math.abs(entry.summary.primaryMarketBuyAndHoldReturn - primaryMarketReturn) > 1e-12) errors.push(`window ${window.index}: primary-market buy-and-hold diagnostic mismatch`);
+      if (!Number.isFinite(equalWeightReturn) || Math.abs(entry.summary.equalWeightBasketReturn - equalWeightReturn) > 1e-12) errors.push(`window ${window.index}: equal-weight basket benchmark mismatch`);
     }
     if (canonicalHash(window.candidateTestEvaluations) !== window.hashes?.candidateTestResultsSha256) errors.push(`window ${window.index}: candidateTestResultsSha256 mismatch`);
   }
@@ -243,7 +332,7 @@ function verifyGauntletAssessment(request, result, errors) {
     }
   }
   const bootstrap = policy.bootstrap;
-  const baselineSeries = { cash: foldWindows.map(() => 0), buyAndHold: expectedBuyHold, equalWeightBasket: expectedBuyHold };
+  const baselineSeries = { cash: foldWindows.map(() => 0), buyAndHold: expectedBuyHold, equalWeightBasket: expectedEqualWeightBasket };
   const excessByCandidate = Object.fromEntries(expectedKeys.map((key) => [key, Object.fromEntries(Object.entries(baselineSeries).map(([name, series]) => [name, matrix[key].map((value, index) => value - series[index])]))]));
   const individual = expectedKeys.map((key) => Math.max(...Object.values(excessByCandidate[key]).map((returns) => independentlyCalculateRealityCheck({ [key]: returns }, bootstrap).pValue)));
   const corrected = independentlyCorrectHolm(individual, policy.declaredLookCount, policy.alpha);
@@ -255,7 +344,7 @@ function verifyGauntletAssessment(request, result, errors) {
     const candidate = assessment.candidates?.[index];
     if (!candidate || candidate.key !== key) { errors.push(`Gauntlet candidate order/key mismatch at ${index}`); return; }
     if (canonicalHash(candidate.returnsByFold) !== canonicalHash(matrix[key])) errors.push(`Gauntlet return series mismatch for ${key}`);
-    if (canonicalHash(candidate.excessReturnsByBaseline) !== canonicalHash(excessByCandidate[key])) errors.push(`Gauntlet baseline-relative return series mismatch for ${key}`);
+    if (!baselineExcessMatch(candidate.excessReturnsByBaseline, excessByCandidate[key])) errors.push(`Gauntlet baseline-relative return series mismatch for ${key}`);
     for (const [name, baseline] of Object.entries(baselineSeries)) {
       const independentlyCalculated = independentlyPairedMetrics(matrix[key], baseline);
       const reported = candidate.metricsVsBaselines?.[name];
@@ -270,7 +359,7 @@ function verifyGauntletAssessment(request, result, errors) {
   });
   for (const [name, series] of Object.entries(baselineSeries)) {
     const recorded = assessment.baselines?.[name];
-    if (canonicalHash(recorded) !== canonicalHash(series)) errors.push(`Gauntlet baseline mismatch: ${name}`);
+    if (!numericSeriesMatch(recorded, series)) errors.push(`Gauntlet baseline mismatch: ${name}`);
   }
 }
 
@@ -363,11 +452,21 @@ function verifyWalkForwardResult(request, result) {
   for (const window of passed) benchmarkMultiplier *= (1 + window.test.summary.benchmarkReturn);
   const recomputedBenchmark = benchmarkMultiplier - 1;
   if (Math.abs(recomputedBenchmark - result.benchmarks.buyAndHold.compoundedReturn) > 1e-9) errors.push(`buyAndHold benchmark mismatch: recomputed ${recomputedBenchmark}, result reports ${result.benchmarks.buyAndHold.compoundedReturn}`);
+  if (request.gauntlet) {
+    const marketPanels = sourceMarketPanels(request);
+    const equalWeightReturns = passed.map((window) => {
+      const values = marketPanels.map(({ candles: marketCandles }) => independentlyBuyAndHoldReturn(marketCandles, window.boundaries.testStartIndex, window.boundaries.testEndIndex, request.execution));
+      return values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    });
+    if (equalWeightReturns.some((value) => !Number.isFinite(value))) errors.push("equalWeightBasket contains a missing market return");
+    const recomputedEqualWeight = independentlyCompound(equalWeightReturns);
+    if (Math.abs(recomputedEqualWeight - result.benchmarks?.equalWeightBasket?.compoundedReturn) > 1e-9) errors.push(`equalWeightBasket benchmark mismatch: recomputed ${recomputedEqualWeight}, result reports ${result.benchmarks?.equalWeightBasket?.compoundedReturn}`);
+  }
 
   // Hash re-verification.
   if (result.hashes) {
     const recomputedRequestHash = request.gauntlet
-      ? canonicalHash({ ...request, candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles } })
+      ? requestHashFromResult(request, result)
       : canonicalHash(request);
     if (recomputedRequestHash !== result.hashes.requestSha256) errors.push(`requestSha256 mismatch: recomputed ${recomputedRequestHash}, result reports ${result.hashes.requestSha256}`);
     const recomputedGridHash = canonicalHash(result.parameterGrid);
@@ -428,11 +527,13 @@ function verifyCandidateTrialFailure(request, result) {
   if (failedRecord && failedRecord.windowIndex >= expectedBoundaries.length) errors.push("failed candidate trial references an unknown fold");
   if (records?.some((record) => record.payload?.windowIndex >= expectedBoundaries.length)) errors.push("candidate trial ledger references an unknown fold");
   if (result.hashes?.gauntletResultSha256 !== canonicalHash(assessment)) errors.push("candidate trial failure assessment hash mismatch");
-  const expectedRequestHash = canonicalHash({
-    ...request,
-    candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles }
-  });
-  if (result.hashes?.requestSha256 !== expectedRequestHash) errors.push("candidate trial failure request hash mismatch");
+  const marketPanels = sourceMarketPanels(request);
+  const independentlyHashedInput = independentlyBuildGauntletInput(request, request.gauntlet.untouchedOosCandles);
+  if (result.hashes?.requestSha256 !== requestHashFromResult(request, result)) errors.push("candidate trial failure request hash mismatch");
+  if (marketPanels.length > 1 && (result.dataset?.datasetContentSha256 !== independentlyHashedInput.datasetContentSha256 || canonicalHash(result.dataset?.markets) !== canonicalHash(independentlyHashedInput.marketHashes))) errors.push("candidate trial failure market dataset hash mismatch");
+  if (assessment?.marketCount !== marketPanels.length || assessment.equalWeightBasket?.marketCount !== marketPanels.length) errors.push("candidate trial failure market count mismatch");
+  if (assessment?.plannedBacktestExecutionCount !== records?.length * marketPanels.length || assessment?.actualBacktestExecutionCount != null) errors.push("candidate trial failure planned market-level execution count mismatch");
+  if (canonicalHash(assessment?.equalWeightBasket?.markets) !== canonicalHash(marketPanels.map(({ market }) => market))) errors.push("candidate trial failure declared market set mismatch");
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }
 

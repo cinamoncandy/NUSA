@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -169,29 +170,41 @@ if (!Number.isSafeInteger(fs.constants.O_NOFOLLOW) || fs.constants.O_NOFOLLOW ==
 }
 
 function makeModules() {
+  const backtestConfigs = [];
   return {
+    backtestConfigs,
     researchDataset: {
       validateResearchCandles(candles) {
         for (const candle of candles) if (!Number.isFinite(candle.close)) throw new Error("invalid synthetic candle");
       },
-      calculateCandleSha256(candles) { return canonicalHash(candles); },
+      calculateCandleSha256(candles) {
+        const canonical = candles.map((candle) => {
+          const output = { market: candle.market, interval: candle.interval, openTime: candle.openTime, closeTime: candle.closeTime, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume };
+          if (candle.quoteVolume != null) output.quoteVolume = candle.quoteVolume;
+          if (candle.tradeCount != null) output.tradeCount = candle.tradeCount;
+          return output;
+        });
+        return createHash("sha256").update(JSON.stringify(canonical), "utf8").digest("hex");
+      },
       candlesToBacktestPoints(candles) { return candles.map((candle) => ({ timestamp: candle.closeTime, close: candle.close })); }
     },
     strategyEngine: { SmaCrossoverStrategy: class { constructor(shortWindow, longWindow) { this.shortWindow = shortWindow; this.longWindow = longWindow; } } },
     backtestEngine: {
       runBacktest(points, factory, config) {
+        backtestConfigs.push({ market: config.market, initialCash: config.initialCash, orderQuantity: config.orderQuantity, maxRealizedLoss: config.riskPolicy?.maxRealizedLoss, maxOrderNotional: config.riskPolicy?.maxOrderNotional, executionCosts: config.executionCosts });
         const strategy = factory();
         const change = points.at(-1).close / points[0].close - 1;
         const paramEdge = ((strategy.shortWindow % 3) - 1) * 0.002;
         const totalReturn = change * 0.1 + paramEdge;
         const equity = config.initialCash * (1 + totalReturn);
-        const benchmark = change - 0.003;
+        const adverseEntryRate = (config.executionCosts?.spreadBps ?? 0) / 20_000 + (config.executionCosts?.slippageBps ?? 0) / 10_000;
+        const benchmark = points.at(-1).close / (points[0].close * (1 + adverseEntryRate) * (1 + config.feeRate)) - 1;
         return {
           metrics: { totalReturn, maxDrawdown: Math.max(0, -totalReturn), feesPaid: 1, turnover: 0.5, initialEquity: config.initialCash, finalEquity: equity },
           performance: { profitFactor: totalReturn > 0 ? 1.5 : 0.5, trades: 2, winRate: totalReturn > 0 ? 0.5 : 0 },
           benchmark: { buyAndHoldReturn: benchmark, outperformance: totalReturn - benchmark },
           equityCurve: [{ timestamp: points[0].timestamp, equity: config.initialCash }, { timestamp: points.at(-1).timestamp, equity }],
-          trades: []
+          decisions: [], trades: [], openPosition: { status: "FLAT" }, finalPaperState: {}
         };
       }
     }
@@ -223,7 +236,7 @@ function baseRequest() {
 test("existing walk-forward runner protects final tail and emits exploration-only corrected report", () => {
   const request = baseRequest();
   const result = runWalkForwardRequest(request, { modules: makeModules() });
-  assert.equal(result.status, "P1_CORE_INCOMPLETE");
+  assert.equal(result.status, "P1_CORE_INCOMPLETE", JSON.stringify(result.failures));
   assert.equal(result.stage, "EXPLORATION");
   assert.equal(result.promotionDecision, "NOT_ELIGIBLE");
   assert.equal(result.gauntlet.completionStatus, "P1_CORE_INCOMPLETE");
@@ -245,6 +258,106 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   const independentMetricsCheck = verifyWalkForwardResult(request, alteredMetrics);
   assert.equal(independentMetricsCheck.status, "FAIL");
   assert.ok(independentMetricsCheck.errors.some((error) => error.includes("baseline metrics mismatch")));
+});
+
+function makeOpaqueOosCandle() {
+  const opaque = {};
+  for (const field of ["market", "interval", "openTime", "closeTime", "open", "high", "low", "close", "volume"]) {
+    Object.defineProperty(opaque, field, { get() { throw new Error("reserved final OOS bytes were accessed"); }, enumerable: true });
+  }
+  return opaque;
+}
+
+function syntheticMarketCandles(market, closeAt) {
+  return Array.from({ length: 60 }, (_, index) => {
+    if (index >= 54) return makeOpaqueOosCandle();
+    const close = closeAt(index);
+    return {
+      market, interval: "1m", openTime: index * 60_000, closeTime: (index + 1) * 60_000,
+      open: close, high: close + 1, low: close - 1, close, volume: 1
+    };
+  });
+}
+
+test("Gauntlet pairs every candidate with an equal-initial-cash multi-market buy-and-hold basket", () => {
+  const request = baseRequest();
+  const alternateCandles = syntheticMarketCandles("KRW-ETH", (index) => 300 - index * 2);
+  request.marketPanels = [{ market: "KRW-ETH", candles: alternateCandles }];
+  request.execution.riskPolicy = { maxRealizedLoss: 100, maxOrderNotional: 1_000 };
+  const modules = makeModules();
+
+  const result = runWalkForwardRequest(request, { modules });
+  assert.equal(result.status, "P1_CORE_INCOMPLETE", JSON.stringify(result.failures));
+  assert.equal(result.gauntlet.marketCount, 2);
+  assert.equal(result.gauntlet.actualBacktestExecutionCount, result.gauntlet.actualTrialCount * 2);
+  assert.equal(result.gauntlet.declaredLookCount, request.gauntlet.declaredLookCount);
+  assert.deepEqual(result.gauntlet.equalWeightBasket, {
+    method: "EQUAL_INITIAL_CASH_BUY_AND_HOLD_NO_REBALANCE",
+    marketCount: 2,
+    markets: ["KRW-BTC", "KRW-ETH"],
+    initialAllocationPerMarket: 5_000,
+    missingMarketDataPolicy: "FAIL_CLOSED"
+  });
+  assert.ok(!result.gauntlet.blockers.some((blocker) => blocker.startsWith("SINGLE_MARKET_ONLY:")));
+  assert.ok(modules.backtestConfigs.length > 0);
+  assert.ok(modules.backtestConfigs.every((entry) => entry.initialCash === 5_000 && entry.orderQuantity === request.execution.orderQuantity && entry.maxRealizedLoss === 50 && entry.maxOrderNotional === 1_000));
+  assert.deepEqual([...new Set(modules.backtestConfigs.map((entry) => entry.market))].sort(), ["KRW-BTC", "KRW-ETH"]);
+
+  const firstWindow = result.windows[0];
+  const { testStartIndex, testEndIndex } = firstWindow.boundaries;
+  const buyHold = (candles) => candles.at(testEndIndex).close / (candles.at(testStartIndex).close * (1 + request.execution.feeRate)) - 1;
+  const expectedPrimary = buyHold(request.candles);
+  const expectedBasket = (expectedPrimary + buyHold(alternateCandles)) / 2;
+  assert.ok(Math.abs(firstWindow.test.summary.benchmarkReturn - expectedBasket) < 1e-12);
+  assert.ok(Math.abs(firstWindow.test.summary.primaryMarketBuyAndHoldReturn - expectedPrimary) < 1e-12);
+  assert.ok(Math.abs(firstWindow.test.summary.equalWeightBasketReturn - expectedBasket) < 1e-12);
+  assert.equal(result.gauntlet.baselines.buyAndHold[0], expectedBasket);
+  assert.equal(result.gauntlet.baselines.equalWeightBasket[0], expectedBasket);
+  assert.equal(result.benchmarks.equalWeightBasket.compoundedReturn, result.gauntlet.baselines.equalWeightBasket.reduce((product, value) => product * (1 + value), 1) - 1);
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+
+  const tampered = structuredClone(result);
+  tampered.windows[0].candidateTestEvaluations[0].summary.equalWeightBasketReturn += 0.01;
+  tampered.windows[0].hashes.candidateTestResultsSha256 = canonicalHash(tampered.windows[0].candidateTestEvaluations);
+  tampered.hashes.gauntletResultSha256 = canonicalHash(tampered.gauntlet);
+  assert.equal(verifyWalkForwardResult(request, tampered).status, "FAIL");
+
+  const alteredTopLevelBasket = structuredClone(result);
+  alteredTopLevelBasket.benchmarks.equalWeightBasket.compoundedReturn += 0.01;
+  assert.ok(verifyWalkForwardResult(request, alteredTopLevelBasket).errors.some((error) => error.includes("equalWeightBasket benchmark mismatch")));
+});
+
+test("multi-market Gauntlet rejects missing or time-misaligned market data before any backtest", () => {
+  for (const invalid of ["missing", "misaligned"]) {
+    const request = baseRequest();
+    const candles = syntheticMarketCandles("KRW-ETH", (index) => 200 + index);
+    if (invalid === "missing") candles.pop();
+    else candles[10] = { ...candles[10], openTime: candles[10].openTime + 60_000 };
+    request.marketPanels = [{ market: "KRW-ETH", candles }];
+    const modules = makeModules();
+    const result = runWalkForwardRequest(request, { modules });
+    assert.equal(result.status, "FAIL");
+    assert.equal(modules.backtestConfigs.length, 0);
+    assert.ok(result.failures.some((failure) => invalid === "missing" ? failure.includes("candle count") : failure.includes("timestamps must exactly align")));
+  }
+});
+
+test("multi-market Gauntlet rejects duplicate, unsorted, and oversized declared market sets", () => {
+  const cases = [
+    { panels: [{ market: "KRW-BTC", candles: [] }], reason: "duplicate market panel" },
+    { panels: [{ market: "KRW-XRP", candles: [] }, { market: "KRW-ETH", candles: [] }], reason: "sorted by market" },
+    { panels: Array.from({ length: 12 }, (_, index) => ({ market: `KRW-${String(index).padStart(2, "0")}`, candles: [] })), reason: "between 1 and 11" }
+  ];
+  for (const { panels, reason } of cases) {
+    const request = baseRequest();
+    request.marketPanels = panels;
+    const modules = makeModules();
+    const result = runWalkForwardRequest(request, { modules });
+    assert.equal(result.status, "FAIL");
+    assert.equal(modules.backtestConfigs.length, 0);
+    assert.ok(result.failures.some((failure) => failure.includes(reason)));
+  }
 });
 
 test("no eligible candidate still emits a verified fail-closed exploration ledger", () => {

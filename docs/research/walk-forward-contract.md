@@ -73,11 +73,43 @@ re-derives every boundary from scratch and checks this directly.
 
 ## Benchmarks
 
-Every window's test result is compared against `CASH` (always flat), `BUY_AND_HOLD`
-(compounded from the real per-window benchmark field the Backtest Engine already
-computes), and `FIXED_PARAMETER_5_20` (the production default 5/20 re-run, unselected,
-on the exact same test windows). All three share the identical dataset, cost
-assumptions, and window boundaries as the Walk-Forward-selected run.
+Non-Gauntlet requests compare each window against `CASH`, primary-market `BUY_AND_HOLD`,
+and `FIXED_PARAMETER_5_20`. The Gauntlet does not add the uncorrected fixed-parameter
+look; it compares against `CASH`, `BUY_AND_HOLD`, and `equalWeightBasket`.
+
+### Gauntlet equal-weight market panel
+
+A Gauntlet request may declare additional markets as `marketPanels`, each with a
+`market` and its own `candles` array. The existing top-level `market` and `candles` are
+the primary member. `marketPanels` must contain 1–11 additional, uniquely named markets
+in ascending lexical order (12 markets maximum including the primary). Every panel must
+have the same candle count, interval, and exact evaluated `openTime`/`closeTime` sequence
+as the primary market. Any missing, invalid, or misaligned candle rejects the whole
+request before a candidate run; no market is substituted and no data is fetched.
+
+The candidate is evaluated independently on every declared market using equal initial
+cash shares (`execution.initialCash / marketCount`) and the same strategy parameters,
+fees, spread, slippage, order quantity, and market-level risk policy. Each subaccount
+starts once and is never rebalanced or transferred. The quote-currency
+`maxRealizedLoss` ceiling is divided evenly across subaccounts so the sum of the
+per-market ceilings does not exceed the request's portfolio ceiling; per-order and
+per-market position limits remain the supplied values.
+
+`equalWeightBasket` buys and holds each declared market at the first test observation,
+with the same equal cash split and configured entry fee/spread/slippage, then marks each
+holding at the last test observation. It makes no interim trades or rebalances. The
+candidate's basket return is calculated from synchronized per-market equity curves,
+summed at every common timestamp. For multi-market requests, the paired
+`BUY_AND_HOLD`/`equalWeightBasket` baseline is this same declared-market basket; the
+primary-market-only buy-and-hold return is reported separately as diagnostic metadata
+and is not used as a portfolio comparator. Single-market requests retain the prior
+behavior and continue to report `SINGLE_MARKET_ONLY` as an evaluator blocker.
+
+Only each market's evaluated prefix is validated and hashed. For Gauntlet requests, the
+reserved terminal OOS tail is used only through array lengths and the reserve boundary;
+its candle fields are not read. Market hashes are included in the request and dataset
+identity. Candidate/look counts remain per strategy parameter and fold; the result also
+records the number of underlying market-level backtest executions.
 
 ## Aggregate Out-of-Sample metrics
 
