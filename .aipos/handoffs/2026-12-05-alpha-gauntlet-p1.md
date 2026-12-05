@@ -41,3 +41,9 @@ These evaluator gaps must not be closed by changing production risk/execution be
 The existing-runner failure/ledger gap is now implemented and covered by synthetic tests. Stop here at the remaining evaluator-contract blockers until a separate owner-approved scope exists. Keep the P1 work order `IN_PROGRESS`; run full local validation and obtain exact-head independent review before any Ready transition. This branch remains local and unreviewed.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `realOrderAuthority=false`, `realTransferAuthority=false`, and `aiAuthority=ZERO_AUTHORITY`.
+
+## 2026-12-06 owner-approved follow-up
+
+The owner approved the first of five separate evaluator contracts: per-trade initial risk and net R provenance. It is tracked separately in `WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R` on branch `codex/alpha-gauntlet-p1-net-r-20261206`, based on the existing P1 candidate head `9b5e6a42a5857c038e9f9b21721a4aa709de06e8`.
+
+Repository inspection found no per-trade risk amount in the existing `PaperRiskPolicy`; cumulative `maxRealizedLoss` is not a valid substitute. The new contract may carry a positive amount from an explicitly supplied risk-layer resolver, but it does not define a risk model. Until a provider is connected, serialized Gauntlet results continue to report net R as unavailable and remain P1-ineligible. The other four evaluator contracts remain out of scope.

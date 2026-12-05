@@ -227,6 +227,9 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   assert.equal(result.stage, "EXPLORATION");
   assert.equal(result.promotionDecision, "NOT_ELIGIBLE");
   assert.equal(result.gauntlet.completionStatus, "P1_CORE_INCOMPLETE");
+  assert.equal(result.windows[0].test.summary.netRMultiple, null);
+  assert.match(result.windows[0].test.summary.netRMultipleUnavailableReason, /no approved risk-layer initial-risk provider/);
+  assert.ok(result.gauntlet.blockers.some((blocker) => blocker.includes("NET_R_MULTIPLE_UNAVAILABLE") && blocker.includes("no approved risk-layer initial-risk provider")));
   assert.ok(result.windows.every((window) => window.status === "EVALUATED"));
   assert.deepEqual(result.untouchedOos, { startIndex: 54, candleCount: 6, accessed: false });
   assert.ok(result.windows.every((window) => window.boundaries.testEndIndex < 54));

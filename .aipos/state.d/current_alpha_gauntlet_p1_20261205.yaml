@@ -1,18 +1,18 @@
 current_alpha_gauntlet_p1_20261205:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   status: IN_PROGRESS
-  branch: codex/alpha-gauntlet-p1-20261205
-  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  code_commit: 2ad99c8021dbf2849e6a457ff30039f18e9eaed9
-  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests 20/20 PASS; changed-JS node --check, git diff --check, Node runtime, platform-independent test scan, Android release contract, AIPOS YAML validation (912 files), and changed-file portability scan (11 files) PASS. Full repository portability, TypeScript build, and pnpm preflight remain incomplete because this is a sparse worktree without tsc/dependencies and disk space is limited."
+  branch: codex/alpha-gauntlet-p1-net-r-20261206
+  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
+  code_commit: pending scoped implementation commit
+  validation: "Parent P1 synthetic suites 20/20 PASS; net-R increment backtest analytics tests 10/10 against edited TypeScript source via Node 24 experimental type transformation; platform-independent test scan, changed JavaScript syntax, git diff --check, AIPOS status/YAML validation (912 files) PASS. Full TypeScript build and pnpm preflight remain incomplete because this sparse worktree has no tsc/dependencies and disk space is limited."
   completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
   blockers:
-    - "Initial per-trade risk is absent from the reused result contract; R multiple is unavailable."
+    - "A per-trade risk provenance contract is in progress under WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R; no actual risk-layer provider is configured, so Gauntlet R remains unavailable and candidates stay ineligible."
     - "Single-market request cannot produce a cross-market equal-weight basket."
     - "Close-only BacktestPoint cannot model adverse OHLC same-bar stop/target fills."
     - "Synchronous runner does not enforce CPU, wall-time, or memory caps."
     - "Frozen-finalist one-time terminal holdout audit remains pending."
-    - "Per-trade R multiple, multi-market equal-weight baseline, OHLC same-bar fills, and hard CPU/wall/memory caps require separate owner-approved evaluator contracts."
+    - "Multi-market equal-weight baseline, OHLC same-bar fills, hard CPU/wall/memory caps, and terminal-holdout audit still require their own owner-approved evaluator contracts."
     - "Exact-head independent review and full validation remain pending."
-  next: "Stop at the remaining evaluator-contract blockers. Obtain separate owner-approved scope before changing execution/risk semantics; do not inspect sealed data or run experiments. Complete full validation and exact-head independent review before any Ready transition."
+  next: "Complete and validate the separately approved per-trade risk provenance work order, then stop for exact-head review. Do not inspect sealed data or run experiments; keep all remaining evaluator contracts separately scoped."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

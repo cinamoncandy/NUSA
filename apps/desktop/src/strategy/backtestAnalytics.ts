@@ -10,7 +10,35 @@ export interface MatchedTrade {
   readonly grossPnL: number;
   readonly netPnL: number;
   readonly holdingDuration: number;
+  /** Present on trades emitted by matchTrades; optional for hand-built analytics fixtures. */
+  readonly risk?: MatchedTradeRisk;
 }
+
+export type TradeRiskUnavailableReason =
+  | "RISK_LAYER_NOT_CONFIGURED"
+  | "RISK_AMOUNT_NOT_PROVIDED"
+  | "RISK_AMOUNT_INVALID"
+  | "RISK_LAYER_FAILED"
+  | "NET_PNL_INVALID"
+  | "NET_R_MULTIPLE_INVALID";
+
+export type MatchedTradeRisk =
+  | {
+      readonly status: "AVAILABLE";
+      /** Total initial risk amount reported for the BUY fill that opened this lot. */
+      readonly initialRiskAmount: number;
+      /** Portion of initialRiskAmount assigned to this matched exit quantity. */
+      readonly allocatedRiskAmount: number;
+      readonly netRMultiple: number;
+    }
+  | {
+      readonly status: "UNAVAILABLE";
+      readonly reason: TradeRiskUnavailableReason;
+    };
+
+export type InitialRiskAmountObservation =
+  | { readonly status: "PROVIDED"; readonly amount: unknown }
+  | { readonly status: "UNAVAILABLE"; readonly reason: TradeRiskUnavailableReason };
 
 export interface OpenPositionAnalysis {
   readonly status: "FLAT" | "OPEN_POSITION";
@@ -52,7 +80,11 @@ export interface EquityAnalytics {
 
 export interface EquityPoint { readonly timestamp: number; readonly equity: number; }
 
-interface OpenLot { readonly timestamp: number; readonly price: number; remaining: number; remainingFee: number; }
+type OpenLotRisk =
+  | { readonly status: "AVAILABLE"; readonly initialRiskAmount: number; remainingRiskAmount: number }
+  | { readonly status: "UNAVAILABLE"; readonly reason: TradeRiskUnavailableReason };
+
+interface OpenLot { readonly timestamp: number; readonly price: number; remaining: number; remainingFee: number; risk: OpenLotRisk; }
 
 const immutable = <T>(value: T): Readonly<T> => Object.freeze(value);
 const numeric = (value: number, name: string): void => { if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be finite and non-negative`); };
@@ -70,10 +102,47 @@ const numeric = (value: number, name: string): void => { if (!Number.isFinite(va
  * market could actually hold is never rounded away, and a residue never survives.
  */
 const QUANTITY_DUST = 1e-12;
+const TRADE_RISK_UNAVAILABLE_REASONS: readonly TradeRiskUnavailableReason[] = Object.freeze([
+  "RISK_LAYER_NOT_CONFIGURED", "RISK_AMOUNT_NOT_PROVIDED", "RISK_AMOUNT_INVALID",
+  "RISK_LAYER_FAILED", "NET_PNL_INVALID", "NET_R_MULTIPLE_INVALID"
+]);
 
 const isDust = (quantity: number): boolean => Math.abs(quantity) <= QUANTITY_DUST;
 
-export function matchTrades(orders: readonly PaperOrder[]): TradeMatchResult {
+function initialRiskForOrder(orderId: string, observations?: ReadonlyMap<string, InitialRiskAmountObservation>): OpenLotRisk {
+  const observation = observations?.get(orderId);
+  if (observation == null) return { status: "UNAVAILABLE", reason: "RISK_LAYER_NOT_CONFIGURED" };
+  if (observation.status === "UNAVAILABLE") {
+    return TRADE_RISK_UNAVAILABLE_REASONS.includes(observation.reason)
+      ? observation
+      : { status: "UNAVAILABLE", reason: "RISK_AMOUNT_INVALID" };
+  }
+  if (observation.status !== "PROVIDED") return { status: "UNAVAILABLE", reason: "RISK_AMOUNT_INVALID" };
+  if (observation.amount == null) return { status: "UNAVAILABLE", reason: "RISK_AMOUNT_NOT_PROVIDED" };
+  if (typeof observation.amount !== "number" || !Number.isFinite(observation.amount) || observation.amount <= 0) {
+    return { status: "UNAVAILABLE", reason: "RISK_AMOUNT_INVALID" };
+  }
+  return { status: "AVAILABLE", initialRiskAmount: observation.amount, remainingRiskAmount: observation.amount };
+}
+
+function matchedRiskForLot(lot: OpenLot, matchedQuantity: number, remainingLotQuantity: number, netPnL: number): { risk: MatchedTradeRisk; allocatedRiskAmount?: number } {
+  if (lot.risk.status === "UNAVAILABLE") return { risk: lot.risk };
+  const allocatedRiskAmount = matchedQuantity === remainingLotQuantity
+    ? lot.risk.remainingRiskAmount
+    : lot.risk.remainingRiskAmount * (matchedQuantity / remainingLotQuantity);
+  if (!Number.isFinite(netPnL)) return { risk: { status: "UNAVAILABLE", reason: "NET_PNL_INVALID" }, allocatedRiskAmount };
+  if (!Number.isFinite(allocatedRiskAmount) || allocatedRiskAmount <= 0) {
+    return { risk: { status: "UNAVAILABLE", reason: "RISK_AMOUNT_INVALID" }, allocatedRiskAmount };
+  }
+  const netRMultiple = netPnL / allocatedRiskAmount;
+  if (!Number.isFinite(netRMultiple)) return { risk: { status: "UNAVAILABLE", reason: "NET_R_MULTIPLE_INVALID" }, allocatedRiskAmount };
+  return {
+    risk: { status: "AVAILABLE", initialRiskAmount: lot.risk.initialRiskAmount, allocatedRiskAmount, netRMultiple },
+    allocatedRiskAmount
+  };
+}
+
+export function matchTrades(orders: readonly PaperOrder[], riskObservations?: ReadonlyMap<string, InitialRiskAmountObservation>): TradeMatchResult {
   const lots: OpenLot[] = [];
   const trades: MatchedTrade[] = [];
   const chronological = [...orders].sort((left, right) => Date.parse(left.filledAt) - Date.parse(right.filledAt) || left.id.localeCompare(right.id));
@@ -82,7 +151,7 @@ export function matchTrades(orders: readonly PaperOrder[]): TradeMatchResult {
     if (!Number.isFinite(timestamp)) throw new Error("trade order filledAt must be a valid timestamp");
     numeric(order.quantity, "trade order quantity"); numeric(order.price, "trade order price"); numeric(order.fee, "trade order fee");
     if (isDust(order.quantity)) throw new Error("trade order quantity must be positive");
-    if (order.side === "BUY") { lots.push({ timestamp, price: order.price, remaining: order.quantity, remainingFee: order.fee }); continue; }
+    if (order.side === "BUY") { lots.push({ timestamp, price: order.price, remaining: order.quantity, remainingFee: order.fee, risk: initialRiskForOrder(order.id, riskObservations) }); continue; }
     let quantity = order.quantity;
     let remainingExitFee = order.fee;
     while (!isDust(quantity)) {
@@ -92,7 +161,12 @@ export function matchTrades(orders: readonly PaperOrder[]): TradeMatchResult {
       const entryFee = lot.remainingFee * (matchedQuantity / lot.remaining);
       const exitFee = remainingExitFee * (matchedQuantity / quantity);
       const grossPnL = (order.price - lot.price) * matchedQuantity;
-      trades.push(immutable({ entryTime: lot.timestamp, exitTime: timestamp, entryPrice: lot.price, exitPrice: order.price, quantity: matchedQuantity, fees: entryFee + exitFee, grossPnL, netPnL: grossPnL - entryFee - exitFee, holdingDuration: timestamp - lot.timestamp }));
+      const netPnL = grossPnL - entryFee - exitFee;
+      const riskResult = matchedRiskForLot(lot, matchedQuantity, lot.remaining, netPnL);
+      trades.push(immutable({ entryTime: lot.timestamp, exitTime: timestamp, entryPrice: lot.price, exitPrice: order.price, quantity: matchedQuantity, fees: entryFee + exitFee, grossPnL, netPnL, holdingDuration: timestamp - lot.timestamp, risk: riskResult.risk }));
+      if (lot.risk.status === "AVAILABLE" && riskResult.allocatedRiskAmount != null) {
+        lot.risk.remainingRiskAmount = Math.max(0, lot.risk.remainingRiskAmount - riskResult.allocatedRiskAmount);
+      }
       lot.remaining -= matchedQuantity; lot.remainingFee -= entryFee; quantity -= matchedQuantity; remainingExitFee -= exitFee;
       if (isDust(lot.remaining)) lots.shift();
     }

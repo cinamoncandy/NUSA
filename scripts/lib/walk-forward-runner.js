@@ -273,7 +273,7 @@ function summarize(result) {
     initialEquity: result.metrics.initialEquity,
     finalEquity: result.metrics.finalEquity,
     netRMultiple: null,
-    netRMultipleUnavailableReason: "the reused BacktestResult trade contract does not record an initial per-trade risk amount"
+    netRMultipleUnavailableReason: "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable"
   };
 }
 
@@ -443,7 +443,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
       turnover: windowResults.reduce((sum, item) => sum + (item.metrics.turnover ?? 0), 0),
       averageMarketExposure: windowResults.reduce((sum, item) => sum + (item.performance.exposure ?? 0), 0) / Math.max(1, windowResults.length),
       netRMultiple: null,
-      netRMultipleUnavailableReason: "the reused BacktestResult trade contract does not record an initial per-trade risk amount",
+      netRMultipleUnavailableReason: "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
       meanReturnConfidenceInterval: bootstrapMeanInterval(candidateReturns, { replicates: policy.bootstrap.replicates, seed: (policy.bootstrap.seed + index + 17) >>> 0 }),
       regimeMetrics,
       metricsVsBaselines: metrics,
@@ -484,7 +484,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     regimeRule: { type: "FIXED_LOOKBACK_RETURN_THRESHOLD", lookbackCandles: policy.regimeLookbackCandles, threshold: policy.regimeThreshold, labels: regimes.map((entry) => entry.label) },
     ledger: { records: ledgerRecords, recordCount: ledgerRecords.length, tailHash: ledgerRecords.at(-1)?.hash ?? "0".repeat(64) },
     blockers: [
-      "NET_R_MULTIPLE_UNAVAILABLE: the reused BacktestResult trade contract has no initial per-trade risk amount",
+      "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
       "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
@@ -711,7 +711,7 @@ function buildCandidateTrialFailureResult(request, modules, error) {
       tailHash: trialRecords.at(-1)?.hash ?? "0".repeat(64)
     },
     blockers: [
-      "NET_R_MULTIPLE_UNAVAILABLE: the reused BacktestResult trade contract has no initial per-trade risk amount",
+      "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
       "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",

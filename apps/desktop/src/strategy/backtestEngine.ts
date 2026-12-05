@@ -1,6 +1,6 @@
 import { PaperBroker, type PaperOrder, type PaperRiskPolicy, type PaperSide } from "../paper/paperBroker";
 import { StrategyEngine, type StrategySignal, type TradingStrategy } from "./strategyEngine";
-import { analyzeEquityCurve, calculateExposure, calculatePerformanceMetrics, matchTrades, type EquityAnalytics, type MatchedTrade, type OpenPositionAnalysis, type PerformanceMetrics } from "./backtestAnalytics";
+import { analyzeEquityCurve, calculateExposure, calculatePerformanceMetrics, matchTrades, type EquityAnalytics, type InitialRiskAmountObservation, type MatchedTrade, type OpenPositionAnalysis, type PerformanceMetrics } from "./backtestAnalytics";
 
 export interface BacktestPoint {
   readonly timestamp: number;
@@ -12,6 +12,15 @@ export interface BacktestExecutionCosts {
   readonly slippageBps?: number;
 }
 
+export interface BacktestInitialRiskContext {
+  readonly order: PaperOrder;
+  readonly signal: StrategySignal;
+  readonly signalTimestamp: number;
+  readonly executionTimestamp: number;
+}
+
+export type BacktestInitialRiskAmountResolver = (context: BacktestInitialRiskContext) => unknown;
+
 export interface BacktestConfig {
   readonly market?: string;
   readonly initialCash?: number;
@@ -19,6 +28,12 @@ export interface BacktestConfig {
   readonly orderQuantity?: number;
   readonly riskPolicy?: PaperRiskPolicy;
   readonly executionCosts?: BacktestExecutionCosts;
+  /**
+   * Optional research metadata hook. The existing risk layer must supply its
+   * already-computed quote-currency risk amount for a successful BUY fill.
+   * This hook never changes order sizing, fill price, or broker risk policy.
+   */
+  readonly initialRiskAmountResolver?: BacktestInitialRiskAmountResolver;
   /** Historical observations used only to initialize Strategy state before scored points begin. */
   readonly warmupPoints?: readonly BacktestPoint[];
 }
@@ -202,6 +217,7 @@ export function runBacktest(
 
   const decisions: MutableBacktestDecision[] = [];
   const equityCurve: Array<{ timestamp: number; equity: number }> = [];
+  const initialRiskObservations = new Map<string, InitialRiskAmountObservation>();
   let pendingExecution: PendingExecution | undefined;
   let tradedNotional = 0;
   let fillCount = 0;
@@ -231,6 +247,23 @@ export function runBacktest(
           attemptedPrice,
           new Date(point.timestamp)
         );
+        if (order.side === "BUY" && config.initialRiskAmountResolver != null) {
+          try {
+            initialRiskObservations.set(order.id, {
+              status: "PROVIDED",
+              amount: config.initialRiskAmountResolver(Object.freeze({
+                order,
+                signal: pendingDecision.signal,
+                signalTimestamp: pendingDecision.signalTimestamp,
+                executionTimestamp: point.timestamp
+              }))
+            });
+          } catch {
+            // Risk metadata must never change the outcome of the simulated fill.
+            // The unmatched/invalid risk value remains explicitly unavailable.
+            initialRiskObservations.set(order.id, { status: "UNAVAILABLE", reason: "RISK_LAYER_FAILED" });
+          }
+        }
         pendingDecision.order = order;
         pendingDecision.outcome = "FILLED";
         tradedNotional += order.quantity * order.price;
@@ -303,7 +336,7 @@ export function runBacktest(
     costs
   );
   const orders = frozenDecisions.flatMap((decision) => decision.order == null ? [] : [decision.order]);
-  const matched = matchTrades(orders);
+  const matched = matchTrades(orders, initialRiskObservations);
   const exposure = calculateExposure(orders, points[0]!.timestamp, points[points.length - 1]!.timestamp);
   const performance = calculatePerformanceMetrics(matched.trades, exposure);
   const equityAnalytics = analyzeEquityCurve(equityCurve, performance.netProfit);

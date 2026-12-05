@@ -1,0 +1,13 @@
+current_alpha_gauntlet_net_r_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-net-r-20261206
+  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
+  code_commit: pending
+  scope: "Per-trade initial-risk provenance and after-cost net R metadata only; no broker or risk-policy behavior changes."
+  blockers:
+    - "No actual initial-risk provider is present in the existing risk layer; the serialized Gauntlet path must still report R unavailable."
+    - "No candidate-level R aggregation convention is defined by this scoped order."
+    - "Full TypeScript build, repository preflight, and independent exact-head review are pending."
+  validation: "10 backtest analytics tests, 20 Gauntlet tests, platform-independent test scan, JS syntax, AIPOS validation (912 YAML files), and git diff --check passed. TypeScript static build and pnpm preflight not run."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

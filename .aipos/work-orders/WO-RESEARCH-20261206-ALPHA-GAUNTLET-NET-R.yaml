@@ -1,0 +1,76 @@
+id: WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R
+title: "Add explicit per-trade initial-risk provenance and net R reporting to the reused Alpha Gauntlet backtest contract"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: "independent reviewer pending; no review or approval claimed"
+authority_impact: none
+owner_decision: >-
+  On 2026-12-06 the owner approved the recommended per-trade R contract as the first
+  separately scoped Alpha Gauntlet evaluator item: use only the positive initial risk
+  amount supplied by the existing risk layer at trade entry; calculate after-cost
+  realized PnL divided by that amount; mark missing or non-positive values unavailable;
+  never infer the denominator from loss, drawdown, or PnL. Proceed with this item only.
+
+coordination:
+  duplicate_check:
+    checked_on: 2026-12-06
+    result: "Read-only repository search found no per-trade initial-risk provider in PaperRiskPolicy, BacktestConfig, MatchedTrade, or the current Alpha Gauntlet runners. Existing maxRealizedLoss is cumulative and is not a per-trade denominator."
+    related_work:
+      - "WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3: parent Gauntlet evaluator; remains IN_PROGRESS."
+      - "WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON: depends on reviewed P1 and remains blocked."
+  lease: "Local implementation lease acquired for branch codex/alpha-gauntlet-p1-net-r-20261206, based on the existing P1 candidate head 9b5e6a42a5857c038e9f9b21721a4aa709de06e8. This work order does not overlap the other four separately approved evaluator contracts."
+
+objective: >-
+  Preserve a trustworthy per-trade risk denominator and after-cost net R multiple in
+  the existing backtest result contract without changing order sizing, fill behavior,
+  broker risk limits, or any production authority. Missing risk provenance must remain
+  visibly unavailable and cannot support P1 eligibility.
+
+scope:
+  contract:
+    - "A successful BUY fill may receive an optional initialRiskAmount from an explicitly supplied risk-layer resolver. The value is the total quote-currency risk amount for that filled entry lot, calculated by the risk layer at entry."
+    - "For each FIFO matched exit quantity, allocate the entry lot's initial risk proportionally to the closed quantity. Record both the original entry risk amount and the allocated risk amount."
+    - "netRMultiple is the matched trade's after-cost netPnL divided by allocatedRiskAmount. No aggregate candidate statistic is defined by this order."
+    - "No resolver, missing amount, non-finite amount, zero/negative amount, resolver exception, or invalid PnL must produce an explicit UNAVAILABLE reason. Do not derive or substitute risk from maxRealizedLoss, drawdown, entry price, exit price, or realized PnL."
+    - "Risk metadata must not change broker decisions, fill price, position size, or order result. Existing Gauntlet JSON requests have no approved risk-layer resolver; they must continue to report net R unavailable and remain P1-ineligible."
+  allowed_paths:
+    - "apps/desktop/src/strategy/backtestAnalytics.ts"
+    - "apps/desktop/src/strategy/backtestEngine.ts"
+    - "tests/backtest-analytics.test.js"
+    - "tests/walk-forward-gauntlet.test.js"
+    - "scripts/lib/walk-forward-runner.js"
+    - ".aipos/work-orders/WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_net_r_20261206.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_p1_20261205.yaml"
+    - ".aipos/handoffs/2026-12-06-alpha-gauntlet-net-r.md"
+    - ".aipos/handoffs/2026-12-05-alpha-gauntlet-p1.md"
+  forbidden:
+    - "Changing PaperRiskPolicy limits or introducing stop/target behavior."
+    - "Changing broker, live order, capital, permissions, production, cloud/mobile, or release behavior."
+    - "Inferring risk denominators from realized loss, drawdown, PnL, or price movement."
+    - "Reading market data, research manifests, registry/checkpoint, Cohort1, sealed holdout, or order-book values; running any experiment or model comparison."
+    - "Changing equal-weight fills, OHLC execution, compute isolation, or terminal holdout contracts, each of which has its own owner-approved work order."
+
+acceptance:
+  - "The risk resolver is optional metadata only and is called only after a successful BUY fill; its failure cannot change the fill outcome."
+  - "A valid positive finite amount yields an after-cost net R multiple for each matched trade."
+  - "Partial exits allocate total initial risk proportionally, without duplicating the full denominator across every partial close."
+  - "Missing and invalid risk amounts remain UNAVAILABLE with fixed reason codes; no fallback inference exists."
+  - "Synthetic tests prove resolver non-interference, BUY-only invocation, missing/invalid/throwing behavior, and partial-exit allocation."
+  - "The serialized Gauntlet runner continues to expose the absent risk-layer source as a blocker and cannot promote a candidate based on this contract alone."
+  - "Only synthetic tests and source-level checks are used. No data experiment, external push, PR, review, Ready transition, merge, or release."
+
+implementation_progress:
+  branch: codex/alpha-gauntlet-p1-net-r-20261206
+  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
+  code_commit: "pending local implementation commit"
+  completed: "The existing backtest contract now accepts an optional provenance-only risk-layer resolver, attaches explicit AVAILABLE/UNAVAILABLE net-R metadata to matched trades, and allocates entry risk proportionally across partial FIFO exits. The resolver is called only after a successful BUY fill and cannot change broker execution. The serialized Gauntlet request still has no provider, so its R metric remains unavailable and candidates remain ineligible."
+  validation: "Existing backtest analytics tests were run against the edited TypeScript source via Node 24 experimental type transformation and an ephemeral extension-resolution loader: 10/10 PASS. Walk-forward/parameter-robustness synthetic suites: 20/20 PASS. Platform-independent test validator, changed JavaScript syntax, git diff --check, AIPOS work-order status and YAML validation (912 files) PASS. A static TypeScript build and pnpm preflight were not run: no tsc/dependencies are installed in this sparse worktree."
+  unresolved:
+    - "No existing risk layer currently supplies initialRiskAmount; no actual Gauntlet run can produce available net R."
+    - "Candidate-level aggregation of per-trade R is intentionally outside this order; per-trade values only are defined."
+    - "Independent review and exact-head full validation remain pending."
+  next: "Finish only this per-trade provenance contract and tests. Then stop; do not proceed to the next owner-approved contract until this scoped head is validated and reviewed."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

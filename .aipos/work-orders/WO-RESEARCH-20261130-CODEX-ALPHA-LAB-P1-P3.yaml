@@ -29,11 +29,11 @@ blocked_until_owner:
   - "X6 TimesFM harness (needs E3 weights source, licence and runner)"
 report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data was touched."
 implementation_progress:
-  updated_on: 2026-12-05
-  branch: codex/alpha-gauntlet-p1-20261205
-  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  latest_code_commit: 2ad99c8021dbf2849e6a457ff30039f18e9eaed9
-  completed_increment: "Walk-forward and parameter-robustness candidate attempts now emit sanitized hash-chained success/failure records. Both runners append attempts through the existing bounded ledger writer; failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI appends completed exploration summaries only after independent verification, while direct in-memory calls retain a persistence-pending blocker."
-  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests: 20/20 PASS; changed JavaScript node --check, git diff --check, Node runtime check, platform-independent test scan, Android release contract, AIPOS YAML validation (912 files), and changed-file portability scan (11 files) PASS. Full repository portability scan, TypeScript build, and pnpm preflight remain incomplete because this is a sparse worktree without tsc/dependencies and disk space is limited."
-  unresolved: "Per-trade R risk amount, multi-market equal-weight fills, OHLC stop/target execution, hard CPU/wall/memory budgets, and the separate one-time terminal-holdout audit remain open. These require a separate owner-approved evaluator contract. Exact-head independent review and full validation also remain pending."
-  next: "Stop at the remaining evaluator-contract blockers; do not change production risk/execution semantics, inspect sealed data, or run experiments under this work order. Obtain separate owner-approved scope, then continue sequentially and complete full validation plus exact-head independent review before any Ready transition."
+  updated_on: 2026-12-06
+  branch: codex/alpha-gauntlet-p1-net-r-20261206
+  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
+  latest_code_commit: pending scoped implementation commit
+  completed_increment: "The 2026-12-05 trial-ledger increment remains on the parent candidate branch. Owner approval now scopes the per-trade initial-risk provenance contract as a separate work order WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R; implementation is limited to that contract and does not create a risk model or alter broker behavior."
+  validation: "Parent P1 tests remain 20/20 PASS; this net-R increment adds 10/10 backtest analytics tests executed against edited TypeScript source via Node 24 experimental type transformation. Platform-independent test scan, changed JavaScript syntax, git diff --check, AIPOS status/YAML validation (912 files) PASS. Full TypeScript build and pnpm preflight remain incomplete because the sparse worktree has no tsc/dependencies and disk space is limited."
+  unresolved: "WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R is implementing per-trade R provenance; the current risk layer still supplies no initialRiskAmount and the serialized Gauntlet runner must remain NOT_ELIGIBLE until a provider exists. Multi-market equal-weight fills, OHLC stop/target execution, hard CPU/wall/memory budgets, and the one-time terminal-holdout audit remain separate owner-approved contracts. Exact-head independent review and full validation remain pending."
+  next: "Finish and validate only WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R, then stop for exact-head review. Do not inspect sealed data or run experiments. Continue another evaluator contract only in its own approved work order after this scoped head is validated and reviewed."
