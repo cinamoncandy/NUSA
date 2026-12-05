@@ -1,0 +1,33 @@
+id: WO-OPS-20261203-BACKUP-IO-CAP-DATASCALE
+title: "Release backup: raise the 1 MiB/s I/O cap that was sized for the old small host, so a PAPER release backup finishes inside its time limit"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: codex
+reviewer: independent non-author (fresh read-only session)
+authority_impact: none
+owner_request: "2026-12-03. A normal PAPER release must run the state backup before activation. On the Datascale host the backup took 2 h 20 min on 2026-11-30 and hit the 180 minute step limit on 2026-12-02 (run 323). The owner approved looking for the cause and fixing it."
+facts_read:
+  - "deploy/oracle/nusa-release-step.sh, backup verb: the backup child runs in a transient systemd scope with IOReadBandwidthMax and IOWriteBandwidthMax set to 1048576 bytes per second (exactly 1 MiB/s) on the single backing disk, at nice 19, and fails closed (no uncapped fallback) when the topology is not a single verified disk."
+  - "Host facts read from the owner's terminal on 2026-12-03: RAM 7.8 GiB (about 6.8 GiB available, no swap), 4 CPUs, one 80 GB disk (sda), nusa.service has IOWeight=1000 and no MemoryMax or MemoryHigh. Live state: state.sqlite 3.8 GiB, plus 1.2 GiB and 0.5 GiB of replay snapshot files, WAL 24 MiB. The newest weekly backups seen: 1.3 GiB (2026-11-08) and 1.9 GiB (2026-11-15)."
+  - "Arithmetic: reading 3.8 GiB at 1 MiB/s takes about 65 min; the backup writes a copy and then re-reads it to verify, so about 2 to 3 hours; the time grows with the database. The 1 MiB/s value appears to come from the earlier 1 GB RAM host."
+  - "The kernel log on the host shows no disk I/O errors; the 'wal_checkpoint skipped: disk I/O error' line in run 323 is an SQLite message while the runtime uses the same database."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No change to what is backed up, to the verification of the backup, to the fail-closed topology checks, to activation, rollback or any gate."
+  - "The cap stays a hard cap in the same systemd scope (never removed, never an uncapped fallback). Only the number changes, and it becomes a named constant with a documented minimum and maximum (refuse values below 1 MiB/s or above 64 MiB/s)."
+  - "Proposed value: 16 MiB/s for both read and write (about 4 minutes per pass of the 3.8 GiB database, about 12 minutes in total), because the host has 7.8 GiB RAM, 4 CPUs and one disk and the runtime has IOWeight 1000 against the scope's nice 19. The owner decides the number; the work order text must state it plainly."
+  - "The helper is a root-owned file the release workflow proves by SHA (HELPER_SHA) before the backup. A change here needs the owner to install the reviewed helper on the host by hand before the next release; the work order must say so and the PR must give the new helper SHA-256."
+  - "The existing backup timeouts (180 min step, 190 min job) stay unchanged; they remain a safety net."
+  - "One branch, one draft PR, a non-author review of the exact head, no self-approval, no merge by the author. Release-path-sensitive: the owner says Ready."
+deliverables:
+  - id: K1
+    what: "Replace the literal 1048576 in both IOReadBandwidthMax and IOWriteBandwidthMax of the backup verb by one named constant (default 16 MiB/s), with the minimum and maximum checks, and a comment that states the old value, the new value and why."
+  - id: K2
+    what: "Tests (tests/oracle-backup-helper-proof.test.js and the existing release-step tests): both limits use the same constant; a value below the minimum or above the maximum is refused; the topology fail-closed paths and the nice 19 and scope are unchanged; the helper SHA proof test is updated to the new helper."
+  - id: K3
+    what: "A short note in the host runbook (docs/operations/oracle-p1-008-runbook.md or its renamed successor) with the exact steps for the owner to install the reviewed helper and verify its SHA-256 before the next release."
+acceptance_tests:
+  - "T1 every case of K2 passes and fails when its check is removed (mutation-checked); the existing helper-proof and release workflow tests pass unchanged except where the helper SHA is updated."
+  - "T2 validate-workflow-authority-map, validate-workflow-action-pins, validate-platform-independent-tests and validate-repository-portability pass."
+allowed_paths: ["deploy/oracle/nusa-release-step.sh", "tests/oracle-backup-helper-proof.test.js", "tests/release-*.test.js and tests/oracle-*.test.js (only where the helper SHA or the limit constant is pinned)", "docs/operations/oracle-p1-008-runbook.md", ".aipos/handoffs/ and .aipos/state.d/ entries"]
+forbidden_paths: [".github/workflows/**", "the sqlite-backup.js verification logic", "any policy, threshold, limit or capital file", "any host action"]
+out_of_scope: ["running the release", "changing what or how often the weekly backups run", "the disk space of the host"]

@@ -1,0 +1,69 @@
+current_alpha_lab_status_v2_server_s3_20261204:
+  work_order: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
+  status: PENDING_FRESH_NONAUTHOR_REVIEW
+  branch: fix/alpha-lab-status-v2-review-findings
+  base_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
+  original_pull_request: 3448
+  original_merge_commit_sha: 2b6a304b9186d29c53c001510019c7eac4e756ff
+  pull_request: 3449
+  pull_request_state: OPEN_DRAFT
+  prior_reviewed_head_sha: 07f9d084ccd9a448af95fe36750047f23bfe5bb4
+  prior_review_result: ACCEPT_WITH_P2
+  latest_code_test_commit_sha: 02292ec5b7b35bfb1de43951aa8768af663660531
+  latest_code_test_validation: "Node 24 focused source and HTTP tests 28/28 pass. The new backward wall-clock jump test fails under a temporary wall-clock interval mutant; mutation was restored."
+  latest_reviewed_pr_head_sha: 4628f366b9a93c2ad153a8fb6901609b351486d3
+  latest_review_result: ACCEPT_WITH_P3
+  latest_review_source: OWNER_PROVIDED_NON_AUTHOR_REVIEW_REPORT
+  latest_review_validation: "Exact-head GitHub checks 6/6 pass: CI 47254415690, Actual PAPER 47254415724, Activation 47254415676, Transport 47254415708, Capability 47254415688, Broker 47254415817. Reviewer performed static review; independent local test and mutation execution were not performed."
+  latest_review_findings:
+    p3_aipos_state_sync: "Resolved by this handoff/state reconciliation: record the exact reviewed head, CI runs, review result and next candidate separately."
+    p3_backward_wall_clock_test: "Added test coverage in code commit 02292ec5; a wall-clock timing mutation was detected locally."
+  local_candidate_code_sha: 02292ec5b7b35bfb1de43951aa8768af663660531
+  remote_pr_head_before_previous_push: 4628f366b9a93c2ad153a8fb6901609b351486d3
+  previous_push_result: "Code/test commit 02292ec5 and AIPOS commit cc21749a were pushed successfully to the existing Draft branch."
+  last_remote_pr_head_before_current_state_update: cc21749a7f7f6f9abad59bbf68df499b09a4d001
+  last_verified_exact_head_ci_sha: cc21749a7f7f9abad59bbf68df499b09a4d001
+  last_verified_exact_head_ci_result: PASS_6_OF_6
+  last_verified_exact_head_ci_runs:
+    ci: 47263010236
+    actual_paper: 47263010426
+    read_only_broker: 47263010354
+    live_capability: 47263010285
+    live_activation: 47263010626
+    live_transport: 47263010284
+  previously_checked_pr_head_sha: c18fd59659a33b3196b437f1c6ddfc8fc161cd52
+  previously_checked_pr_head_result: PASS_6_OF_6
+  previously_reviewed_pr_head_sha: c18fd59659a33b3196b437f1c6ddfc8fc161cd52
+  previously_reviewed_pr_head_result: ACCEPT_WITH_P3
+  previously_review_source: OWNER_PROVIDED_REVIEW_REPORT
+  previously_checked_pr_head_runs:
+    ci: 47250177583
+    actual_paper: 47250177573
+    read_only_broker: 47250177552
+    live_capability: 47250177577
+    live_activation: 47250177608
+    live_transport: 47250177581
+  authority_impact: none
+  changed_paths:
+    - .aipos/handoffs/2026-12-04-alpha-lab-status-v2-server-s3.md
+    - .aipos/state.d/current_alpha_lab_status_v2_server_s3_20261204.yaml
+    - apps/cloud/src/alphaLabStatusV2Source.test.ts
+    - apps/cloud/src/alphaLabStatusV2Source.ts
+  repairs:
+    - "P2: refresh() itself enforces the five-minute retry interval for HTTP, direct, and timer callers, including failed attempts."
+    - "P2: runtime disable closes the production source, clears its timer, aborts pending reads, and generation-checks loads and cache writes so late responses cannot succeed after re-enable."
+    - "P2: timer shutdown regression now toggles the dynamic predicate and advances the timer without invoking load(); it also verifies that a later load can restart refresh."
+    - "P3: branch, base, and changed_paths identify the actual follow-up PR."
+    - "P3: distinct synthetic snapshots make the generation cache-write guard observable in the race regression."
+    - "P3: the five-minute refresh interval uses monotonic time; publication age remains wall-clock based."
+    - "P3: the prior exact-head CI result and the new pending candidate are explicitly distinguished."
+    - "P3: a backward wall-clock jump regression test now verifies that monotonic time still permits refresh exactly at the five-minute boundary."
+  behavior: "V1 response remains unchanged when schema is absent; exactly one schema=2 selects the validated v2 snapshot. Source remains read-only and disabled by default. Refresh attempts are throttled inside refresh() to at most once per five-minute interval using a monotonic clock; publication dates and maximum age use wall time. Disable clears the timer, aborts tracked requests, and invalidates in-flight generations. Stale snapshots become UNKNOWN, lose review, and withhold published returns; future-dated published points are refused."
+  source_gate: "NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED must equal true before any raw.githubusercontent.com request. It remains unset; host allow-list, host configuration, deployment, and orders were not changed. Enabling the source requires a separate owner decision after the exact allow-list host and production target are confirmed."
+  local_validation: "Code/test commit 02292ec5: Node 24 focused source and HTTP tests 28/28 pass, including the backward wall-clock boundary; the backward-clock test fails under a temporary wall-clock timing mutation. pnpm run typecheck passes for server/mobile. XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight, aipos:drift, aipos:conformance, aipos:provenance, and git diff --check pass after the AIPOS reconciliation edits; strict YAML parses 895 files. Five earlier guard mutations were reported detected at c18fd596; two forward-clock/cache-guard mutations were reported detected at 4628f366."
+  exact_head_ci_result: "PASS_6_OF_6_FOR_CC21749A_CODE_TEST_HEAD; this AIPOS-only update creates a successor PR head, so verify its exact-head checks live on GitHub."
+  independent_review: ACCEPT_WITH_P3_FOR_4628; fresh non-author review required for the current PR head
+  owner_decision: "PR #3448 merged before fresh review repairs; PR #3449 remains Draft. Previous ACCEPT WITH P2 review is bound to 07f9d084 and is not approval of the new code. No host deployment, raw-source request, or feature-flag enablement was performed."
+  unverified: "Exact-head GitHub checks for the successor created by this AIPOS-only update; fresh non-author review of the current PR head; actual HTTP server integration; raw-host connectivity and allow-list; deployed runtime and phone behavior. Code/test commit 02292ec5 was covered by the 28/28 focused tests; code/test head cc21749a had 6/6 exact-head GitHub checks. No CI artifacts were opened and no live source request or host mutation was performed."
+  next: "Before any action, read the live PR head and its exact-head checks from GitHub; then obtain a fresh non-author review of that same head. Keep Draft until that review is accepted. Merge only through the established bot path. Keep the source flag disabled; deployment and S4 remain separate."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -38,8 +38,23 @@ readonly POST_ACTIVATION_ROUTE_PROOF_WINDOW_MS=30000
 readonly POST_ACTIVATION_READY_WINDOW_MS=30000
 readonly POST_ACTIVATION_READY_TIMEOUT_MS=2000
 readonly POST_ACTIVATION_READY_RETRY_DELAY_MS=500
+# The old 1,048,576 B/s (1 MiB/s) cap was sized for the former 1 GiB host. The current
+# Datascale host has 7.8 GiB RAM and 4 CPUs, so use a 16 MiB/s default while retaining a
+# hard symmetric cap. The bounded range remains 1–64 MiB/s; there is no uncapped fallback.
+readonly BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND=16777216
+readonly BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND=1048576
+readonly BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND=67108864
 
 die() { printf '%s\n' "nusa-release-step: $*" >&2; exit 1; }
+
+backup_io_bandwidth_is_valid() {
+  local bytes_per_second="${1:-}"
+  [[ "$bytes_per_second" =~ ^[1-9][0-9]*$ ]] || return 1
+  # Bound decimal length before arithmetic so an oversized value cannot wrap in Bash.
+  (( ${#bytes_per_second} <= 8 )) || return 1
+  local numeric=$((10#$bytes_per_second))
+  (( numeric >= BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND && numeric <= BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND ))
+}
 
 # Serialize every canonical operation that can change the active release or PAPER service.
 # flock is released by the kernel when this process exits, including abnormal termination.
@@ -494,6 +509,8 @@ shift || true
 
 case "$verb" in
   backup)
+    backup_io_bandwidth_is_valid "$BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND" \
+      || die "backup I/O bandwidth must be between ${BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND} and ${BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND} bytes/second"
     state_db="$(set -a; source "$RUNTIME_ENV"; set +a; printf '%s' "${NUSA_CLOUD_STATE_DB_PATH:-}")"
     backup_dir="$(set -a; source "$RUNTIME_ENV"; set +a; printf '%s' "${NUSA_BACKUP_DIR:-/var/backups/nusa}")"
     [[ "$state_db" = /* ]] || die "Cloud state path must be absolute before backup"
@@ -504,11 +521,10 @@ case "$verb" in
     # and backup destination must map to one verified ext4/xfs disk before any backup work begins.
     backup_device="$(backup_block_device_for_paths "$state_db" "$backup_dir")" \
       || die "backup storage topology could not be verified before backup"
-    # The numeric systemd bandwidth value is bytes/second: 1,048,576 is exactly 1 MiB/s.
     # Limit only this child in its transient cgroup; failure never falls back to an uncapped backup.
     exec systemd-run --quiet --collect --scope \
-      -p "IOReadBandwidthMax=${backup_device} 1048576" \
-      -p "IOWriteBandwidthMax=${backup_device} 1048576" \
+      -p "IOReadBandwidthMax=${backup_device} ${BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND}" \
+      -p "IOWriteBandwidthMax=${backup_device} ${BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND}" \
       nice -n 19 runuser -u "$SERVICE_USER" -- env NUSA_DB="$state_db" NUSA_BACKUP_DIR="$backup_dir" node "$(script_in "$(active_release)" sqlite-backup.js)"
     ;;
 

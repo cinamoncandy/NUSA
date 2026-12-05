@@ -1,0 +1,30 @@
+id: WO-RESEARCH-20261130-CODEX-COHORT1-RECORDER-REPAIR
+title: "Repair and validate the cohort 1 forward recorder before first use"
+status: IN_PROGRESS
+created: 2026-11-30
+assignee: codex
+reviewer: claude
+implementation_branch: claude/alpha-lab-cohort1
+owner_decision: "2026-11-30: Owner explicitly delegated the preregistration, recorder and workflow changes in the existing Draft PR #3363 to Codex."
+objective: "Fix look-ahead and turnover calculations, fail closed on incomplete or unapproved observations, and retain records in verified run artifacts with repository read permissions."
+change:
+  - "scripts/alpha-lab/cohort1.js and cohort 1 focused tests."
+  - "docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md and .github/workflows/research-alpha-lab-cohort1.yml."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "node --test tests/alpha-lab-cohort1*.test.js tests/workflow-authority-map.test.js"
+  - "node scripts/validate-workflow-authority-map.js and workflow action pin/input validators"
+  - "Repository preflight and diff checks"
+  - "Synthetic market fixtures verify the initial 30-day request and reject any out-of-window candle before recording."
+acceptance:
+  - "Independent non-author review of exact head required before protected inclusion. PR stays Draft."
+  - "Before collection, a reviewed S2–S4 completion and holdout-release receipt must exist on protected main. The repair contains no receipt and does not establish that the underlying study ran."
+  - "Artifact restore verified locally with synthetic data. Real hosted restore and actual cohort results remain unverified."
+follow_up:
+  - "Require independent review for every threshold crossing. Preserve registered e-process, exposure and turnover. Report compounded strategy net return, benchmark and difference for complete periods."
+  - "Require the preceding numbered successful run and verify the restored manifest against its digest in that run attempt's log. Publish observation day and digest in Actions summary. Missing history requires operator review."

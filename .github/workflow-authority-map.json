@@ -359,6 +359,18 @@
       ],
       "secrets": false,
       "environment": null
+    },
+    "research-cross-section.yml:record": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "research-alpha-lab-status-publisher.yml:publish": {
+      "write": [
+        "contents"
+      ],
+      "secrets": false,
+      "environment": null
     }
   },
   "acknowledgedDebt": {}

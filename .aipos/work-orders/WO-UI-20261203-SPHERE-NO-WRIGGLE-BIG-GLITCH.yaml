@@ -1,0 +1,27 @@
+id: WO-UI-20261203-SPHERE-NO-WRIGGLE-BIG-GLITCH
+title: "지금 판단 구: remove the wriggling lattice ripple, enlarge the glitch"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-no-wriggle
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner asked to delete the wriggling of the sphere (the node ripple) and to enlarge the glitch effect."
+objective: "Nodes stay still on every event; the glitch of the lattice lines becomes clearly visible (slip up to 9% of the ball radius, 0.32 s, more bands)."
+change:
+  - "apps/mobile/src/latticeSphere.tsx and latticeSphereModel.ts: remove waveLift; glitch shift 0.035 to 0.09, duration 200 to 320 ms, band threshold 0.35 to 0.2."
+  - "tests/mobile-lattice-sphere.test.js: pins for no ripple and the larger glitch within its canvas bound."
+not_changed:
+  - "Counts, pulses, node colours, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Owner asked for this directly; Ready on the owner's word."
+unverified: "No device rendering was inspected."

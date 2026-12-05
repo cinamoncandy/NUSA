@@ -1,0 +1,23 @@
+current_release_unblock_integration_20261205:
+  work_order: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+  status: IN_PROGRESS
+  branch: claude/audit-authz-reread-retry
+  pull_request: 3261
+  base_sha: 10bda0338d23141ea78e368977e179d853ac7d41
+  integrated_source_commit: d6574dae7c204a68e4241ac8a8119b2efb8011eb
+  reviewed_before_follow_up_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
+  review_finding_fix_commit: f180bbb6d3035e722db37f48d1383aec30758542
+  implementation_commit: "Workflow and test fixes: f180bbb6d3035e722db37f48d1383aec30758542. Code candidate e5e83be6157b2221c8b5f2bcb0daeaa033467cb6 passed exact-head CI; this docs-only AIPOS verification update creates a successor PR head whose checks must be verified separately."
+  review_finding_fix_status: CODE_FIX_PUSHED_EXACT_HEAD_CI_PASS_PENDING_FRESH_REVIEW
+  security_gate: "PASS after node scripts/apply-security-backports.js; pnpm audit --audit-level high: 0 high/critical, 21 low/moderate."
+  source_prs: [3261, 3452]
+  local_tests: "Corrected combined branch: 77/77 focused release/security/packaging tests PASS. Executable shell probes cover failure with success-shaped stdout, four empty reads then fifth success, five failed reads, same ID, four waits, and positive-integer/final-status jq rejection. Temp-copy mutation restoring old '|| true' makes the behavior tests fail."
+  preflight_components: "Node 24 runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML, and pnpm run validate:full all PASS after the review fixes. AIPOS provenance, work-order index, drift, cross-AI conformance, and evidence-integrity validation PASS after the metadata update."
+  preflight_wrapper: "Dependencies installed frozen into /tmp with the project postinstall backports applied. pnpm run preflight and pnpm run validate:full PASS."
+  exact_head_ci: "Prior HEAD ce9cf1cdfbc22401df78f808593ce11e3d7914e9, run 47486570696: failed portability due forbidden Unix home paths; corrected before this review. Pushed code candidate e5e83be6157b2221c8b5f2bcb0daeaa033467cb6 has 19 exact-head check-runs: 16 success, 3 optional skipped, 0 failure. A docs-only AIPOS verification commit will create a new PR head; verify that head's CI directly rather than reusing e5 evidence. No artifacts opened."
+  reviewer: "The supplied read-only review of prior HEAD c687c3c0 found P2-1 and P3-1 through P3-3; all are addressed locally with an executable shell test and jq fixtures. A fresh read-only review of the final pushed head remains required; keep PR Draft."
+  owner_authorization: "2026-12-05: combine the two fixes and, after all gates pass, use the protected-path owner procedure; no CI or review waiver."
+  final_readback_review_follow_up: "Review of c36a1d2ea10eae14afd166aeb7838d42b2daaa3f found the final jq failure could be neutralized without the test failing. A focused test now executes the extracted loop and actual final validator together, checks five failed reads stop execution and a valid read succeeds, and detects an isolated mutation adding || true to the validator. Focused tests 17/17 and pnpm run preflight passed locally; successor HEAD CI and fresh review are pending."
+  pending_state_review_follow_up: "Review of 9b6f685205aaf29a89c8324158b7b87f4df9a75b requested a pending-state rejection case and clarification of the manually run mutation. Added the case and verified a temporary-copy mutation allowing pending fails; focused tests 17/17 and preflight pass. The event bridge pull_request_target run 47525208270 has startup_failure with no jobs; main workflow_run 47525848988 succeeds. The event bridge failure cause remains unverified."
+  next: "Push the locally validated review correction to existing PR #3261 while Draft, verify its exact-head checks, and obtain a fresh non-author review. Owner handles the protected-path procedure after the gates and review pass."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -1,0 +1,8 @@
+current_commissioning_cp4_dry_run_20261202:
+  work_order: WO-RISK-20261202-COMMISSIONING-CP4-DRY-RUN
+  status: DRAFT_PR_PENDING_NON_AUTHOR_REVIEW
+  branch: claude/cp4-dry-run
+  implementation: "Tests only plus the phone label: tests/commissioning-dry-run.test.js (whole chain on a fake host with the real CP1 verb, every C2 refusal, restart, stop/collect, reboot, strategy-summary exclusion, findings), tests/commissioning-default-off.test.js (T2), tests/commissioning-phone-label.test.js (T3), tests/helpers/commissioning-fake-host.js; apps/mobile/src/commissioningLabel.tsx, orderHistory.ts, orderHistoryView.tsx; docs/COMMISSIONING_RELEASE_PROPOSAL_2026-12-02.md. No boundary, runtime, deploy, gate, limit or capital change."
+  findings: "No commissioning PortfolioPlan source can be added inside allowed_paths (needs apps/cloud/src non-test code). The plan must fit the strategy account and the commissioning account equity (second BUY after a loss is refused fail closed). Ledger refuses 6600 and 8000 KRW. The controller cannot select PAPER_ORDERS (CP5 gap)."
+  validation: "tsc build; focused tests; unreached baseline; platform-independent guard; AIPOS yaml. check-runtime and validate:full need Node 24 and are left to CI."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_ORDERS_STAY_OFF

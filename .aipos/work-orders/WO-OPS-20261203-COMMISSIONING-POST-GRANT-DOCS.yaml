@@ -1,0 +1,27 @@
+id: WO-OPS-20261203-COMMISSIONING-POST-GRANT-DOCS
+title: "Commissioning: post-grant checklist, first-grant record, cleanup-order note"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/commissioning-post-grant-docs
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner asked to save the post-grant checklist and the guide fix after the first commissioning grant completed."
+objective: "Record what the first commissioning grant showed and give the owner a checklist for the next one."
+change:
+  - "docs/operations/commissioning-post-grant-checklist.md (new, Korean owner checklist)."
+  - "docs/COMMISSIONING_CP5_OWNER_GUIDE_2026-12-02.md: rehearsal cleanup order (final first, stage second, no lazy umount); first-grant record; expiry must be converted from expiresAt, not computed by hand."
+not_changed:
+  - "Code, workflows, controller, limits, thresholds, capital, permissions, host state."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "validate-aipos-yaml and validate-repository-portability pass; docs-only."
+acceptance:
+  - "Documentation only; owner decides Ready."
+unverified: "The first grant produced zero orders, so no direct signal that the cloud accepted the grant was observed."
