@@ -1,6 +1,13 @@
 # AIPOS handoff — Alpha Lab E4 programme ledger (2026-11-28)
 
-## Current status (updated 2026-12-04 KST)
+## Current status (reconciled 2026-12-05)
+
+- PR #3358 is CLOSED/MERGED: final head 0e6c4bee88e9846c30e0860894876a47906cc20a, merge commit 30bf63765c1140aa9b916916e77e507a9b884542, merged 2026-12-04T12:53:42Z.
+- Exact-head checks passed 6/6 (CI 47335945448, Actual PAPER 47335945543, Broker 47335945595, Capability 47335945676, Activation 47335945714, Transport 47335945718). Merge-commit checks passed 5/5 (CI 47338509130, Actual PAPER 47338509219, Android Stable Release Trigger 47338509182, Event Bridge 47338509257, Sandbox Guard 47338509181).
+- GitHub lists zero formal review submissions. The owner-supplied ACCEPT WITH P3 report is advisory; its reviewer identity is not established by GitHub metadata.
+- E4 remains a read-only precheck, not registration admission. The production registry/checkpoint remains unopened and uninitialized; registration and comparison wait for a separate owner-authorized audited checkpoint procedure.
+
+## Historical status (snapshot from 2026-12-04)
 
 - PR #3358 is OPEN / Draft on the live branch. Its updated base is main `ec1ead9762a9191730cfeda79c38f5ba92691455`; use GitHub for the current head and checks.
 - E1's strict anchored `readRegistry(registryPath, checkpointPath)` is merged on main in PR #3447. E4 no longer performs `lstatSync()` before reading: it delegates registry and checkpoint opens, no-follow checks, chain replay, and digest/sequence/tail verification to that reader. The canonical registry binds to E1's default checkpoint; an explicit synthetic registry path uses its sibling `anchor.json`, unless an explicit checkpoint path is supplied.

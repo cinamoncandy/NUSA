@@ -1,12 +1,15 @@
 current_alpha_lab_registry_e1_20261128:
   work_order: WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE
   subtask: E1
-  status: IN_PROGRESS
+  status: MERGED_PENDING_INTEGRITY_CHECKPOINT
   branch: codex/alpha-lab-registry-20261128
   base_sha: 6e908e4f9d2339775f392f9f00279192b3298f3c
   implementation_sha: 34af2ad99e15afd8df28ec2a49f62260a5c2908e
   pull_request: 3355
-  pull_request_state: DRAFT
+  pull_request_state: CLOSED_MERGED
+  merged_pr_head: b7550a3e34ba53b7c38121b3443320e2fbfb406c
+  merge_commit: 889a5313e525af636e3be08574f0b557fbdf104b
+  merged_at_utc: "2026-12-01T00:47:54Z"
   scope: offline_prospective_hypothesis_registry_only
   owner_decisions:
     - "Use the new E1 row contract; keep the earlier incompatible PR #3351 as a non-merged draft pending owner disposition."
@@ -31,15 +34,16 @@ current_alpha_lab_registry_e1_20261128:
     prior_exact_head_ci: "PASS at 7f8aaf0d749b6bab8d82a49b23633dbc0ee31767; required checks green, optional causal jobs skipped"
     prior_review_fix_head_ci: "PASS at 4b6588a7041c9afa0fc4bc7ca856e3d58475db57; CI, PAPER runtime evidence, and restricted readiness checks PASS; optional causal jobs skipped"
     previous_branch_head_ci: "PASS at 050dc58d710ac8fed8a0b504edd575259859bcb7; all six GitHub workflows, including CI and Actual PAPER Runtime Evidence, succeeded"
-    exact_head_ci: PENDING_FINAL_PUSH
-    independent_review: PENDING
+    exact_head_ci: "PASS 6/6 on b7550a3e34ba53b7c38121b3443320e2fbfb406c: CI 46546840574, Actual PAPER 46546840583, Broker 46546840615, Capability 46546840617, Activation 46546840590, Transport 46546840535. Merge commit checks also passed: CI 46548148670, Actual PAPER 46548148580, Android Stable Release Trigger 46548148558, Event Bridge 46548148572, Sandbox Guard 46548148585."
+    formal_github_reviews: 0
+    independent_review: "No formal GitHub review submissions were found. This records merge/CI facts only; it does not claim independent approval."
   limitations:
     - "A VERDICT result file is structurally bound and hashed, but the registry does not recompute the statistical result or authenticate its producer. CLAIMED_PASS and CLAIMED_FAIL are recorded claims, not independently verified statistical conclusions; no evaluator trust anchor exists."
-    - "The roadmap now requires the E5/phone display to say '기록된 주장'. The separate phone integration does not yet accept CLAIMED_* states or use this wording; no app code is in this PR."
+    - "E1 does not authenticate CLAIMED_* verdicts or validate their statistics. The separate phone integration PR #3366 is merged; physical-device acceptance remains pending."
     - "Programme alpha 0.05 remains an owner-changeable assumption, not an adopted or configured policy. No programme.json was created; registration fails closed until the owner supplies the intended policy file."
     - "Local UTC system time is not trusted-time attestation."
     - "Existing histories with regressed event timestamps will fail closed; investigate without deleting or rewriting records. No production registry was inspected."
     - "A full history rewrite with recomputed hashes cannot be detected by a hash chain alone. CLI append output prints rowSha256, but no external tip anchor is implemented here."
     - "Previously accepted registry histories with unsupported signal kinds or extra signal fields now fail closed under the strict per-kind replay grammar; no production registry has been verified or migrated."
-  next: "Push the repaired head and verify its exact-head GitHub workflows. Keep PR #3355 Draft pending a fresh non-author review. Ask the design owner to clarify whether the work-order phrase 'test id, alpha' means stable semantic fields; do not weaken duplicate prevention by hashing registry IDs or alpha allocations."
+  next: "The E1 row-contract implementation in PR #3355 is merged. The separate strict-reader/checkpoint implementation is recorded under PR #3447 and is also merged. The production registry/checkpoint remain unopened and uninitialized here; obtain a separate owner-authorized audited checkpoint procedure before any registration or comparison. Do not treat this merged code status as checkpoint authorization."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -1,5 +1,17 @@
 # Handoff — bounded Actual PAPER orderbook failure diagnostics
 
+## Current status after merge (2026-12-05)
+
+- Work order: `WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS` — `COMPLETED` for the diagnostics-only scope.
+- PR #3451 is closed and merged. Corrected PR HEAD: `71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7`; merge commit/current main at reconciliation: `10bda0338d23141ea78e368977e179d853ac7d41`; merged at `2026-12-04T23:21:32Z`.
+- Exact-head checks on the corrected PR HEAD passed 6/6: CI `47390196249`, Actual PAPER `47390196060`, Activation `47390196438`, Transport `47390196242`, Capability `47390196000`, Broker `47390196059`.
+- The standard post-merge Actual PAPER run `47446089924` passed. No later failure has exercised the new diagnostic fields, so the original `PAPER_ORDERBOOK_UNRECONCILED` cause remains unknown. No manual rerun was performed.
+- Merge-commit CI `47446090002` failed at the Security gate on one unmitigated high `cross-spawn` advisory `1251581`; the Android Stable Release Trigger `47446089945` then failed while waiting for exact-main CI. Event Bridge `47446090085` and Sandbox New-File Guard `47446089922` passed. This separate main-CI issue is tracked by PR #3261. Only the failed job log was inspected for the gate cause; no artifacts were opened.
+- GitHub lists zero formal review submissions on #3451. The supplied `ACCEPT` report is recorded as advisory evidence; its reviewer identity is not established from GitHub metadata.
+- Next: no further action under this work order. If a future standard Actual PAPER run fails, inspect only `feed_diagnostics`; any runtime repair requires a separate work order. Preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED.
+
+The sections below retain the pre-merge implementation history. Any earlier statement that #3451 is open, draft, or awaiting its corrected-head CI is superseded by this status section.
+
 ## Task
 
 - Work order: `WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS`.

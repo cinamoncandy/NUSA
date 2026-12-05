@@ -1,11 +1,11 @@
 current_alpha_lab_registry_integrity_20261204:
   work_order: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
-  status: IN_PROGRESS
+  status: MERGED_PENDING_OWNER_CHECKPOINT_AUTHORIZATION
   owner_acceptance: ACCEPTED
   owner_acceptance_evidence: "User accepted the work order and explicitly directed Codex to implement it on 2026-12-04 KST. Production checkpoint initialization remains unauthorized."
   source_finding: "Owner-supplied independent review of E4 PR #3358, reviewed head 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79"
-  current_e4_followup_head: 31c23ec30009e3988370cac04da6f58b1ee032bc
-  current_e4_followup_note: "Synthetic tests passed 11/11 on code/test commit 52d6badc7d2509bf1339507a8fefb9ef0df1c44f. Current PR head 31c23ec30009e3988370cac04da6f58b1ee032bc has exact-head CI 6/6 PASS (CI 15523, Actual PAPER 11163, Broker 9527, Capability 9527, Activation 9536, Transport 9530). Fresh independent review remains pending. E1 missing-registry P1 and E4 strict single-open P2 remain unresolved."
+  current_e4_followup_head: 0e6c4bee88e9846c30e0860894876a47906cc20a
+  current_e4_followup_note: "PR #3358 is CLOSED/MERGED at head 0e6c4bee88e9846c30e0860894876a47906cc20a, merge commit 30bf63765c1140aa9b916916e77e507a9b884542 (2026-12-04T12:53:42Z). Exact-head checks passed 6/6: CI 47335945448, Actual PAPER 47335945543, Broker 47335945595, Capability 47335945676, Activation 47335945714, Transport 47335945718. Merge-commit checks passed 5/5: CI 47338509130, Actual PAPER 47338509219, Android Stable Release Trigger 47338509182, Event Bridge 47338509257, Sandbox Guard 47338509181. No formal GitHub review submissions were found."
   proposed_owner: codex (owner-directed implementation)
   implementation_started: true
   implementation_branch: codex/alpha-lab-registry-integrity-20261204
@@ -15,21 +15,26 @@ current_alpha_lab_registry_integrity_20261204:
   implementation_pr_url: "https://github.com/cinamoncandy/NUSA/pull/3447"
   implementation_code_commit_sha: 9d810b05d4d6ea8c0ae89290e05b222c8297e37c
   pr_reference_sync_commit_sha: 4d95fc5c58aaf0ba5635cf4f8251145af8ca4b1c
-  implementation_pr_state: OPEN_DRAFT
+  implementation_pr_state: CLOSED_MERGED
+  implementation_pr_head: ecf947737d6efab4d5514a969f9f668d7eb8ec8e
+  implementation_merge_commit: a8f2acf879e6631e0801704977111af2cffe0630
+  implementation_merged_at_utc: "2026-12-04T11:10:00Z"
+  implementation_exact_head_ci: "PASS 6/6: CI 47321201963, Actual PAPER 47321202044, Broker 47321202046, Capability 47321202170, Activation 47321201953, Transport 47321202070. Merge-commit push checks passed 5/5: CI 47322701397, Actual PAPER 47322701370, Android Stable Release Trigger 47322701389, Event Bridge 47322701371, Sandbox Guard 47322701479."
+  formal_github_reviews: 0
   scope_extension: "Owner-directed continuation includes E3 strict-reader fixtures and E5 publisher checkpoint routing with synthetic E5 registry fixtures, plus replacing CI tests that read the canonical production registry with synthetic-only tests. No production registry or anchor content is accessed."
   trust_limitation_accepted: "A locally self-consistent but unmerged registry/checkpoint pair is advisory only; only the owner-reviewed merged pair may support authoritative registration or budget decisions."
   production_registry_metadata_read: true
   production_registry_content_printed_or_parsed: false
   production_registry_modified: false
   production_anchor_initialized: false
-  blocker: "PR #3447 remains OPEN_DRAFT at HEAD 396f75b65c7af73e94570a80f20d3f70673fb977; its six exact-head checks passed. The supplied review report is not independent because the reviewer states the GitHub account matches the author. It also reports a directory-name listing contrary to the review boundary; no contents were reported opened. The review P2 is operational: strict consumers fail closed if the production anchor is absent. Its reported absence is not independently verified; do not inspect or initialize the production anchor. A local follow-up bounds same-descriptor reads and documents stale-lock, concurrent-reader and parent-symlink limits. The bounded-read synthetic race regression passes. Finish allowed-scope tests and AIPOS checks, push and rerun exact-head CI; request a true non-author review. Keep Draft. E4 caller integration and audited production checkpoint initialization remain separate gated work."
+  blocker: "The E1 strict-reader and E4 caller-integration code are merged in #3447 and #3358. The remaining gate is a separate owner-authorized audit/initialization of the production checkpoint. Do not inspect, initialize, repair, or register against the production registry/checkpoint under this work order. Prior same-author review evidence is not described as an independent GitHub review; GitHub reports zero formal review submissions for #3447."
   proposed_design: "Require a Git-reviewed checkpoint bound to exact registry bytes, row count/sequence, and tail row hash. Open and read once through O_NOFOLLOW/fstat on one file descriptor. Missing, malformed, stale, or mismatched registry/checkpoint state fails closed; no automatic bootstrap, repair, or reset."
   platform_support: "O_NOFOLLOW is required for authoritative registry file I/O. If Node lacks a nonzero fs.constants.O_NOFOLLOW (including Windows), E1/E3/E5 reads and writes fail before open with a fixed *_NOFOLLOW_UNAVAILABLE code; no lstat/stat or plain-open fallback is allowed. POSIX runs the full synthetic filesystem suite; Windows checks fail-closed behavior and skips filesystem-backed success tests."
   test_policy: "This implementation used temporary synthetic registry/checkpoint pairs. The canonical production registry and anchor, real hypothesis/result files, market inputs, and protected windows were not opened, parsed, used as fixtures, or modified."
   required_sequence:
     - "Owner accepted the E1 integrity work order on 2026-12-04 KST and explicitly directed Codex to implement the strict reader in a separate Draft PR. The production checkpoint remains unauthorized."
-    - "PR #3447 contains the E1 strict anchored reader and remains Draft; recheck exact-head CI and obtain independent review. The production checkpoint remains unauthorized."
-    - "Codex updates E4 #3358 to use the strict reader and removes lstat prechecking; new exact-head review and CI pass."
+    - "PR #3447 contains the E1 strict anchored reader and is merged; exact-head and merge-commit checks passed. No formal GitHub review submission is recorded. The production checkpoint remains unauthorized."
+    - "E4 #3358 uses the strict reader and removes lstat prechecking; it is merged with exact-head and merge-commit checks passed."
     - "Separate owner-authorized audited PR initializes the production checkpoint."
     - "Only then may new registrations or comparison experiments depend on E1/E4 accounting."
   verification: "The initial Windows repair passed a focused combined 103-test run (100 passed, 3 platform-gated skips, 0 failed) and exact-head CI 6/6 on 396f75b65c7af73e94570a80f20d3f70673fb977. The bounded-read follow-up passes node --check and the synthetic E1 registry suite 39/39, including growth after fstat. Repository preflight, strict AIPOS YAML (895 files), provenance, drift, cross-AI conformance, and git diff --check pass locally. Exact-head CI for the follow-up is pending. The supplied report is same-account, not independent. It disclosed a directory-name listing but no content reads; this implementation has not inspected production registry/anchor or protected inputs. A previous v2 exporter test command read pinned universe metadata; no prices/protected observations/production registry/anchor were read. The status-publisher integration suite was not run locally because fixtures read real hypothesis JSON, which this work order forbids. No production registry or anchor was modified or used as a fixture."
