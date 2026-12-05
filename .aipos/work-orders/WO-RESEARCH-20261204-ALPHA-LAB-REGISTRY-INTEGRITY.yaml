@@ -1,0 +1,123 @@
+id: WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY
+title: "Alpha Lab E1: anchor registry completeness and require single-descriptor reads"
+status: IN_PROGRESS
+created: 2026-12-04
+assignee: codex
+reviewer: independent_non_author
+owner_decision: >-
+  Owner accepted the E1 implementation in chat on 2026-12-04 KST and then explicitly directed Codex to implement it. This authorizes one separate Draft implementation PR. Production checkpoint initialization, real registry modification, hypothesis registration, and experiments are not authorized. The accepted trust limitation is that file-pair consistency does not prove approval: local or unmerged results are advisory, and only an owner-reviewed merged state may support authoritative registration or budget decisions. Keep related PRs Draft until applicable review gates pass.
+related_work:
+  - "PR #3358 E4 programme ledger; review target 7ac57e4e006745e3285e6c789b2ebd0bff5c4b79 reported ACCEPT WITH P2. Its later synthetic regression additions cover terminal/retired alpha retention and row-digest/chain-link tampering; E4 single-open integration remains pending."
+  - "WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE (E1 registry and E4 programme ledger)."
+  - "WO-RESEARCH-20261130-CODEX-3361-FIRST-RUN-GUARD concerns the separate cross-section recorder; its genesis marker is not an E1 registry checkpoint and must not be reused as one."
+  - "ADR-OPS-20261128-WORK-SPLIT assigns the Alpha Lab registry/admission core to Claude; Codex may update the E4 caller after the E1 reader contract is merged."
+findings:
+  p1_default_registry_loss:
+    severity: P1
+    source: "Owner-supplied review of PR #3358, E1 reader at the then-reviewed base"
+    condition: "The canonical registry file is missing and readRegistry() maps ENOENT to emptyState(). E1 registration or E4 accounting can then behave as if no alpha had ever been spent."
+    consequence: "A lost registry can reset the observable annual alpha ledger and admit new tests without accounting for prior spend. A hash chain without a trusted checkpoint does not prove completeness."
+  p2_explicit_path_race:
+    severity: P2
+    source: "Owner-supplied review of PR #3358"
+    condition: "E4 first checks an explicit path with lstatSync(), then invokes E1 readRegistry(); the file may disappear between those operations, after which ENOENT is treated as an empty registry."
+    consequence: "The explicit-path missing-file guard is subject to TOCTOU and does not guarantee fail-closed accounting."
+  p2_test_coverage:
+    severity: RESOLVED_IN_E4_FOLLOWUP
+    source: "PR #3358 follow-up head ca39be0e340742bdcef2ee07b276c79221e2d535"
+    resolution: "E4 added synthetic terminal/retired alpha-retention and valid-shaped row digest/chain-link tampering tests. Keep those tests; do not treat them as resolving the E1 checkpoint or single-open reader findings."
+objective: >-
+  Make every E1 registry read prove both chain validity and completeness against a
+  separately stored, owner-reviewed Git checkpoint. A missing, empty-without-an
+  explicit empty checkpoint, truncated, replaced, mismatched, or unreadable
+  registry must fail closed and must never be interpreted as a fresh empty ledger.
+  Eliminate the E4 lstat/read race by having the reader open once and enforce
+  existence on that same descriptor. Keep recovery explicit and owner-reviewed;
+  never repair, reset, or advance a checkpoint automatically.
+trust_model:
+  checkpoint:
+    path: "research/alpha-lab/registry/anchor.json"
+    fields: "Canonical UTF-8 JSON with sorted keys and one trailing LF: schemaVersion=1, registrySha256 (SHA-256 of the exact complete events.jsonl bytes), registrySequence (validated row count / final sequence; zero only for an explicitly anchored empty file), and tailRowSha256 (final validated row hash; 64 zeroes only when sequence is zero)."
+    verification: "The reader first validates the JSONL chain, then compares all three derived values and the exact file digest to the checkpoint. Missing, malformed, non-canonical, unknown-version, or mismatched checkpoints fail closed with stable error codes. The checkpoint does not authenticate the writer or result producer."
+    authority: "The Git history and the repository's owner-approved PR path are the external trust boundary. Updating events.jsonl and anchor.json is one reviewed repository change. A locally self-consistent pair is not by itself proof that it was owner-approved. Local or unmerged state is advisory only; authoritative E1 registration and E4 budget decisions require the owner-reviewed merged pair. No claim of cryptographic authorship or protection against an owner-approved wholesale rewrite is made."
+    empty_state: "An empty registry is valid only when events.jsonl exists as a regular zero-byte file and a matching explicit sequence-0 checkpoint is present. Missing files are never a bootstrap signal."
+  strict_reader:
+    contract: "The E1 reader defaults to strict existing-file and checkpoint verification for the canonical registry. Any explicit test/custom path must supply its matching checkpoint path; no CLI, exporter, or budget consumer may select an unanchored compatibility mode."
+    io: "Use one fs.openSync(O_RDONLY|O_NOFOLLOW), fstat that descriptor, enforce regular-file and size checks, and read/verify bytes through that same descriptor. Bound reads to at most the initial descriptor size plus one byte (never above MAX_REGISTRY_BYTES+1), then verify the byte count and a second fstat size; if size changes, fail with REGISTRY_FILE_CHANGED_DURING_READ. Translate ENOENT to REGISTRY_FILE_MISSING. Do not lstat/stat and then reopen."
+    platform_support: "If Node does not expose a nonzero fs.constants.O_NOFOLLOW (including Windows), fail before fs.openSync with the fixed *_NOFOLLOW_UNAVAILABLE code. Do not emulate no-follow with lstat/stat, plain open, or a platform-specific bypass. Filesystem-backed success tests run only on platforms providing O_NOFOLLOW; unsupported-platform tests must prove the operation fails closed without opening or changing files."
+    path_components: "O_NOFOLLOW protects the final opened path element; it does not make parent directories symlink-proof. Treat the checked-out repository root and its parent-directory chain as trusted inputs, and make no claim that parent-component symlink substitution is prevented."
+    compatibility: "Keep existing call signatures only if they route to anchored strict verification. Remove or make unreachable any legacy behavior that returns emptyState() on a missing default or explicit registry."
+  writes:
+    contract: "Under the existing exclusive append lock, verify the current registry/checkpoint pair before applying an event. Append and fsync the new event, then atomically write/fsync/rename the new checkpoint. Never mutate or remove prior JSONL rows."
+    interrupted_update: "Because two files cannot be replaced atomically as a pair, any crash or I/O failure between the event append and checkpoint replacement must leave a detectable mismatch. Return a fixed failure code; all subsequent reads stop. Do not roll back rows, silently recompute the anchor, or auto-heal. Recovery requires an owner-reviewed reconciliation PR that verifies the complete event chain and documents the exact recovery point."
+    concurrent_reads: "A reader that observes the brief inconsistent interval may fail closed; it must never accept an unanchored state. Writers remain serialized by the existing lock. Callers may retry a fixed checkpoint-mismatch refusal after the writer has quiesced; they must not repair, recompute, or delete either file."
+    stale_lock_recovery: "A process killed before finally cleanup may leave the exclusive lock file. Never auto-delete it. Recovery requires stopping writers, confirming no live holder, preserving the registry/checkpoint/lock evidence, and obtaining explicit owner authorization before removing a verified stale lock."
+implementation_scope:
+  owner: "Codex implements the E1 registry core under the user's explicit 2026-12-04 direction, overriding the ADR-OPS-20261128-WORK-SPLIT default assignment to Claude for this one Draft PR."
+  allowed_paths:
+    - "scripts/alpha-lab/registry.js"
+    - "tests/alpha-lab-registry.test.js"
+    - "scripts/alpha-lab/status-export.js and its tests, only if needed to route all production reads through the strict API"
+    - "scripts/alpha-lab/status-export-v2.js and its tests, only if present on the implementation base and needed to route all production reads through the strict API"
+    - "scripts/alpha-lab/status-publisher.js and tests/alpha-lab-status-publisher.test.js, only to pass the paired checkpoint through E5 and anchor temporary registry fixtures"
+    - "scripts/alpha-lab/cross-section.js and tests/alpha-lab-cross-section.test.js, only to pass paired checkpoint paths and convert temporary E3 fixtures to anchored synthetic pairs"
+    - "tests/alpha-lab-cohort1-registration.test.js and tests/alpha-lab-status-v2-contract.test.js, only to remove CI test reads of the canonical production registry and replace them with synthetic fixtures; production audit remains a separate owner-authorized task"
+    - "apps/cloud/src/alphaLabStatusSource.test.ts only, as a narrow test-only scope extension after exact-head CI exposed its outdated E5 fixture: create a matching synthetic empty checkpoint on POSIX and assert the fixed fail-closed code without mutation when O_NOFOLLOW is unavailable; do not modify apps/cloud/src/alphaLabStatusSource.ts or any other apps runtime/product source"
+    - "docs/ALPHA_LAB_COMPLETION_ROADMAP_2026-11-26.md, only to describe the checkpoint and recovery boundary"
+    - ".aipos/work-orders/WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY.yaml"
+    - ".aipos/state.d/current_alpha_lab_registry_integrity_20261204.yaml"
+    - ".aipos/handoffs/2026-12-04-alpha-lab-registry-integrity.md"
+  separate_followup:
+    owner: "Codex, after the E1 strict-reader contract is merged"
+    required_change: "Update the existing E4 PR #3358 to remove lstatSync prechecking and call the anchored strict reader for explicit registry paths, passing a paired synthetic checkpoint in tests. This follow-up is required before the E4 TOCTOU finding can be closed."
+  forbidden_paths:
+    - "research/alpha-lab/registry/events.jsonl (the actual registry must not be read, generated, edited, truncated, or used as a test fixture by this implementation task)"
+    - "research/alpha-lab/registry/anchor.json (production checkpoint initialization is a separate owner-authorized operation after the actual registry is audited; do not synthesize it from unseen production state)"
+    - "research/alpha-lab/hypotheses/** and any result/evidence files"
+    - "scripts/alpha-lab/cohort1.js, evaluation schedules, sealed data, prices, order-book data, or market feeds"
+    - "All apps/** runtime/product source and all app files except the single test-only exception apps/cloud/src/alphaLabStatusSource.test.ts above; packages/**, deploy/**, .github/workflows/**, host/controller/helper code, permissions, capital, risk limits, thresholds, or authority settings"
+coordination:
+  duplicate_check: "A read-only search found no existing open Alpha Lab E1 anchor/strict-registry work order. The cross-section recorder genesis marker is a separate subsystem. Recheck current open WOs/PRs and acquire the required WIP lease before any implementation."
+  sequencing:
+    - "Owner accepted this specification before code work started."
+    - "Codex creates one separate Draft E1 implementation PR with synthetic fixtures only; a non-author independently reviews the exact head."
+    - "Codex updates E4 PR #3358 only after the strict reader API is available; #3358 remains Draft until its exact-head CI and independent review are complete."
+    - "Only after the reader is merged may an owner-authorized, separate PR establish the initial production checkpoint from an explicitly audited registry snapshot. That operation requires owner approval and must document the verified event count, tip hash and exact byte digest; it is not authorized by this work order."
+    - "No hypothesis registration, verdict append, E4 programme admission, or performance-comparison experiment may rely on the registry until the checkpoint is established and independently verified."
+acceptance:
+  synthetic_tests:
+    - "Missing canonical registry -> REGISTRY_FILE_MISSING, never emptyState()."
+    - "Missing, malformed, non-canonical, stale or mismatching checkpoint -> stable nonzero refusal; no empty output or budget calculation."
+    - "Explicit empty registry fixture passes only with a matching sequence-0 checkpoint; absent/removed registry and absent anchor fail."
+    - "Checkpoint with wrong whole-file digest, row count, sequence, or tail hash is rejected."
+    - "Delete/truncate a valid fixture tail while retaining its old checkpoint -> rejected."
+    - "Rewrite and rehash fixture rows consistently while retaining the prior checkpoint -> rejected. Document that rewriting both files is detectable only through the owner-reviewed Git checkpoint history, not by a hash chain alone."
+    - "Append each synthetic REGISTERED, VERDICT, and RETIRED event updates the checkpoint consistently under the existing lock; replays verify."
+    - "Fault injection between event fsync and checkpoint rename returns failure and leaves the next read fail-closed; there is no auto-repair."
+    - "Symlink, non-regular, oversized, invalid UTF-8, malformed row, and corrupt-chain cases remain rejected through the same descriptor."
+    - "A static/behavioral regression proves no lstat-then-reopen path is used; missing explicit path through E4's caller returns REGISTRY_FILE_MISSING."
+    - "When O_NOFOLLOW is unavailable, E1/E3/E5 registry operations fail before open or write with a fixed *_NOFOLLOW_UNAVAILABLE code; Windows tests assert this behavior, while POSIX validation runs the full filesystem-backed synthetic suite."
+    - "The cloud E5 repository-source test creates an explicitly anchored synthetic empty registry on supported platforms and asserts REGISTRY_NOFOLLOW_UNAVAILABLE without changing bytes on unsupported platforms; no app runtime source changes are in scope."
+    - "A deterministic read-race test appends to a synthetic registry after the first fstat and proves the bounded same-descriptor reader returns REGISTRY_FILE_CHANGED_DURING_READ without consuming an unbounded file."
+    - "Mutation tests remove the missing-file refusal, checkpoint comparisons, and post-append anchor update guard one at a time; each mutation must be detected."
+    - "E3 and E5 temporary registry consumers provide a matching synthetic checkpoint; tests never read the canonical production registry or its anchor."
+    - "Replace tests that read the canonical registry during CI with synthetic-only contract tests; do not weaken or infer production registry state."
+  execution:
+    - "Use only temporary directories, synthetic JSONL rows, and synthetic checkpoint files. Never open the canonical registry, actual anchor, real hypotheses/results, market inputs, or protected windows."
+    - "Run E1 registry tests, all affected E4/E5 consumer tests, node --check, repository preflight, strict AIPOS validators, diff check, and exact-head CI."
+    - "A non-author reviewer independently runs the focused tests and checks that the fixtures never touch the repository's production registry path."
+  claims_and_recovery:
+    - "Document that the anchor detects missing or changed registry bytes relative to the last owner-approved checkpoint; it cannot recover lost rows or prevent a fully coordinated owner-approved rewrite."
+    - "Label a locally self-consistent but unmerged pair advisory only; authoritative E1 registration and E4 budget decisions require the owner-reviewed merged pair."
+    - "Document the explicit recovery procedure: stop, preserve both files, audit history, then correct via owner-reviewed PR; never initialize/reset automatically."
+    - "Production checkpoint initialization is not part of the implementation PR and requires separate owner authorization."
+post_merge_operational_gate: "The initial production anchor is a separate owner-authorized audited PR and is not part of E1. Until that reviewed pair exists, strict registry consumers must fail closed; status/export or publisher paths that require it may be unavailable. Verify the anchor through the approved audit/PR path before relying on those consumers. Never synthesize, initialize, or inspect the production anchor as part of this implementation."
+status_and_safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+  network_in_tests: false
+next: "PR #3447 remains OPEN Draft at review baseline 396f75b65c7af73e94570a80f20d3f70673fb977. The supplied report came from the PR author's GitHub account, so it is technical feedback but not a non-author independent review. It disclosed a directory-name listing outside the requested boundary and reported no content reads; do not repeat the listing or inspect those paths. The reported production-anchor absence is unverified; do not inspect or initialize it. The bounded-read P3 is implemented in the local follow-up with a deterministic synthetic race regression. Repository preflight, strict AIPOS YAML, provenance, drift, cross-AI conformance, diff check, and the E1 registry suite pass locally. Push the bounded-read/doc follow-up, re-query exact-head CI, and request a true non-author review. Keep the PR Draft; do not mark Ready or merge. Keep local/unmerged registry/checkpoint pairs advisory only. Production checkpoint initialization remains a separate owner-authorized audited PR. Do not register hypotheses, append results, rely on E4 admission, or run algorithm experiments until E1 passes exact-head CI and a true independent review and the production checkpoint is separately initialized and independently verified. Keep PR #3358 Draft until E1 is merged and the E4 reader follow-up passes its own exact-head CI and independent review."

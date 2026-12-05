@@ -1,0 +1,37 @@
+id: WO-RISK-20261203-COMMISSIONING-CP11-GRANT-STAGE-BIND
+title: "Commissioning permit CP11: the controller writes and seals the grant on a private staging tmpfs, then binds the already read-only mount to the grant directory in one step, so the service sees ro/ro"
+status: READY_FOR_REVIEW
+created: 2026-12-03
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+authority_impact: none
+owner_request: "2026-12-03. CP10 (merged) mounts a tmpfs at the grant directory, writes the grant and remounts it read-only. The owner's host rehearsal H1 showed that inside nusa.service the mount appears with mount options rw and superblock options ro, because the mount was propagated while still read-write: the cloud's check (ro in both) would refuse every grant. The rehearsal H1b showed the fix: a tmpfs made read-only on a staging path and then bound with `mount --bind` to the final path appears as ro,... - tmpfs ... ro both on the host and inside the service namespace."
+facts_read:
+  - "H1 (owner run, 2026-12-03): host line `ro,nosuid,nodev,noexec,relatime shared:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64`; service-namespace line `rw,nosuid,nodev,noexec,relatime shared:493 master:446 - tmpfs nusa-scratch ro,size=1024k,mode=755,inode64` (mount options rw: refused by the cloud)."
+  - "H1b (owner run, 2026-12-03): after `mount -t tmpfs ... stage`, writing a file, `mount -o remount,ro stage`, `mount --bind stage final`: host line for final `ro,... shared:446 - tmpfs nusa-stage ro,...`; service-namespace line for final `ro,nosuid,nodev,noexec,relatime shared:510 master:446 - tmpfs nusa-stage ro,...` (ro in both lists: passes the cloud's rule)."
+  - "The staging mount itself is also propagated to the service namespace (read-write mount flag, read-only superblock after the remount). It lives at a private path the cloud never reads, under a root-only 0700 parent, so it is harmless to the grant check."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. The cloud's check, every refusal and every cap stay EXACTLY as they are; the shared read-only-mount rule is not changed."
+  - "Orders stay OFF by default; without a grant there is no stage mount, no bind mount, no directory, no order mode; golden no-grant and default-off tests unchanged."
+  - "The staging mount is made by the root controller at /run/nusa-commissioning-stage (a path of its own, root:root 0700 parent, never the grant directory). The final grant directory is created only as the bind target and is never mounted rw."
+  - "Fail closed at every step; an unseal that cannot prove everything is gone writes the existing stuck marker (GRANT_MOUNT_STUCK) and refuses every later grant until the owner clears it, exactly as CP10; stop and collect always work."
+  - "One branch, one draft PR, a non-author review of the exact head, no self-approval, no merge by the author. Release-path-sensitive: the controller changes, so the owner re-stages and re-runs install.sh --upgrade-controller (new manifest) before the first grant."
+design_change_from_cp10:
+  seal: "After every existing refusal and before writing: (1) refuse unless /run/nusa-commissioning and /run/nusa-commissioning-stage are absent or empty real root-owned non-mount directories; (2) create the stage dir 0700 and the final dir 0755 (root:root); (3) mount -t tmpfs (nosuid,nodev,noexec,size=1m,mode=0755) on the STAGE path; (4) assertSafeDir on the stage; (5) write nonce, grant (temp, fsync, rename) and log as today, inside the stage; (6) mount -o remount,ro on the stage (mount ro and superblock ro on the host); (7) verify ro/ro for the stage with the shared rule; (8) mount --bind stage final in ONE step (never a bind followed by a separate remount: the propagation must see ro from the start); (9) read /proc/self/mountinfo and verify the FINAL path is ro/ro with the shared rule, assertSafeDir style checks on the final directory and that the grant file is visible there with the expected bytes and owner; only then enter the order mode. Any failure from step 3 on: undo in reverse (umount final, remount stage rw if needed, remove grant files, umount stage, rmdir) and refuse; if anything cannot be proven gone, write the stuck marker."
+  unseal: "stop, collect, expiry, gate denial, boot start gate, crash restart: umount final first, then remount stage rw if needed, delete grant and nonce files, umount stage, remove both directories; never a lazy unmount; any step that cannot be proven writes the stuck marker."
+deliverables:
+  - id: N1
+    what: "Controller: the stage-and-bind seal and the matching unseal as above, with the injectable mount, remount, bind, umount and mountinfo dependencies of CP10 extended to the bind step; the cloud's grant directory constant is unchanged."
+  - id: N2
+    what: "Tests: each seal step failing ends in 'no grant file, no mount, COLLECT_ONLY' (or the stuck marker); crash at every step with the existing recovery routes (verify, collect, gate, stop); the fake mount host models the H1 and H1b facts (a mount propagated while rw keeps rw in the service view; a bind of a ro mount is ro in both views) so a test fails if the code ever binds before the remount or remounts after the bind; the grant is never readable at the final path before the final path is ro/ro; mutation check of every new decision; existing tests pass unchanged except where they assert the CP10 direct-mount order."
+  - id: N3
+    what: "Docs: the runbook for the owner (H1b becomes the recorded rehearsal, with the exact commands and results of 2026-12-03), the ADR, the design addendum, the release proposal and the CP5 owner guide (new manifest to recompute at the merged commit; the first grant is the final proof)."
+acceptance_tests:
+  - "T1 the CP10 and CP1 to CP8 tests pass unchanged except the explicit order assertions; golden no-grant and default-off pins unchanged."
+  - "T2 the fake-host model fails the old CP10 order and passes the new one (mutation: swap remount and bind, bind twice, skip the remount)."
+  - "T3 portability, platform-independent tests, AIPOS validators (exit codes checked), unreached-baseline pass."
+allowed_paths: ["deploy/control/nusa-control.js", "deploy/control/nusa-control.sh (only the unseal in the stop fallback)", "co-located tests and tests/", "docs/ and docs/operations/", ".aipos/decisions/, .aipos/handoffs/, .aipos/state.d/"]
+forbidden_paths: [".github/workflows/**", "apps/cloud/src/commissioningAuthority.ts (the cloud check is not changed)", "any policy, threshold, limit or capital file", "any real host action"]
+out_of_scope: ["relaxing the cloud's read-only-mount check", "a unit drop-in", "running any host command", "the first grant (CP5)"]
+fixed_order: "After CP10 (merged). The first commissioning grant waits for CP11 merged, staged, the controller re-installed with the new manifest hash."

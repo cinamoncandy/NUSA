@@ -1,8 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const yaml = require("js-yaml");
+const { isControllerActivation } = require("../scripts/release-verdict.js");
 
-const workflow = fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8");
+const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
+const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
 const wrapper = fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8").replaceAll("\r\n", "\n");
 const runbook = fs.readFileSync("docs/operations/oracle-p1-008-runbook.md", "utf8");
 const readiness = fs.readFileSync("scripts/oracle-readiness-check.js", "utf8");
@@ -29,6 +33,343 @@ const orderIn = (text, needles) => {
     assert.ok(positions[i] > positions[i - 1], `${needles[i]} must come after ${needles[i - 1]}`);
   }
 };
+
+const jobSection = (source, name) => {
+  const header = new RegExp(`^  ${name}:[ \\t]*$`, "m").exec(source);
+  assert.ok(header, `workflow job ${name} must exist`);
+  const start = header.index;
+  const bodyStart = start + header[0].length;
+  const next = /^  [a-z][a-z0-9_-]*:[ \t]*$/gm;
+  next.lastIndex = bodyStart;
+  const followingHeader = next.exec(source);
+  return source.slice(start, followingHeader ? followingHeader.index : source.length);
+};
+
+const jobCondition = (source, name) => jobSection(source, name).match(/^    if:[ \t]*(.*)$/m)?.[1].trim() ?? null;
+
+const BACKUP_JOB_CONDITION = "${{ toJSON(inputs.stage_only) != 'true' }}";
+const RELEASE_JOB_CONDITION = "${{ always() && needs.prepare.result == 'success' && ((toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped') || (toJSON(inputs.stage_only) != 'true' && needs.backup.result == 'success')) }}";
+const VERDICT_BACKUP_NORMALIZATION = "${{ toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped' && 'success' || needs.backup.result }}";
+
+function assertBackupScenario(source, stageOnly, expectedToRun) {
+  const condition = jobCondition(source, "backup");
+  assert.equal(condition, BACKUP_JOB_CONDITION, "only a JSON boolean true may skip the backup job");
+  assert.equal(JSON.stringify(stageOnly) !== "true", expectedToRun);
+}
+
+function assertReleaseScenario(source, { stageOnly, prepareResult, backupResult, expectedToRun }) {
+  const condition = jobCondition(source, "release");
+  assert.equal(condition, RELEASE_JOB_CONDITION, "the release job must gate both the prepared source and backup result");
+  const isStageOnly = JSON.stringify(stageOnly) === "true";
+  const actual = prepareResult === "success"
+    && ((isStageOnly && backupResult === "skipped") || (!isStageOnly && backupResult === "success"));
+  assert.equal(actual, expectedToRun);
+}
+
+function assertVerdictBackupScenario(source, { stageOnly, backupResult, releaseResult, expected }) {
+  const verdict = jobSection(source, "verdict");
+  const expression = verdict.match(/^      BACKUP_JOB:[ \t]*(.*)$/m)?.[1].trim() ?? null;
+  assert.equal(expression, VERDICT_BACKUP_NORMALIZATION, "only the intentional stage_only skip may satisfy the existing verdict prerequisite");
+  const actual = JSON.stringify(stageOnly) === "true" && backupResult === "skipped" && releaseResult !== "skipped"
+    ? "success"
+    : backupResult;
+  assert.equal(actual, expected);
+}
+
+function assertStageOnlyActivationGuards(source) {
+  const release = jobSection(source, "release");
+  const at = release.indexOf("- name: Release through the host controller");
+  assert.ok(at >= 0, "the controller activation step must remain present");
+  const next = release.indexOf("\n      - name:", at + 10);
+  const step = release.slice(at, next < 0 ? release.length : next);
+  assert.match(step, /if: steps\.source_fresh\.outputs\.fresh == 'true' && !inputs\.stage_only/);
+  assert.doesNotMatch(step, /inputs\.activation/, "activation routing must not depend on the dispatch input");
+}
+
+function assertControllerOnlyWorkflow(source) {
+  const parsed = yaml.load(source);
+  const activationInput = parsed.on.workflow_dispatch.inputs.activation;
+  assert.equal(activationInput.type, "choice");
+  assert.equal(activationInput.default, "controller");
+  assert.deepEqual(activationInput.options, ["controller"]);
+
+  const prepare = parsed.jobs.prepare;
+  const guard = prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard, "the controller-only guard must run in prepare, before backup and activation");
+  assert.equal(guard.env.ACTIVATION, "${{ inputs.activation }}");
+  assert.notEqual(guard["continue-on-error"], true, "a failed activation guard must not be ignored");
+  assert.match(guard.run, /if \(!isControllerActivation\(process\.env\.ACTIVATION\)\)/, "missing or unexpected input must fail closed");
+  const guardIndex = prepare.steps.indexOf(guard);
+  const buildIndex = prepare.steps.findIndex((step) => step.name === "Install locked dependencies and build");
+  assert.ok(guardIndex >= 0 && buildIndex > guardIndex, "guard must execute before build and backup");
+  assert.equal(parsed.jobs.backup.needs, "prepare", "backup is blocked when prepare's guard fails");
+  assert.ok(Array.isArray(parsed.jobs.release.needs) && parsed.jobs.release.needs.includes("prepare") && parsed.jobs.release.needs.includes("backup"),
+    "release activation depends on the guarded prepare job and backup");
+
+  const release = parsed.jobs.release;
+  const activationSteps = release.steps.filter((step) => step.name === "Release through the host controller");
+  assert.equal(activationSteps.length, 1, "controller is the only activation route");
+  assert.match(activationSteps[0].if, /!inputs\.stage_only/);
+  assert.doesNotMatch(activationSteps[0].if, /inputs\.activation/, "input is not a route selector");
+  assert.doesNotMatch(source, /inputs\.activation == 'helper'|sudo "\$STEP" activate/, "direct helper activation path must be absent");
+  assert.equal(parsed.jobs.verdict.env.ACTIVATION, "controller", "verdict mode is fixed, independent of dispatch input");
+}
+
+test("the defensive controller guard rejects missing or unexpected modes before dependent jobs", () => {
+  for (const activation of [undefined, null, "", "helper", "unknown", false]) {
+    assert.equal(isControllerActivation(activation), false, String(activation));
+  }
+  assert.equal(isControllerActivation("controller"), true);
+
+  const parsed = yaml.load(workflow);
+  const guard = parsed.jobs.prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard);
+  assert.match(guard.run, /if \(!isControllerActivation\(process\.env\.ACTIVATION\)\)/);
+  assert.equal(parsed.jobs.backup.needs, "prepare");
+  assert.ok(parsed.jobs.release.needs.includes("prepare") && parsed.jobs.release.needs.includes("backup"));
+});
+
+
+function parsedControllerGuard(source) {
+  const parsed = yaml.load(source);
+  const guard = parsed.jobs.prepare.steps.find((step) => step.name === "Require controller-only activation before backup");
+  assert.ok(guard, "the actual pre-backup activation guard must be present");
+  return guard;
+}
+
+function activationGuardProgram(source) {
+  const guard = parsedControllerGuard(source);
+  const lines = guard.run.trim().split("\n");
+  assert.equal(lines.length, 2, "guard must run only the fail-fast setup and the Node command");
+  assert.equal(lines[0], "set -euo pipefail");
+  // The workflow single-quotes the node -e argument; an apostrophe would end that shell argument.
+  const match = /^node -e '([^']*)'$/.exec(lines[1]);
+  assert.ok(match, "the parsed guard must contain only the expected fail-closed Node command");
+  return match[1];
+}
+function runActivationGuard(source, activation) {
+  const env = { ...process.env };
+  if (activation === undefined) delete env.ACTIVATION;
+  else env.ACTIVATION = String(activation);
+  return spawnSync(process.execPath, ["-e", activationGuardProgram(source)], {
+    cwd: process.cwd(),
+    env,
+    encoding: "utf8",
+  });
+}
+
+function assertActivationGuardExitBehavior(source) {
+  const accepted = runActivationGuard(source, "controller");
+  assert.equal(accepted.error, undefined, accepted.error?.message);
+  assert.equal(accepted.status, 0, accepted.stderr);
+
+  for (const [label, activation] of [
+    ["missing", undefined],
+    ["empty", ""],
+    ["helper", "helper"],
+    ["unknown", "unknown"],
+  ]) {
+    const rejected = runActivationGuard(source, activation);
+    assert.equal(rejected.error, undefined, String(label));
+    assert.equal(rejected.status, 1, String(label) + ": the actual guard command must fail closed");
+  }
+}
+
+test("the parsed pre-backup guard exits nonzero for missing and unsupported modes", () => {
+  assertActivationGuardExitBehavior(workflow);
+
+  const withoutFailureExit = workflow.replace("process.exit(1);", "void 0;");
+  assert.notEqual(withoutFailureExit, workflow, "the process.exit mutation fixture must alter the workflow");
+  assert.throws(
+    () => assertActivationGuardExitBehavior(withoutFailureExit),
+    "removing process.exit(1) must be detected by the isolated command test",
+  );
+});
+
+
+test("controller-only workflow contract catches helper routes and weakened mode/verdict guards", () => {
+  assertControllerOnlyWorkflow(workflow);
+  const mutations = [
+    workflow.replace("          - controller\n", "          - controller\n          - helper\n"),
+    workflow.replace("if (!isControllerActivation(process.env.ACTIVATION))", "if (isControllerActivation(process.env.ACTIVATION))"),
+    workflow.replace("ACTIVATION: controller", "ACTIVATION: ${{ inputs.activation }}"),
+    workflow.replace("      - name: Release through the host controller", '      - name: Direct helper activation\n        run: sudo "$STEP" activate "$SOURCE_SHA"\n      - name: Release through the host controller'),
+  ];
+  const guardStep = "      - name: Require controller-only activation before backup\n";
+  mutations.push(workflow.replace(guardStep, guardStep + "        continue-on-error: true\n"));
+  for (const [index, mutated] of mutations.entries()) {
+    assert.notEqual(mutated, workflow, `mutation ${index + 1} must alter the workflow`);
+    assert.throws(() => assertControllerOnlyWorkflow(mutated), `workflow mutation ${index + 1} must be detected`);
+  }
+});
+
+function assertPreservedReleaseGuards(source) {
+  const prepare = jobSection(source, "prepare");
+  const backup = jobSection(source, "backup");
+  const release = jobSection(source, "release");
+  assert.match(prepare, /Refusing stale Oracle release/);
+  assert.match(prepare, /has no successful canonical CI run/);
+  assert.match(backup, /SUPERSEDED: protected main moved after build/);
+  assert.match(backup, /if: steps\.source_fresh\.outputs\.fresh == 'true'/);
+  assert.match(release, /Recheck exact protected main before host mutation/);
+  assert.match(release, /SUPERSEDED: protected main moved after backup/);
+  assert.match(release, /cmp --silent "\$STEP" "\$RELEASE_TREE\/deploy\/oracle\/nusa-release-step\.sh"/);
+  assert.ok(release.indexOf("Require reviewed host release helper exact match") < release.indexOf("Stage the immutable release directory"));
+}
+
+test("only boolean stage_only=true skips the backup; missing and malformed values keep it (mutation-checked)", () => {
+  const cases = [
+    { value: true, run: false },
+    { value: false, run: true },
+    { value: "", run: true },
+    { value: "false", run: true },
+    { value: "true", run: true },
+    { value: undefined, run: true },
+    { value: null, run: true },
+  ];
+  for (const item of cases) {
+    assertBackupScenario(workflow, item.value, item.run);
+
+    const gateLine = `    if: ${BACKUP_JOB_CONDITION}`;
+    const removedGate = workflow.replace(`${gateLine}\n`, "");
+    assert.notEqual(removedGate, workflow, "the mutation fixture must remove the backup condition");
+    assert.throws(() => assertBackupScenario(removedGate, item.value, item.run), "removing the condition must be detected for every input case");
+
+    const flipped = item.run ? "${{ false }}" : "${{ true }}";
+    const flippedWorkflow = workflow.replace(gateLine, `    if: ${flipped}`);
+    assert.notEqual(flippedWorkflow, workflow, "the mutation fixture must invert this case's backup decision");
+    assert.throws(() => assertBackupScenario(flippedWorkflow, item.value, item.run), "inverting the condition must be detected for this input case");
+  }
+});
+
+test("workflow mutation fixtures normalize CRLF before line-based replacements", () => {
+  const crlfWorkflow = workflow.replace(/\n/g, "\r\n");
+  const normalized = normalizeWorkflow(crlfWorkflow);
+  assertBackupScenario(normalized, true, false);
+
+  const gateLine = `    if: ${BACKUP_JOB_CONDITION}`;
+  const removedGate = normalized.replace(`${gateLine}\n`, "");
+  assert.notEqual(removedGate, normalized, "the CRLF fixture must normalize before removing the backup condition");
+  assert.throws(() => assertBackupScenario(removedGate, true, false));
+});
+
+test("release workflow parses as YAML with LF and CRLF and keeps its safety gates in parsed fields", () => {
+  const sources = [
+    { name: "LF", text: workflow },
+    { name: "CRLF", text: workflow.replace(/\n/g, "\r\n") },
+  ];
+
+  for (const source of sources) {
+    const parsed = yaml.load(source.text);
+    assert.equal(parsed.jobs.backup.if, BACKUP_JOB_CONDITION, `${source.name}: only literal true skips backup`);
+    assert.equal(parsed.jobs.release.if, RELEASE_JOB_CONDITION, `${source.name}: release needs successful preparation and the proper backup result`);
+    assert.equal(parsed.jobs.verdict.if, "always()", `${source.name}: final verdict runs after skipped dependencies`);
+
+    const summaryStep = parsed.jobs.verdict.steps.find((step) => step.name === "Explain the intentionally skipped stage_only backup");
+    assert.ok(summaryStep, `${source.name}: stage_only backup summary step is present`);
+    assert.match(summaryStep.if, /needs\.backup\.result == 'skipped'/);
+    assert.match(summaryStep.run, /Backup: not required for stage_only \(skipped by design\)\./);
+
+    assertControllerOnlyWorkflow(source.text);
+    const activationSteps = parsed.jobs.release.steps.filter((step) => step.name === "Release through the host controller");
+    assert.equal(activationSteps.length, 1, `${source.name}: controller is the only activation step`);
+    assert.match(activationSteps[0].if, /!inputs\.stage_only/);
+  }
+});
+
+test("release staging is possible after only the intentional backup skip; activation modes require a successful backup (mutation-checked)", () => {
+  const cases = [
+    { stageOnly: true, prepareResult: "success", backupResult: "skipped", expectedToRun: true },
+    { stageOnly: true, prepareResult: "success", backupResult: "success", expectedToRun: false },
+    { stageOnly: true, prepareResult: "success", backupResult: "failure", expectedToRun: false },
+    { stageOnly: false, prepareResult: "success", backupResult: "success", expectedToRun: true },
+    { stageOnly: false, prepareResult: "success", backupResult: "skipped", expectedToRun: false },
+    { stageOnly: false, prepareResult: "success", backupResult: "failure", expectedToRun: false },
+    { stageOnly: "false", prepareResult: "success", backupResult: "success", expectedToRun: true },
+    { stageOnly: true, prepareResult: "failure", backupResult: "skipped", expectedToRun: false },
+  ];
+  for (const item of cases) assertReleaseScenario(workflow, item);
+
+  const gateLine = `    if: ${RELEASE_JOB_CONDITION}`;
+  const removedBackupSuccess = RELEASE_JOB_CONDITION.replace("needs.backup.result == 'success'", "true");
+  const unguardedActivationWorkflow = workflow.replace(gateLine, `    if: ${removedBackupSuccess}`);
+  assert.throws(() => assertReleaseScenario(unguardedActivationWorkflow, {
+    stageOnly: false, prepareResult: "success", backupResult: "skipped", expectedToRun: false,
+  }), "removing the successful-backup requirement must be detected");
+
+  const removedPrepareGuard = RELEASE_JOB_CONDITION.replace("needs.prepare.result == 'success' && ", "");
+  const prepareFailureWorkflow = workflow.replace(gateLine, `    if: ${removedPrepareGuard}`);
+  assert.throws(() => assertReleaseScenario(prepareFailureWorkflow, {
+    stageOnly: true, prepareResult: "failure", backupResult: "skipped", expectedToRun: false,
+  }), "removing the prepared-source requirement must be detected");
+
+  const stepName = "Release through the host controller";
+  const at = workflow.indexOf(`- name: ${stepName}`);
+  const next = workflow.indexOf("\n      - name:", at + 10);
+  const step = workflow.slice(at, next < 0 ? workflow.length : next);
+  assert.match(step, /!inputs\.stage_only/, "controller activation remains unreachable in stage_only mode");
+  assert.doesNotMatch(step, /inputs\.activation/, "controller is the fixed activation route");
+  for (const backupResult of ["skipped", "failure", "cancelled"]) {
+    const canRun = cases.some((item) => item.stageOnly === false && item.prepareResult === "success" && item.backupResult === backupResult && item.expectedToRun);
+    assert.equal(canRun, false, "controller activation must not run without backup success");
+  }
+
+  assertStageOnlyActivationGuards(workflow);
+  const line = "if: steps.source_fresh.outputs.fresh == 'true' && !inputs.stage_only";
+  const end = workflow.indexOf("\n      - name:", at + 10);
+  const block = workflow.slice(at, end < 0 ? workflow.length : end);
+  const mutatedStep = workflow.replace(block, block.replace(line, line.replace(" && !inputs.stage_only", "")));
+  assert.throws(() => assertStageOnlyActivationGuards(mutatedStep), "controller stage_only guard removal must be detected");
+});
+
+test("the final verdict treats an intentional stage_only backup skip as not required, without hiding a skipped release (mutation-checked)", () => {
+  const cases = [
+    { stageOnly: true, backupResult: "skipped", releaseResult: "success", expected: "success" },
+    { stageOnly: true, backupResult: "skipped", releaseResult: "failure", expected: "success" },
+    { stageOnly: true, backupResult: "skipped", releaseResult: "skipped", expected: "skipped" },
+    { stageOnly: false, backupResult: "skipped", releaseResult: "success", expected: "skipped" },
+    { stageOnly: true, backupResult: "failure", releaseResult: "success", expected: "failure" },
+  ];
+  for (const item of cases) assertVerdictBackupScenario(workflow, item);
+
+  const verdict = jobSection(workflow, "verdict");
+  assert.match(verdict, /needs: \[backup, release\]/);
+  assert.match(verdict, /if: always\(\)/);
+  assert.match(verdict, /Backup: not required for stage_only \(skipped by design\)\./);
+  assert.match(verdict, /Explain the intentionally skipped stage_only backup/);
+  assert.match(verdict, /if: \$\{\{ toJSON\(inputs\.stage_only\) == 'true' && needs\.backup\.result == 'skipped' && needs\.release\.result != 'skipped' \}\}/);
+
+  const mutations = [
+    VERDICT_BACKUP_NORMALIZATION.replace("toJSON(inputs.stage_only) == 'true'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace("needs.backup.result == 'skipped'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace("needs.release.result != 'skipped'", "true"),
+    VERDICT_BACKUP_NORMALIZATION.replace(" && 'success' || needs.backup.result", ""),
+  ];
+  for (const mutated of mutations) {
+    const mutantWorkflow = workflow.replace(`      BACKUP_JOB: ${VERDICT_BACKUP_NORMALIZATION}`, `      BACKUP_JOB: ${mutated}`);
+    assert.notEqual(mutantWorkflow, workflow, "each mutation fixture must alter the verdict gate");
+    assert.throws(() => assertVerdictBackupScenario(mutantWorkflow, cases[0]), "the verdict test must detect each removed condition");
+  }
+
+  const removedSummaryCondition = workflow.replace("toJSON(inputs.stage_only) == 'true' && needs.backup.result == 'skipped' && needs.release.result != 'skipped'", "true");
+  assert.throws(() => assertVerdictBackupScenario(removedSummaryCondition, cases[0]), "the verdict must detect a summary that no longer proves an intentional stage_only skip");
+});
+
+test("exact-source CI, exact-main, stale-run skip, helper proof and stage guards remain present (mutation-checked)", () => {
+  assertPreservedReleaseGuards(workflow);
+  const mutations = [
+    workflow.replace("Refusing stale Oracle release", ""),
+    workflow.replace("has no successful canonical CI run", ""),
+    workflow.replace("SUPERSEDED: protected main moved after build", ""),
+    workflow.replace("SUPERSEDED: protected main moved after backup", ""),
+    workflow.replace("cmp --silent \"$STEP\" \"$RELEASE_TREE/deploy/oracle/nusa-release-step.sh\"", ""),
+    workflow.replace("Stage the immutable release directory", ""),
+  ];
+  for (const mutated of mutations) {
+    assert.notEqual(mutated, workflow, "each mutation fixture must alter a protected guard");
+    assert.throws(() => assertPreservedReleaseGuards(mutated), "removing a preserved release guard must fail this test");
+  }
+});
 
 test("the release refuses a source that is not exact protected main", () => {
   assert.match(workflow, /Refusing stale Oracle release/);
@@ -84,8 +425,12 @@ test("the privileged backup resolves both paths inside the reviewed root-owned h
   assert.match(resolver, /ext4 \|\| "\$state_fstype" == xfs/, "bounded backup supports only explicitly reviewed local filesystems");
   assert.match(resolver, /different backing disks/);
   assert.match(resolver, /backup_device_is_direct_disk_name/, "direct-disk names have a stricter device-path predicate");
-  assert.match(backup, /IOReadBandwidthMax=\$\{backup_device\} 1048576/);
-  assert.match(backup, /IOWriteBandwidthMax=\$\{backup_device\} 1048576/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND=16777216/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_MIN_BYTES_PER_SECOND=1048576/);
+  assert.match(wrapper, /readonly BACKUP_IO_BANDWIDTH_MAX_BYTES_PER_SECOND=67108864/);
+  assert.match(backup, /backup_io_bandwidth_is_valid "\$BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND"/);
+  assert.match(backup, /IOReadBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
+  assert.match(backup, /IOWriteBandwidthMax=\$\{backup_device\} \$\{BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND\}/);
   assert.ok(backup.indexOf("backup_block_device_for_paths") < backup.indexOf("systemd-run"), "topology validation must finish before the backup process starts");
   assert.match(backup, /systemd-run --quiet --collect --scope/);
   assert.match(backup, /nice -n 19 runuser -u "\$SERVICE_USER"/);
@@ -121,7 +466,7 @@ test("the calculated long backup budget is isolated from the short activation jo
 test("the workflow runs the release verbs in the runbook's order", () => {
   // Staging precedes preflight because the runbook runs both checks from the exact release tree.
   // Activation owns switch + unit convergence + readiness + rollback as one fail-closed boundary.
-  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', '"$STEP" activate']);
+  orderIn(workflow, ['"$STEP" backup', '"$STEP" stage', '"$STEP" preflight', 'sudo /opt/nusa-control/nusa-control.sh release "$SOURCE_SHA"']);
   assert.doesNotMatch(workflow, /"\$STEP"\s+(switch|restart|readiness|rollback)\b/, "activation must not be split across workflow steps");
 });
 
@@ -246,8 +591,8 @@ test("every privileged action goes through the one wrapper command", () => {
   const sudoCalls = workflow.match(/sudo\s+(?:-n\s+)?\S+/g) ?? [];
   assert.ok(sudoCalls.length > 0);
   for (const call of sudoCalls) {
-    // Exactly two privileged commands exist: the reviewed helper (stage, preflight, activate) and, only for activation=controller, the
-    // controller's release verb. Anything else here is a new privilege and needs its own reviewed sudoers line.
+    // Privileged release verbs use the reviewed helper for stage/preflight/backup and the controller for release/status/maintenance.
+    // The helper's activate verb is never called directly by this workflow.
     assert.match(call, /sudo\s+(?:-n\s+)?("\$STEP"|\/opt\/nusa-control\/nusa-control\.sh)/, `sudoers must grant only the helper and the controller, found: ${call}`);
   }
   // Line endings differ between checkouts (CRLF on Windows), so the verbs are read with a pattern that does not depend on where the line ends.
@@ -333,6 +678,44 @@ test("the wrapper runs the exact-release validation and activation scripts", () 
   assert.match(wrapper, /script_in\(\)/, "scripts are read from the release being deployed");
 });
 
+test("the runbook gates root-owned helper installation on the reviewed source and SHA-256", () => {
+  assert.match(runbook, /Install a reviewed helper before the next release/);
+  assert.match(runbook, /no release workflow running/);
+  assert.match(runbook, /`RELEASE_SOURCE_SHA` must equal the current `origin\/main` tip at installation time/);
+  assert.match(runbook, /If protected `main` advances between merge and helper installation, stop and repeat with the new tip SHA/);
+  assert.match(runbook, /RELEASE_SOURCE_SHA=/);
+  assert.match(runbook, /EXPECTED_HELPER_SHA=/);
+  assert.match(runbook, /test "\$\(git rev-parse origin\/main\)" = "\$RELEASE_SOURCE_SHA"/);
+  assert.match(runbook, /git show "\$\{RELEASE_SOURCE_SHA\}:deploy\/oracle\/nusa-release-step\.sh"/);
+  assert.match(runbook, /sha256sum --check/);
+  assert.match(runbook, /ROLLBACK_DIR=\/root\/nusa-release-step-backups/);
+  assert.match(runbook, /sudo test ! -L "\$ROLLBACK_DIR"/);
+  assert.match(runbook, /sudo install -d -o root -g root -m 0700 -- "\$ROLLBACK_DIR"/);
+  assert.match(runbook, /OLD_HELPER_SHA=/);
+  assert.match(runbook, /sudo tee "\$ROLLBACK_SHA_FILE"/);
+  assert.match(runbook, /sudo install -o root -g root -m 0755/);
+  assert.match(runbook, /sudo cmp --silent/);
+  assert.equal(
+    [...runbook.matchAll(/test "\$\(git rev-parse origin\/main\)" = "\$RELEASE_SOURCE_SHA"/g)].length,
+    2,
+    "the runbook must verify exact main before preparing and immediately before installing the helper",
+  );
+  const preserveOldHelper = runbook.indexOf('sudo install -o root -g root -m 0755 -- "$LIVE_HELPER" "$ROLLBACK_HELPER"');
+  const installNewHelper = runbook.indexOf('sudo install -o root -g root -m 0755 -- "$helper_tmp" "$LIVE_HELPER"');
+  assert.ok(preserveOldHelper > 0 && preserveOldHelper < installNewHelper, "preserve the old helper before replacing it");
+  const rollbackStart = runbook.indexOf("### Roll back a helper replacement");
+  const rollbackEnd = runbook.indexOf("The build job publishes a separate", rollbackStart);
+  const rollback = runbook.slice(rollbackStart, rollbackEnd);
+  assert.ok(rollbackStart > 0 && rollbackEnd > rollbackStart, "runbook must document a bounded helper rollback procedure");
+  orderIn(rollback, [
+    'sudo sha256sum --check "$ROLLBACK_SHA_FILE"',
+    'sudo install -o root -g root -m 0755 -- "$ROLLBACK_HELPER" "$LIVE_HELPER"',
+    'printf \'%s  %s\\n\' "$OLD_HELPER_SHA" "$LIVE_HELPER" | sudo sha256sum --check',
+    'sudo cmp --silent "$ROLLBACK_HELPER" "$LIVE_HELPER"',
+  ]);
+  assert.match(runbook, /This installation step changes only the root-owned helper/);
+});
+
 test("the release is dispatch-only and holds no repository write authority", () => {
   const on = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("permissions:"));
   assert.match(on, /workflow_dispatch:/);
@@ -360,21 +743,21 @@ test("the deployed identity and fail-closed authority are always recorded", () =
 });
 
 
-test("stage_only skips preflight, the recheck and every activation; activation is chosen by an explicit input and defaults to the helper", () => {
+test("stage_only skips preflight and activation; controller is the only activation path", () => {
+  const release = jobSection(workflow, "release");
+  const verdictBlock = jobSection(workflow, "verdict");
   assert.match(workflow, /stage_only:[\s\S]*?default: false[\s\S]*?type: boolean/);
-  assert.match(workflow, /activation:[\s\S]*?default: helper[\s\S]*?type: choice[\s\S]*?- helper\s+- controller/);
-  for (const name of ["Preflight host and security contract", "Recheck exact protected main immediately before activation", "Atomically activate exact release and prove both runtimes (helper)", "Release through the host controller"]) {
-    const at = workflow.indexOf(`- name: ${name}`); assert.ok(at > 0, name);
-    const block = workflow.slice(at, workflow.indexOf("\n      - name:", at + 10));
+  assertControllerOnlyWorkflow(workflow);
+  for (const name of ["Preflight host and security contract", "Recheck exact protected main immediately before activation", "Release through the host controller"]) {
+    const at = release.indexOf(`- name: ${name}`); assert.ok(at > 0, name);
+    const block = release.slice(at, release.indexOf("\n      - name:", at + 10));
     assert.match(block, /!inputs\.stage_only/, `${name} must be skipped by stage_only`);
   }
-  const verdictBlock = workflow.slice(workflow.indexOf("\n  verdict:"));
-  assert.match(verdictBlock, /ACTIVATION: \$\{\{ inputs\.activation \}\}/, "the verdict knows the activation mode, so a missing controller outcome fails");
+  assert.equal(yaml.load(workflow).jobs.verdict.env.ACTIVATION, "controller");
   assert.match(verdictBlock, /CONTROLLER_ACTIVE_SHA: \$\{\{ needs\.release\.outputs\.controllerActiveSha \}\}/);
   assert.match(verdictBlock, /CONTROLLER_RUNTIME_OK: \$\{\{ needs\.release\.outputs\.controllerRuntimeOk \}\}/);
   assert.match(workflow, /id: cstatus\r?\n\s+if: always\(\)/, "the controller status is read even when the release step failed");
-  assert.match(workflow, /inputs\.activation == 'helper'/); assert.match(workflow, /inputs\.activation == 'controller'/);
-  assert.match(workflow, /elif \[ "\$STAGE_ONLY" = "true" \]; then\r?\n\s+RESULT=STAGED_ONLY/);
+  assert.doesNotMatch(workflow, /inputs\.activation == 'helper'|inputs\.activation == 'controller'/);
 });
 
 test("a final verdict job decides what counts as a deployment: it always runs, reads the receipt and the public health, and fails for anything else", () => {

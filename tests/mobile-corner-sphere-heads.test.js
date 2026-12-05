@@ -37,3 +37,30 @@ test("settings, order history, assets, AI, markets and notifications opt in; the
   assert.doesNotMatch(src("tradingViewLegacy.tsx"), /<Screen(Header|Lead) sphere/);
   assert.doesNotMatch(src("tradingView.tsx"), /sphere/);
 });
+
+test("ScreenHeader and ScreenLead share one head face with the hero title: light display title, mono eyebrow, no raw colour", () => {
+  const ux = src("uxPrimitives.tsx"), os = src("intelligenceOs.tsx");
+  assert.match(ux, /title: \{ fontSize: 28, lineHeight: 36, \.\.\.fieldFonts\.displayLight \}/);
+  assert.match(os, /leadTitle: \{ fontSize: 28, lineHeight: 36, \.\.\.fieldFonts\.displayLight \}/);
+  for (const source of [ux, os]) assert.match(source, /eyebrow: \{[^}]*\.\.\.fieldFonts\.monoMedium/);
+});
+
+test("sphere header copy sizes to its text so a long description never runs under the next block (주문 이력)", () => {
+  const ux = src("uxPrimitives.tsx");
+  assert.match(ux, /styles\.screenHeaderCopy, sphere \? styles\.screenHeaderCopySphere : null/);
+  assert.match(ux, /screenHeaderCopySphere: \{ flexGrow: 0, flexShrink: 0, flexBasis: "auto", paddingRight: CORNER_SPHERE_RESERVE \}/);
+});
+
+test("notices carry their tone in one slim left bar, with a quiet hairline border instead of a bright outline", () => {
+  for (const [file, bar, quiet] of [
+    ["uxPrimitives.tsx", /styles\.noticeBar, \{ backgroundColor: accent \}/, /backgroundColor: theme\.colors\.surfaceSunken, borderColor: theme\.colors\.border/],
+    ["intelligenceOs.tsx", /styles\.noticeBar, \{ backgroundColor: color \}/, /borderColor: theme\.colors\.border, backgroundColor: theme\.colors\.surfaceSunken/],
+  ]) {
+    const source = src(file);
+    assert.match(source, bar);
+    assert.match(source, quiet);
+    assert.match(source, /notice: \{[^}]*borderWidth: StyleSheet\.hairlineWidth[^}]*borderRadius: fieldRadii\.lg/);
+    assert.match(source, /noticeBar: \{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3 \}/);
+    assert.doesNotMatch(source, /notice: \{[^}]*borderWidth: 1[,}]/);
+  }
+});

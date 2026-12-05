@@ -1,0 +1,28 @@
+id: WO-UI-20261203-SPHERE-MAGNET-PULL
+title: "지금 판단 구: sideways magnet pull where a ring passes"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-orbit-dots
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner chose proposal B (magnet pull) for the decision sphere and cancelled proposal A (orbit dots) before it shipped."
+objective: "Where a real decision or order ring passes, nodes lean sideways along the sphere, away from the ring's origin (at most 0.07 of the radius), and settle back. No size change, no glow, no orbit dot."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure magnetPull (tangent push away from each ring origin, capped, back on the unit sphere)."
+  - "apps/mobile/src/latticeSphere.tsx: apply the pull only with motion and live data."
+  - "tests/mobile-lattice-sphere.test.js: pins for no orbit dot, purity, cap, surface, settle, gating."
+not_changed:
+  - "Counts, pulses, ripple, colours, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Draft until the owner says Ready. Builds on PR #3435 (no shock)."
+unverified: "No device rendering was inspected."

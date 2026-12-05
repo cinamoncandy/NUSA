@@ -37,6 +37,14 @@ function buildResearchEnv(source = process.env) {
   return env;
 }
 
+/** How a bounded child ended, as fixed fields only: the exit status, the signal name and the spawn error code (a timeout is ETIMEDOUT with SIGTERM). Never a message. */
+function spawnOutcome(result) {
+  const status = Number.isSafeInteger(result && result.status) ? String(result.status) : "none";
+  const signal = typeof (result && result.signal) === "string" && /^SIG[A-Z0-9]{1,12}$/.test(result.signal) ? result.signal : "none";
+  const code = typeof (result && result.error && result.error.code) === "string" && /^[A-Z0-9_]{1,30}$/.test(result.error.code) ? result.error.code : "none";
+  return `exit=${status} signal=${signal} spawn=${code}`;
+}
+
 function run(options = {}) {
   const env = buildResearchEnv(options.env ?? process.env);
   const cwd = options.cwd ?? process.cwd();
@@ -60,7 +68,7 @@ function run(options = {}) {
   // failure cannot fail Research; a hung run can still delay it by up to its 600 s timeout. Each journal line names its study through `studyVersion`.
   for (const [studyId, version] of [["ML_TRADEFLOW_60M_20261113", 1], ["ML_TRADEFLOW_60M_20261114", 2]]) {
     const tradeflow = spawn(executable, [RESEARCH_MAX_OLD_SPACE_ARG, "scripts/run-tradeflow-study.js"], { cwd, env: { ...env, NUSA_TRADEFLOW_STUDY_ID: studyId }, stdio: "inherit", shell: false, timeout: 600000 });
-    if (tradeflow.error || tradeflow.signal || tradeflow.status !== 0) console.error(`[cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V${version}`);
+    if (tradeflow.error || tradeflow.signal || tradeflow.status !== 0) console.error(`[cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V${version} ${spawnOutcome(tradeflow)}`);
   }
   // Pre-registered CROSSMARKET study (docs/RESEARCH_PREREG_2026-11-19_CROSSMARKET_MOMENTUM_60M.md; read-only; WAITING_DATA, counts only, until 2026-12-10T00:30Z).
   // Its failure cannot fail Research; a hung run can still delay it by up to its 600 s timeout.
@@ -80,6 +88,10 @@ function run(options = {}) {
   // deploy/oracle/history-mining-windows.json. It never runs `look` (the one look is a manual, owner-ordered step). Never blocks Research.
   const mining = spawn(executable, [RESEARCH_MAX_OLD_SPACE_ARG, "scripts/run-history-mining-discover.js"], { cwd, env, stdio: "inherit", shell: false, timeout: 300000 });
   if (mining.error || mining.signal || mining.status !== 0) console.error("[cloud-research-snapshot] HISTORY_MINING_FAILED_CLOSED");
+  // Config-gated, date-guarded, read-only phase of the RET48 forward confirmation (docs/RESEARCH_PREREG_2026-11-24_FORWARD_CONFIRMATION_RET48_H24.md amendment 7a).
+  // Prints WAITING_CONFIG and opens no database until the owner commits deploy/oracle/forward-ret48.json; before 2027-03-31 it prints WAITING_DATE. Never blocks Research.
+  const forwardRet48 = spawn(executable, [RESEARCH_MAX_OLD_SPACE_ARG, "scripts/run-forward-ret48-phase.js"], { cwd, env, stdio: "inherit", shell: false, timeout: 900000 });
+  if (forwardRet48.error || forwardRet48.signal || forwardRet48.status !== 0) console.error("[cloud-research-snapshot] FORWARD_RET48_FAILED_CLOSED");
   const args = [RESEARCH_MAX_OLD_SPACE_ARG, "-r", "./scripts/research-replay-snapshot-capture.js", "scripts/research-real-market-run.js"];
   const result = spawn(executable, args, { cwd, env, stdio: "inherit", shell: false });
   if (result.error) throw result.error;
@@ -96,4 +108,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildResearchEnv, DEFAULT_COST_MODEL_VERSION, run };
+module.exports = { buildResearchEnv, DEFAULT_COST_MODEL_VERSION, run, spawnOutcome };

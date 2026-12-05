@@ -337,9 +337,24 @@ jobs:
           status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=success -f context="$AUTH_CONTEXT" -f description="canonical Audit PASS; pr=$PR_NUMBER; base=$AUDITED_BASE" -f target_url="$expected_target_url")"
           echo 'published=true' >> "$GITHUB_OUTPUT"
           status_id="$(jq -r '.id // empty' <<<"$status")"
-          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number")' <<<"$status" >/dev/null
-          observed_status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses" --jq ".[] | select(.id == $status_id)")"
-          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator' <<<"$observed_status" >/dev/null
+          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
+          # Read-after-write: the commit status list can lag a moment behind the POST. Discard output from a failed gh command,
+          # retry only the same status id, and wait no more than 2 s between the five reads.
+          observed_status=""
+          for attempt in 1 2 3 4 5; do
+            candidate=""
+            if candidate="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100" --jq ".[] | select(.id == $status_id)")"; then
+              if [ -n "$candidate" ]; then
+                observed_status="$candidate"
+                break
+              fi
+            fi
+            echo "authorization status $status_id not yet visible (read $attempt of 5)"
+            if [ "$attempt" -lt 5 ]; then
+              sleep 2
+            fi
+          done
+          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
           echo "Dedicated release authority published and re-read $AUTH_CONTEXT on exact head $EXPECTED_HEAD for audited base $AUDITED_BASE"
 
       - name: Re-verify durable control-plane clearance before merge

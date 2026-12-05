@@ -1,0 +1,70 @@
+id: WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+title: "Offline comparison of closing-price and post-signal quote round trips"
+status: IN_PROGRESS
+created: 2026-12-02
+assignee: codex
+reviewer: claude
+authority_impact: none
+architecture: docs/NUSA_CORE_DESIGN_V5_2026-11-15.md
+principles:
+  - docs/NUSA_INVESTMENT_KNOWLEDGE_PRINCIPLE.md
+owner_request: "Compare a close-based reference return with a return using the first captured ask and bid strictly after the supplied entry and exit decision times, using synthetic/offline inputs only."
+scope:
+  - scripts/alpha-lab/post-signal-quotes.js
+  - tests/alpha-lab-post-signal-quotes.test.js
+  - .aipos/work-orders/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES.yaml
+  - .aipos/state.d/current_post_signal_quote_comparison_20261202.yaml
+  - .aipos/handoffs/2026-12-02-post-signal-quote-comparison.md
+contract:
+  input: "One market, UTC epoch-millisecond entry and exit decision times, fixed base-unit quantity, fee rate, reference entry/exit closes, positive safe-integer maxEntryQuoteDelayMs and maxExitQuoteDelayMs, and captured quotes ordered by strictly increasing millisecond timestamp."
+  quote_selection: "Select the first quote for the same market with capture time strictly greater than each decision time. Entry quote must precede exit decision time. Do not skip the first quote when its delay exceeds its caller-supplied cap; return STALE_QUOTE and expose observed delays and caps."
+  return: "Compute both close-reference and quote-based round trips with the same two-sided fee formula. Require displayed top-level ask/bid size to cover the fixed quantity. Every supplied quote must have finite positive bid, ask, and sizes with bid <= ask."
+  output: "Every result includes basis TOP_OF_BOOK_QUOTE_NOT_FILL, a fixed unverified list covering capture completeness/provenance, queue priority, impact, fills, venue tick size, and minimum order value, plus freshnessBoundEffectivelyDisabled (true if either caller-supplied delay cap equals Number.MAX_SAFE_INTEGER, false otherwise). MEASURED results and quote-related refusals expose available selected quote times, delays, and caller-supplied delay caps."
+  refusal: "Return UNMEASURABLE with a fixed reason for malformed JSON or non-object input, invalid values, wrong-market or non-increasing/duplicate-millisecond sequence, crossed quote, missing/stale quote, insufficient size, or non-finite return. Never substitute a later quote for an invalid, stale, or insufficient first quote."
+limitations:
+  - "This is a single-market offline calculator, not connected to the Alpha Lab signal or recorder."
+  - "Input completeness, event-time provenance, queue position, market impact, and actual fills are not established."
+  - "The quote-based result is an estimate using supplied top-of-book quotes and does not establish achievable real-money profit."
+  - "Quote-delay caps are caller-supplied measurement assumptions, not a policy-selected universal latency threshold."
+  - "A caller may provide Number.MAX_SAFE_INTEGER, which effectively disables the delay freshness check for that leg; the exact supplied cap and freshnessBoundEffectivelyDisabled=true are returned in results and must be interpreted as caller policy, not a measured freshness guarantee."
+  - "Distinct observations sharing one millisecond are rejected because their order cannot be established from millisecond timestamps."
+  - "Venue tick-size and minimum-order-value rules are not modeled."
+validation:
+  focused: "node --test tests/alpha-lab-post-signal-quotes.test.js"
+  preflight: "pnpm run preflight; if dependency installation cannot run, record the blocker and run available direct preflight validators without retrying installation."
+acceptance_criteria:
+  - "Same-time quotes are excluded; a later quote is selected for entry and exit."
+  - "Both reference and quote returns include the same two-sided fee calculation."
+  - "Insufficient size, missing quotes, invalid quote order, and invalid numeric input produce UNMEASURABLE."
+  - "Required entry/exit quote-delay caps are inclusive at the boundary; exceeding either returns STALE_QUOTE with observed delay metadata."
+  - "Null/non-object input and malformed CLI JSON return fixed INVALID_INPUT JSON without an uncaught exception or stack trace."
+  - "Measured and refused outputs carry the fixed quote-not-fill basis and unverified limitations list."
+  - "Crossed top-of-book quotes, wrong-market rows, duplicate millisecond timestamps, invalid quote sides/sizes, and the fee upper boundary are covered by synthetic regression tests."
+  - "A quote exactly at the exit decision cannot count as the entry quote; a locked quote with bid equal to ask remains valid; a duplicate timestamp is tested in an otherwise ordered sequence; zero quantity and zero entry delay cap are rejected."
+  - "The CLI always emits one fixed JSON result; it exits zero for MEASURED and nonzero for UNMEASURABLE, including malformed JSON, without a stack trace."
+  - "Number.MAX_SAFE_INTEGER delay caps are accepted only as explicit caller inputs and surfaced unchanged in output; values above the safe-integer range are rejected."
+  - "Every result exposes freshnessBoundEffectivelyDisabled; it is true if either accepted delay cap is Number.MAX_SAFE_INTEGER and false otherwise."
+  - "Duplicate millisecond observations remain explicitly refused; no order is inferred between them."
+  - "The comparator is deterministic and reads no files, network, market data, server, or host state."
+safety:
+  PAPER_ONLY: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  market_data_access: none
+  host_or_server_changes: none
+implementation:
+  pull_request: 3400
+  branch: codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES
+  code_commit: 97970412d802afa77c48b5de2c85bb01a41af056
+  base_commit: 408a1429a5bd55eb0f9e9a016e7566683d8b90a7
+  exact_head_ci: "Run 46833338803 and required companion workflows passed for code commit df2d3c82e8620352b27f966a90450e117ab54c8e. Subsequent AIPOS-only evidence commit will require its own checks."
+  post_review_exact_head_ci: "Run 46846042913 passed on PR head 5efb730c612849c1f2686b7cc4cd30f3e3eddd1c, including validation, all four core shards, aggregate coverage, and UI/E2E. Required companions 46846042917 (Actual PAPER), 46846042890 (read-only broker), 46846042925 (LIVE capability), 46846042961 (LIVE transport), and 46846042989 (LIVE activation rehearsal) also passed. A later AIPOS-only evidence commit, if pushed, requires fresh exact-head checks."
+  main_sync_commit: af10d19fa
+  sync_merge_commit: eb713dfd6a0dec582068097ce1c57daac73cbee9
+  post_sync_exact_head_ci: "Run 46837753591 passed on merge commit eb713dfd6a0dec582068097ce1c57daac73cbee9, including validation, four core coverage shards, aggregate coverage, UI/E2E, and required companion checks."
+  latest_main_sync_sha: 4ca057f431b6d72bc2b676b9eecb0fdbed67efa4
+  latest_sync_merge_commit: 979508219641b2f29c37b1fcd19040a824119372
+  latest_sync_validation: "Merged current main after deterministic Audit required the PR base to equal main. The PR diff remains the same five paths; main's six incoming paths are disjoint. Quote and main-added commissioning tests: 21/21 PASS; node --check for both implementation/test pairs and git diff --check PASS. The first direct portability check passed before this note was added, then exact-head CI 46878084665 on acfae147 exposed the absolute path in this note; it is being replaced with path-neutral wording. pnpm run preflight could not create its configured store directory (ENOENT); no install retry. validate-aipos-yaml.js could not load js-yaml; Python YAML parsing is used for changed AIPOS files. Exact-head CI is pending after the portability repair."
+  review: "Independent review at c40ba0fa accepted with four P2 findings, all repaired and re-reviewed at 5a3bd6fb97222bab7559ef1f216bde22c3358172 as ACCEPT. Follow-up P3 notes requested explicit boundary tests, nonzero CLI status on refusal, and current handoff evidence; these were repaired. Independent review of d5b9513c5de1e43c2c240f16d35beed202eed6b2 was ACCEPT WITH P2, no P0/P1; both findings were fixed. The owner-provided non-author review of exact head 2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9 was ACCEPT with zero P0/P1/P2. It did not rerun tests or open CI artifacts. Author marked PR #3400 Ready after the review; no approval or merge. The AIPOS-only follow-up below requires exact-head CI before Release."
+  follow_up_validation: "Code/test commit 97970412d802afa77c48b5de2c85bb01a41af056: focused synthetic suite 11/11 PASS; implementation/test node --check, git diff --check, runtime, repository portability, platform-independent test contract, Android release contract, 55-workflow authority map, AIPOS provenance/drift/cross-AI, CURRENT_TRUTH generation/test, and Python YAML syntax all PASS after the output-flag addition and AIPOS refresh. Six exact-head GitHub workflows passed on review head 2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9: CI 46869561671, Actual PAPER 46869561957, read-only broker 46869561817, LIVE capability 46869561643, activation 46869562062, and transport 46869561752. Latest main 4ca057f431b6d72bc2b676b9eecb0fdbed67efa4 was merged at 979508219641b2f29c37b1fcd19040a824119372; the PR diff remains the same five paths and the main delta is disjoint. After that sync, quote plus main-added commissioning tests passed 21/21, syntax and git diff checks passed, and all available direct preflight validators passed. pnpm preflight could not create its configured store directory (ENOENT); no install retry. The js-yaml-dependent validator was unavailable, with Python YAML parsing used for changed AIPOS files. Fresh exact-head checks remain pending after the state/handoff update. No CI artifacts opened."
