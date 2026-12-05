@@ -1,0 +1,39 @@
+current_alpha_lab_market_id_compat_20261201:
+  work_order: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT
+  status: IN_PROGRESS
+  branch: codex/WO-RESEARCH-20261201-CODEX-ALPHA-LAB-MARKET-ID-COMPAT
+  base_sha: 3ea89f9a0ea0f5b999f1946e69773a2c5853191b
+  implementation_branch: claude/market-regex-1char
+  implementation_head: 38de0e9d32944ed573569b5ef61e4a74529ead2d
+  merge_commit: 3ea89f9a0ea0f5b999f1946e69773a2c5853191b
+  pull_request: 3382
+  pull_request_state: MERGED
+  documentation_pr: 3384
+  documentation_pr_state: OPEN_DRAFT
+  scope: aipos_provenance_reconciliation_only
+  implementation:
+    market_pattern: "^KRW-[A-Z0-9]{1,12}$"
+    files:
+      - scripts/alpha-lab/registry.js
+      - scripts/alpha-lab/screen.js
+      - scripts/alpha-lab/cross-section.js
+      - tests/alpha-lab-market-pattern.test.js
+    cohort1_pinned_file_changed: false
+    production_registry_created_or_modified: false
+    alpha_lab_market_data_read_by_codex: false
+    protected_market_values_read_by_codex: false
+  verification:
+    code_head_github_ci: PASS_14_OF_17_3_SKIPPED
+    code_head_failures: 0
+    local_focused_tests: PASS_101_OF_101
+    validator_syntax_checks: PASS
+    aipos_yaml_and_provenance_validation: PASS
+    formal_pr_reviews_returned: 0
+    pre_merge_non_author_review_verified: false
+    actual_paper_companion_output_inspected: false
+  provenance:
+    work_order_added_after_code_pr_opened: true
+    work_order_added_after_code_pr_merged: true
+    aipos_followup_is_retrospective: true
+  next: "Keep #3384 Draft for review. Keep #3382 closed; this does not replace the merged code PR or satisfy a missed pre-merge review gate."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
