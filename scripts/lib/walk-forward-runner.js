@@ -65,6 +65,9 @@ function validateRequest(request, modules) {
   if (!isNonNegativeInteger(windows.validationCandles)) errors.push("windows.validationCandles must be a non-negative integer");
   if (!isPositiveInteger(windows.testCandles)) errors.push("windows.testCandles must be a positive integer");
   if (!isPositiveInteger(windows.stepCandles)) errors.push("windows.stepCandles must be a positive integer");
+  if (windows.boundaryGapCandles !== undefined && (!Number.isSafeInteger(windows.boundaryGapCandles) || windows.boundaryGapCandles < 0)) {
+    errors.push("windows.boundaryGapCandles must be a non-negative safe integer");
+  }
   if (isPositiveInteger(windows.stepCandles) && isPositiveInteger(windows.testCandles) && windows.stepCandles < windows.testCandles) {
     errors.push("windows.stepCandles must not be smaller than windows.testCandles (it would overlap test windows)");
   }
@@ -104,14 +107,15 @@ function sortedGrid(grid) {
 
 function buildWindowPlan(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
+  const gap = windows.boundaryGapCandles ?? 0;
   const plan = [];
   for (let index = 0, base = 0; ; index += 1, base += stepCandles) {
     const trainingStartIndex = base;
     const trainingEndIndex = trainingStartIndex + trainingCandles - 1;
     const hasValidation = validationCandles > 0;
-    const validationStartIndex = hasValidation ? trainingEndIndex + 1 : null;
+    const validationStartIndex = hasValidation ? trainingEndIndex + 1 + gap : null;
     const validationEndIndex = hasValidation ? validationStartIndex + validationCandles - 1 : null;
-    const testStartIndex = hasValidation ? validationEndIndex + 1 : trainingEndIndex + 1;
+    const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + gap;
     const testEndIndex = testStartIndex + testCandles - 1;
     if (testEndIndex >= candles.length) break;
     plan.push(Object.freeze({
@@ -399,7 +403,7 @@ function runWalkForwardRequest(request, options = {}) {
     requestId: request.id,
     status: overallStatus,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
-    windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED" },
+    windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }), totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED" },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
     minimumTrades: request.minimumTrades,

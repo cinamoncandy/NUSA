@@ -45,6 +45,14 @@ Consequences of that reuse, disclosed rather than hidden:
 
 ## Window definitions
 
+An optional `windows.boundaryGapCandles` excludes that many candles between
+training and validation and between validation and test. With no validation
+window, it excludes candles between training and test. Omission preserves the
+existing zero-gap behavior. This is a fixed chronological separation only. It
+does not inspect label end times, prove that labels do not overlap, reserve a
+final holdout, or establish a purged or embargoed evaluation. The caller must
+establish those properties for its specific data and labels.
+
 Every window is `[training][validation?][test]`, in strictly increasing candle index
 order, moving forward by `stepCandles` each iteration. `stepCandles` must be `>=
 testCandles` (test windows across iterations must never overlap). An incomplete final

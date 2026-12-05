@@ -1,0 +1,8 @@
+current_alpha_gauntlet_boundary_gap_20261205:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: IN_PROGRESS
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  scope: "Partial P1 fixed chronological boundary gaps only; not label-aware purging, embargo validation, a holdout, realistic fills, or a completed Gauntlet."
+  validation: "TypeScript build, 50 synthetic walk-forward tests including gap-candle perturbation, 19 synthetic screen tests, scoped ESLint and preflight passed. Preflight and screen tests required sandbox escalation after child-process EPERM. Separate strict YAML validation covered 912 files including the untracked state file."
+  next: "Complete P1 with label-aware boundaries and the remaining common evaluator requirements; obtain independent review and exact-head CI before reliance."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

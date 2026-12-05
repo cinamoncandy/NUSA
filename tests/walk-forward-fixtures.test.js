@@ -21,3 +21,42 @@ for (const fileName of fixtureFiles) {
     assert.equal(verification.status, "PASS", JSON.stringify(verification.errors, null, 2));
   });
 }
+
+test("a boundary gap is applied and independently verified in a complete run", () => {
+  const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
+  request.windows.boundaryGapCandles = 3;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.windowPlan.boundaryGapCandles, 3);
+  for (const { boundaries } of result.windows) {
+    if (boundaries.validationStartIndex !== null) {
+      assert.equal(boundaries.validationStartIndex - boundaries.trainingEndIndex - 1, 3);
+      assert.equal(boundaries.testStartIndex - boundaries.validationEndIndex - 1, 3);
+    } else {
+      assert.equal(boundaries.testStartIndex - boundaries.trainingEndIndex - 1, 3);
+    }
+  }
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+});
+
+test("changing excluded candles cannot change that window's selection or outcomes", () => {
+  const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
+  request.windows.boundaryGapCandles = 3;
+  const original = runWalkForwardRequest(request);
+  assert.equal(original.status, "PASS", JSON.stringify(original.failures));
+  const { boundaries } = original.windows[0];
+  const altered = structuredClone(request);
+  const gaps = [[boundaries.trainingEndIndex + 1, boundaries.validationStartIndex ?? boundaries.testStartIndex]];
+  if (boundaries.validationEndIndex !== null) gaps.push([boundaries.validationEndIndex + 1, boundaries.testStartIndex]);
+  for (const [start, end] of gaps) {
+    for (let index = start; index < end; index += 1) {
+      const candle = altered.candles[index];
+      for (const key of ["open", "high", "low", "close"]) candle[key] *= 2;
+    }
+  }
+  const result = runWalkForwardRequest(altered);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.deepEqual(result.windows[0], original.windows[0]);
+  assert.equal(verifyWalkForwardResult(altered, result).status, "PASS");
+});

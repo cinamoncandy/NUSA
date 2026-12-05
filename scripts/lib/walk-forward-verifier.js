@@ -10,15 +10,16 @@ const { canonicalHash } = require("./canonical-hash.js");
 
 function rebuildBoundaries(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
+  const gap = windows.boundaryGapCandles ?? 0;
   const boundaries = [];
   let base = 0;
   while (true) {
     const trainingStartIndex = base;
     const trainingEndIndex = trainingStartIndex + trainingCandles - 1;
     const hasValidation = validationCandles > 0;
-    const validationStartIndex = hasValidation ? trainingEndIndex + 1 : null;
+    const validationStartIndex = hasValidation ? trainingEndIndex + 1 + gap : null;
     const validationEndIndex = hasValidation ? validationStartIndex + validationCandles - 1 : null;
-    const testStartIndex = hasValidation ? validationEndIndex + 1 : trainingEndIndex + 1;
+    const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + gap;
     const testEndIndex = testStartIndex + testCandles - 1;
     if (testEndIndex >= candles.length) break;
     boundaries.push({ trainingStartIndex, trainingEndIndex, validationStartIndex, validationEndIndex, testStartIndex, testEndIndex });
@@ -35,6 +36,9 @@ function verifyWalkForwardResult(request, result) {
 
   const candles = request.candles;
   const boundaries = rebuildBoundaries(candles, request.windows);
+  if (result.windowPlan.boundaryGapCandles !== request.windows.boundaryGapCandles) {
+    errors.push("windowPlan boundaryGapCandles does not match the request");
+  }
   if (boundaries.length !== result.windowPlan.totalWindows) errors.push(`window count mismatch: independently derived ${boundaries.length}, result reports ${result.windowPlan.totalWindows}`);
 
   for (let index = 0; index < boundaries.length; index += 1) {

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildWindowPlan } = require("../scripts/lib/walk-forward-runner.js");
+const { buildWindowPlan, validateRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { rebuildBoundaries, verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
 
 function candle(openTime) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: 100, high: 110, low: 90, close: 105, volume: 1 };
@@ -32,6 +33,58 @@ test("without a validation window, test starts immediately after training ends",
   assert.equal(plan[0].validationEndIndex, null);
   assert.equal(plan[0].testStartIndex, 100);
   assert.equal(plan[0].testEndIndex, 139);
+});
+
+test("an explicit boundary gap excludes candles before validation and test", () => {
+  const data = candles(200);
+  const windows = { trainingCandles: 20, validationCandles: 10, testCandles: 10, stepCandles: 10, boundaryGapCandles: 3 };
+  const plan = buildWindowPlan(data, windows);
+  assert.equal(plan[0].trainingEndIndex, 19);
+  assert.equal(plan[0].validationStartIndex, 23);
+  assert.equal(plan[0].validationEndIndex, 32);
+  assert.equal(plan[0].testStartIndex, 36);
+  assert.equal(plan[0].testEndIndex, 45);
+  assert.deepEqual(rebuildBoundaries(data, windows)[0], {
+    trainingStartIndex: 0, trainingEndIndex: 19, validationStartIndex: 23,
+    validationEndIndex: 32, testStartIndex: 36, testEndIndex: 45,
+  });
+  const withoutValidation = buildWindowPlan(data, { ...windows, validationCandles: 0 });
+  assert.equal(withoutValidation[0].testStartIndex, 23);
+});
+
+test("invalid boundary gaps are rejected at request validation", () => {
+  const modules = { researchDataset: { validateResearchCandles() {} } };
+  for (const gap of [-1, 1.5, null, "3", Number.MAX_SAFE_INTEGER + 1]) {
+    const errors = validateRequest({
+      schemaVersion: 1, id: "synthetic", market: "KRW-BTC", candles: candles(100),
+      windows: { trainingCandles: 30, validationCandles: 10, testCandles: 10, stepCandles: 10, boundaryGapCandles: gap },
+      parameterGrid: [{ shortWindow: 1, longWindow: 2 }, { shortWindow: 2, longWindow: 3 }, { shortWindow: 3, longWindow: 4 }, { shortWindow: 4, longWindow: 5 }],
+      selectionMetric: "RETURN_OVER_DRAWDOWN", minimumTrades: 0, execution: { initialCash: 100, feeRate: 0 },
+    }, modules);
+    assert.ok(errors.includes("windows.boundaryGapCandles must be a non-negative safe integer"));
+  }
+});
+
+test("the verifier detects a forged gap and shifted test boundary", () => {
+  const data = candles(35);
+  const windows = { trainingCandles: 20, validationCandles: 0, testCandles: 10, stepCandles: 10, boundaryGapCandles: 3 };
+  const boundaries = buildWindowPlan(data, windows)[0];
+  const request = { candles: data, windows, parameterGrid: [] };
+  const result = {
+    status: "FAIL", windowPlan: { totalWindows: 1, boundaryGapCandles: 0 },
+    windows: [{ status: "FAIL", boundaries: { ...boundaries, testStartIndex: 20 } }],
+    aggregate: { compoundedOosReturn: 0, profitableTestWindows: 0, totalFees: 0, totalTrades: 0 },
+    benchmarks: { buyAndHold: { compoundedReturn: 0 } },
+  };
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((error) => error.includes("boundaryGapCandles")));
+  assert.ok(verification.errors.some((error) => error.includes("testStartIndex mismatch")));
+  const { boundaryGapCandles, ...legacyWindows } = windows;
+  const forgedMetadata = verifyWalkForwardResult({ ...request, windows: legacyWindows }, {
+    ...result, windowPlan: { totalWindows: 1, boundaryGapCandles },
+  });
+  assert.ok(forgedMetadata.errors.some((error) => error.includes("boundaryGapCandles")));
 });
 
 test("training, validation, and test never overlap for any window", () => {
