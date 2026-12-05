@@ -27,6 +27,201 @@ function rebuildBoundaries(candles, windows) {
   return boundaries;
 }
 
+function rebuildProtectedBoundaries(candleCount, windows, policy) {
+  const availableCount = candleCount - policy.untouchedOosCandles;
+  const boundaries = [];
+  let base = 0;
+  while (true) {
+    const trainingStartIndex = base;
+    const trainingEndIndex = trainingStartIndex + windows.trainingCandles - 1;
+    const validationStartIndex = windows.validationCandles > 0
+      ? trainingEndIndex + 1 + policy.purgeCandles
+      : null;
+    const validationEndIndex = validationStartIndex == null
+      ? null
+      : validationStartIndex + windows.validationCandles - 1;
+    const testStartIndex = validationEndIndex == null
+      ? trainingEndIndex + 1 + policy.purgeCandles + policy.embargoCandles
+      : validationEndIndex + 1 + policy.embargoCandles;
+    const testEndIndex = testStartIndex + windows.testCandles - 1;
+    if (testEndIndex >= availableCount) break;
+    boundaries.push({
+      trainingStartIndex,
+      trainingEndIndex,
+      purgeStartIndex: trainingEndIndex + 1,
+      purgeEndIndex: trainingEndIndex + policy.purgeCandles,
+      validationStartIndex,
+      validationEndIndex,
+      embargoStartIndex: validationEndIndex == null ? null : validationEndIndex + 1,
+      embargoEndIndex: validationEndIndex == null ? null : validationEndIndex + policy.embargoCandles,
+      testStartIndex,
+      testEndIndex,
+      reservedOosStartIndex: availableCount,
+      reservedOosEndIndex: candleCount - 1
+    });
+    base += windows.stepCandles;
+  }
+  return boundaries;
+}
+
+// Independent implementations of the Stage 1 correction checks. They intentionally
+// do not import walk-forward-gauntlet.js, so the verifier can catch calculation drift.
+function independentlyCorrectHolm(values, familySize, alpha) {
+  const order = values.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value || a.index - b.index);
+  let maximum = 0;
+  const adjusted = new Array(values.length);
+  for (let rank = 0; rank < order.length; rank += 1) {
+    maximum = Math.max(maximum, Math.min(1, (familySize - rank) * order[rank].value));
+    adjusted[order[rank].index] = maximum;
+  }
+  return adjusted.map((adjustedPValue, index) => ({ pValue: values[index], adjustedPValue, significant: adjustedPValue <= alpha }));
+}
+
+function independentlyCompound(values) {
+  let product = 1;
+  for (const value of values) product *= 1 + value;
+  return product - 1;
+}
+
+function independentlyPairedMetrics(values, baseline) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const variance = values.length > 1 ? values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1) : 0;
+  const downside = values.filter((value) => value < 0);
+  const downsideDeviation = downside.length ? Math.sqrt(downside.reduce((sum, value) => sum + value ** 2, 0) / downside.length) : 0;
+  const gains = values.filter((value) => value > 0).reduce((sum, value) => sum + value, 0);
+  const losses = values.filter((value) => value < 0).reduce((sum, value) => sum - value, 0);
+  let equity = 1;
+  let peak = equity;
+  let maxDrawdown = 0;
+  for (const value of values) {
+    equity *= 1 + value;
+    peak = Math.max(peak, equity);
+    if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
+  }
+  const compoundedNetReturn = independentlyCompound(values);
+  const compoundedBaselineReturn = independentlyCompound(baseline);
+  return {
+    compoundedNetReturn,
+    compoundedBaselineReturn,
+    netExcessReturn: compoundedNetReturn - compoundedBaselineReturn,
+    maxDrawdown,
+    sharpePerFold: variance > 0 ? mean / Math.sqrt(variance) : null,
+    sortinoPerFold: downsideDeviation > 0 ? mean / downsideDeviation : null,
+    profitFactorByFold: losses > 0 ? gains / losses : gains > 0 ? null : 0,
+    expectancyPerFold: mean,
+    profitableFoldRatio: values.filter((value) => value > 0).length / values.length,
+    observationCount: values.length
+  };
+}
+
+function independentlyCalculateRealityCheck(matrix, options) {
+  const keys = Object.keys(matrix).sort();
+  const count = matrix[keys[0]]?.length ?? 0;
+  const means = Object.fromEntries(keys.map((key) => [key, matrix[key].reduce((sum, value) => sum + value, 0) / count]));
+  const centered = Object.fromEntries(keys.map((key) => [key, matrix[key].map((value) => value - means[key])]));
+  let state = options.seed >>> 0;
+  if (state === 0) state = 0x9e3779b9;
+  const nextRandom = () => {
+    state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+  const observed = Math.max(...keys.map((key) => means[key]));
+  let exceedances = 0;
+  for (let sample = 0; sample < options.replicates; sample += 1) {
+    const multipliers = new Array(count);
+    for (let start = 0; start < count; start += options.blockLength) {
+      const multiplier = nextRandom() < 0.5 ? -1 : 1;
+      for (let index = start; index < Math.min(count, start + options.blockLength); index += 1) multipliers[index] = multiplier;
+    }
+    let maximum = Number.NEGATIVE_INFINITY;
+    for (const key of keys) {
+      let total = 0;
+      for (let index = 0; index < count; index += 1) total += centered[key][index] * multipliers[index];
+      maximum = Math.max(maximum, total / count);
+    }
+    if (maximum >= observed - Number.EPSILON) exceedances += 1;
+  }
+  return { pValue: (exceedances + 1) / (options.replicates + 1), observedMaximumMean: observed, lookCount: keys.length, sampleCount: count, method: "CENTERED_BLOCK_SIGN_MAX", seed: options.seed, blockLength: options.blockLength, replicates: options.replicates };
+}
+
+function verifyGauntletAssessment(request, result, errors) {
+  const policy = request.gauntlet;
+  const assessment = result.gauntlet;
+  if (!assessment || result.status !== "P1_CORE_INCOMPLETE") return;
+  if (assessment.completionStatus !== "P1_CORE_INCOMPLETE" || !Array.isArray(assessment.blockers) || assessment.blockers.length === 0) errors.push("Gauntlet evaluator gaps must remain explicitly fail-closed");
+  const expectedKeys = request.parameterGrid.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`).sort((a, b) => {
+    const [as, al] = a.split("/").map(Number); const [bs, bl] = b.split("/").map(Number);
+    return as - bs || al - bl;
+  });
+  const matrix = Object.fromEntries(expectedKeys.map((key) => [key, []]));
+  const expectedBuyHold = [];
+  const foldWindows = [...result.windows].sort((a, b) => a.index - b.index);
+  for (const window of foldWindows) {
+    if (!Array.isArray(window.candidateTestEvaluations) || window.candidateTestEvaluations.length !== expectedKeys.length) {
+      errors.push(`window ${window.index}: missing paired candidate test evaluations`);
+      continue;
+    }
+    const byKey = new Map(window.candidateTestEvaluations.map((entry) => [`${entry.shortWindow}/${entry.longWindow}`, entry]));
+    for (const key of expectedKeys) {
+      const entry = byKey.get(key);
+      if (!entry || !Number.isFinite(entry.summary?.totalReturn)) errors.push(`window ${window.index}: candidate test return missing for ${key}`);
+      else matrix[key].push(entry.summary.totalReturn);
+    }
+    const first = window.candidateTestEvaluations[0]?.summary?.benchmarkReturn;
+    if (Number.isFinite(first)) expectedBuyHold.push(first);
+    for (const entry of window.candidateTestEvaluations) {
+      if (Math.abs(entry.summary.benchmarkReturn - first) > 1e-12) errors.push(`window ${window.index}: candidate benchmark dates/costs differ`);
+    }
+    if (canonicalHash(window.candidateTestEvaluations) !== window.hashes?.candidateTestResultsSha256) errors.push(`window ${window.index}: candidateTestResultsSha256 mismatch`);
+  }
+  if (assessment.actualLookCount !== expectedKeys.length || assessment.declaredLookCount !== policy.declaredLookCount) errors.push("Gauntlet look count does not match the declared candidate family");
+  if (assessment.candidateFoldEvaluationCount !== expectedKeys.length * foldWindows.length) errors.push("Gauntlet candidate/fold evaluation count mismatch");
+  if (assessment.candidates?.length !== expectedKeys.length) errors.push("Gauntlet candidate assessment count mismatch");
+  const ledgerRecords = assessment.ledger?.records;
+  if (!Array.isArray(ledgerRecords) || ledgerRecords.length !== expectedKeys.length) errors.push("Gauntlet append-only result ledger record count mismatch");
+  else {
+    let previousHash = "0".repeat(64);
+    ledgerRecords.forEach((record, index) => {
+      const { hash, ...body } = record;
+      if (record.sequence !== index + 1 || record.previousHash !== previousHash || canonicalHash(body) !== hash) errors.push(`Gauntlet ledger chain invalid at record ${index + 1}`);
+      if (record.payload?.lookId !== expectedKeys[index]) errors.push(`Gauntlet ledger look ordering mismatch at record ${index + 1}`);
+      if (canonicalHash(record.payload?.returnsByFold) !== canonicalHash(matrix[expectedKeys[index]])) errors.push(`Gauntlet ledger return mismatch at record ${index + 1}`);
+      previousHash = hash;
+    });
+    if (assessment.ledger.tailHash !== previousHash || assessment.ledger.recordCount !== ledgerRecords.length) errors.push("Gauntlet ledger checkpoint mismatch");
+  }
+  const bootstrap = policy.bootstrap;
+  const baselineSeries = { cash: foldWindows.map(() => 0), buyAndHold: expectedBuyHold, equalWeightBasket: expectedBuyHold };
+  const excessByCandidate = Object.fromEntries(expectedKeys.map((key) => [key, Object.fromEntries(Object.entries(baselineSeries).map(([name, series]) => [name, matrix[key].map((value, index) => value - series[index])]))]));
+  const individual = expectedKeys.map((key) => Math.max(...Object.values(excessByCandidate[key]).map((returns) => independentlyCalculateRealityCheck({ [key]: returns }, bootstrap).pValue)));
+  const corrected = independentlyCorrectHolm(individual, policy.declaredLookCount, policy.alpha);
+  const comparisonFamily = Object.fromEntries(expectedKeys.flatMap((key) => Object.entries(excessByCandidate[key]).map(([name, returns]) => [`${key}::${name}`, returns])));
+  const reality = independentlyCalculateRealityCheck(comparisonFamily, bootstrap);
+  if (Math.abs(reality.pValue - assessment.dataSnoopingControl?.pValue) > 1e-12) errors.push("Gauntlet data-snooping p-value mismatch");
+  if (Math.abs(reality.observedMaximumMean - assessment.dataSnoopingControl?.observedMaximumMean) > 1e-12) errors.push("Gauntlet observed maximum return mismatch");
+  expectedKeys.forEach((key, index) => {
+    const candidate = assessment.candidates?.[index];
+    if (!candidate || candidate.key !== key) { errors.push(`Gauntlet candidate order/key mismatch at ${index}`); return; }
+    if (canonicalHash(candidate.returnsByFold) !== canonicalHash(matrix[key])) errors.push(`Gauntlet return series mismatch for ${key}`);
+    if (canonicalHash(candidate.excessReturnsByBaseline) !== canonicalHash(excessByCandidate[key])) errors.push(`Gauntlet baseline-relative return series mismatch for ${key}`);
+    for (const [name, baseline] of Object.entries(baselineSeries)) {
+      const independentlyCalculated = independentlyPairedMetrics(matrix[key], baseline);
+      const reported = candidate.metricsVsBaselines?.[name];
+      if (!reported || Object.keys(independentlyCalculated).some((metric) => {
+        const actualValue = reported[metric];
+        const expectedValue = independentlyCalculated[metric];
+        return typeof expectedValue === "number" ? !Number.isFinite(actualValue) || Math.abs(actualValue - expectedValue) > 1e-12 : actualValue !== expectedValue;
+      })) errors.push(`Gauntlet baseline metrics mismatch for ${key} against ${name}`);
+    }
+    if (Math.abs(candidate.pValue - corrected[index].pValue) > 1e-12 || Math.abs(candidate.holmAdjustedPValue - corrected[index].adjustedPValue) > 1e-12) errors.push(`Gauntlet Holm correction mismatch for ${key}`);
+    if (candidate.decision !== "NOT_ELIGIBLE_P1_CORE_INCOMPLETE") errors.push(`Gauntlet candidate must remain ineligible while P1 is incomplete: ${key}`);
+  });
+  for (const [name, series] of Object.entries(baselineSeries)) {
+    const recorded = assessment.baselines?.[name];
+    if (canonicalHash(recorded) !== canonicalHash(series)) errors.push(`Gauntlet baseline mismatch: ${name}`);
+  }
+}
+
 function verifyWalkForwardResult(request, result) {
   const errors = [];
 
@@ -34,20 +229,38 @@ function verifyWalkForwardResult(request, result) {
   if (result.status === "FAIL" && result.windows.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
 
   const candles = request.candles;
-  const boundaries = rebuildBoundaries(candles, request.windows);
+  if (request.gauntlet && result.status !== "FAIL") {
+    if (result.status !== "P1_CORE_INCOMPLETE") errors.push("Gauntlet result must remain P1_CORE_INCOMPLETE until all evaluator blockers are resolved");
+    if (result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("Gauntlet Stage 1 must remain exploration-only and not eligible for promotion");
+    if (result.untouchedOos?.accessed !== false) errors.push("Gauntlet final OOS tail must be reported as unaccessed");
+    if (result.untouchedOos?.startIndex !== candles.length - request.gauntlet.untouchedOosCandles || result.untouchedOos?.candleCount !== request.gauntlet.untouchedOosCandles) errors.push("Gauntlet untouched OOS tail boundary mismatch");
+    if (!result.gauntlet || result.gauntlet.stage !== "EXPLORATION" || result.gauntlet.decisionAuthority !== "NONE") errors.push("Gauntlet assessment is missing its exploration-only authority boundary");
+    verifyGauntletAssessment(request, result, errors);
+  }
+  const boundaries = request.gauntlet
+    ? rebuildProtectedBoundaries(candles.length, request.windows, request.gauntlet)
+    : rebuildBoundaries(candles, request.windows);
   if (boundaries.length !== result.windowPlan.totalWindows) errors.push(`window count mismatch: independently derived ${boundaries.length}, result reports ${result.windowPlan.totalWindows}`);
 
   for (let index = 0; index < boundaries.length; index += 1) {
     const expected = boundaries[index];
     const actual = result.windows[index]?.boundaries;
     if (!actual) { errors.push(`missing window at index ${index}`); continue; }
-    for (const key of ["trainingStartIndex", "trainingEndIndex", "validationStartIndex", "validationEndIndex", "testStartIndex", "testEndIndex"]) {
+    const boundaryKeys = request.gauntlet
+      ? ["trainingStartIndex", "trainingEndIndex", "purgeStartIndex", "purgeEndIndex", "validationStartIndex", "validationEndIndex", "embargoStartIndex", "embargoEndIndex", "testStartIndex", "testEndIndex", "reservedOosStartIndex", "reservedOosEndIndex"]
+      : ["trainingStartIndex", "trainingEndIndex", "validationStartIndex", "validationEndIndex", "testStartIndex", "testEndIndex"];
+    for (const key of boundaryKeys) {
       if (expected[key] !== actual[key]) errors.push(`window ${index} boundary ${key} mismatch: expected ${expected[key]}, got ${actual[key]}`);
     }
     // No-overlap invariant, checked independently of how the runner derived indices.
     if (actual.validationStartIndex != null && actual.validationStartIndex <= actual.trainingEndIndex) errors.push(`window ${index}: validation overlaps training`);
     if (actual.testStartIndex <= actual.trainingEndIndex) errors.push(`window ${index}: test overlaps training`);
     if (actual.validationEndIndex != null && actual.testStartIndex <= actual.validationEndIndex) errors.push(`window ${index}: test overlaps validation`);
+    if (request.gauntlet) {
+      if (actual.validationStartIndex != null && actual.purgeEndIndex >= actual.validationStartIndex) errors.push(`window ${index}: purge overlaps validation`);
+      if (actual.validationStartIndex != null && actual.embargoEndIndex >= actual.testStartIndex) errors.push(`window ${index}: embargo overlaps test`);
+      if (actual.testEndIndex >= actual.reservedOosStartIndex) errors.push(`window ${index}: test enters the untouched OOS tail`);
+    }
   }
 
   // Parameter grid completeness: every selected parameter must actually be a member of
@@ -55,7 +268,7 @@ function verifyWalkForwardResult(request, result) {
   // claiming a selection that was never a candidate).
   const gridKeys = new Set(request.parameterGrid.map((p) => `${p.shortWindow}/${p.longWindow}`));
   for (const window of result.windows) {
-    if (window.status !== "PASS") continue;
+    if (window.status !== "PASS" && window.status !== "EVALUATED") continue;
     const key = `${window.selectedParameter.shortWindow}/${window.selectedParameter.longWindow}`;
     if (!gridKeys.has(key)) errors.push(`window ${window.index}: selected parameter ${key} is not in the declared parameterGrid`);
     // Re-derive the tie-break winner independently from the window's own recorded
@@ -72,7 +285,7 @@ function verifyWalkForwardResult(request, result) {
   // construction from the runner's compoundedSequence, though the underlying math is
   // necessarily the same product-of-(1+r) definition -- what matters is that it is
   // recomputed from the per-window recorded returns, not copied from result.aggregate).
-  const passed = result.windows.filter((w) => w.status === "PASS");
+  const passed = result.windows.filter((w) => w.status === "PASS" || w.status === "EVALUATED");
   let multiplier = 1;
   for (const window of passed) multiplier *= (1 + window.test.summary.totalReturn);
   const recomputedCompoundedReturn = multiplier - 1;
@@ -98,14 +311,17 @@ function verifyWalkForwardResult(request, result) {
 
   // Hash re-verification.
   if (result.hashes) {
-    const recomputedRequestHash = canonicalHash(request);
+    const recomputedRequestHash = request.gauntlet
+      ? canonicalHash({ ...request, candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles } })
+      : canonicalHash(request);
     if (recomputedRequestHash !== result.hashes.requestSha256) errors.push(`requestSha256 mismatch: recomputed ${recomputedRequestHash}, result reports ${result.hashes.requestSha256}`);
     const recomputedGridHash = canonicalHash(result.parameterGrid);
     if (recomputedGridHash !== result.hashes.candidateGridSha256) errors.push(`candidateGridSha256 mismatch`);
     const recomputedAggregateHash = canonicalHash(result.aggregate);
     if (recomputedAggregateHash !== result.hashes.aggregateResultSha256) errors.push(`aggregateResultSha256 mismatch (result.aggregate may have been altered after hashing)`);
+    if (request.gauntlet && result.hashes.gauntletResultSha256 !== canonicalHash(result.gauntlet)) errors.push("gauntletResultSha256 mismatch (Stage 1 assessment may have been altered after hashing)");
     for (const window of result.windows) {
-      if (window.status !== "PASS") continue;
+      if (window.status !== "PASS" && window.status !== "EVALUATED") continue;
       if (canonicalHash(window.training.summary) !== window.hashes.trainingResultSha256) errors.push(`window ${window.index}: trainingResultSha256 mismatch (altered training summary)`);
       if (canonicalHash(window.test.summary) !== window.hashes.testResultSha256) errors.push(`window ${window.index}: testResultSha256 mismatch (altered test summary)`);
     }
@@ -116,4 +332,4 @@ function verifyWalkForwardResult(request, result) {
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }
 
-module.exports = { verifyWalkForwardResult, rebuildBoundaries };
+module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment };

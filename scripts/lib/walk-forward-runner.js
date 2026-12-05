@@ -29,6 +29,16 @@
  */
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
+const {
+  validateGauntletPolicy,
+  buildProtectedWindowPlan,
+  holmCorrection,
+  blockSignRealityCheck,
+  pairedReturnMetrics,
+  bootstrapMeanInterval,
+  classifyRegime,
+  appendLedgerRecord
+} = require("./walk-forward-gauntlet.js");
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
@@ -56,7 +66,9 @@ function validateRequest(request, modules) {
   if (!Array.isArray(request.candles) || request.candles.length === 0) {
     errors.push("request.candles must be a non-empty array");
   } else {
-    try { modules.researchDataset.validateResearchCandles(request.candles, { allowMissing: false }); }
+    const reserved = Number.isSafeInteger(request.gauntlet?.untouchedOosCandles) && request.gauntlet.untouchedOosCandles > 0 ? request.gauntlet.untouchedOosCandles : 0;
+    const evaluationCandles = request.candles.slice(0, Math.max(0, request.candles.length - reserved));
+    try { modules.researchDataset.validateResearchCandles(evaluationCandles, { allowMissing: false }); }
     catch (error) { errors.push(`candles failed validation: ${error instanceof Error ? error.message : String(error)}`); }
   }
 
@@ -94,6 +106,7 @@ function validateRequest(request, modules) {
   const costs = execution.executionCosts ?? {};
   if (costs.spreadBps !== undefined && (!Number.isFinite(costs.spreadBps) || costs.spreadBps < 0)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
   if (costs.slippageBps !== undefined && (!Number.isFinite(costs.slippageBps) || costs.slippageBps < 0)) errors.push("execution.executionCosts.slippageBps must be a non-negative finite number");
+  if (request.gauntlet !== undefined) errors.push(...validateGauntletPolicy(request.gauntlet, Array.isArray(request.parameterGrid) ? request.parameterGrid.length : 0, execution, windows));
 
   return errors;
 }
@@ -102,7 +115,18 @@ function sortedGrid(grid) {
   return [...grid].sort((a, b) => a.shortWindow - b.shortWindow || a.longWindow - b.longWindow);
 }
 
-function buildWindowPlan(candles, windows) {
+function buildWindowPlan(candles, windows, gauntletPolicy = null) {
+  if (gauntletPolicy) {
+    return buildProtectedWindowPlan(candles.length, windows, gauntletPolicy).map((boundary) => Object.freeze({
+      ...boundary,
+      trainingStartTime: candles[boundary.trainingStartIndex].openTime,
+      trainingEndTime: candles[boundary.trainingEndIndex].closeTime,
+      validationStartTime: boundary.validationStartIndex == null ? null : candles[boundary.validationStartIndex].openTime,
+      validationEndTime: boundary.validationEndIndex == null ? null : candles[boundary.validationEndIndex].closeTime,
+      testStartTime: candles[boundary.testStartIndex].openTime,
+      testEndTime: candles[boundary.testEndIndex].closeTime
+    }));
+  }
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
   const plan = [];
   for (let index = 0, base = 0; ; index += 1, base += stepCandles) {
@@ -190,12 +214,22 @@ function summarize(result) {
     totalReturn: result.metrics.totalReturn,
     maxDrawdown: result.metrics.maxDrawdown,
     profitFactor: result.performance.profitFactor ?? null,
+    expectancy: result.performance.expectancy ?? null,
+    winRate: result.performance.winRate ?? null,
+    netProfit: result.performance.netProfit ?? null,
+    netWinningProfit: result.performance.netWinningProfit ?? null,
+    netLosingLoss: result.performance.netLosingLoss ?? null,
     tradeCount: result.performance.trades,
+    turnover: result.metrics.turnover,
+    marketExposure: result.performance.exposure ?? null,
     fees: result.metrics.feesPaid,
+    totalTradingCost: result.metrics.totalTradingCost ?? result.metrics.feesPaid,
     benchmarkReturn: result.benchmark.buyAndHoldReturn,
     benchmarkExcessReturn: result.benchmark.outperformance,
     initialEquity: result.metrics.initialEquity,
-    finalEquity: result.metrics.finalEquity
+    finalEquity: result.metrics.finalEquity,
+    netRMultiple: null,
+    netRMultipleUnavailableReason: "the reused BacktestResult trade contract does not record an initial per-trade risk amount"
   };
 }
 
@@ -216,7 +250,7 @@ function compoundedSequence(returns) {
 }
 
 function buildAggregate(windowResults, initialCash) {
-  const passed = windowResults.filter((w) => w.status === "PASS");
+  const passed = windowResults.filter((w) => w.status === "PASS" || w.status === "EVALUATED");
   const testReturns = passed.map((w) => w.test.summary.totalReturn);
   const profitable = testReturns.filter((r) => r > 0).length;
   const losing = testReturns.filter((r) => r < 0).length;
@@ -316,18 +350,116 @@ function buildWarnings(aggregate, _windowResults) {
   return warnings;
 }
 
+function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, initialCash) {
+  const keyFor = (candidate) => candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`;
+  const keys = grid.map(keyFor);
+  const matrix = Object.fromEntries(keys.map((key) => [key, outcomes.get(key).map((result) => result.metrics.totalReturn)]));
+  const bootstrap = { ...policy.bootstrap };
+  const baselineSeries = {
+    cash: baselines.cash,
+    buyAndHold: baselines.buyAndHold,
+    equalWeightBasket: baselines.equalWeightBasket
+  };
+  const excessByCandidate = Object.fromEntries(keys.map((key) => [key, Object.fromEntries(
+    Object.entries(baselineSeries).map(([name, series]) => [name, matrix[key].map((value, index) => value - series[index])])
+  )]));
+  // Treat a candidate as a survivor only if it clears every declared baseline.
+  // The max p-value is the intersection-union test; Holm then controls the
+  // declared candidate family without choosing the most favorable benchmark.
+  const individualPValues = keys.map((key) => Math.max(...Object.values(excessByCandidate[key]).map((returns) =>
+    blockSignRealityCheck({ [key]: returns }, bootstrap).pValue)));
+  const corrected = holmCorrection(individualPValues, policy.declaredLookCount, policy.alpha);
+  const comparisonFamily = Object.fromEntries(keys.flatMap((key) => Object.entries(excessByCandidate[key]).map(([name, returns]) => [`${key}::${name}`, returns])));
+  const realityCheck = blockSignRealityCheck(comparisonFamily, bootstrap);
+  const candidateSummaries = keys.map((key, index) => {
+    const candidateReturns = matrix[key];
+    const metrics = Object.fromEntries(Object.entries(baselineSeries).map(([name, series]) => [name, pairedReturnMetrics(candidateReturns, series, initialCash)]));
+    const windowResults = outcomes.get(key);
+    const tradeCount = windowResults.reduce((sum, item) => sum + item.performance.trades, 0);
+    const netWinningProfit = windowResults.reduce((sum, item) => sum + (item.performance.netWinningProfit ?? 0), 0);
+    const netLosingLoss = windowResults.reduce((sum, item) => sum + (item.performance.netLosingLoss ?? 0), 0);
+    const netProfit = windowResults.reduce((sum, item) => sum + (item.performance.netProfit ?? 0), 0);
+    const regimeMetrics = {};
+    for (const label of ["UP", "DOWN", "SIDEWAYS"]) {
+      const indexes = regimes.map((entry, i) => entry.label === label ? i : -1).filter((i) => i >= 0);
+      if (indexes.length === 0) { regimeMetrics[label] = { foldCount: 0, status: "NO_OBSERVATIONS" }; continue; }
+      const selectedReturns = indexes.map((i) => candidateReturns[i]);
+      const selectedBaseline = indexes.map((i) => baselineSeries.buyAndHold[i]);
+      regimeMetrics[label] = { foldCount: indexes.length, ...pairedReturnMetrics(selectedReturns, selectedBaseline, initialCash) };
+    }
+    return {
+      key,
+      returnsByFold: candidateReturns,
+      tradeCount,
+      winRateByTrade: windowResults.reduce((sum, item) => sum + (item.performance.winRate ?? 0) * item.performance.trades, 0) / Math.max(1, tradeCount),
+      expectancyPerTrade: tradeCount ? netProfit / tradeCount : null,
+      profitFactorByTrade: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : netWinningProfit > 0 ? null : 0,
+      totalNetProfit: netProfit,
+      totalTradingCost: windowResults.reduce((sum, item) => sum + (item.metrics.totalTradingCost ?? item.metrics.feesPaid ?? 0), 0),
+      turnover: windowResults.reduce((sum, item) => sum + (item.metrics.turnover ?? 0), 0),
+      averageMarketExposure: windowResults.reduce((sum, item) => sum + (item.performance.exposure ?? 0), 0) / Math.max(1, windowResults.length),
+      netRMultiple: null,
+      netRMultipleUnavailableReason: "the reused BacktestResult trade contract does not record an initial per-trade risk amount",
+      meanReturnConfidenceInterval: bootstrapMeanInterval(candidateReturns, { replicates: policy.bootstrap.replicates, seed: (policy.bootstrap.seed + index + 17) >>> 0 }),
+      regimeMetrics,
+      metricsVsBaselines: metrics,
+      excessReturnsByBaseline: excessByCandidate[key],
+      pValue: corrected[index].pValue,
+      holmAdjustedPValue: corrected[index].adjustedPValue,
+      decision: "NOT_ELIGIBLE_P1_CORE_INCOMPLETE"
+    };
+  });
+  const ledgerRecords = candidateSummaries.reduce((records, candidate) => appendLedgerRecord(records, {
+    recordType: "GAUNTLET_EXPLORATION_LOOK",
+    lookId: candidate.key,
+    returnsByFold: candidate.returnsByFold,
+    excessReturnsByBaseline: candidate.excessReturnsByBaseline,
+    pValue: candidate.pValue,
+    holmAdjustedPValue: candidate.holmAdjustedPValue,
+    decision: candidate.decision
+  }), []);
+  return {
+    stage: "EXPLORATION",
+    completionStatus: "P1_CORE_INCOMPLETE",
+    decisionAuthority: "NONE",
+    alpha: policy.alpha,
+    multipleTesting: policy.multipleTesting,
+    declaredLookCount: policy.declaredLookCount,
+    actualLookCount: keys.length,
+    candidateFoldEvaluationCount: keys.length * baselines.cash.length,
+    dataSnoopingControl: realityCheck,
+    baselines: baselineSeries,
+    candidates: candidateSummaries,
+    regimeRule: { type: "FIXED_LOOKBACK_RETURN_THRESHOLD", lookbackCandles: policy.regimeLookbackCandles, threshold: policy.regimeThreshold, labels: regimes.map((entry) => entry.label) },
+    ledger: { records: ledgerRecords, recordCount: ledgerRecords.length, tailHash: ledgerRecords.at(-1)?.hash ?? "0".repeat(64) },
+    blockers: [
+      "NET_R_MULTIPLE_UNAVAILABLE: the reused BacktestResult trade contract has no initial per-trade risk amount",
+      "SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold for this runner; cross-market portfolio fills are not implemented",
+      "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
+      "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
+      "FAILED_TRIAL_LEDGER_PENDING: a thrown candidate fit currently aborts the run before a durable failed-trial record can be appended",
+      "PARAMETER_ROBUSTNESS_INTEGRATION_PENDING: the existing parameter robustness runner has not yet been wired to this Stage 1 contract"
+    ],
+    disclaimer: "Exploratory selection aid only. This result is not confirmation, alpha admission, PASS, or trading authority."
+  };
+}
+
 function runWalkForwardRequest(request, options = {}) {
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
-  const modules = loadProductionModules(repositoryRoot);
+  const modules = options.modules || loadProductionModules(repositoryRoot);
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
     return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
   }
 
-  const candles = request.candles;
+  const reservedOosCount = request.gauntlet?.untouchedOosCandles ?? 0;
+  // Keep the final tail opaque: only its count and the start index are used.
+  const candles = request.gauntlet
+    ? request.candles.slice(0, request.candles.length - reservedOosCount)
+    : request.candles;
   const grid = sortedGrid(request.parameterGrid);
-  const plan = buildWindowPlan(candles, request.windows);
+  const plan = buildWindowPlan(request.gauntlet ? request.candles : candles, request.windows, request.gauntlet ?? null);
   if (plan.length === 0) {
     return { schemaVersion: 1, requestId: request.id, status: "FAIL", windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
   }
@@ -344,6 +476,9 @@ function runWalkForwardRequest(request, options = {}) {
 
   const failures = [];
   const windowResults = [];
+  const gauntletOutcomes = request.gauntlet ? new Map(grid.map((param) => [`${param.shortWindow}/${param.longWindow}`, []])) : null;
+  const gauntletBaselines = request.gauntlet ? { cash: [], buyAndHold: [], equalWeightBasket: [] } : null;
+  const gauntletRegimes = request.gauntlet ? [] : null;
 
   for (const boundary of plan) {
     const trainPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
@@ -353,13 +488,34 @@ function runWalkForwardRequest(request, options = {}) {
     const evaluatedTraining = evaluateCandidates(modules, grid, trainPoints, execConfig, request.minimumTrades);
     const selection = selectCandidate(evaluatedTraining, validationPoints, modules, execConfig);
 
+    // Every declared candidate is measured on the same outer test folds. These
+    // returns are collected only for the corrected Stage 1 report and never feed
+    // back into training, validation, or the selected parameter.
+    const testCandidateRuns = request.gauntlet
+      ? grid.map((param) => ({ param, result: runCandidate(modules, testPoints, param, execConfig) }))
+      : null;
+    const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result) })) ?? null;
+    if (testCandidateRuns) {
+      for (const { param, result } of testCandidateRuns) gauntletOutcomes.get(`${param.shortWindow}/${param.longWindow}`).push(result);
+      gauntletRegimes.push(classifyRegime(testPoints, request.gauntlet.regimeLookbackCandles, request.gauntlet.regimeThreshold));
+      const benchmark = testCandidateRuns[0]?.result.benchmark.buyAndHoldReturn ?? 0;
+      gauntletBaselines.cash.push(0);
+      gauntletBaselines.buyAndHold.push(benchmark);
+      // The current shared runner is single-market. Its equal-weight basket
+      // baseline is therefore exactly the same one-market buy-and-hold series.
+      gauntletBaselines.equalWeightBasket.push(benchmark);
+    }
+
     if (selection.error) {
       failures.push(`window ${boundary.index}: ${selection.error}`);
-      windowResults.push({ index: boundary.index, boundaries: boundary, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })) });
+      const failedWindow = { index: boundary.index, boundaries: boundary, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })), ...(candidateTestEvaluations ? { candidateTestEvaluations } : {}) };
+      if (candidateTestEvaluations) failedWindow.hashes = { candidateTestResultsSha256: canonicalHash(candidateTestEvaluations) };
+      windowResults.push(failedWindow);
       continue;
     }
 
-    const testResult = runCandidate(modules, testPoints, selection.selected, execConfig);
+    const selectedTest = request.gauntlet ? testCandidateRuns.find(({ param }) => param.shortWindow === selection.selected.shortWindow && param.longWindow === selection.selected.longWindow)?.result : null;
+    const testResult = selectedTest || runCandidate(modules, testPoints, selection.selected, execConfig);
     const windowResult = {
       index: boundary.index,
       boundaries: boundary,
@@ -369,37 +525,44 @@ function runWalkForwardRequest(request, options = {}) {
       training: { summary: summarize(selection.trainResult) },
       validation: selection.validationResult ? { summary: summarize(selection.validationResult) } : null,
       test: { summary: summarize(testResult), equityCurve: testResult.equityCurve },
-      status: "PASS"
+      ...(candidateTestEvaluations ? { candidateTestEvaluations } : {}),
+      status: request.gauntlet ? "EVALUATED" : "PASS"
     };
     windowResult.hashes = {
       trainingResultSha256: canonicalHash(windowResult.training.summary),
       validationResultSha256: windowResult.validation ? canonicalHash(windowResult.validation.summary) : null,
       testResultSha256: canonicalHash(windowResult.test.summary)
     };
+    if (candidateTestEvaluations) windowResult.hashes.candidateTestResultsSha256 = canonicalHash(candidateTestEvaluations);
     windowResults.push(windowResult);
   }
 
   const overallStatus = failures.length === 0 ? "PASS" : "FAIL";
   const aggregate = buildAggregate(windowResults, request.execution.initialCash);
   const warnings = buildWarnings(aggregate, windowResults);
+  const gauntletAssessment = request.gauntlet && overallStatus === "PASS"
+    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash)
+    : null;
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
   // test window's own benchmark field (already computed by the real BacktestEngine
   // under identical dataset/cost/window boundaries); FIXED_PARAMETER_5_20 re-runs the
   // production default on the exact same test windows with no re-selection.
-  const passedWindows = windowResults.filter((w) => w.status === "PASS");
+  const passedWindows = windowResults.filter((w) => w.status === "PASS" || w.status === "EVALUATED");
   const buyAndHoldCompounded = compoundedSequence(passedWindows.map((w) => w.test.summary.benchmarkReturn));
-  const fixedParam = { shortWindow: 5, longWindow: 20 };
-  const fixedResults = plan.map((boundary) => runCandidate(modules, points.slice(boundary.testStartIndex, boundary.testEndIndex + 1), fixedParam, execConfig));
+  // The legacy fixed 5x20 comparator is omitted from a Gauntlet family: if it were
+  // retained as an uncorrected extra candidate it would be an undeclared look.
+  const fixedParam = request.gauntlet ? null : { shortWindow: 5, longWindow: 20 };
+  const fixedResults = fixedParam ? plan.map((boundary) => runCandidate(modules, points.slice(boundary.testStartIndex, boundary.testEndIndex + 1), fixedParam, execConfig)) : [];
   const fixedCompounded = compoundedSequence(fixedResults.map((r) => r.metrics.totalReturn));
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
   const result = {
     schemaVersion: 1,
     requestId: request.id,
-    status: overallStatus,
+    status: request.gauntlet && overallStatus === "PASS" ? "P1_CORE_INCOMPLETE" : overallStatus,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
-    windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED" },
+    windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED", ...(request.gauntlet ? { purgeCandles: request.gauntlet.purgeCandles, embargoCandles: request.gauntlet.embargoCandles, untouchedOosCandles: reservedOosCount, reservedOosStartIndex: request.candles.length - reservedOosCount } : {}) },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
     minimumTrades: request.minimumTrades,
@@ -408,19 +571,23 @@ function runWalkForwardRequest(request, options = {}) {
     benchmarks: {
       cash: { compoundedReturn: 0 },
       buyAndHold: { compoundedReturn: buyAndHoldCompounded },
-      fixedParameter5x20: { compoundedReturn: fixedCompounded, vsSelected: aggregate.compoundedOosReturn - fixedCompounded }
+      ...(request.gauntlet ? {} : { fixedParameter5x20: { compoundedReturn: fixedCompounded, vsSelected: aggregate.compoundedOosReturn - fixedCompounded } })
     },
     warnings,
-    failures
+    failures,
+    ...(request.gauntlet ? { stage: "EXPLORATION", promotionDecision: "NOT_ELIGIBLE", gauntlet: gauntletAssessment, untouchedOos: { startIndex: request.candles.length - reservedOosCount, candleCount: reservedOosCount, accessed: false } } : {})
   };
   result.hashes = {
-    requestSha256: canonicalHash(request),
+    requestSha256: request.gauntlet
+      ? canonicalHash({ ...request, candles: { evaluatedCount: candles.length, evaluatedSha256: result.dataset.datasetContentSha256, reservedOosCount } })
+      : canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
     windowPlanSha256: canonicalHash(windowsForHash),
     candidateGridSha256: canonicalHash(grid),
-    aggregateResultSha256: canonicalHash(aggregate)
+    aggregateResultSha256: canonicalHash(aggregate),
+    ...(request.gauntlet ? { gauntletResultSha256: canonicalHash(gauntletAssessment) } : {})
   };
   return result;
 }
 
-module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve };
+module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment };

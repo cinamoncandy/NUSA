@@ -6,12 +6,13 @@
  * scripts/lib/walk-forward-verifier.js for independent verification.
  *
  * Usage:
- *   node scripts/run-walk-forward.js --request <request.json> --output <result.json>
+ *   node scripts/run-walk-forward.js --request <request.json> --output <result.json> [--ledger research/alpha-lab/reports/gauntlet/results.jsonl]
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const { runWalkForwardRequest } = require("./lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("./lib/walk-forward-verifier.js");
+const { appendLedgerFileSync } = require("./lib/walk-forward-gauntlet.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -24,7 +25,7 @@ function parseArgs(argv) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.request || !args.output) {
-    console.error("usage: node scripts/run-walk-forward.js --request <request.json> --output <result.json>");
+    console.error("usage: node scripts/run-walk-forward.js --request <request.json> --output <result.json> [--ledger research/alpha-lab/reports/gauntlet/results.jsonl]");
     process.exitCode = 1;
     return;
   }
@@ -35,6 +36,21 @@ function main() {
   }
 
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
+  if (request.gauntlet && !args.ledger) {
+    console.error("Gauntlet exploration requires --ledger under research/alpha-lab/reports/gauntlet/ (append-only, no overwrite)");
+    process.exitCode = 1;
+    return;
+  }
+  if (request.gauntlet) {
+    const repositoryRoot = path.resolve(__dirname, "..");
+    const ledgerPath = path.isAbsolute(args.ledger) ? path.resolve(args.ledger) : path.resolve(repositoryRoot, args.ledger);
+    const outputPath = path.isAbsolute(args.output) ? path.resolve(args.output) : path.resolve(process.cwd(), args.output);
+    if (ledgerPath === outputPath) {
+      console.error("result output and append-only ledger must be different files");
+      process.exitCode = 1;
+      return;
+    }
+  }
   console.log(`[walk-forward] running request ${request.id}`);
   const result = runWalkForwardRequest(request);
 
@@ -44,11 +60,26 @@ function main() {
     ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
     : verifyWalkForwardResult(request, result);
 
-  fs.mkdirSync(path.dirname(args.output), { recursive: true });
-  fs.writeFileSync(args.output, JSON.stringify({ result, verification }, null, 2));
-
   console.log(`[walk-forward] status: ${result.status}, independent verification: ${verification.status}`);
-  if (result.status !== "PASS" || verification.status === "FAIL") {
+  let persistedLedger = null;
+  if (request.gauntlet && result.status === "P1_CORE_INCOMPLETE" && verification.status === "PASS") {
+    const repositoryRoot = path.resolve(__dirname, "..");
+    const allowedLedgerRoot = path.join(repositoryRoot, "research", "alpha-lab", "reports", "gauntlet");
+    fs.mkdirSync(allowedLedgerRoot, { recursive: true });
+    const ledgerPath = path.isAbsolute(args.ledger) ? args.ledger : path.resolve(repositoryRoot, args.ledger);
+    const payloads = result.gauntlet.ledger.records.map((record) => ({
+      runId: request.id,
+      requestSha256: result.hashes.requestSha256,
+      assessmentSha256: result.hashes.gauntletResultSha256,
+      ...record.payload
+    }));
+    const ledger = appendLedgerFileSync(ledgerPath, payloads, { allowedRoot: allowedLedgerRoot });
+    persistedLedger = { recordCount: ledger.count, tailHash: ledger.tailHash, status: ledger.status };
+  }
+  fs.mkdirSync(path.dirname(args.output), { recursive: true });
+  fs.writeFileSync(args.output, JSON.stringify({ result, verification, ...(persistedLedger ? { persistedLedger } : {}) }, null, 2));
+
+  if (!["PASS", "EXPLORATION_COMPLETE"].includes(result.status) || verification.status === "FAIL") {
     process.exitCode = 1;
   }
 }
