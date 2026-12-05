@@ -1,6 +1,6 @@
 id: WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS
 title: "Add bounded feed-health counters to actual PAPER failure evidence"
-status: IN_PROGRESS
+status: COMPLETED
 priority: P2
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -74,5 +74,15 @@ validation_record:
     aipos_drift: PASS
     aipos_provenance: PASS
     aipos_conformance: PASS
-    corrected_head_ci: "Pending push to existing Draft PR #3451; the initial head's CI is not evidence for the corrected head."
-next_action: "Commit and push the validated review fixes to existing Draft PR #3451. Keep Draft. Do not rerun Actual PAPER manually; use standard exact-head CI only and inspect only safe diagnostic fields if it fails."
+    corrected_head_ci: "PASS 6/6 on PR #3451 HEAD 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7: CI 47390196249, Actual PAPER 47390196060, Activation 47390196438, Transport 47390196242, Capability 47390196000, Broker 47390196059."
+post_merge_record:
+  implementation_pr: 3451
+  implementation_pr_status: CLOSED_MERGED
+  implementation_head: 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7
+  merge_commit: 10bda0338d23141ea78e368977e179d853ac7d41
+  merged_at_utc: "2026-12-04T23:21:32Z"
+  github_formal_reviews: 0
+  owner_supplied_review_report: "ACCEPT on the exact implementation head; reviewer identity was not established by GitHub metadata. This is recorded separately from GitHub formal-review submissions."
+  merge_commit_workflows: "Actual PAPER run 47446089924 PASS; CI run 47446090002 FAIL at Security gate for one unmitigated high cross-spawn advisory 1251581; Android Stable Release Trigger run 47446089945 FAIL while waiting for exact-main CI; Autopilot Event Bridge 47446090085 and Sandbox New-File Guard 47446089922 PASS. No artifact was opened."
+  root_cause: "The historical PAPER_ORDERBOOK_UNRECONCILED cause remains unknown. The merged diagnostic code has not yet observed a later failing standard Actual PAPER run; the post-merge standard run passed."
+next_action: "No further action under this diagnostics-only work order. Do not manually rerun Actual PAPER. If a future standard exact-head Actual PAPER run fails, inspect only the bounded feed_diagnostics fields and create a separate work order before changing runtime behavior. The current main CI failure is the separate cross-spawn advisory tracked by PR #3261; it does not change this work order's completion or diagnose the historical orderbook failure."

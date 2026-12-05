@@ -1,11 +1,14 @@
 current_paper_orderbook_failure_diagnostics_20261204:
   work_order: WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS
-  status: IN_PROGRESS
+  status: COMPLETED
   branch: WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS
   base_sha: 30bf63765c1140aa9b916916e77e507a9b884542
   related_pr: 3359
   implementation_pr: 3451
-  implementation_pr_status: OPEN_DRAFT
+  implementation_pr_status: CLOSED_MERGED
+  implementation_pr_head: 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7
+  merge_commit: 10bda0338d23141ea78e368977e179d853ac7d41
+  merged_at_utc: "2026-12-04T23:21:32Z"
   initial_implementation_head: 4994742ef3ce4ed34771ae67f58b27a8f338774b
   review_finding: "ACCEPT_WITH_P2_P3: invalid pre-2020 lastMarketEventAt was categorized as OVER_10M; exact boundary and broader sensitive-field sentinel tests requested."
   failing_head: 5abb03bd77cc15d69518e94b86575177cdd54b6a
@@ -15,6 +18,8 @@ current_paper_orderbook_failure_diagnostics_20261204:
   implementation: "Add existing read-only feed counters and last-market-event age bands to the sanitized failure tuple only. Do not change runtime, orderbook reconciliation, retries, grace periods, or failure classification."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
   prior_exact_head_ci: "PASS 6/6 on 4994742ef3ce4ed34771ae67f58b27a8f338774b; CI 47354202541; Actual PAPER 47354202718; Activation 47354202561; Transport 47354202476; Capability 47354202771; Broker 47354202478."
-  current_validation: "PASS: focused observation tests 43/43; syntax and diff checks; pnpm preflight; AIPOS YAML (906 files), drift, provenance, and conformance."
-  github_ci: "Initial head 4994742ef3ce4ed34771ae67f58b27a8f338774b passed 6/6; corrected working tree awaits push and new exact-head CI."
-  next: "Commit and push review fixes to existing Draft PR #3451. Keep Draft and do not manually rerun Actual PAPER."
+  current_validation: "Corrected PR HEAD 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7: focused observation tests 43/43, syntax/diff checks, preflight, and AIPOS validators passed per PR evidence; exact-head GitHub checks 6/6 PASS."
+  github_ci: "Corrected PR HEAD 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7 passed 6/6 (CI 47390196249; Actual PAPER 47390196060; Activation 47390196438; Transport 47390196242; Capability 47390196000; Broker 47390196059). Merge commit 10bda0338d23141ea78e368977e179d853ac7d41 has Actual PAPER 47446089924 PASS; CI 47446090002 failed only at the Security gate for high cross-spawn advisory 1251581; Android Stable Release Trigger 47446089945 failed while waiting for exact-main CI; Event Bridge 47446090085 and Sandbox Guard 47446089922 passed. No artifacts were opened."
+  formal_github_reviews: "0 review submissions on PR #3451 as of 2026-12-05. The owner-supplied ACCEPT report is retained as advisory evidence; reviewer identity is not established by GitHub metadata."
+  root_cause: "PAPER_ORDERBOOK_UNRECONCILED was observed on the earlier run, but the underlying feed-versus-snapshot cause remains UNKNOWN. The post-merge standard Actual PAPER run passed, so the new diagnostic fields have not yet been exercised by a later failure."
+  next: "Diagnostics-only work is merged and complete. Do not manually rerun Actual PAPER. If a future standard run fails, inspect only the safe bounded feed_diagnostics fields; authorize any runtime change under a separate work order. Current main CI/security failure is tracked separately by #3261."
