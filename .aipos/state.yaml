@@ -1285,9 +1285,9 @@ aipos_completion_reconciliation_20261019:
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
 
 base_branch: main
-active_branch: main
+active_branch: claude/audit-authz-reread-retry
 active_successor_branch: null
-active_pull_request: null
+active_pull_request: 3261
 current_non_live_work_order:
   id: WO-0070
   # WO-0070 is a historical collision. The bare id is retained for compatibility, but it is
@@ -1347,15 +1347,15 @@ repository_maintenance:
     status: MERGED
     scope: "Actual mobile visual redesign across tokens, Home, Markets, Chart, bottom navigation, and bounded terrain/signal visual; no logo or authority change."
 claimed_state:
-  work_order: WO-0051
+  work_order: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
   status: IN_PROGRESS
-  branch: main
-  base_commit: 57952f14485e816a7ac88e11ba5f8f3e11dba34c
-  scope: "Terminal human/environment gate for LIVE and real-money transition; automated work remains fail-closed."
-  safety: "PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY"
-  implementation_commit: "57952f14485e816a7ac88e11ba5f8f3e11dba34c; PR #1313 exact head 11d6f8bc9f7fb0d10433c3854c7e1eaed8373d3d merged with post-merge main gates PASS."
-  pull_request: null
-  validation: "PR #1313 exact-head protected checks PASS; merge 57952f14485e816a7ac88e11ba5f8f3e11dba34c; post-merge main CI 33363161756, Sandbox Guard 33363161696, and Actual PAPER Runtime 33363161755 PASS; WO-0051 remains human/environment only."
+  branch: claude/audit-authz-reread-retry
+  base_commit: 10bda0338d23141ea78e368977e179d853ac7d41
+  scope: "Combine the bounded exact-head authorization-status reread with the patched cross-spawn 7.1.2 development/build-tool dependency; preserve the security gate, all release guards, and trading authority."
+  safety: "PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED"
+  implementation_commit: "Integration merge commit d6574dae7c204a68e4241ac8a8119b2efb8011eb contains both source changes; final combined PR head and its checks must be re-read from GitHub."
+  pull_request: 3261
+  validation: "Combined source branch: release/security focused tests 30/30, Windows packaging and Oracle release-contract tests 43/43. Node 24 runtime, portability, platform-independent, Android contract, strict AIPOS YAML, provenance, drift, cross-AI conformance, work-order index, architecture, repository truth, zero-authority, and safety-architecture validators PASS. pnpm run preflight wrapper was blocked by the sandbox pnpm home path; direct components passed. Exact-head combined CI and fresh review pending. WO-0051 remains the separate human/environment gate."
 previous_claimed_state:
   work_order: WO-ISSUE-661-LIVE-READY-OBSERVABILITY
   status: COMPLETED
@@ -1773,6 +1773,9 @@ in_progress:
   - id: WO-0051
     evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
     summary: "Terminal human/environment gate remains in progress for LIVE and real-money transition only; automation cannot complete it."
+  - id: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+    evidence: ".aipos/work-orders/WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.yaml"
+    summary: "Combine the bounded release-authorization status reread with the cross-spawn 7.1.2 security patch so exact-head CI and canonical release can proceed without relaxing the security gate."
 serialized_human_environment_gate:
   work_order: WO-0051
   evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
@@ -1799,8 +1802,8 @@ scope_reclassified:
     status: NOT_APPLICABLE_PERSONAL_USE
     reason: "Public Windows distribution is out of scope for the current private/personal-use product. Reopen only if public distribution is approved."
 next:
-  work_order: .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
-  reason: "Issue #905 READY work supply successor completed and is recorded in completed; continue WO-0051 as the mandatory human/environment gate for LIVE and real-money transition."
+  work_order: .aipos/work-orders/WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.yaml
+  reason: "Resolve the exact-head release status reread and current cross-spawn advisory together while preserving every gate and WO-0051 as the separate mandatory human/environment boundary."
 verification:
   wo_0057:
     parent_pull_request: 552
