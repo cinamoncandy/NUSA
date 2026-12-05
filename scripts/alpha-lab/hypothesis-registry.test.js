@@ -41,6 +41,7 @@ function spec(overrides = {}) {
 }
 
 function register(fixture, input = {}) {
+  const initializeNewRegistry = !fs.existsSync(fixture.registryFile);
   return appendRegistration(fixture.registryFile, {
     hypothesisId: "h1",
     familyId: "momentum-family",
@@ -50,20 +51,51 @@ function register(fixture, input = {}) {
     revisesHypothesisId: null,
     spec: spec(),
     ...input,
-  }, fixture.options);
+  }, { ...fixture.options, initializeNewRegistry });
 }
 
-test("empty registry validates as empty without creating a production ledger", (t) => {
+test("a missing registry is unknown and reads fail closed without creating a ledger", (t) => {
   const fixture = makeFixture(t);
-  const registry = readRegistry(fixture.registryFile);
-  assert.equal(registry.events.length, 0);
-  assert.deepEqual(projectRegistry(registry), {
-    schemaVersion: 1,
-    eventCount: 0,
-    hypothesisCount: 0,
-    families: [],
-    hypotheses: [],
+  assert.throws(() => readRegistry(fixture.registryFile), /REGISTRY_FILE_MISSING/);
+  assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /REGISTRY_FILE_MISSING/);
+  const io = { stdout: { write() {} } };
+  assert.throws(() => runCli(["validate", "--registry", fixture.registryFile], io), /REGISTRY_FILE_MISSING/);
+  assert.throws(() => runCli(["list", "--registry", fixture.registryFile], io), /REGISTRY_FILE_MISSING/);
+  assert.equal(fs.existsSync(fixture.registryFile), false);
+});
+
+test("only an explicit first-registration option may create a missing registry", (t) => {
+  const fixture = makeFixture(t);
+  const input = {
+    hypothesisId: "h1", familyId: "family", kIndex: 1, kTotal: 1,
+    relation: "NEW", revisesHypothesisId: null, spec: spec(),
+  };
+  assert.throws(() => appendRegistration(fixture.registryFile, input, fixture.options), /REGISTRY_INITIALIZATION_REQUIRED/);
+  assert.equal(fs.existsSync(fixture.registryFile), false);
+
+  const event = appendRegistration(fixture.registryFile, input, {
+    ...fixture.options,
+    initializeNewRegistry: true,
   });
+  assert.equal(event.eventType, "HYPOTHESIS_REGISTERED");
+  assert.equal(readRegistry(fixture.registryFile).events.length, 1);
+  assert.throws(() => appendRegistration(fixture.registryFile, {
+    ...input,
+    hypothesisId: "h2",
+    spec: spec({ hypothesis: "A second distinct hypothesis." }),
+  }, { ...fixture.options, initializeNewRegistry: true }), /REGISTRY_INITIALIZATION_NOT_NEEDED/);
+});
+
+test("deleting a registered ledger does not permit a silent empty reset or duplicate registration", (t) => {
+  const fixture = makeFixture(t);
+  register(fixture, { kTotal: 1 });
+  fs.unlinkSync(fixture.registryFile);
+
+  assert.throws(() => readRegistry(fixture.registryFile), /REGISTRY_FILE_MISSING/);
+  assert.throws(() => appendRegistration(fixture.registryFile, {
+    hypothesisId: "h1", familyId: "momentum-family", kIndex: 1, kTotal: 1,
+    relation: "NEW", revisesHypothesisId: null, spec: spec(),
+  }, fixture.options), /REGISTRY_INITIALIZATION_REQUIRED/);
   assert.equal(fs.existsSync(fixture.registryFile), false);
 });
 
@@ -90,7 +122,7 @@ test("the registry requires an attestation and rejects non-canonical or incomple
   const fixture = makeFixture(t);
   assert.throws(() => appendRegistration(fixture.registryFile, {
     hypothesisId: "h1", familyId: "family", kIndex: 1, kTotal: 1, relation: "NEW", spec: spec(),
-  }, { now: fixture.now }), /HYPOTHESIS_NO_PRIOR_DATA_ATTESTATION_REQUIRED/);
+  }, { now: fixture.now, initializeNewRegistry: true }), /HYPOTHESIS_NO_PRIOR_DATA_ATTESTATION_REQUIRED/);
 
   const nonCanonical = path.join(fixture.dir, "spec.json");
   fs.writeFileSync(nonCanonical, JSON.stringify(spec(), null, 2) + "\n");
@@ -181,7 +213,7 @@ test("registration revisions are linked and consume a distinct slot", (t) => {
 
 test("result and verdict transitions fail closed before their prerequisites", (t) => {
   const fixture = makeFixture(t);
-  assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /HYPOTHESIS_NOT_REGISTERED:h1/);
+  assert.throws(() => appendDataAccessStarted(fixture.registryFile, "h1", fixture.options), /REGISTRY_FILE_MISSING/);
   register(fixture);
   register(fixture, { hypothesisId: "h2", kIndex: 2, spec: spec({ hypothesis: "A separate member of the frozen K family." }) });
   assert.throws(() => appendResult(fixture.registryFile, "h1", {
@@ -227,6 +259,12 @@ test("CLI rejects unknown flags and never silently supplies the prior-data attes
   fs.writeFileSync(specFile, canonicalSpecText(spec()));
   assert.throws(() => runCli(["register", "--id", "h1", "--family", "f", "--k-index", "1", "--k-total", "1", "--relation", "new", "--spec", specFile, "--registry", fixture.registryFile], io), /CLI_OPTION_REQUIRED:confirm-no-prior-data-access/);
   assert.equal(fs.existsSync(fixture.registryFile), false);
+
+  const registration = ["register", "--id", "h1", "--family", "f", "--k-index", "1", "--k-total", "1", "--relation", "new", "--spec", specFile, "--confirm-no-prior-data-access", "--registry", fixture.registryFile];
+  assert.throws(() => runCli(registration, io), /REGISTRY_INITIALIZATION_REQUIRED/);
+  assert.equal(fs.existsSync(fixture.registryFile), false);
+  runCli([...registration.slice(0, -2), "--initialize-new-registry", ...registration.slice(-2)], io);
+  assert.equal(readRegistry(fixture.registryFile).events.length, 1);
 });
 
 test("CLI registration and listing use the same validated append-only ledger", (t) => {
@@ -237,7 +275,7 @@ test("CLI registration and listing use the same validated append-only ledger", (
   const io = { stdout: { write(value) { output += value; } } };
   runCli([
     "register", "--id", "h1", "--family", "family-a", "--k-index", "1", "--k-total", "1",
-    "--relation", "new", "--spec", specFile, "--confirm-no-prior-data-access", "--registry", fixture.registryFile,
+    "--relation", "new", "--spec", specFile, "--confirm-no-prior-data-access", "--initialize-new-registry", "--registry", fixture.registryFile,
   ], io);
   assert.equal(JSON.parse(output).eventType, "HYPOTHESIS_REGISTERED");
   output = "";

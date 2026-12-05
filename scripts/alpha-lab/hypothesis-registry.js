@@ -256,7 +256,7 @@ function readRegistry(filePath = DEFAULT_REGISTRY) {
   try {
     contents = fs.readFileSync(filePath, "utf8");
   } catch (error) {
-    if (error && error.code === "ENOENT") return createEmptyRegistry();
+    if (error && error.code === "ENOENT") fail("REGISTRY_FILE_MISSING");
     throw error;
   }
   if (contents.length === 0) fail("REGISTRY_EMPTY_FILE_INVALID");
@@ -315,7 +315,20 @@ function appendEvent(filePath, eventType, hypothesisId, payload, options = {}) {
     fs.closeSync(lockFd);
     lockFd = undefined;
 
-    const registry = readRegistry(registryPath);
+    let registry;
+    let initializingMissingRegistry = false;
+    try {
+      registry = readRegistry(registryPath);
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "REGISTRY_FILE_MISSING") throw error;
+      if (eventType !== "HYPOTHESIS_REGISTERED") throw error;
+      if (options.initializeNewRegistry !== true) fail("REGISTRY_INITIALIZATION_REQUIRED");
+      registry = createEmptyRegistry();
+      initializingMissingRegistry = true;
+    }
+    if (options.initializeNewRegistry === true && !initializingMissingRegistry) {
+      fail("REGISTRY_INITIALIZATION_NOT_NEEDED");
+    }
     const event = createEvent(registry, eventType, hypothesisId, payload, options.now || (() => new Date()));
     validateEnvelope(event, registry.events.length + 1, registry.events.length ? registry.events[registry.events.length - 1].eventSha256 : ZERO_SHA256);
     applyEvent(registry, event);
@@ -447,15 +460,16 @@ function runCli(argv = process.argv.slice(2), io = process) {
       "  validate [--registry FILE]",
       "  list [--registry FILE]",
       "  canonicalize-spec --spec FILE",
-      "  register --id ID --family ID --k-index N --k-total N --relation NEW|REVISION --spec FILE --confirm-no-prior-data-access [--revises ID] [--registry FILE]",
+      "  register --id ID --family ID --k-index N --k-total N --relation NEW|REVISION --spec FILE --confirm-no-prior-data-access [--initialize-new-registry] [--revises ID] [--registry FILE]",
       "  data-started --id ID [--registry FILE]",
       "  result --id ID --look-id ID --evidence-ref REPO/PATH --evidence-sha256 SHA [--registry FILE]",
       "  verdict --id ID --result-event-id EVENT --verdict PASS|FAIL|NOT_INFORMATIVE --reason TEXT [--registry FILE]",
       "The registration command records an attestation; it cannot prove that data was not previously viewed.",
+      "A missing registry is an error. Use --initialize-new-registry only for a verified never-used path, not to recover a missing ledger.",
     ].join("\n") + "\n");
     return;
   }
-  const bools = command === "register" ? ["confirm-no-prior-data-access"] : [];
+  const bools = command === "register" ? ["confirm-no-prior-data-access", "initialize-new-registry"] : [];
   const flags = parseFlags(argv.slice(1), bools);
   const registryPath = flags.registry ? path.resolve(process.cwd(), flags.registry) : DEFAULT_REGISTRY;
   let result;
@@ -484,7 +498,7 @@ function runCli(argv = process.argv.slice(2), io = process) {
       result = projectRegistry(readRegistry(registryPath));
       break;
     case "register": {
-      rejectUnknownFlags(flags, ["id", "family", "k-index", "k-total", "relation", "spec", "confirm-no-prior-data-access", "revises", "registry"]);
+      rejectUnknownFlags(flags, ["id", "family", "k-index", "k-total", "relation", "spec", "confirm-no-prior-data-access", "initialize-new-registry", "revises", "registry"]);
       requireFlags(flags, ["id", "family", "k-index", "k-total", "relation", "spec"]);
       if (!flags["confirm-no-prior-data-access"]) fail("CLI_OPTION_REQUIRED:confirm-no-prior-data-access");
       if (flags.relation !== "new" && flags.relation !== "revision") fail("HYPOTHESIS_RELATION_INVALID");
@@ -499,7 +513,10 @@ function runCli(argv = process.argv.slice(2), io = process) {
         relation: flags.relation === "new" ? "NEW" : "REVISION",
         revisesHypothesisId: flags.revises || null,
         spec,
-      }, { attestedNoPriorDataAccess: true });
+      }, {
+        attestedNoPriorDataAccess: true,
+        initializeNewRegistry: flags["initialize-new-registry"] === true,
+      });
       break;
     }
     case "data-started": {

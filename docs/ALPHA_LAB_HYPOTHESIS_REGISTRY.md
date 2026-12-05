@@ -28,7 +28,7 @@ The `register` command requires `--confirm-no-prior-data-access`. This records t
 
 ## Local commands
 
-The default ledger path is `docs/research-data/alpha-lab/hypothesis-registry.jsonl`. No file is created until a registration/event is appended. Tests always use a temporary path.
+The default ledger path is `docs/research-data/alpha-lab/hypothesis-registry.jsonl`. A missing ledger is **unknown, not empty**: `validate`, `list`, and all non-registration writes fail closed. The first registration at a verified never-used path must include `--initialize-new-registry`; without it, registration fails and creates no ledger. Do not use this flag to recover or replace a ledger that may have existed. Restore a missing prior ledger from its trusted source or stop for owner review. Tests always use temporary paths.
 
 ```text
 node scripts/alpha-lab/hypothesis-registry.js validate
@@ -36,7 +36,7 @@ node scripts/alpha-lab/hypothesis-registry.js list
 node scripts/alpha-lab/hypothesis-registry.js canonicalize-spec --spec draft.json
 node scripts/alpha-lab/hypothesis-registry.js register \
   --id momentum-2027-01 --family momentum-2027 --k-index 1 --k-total 3 \
-  --relation new --spec frozen.json --confirm-no-prior-data-access
+  --relation new --spec frozen.json --confirm-no-prior-data-access --initialize-new-registry
 node scripts/alpha-lab/hypothesis-registry.js data-started --id momentum-2027-01
 node scripts/alpha-lab/hypothesis-registry.js result \
   --id momentum-2027-01 --look-id look-1 \
@@ -53,6 +53,8 @@ Replace `SHA256_HEX` with the artifact's 64-character lowercase SHA-256. The com
 ## Integrity and limits
 
 Each event has a sequence number, canonical JSON encoding, a previous-event SHA-256, and its own SHA-256. Writers take an exclusive lock and append with fsync; a held lock, malformed log, invalid transition, or hash mismatch blocks writes. The reader detects partial edits, reordering, truncation, and broken links.
+
+Only an explicit first registration can create a ledger. The initialization option is accepted only while the path is missing, and it cannot be used by data-access, result, or verdict writes. A missing ledger always fails reads; the tool never treats disappearance as a valid empty history. The flag is an operator assertion that the path has never held a ledger, not proof of that fact.
 
 This is **integrity-evident, not immutable storage**: a complete rewrite can recompute the whole chain. Git history, branch protection, and non-author review remain necessary. Timestamps are local system-clock observations, not trusted timestamping. Evidence references are repository-relative path strings with supplied hashes; the registry does not fetch or independently verify those artifacts. Semantic similarity between different hypotheses cannot be inferred from hashes alone.
 

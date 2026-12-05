@@ -11,6 +11,7 @@
 - Added a local JSONL event registry with canonical frozen specs, explicit family K slots, append-only events, hash-chain validation, and fail-closed event transitions.
 - Blocks data-access markers until all K slots for that family are registered.
 - Preserves negative verdicts; a newly recorded, unadjudicated result keeps the projected state pending.
+- A missing registry is unknown, not empty. Reads and non-registration writes fail closed; first creation is limited to an explicit `--initialize-new-registry` registration at a verified never-used path.
 - Added CLI and usage/integrity documentation. No production ledger or hypothesis was created.
 - No historical result was backfilled. No market data, order book, order, account, risk, service, workflow, or UI path is touched.
 
@@ -23,6 +24,15 @@
 - `node scripts/validate-aipos-yaml.js`: PASS (832 YAML files parse strictly; no duplicate keys).
 - `XDG_DATA_HOME=/workspace/.local/share pnpm run preflight`: PASS.
 - `pnpm install --frozen-lockfile --ignore-scripts`: PASS using `XDG_DATA_HOME=/workspace/.local/share`; lockfile unchanged.
+
+## 2026-12-05 follow-up to the missing-ledger review finding
+
+- The review found that `readRegistry()` treated `ENOENT` as a valid empty registry, which could forget prior IDs and fixed-K slots after a ledger disappeared.
+- The follow-up makes reads fail with `REGISTRY_FILE_MISSING`. Registration can start a ledger only with explicit `initializeNewRegistry: true` / `--initialize-new-registry`; the flag is rejected for an existing file and is not accepted for other event types.
+- A deleted ledger cannot be silently recreated: the default API and CLI paths fail and do not create a file. The explicit initialization flag is an operator assertion for a verified never-used path, not a recovery mechanism.
+- Focused tests for this follow-up: 15/15 PASS; syntax check PASS; `XDG_DATA_HOME=/workspace/.local/share pnpm run preflight`: PASS; strict AIPOS YAML validation (834 files): PASS; work-order index: PASS; `git diff --check`: PASS. At the time of local validation, exact-head CI had not run for the correction; verify the PR's post-push head before review.
+- The separately reported path-based TOCTOU and `O_NOFOLLOW` fallback concerns are not changed by this narrowly scoped correction and remain unresolved.
+- Before updating the existing PR, current `main` was verified as `10bda0338d23141ea78e368977e179d853ac7d41`; PR #3351 is OPEN, Draft, and mergeable at its prior head `a3d3a8cfb49f50c1a6eb1b193dfa29bc719ab053`. Main is 640 commits past the PR base, but direct checks of all six changed paths found none on main, so this correction does not require a base refresh. The compare API file list is capped at 300 and was not treated as complete.
 
 ## GitHub exact-head evidence
 
