@@ -11,7 +11,7 @@ authority_impact: none
 owner_request: "2026-12-05: continue fixing the post-merge security-gate failure after explaining its cause; keep the security gate and all exceptions unchanged."
 finding:
   source: "PR #3451 merge commit 10bda0338d23141ea78e368977e179d853ac7d41; post-merge CI run 47446090002, validation job 145435790754."
-  exact_gate_result: "The validation job's Security gate reports FAIL, rawHighCritical=1, ownerExceptions=[], and one unmitigated high finding: audit id 1251581, package cross-spawn. The aggregate test job only reports the upstream validation failure. No artifact was opened."
+  exact_gate_result: "In validation job 145435790754 from run 47446090002, the Security gate backports step at log lines 1722-1744 reports FAIL, rawHighCritical=1, ownerExceptions=[], and one unmitigated high finding: audit id 1251581, package cross-spawn. The aggregate test job only reports the upstream validation failure. No artifact was opened."
   advisory: "GHSA-w3gc-668g-rf8f / CVE-2026-137197 affects cross-spawn >=7.0.0 <7.1.1; the first patched release is 7.1.1. Main's override resolves the package to 7.1.0, which remains affected."
   consumer_evidence: "The locked package is a single cross-spawn 7.1.0 used by @malept/cross-spawn-promise, @react-native/debugger-shell, builder-util, eslint, execa, and foreground-child. Their declared ranges accept 7.1.2. These are development/build-tool paths, not direct Cloud server or packaged desktop runtime dependencies."
 version_decision:
