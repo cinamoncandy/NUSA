@@ -81,17 +81,43 @@ export function runResearchExperiment(ports: ExperimentRunnerPorts, spec: Experi
         : manifest.provenance == null ? undefined : calculateResearchDatasetIdV2(manifest.source, canonical, contentSha256, manifest.provenance);
       if (contentSha256 !== manifest.contentSha256 || datasetId !== manifest.datasetId) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
       if (manifest.schemaVersion === 2 && manifest.missingCandlePolicy === "ALLOW" && manifest.missingCandleCount > 0) {
-        if (intervalMs !== 60_000 || ports.datasetManifest.listAbsence == null) return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED");
-        const present = new Set(persisted.map((candle) => candle.closeTimeMs));
+        const sourceIntervalMs = 60_000;
+        if (![sourceIntervalMs, 900_000, 3_600_000].includes(intervalMs) || ports.datasetManifest.listAbsence == null) return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+        const presentTargetCloses = new Set(persisted.map((candle) => candle.closeTimeMs));
+        const missingTargetCloses: number[] = [];
+        for (let close = manifest.startOpenTime + intervalMs; close <= manifest.endCloseTime; close += intervalMs) if (!presentTargetCloses.has(close)) missingTargetCloses.push(close);
+        if (missingTargetCloses.length === 0 || missingTargetCloses.length !== manifest.missingCandleCount) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
+
+        // The materializer records and hashes source (1m) absences even when the dataset contains 15m/60m bars.
+        // A missing source minute makes its containing aggregate bar unavailable; verify those source minutes, then
+        // exclude the corresponding missing target bars from the walk-forward missing ratio.
+        const missingSourceCloses: number[] = [];
         excludedCloses = new Set<number>();
-        for (let close = manifest.startOpenTime + intervalMs; close <= manifest.endCloseTime; close += intervalMs) if (!present.has(close)) excludedCloses.add(close);
-        if (excludedCloses.size !== manifest.missingCandleCount) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
+        for (const targetClose of missingTargetCloses) {
+          const firstSourceClose = targetClose - intervalMs + sourceIntervalMs;
+          let sourceRows: ReturnType<ResearchCandleSource["read"]>;
+          try {
+            sourceRows = intervalMs === sourceIntervalMs
+              ? persisted.filter((candle) => candle.closeTimeMs >= firstSourceClose && candle.closeTimeMs <= targetClose)
+              : ports.candles.read(spec.market, sourceIntervalMs, firstSourceClose, targetClose);
+          } catch { return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED"); }
+          const sourcePresentCloses = new Set<number>();
+          for (const candle of sourceRows) {
+            const close = candle.closeTimeMs;
+            if (!Number.isSafeInteger(close) || close < firstSourceClose || close > targetClose || close % sourceIntervalMs !== 0 || sourcePresentCloses.has(close)) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
+            sourcePresentCloses.add(close);
+          }
+          const missingBeforeTarget = missingSourceCloses.length;
+          for (let close = firstSourceClose; close <= targetClose; close += sourceIntervalMs) if (!sourcePresentCloses.has(close)) missingSourceCloses.push(close);
+          if (missingSourceCloses.length === missingBeforeTarget) return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+          excludedCloses.add(targetClose);
+        }
+
         let absences: ReturnType<NonNullable<NonNullable<ExperimentRunnerPorts["datasetManifest"]>["listAbsence"]>>;
-        const missing = [...excludedCloses];
-        try { absences = ports.datasetManifest.listAbsence(spec.market, intervalMs, missing[0]!, missing[missing.length - 1]!); }
+        try { absences = ports.datasetManifest.listAbsence(spec.market, sourceIntervalMs, missingSourceCloses[0]!, missingSourceCloses[missingSourceCloses.length - 1]!); }
         catch { return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED"); }
         const configHash = createHash("sha256").update(JSON.stringify({ sourceIntervalMs: 60_000, targetIntervalMs: intervalMs, ordering: "OPEN_TIME_ASC", missingCandlePolicy: "EXCHANGE_CONFIRMED_ABSENCE_ONLY", confirmedAbsentRuns: absences.map((run) => [run.firstAbsentCloseMs, run.lastAbsentCloseMs, run.evidenceFingerprintSha256]) }), "utf8").digest("hex");
-        if (configHash !== manifest.provenance!.transformationConfigSha256 || absences.some((run) => !manifest.provenance!.rawSourceIdentitySha256s.includes(run.evidenceFingerprintSha256)) || [...excludedCloses].some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+        if (configHash !== manifest.provenance!.transformationConfigSha256 || absences.some((run) => !manifest.provenance!.rawSourceIdentitySha256s.includes(run.evidenceFingerprintSha256)) || missingSourceCloses.some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) return skip("DATASET_MANIFEST_ABSENCE_UNVERIFIED");
       }
     }
     const total = spec.windows.trainMs + spec.windows.validationMs + spec.windows.holdoutMs;
