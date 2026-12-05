@@ -1,0 +1,71 @@
+id: WO-RISK-20261202-COMMISSIONING-CP2-AUTHORITY-AND-BOUNDARY
+title: "Commissioning permit CP2: the commissioning authority, the exact-ABSENT second check at all four boundary refusals, the reservation and the separate commissioning PAPER account; no grant can exist yet, orders stay OFF"
+status: READY_FOR_REVIEW
+created: 2026-12-02
+assignee: claude
+reviewer: independent non-author (fresh read-only session)
+design: docs/COMMISSIONING_PERMIT_DESIGN_2026-11-30.md
+adr: .aipos/decisions/ADR-RISK-20261130-COMMISSIONING-PERMIT.md
+adr_d3: .aipos/decisions/ADR-RISK-20261202-COMMISSIONING-D3-SEPARATE-ACCOUNT.md
+authority_impact: none
+owner_request: "2026-12-02 (순서를 정리해서 바로 진행해): prepare the path to PAPER orders in the fixed order CP3, CP1, CP2, CP4, then the owner's CP5. This work order is CP2 only. It enables NOTHING: with no grant file the new authority answers NO_GRANT, so every order is refused exactly as today."
+fixed_order:
+  - "CP3 (PR #3403): the separate account is named and refused where a strategy account is meant. Must be merged first."
+  - "CP1 (WO-RISK-20261202-COMMISSIONING-CP1-GRANT-VERB): the controller verb that writes the grant file. The file format defined here is the contract."
+  - "CP2 (this order): reads and checks the grant, adds the second check and the reservation."
+  - "CP4 (WO-RISK-20261202-COMMISSIONING-CP4-DRY-RUN): the whole chain against a fake host, then a staged release with orders still OFF."
+  - "CP5 (the owner, not a work order): by-hand controller install (D4), a separate written Stage B message naming commissioning grants only, then the first grant. Nothing in CP1 to CP4 does any of this."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No gate threshold, risk limit, capital, model version or policy file changes. The statistical PERMIT authority is not changed in code, meaning or tests; commissioning can never produce, imitate or upgrade to a PERMIT."
+  - "The commissioning authority is asked ONLY when the statistical authority returned exactly PAPER_TRADE_PERMISSION_ABSENT. Every other result (REJECT, EXPIRED, TAMPERED, REPLAYED, UNVERIFIABLE, anything new or unknown) is final. Mutation tests at ALL FOUR boundary checks: changing the allowlist to 'anything but PERMIT' must fail a test."
+  - "The risk gate, kill switch, loss limits and simulator run first and unchanged; commissioning only ADDS refusals. It never relaxes one."
+  - "The cloud runtime only READS the grant: it never writes, extends, renews or creates one. No exchange client, no network code, no import of either in the commissioning module (a test fails if there is one)."
+  - "Orders stay OFF: this PR does not install the controller, does not write a grant, does not set a run mode and does not start a second loop unless a valid grant exists. With no grant file the behaviour is byte-for-byte today's behaviour (a test pins it)."
+  - "Synthetic data only. No market data, order-book value or protected window (S2-S4 holdout prices to 2026-12-05, order-book values from 2026-11-25T19:00Z before 2026-12-10)."
+  - "One branch, one draft PR, a non-author independent review of the EXACT head before Ready, no self-approval, no merge by the author. Merging only through the release path. Release-path-sensitive."
+grant_file_contract:
+  note: "Defined here, written by CP1, read by CP2. A change needs a new owner-visible PR."
+  location: "a root-owned, volatile (tmpfs) directory mounted read-only into the cloud, one file per grant; the exact path is a constant in the commissioning module and in the controller."
+  format: "UTF-8 canonical JSON (keys sorted, no whitespace, one trailing LF)."
+  fields: [class, grantId, buildSha, bootId, nonce, issuedAt, expiresAt, caps, ownerApprovalRef, fileSha256 (hash of the other fields, to detect partial writes)]
+  class: "the string COMMISSIONING only; anything else is GRANT_INTEGRITY"
+  caps: { market: "KRW-BTC", strategyId: "exact id pinned from the repository baseline definition", strategyParameterHash: "hash pinned with it", maxOrderNotionalKrw: "min(10000, 0.5 x scaled maxOrderNotional), never below the exchange minimum with headroom; if it cannot fit the grant is refused", maxOrdersPerKstDay: 4, maxOrdersPerGrant: 4, maxOpenPositions: 1 }
+  validity: "issuedAt <= now <= expiresAt and expiresAt - issuedAt <= 24 h; the cloud uses its own clock; a clock that moves backwards or cannot be read fails closed."
+  authenticity: "fileSha256 is NOT a MAC: it detects partial writes, not forgery. Authenticity rests on root ownership, the mode and the read-only mount; a test asserts the mount flags the cloud expects and refuses a writable mount as GRANT_INTEGRITY."
+  read_discipline: "open once and read from the same file descriptor (fstat on that descriptor for owner and mode); re-verify the grant before every reservation; bootId is read from the kernel boot id and an unreadable value fails closed as GRANT_INTEGRITY."
+  nonce: "single-use per grant, recorded by the controller in a file the read-only cloud can read; a missing or unreadable record is GRANT_INTEGRITY."
+  clock_rule: "the cloud keeps a monotonic high-water mark of the time it has seen (persisted across restarts, otherwise a restart with no mark means NO_GRANT until the next grant); now below the mark, or more than 5 minutes ahead of the controller-signed issuedAt window, is CLOCK."
+  after_expiry: "after expiresAt only closing orders are possible, for at most 24 h; a test proves no BUY is possible after expiry."
+  checks_by_the_cloud: "file owner is root and mode forbids group/other write; buildSha equals the running build; bootId equals the current boot id; nonce matches the controller's record; fileSha256 matches; any mismatch means no authority."
+  one_grant_per_request: "no extension and no second grant while one is live; the 7-day total is counted from the CONTROLLER's grant log (CP1), not from the account."
+allowed_paths:
+  - "apps/cloud/src/commissioningAuthority.ts (new; pure verification of a grant, the caps and the reservation decision; a reader of the grant file with injected file-system and clock)"
+  - "apps/cloud/src/commissioningAccount.ts (extend only to add the account's repository construction helper)"
+  - "apps/cloud/src/cloudPaperExecutionBoundary.ts (the second check at the four refusals, the stamp, the reservation; this is the one core edit)"
+  - "apps/cloud/src/paperTradingExecutionLoop.ts, runtime.ts, closedLearningProductionRuntime.ts (only to construct the commissioning account's repository/loop when, and only when, a valid grant exists; nothing otherwise)"
+  - "co-located tests apps/cloud/src/*.test.ts and tests/ (new tests)"
+  - ".aipos/handoffs/ and .aipos/state.d/ entries for this work"
+forbidden_paths:
+  - "deploy/** (the controller is CP1), .github/workflows/**, packages/contracts risk schemas, apps/mobile (the phone label is part of CP4), any policy, threshold, limit or capital file"
+  - "the statistical permit authority and its tests (read-only for this work)"
+deliverables:
+  - id: A1
+    what: "commissioningAuthority.ts: verifyGrant(fileBytes, fileFacts, now, runningBuildSha, bootId, nonceRecord) -> { ok } or a refusal code from: NO_GRANT, EXPIRED, BUILD_MISMATCH, GRANT_INTEGRITY, CLOCK. decideCommissioningOrder(grant, request, counters, riskDecision) -> ALLOW(reserve) or a refusal code from: CAP_NOTIONAL, CAP_COUNT, CAP_MARKET, CAP_OPEN_POSITION, NOT_BASELINE_STRATEGY, KILL_SWITCH, RISK_NOT_ALLOW. Pure, injected clock and file system, unknown inputs fail closed."
+  - id: A1b
+    what: "Tests: the grant is refused if the minimum order cannot fit; CLOCK has tests for backwards, unreadable and far-in-the-future; no BUY after expiry; TOCTOU (file swapped between check and reservation) is refused."
+  - id: A2
+    what: "The boundary: at each of the four existing refusePaperTradePermission sites (before the risk gate, just before the simulator, the two working-order continuation rechecks) a second check that runs ONLY on the exact ABSENT code, asks the authority, and on ALLOW stamps permitClass=COMMISSIONING and the grantId on the intent. The reservation of one order of the grant's count is taken after the risk gate returns ALLOW and immediately before the simulator; a rejected or partially filled order keeps its slot; a risk-gate refusal consumes none. A SELL that closes a position opened under a grant is allowed up to 24 h after the grant expires, close only, same market, quantity <= held, and is not counted."
+  - id: A3
+    what: "The separate account: commissioning orders go to the account paper-commissioning (ADR D3), through their own repository and writer lease, created only when a valid grant exists. The strategy account, its ledger and its fingerprint are untouched; a commissioning order writes NOTHING to any evidence store that is not scoped by account (the ADR's open item): a test fails if one does."
+acceptance_tests:
+  - "T1 with no grant file, with an empty file, with a directory instead of a file, and with every field broken in turn, every order is refused exactly as today and the outputs are identical (golden comparison of the boundary results before and after the change)."
+  - "T2 each refusal fires on demand: EXPIRED, BUILD_MISMATCH, GRANT_INTEGRITY (tampered byte, wrong class, wrong owner, wrong mode, partial write), CLOCK (backwards, unreadable), CAP_NOTIONAL, CAP_MARKET, CAP_COUNT (the fifth order, the fifth of a KST day), CAP_OPEN_POSITION, NOT_BASELINE_STRATEGY, KILL_SWITCH, RISK_NOT_ALLOW; each test fails when its check is removed (mutation-check them and say so)."
+  - "T3 the exact-ABSENT rule at all FOUR boundary sites: REJECT, EXPIRED, TAMPERED, REPLAYED, UNVERIFIABLE and an unknown code never reach the commissioning authority; flipping the allowlist to 'anything but PERMIT' fails a test at each site."
+  - "T4 the reservation: a risk-gate refusal consumes no slot; a rejected order and a partial fill consume theirs; a crash between check and fill (simulated) leaves the slot counted; a restart with an open position recovers without a duplicate or lost fill; the writer lease survives."
+  - "T5 the module imports no exchange client and no network code (a source-pin test), and the account used is exactly paper-commissioning, never a strategy account (a test with a strategy-account ledger asserts it is unchanged byte for byte)."
+  - "T6 a commissioning order writes nothing to any shared evidence store (list them from a grep of the stores that are not account-scoped); the test fails if a row appears."
+  - "T7 the existing tests are unchanged and green; the unreached-baseline rule holds (the module is reached from production)."
+out_of_scope:
+  - "CP1 (the controller verb), CP4, CP5, the phone label, any grant, any controller install, any release, any Stage B message, any order."
+open_points_for_the_owner:
+  - "None here. The by-hand controller install (D4) and Stage B are CP5 and are asked separately, at that time."

@@ -1,0 +1,28 @@
+id: WO-UI-20261203-SPHERE-SHOCK-WAVE
+title: "지금 판단 구: remove the glow, add a shock bounce and a lattice ripple on real events"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-shockwave
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner asked to delete the glowing effect of the decision sphere and chose proposals 1 (shock bounce) and 4 (lattice ripple); the floor light was not named and stays."
+objective: "Replace the glow on the 지금 decision sphere (halo circles around lit nodes and glowing edges) with a spring shock of the whole ball and a radial ripple of the lattice, both only for a real decision, order or fill rise."
+change:
+  - "apps/mobile/src/latticeSphere.tsx: remove the node halo circle and the glowing edge paths; scale the ball by shockScale and push nodes out by waveLift while a real pulse or fill is in flight."
+  - "apps/mobile/src/latticeSphereModel.ts: pure shockSpring, shockScale and waveLift with bounded constants (total shock at most 0.09, lift at most 0.05, ball stays inside the canvas)."
+  - "tests/mobile-lattice-sphere.test.js: pins for no glow, no event means scale exactly 1, bounded shock, an order hits harder than a decision, no motion under reduce-motion or without data."
+not_changed:
+  - "Counts, pulses, colours (ice, pink, white), the floor light, the rim highlight, the turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, run mode, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc -p tsconfig.json, then the compiled lattice sphere, ambient, island and futures tests; tsc -p apps/mobile/tsconfig.json --noEmit; node scripts/lint-mobile.js."
+acceptance:
+  - "Draft until the owner says Ready (UI PR); independent review of the exact head."
+unverified: "No physical phone or emulator rendering was inspected; the look and feel of the shock and ripple are untested on a device."

@@ -9,7 +9,7 @@ import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } fr
 import { fieldFonts } from "./fieldFonts";
 import { LatticeSphere } from "./latticeSphere";
 import { calmColors } from "./uiKitModel";
-import { readableFont } from "./designSystem";
+import { glassSurface, readableFont } from "./designSystem";
 
 /** "기록" — calm redesign of the More menu. Same `onOpen` contract as MoreMenuView. */
 export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (destination: MoreDestination) => void; /** Live heartbeat only (display); null when stale. */ heartbeat?: unknown }>) {
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   // PressScale wraps its Pressable in an Animated.View, so the equal-width rule sits on this cell, not on the tile.
   tileCell: { width: "48%", flexGrow: 1 },
-  tile: { minHeight: 112, padding: 14, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, borderRadius: 16 },
+  tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius },
   // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
   tileHint: { minHeight: 34 },
   tileNo: { color: calmColors.muted, fontSize: readableFont(12) },

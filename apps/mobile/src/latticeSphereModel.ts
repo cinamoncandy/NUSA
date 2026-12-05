@@ -169,3 +169,6 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   const ordered = [...chosen].sort((a, b) => angle(a.p) - angle(b.p) || a.i - b.i);
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
+
+/** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
+export const LATTICE_RIM_REST = -0.9;

@@ -1,0 +1,73 @@
+current_alpha_lab_cross_section_recorder_20261128:
+  work_order: WO-RESEARCH-20261128-CODEX-CROSS-SECTION-RECORDER
+  status: IN_PROGRESS
+  branch: codex/cross-section-recorder-20261128
+  pull_request: 3361
+  pr_creation_commit: b8466ada98fa51f85a009576a9cfdbe28f9cf225
+  implementation_sha: 4241b2ca0cee4ff037a8c365cf6841f4ff529def
+  base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  scope: registered_hypothesis_only_forward_cross_section_recording_and_eprocess
+  registered_hypotheses: 0
+  production_market_requests: 0
+  production_results: 0
+  method:
+    hypothesis_registry: research/alpha-lab/registry/events.jsonl
+    signal: momentum_from_closes_through_t
+    lookback_boundary: "earliest_required_close >= 2026-12-06 before any request"
+    first_recordable_signal_date: "max(registry firstEvaluableDate, 2026-12-06 + signal lookback days, first signal date available after the 2026-12-10 fetch/settle gate)"
+    candle_queries: "sparse_well_formed_rows_allowed_inside_bounded_requested_window; malformed_or_pre_blind_window_rows_fail_closed"
+    outcome: next_completed_close_to_close
+    rebalance_hold_days: hypothesis_hold
+    minimum_eligible_markets: 20
+    missing_data: "held candidate/random/basket market carry 3 closes, 4th missing close valued at zero and dropped; unheld markets do not accrue gap counters"
+    no_data_rows: "only without any position and with fewer than 20 eligible markets; chained; otherwise passing status becomes PASS_PENDING_REVIEW"
+    portfolio: "top-third equal weight among eligible markets; equal-weight comparator uses the same eligible set; daily drift between rebalances"
+    observation_schema_version: 4
+    matched_random_control:
+      version: sha256-hypothesis-date-market-rank-v1
+      universe: exact_registered_universe
+      holdings: same_top_third_equal_weight_and_rebalance_schedule
+      costs: same_turnover_cost_formula
+      paired_statistic: candidate_net_excess_minus_control_net_excess
+    transaction_cost: "0.0015 * sum(abs(newWeight - oldWeight)) at rebalance"
+    eprocess: bounded_loss_mixture_fixed_grid_plus_predictable_adaptive_50_50_burnin20
+    pass_threshold: "1 / alphaSpent"
+    pass_rule: both_equal_weight_and_matched_random_processes_must_pass
+    status_dates: component_first_pass_days_plus_composite_first_pass_day
+    composite_null: union_of_equal_weight_and_random_control_conditional_mean_excess_at_most_zero_with_excess_bounded_below_by_minus_0_1
+    composite_gate: intersection_union_no_independence_assumption
+    persistence_proposal: main_run_artifact_v1_no_repository_write
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    realOrderAuthority: false
+    realTransferAuthority: false
+    fail_closed: true
+  verification:
+    focused_tests: PASS_40_OF_40_SYNTHETIC_NO_NETWORK
+    workflow_and_authority_tests: PASS_16_OF_16
+    combined_targeted_tests: PASS_56_OF_56_SYNTHETIC_AND_WORKFLOW_AUTHORITY
+    old_code_regressions: FAIL_AS_EXPECTED_ON_3D206CD_PRE_FIX_HEAD
+    combined_e1_e3_e4_e5_tests: PASS_59_OF_59_SYNTHETIC
+    control_and_composite_gate_tests: PASS
+    node_check: PASS
+    lint: PASS
+    workflow_validation: PASS_YAML_BASH_PINS_INPUTS_AUTHORITY_MAP_53_WORKFLOWS
+    aipos_validation: PASS_YAML_843_FILES_AND_INDEX_777_WORK_ORDERS
+    preflight: PASS_ON_PREVIOUS_IMPLEMENTATION_HEAD;_CURRENT_HEAD_CI_PREFLIGHT_PASS;_LOCAL_RERUN_BLOCKED_BY_ENOSPC
+    ai_architecture_guard: PASS
+    diff_check: PASS
+    annual_alpha_budget_guard: FAIL_CLOSED_BY_UTC_REGISTRATION_YEAR_AGAINST_CANONICAL_PROGRAMME_JSON
+    e1_registry_compatibility_smoke: PASS_0_9_REJECTED_AGAINST_0_05_PROGRAMME_ALPHA
+    exact_head_ci: PASS_RUN_46614538349
+    exact_head_ci_companions: PASS_RUNS_46614538357_46614530106_46614538359_46614538330_46614538329_46614544823
+    exact_head_ci_skipped_optional: CAUSAL_REGRESSION_CONTRACT_AND_ATTESTATION
+    actual_paper_runtime_evidence: PASS_46614538357_PUBLIC_TICKER_E2E_NOT_RECORDER_OR_HOST
+    status_only_commit_ci: FAIL_RUN_46613985120_REPOSITORY_PORTABILITY_ABSOLUTE_PATH
+    status_only_commit_ci_fix: PASS_4241B2_HEAD_ALL_REQUIRED_CHECKS_SUCCESS
+    non_author_review: PENDING
+    hosted_recorder_schedule_and_artifact_restore: NOT_VERIFIED
+  evidence: .aipos/handoffs/2026-11-28-cross-section-recorder.md
+  next: Keep Draft PR #3361 blocked until fresh non-author review validates checkpoint continuity and the owner-reviewed recovery disposition; hosted schedule and artifact restore remain unverified; do not register a hypothesis or invoke the Alpha Lab candle collector against real data.

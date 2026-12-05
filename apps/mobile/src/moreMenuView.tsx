@@ -3,7 +3,7 @@ import { fieldFonts } from "./fieldFonts";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MORE_DESTINATIONS, type MoreDestination } from "./navigationContract";
 import { fieldPalette, latticePalette, readableFont } from "./designSystem";
-import { LatticeSphere } from "./latticeSphere";
+import { ScreenTitle } from "./screenFrame";
 import { AiShell } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
 
@@ -35,10 +35,7 @@ if (grouped.length !== MORE_DESTINATIONS.length || MORE_DESTINATIONS.some((desti
 
 export function MoreMenuView({ onOpen }: Readonly<{ onOpen: (destination: MoreDestination) => void }>) {
   return <AiShell chip={plainScreenChip("MORE")}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="more-view">
-    <View style={styles.titleRow}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><LatticeSphere decisionCount={null} orderCount={null} live={false} still width={34} reducedMotion testID="more-lattice" /></View>
-      <Text style={styles.title}>더보기</Text>
-    </View>
+    <View style={styles.titleWrap}><ScreenTitle title="더보기" detail="MORE" /></View>
     {GROUPS.map((group) => <View key={group.title} style={styles.group}>
       <Text style={styles.groupTitle}>{group.title}</Text>
       <View style={styles.list}>
@@ -65,9 +62,9 @@ export function MoreMenuView({ onOpen }: Readonly<{ onOpen: (destination: MoreDe
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "transparent" },
-  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 120, gap: 22 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  title: { color: fieldPalette.text, fontSize: 28, lineHeight: 36, ...fieldFonts.displayLight },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 120, gap: 22 },
+  // ScreenTitle bleeds to the screen edges with a negative margin; the 20 px content gutter is cancelled here.
+  titleWrap: { marginHorizontal: 0 },
   group: { gap: 8 },
   groupTitle: { color: fieldPalette.muted, fontSize: 12, letterSpacing: 0.6, ...fieldFonts.monoMedium },
   list: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: fieldPalette.dim },

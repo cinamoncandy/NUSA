@@ -1,0 +1,10 @@
+current_commissioning_cp2_code_20261202:
+  work_order: WO-RISK-20261202-COMMISSIONING-CP2-AUTHORITY-AND-BOUNDARY
+  status: DRAFT_PR_PENDING_NON_AUTHOR_REVIEW
+  branch: claude/cp2-commissioning-code
+  depends_on: "PR #3408 (CP1 grant verb) must merge first; this branch carries a merge of the CP1 branch only to build its verifier fixture against the real writer."
+  implementation: "commissioningAuthority.ts (pure verifyGrant and decideCommissioningOrder, reader with injected fs/clock, reservation stores, port); commissioningAccount.ts (separate paper-commissioning account opener and lazy wiring); cloudPaperExecutionBoundary.ts (second check only on the exact PAPER_TRADE_PERMISSION_ABSENT at the four existing sites, reservation after risk ALLOW before the simulator, delegation to the commissioning account); runtime.ts (passes the option only when the order path is ON)."
+  behaviour_without_grant: "Byte-for-byte unchanged; pinned by tests/commissioning-boundary.test.js (golden comparison with and without the option, 13 broken-grant shapes plus every field removed or mistyped, no table and no account row created)."
+  open_points: "Requalification blob pin of the EXECUTION boundary rebound in cloudPaperExecutionBoundary.requalification.test.ts; apps/cloud/src/moduleQualificationV1.ts still carries the old blob and is outside this work order's allowed paths (reviewer decides). Tiny-order ledger reconciliation drift (average entry price) seen at 8000 KRW BTC; a commissioning-sized PortfolioPlan source does not exist yet (CP4); resolveRiskAccountId and scripts/reset-paper-writer-lease.js are not listed in this work order and were not touched."
+  validation: "tsc build; focused tests; unreached baseline; platform-independent guard. check-runtime and validate:full need Node 24 and are left to CI."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_ORDERS_STAY_OFF

@@ -302,6 +302,11 @@ const LOCAL_OPERATIONS_FAILURE_CODES = new Set(["RUNTIME_OPERATIONS_TIMEOUT", "R
 const PAPER_ORDER_STATUSES = new Set(["OPEN", "PENDING", "FILLED", "CANCELLED", "REJECTED"]);
 const SAFE_REASON_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,100}$/;
 const SENSITIVE_REASON_CODE_PATTERN = /(TOKEN|SECRET|PASSWORD|CREDENTIAL|EMAIL|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY|ACCOUNT[_-]?(?:ID|NUMBER)|WALLET[_-]?ADDRESS|IP[_-]?ADDRESS)/;
+const MAX_DIAGNOSTIC_FEED_COUNT = 1_000_000;
+const MAX_DIAGNOSTIC_FEED_MAX_GAP_MS = 86_400_000;
+const MAX_DIAGNOSTIC_FUTURE_SKEW_MS = 60_000;
+const MIN_DIAGNOSTIC_EPOCH_MS = Date.parse("2020-01-01T00:00:00.000Z");
+const MAX_DIAGNOSTIC_DATE_MS = 8_640_000_000_000_000;
 // Only locally-owned codes are emitted. Runtime-controlled uppercase strings are not a trust
 // boundary: credentials such as UPBIT_ACCESSKEY_ABC123 also satisfy the old token grammar.
 const SAFE_WRITER_FAILURE_CODES = new Set([
@@ -502,12 +507,43 @@ function safeRuntimeFailureDiagnostic(response, observedAtMs) {
   const lastErrorCode = rawLastError == null || (typeof rawLastError === "string" && rawLastError.trim() === "")
     ? "NONE"
     : typeof rawLastError === "string" ? safeRuntimeFailureCode(rawLastError) : "UNKNOWN";
+  const heartbeat = operations?.heartbeat;
+  const boundedCounter = (value, maximum) => {
+    if (!Number.isSafeInteger(value) || value < 0) return "UNKNOWN";
+    return value <= maximum ? value : "OVER_LIMIT";
+  };
+  const countsSince = heartbeat?.feedCountsSince;
+  const countsSinceUtc = Number.isSafeInteger(countsSince) && countsSince >= MIN_DIAGNOSTIC_EPOCH_MS
+    && countsSince <= MAX_DIAGNOSTIC_DATE_MS && Number.isSafeInteger(observedAtMs)
+    && observedAtMs <= MAX_DIAGNOSTIC_DATE_MS && countsSince <= observedAtMs + MAX_DIAGNOSTIC_FUTURE_SKEW_MS
+    ? new Date(countsSince).toISOString()
+    : "UNKNOWN";
+  const lastMarketEventAt = heartbeat?.lastMarketEventAt;
+  let lastMarketEventAge = "UNKNOWN";
+  if (Number.isSafeInteger(lastMarketEventAt) && lastMarketEventAt >= MIN_DIAGNOSTIC_EPOCH_MS
+    && lastMarketEventAt <= MAX_DIAGNOSTIC_DATE_MS && Number.isSafeInteger(observedAtMs)
+    && observedAtMs >= MIN_DIAGNOSTIC_EPOCH_MS && observedAtMs <= MAX_DIAGNOSTIC_DATE_MS) {
+    const ageMs = observedAtMs - lastMarketEventAt;
+    if (!Number.isSafeInteger(ageMs) || ageMs < -MAX_DIAGNOSTIC_FUTURE_SKEW_MS) lastMarketEventAge = "UNKNOWN";
+    else if (ageMs < 0) lastMarketEventAge = "FUTURE_WITHIN_60S";
+    else if (ageMs <= 30_000) lastMarketEventAge = "0_TO_30S";
+    else if (ageMs <= 120_000) lastMarketEventAge = "30S_TO_2M";
+    else if (ageMs <= 600_000) lastMarketEventAge = "2M_TO_10M";
+    else lastMarketEventAge = "OVER_10M";
+  }
   return {
     observed_at: Number.isSafeInteger(observedAtMs) ? new Date(observedAtMs).toISOString() : "UNKNOWN",
     runtime_state: runtimeState,
     runtime_halt_reasons: runtimeHaltReasons,
     scheduler_running: schedulerRunning,
     last_error_code: lastErrorCode,
+    feed_diagnostics: {
+      disconnect_count: boundedCounter(heartbeat?.feedDisconnectCount, MAX_DIAGNOSTIC_FEED_COUNT),
+      stale_gap_count: boundedCounter(heartbeat?.feedStaleGapCount, MAX_DIAGNOSTIC_FEED_COUNT),
+      max_gap_ms: boundedCounter(heartbeat?.feedMaxGapMs, MAX_DIAGNOSTIC_FEED_MAX_GAP_MS),
+      counts_since_utc: countsSinceUtc,
+      last_market_event_age: lastMarketEventAge,
+    },
   };
 }
 

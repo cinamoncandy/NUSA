@@ -1,0 +1,247 @@
+name: Alpha Lab cohort 1 status publisher
+
+# Publishes the sanitized status-v2.json of the cohort 1 recorder to the branch alpha-lab-status (design docs/ALPHA_LAB_PHONE_STATUS_V2_DESIGN_2026-12-01.md,
+# section 8, transport A). Display-only data: counts, dates, run ids, returns after publication. No price, candle or order-book value, no secret.
+# All logic lives in scripts/alpha-lab/status-publisher.js; this file only collects the trusted inputs with `gh api` / `git` and runs it.
+
+on:
+  workflow_run:
+    workflows: ["Alpha Lab cohort 1 recorder"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: alpha-lab-status-publisher
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out main (the exporter and the publisher script come from main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+
+      - name: Select the observation run
+        id: observation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          EVENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          IN_DIR: ${{ runner.temp }}/status-publisher-in
+        run: |
+          set -euo pipefail
+          mkdir -p "$IN_DIR"
+          workflow="research-alpha-lab-cohort1.yml"
+          if [ "$EVENT_CONCLUSION" = "success" ]; then
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$EVENT_RUN_ID")"
+          else
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=success&per_page=100")"
+            run="$(jq -c '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and .event == "schedule")] | .[0] // empty' <<< "$runs")"
+          fi
+          jq '.workflow_run | {id, conclusion, created_at, run_attempt, head_sha}' "$GITHUB_EVENT_PATH" > "$IN_DIR/event.json"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$IN_DIR/now.txt"
+          if [ -z "$run" ]; then
+            echo "run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s\n' "$run" > "$IN_DIR/obs-run.json"
+          echo "run_id=$(jq -r '.id' <<< "$run")" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$(jq -r '.head_sha' <<< "$run")" >> "$GITHUB_OUTPUT"
+          echo "attempt=$(jq -r '.run_attempt' <<< "$run")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the observation artifact (data, never executed)
+        if: steps.observation.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: alpha-lab-cohort1-data
+          run-id: ${{ steps.observation.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/status-publisher-in/artifact
+
+      - name: Collect the trusted evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_DIR: ${{ runner.temp }}/status-publisher-in
+          OBS_RUN_ID: ${{ steps.observation.outputs.run_id }}
+          OBS_HEAD_SHA: ${{ steps.observation.outputs.head_sha }}
+          OBS_ATTEMPT: ${{ steps.observation.outputs.attempt }}
+        run: |
+          set -euo pipefail
+          workflow="research-alpha-lab-cohort1.yml"
+          if [ -n "$OBS_RUN_ID" ]; then
+            # The recorder's public log line is the anchor; the artifact manifest is verified against it by the publisher script.
+            gh run view "$OBS_RUN_ID" --repo "$GITHUB_REPOSITORY" --attempt "$OBS_ATTEMPT" --log > "$IN_DIR/obs.log"
+            # The registration bytes AT the artifact's head commit, not the current main.
+            git show "$OBS_HEAD_SHA:docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md" > "$IN_DIR/registration.bin"
+          fi
+
+          # The record of the earliest observation run, stored on the status branch by an earlier publication.
+          # The heads are read into a variable so that a failing ls-remote fails the step instead of looking like "no branch".
+          heads="$(git ls-remote --heads origin alpha-lab-status)"
+          if [ -n "$heads" ]; then
+            git fetch --depth 1 origin alpha-lab-status
+            git show FETCH_HEAD:publication.json > "$IN_DIR/stored-publication.json"
+          fi
+          stored_id=""
+          if [ -f "$IN_DIR/stored-publication.json" ]; then
+            stored_id="$(jq -r '.firstObservationRun.id // empty' "$IN_DIR/stored-publication.json")"
+          fi
+          if [ -n "$stored_id" ]; then
+            # Re-verify from run METADATA only; no old artifact is downloaded.
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$stored_id" > "$IN_DIR/first-run-meta.json"
+          elif [ -n "$OBS_RUN_ID" ] && [ "$(jq -r '.contents.lastObservationDay // empty' "$IN_DIR/artifact/checkpoint.json")" != "" ]; then
+            # No record yet and the observation has started: PROVE which successful scheduled main run was the first with an observation day.
+            # 1) read the whole run list, page by page; a list that could not be read to its end is recorded as incomplete (the script then stops);
+            # 2) walk it oldest first; a run without an unexpired artifact stops the walk (the next run is never assumed to be the first).
+            : > "$IN_DIR/pages.list"
+            page=1
+            collected=0
+            total=0
+            while :; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=success&per_page=100&page=$page" > "$RUNNER_TEMP/runs-page-$page.json"
+              echo "$RUNNER_TEMP/runs-page-$page.json" >> "$IN_DIR/pages.list"
+              total="$(jq -r '.total_count' "$RUNNER_TEMP/runs-page-$page.json")"
+              count="$(jq -r '.workflow_runs | length' "$RUNNER_TEMP/runs-page-$page.json")"
+              collected=$((collected + count))
+              if [ "$count" -lt 100 ] || [ "$collected" -ge "$total" ] || [ "$page" -ge 30 ]; then break; fi
+              page=$((page + 1))
+            done
+            complete=false
+            if [ "$collected" -eq "$total" ]; then complete=true; fi
+            # shellcheck disable=SC2046
+            jq -s '[.[].workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and .event == "schedule")] | sort_by(.created_at)' $(cat "$IN_DIR/pages.list") > "$RUNNER_TEMP/runs-all.json"
+            ids="$(jq -r '.[].id' "$RUNNER_TEMP/runs-all.json")"
+            printf '[]\n' > "$IN_DIR/first-candidates.list"
+            for id in $ids; do
+              artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0].id // empty')"
+              meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+              if [ -z "$artifact_id" ]; then
+                jq -c --argjson run "$meta" '. + [{run: $run, lastObservationDay: null, artifactAvailable: false}]' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.next"
+                mv "$IN_DIR/first-candidates.next" "$IN_DIR/first-candidates.list"
+                break
+              fi
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/candidate.zip"
+              day="$(unzip -p "$RUNNER_TEMP/candidate.zip" checkpoint.json | jq -r '.contents.lastObservationDay // empty')"
+              rm -f "$RUNNER_TEMP/candidate.zip"
+              jq -c --argjson run "$meta" --arg day "$day" '. + [{run: $run, lastObservationDay: (if $day == "" then null else $day end), artifactAvailable: true}]' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.next"
+              mv "$IN_DIR/first-candidates.next" "$IN_DIR/first-candidates.list"
+              if [ -n "$day" ]; then break; fi
+            done
+            jq -c --argjson complete "$complete" '{complete: $complete, candidates: .}' "$IN_DIR/first-candidates.list" > "$IN_DIR/first-candidates.json"
+          fi
+
+          # The last commit that touched the evaluation schedule, and whether it is an ancestor of the first observation run's commit.
+          git log -1 --format='%H%x09%cI' origin/main -- research/alpha-lab/evaluation-schedule.json > "$IN_DIR/schedule-commit.txt"
+          first_sha=""
+          if [ -f "$IN_DIR/first-run-meta.json" ]; then
+            first_sha="$(jq -r '.head_sha' "$IN_DIR/first-run-meta.json")"
+          elif [ -f "$IN_DIR/first-candidates.json" ]; then
+            first_sha="$(jq -r '[.candidates[] | select(.artifactAvailable == true and .lastObservationDay != null)] | .[0].run.head_sha // empty' "$IN_DIR/first-candidates.json")"
+          fi
+          echo false > "$IN_DIR/ancestor.txt"
+          schedule_sha="$(cut -f1 "$IN_DIR/schedule-commit.txt")"
+          if [ -n "$first_sha" ] && [ -n "$schedule_sha" ]; then
+            status=0
+            git merge-base --is-ancestor "$schedule_sha" "$first_sha" || status=$?
+            if [ "$status" -eq 0 ]; then echo true > "$IN_DIR/ancestor.txt"; elif [ "$status" -ne 1 ]; then exit "$status"; fi
+          fi
+
+      - name: Build the status snapshot
+        shell: bash
+        env:
+          IN_DIR: ${{ runner.temp }}/status-publisher-in
+          OUT_DIR: ${{ runner.temp }}/status-publisher-out
+        run: |
+          set -euo pipefail
+          node scripts/alpha-lab/status-publisher.js build --in "$IN_DIR" --out "$OUT_DIR"
+
+      - name: Keep the two files for the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-status-v2
+          path: ${{ runner.temp }}/status-publisher-out
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - name: Check out main (the verification script comes from main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+
+      - name: Download the two files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: alpha-lab-status-v2
+          path: ${{ runner.temp }}/status-publisher-out
+
+      - name: Verify again, then push the two files
+        shell: bash
+        env:
+          OUT_DIR: ${{ runner.temp }}/status-publisher-out
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORK_DIR: ${{ runner.temp }}/status-branch
+        run: |
+          set -euo pipefail
+          test "$(ls "$OUT_DIR" | sort | tr '\n' ' ')" = "publication.json status-v2.json "
+          node scripts/alpha-lab/status-publisher.js verify --status "$OUT_DIR/status-v2.json" --publication "$OUT_DIR/publication.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # One commit per run on the branch alpha-lab-status, fast-forward only (no force, no rewrite); the history is the tamper evidence.
+          cat > "$RUNNER_TEMP/push-status.sh" <<'PUSH'
+          set -euo pipefail
+          rm -rf "$WORK_DIR"
+          heads="$(git ls-remote --heads origin alpha-lab-status)"
+          if [ -n "$heads" ]; then
+            git fetch --depth 1 origin alpha-lab-status
+            git worktree add --detach "$WORK_DIR" FETCH_HEAD
+          else
+            git worktree add --detach "$WORK_DIR" HEAD
+            git -C "$WORK_DIR" checkout --orphan alpha-lab-status
+            git -C "$WORK_DIR" rm -rf --quiet .
+          fi
+          cp "$OUT_DIR/status-v2.json" "$OUT_DIR/publication.json" "$WORK_DIR/"
+          git -C "$WORK_DIR" add status-v2.json publication.json
+          git -C "$WORK_DIR" commit --quiet -m "Alpha Lab status v2 from recorder run $SOURCE_RUN_ID"
+          git -C "$WORK_DIR" push origin HEAD:refs/heads/alpha-lab-status
+          PUSH
+          attempt_status=0
+          bash "$RUNNER_TEMP/push-status.sh" || attempt_status=$?
+          if [ "$attempt_status" -ne 0 ]; then
+            echo "Push rejected or failed; fetching the branch once and retrying once."
+            git worktree prune
+            bash "$RUNNER_TEMP/push-status.sh"
+          fi

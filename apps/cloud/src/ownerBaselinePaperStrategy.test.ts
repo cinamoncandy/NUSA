@@ -9,6 +9,7 @@ import {
   OWNER_BASELINE_CANDIDATE_ID,
   OWNER_BASELINE_CODE_IDENTITY,
   OWNER_BASELINE_IMPLEMENTATION_VERSION,
+  OWNER_BASELINE_SPECIFICATION_HASH,
   OwnerBaselinePaperBindingProvider,
   ownerBaselineBinding,
   isOwnerBaselineSourceCommitSha,
@@ -121,4 +122,19 @@ test("PIN: the SMA evaluation path is pinned to OWNER_BASELINE_IMPLEMENTATION_VE
   const sma = ["parseSmaParameters", "canonicalPrices", "evaluateSma", "evaluatePaperCandidateStrategy"].map((name) => functionSource(source, name)).join("\n").replace(/\s+/g, " ");
   const digest = createHash("sha256").update(sma).digest("hex");
   assert.deepEqual({ version: OWNER_BASELINE_IMPLEMENTATION_VERSION, digest }, { version: "owner-baseline-sma-5-20/implementation-1", digest: "727a482eb477b74710250c0af67e9a29a05921357409682837ed142075848beb" });
+});
+
+// CP8 B1: the specification hash a commissioning grant pins. A literal pin: any change of the id, family, lineage, parameters or cost model
+// version changes the value and fails here, so the owner is told before a grant names a stale hash.
+test("CP8 B1: OWNER_BASELINE_SPECIFICATION_HASH is pinned, equals the binding's own specification hash, and moves with every input", () => {
+  assert.equal(OWNER_BASELINE_CANDIDATE_ID, "owner-baseline-sma-5-20");
+  assert.equal(OWNER_BASELINE_SPECIFICATION_HASH, "0e16f87408502b0031a4a959ce4529cf1d66f8533addf54693558a103581313d");
+  const binding = ownerBaselineBinding("krw-btc", NOW, COMMIT);
+  assert.equal(binding.candidateStrategy?.specificationHash, OWNER_BASELINE_SPECIFICATION_HASH, "the constant comes from the function that builds the binding");
+  assert.equal(ownerBaselineBinding("krw-btc", NOW, "b".repeat(40)).candidateStrategy?.specificationHash, OWNER_BASELINE_SPECIFICATION_HASH, "a deploy does not move it");
+  const h = (o: object) => createHash("sha256").update(JSON.stringify({ candidateId: OWNER_BASELINE_CANDIDATE_ID, familyId: "sma-crossover", lineageId: "owner-baseline", parameters: { shortPeriod: 5, longPeriod: 20 }, costModelVersion: "nusa-paper-cost-v1", ...o })).digest("hex");
+  assert.equal(h({}), OWNER_BASELINE_SPECIFICATION_HASH, "the documented derivation reproduces the constant");
+  for (const change of [{ candidateId: "x" }, { familyId: "x" }, { lineageId: "x" }, { parameters: { shortPeriod: 4, longPeriod: 20 } }, { parameters: { shortPeriod: 5, longPeriod: 21 } }, { costModelVersion: "x" }]) {
+    assert.notEqual(h(change), OWNER_BASELINE_SPECIFICATION_HASH);
+  }
 });

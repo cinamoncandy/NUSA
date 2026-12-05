@@ -1,3 +1,4 @@
+import { strategyPaperAccountId } from "./commissioningAccount";
 import { createLeaseStartupWindow } from "./paperLeaseStartupWindow";
 import { buildMetaLearningStatus } from "./researchMetaLearningRuntime";
 import { createHash } from "node:crypto";
@@ -185,7 +186,7 @@ export function startClosedLearningProductionRuntime(env: NodeJS.ProcessEnv = pr
   const paperRepository = config.paperInitialCapitalKrw === undefined || !orderPathEnabled
     ? undefined
     : new SqliteCloudPaperAccountRepository(database, {
-      accountId: paperAccountIdForCapital(config.paperInitialCapitalKrw),
+      accountId: strategyPaperAccountId(config.paperInitialCapitalKrw),
       deferWriterLease: true,
       onWriterLeaseReady: (initializationMs) => leaseWindow.leaseOwned(initializationMs),
     });

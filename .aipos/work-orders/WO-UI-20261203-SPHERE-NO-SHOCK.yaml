@@ -1,0 +1,28 @@
+id: WO-UI-20261203-SPHERE-NO-SHOCK
+title: "지금 판단 구: remove the grow-and-shrink shock, keep the lattice ripple"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/ui-sphere-no-shock
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner asked to delete the effect where the sphere grows and shrinks (proposal 1 of WO-UI-20261203-SPHERE-SHOCK-WAVE). The lattice ripple (proposal 4) stays."
+objective: "The ball keeps a fixed size on every event; only the lattice ripple and the node colours react to real rises."
+change:
+  - "apps/mobile/src/latticeSphere.tsx: fixed ball radius; remove shockScale use."
+  - "apps/mobile/src/latticeSphereModel.ts: remove shock constants and functions; keep waveLift."
+  - "tests/mobile-lattice-sphere.test.js: pins for no shock, fixed radius, ripple only with motion and data."
+not_changed:
+  - "Ripple, colours, floor light, rim, turning speed, reduce-motion behaviour, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Draft until the owner says Ready."
+unverified: "No device rendering was inspected."

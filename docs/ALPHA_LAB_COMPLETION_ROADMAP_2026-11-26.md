@@ -11,12 +11,16 @@ Status: **PROPOSAL, docs only.** PAPER_ONLY, `liveAuthority=NONE`, `productionMu
 | A2 | **Screen runner** | one command runs the history screen with the fixed costs (15 bp per side daily, 10 bp 5-minute, stress doubled), Bonferroni with K, six-window rule, second filter and the survivorship and fill disclosures; outputs are hashed and reproducible by an independent run |
 | A3 | **Forward registrar and evaluators** | hosted-runner workflows (dispatch-only, hash-pinned, no host, no release) that fetch with manifests, refuse to run before each registered look and read only candles up to that look: breadth filter, weekly trend, tradeflow v2 first |
 | A4 | **Shadow ledger** (fold-in plan stage S4) | append-only, no order path, with the tests of the fold-in plan; the registry feeds it |
-| A5 | **Lab tab** | the app lists registry states and the next dates from server facts only; "none yet" when empty |
+| A5 | **Lab tab** | the app lists registry states and next dates from server facts only; "none yet" when empty. Any recorded verdict is a **recorded claim** (`CLAIMED_*`), not a result recomputed or authenticated by the registry. The UI must use wording such as "기록된 주장" and must not label it as a verified test pass. |
 | A6 | **Programme accounting** | a global false-pass budget (section 3) and a running count of tests, visible in the weekly report |
 | A7 | **Weekly report** | automated (set 2026-11-26) |
 | A8 | **Review and safety** | every stage independently reviewed; no gate, bar or threshold loosened; `aiAuthority=ZERO_AUTHORITY` |
 "Strategy generation" is a separate deliverable, G1 to G5 below; Alpha Lab is complete when A1 to A8 hold, whether or not a strategy has passed; "complete" must never be reported as "strategy found", and the stop-rule question to the owner (design section 8) stays open.
 Who reviews and merges the workflow and code PRs of A1 to A5: draft PR, non-author `/grill-me` review, merge only through the release path or by the owner (`AGENTS.md`); no AI merges or approves its own work.
+
+### E1 registry completeness and recovery boundary
+
+The E1 reader accepts a registry only when its complete `events.jsonl` bytes match the separately stored `research/alpha-lab/registry/anchor.json` checkpoint: SHA-256, row count/sequence, and final row hash. Both files must be regular files and the reader opens the registry once with `O_NOFOLLOW`, checks that descriptor, then reads the same descriptor. A missing registry is an error, never an empty ledger; an empty ledger is valid only with an explicitly matching sequence-zero checkpoint. Appends preserve prior rows, fsync the event first, and atomically replace the checkpoint. If the pair stops matching, stop and preserve both files; recovery requires auditing Git history and an owner-reviewed reconciliation PR. Never initialize, reset, or recompute the production checkpoint automatically. The checkpoint detects divergence from the last owner-reviewed pair but cannot recover lost rows or authenticate a result producer. An unmerged pair is advisory only.
 
 ## 2. Strategy generation: how candidates are produced without fooling ourselves
 - **G1 Grammar enumeration.** A fixed rule grammar (feature x threshold x hold x universe) is declared with its **K fixed and hashed before any run**; the screen runner enumerates inside it. Only the survivors of the second filter reach forward registration.
