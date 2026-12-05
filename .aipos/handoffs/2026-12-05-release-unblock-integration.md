@@ -21,7 +21,7 @@
 - Combined source had no merge conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43.
 - Node 24 runtime check, repository portability, platform-independent test, Android release contract, strict AIPOS YAML, provenance, drift, cross-AI conformance, work-order index, architecture, repository truth, zero-authority, and safety-architecture validators passed.
 - pnpm run preflight could not start because pnpm's configured store location is unavailable in this environment. The component validators above passed directly; no dependencies were installed.
-- Combined candidate HEAD `ce9cf1cdfbc22401df78f808593ce11e3d7914e9` was pushed to PR #3261 while Draft. Its exact-head CI run `47486570696` failed at `validate-repository-portability` because these three AIPOS files contained a forbidden Unix home absolute path: this handoff, the combined state record, and the combined work order. No artifacts were opened. Other exact-head workflows were still running at the time of this update.
+- Combined candidate HEAD `ce9cf1cdfbc22401df78f808593ce11e3d7914e9` was pushed to PR #3261 while Draft. Its exact-head CI run `47486570696` failed at `validate-repository-portability` because these three AIPOS files contained a forbidden Unix home absolute path: this handoff, the combined state record, and the combined work order. No artifacts were opened. The path was removed in local correction commit `67b5ad04010a9d46db8258f234aa3b4a35733f20`; portability, strict YAML, AIPOS drift/conformance/provenance/index, architecture, repository-truth, zero-authority, safety-architecture, and `git diff --check` validations pass locally. Exact-head CI for the correction is pending. No CI requirement was waived.
 
 ## Protected path and release
 
@@ -32,12 +32,11 @@
 
 ## Next permitted steps
 
-1. Remove the forbidden absolute path from the three AIPOS files and rerun portability and AIPOS validation.
-2. Push the correction to the existing PR #3261 branch while keeping it Draft; update the PR body with the new exact head and CI status.
-3. Confirm all applicable workflows pass on the final combined exact head; inspect failure logs only when needed and do not open artifacts.
-4. Obtain a fresh read-only review of that exact combined head. Do not mark Ready or approve from the author session.
-5. After the gates pass, the owner performs the authorized protected-path branch-protection step and manual merge, then restores the prior rule. Do not bypass CI or the S3a rule.
-6. Once merged, mark #3452 superseded/close it only after verifying the combined merge contains its exact dependency patch; run post-merge main checks.
+1. Push correction commit `67b5ad04010a9d46db8258f234aa3b4a35733f20` to the existing PR #3261 branch while keeping it Draft; update the PR body with the new exact head and CI status.
+2. Confirm all applicable workflows pass on the final combined exact head; inspect failure logs only when needed and do not open artifacts.
+3. Obtain a fresh read-only review of that exact combined head. Do not mark Ready or approve from the author session.
+4. After the gates pass, the owner performs the authorized protected-path branch-protection step and manual merge, then restores the prior rule. Do not bypass CI or the S3a rule.
+5. Once merged, mark #3452 superseded/close it only after verifying the combined merge contains its exact dependency patch; run post-merge main checks.
 
 ## Safety
 
