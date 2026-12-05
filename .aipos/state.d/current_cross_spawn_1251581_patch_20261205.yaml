@@ -1,0 +1,13 @@
+current_cross_spawn_1251581_patch_20261205:
+  work_order: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+  status: IN_PROGRESS
+  branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+  base_sha: 10bda0338d23141ea78e368977e179d853ac7d41
+  trigger: "Post-merge CI run 47446090002; validation job 145435790754; Security gate high finding 1251581 for cross-spawn 7.1.0."
+  selected_version: 7.1.2
+  implementation_pr: PENDING
+  exact_head_ci: PENDING
+  local_validation: "Candidate audit via pnpm 11.25.0: low=4, moderate=17, high=0, critical=0; no cross-spawn advisory. Gate backports/unmitigated/secrets PASS/0/0; both gate CLIs stop only at license verification because node_modules is absent. On unmodified main the same gate also stops at license, with high=1. Security test 10/10; Windows packaging test 3/3; Windows package validator and work-order index PASS; YAML parses. Oracle workflow test unavailable because js-yaml is absent."
+  blocker: "Pinned pnpm 11.7.0 download/regeneration and installed-license verification unavailable in this workspace; frozen offline validation with pnpm 11.25.0 lacks @adobe/css-tools metadata. Exact-head CI must validate these."
+  next: "Compare license-verification failure on an unmodified main worktree, publish one Draft PR, verify exact-head CI, and request fresh read-only review. Keep Draft; no approval, merge, release, or host action."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

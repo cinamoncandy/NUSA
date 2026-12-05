@@ -1,0 +1,60 @@
+id: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+title: "Patch the cross-spawn high advisory without changing the security gate"
+status: IN_PROGRESS
+created: 2026-12-05
+assignee: codex
+reviewer: "fresh read-only review session that did not author this change"
+base_branch: main
+implementation_branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+parent_work_order: WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION
+authority_impact: none
+owner_request: "2026-12-05: continue fixing the post-merge security-gate failure after explaining its cause; keep the security gate and all exceptions unchanged."
+finding:
+  source: "PR #3451 merge commit 10bda0338d23141ea78e368977e179d853ac7d41; post-merge CI run 47446090002, validation job 145435790754."
+  exact_gate_result: "The validation job's Security gate reports FAIL, rawHighCritical=1, ownerExceptions=[], and one unmitigated high finding: audit id 1251581, package cross-spawn. The aggregate test job only reports the upstream validation failure. No artifact was opened."
+  advisory: "GHSA-w3gc-668g-rf8f / CVE-2026-137197 affects cross-spawn >=7.0.0 <7.1.1; the first patched release is 7.1.1. Main's override resolves the package to 7.1.0, which remains affected."
+  consumer_evidence: "The locked package is a single cross-spawn 7.1.0 used by @malept/cross-spawn-promise, @react-native/debugger-shell, builder-util, eslint, execa, and foreground-child. Their declared ranges accept 7.1.2. These are development/build-tool paths, not direct Cloud server or packaged desktop runtime dependencies."
+version_decision:
+  class: "P1 patched version within every consumer's declared 7.x range"
+  selected: "cross-spawn 7.1.2"
+  rationale: "7.1.1 is the minimum patched release. 7.1.2 also contains an upstream follow-up fix for a Windows batch-path regression introduced in 7.1.0. Its package metadata retains the same runtime dependency names (path-key, shebang-command, which), MIT license, and Node >=8 engine range."
+  override: "cross-spawn@>=7.0.0 <7.1.1 -> 7.1.2; this targets the affected range and keeps the resolved package within the consumers' 7.x declarations."
+scope:
+  allowed:
+    - "pnpm-workspace.yaml: replace only the ineffective cross-spawn override."
+    - "pnpm-lock.yaml: change only cross-spawn package metadata, its resolution, and references to that resolution."
+    - "tests/security-gate.test.js: require 7.1.2 and reject 7.1.0."
+    - "This work order, its AIPOS state entry, and its handoff."
+  forbidden:
+    - "Do not change scripts/security-gate.js, scripts/security-gate-backports.js, CI workflows, audit thresholds, license allow-list, COMPENSATED, OWNER_EXCEPTIONS, or any exception/expiry."
+    - "Do not change any other dependency, runtime behavior, order path, capital/risk limit, host, secret, or release/deploy configuration."
+    - "Do not open CI artifacts or use an older green CI result as evidence for the candidate head."
+    - "Do not mark Ready, approve, merge, deploy, or run a host operation from this work order."
+acceptance:
+  - "The lockfile resolves one cross-spawn version, 7.1.2; 7.1.0 is absent, and the recorded integrity equals the registry's dist.integrity."
+  - "pnpm audit --json reports no high or critical cross-spawn finding; the exact-head Security gate reports no unmitigated high/critical finding."
+  - "The gate scripts, workflow files, exception data, license allow-list, and all unrelated package resolutions remain byte-identical to main."
+  - "Focused security-gate, Windows packaging, and Oracle release-contract tests plus the Windows package validator and AIPOS validators pass."
+  - "All checks are verified against the final exact PR head. A fresh read-only review session reviews that same head before any Ready decision."
+verification:
+  local:
+    - "Parse pnpm-lock.yaml and confirm the cross-spawn package block, snapshot dependency graph, integrity, and all consumer references."
+    - "node --test tests/security-gate.test.js"
+    - "node --test tests/windows-packaging.test.js tests/oracle-paper-release-workflow.test.js"
+    - "node scripts/validate-windows-package.js"
+    - "Run the repository AIPOS YAML, provenance, drift, and work-order-index checks."
+    - "Run pnpm audit --json, node scripts/security-gate-backports.js, and node scripts/security-gate.js when registry access is available; preserve the complete severity counts and gate JSON."
+  exact_head_ci:
+    - "Require CI and the Windows validation/security:gate path to succeed on the final PR head."
+    - "Do not open artifacts. Do not rerun a failure unless the exact failure is a transient network error, and then only once."
+  review: "Keep the implementation PR Draft until a fresh read-only review of its exact head is complete. No self-approval."
+local_evidence: "Candidate pnpm audit via globally installed pnpm 11.25.0: low=4, moderate=17, high=0, critical=0; no cross-spawn advisory returned. security-gate-backports reports rawHighCritical=0, unmitigated=[], backports PASS, secrets=0, ownerExceptions=[]; security-gate reports high=0/critical=0 and no lock integrity findings. Both gate commands exit 1 only for license verification because this checkout has no node_modules. The same security-gate command on an unmodified detached main worktree reports high=1 and the same license failure, confirming that the local license failure is environmental and unchanged. Focused security tests 10/10 and Windows packaging tests 3/3 pass; Windows package validator and work-order index pass; changed YAML parses with PyYAML. The Oracle workflow test cannot load because js-yaml is absent."
+known_blocker: "The selected Cloud shell could not download the repository-pinned pnpm 11.7.0 because Corepack's request to registry.npmjs.org was refused. A frozen offline check with global pnpm 11.25.0 stopped at missing cached metadata for @adobe/css-tools (ERR_PNPM_NO_OFFLINE_META), not a lock mismatch. Pinned pnpm regeneration and installed-license verification remain pending; exact-head CI must validate them before review."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED."
+architecture_impact:
+  acknowledged: true
+  analysis: "This changes only a development/build-tool dependency resolution and the security-gate regression contract. It does not change runtime architecture, the server sealed dependency set, trading behavior, or authority boundaries."
+  references:
+    - .aipos/architecture.md
+    - .aipos/AI_HANDOFF_CONTRACT.md
+    - .aipos/work-orders/WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION.yaml

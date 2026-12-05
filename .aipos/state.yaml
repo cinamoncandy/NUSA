@@ -1285,7 +1285,7 @@ aipos_completion_reconciliation_20261019:
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
 
 base_branch: main
-active_branch: main
+active_branch: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
 active_successor_branch: null
 active_pull_request: null
 current_non_live_work_order:
@@ -1773,6 +1773,9 @@ in_progress:
   - id: WO-0051
     evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
     summary: "Terminal human/environment gate remains in progress for LIVE and real-money transition only; automation cannot complete it."
+  - id: WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+    evidence: ".aipos/work-orders/WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH.yaml"
+    summary: "Patch the post-merge cross-spawn high advisory with a same-major fixed version; keep the security gate, exceptions, allow-lists, and all trading authority unchanged."
 serialized_human_environment_gate:
   work_order: WO-0051
   evidence: ".aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml"
@@ -1799,8 +1802,8 @@ scope_reclassified:
     status: NOT_APPLICABLE_PERSONAL_USE
     reason: "Public Windows distribution is out of scope for the current private/personal-use product. Reopen only if public distribution is approved."
 next:
-  work_order: .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
-  reason: "Issue #905 READY work supply successor completed and is recorded in completed; continue WO-0051 as the mandatory human/environment gate for LIVE and real-money transition."
+  work_order: .aipos/work-orders/WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH.yaml
+  reason: "Restore the existing fail-closed security gate by patching cross-spawn advisory 1251581; preserve WO-0051 as the separate mandatory human/environment gate for any LIVE or real-money transition."
 verification:
   wo_0057:
     parent_pull_request: 552
