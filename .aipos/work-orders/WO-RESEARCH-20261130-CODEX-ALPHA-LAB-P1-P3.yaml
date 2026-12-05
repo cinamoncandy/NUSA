@@ -1,6 +1,6 @@
 id: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
 title: "Codex: Alpha Gauntlet P1 first (common evaluator), then X1-X3 (candle data check, pure CRT and candle-pattern detectors, declared exploration report); X4-X6 only after owner decisions E1-E4"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 created: 2026-11-30
 assignee: codex
 reviewer: claude
@@ -28,3 +28,12 @@ blocked_until_owner:
   - "X5 registry allowlist and recorder support for the new signal kinds"
   - "X6 TimesFM harness (needs E3 weights source, licence and runner)"
 report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data was touched."
+implementation_progress:
+  updated_on: 2026-12-05
+  branch: codex/alpha-gauntlet-p1-20261205
+  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  latest_code_commit: 2ad99c8021dbf2849e6a457ff30039f18e9eaed9
+  completed_increment: "Walk-forward and parameter-robustness candidate attempts now emit sanitized hash-chained success/failure records. Both runners append attempts through the existing bounded ledger writer; failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI appends completed exploration summaries only after independent verification, while direct in-memory calls retain a persistence-pending blocker."
+  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests: 20/20 PASS; changed JavaScript node --check and git diff --check PASS. TypeScript build and repository preflight remain unverified because compiled dist/dependencies are unavailable in this worktree."
+  unresolved: "Per-trade R risk amount, multi-market equal-weight fills, OHLC stop/target execution, hard CPU/wall/memory budgets, and the separate one-time terminal-holdout audit remain open. These require a separate owner-approved evaluator contract. Exact-head independent review and full validation also remain pending."
+  next: "Stop at the remaining evaluator-contract blockers; do not change production risk/execution semantics, inspect sealed data, or run experiments under this work order. Obtain separate owner-approved scope, then continue sequentially and complete full validation plus exact-head independent review before any Ready transition."

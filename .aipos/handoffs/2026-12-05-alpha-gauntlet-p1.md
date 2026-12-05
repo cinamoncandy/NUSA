@@ -1,0 +1,42 @@
+# Alpha Gauntlet P1 progress handoff — 2026-12-05
+
+## Current implementation
+
+- Work order: `WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3` (P1 only; X1–X3 wait for P1 review).
+- Branch: `codex/alpha-gauntlet-p1-20261205`, based on `origin/main` `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`.
+- Latest code commit: `2ad99c8021dbf2849e6a457ff30039f18e9eaed9`.
+- Work order remains `IN_PROGRESS`; this is not a completed or reviewed P1 evaluator.
+
+The previous increment records every walk-forward Gauntlet candidate fit attempt in a sanitized hash chain tied to the request and evaluated-data hashes, stage, fold, candidate, and attempt number. Candidate execution exceptions produce a normalized `CANDIDATE_EXECUTION_FAILED` record without persisting the exception text. The command-line runner appends each attempt using the existing append-only ledger writer. A fit failure returns `FAIL` and `NOT_ELIGIBLE`; it cannot produce a PASS or promotion decision. The independent verifier checks the failure record, chain, input hashes, fold/candidate identifiers, trial counts, and untouched-tail boundary. A run with no eligible training candidates still produces and persists its fail-closed exploration assessment.
+
+The latest increment adds the same sanitized attempt preservation to generic parameter-robustness Gauntlet runs. Each actual candidate/cost/fold execution is recorded in a hash chain; a thrown fit stops the run and returns a verified `FAIL` with no partial candidate assessment or eligibility. The new `scripts/run-parameter-robustness.js` CLI immediately appends each attempt through the existing bounded ledger writer and appends completed exploration summaries only after independent verification. Direct in-memory library calls keep a persistence-pending blocker unless their sink acknowledges every append. Success and failure paths are covered with temporary synthetic requests and ledgers.
+
+The backtest contract note was corrected: signals from a completed observation execute at the next eligible observation's close. `BacktestPoint` still contains only timestamp and close, so this does not provide OHLC stop/target execution.
+
+## Validation
+
+- `node --test tests/walk-forward-gauntlet.test.js tests/walk-forward-gauntlet-parameter-robustness.test.js tests/walk-forward-gauntlet-boundary.test.js`: 20/20 PASS.
+- `node --check` for changed JavaScript and `git diff --check`: PASS.
+- `pnpm exec tsc -p tsconfig.json` could not start because pnpm attempted to create `/home/agent/.local/share/pnpm`, which is unavailable in this environment.
+- `tests/walk-forward-verifier.test.js` was attempted directly but requires compiled `dist/apps/desktop/src` output, which is absent. Its eight cases therefore could not run; this is an environment/build prerequisite, not a source-test result.
+- Repository preflight and full TypeScript validation have not passed or been claimed.
+
+Only synthetic fixtures were used. No research manifests, prices, registry, checkpoint, Cohort 1 files, sealed holdout, order-book data, host, or live/production path was accessed. No experiment was run.
+
+## Remaining P1 blockers
+
+- **Net R multiple:** the reused `MatchedTrade`/`BacktestResult` contract does not retain initial per-trade risk. Cumulative `maxRealizedLoss` is not an R denominator.
+- **Equal-weight baseline:** this runner takes one market; its basket baseline currently duplicates buy-and-hold. A paired multi-market portfolio contract is absent.
+- **Adverse same-bar stop/target:** the production backtest input is close-only. Implementing intrabar fills here would require a separately scoped execution-contract change.
+- **Hard compute caps:** candidate/fold counts are recorded, but CPU time, wall time, and peak memory cannot be enforced by this synchronous runner.
+- **Terminal holdout:** the final tail is reserved and unaccessed; the frozen-finalist one-time audit protocol is not implemented.
+- **Other evaluator contracts:** initial per-trade risk for net R, paired multi-market portfolio fills for equal-weight baselines, OHLC execution for adverse same-bar stop/target, and hard CPU/wall-time/memory isolation remain outside the reused contracts.
+- **Independent review and full validation:** pending for the final P1 head. Reviewer is designated by the work order; no PR, push, Ready transition, or review submission was made.
+
+These evaluator gaps must not be closed by changing production risk/execution behavior inside this work order. Obtain a separate owner-approved scope decision for any new per-trade risk, multi-market fill, OHLC execution, hard resource-isolation, or terminal-audit contract. Do not inspect sealed data or launch experiments to work around these blockers.
+
+## Next action
+
+The existing-runner failure/ledger gap is now implemented and covered by synthetic tests. Stop here at the remaining evaluator-contract blockers until a separate owner-approved scope exists. Keep the P1 work order `IN_PROGRESS`; run full local validation and obtain exact-head independent review before any Ready transition. This branch remains local and unreviewed.
+
+Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `realOrderAuthority=false`, `realTransferAuthority=false`, and `aiAuthority=ZERO_AUTHORITY`.

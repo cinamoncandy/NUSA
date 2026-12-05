@@ -1,0 +1,18 @@
+current_alpha_gauntlet_p1_20261205:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-20261205
+  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  code_commit: 2ad99c8021dbf2849e6a457ff30039f18e9eaed9
+  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests 20/20 PASS; changed-JS node --check and git diff --check PASS. Full typecheck/preflight remain unverified because pnpm dependencies and dist output are unavailable in this environment."
+  completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
+  blockers:
+    - "Initial per-trade risk is absent from the reused result contract; R multiple is unavailable."
+    - "Single-market request cannot produce a cross-market equal-weight basket."
+    - "Close-only BacktestPoint cannot model adverse OHLC same-bar stop/target fills."
+    - "Synchronous runner does not enforce CPU, wall-time, or memory caps."
+    - "Frozen-finalist one-time terminal holdout audit remains pending."
+    - "Per-trade R multiple, multi-market equal-weight baseline, OHLC same-bar fills, and hard CPU/wall/memory caps require separate owner-approved evaluator contracts."
+    - "Exact-head independent review and full validation remain pending."
+  next: "Stop at the remaining evaluator-contract blockers. Obtain separate owner-approved scope before changing execution/risk semantics; do not inspect sealed data or run experiments. Complete full validation and exact-head independent review before any Ready transition."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
