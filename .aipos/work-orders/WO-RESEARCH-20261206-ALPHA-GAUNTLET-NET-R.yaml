@@ -65,7 +65,7 @@ acceptance:
 implementation_progress:
   branch: codex/alpha-gauntlet-p1-net-r-20261206
   base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
-  code_commit: "pending local implementation commit"
+  code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
   completed: "The existing backtest contract now accepts an optional provenance-only risk-layer resolver, attaches explicit AVAILABLE/UNAVAILABLE net-R metadata to matched trades, and allocates entry risk proportionally across partial FIFO exits. The resolver is called only after a successful BUY fill and cannot change broker execution. The serialized Gauntlet request still has no provider, so its R metric remains unavailable and candidates remain ineligible."
   validation: "Existing backtest analytics tests were run against the edited TypeScript source via Node 24 experimental type transformation and an ephemeral extension-resolution loader: 10/10 PASS. Walk-forward/parameter-robustness synthetic suites: 20/20 PASS. Platform-independent test validator, changed JavaScript syntax, git diff --check, AIPOS work-order status and YAML validation (912 files) PASS. A static TypeScript build and pnpm preflight were not run: no tsc/dependencies are installed in this sparse worktree."
   unresolved:

@@ -3,7 +3,7 @@ current_alpha_gauntlet_p1_20261205:
   status: IN_PROGRESS
   branch: codex/alpha-gauntlet-p1-net-r-20261206
   base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
-  code_commit: pending scoped implementation commit
+  code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
   validation: "Parent P1 synthetic suites 20/20 PASS; net-R increment backtest analytics tests 10/10 against edited TypeScript source via Node 24 experimental type transformation; platform-independent test scan, changed JavaScript syntax, git diff --check, AIPOS status/YAML validation (912 files) PASS. Full TypeScript build and pnpm preflight remain incomplete because this sparse worktree has no tsc/dependencies and disk space is limited."
   completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
   blockers:

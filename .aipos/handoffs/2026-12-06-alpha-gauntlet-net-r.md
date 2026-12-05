@@ -22,6 +22,7 @@ The current `PaperRiskPolicy` has order notional, position quantity, cumulative 
 Only synthetic backtest fixtures and code checks are permitted. No market or research data, registry/checkpoint, Cohort1, sealed holdout, order-book values, model run, or experiment was accessed or run. No PaperRiskPolicy, live order, production, release, capital, permission, or authority behavior is changed.
 
 The scoped branch is `codex/alpha-gauntlet-p1-net-r-20261206`, based on the existing P1 candidate branch head `9b5e6a42a5857c038e9f9b21721a4aa709de06e8`.
+Implementation commit: `1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a`.
 
 ## Validation
 
