@@ -17,9 +17,10 @@ The backtest contract note was corrected: signals from a completed observation e
 
 - `node --test tests/walk-forward-gauntlet.test.js tests/walk-forward-gauntlet-parameter-robustness.test.js tests/walk-forward-gauntlet-boundary.test.js`: 20/20 PASS.
 - `node --check` for changed JavaScript and `git diff --check`: PASS.
-- `pnpm exec tsc -p tsconfig.json` could not start because pnpm attempted to create `/home/agent/.local/share/pnpm`, which is unavailable in this environment.
+- Exact-head `node scripts/check-runtime.js`, `node scripts/validate-platform-independent-tests.js`, and `node scripts/validate-android-release-contract.js`: PASS (9 semantic markers across 238 production mobile source files).
+- Exact-head AIPOS validation: 912 YAML files parse strictly; no duplicate keys. Changed-file portability rules: 11/11 files PASS.
+- Full repository portability scan, `pnpm run preflight`, and TypeScript build remain incomplete. This worktree is sparse and has no `tsc` installation; the available filesystem also has limited free space, so dependencies were not installed.
 - `tests/walk-forward-verifier.test.js` was attempted directly but requires compiled `dist/apps/desktop/src` output, which is absent. Its eight cases therefore could not run; this is an environment/build prerequisite, not a source-test result.
-- Repository preflight and full TypeScript validation have not passed or been claimed.
 
 Only synthetic fixtures were used. No research manifests, prices, registry, checkpoint, Cohort 1 files, sealed holdout, order-book data, host, or live/production path was accessed. No experiment was run.
 

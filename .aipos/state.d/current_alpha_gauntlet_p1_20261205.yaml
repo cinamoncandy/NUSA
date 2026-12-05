@@ -4,7 +4,7 @@ current_alpha_gauntlet_p1_20261205:
   branch: codex/alpha-gauntlet-p1-20261205
   base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   code_commit: 2ad99c8021dbf2849e6a457ff30039f18e9eaed9
-  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests 20/20 PASS; changed-JS node --check and git diff --check PASS. Full typecheck/preflight remain unverified because pnpm dependencies and dist output are unavailable in this environment."
+  validation: "Synthetic walk-forward and parameter-robustness Gauntlet tests 20/20 PASS; changed-JS node --check, git diff --check, Node runtime, platform-independent test scan, Android release contract, AIPOS YAML validation (912 files), and changed-file portability scan (11 files) PASS. Full repository portability, TypeScript build, and pnpm preflight remain incomplete because this is a sparse worktree without tsc/dependencies and disk space is limited."
   completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
   blockers:
     - "Initial per-trade risk is absent from the reused result contract; R multiple is unavailable."
