@@ -9,8 +9,51 @@ const { canonicalHash } = require("./canonical-hash.js");
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
 
+function independentlyRebuildGauntletFolds(candles, windows, policy) {
+  const candleCount = candles.length;
+  const usableCount = candleCount - policy.untouchedOosCandles;
+  const folds = [];
+  for (let index = 0, base = 0; ; index += 1, base += windows.stepCandles) {
+    const trainingStartIndex = base;
+    const trainingEndIndex = trainingStartIndex + windows.trainingCandles - 1;
+    const testStartIndex = trainingEndIndex + 1 + policy.purgeCandles + policy.embargoCandles;
+    const testEndIndex = testStartIndex + windows.testCandles - 1;
+    if (testEndIndex >= usableCount) break;
+    folds.push({
+      index,
+      trainingStartIndex,
+      trainingEndIndex,
+      purgeStartIndex: trainingEndIndex + 1,
+      purgeEndIndex: trainingEndIndex + policy.purgeCandles,
+      validationStartIndex: null,
+      validationEndIndex: null,
+      embargoStartIndex: null,
+      embargoEndIndex: null,
+      testStartIndex,
+      testEndIndex,
+      reservedOosStartIndex: usableCount,
+      reservedOosEndIndex: candleCount - 1,
+      trainingStartTime: candles[trainingStartIndex].closeTime,
+      trainingEndTime: candles[trainingEndIndex].closeTime,
+      validationStartTime: null,
+      validationEndTime: null,
+      testStartTime: candles[testStartIndex].closeTime,
+      testEndTime: candles[testEndIndex].closeTime
+    });
+  }
+  return folds;
+}
+
 function verifyGenericParameterRobustnessResult(request, result) {
   const errors = [];
+  if (request.gauntlet) {
+    if (result.status !== "P1_CORE_INCOMPLETE" || result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("Gauntlet mode must remain P1_CORE_INCOMPLETE and exploration-only");
+    if (result.gauntlet?.completionStatus !== "P1_CORE_INCOMPLETE" || !Array.isArray(result.gauntlet?.blockers) || result.gauntlet.blockers.length === 0) errors.push("Gauntlet assessment must keep unresolved core blockers visible");
+    if (result.untouchedOos?.accessed !== false || result.untouchedOos?.startIndex !== result.dataset?.candleCount || result.untouchedOos?.candleCount !== request.gauntlet.untouchedOosCandles) errors.push("Gauntlet final OOS tail boundary/access marker mismatch");
+    const folds = independentlyRebuildGauntletFolds(request.candles, request.evaluation.oosWindows, request.gauntlet);
+    if (canonicalHash(folds) !== canonicalHash(result.windowPlan?.folds) || folds.length !== result.windowPlan?.foldCount) errors.push("Gauntlet protected fold plan mismatch");
+    if (canonicalHash(folds) !== result.hashes?.foldPlanSha256) errors.push("Gauntlet foldPlanSha256 mismatch");
+  }
   const expected = new Map((request.candidateGrid ?? []).map((candidate) => [candidate.key, candidate]));
   const actual = new Map((result.candidates ?? []).map((candidate) => [candidate.candidateKey, candidate]));
   if (expected.size !== request.candidateGrid.length) errors.push("request.candidateGrid contains duplicate keys");
@@ -22,6 +65,40 @@ function verifyGenericParameterRobustnessResult(request, result) {
     if (canonicalHash(candidate.parameters) !== canonicalHash(recorded.parameters)) errors.push(`candidate ${key} parameter mismatch`);
     if (canonicalHash([...candidate.neighbors].sort()) !== canonicalHash([...(recorded.neighbors ?? [])].sort())) errors.push(`candidate ${key} adjacency mismatch`);
     if (recorded.familyId !== request.strategyFamily) errors.push(`candidate ${key} family mismatch`);
+  }
+  if (request.gauntlet) {
+    const actualKeys = [...expected.keys()].sort();
+    const firstRecorded = result.candidates?.[0]?.costResults?.BASE?.oos;
+    const buyAndHold = firstRecorded?.foldBenchmarkReturns;
+    if (!Array.isArray(buyAndHold) || buyAndHold.length !== result.windowPlan?.foldCount) errors.push("Gauntlet baseline fold series is missing or unpaired");
+    else {
+      for (const [name, values] of Object.entries({ cash: buyAndHold.map(() => 0), buyAndHold, equalWeightBasket: buyAndHold })) {
+        if (canonicalHash(result.gauntlet?.baselines?.[name]) !== canonicalHash(values)) errors.push(`Gauntlet baseline series mismatch: ${name}`);
+      }
+    }
+    if (result.gauntlet?.actualLookCount !== actualKeys.length || result.gauntlet?.declaredLookCount !== request.gauntlet.declaredLookCount) errors.push("Gauntlet look count mismatch");
+    if (result.gauntlet?.candidates?.length !== actualKeys.length) errors.push("Gauntlet assessment candidate count mismatch");
+    if (result.gauntlet?.totalBacktestRunCount !== actualKeys.length * result.windowPlan?.foldCount * request.costConditions.length) errors.push("Gauntlet totalBacktestRunCount mismatch");
+    if (canonicalHash(result.gauntlet?.costConditionNames) !== canonicalHash(request.costConditions.map((condition) => condition.name))) errors.push("Gauntlet cost-condition count/order mismatch");
+    for (const [index, key] of actualKeys.entries()) {
+      const source = actual.get(key)?.costResults?.BASE?.oos;
+      const assessed = result.gauntlet?.candidates?.[index];
+      if (!source || canonicalHash(source.foldReturns) !== canonicalHash(assessed?.returnsByFold)) errors.push(`Gauntlet return series mismatch for ${key}`);
+      const expectedExcess = Object.fromEntries(Object.entries(result.gauntlet?.baselines ?? {}).map(([name, baseline]) => [name, (source?.foldReturns ?? []).map((value, fold) => value - baseline[fold])]));
+      if (canonicalHash(assessed?.excessReturnsByBaseline) !== canonicalHash(expectedExcess)) errors.push(`Gauntlet baseline-relative series mismatch for ${key}`);
+      if (assessed?.decision !== "NOT_ELIGIBLE_P1_CORE_INCOMPLETE") errors.push(`Gauntlet candidate ${key} must remain ineligible while P1 is incomplete`);
+    }
+    const records = result.gauntlet?.ledger?.records;
+    if (!Array.isArray(records) || records.length !== actualKeys.length) errors.push("Gauntlet ledger record count mismatch");
+    else {
+      let prior = "0".repeat(64);
+      records.forEach((record, index) => {
+        const { hash, ...body } = record;
+        if (record.sequence !== index + 1 || record.previousHash !== prior || canonicalHash(body) !== hash || record.payload?.lookId !== actualKeys[index]) errors.push(`Gauntlet ledger chain mismatch at record ${index + 1}`);
+        prior = hash;
+      });
+      if (result.gauntlet.ledger.tailHash !== prior || result.gauntlet.ledger.recordCount !== records.length) errors.push("Gauntlet ledger tail mismatch");
+    }
   }
   for (const ref of request.referenceParameters ?? []) {
     if (!expected.has(ref.candidateKey)) errors.push(`reference ${ref.source} (${ref.candidateKey}) is not present in candidateGrid`);
@@ -48,12 +125,16 @@ function verifyGenericParameterRobustnessResult(request, result) {
   if (result.aggregate && returns.length && Math.abs(returns[0] - result.aggregate.worstReturn) > 1e-9) errors.push("aggregate.worstReturn mismatch");
   if (result.aggregate && returns.length && Math.abs(returns[returns.length - 1] - result.aggregate.bestReturn) > 1e-9) errors.push("aggregate.bestReturn mismatch");
   if (result.hashes) {
-    if (canonicalHash(request) !== result.hashes.requestSha256) errors.push("requestSha256 mismatch");
+    const expectedRequestHash = request.gauntlet
+      ? canonicalHash({ ...request, candles: { evaluatedCount: result.dataset?.candleCount, evaluatedSha256: result.dataset?.datasetContentSha256, reservedOosCount: request.gauntlet.untouchedOosCandles } })
+      : canonicalHash(request);
+    if (expectedRequestHash !== result.hashes.requestSha256) errors.push("requestSha256 mismatch");
     if (canonicalHash(request.referenceParameters) !== result.hashes.referenceParametersSha256) errors.push("referenceParametersSha256 mismatch");
     if (canonicalHash(request.candidateGrid) !== result.hashes.neighborhoodGridSha256) errors.push("neighborhoodGridSha256 mismatch");
     if (canonicalHash(result.candidates) !== result.hashes.candidateResultsSha256) errors.push("candidateResultsSha256 mismatch");
     if (canonicalHash(result.aggregate) !== result.hashes.aggregateResultSha256) errors.push("aggregateResultSha256 mismatch");
     if (canonicalHash(result.references) !== result.hashes.referencesSha256) errors.push("referencesSha256 mismatch");
+    if (request.gauntlet && canonicalHash(result.gauntlet) !== result.hashes.gauntletResultSha256) errors.push("gauntletResultSha256 mismatch");
   } else errors.push("result.hashes is missing");
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }

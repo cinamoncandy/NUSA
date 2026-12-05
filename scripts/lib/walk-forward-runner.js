@@ -438,7 +438,7 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
       "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
       "FAILED_TRIAL_LEDGER_PENDING: a thrown candidate fit currently aborts the run before a durable failed-trial record can be appended",
-      "PARAMETER_ROBUSTNESS_INTEGRATION_PENDING: the existing parameter robustness runner has not yet been wired to this Stage 1 contract"
+      "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol"
     ],
     disclaimer: "Exploratory selection aid only. This result is not confirmation, alpha admission, PASS, or trading authority."
   };
