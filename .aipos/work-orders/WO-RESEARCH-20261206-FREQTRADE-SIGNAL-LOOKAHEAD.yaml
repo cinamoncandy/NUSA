@@ -72,4 +72,4 @@ safety:
   realTransferAuthority: false
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
-next: "Initial AIPOS claim is recorded on the named branch. Add the all-six future-input regression and run the recorded local checks before any Draft PR publication."
+next: "The all-six future-input regression is implemented and local focused tests/preflight pass. Publish a Draft PR, then obtain independent non-author review and exact-head CI; keep it unmerged."

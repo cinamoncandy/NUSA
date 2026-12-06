@@ -137,14 +137,42 @@ test("signal formulas, missing-value rules and the absence of look-ahead", () =>
   // a missing hourly close makes VOL24, RANGE and the return missing; no forward fill
   s.close.delete(t - 10 * H); assert.equal(S.SIGNAL_FN.volDay(s, t), undefined); assert.equal(S.SIGNAL_FN.rangeDay(s, t), undefined);
   assert.notEqual(S.SIGNAL_FN.retSix(s, t), undefined);
-  // no look-ahead: nothing after t moves any signal at t
-  const before = ["retSix", "retDay", "retThreeDays"].map((k) => S.SIGNAL_FN[k](s, t));
-  for (let k = 1; k <= 600; k += 1) s.close.set(t + k * M, 1e9);
-  assert.deepEqual(["retSix", "retDay", "retThreeDays"].map((k) => S.SIGNAL_FN[k](s, t)), before);
   // RANGE with max = min has no value
   const flat = { market: "KRW-ETH", close: new Map(), volume: new Map(), absent: new Set(), barCache: new Map() };
   for (let k = 0; k <= 30 * 60; k += 1) flat.close.set(t - k * M, 5);
   assert.equal(S.SIGNAL_FN.rangeDay(flat, t), undefined);
+});
+
+test("every registered signal is invariant to future close and volume changes", () => {
+  const t = SCREEN_START + 100 * H;
+  const s = { market: "KRW-BTC", close: new Map(), volume: new Map(), absent: new Set(), barCache: new Map() };
+  for (let k = 0; k <= 80 * 60; k += 1) {
+    const m = t - k * M;
+    s.close.set(m, 1000 * Math.exp(-k * 0.00001));
+    s.volume.set(m, 2 + (k % 23) / 10);
+  }
+  for (let k = 1; k <= 600; k += 1) {
+    const m = t + k * M;
+    s.close.set(m, 1000 * Math.exp(k * 0.00001));
+    s.volume.set(m, 2 + (k % 23) / 10);
+  }
+
+  const signalOutputs = () => S.SIGNALS.map(({ key }) => [key, S.SIGNAL_FN[key](s, t)]);
+  const futureReadingControl = () => ({ close: s.close.get(t + M), volume: s.volume.get(t + M) });
+  const before = signalOutputs();
+  const controlBefore = futureReadingControl();
+  assert.equal(before.length, 6);
+  assert.ok(before.every(([, value]) => Number.isFinite(value)), "the fixture supplies every signal's required history");
+
+  // Change only inputs strictly after t. A deliberate future reader must notice this mutation.
+  for (let k = 1; k <= 600; k += 1) {
+    const m = t + k * M;
+    s.close.set(m, 1e9 + k);
+    s.volume.set(m, 1e6 + k);
+  }
+
+  assert.notDeepEqual(futureReadingControl(), controlBefore, "positive control detects the future-only mutation");
+  assert.deepEqual(signalOutputs(), before, "all six registered signals use no values after the decision time");
 });
 
 test("a bar is complete only with 60 present or proven-absent minutes", () => {

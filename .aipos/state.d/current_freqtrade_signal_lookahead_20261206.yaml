@@ -6,13 +6,14 @@ current_freqtrade_signal_lookahead_20261206:
   source_issue: 2788
   source_comment: 7450090747
   finding: "The existing no-look-ahead regression perturbs only future close values for 3 of 6 registered signals; future volume and the other 3 signals are not covered."
-  implementation: "PENDING; test-only synthetic fixture, no runtime or strategy changes."
+  implementation: "TEST_ONLY; all six existing signals are checked with future close/volume perturbations and a deliberate future-reading positive control."
   validation:
-    focused_tests: PENDING
-    preflight: PENDING
-    aipos_yaml: PENDING
+    focused_tests: PASS_16_OF_16
+    preflight: PASS
+    aipos_yaml: PASS_913_FILES
+    aipos_drift: PASS
     independent_review: PENDING
     exact_head_ci: PENDING
   draft_pr: null
-  next: "Implement all-six future-input invariance and a future-reading positive control; validate locally before publication."
+  next: "Publish a Draft PR, then obtain independent non-author review and exact-head CI; keep it unmerged."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
