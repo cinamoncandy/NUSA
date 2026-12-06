@@ -246,6 +246,13 @@ function verifyWalkForwardResult(request, result) {
   if (requestWindows.requireUntouchedOosTail !== undefined && typeof requestWindows.requireUntouchedOosTail !== "boolean") {
     errors.push("request requireUntouchedOosTail must be a boolean");
   }
+  if (requestWindows.requireLabelHorizon !== undefined && typeof requestWindows.requireLabelHorizon !== "boolean") {
+    errors.push("request requireLabelHorizon must be a boolean");
+  }
+  if (requestWindows.requireLabelHorizon === true
+    && (!Number.isSafeInteger(requestWindows.labelHorizonCandles) || requestWindows.labelHorizonCandles <= 0)) {
+    errors.push("request requires a positive label horizon when requireLabelHorizon is true");
+  }
   if (requestWindows.requireUntouchedOosTail === true && untouchedOosTailCandles <= 0) {
     errors.push("request requires a positive untouched OOS tail reserve");
   }

@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
 
 function candle(openTime, close) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
@@ -32,6 +33,20 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runWalkForwardRequest(request);
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+});
+
+test("the verifier independently rejects a required but missing label horizon in a forged PASS result", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS");
+
+  request.windows.requireLabelHorizon = true;
+  result.windowPlan.requireLabelHorizon = true;
+  result.hashes.requestSha256 = canonicalHash(request);
+
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("positive label horizon")));
 });
 
 test("the verifier confirms reserved OOS tail boundaries and rejects a result that reaches into the tail", () => {
