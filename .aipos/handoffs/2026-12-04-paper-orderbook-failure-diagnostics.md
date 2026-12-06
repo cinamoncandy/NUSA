@@ -4,7 +4,7 @@
 
 - PR #3451 remains CLOSED/MERGED at corrected head 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7 and merge commit 10bda0338d23141ea78e368977e179d853ac7d41. Its diagnostics-only work is complete; the original PAPER_ORDERBOOK_UNRECONCILED cause remains unknown.
 - The cross-spawn advisory that failed the 10bda... main CI was addressed by the 7.1.2 patch carried in PR #3261 and merged at 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4.
-- On the #3261 merge-commit push, CI 47531155485, Actual PAPER 47531155430, Android Stable Release Trigger 47531155449, Event Bridge 47531155471, Sandbox New-File Guard 47531155473, and Mobile Native 47531155533 passed. Android Release Pipeline Guard 47531155455 failed; its cause has not been inspected. This is separate from #3451 diagnostics and is tracked in WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.
+- On the #3261 merge-commit push, CI 47531155485, Actual PAPER 47531155430, Android Stable Release Trigger 47531155449, Event Bridge 47531155471, Sandbox New-File Guard 47531155473, and Mobile Native 47531155533 passed. Android Release Pipeline Guard 47531155455 initially failed before DSL validation because Maven Central returned HTTP 429 fetching org.jetbrains.kotlin.jvm.gradle.plugin:2.1.20. On 2026-12-06, its failed job alone was retried as run attempt 2 (job 145958804336) and passed. This is separate from #3451 diagnostics and is tracked in WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION; no artifacts or host data were accessed.
 - Do not manually rerun Actual PAPER or infer that the old orderbook cause was fixed. No host deployment or release action is authorized here.
 
 ## Historical status at #3451 merge (2026-12-04)

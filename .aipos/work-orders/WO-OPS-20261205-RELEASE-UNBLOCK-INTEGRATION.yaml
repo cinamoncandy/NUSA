@@ -8,6 +8,7 @@ parent_work_orders:
   - WO-OPS-20261124-AUDIT-AUTHORIZATION-REREAD-RETRY
   - WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
 owner_decision: "2026-12-05: OWNER authorized combining the #3452 cross-spawn patch with the #3261 bounded authorization-status reread in the existing #3261 PR to break the circular CI/release blocker. OWNER also authorized the owner-only temporary branch-protection relaxation required by the protected-path policy, but only after the combined exact-head CI and review are complete. No gate, check, or review requirement is waived."
+owner_follow_up_decision: "2026-12-06: OWNER directed continuation. Codex reran only the failed Android Release Pipeline Guard job; attempt 2 passed. No artifacts, host actions, or release dispatch occurred."
 base_branch: main
 base_sha_at_start: 10bda0338d23141ea78e368977e179d853ac7d41
 implementation_branch: claude/audit-authz-reread-retry
@@ -60,7 +61,7 @@ verification:
 review: "Keep PR #3261 Draft until a fresh read-only review of the combined exact head is complete. The previous PR-specific reviews do not cover this combined head."
 owner_merge_path: "Owner-authorized only after the exact-head review and all required checks pass: temporarily relax the main branch-protection rule required by S3a, manually merge the protected-path PR, then restore the exact prior rule. Do not weaken or skip required CI."
 initial_local_validation: "Combined source merge had no conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43. Node 24 runtime, portability, platform-independent test, Android release contract, and strict AIPOS YAML preflight components passed directly. AIPOS provenance, drift, cross-AI conformance, work-order index, architecture checks, repository truth, zero-authority, safety-architecture, and git diff checks passed. The pnpm run preflight wrapper could not initialize its configured store in this environment; dependencies were not installed. The first combined exact-head CI run failed because three AIPOS files contained a forbidden Unix home absolute path; this is being corrected, with no gate waived."
-next: "The protected-path merge has occurred. Read-only inspect the Android Release Pipeline Guard failure and record its cause and owner disposition; do not rerun workflows, open artifacts, alter branch protection, or perform host/release actions under this work order."
+next: "The initial Android Release Pipeline Guard HTTP 429 failure was diagnosed and its failed job passed on run attempt 2. Do not rerun it again. Keep this work order IN_PROGRESS until the owner confirms branch-protection restoration, which remains NOT_VERIFIED because the current GitHub connection cannot read the admin-only setting. Do not open artifacts or perform host/release actions."
 
 review_findings_follow_up_2026_12_05:
   reviewed_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
@@ -83,9 +84,9 @@ post_merge:
   merge_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   merged_at_utc: "2026-12-05T14:32:50Z"
   formal_github_review_submissions: 0
-  checks: "Merge-commit push: CI 47531155485 PASS; Actual PAPER 47531155430 PASS; Android Stable Release Trigger 47531155449 PASS; Event Bridge 47531155471 PASS; Sandbox New-File Guard 47531155473 PASS; Mobile Native 47531155533 PASS; Android Release Pipeline Guard 47531155455 FAIL (cause not inspected)."
+  checks: "Merge-commit push: CI 47531155485 PASS; Actual PAPER 47531155430 PASS; Android Stable Release Trigger 47531155449 PASS; Event Bridge 47531155471 PASS; Sandbox New-File Guard 47531155473 PASS; Mobile Native 47531155533 PASS; Android Release Pipeline Guard 47531155455 initially failed on Maven Central HTTP 429 before DSL validation. Only failed job 145958804336 was retried on run attempt 2 and passed."
   branch_protection_after_merge: NOT_VERIFIED
-  status: IN_PROGRESS_PENDING_ANDROID_RELEASE_PIPELINE_GUARD_DIAGNOSIS
+  status: IN_PROGRESS_PENDING_BRANCH_PROTECTION_CONFIRMATION
 
 architecture_impact:
   acknowledged: true
