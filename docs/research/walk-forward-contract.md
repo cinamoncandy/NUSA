@@ -197,6 +197,20 @@ independent verifier recomputes this drawdown and the risk-metric arithmetic fro
 recorded PASS-window summaries and curves; it does not rerun BacktestEngine or rebuild
 fills from raw trades.
 
+## Hash-chained result ledger
+
+Persisted runs through `scripts/run-walk-forward.js` require the existing Alpha Lab
+`trial-controls` ledger, an explicit UTC record time, and the current externally retained
+`{ trials, tip }` anchor. Both preflight and the locked append reject a stale anchor.
+Each append binds the request, result, verifier output,
+dataset, candidate grid, and window plan by SHA-256 and records the declared look
+count and completion statuses. Request-level failures are recorded too. Every row
+uses `kept: false` because these results are exploration-only and cannot promote a
+strategy. The external anchor is needed to
+detect a removed tail; the supplied time is not a trusted-clock attestation. If an
+append fails after the result file was written, the CLI exits non-zero and reports
+the output as unledgered for manual reconciliation.
+
 ## Determinism and hashing
 
 `PaperBroker` order IDs are derived from the candle's own timestamp

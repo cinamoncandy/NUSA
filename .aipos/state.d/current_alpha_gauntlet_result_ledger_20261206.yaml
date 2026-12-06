@@ -1,0 +1,24 @@
+current_alpha_gauntlet_result_ledger_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  integration_parent_candidate_head: dd8e01fdc44583934c60e863ebeb44a99fe07e2c
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "Require persisted walk-forward CLI runs to append a hash-bound attempt row through the existing Alpha Lab trial-controls chain; record failed requests and never mark the exploration result as kept."
+  validation:
+    focused_regression_suites: "PASS: 169/169 tests across 16 walk-forward, backtest, parameter-robustness, and existing Alpha Lab ledger files, including child-process CLI ledger tests"
+    scoped_eslint: PASS
+    javascript_syntax: PASS
+    diff_check: PASS
+    exact_head_ci: PENDING
+    independent_review: PENDING
+    data_access: "Synthetic fixtures only; no market, sealed, or blind-window outcome data accessed"
+  limitations:
+    - "Ledger rows bind results by SHA-256; the external count/tip anchor is needed to detect tail truncation."
+    - "The caller-supplied timestamp is not a trusted-clock attestation."
+    - "A result file can remain unledgered if the append fails after output is written; the CLI exits non-zero and reports this condition."
+    - "Equal-weight basket, net R-multiple, regime splits, and family-wise/data-snooping control remain incomplete."
+    - "No profitability improvement is claimed."
+  next: "Publish with a guarded fast-forward from the latest PR head, then verify exact-head CI; continue remaining Alpha Gauntlet P1 work."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

@@ -66,13 +66,15 @@ test("CLI wrapper refuses to overwrite an existing output file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wf-cli-test-"));
   const requestPath = path.join(dir, "request.json");
   const outputPath = path.join(dir, "result.json");
+  const ledgerPath = path.join(dir, "results.jsonl");
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
-  const first = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
+  const ledgerArgs = ["--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z", "--ledger-anchor-trials", "0", "--ledger-anchor-tip", "0".repeat(64)];
+  const first = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath, ...ledgerArgs], { encoding: "utf8" });
   assert.equal(first.status, 0, cliFailureDetails(first, outputPath));
   assert.ok(fs.existsSync(outputPath));
 
-  const second = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
+  const second = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath, ...ledgerArgs], { encoding: "utf8" });
   assert.equal(second.status, 1);
   assert.match(second.stderr, /refusing to overwrite/);
 
@@ -83,13 +85,18 @@ test("CLI wrapper writes a result whose independent verification status is PASS"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wf-cli-test-"));
   const requestPath = path.join(dir, "request.json");
   const outputPath = path.join(dir, "result.json");
+  const ledgerPath = path.join(dir, "results.jsonl");
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
-  const run = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
+  const run = spawnSync(process.execPath, [
+    "scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath,
+    "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z", "--ledger-anchor-trials", "0", "--ledger-anchor-tip", "0".repeat(64)
+  ], { encoding: "utf8" });
   assert.equal(run.status, 0, cliFailureDetails(run, outputPath));
   const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
   assert.equal(written.result.status, "PASS", JSON.stringify(written.result.failures));
   assert.equal(written.verification.status, "PASS", JSON.stringify(written.verification.errors));
+  assert.ok(fs.existsSync(ledgerPath));
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

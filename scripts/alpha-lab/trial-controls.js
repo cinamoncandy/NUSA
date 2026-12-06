@@ -83,7 +83,7 @@ function verifyTrialLog(file, anchor) {
 
 /** Appends ONE trial (kept or dropped). `at` is an ISO-8601 UTC instant passed in by the caller. Refuses a damaged log; nothing is rewritten. */
 /** Single writer only: a `.lock` file (exclusive create) refuses a second concurrent writer with TRIAL_LOG_BUSY. Pass `anchor` ({ trials, tip } from the last verify) so a removed tail or file is refused. */
-function appendTrial(file, trial, at, anchor) {
+function appendTrial(file, trial, at, anchor, requireCurrentHead = false) {
   validateTrialFields(trial);
   if (typeof at !== "string" || !ISO_UTC.test(at) || !Number.isFinite(Date.parse(at))) fail("TRIAL_TIME_INVALID");
   let lock;
@@ -91,6 +91,8 @@ function appendTrial(file, trial, at, anchor) {
   try {
   const rows = verifyRows(readRows(file));
   checkAnchor(rows, anchor);
+  if (requireCurrentHead && anchor == null) fail("TRIAL_ANCHOR_REQUIRED");
+  if (requireCurrentHead && rows.length !== anchor.trials) fail("TRIAL_LOG_ADVANCED");
   const previous = rows.length ? rows[rows.length - 1] : null;
   if (previous && Date.parse(at) < Date.parse(previous.at)) fail("TRIAL_TIME_INVALID");
   const body = { at, ideaId: trial.ideaId, kept: trial.kept, parameters: trial.parameters, prev: previous ? previous.hash : ZERO, seq: rows.length + 1, variantId: trial.variantId };
