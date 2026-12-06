@@ -1,0 +1,20 @@
+current_alpha_gauntlet_label_purge_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_PUSH
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  implementation_commit: 4aaecf6
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  handoff: .aipos/handoffs/2026-12-06-alpha-gauntlet-label-purge.md
+  pr_head_before_push: 858faef599915651375355edc82fa84cac2508ce
+  change: "Added caller-declared maximum label horizon purge, separately recorded embargo, strict test-window outcome separation, independent verification, and explicit exploration-only/non-promotable result fields in the existing walk-forward evaluator."
+  validation:
+    typescript: PASS
+    walk_forward_regression: "86/86 PASS, synthetic fixtures"
+    scoped_eslint: PASS
+    preflight: "PASS: runtime, portability, platform-independent tests, Android contract, 819 work-order records, strict YAML 913 files"
+    diff_check: PASS
+  limitations: "The label horizon is a caller-supplied bound; the evaluator does not infer it from or prove it against a label definition. Untouched final holdout, realistic fills, complete metric set, regime split, multiple-testing/data-snooping control, and append-only result ledger remain incomplete."
+  data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
+  next: "Push this validated slice to the existing Draft #3456 branch, verify exact-head CI, then continue remaining P1 requirements. Keep the PR Draft until independent review; MAPIE or model comparison remains blocked on the completed evaluator and its separate gates."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
