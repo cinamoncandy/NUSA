@@ -115,7 +115,8 @@ or profitability evidence.
 
 Every window's test result is compared against `CASH` (always flat), `BUY_AND_HOLD`
 (compounded from the real per-window benchmark field the Backtest Engine already
-computes), and `FIXED_PARAMETER_5_20` (the production default 5/20 re-run, unselected,
+computes, with entry and final-liquidation fees, half-spread, and slippage on each
+side), and `FIXED_PARAMETER_5_20` (the production default 5/20 re-run, unselected,
 on the exact same test windows). All three share the identical dataset, cost
 assumptions, and window boundaries as the Walk-Forward-selected run.
 

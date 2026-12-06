@@ -87,6 +87,28 @@ test("spread and slippage apply to the actual next-observation execution price",
   assert.ok(result.metrics.totalReturn < -0.01725);
 });
 
+test("buy-and-hold benchmark charges fee, spread, and slippage at entry and liquidation", () => {
+  const initialCash = 1_000;
+  const feeRate = 0.01;
+  const spreadBps = 20;
+  const slippageBps = 30;
+  const oneSideAdverseRate = spreadBps / 20_000 + slippageBps / 10_000;
+  const entryPrice = 100 * (1 + oneSideAdverseRate);
+  const quantity = initialCash / (entryPrice * (1 + feeRate));
+  const liquidationPrice = 100 * (1 - oneSideAdverseRate);
+  const finalCash = quantity * liquidationPrice * (1 - feeRate);
+  const expectedReturn = finalCash / initialCash - 1;
+
+  const result = runBacktest(
+    [{ timestamp: 1_000, close: 100 }, { timestamp: 2_000, close: 100 }],
+    () => new AlwaysBuyStrategy(),
+    { initialCash, feeRate, orderQuantity: 1, executionCosts: { spreadBps, slippageBps } }
+  );
+
+  assert.ok(Math.abs(result.benchmark.buyAndHoldReturn - expectedReturn) < 1e-12);
+  assert.ok(result.benchmark.buyAndHoldReturn < 0, "flat prices must lose money after round-trip costs");
+});
+
 test("a signal caused by close(t) cannot fill at close(t) or timestamp(t)", () => {
   const causalPoints = [
     { timestamp: 1_000, close: 90 },

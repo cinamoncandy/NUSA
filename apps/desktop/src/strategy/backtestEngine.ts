@@ -163,7 +163,12 @@ function computeBenchmarkReturn(
   // by contrast, execute no earlier than the next eligible observation below.
   const entryPrice = executionPrice("BUY", firstPrice, costs);
   const quantity = initialCash / (entryPrice * (1 + feeRate));
-  const finalEquity = quantity * finalPrice;
+  // The buy-and-hold baseline is liquidated at the final observation. Charge the
+  // same adverse sell-side spread/slippage and fee used by PaperBroker; otherwise
+  // this benchmark silently omits half of its round-trip execution costs.
+  const liquidationPrice = executionPrice("SELL", finalPrice, costs);
+  const liquidationNotional = quantity * liquidationPrice;
+  const finalEquity = liquidationNotional * (1 - feeRate);
   return finalEquity / initialCash - 1;
 }
 

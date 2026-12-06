@@ -2,7 +2,7 @@
 
 ## Result
 
-Partial P1 progress in the existing walk-forward evaluator. The code change is committed locally as `4aaecf699bd12369b6927260641c6d3d40a7c27f` on `codex/wo-research-20261130-alpha-lab-p1-p3`. Draft PR #3456 is open against `main`; when this note was prepared its remote head was still `858faef599915651375355edc82fa84cac2508ce`, so this slice had not yet reached GitHub or exact-head CI.
+Partial P1 progress in the existing evaluator. The latest source fix, `c552a23c25a261779dec0a2b5c00406564a18109`, corrects missing sell-side costs in the buy-and-hold benchmark. The earlier purging, cost-floor, and fill-contract changes remain on the same branch. Draft PR #3456 is open against `main` at remote head `9deaec81269f52ad672057d28af320c52eab5689`; all six exact-head workflows pass there, but the new benchmark fix is local pending publication and its own exact-head checks. Independent non-author review is pending. No profitability improvement is claimed.
 
 ## Change
 
@@ -10,6 +10,7 @@ Partial P1 progress in the existing walk-forward evaluator. The code change is c
 - Strict requests can require a positive horizon. The runner separates adjacent test windows by the test length plus label horizon and embargo.
 - The independent verifier reconstructs the windows and checks label/embargo separation and exploration-only classification.
 - Every result is marked `EXPLORATION_ONLY` and `promotionEligible: false`.
+- The buy-and-hold baseline charges adverse buy and final sell execution prices, plus entry and exit fees.
 - Updated `docs/research/walk-forward-contract.md` and synthetic regression coverage.
 
 ## Verification
@@ -19,6 +20,8 @@ Partial P1 progress in the existing walk-forward evaluator. The code change is c
 - Scoped ESLint on changed JavaScript/test files: PASS.
 - `pnpm run preflight`: PASS (runtime, repository portability, platform-independent tests, Android contract, 819 work-order status records, strict YAML validation).
 - `git diff --check`: PASS.
+- Buy-and-hold flat-price round-trip regression reproduced the missing liquidation costs before the fix and passes after it; the backtest engine file passes 7/7 and analytics file 5/5.
+- Full validation reached `architecture:truth` and stopped because this shallow local checkout lacks historical base `f875980` even though GitHub compare confirms it is an ancestor of `main@22f1efb`; no state or validator bypass was made.
 - No market, sealed, or outcome data accessed; no external model or market data downloaded.
 
 ## Limits and remaining P1 work
@@ -55,3 +58,9 @@ The local follow-up is committed as `e1547dcd7cd90d21a7dbb839ebe00903c75d3648` o
 Verification on synthetic fixtures: TypeScript PASS; Alpha Gauntlet regression suite 139/139 PASS, including the research-only boundary guard; scoped ESLint 0 errors and 5 pre-existing warnings; `git diff --check` PASS. `pnpm run preflight` PASS (runtime, repository portability, platform-independent tests, Android release contract, 819 work-order records, strict YAML 913 files). No market, sealed, or outcome data was accessed. This does not add minimum-order, queue-position, liquidity, or partial-fill handling and is not a profitability result.
 
 The cost-floor tree was published to the existing Draft PR #3456 as `53c6200e0a1c7631b8725a35f35da9dc8e9708a4`, parented to the rechecked remote head `dca7a9e75b182128f8cb600d80439b4a977aea58`. GitHub's tree SHA exactly matches the validated local tree (`e2e96d41612c62c8d0be047af555d7596430b396`). Main remains `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`; the PR remains Draft. Exact-head workflows are 6/6 PASS at 53c6200e0a1c7631b8725a35f35da9dc8e9708a4: CI 47633923458; PAPER public-market evidence 47633923481; Restricted LIVE Activation Rehearsal 47633923504; Capability Surface Guard 47633923324; Transport Credential Readiness 47633923451; and Read-only Broker Credential Integration 47633923503. Independent non-author review remains pending. The ordinary `git push` path was unavailable because the workspace proxy refused the connection; the guarded GitHub ref update succeeded without changing main.
+
+## Buy-and-hold liquidation-cost correction
+
+A subsequent inspection of the required cost-net baselines found `computeBenchmarkReturn()` charged buy-side costs but valued the final benchmark holdings at the raw close, omitting sell-side spread/slippage and the exit fee. Added a flat-price synthetic hand-calculated regression; it failed against the prior implementation and passed after the fix. The benchmark now uses the adverse sell execution price and subtracts the sell fee at the final observation. Source commit: `c552a23c25a261779dec0a2b5c00406564a18109`.
+
+Verification: TypeScript PASS; `tests/backtest-engine.test.js` 7/7; `tests/backtest-analytics.test.js` 5/5; the work-order's dist-loaded test command 2 files PASS; `git diff --check` PASS; repository preflight PASS (914 YAML files; child-process permission required sandbox review). No real market, sealed, or outcome data accessed. This fixes benchmark cost accounting only and is not a net-profit improvement result. The change is local; publish to the existing Draft PR #3456 from the newly rechecked remote head, then verify exact-head workflows. Keep Draft and require independent review. Remaining P1 controls still include minimum-order/partial-fill constraints, untouched holdout, complete metrics, regime reporting, multiple-testing/data-snooping controls, and an append-only result ledger.
