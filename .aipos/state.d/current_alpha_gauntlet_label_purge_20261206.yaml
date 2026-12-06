@@ -1,6 +1,6 @@
 current_alpha_gauntlet_label_purge_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: METRIC_REPORTING_FOLLOWUP_CI_PENDING_INDEPENDENT_REVIEW_PENDING
+  status: CI_FAIL_DIAGNOSTIC_FOLLOWUP_PENDING_INDEPENDENT_REVIEW_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_commit: 4aaecf699bd12369b6927260641c6d3d40a7c27f
@@ -17,14 +17,14 @@ current_alpha_gauntlet_label_purge_20261206:
     diff_check: PASS
   limitations: "The label horizon is a caller-supplied bound; the evaluator does not infer it from or prove it against a label definition. Trading metrics are descriptive summaries of existing engine outputs, not independent performance proof. Untouched final holdout scoring, realistic fills, full risk-adjusted metrics and intervals, regime split, multiple-testing/data-snooping control, and append-only result ledger remain incomplete."
   data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
-  exact_head_ci: "PASS at c65dd7400c37cdbe14869d0d250be3ec99e06a42: CI 47645099770; Actual PAPER 47645099761; Activation 47645099780; Transport 47645099776; Capability 47645099917; Broker 47645099775. PR #3456 still Draft; independent review remains pending."
+  exact_head_ci: "Last full PASS at c65dd7400c37cdbe14869d0d250be3ec99e06a42: CI 47645099770; Actual PAPER 47645099761; Activation 47645099780; Transport 47645099776; Capability 47645099917; Broker 47645099775. Follow-up 75ea531c0e54b7625015a60a713bc9167c9e1117: CI 47648324945 failed in build; Actual PAPER 47648324949 PASS and four restricted companion workflows PASS. PR remains Draft; independent review pending."
   followup_change: "Corrected stale same-candle fill claims: the reused engine schedules at the next observation close with a fixed one-observation delay; docs now disclose no next-open, queue, or partial-fill model. The underlying engine was not changed."
   followup_validation: "TypeScript PASS; backtest-engine and walk-forward-request test files PASS; scoped ESLint and diff check PASS. Synthetic/local verification only."
   next: "Obtain independent non-author review and continue the remaining P1 controls under the active work order. Keep Draft; do not claim a profitability improvement. MAPIE or model comparisons remain blocked on the completed evaluator and separate gates."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
   latest_followup:
-    candidate_parent_commit: c65dd7400c37cdbe14869d0d250be3ec99e06a42
-    change: "Expose existing per-window and pooled closed-trade/execution metrics with consistency checks; keep mark-to-market total return separate from matched closed-trade PnL."
-    prior_exact_head_ci: "All six exact-head workflows passed at c65dd7400c37cdbe14869d0d250be3ec99e06a42."
-    local_validation: "JavaScript syntax checks passed and synthetic windowing passed 14/14. Dist-loaded tests could not run in the isolated snapshot because compiled production modules are absent; no local pass is claimed for them."
-    next: "Publish with an expected-head guard, verify exact-head CI, keep Draft, and retain independent review."
+    candidate_parent_commit: 75ea531c0e54b7625015a60a713bc9167c9e1117
+    change: "Improve walk-forward CLI test diagnostics by including stdout and generated result/verifier errors when a child command fails."
+    prior_exact_head_ci: "The 75ea531c0e54b7625015a60a713bc9167c9e1117 CI build failed in walk-forward-determinism CLI tests; Actual PAPER and four restricted companion workflows passed. Root cause is not yet known."
+    local_validation: "The diagnostic assertion is a test-only change. Run exact-head CI to surface the failing CLI result; retain prior local syntax/windowing evidence, and do not claim the dist-loaded verifier suite passed."
+    next: "Publish with an expected-head guard, diagnose and fix the exact CI failure, then verify all exact-head checks. Keep Draft and independent review pending."

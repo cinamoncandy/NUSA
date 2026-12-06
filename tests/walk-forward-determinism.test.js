@@ -14,6 +14,19 @@ function trendingCandles(count) {
   return Array.from({ length: count }, (_, i) => candle(i * 60_000, Math.round(100_000 + Math.sin(i / 6) * 800 + Math.sin(i / 40) * 4000)));
 }
 
+function cliFailureDetails(run, outputPath) {
+  const details = [run.stderr, run.stdout].filter(Boolean);
+  if (fs.existsSync(outputPath)) {
+    try {
+      const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      if (written.result?.failures?.length) details.push(`result failures: ${JSON.stringify(written.result.failures)}`);
+      if (written.verification?.errors?.length) details.push(`verification errors: ${JSON.stringify(written.verification.errors)}`);
+    } catch (error) {
+      details.push(`could not parse CLI output: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return details.join("\n");
+}
 function baseRequest() {
   return {
     schemaVersion: 1,
@@ -56,7 +69,7 @@ test("CLI wrapper refuses to overwrite an existing output file", () => {
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
   const first = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
-  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.status, 0, cliFailureDetails(first, outputPath));
   assert.ok(fs.existsSync(outputPath));
 
   const second = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
@@ -73,7 +86,7 @@ test("CLI wrapper writes a result whose independent verification status is PASS"
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
   const run = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.status, 0, cliFailureDetails(run, outputPath));
   const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
   assert.equal(written.result.status, "PASS", JSON.stringify(written.result.failures));
   assert.equal(written.verification.status, "PASS", JSON.stringify(written.verification.errors));
