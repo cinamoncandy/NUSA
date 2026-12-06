@@ -116,7 +116,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     const busy = spawnSync(process.execPath, [
       "scripts/run-walk-forward.js", "--request", requestPath, "--output", lockedOutput,
       "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:30Z",
-      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", first.hash
+      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", row.hash
     ], { encoding: "utf8" });
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /TRIAL_LOG_BUSY/);
