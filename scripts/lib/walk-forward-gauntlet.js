@@ -336,7 +336,7 @@ function classifyRegime(points, lookbackCandles, threshold) {
 }
 
 function resolveSameBarStopTarget(bar, side, stopPrice, targetPrice) {
-  if (!bar || ![bar.open, bar.high, bar.low, bar.close, stopPrice, targetPrice].every(Number.isFinite) || !["LONG", "SHORT"].includes(side) || stopPrice <= 0 || targetPrice <= 0 || bar.low > bar.high || bar.open < bar.low || bar.open > bar.high || bar.close < bar.low || bar.close > bar.high) throw new Error("invalid same-bar stop/target input");
+  if (!bar || ![bar.open, bar.high, bar.low, bar.close, stopPrice, targetPrice].every(Number.isFinite) || !["LONG", "SHORT"].includes(side) || [bar.open, bar.high, bar.low, bar.close, stopPrice, targetPrice].some((value) => value <= 0) || (side === "LONG" ? stopPrice >= targetPrice : stopPrice <= targetPrice) || bar.low > bar.high || bar.open < bar.low || bar.open > bar.high || bar.close < bar.low || bar.close > bar.high) throw new Error("invalid same-bar stop/target input");
   const gapThroughStop = side === "LONG" ? bar.open <= stopPrice : bar.open >= stopPrice;
   const stopTouched = side === "LONG" ? bar.low <= stopPrice : bar.high >= stopPrice;
   const targetTouched = side === "LONG" ? bar.high >= targetPrice : bar.low <= targetPrice;

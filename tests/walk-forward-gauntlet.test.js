@@ -145,6 +145,7 @@ test("same-bar stop gap fills at the adverse open while target gaps never improv
 test("same-bar resolver rejects malformed OHLC bounds", () => {
   assert.throws(() => resolveSameBarStopTarget({ open: 95, high: 90, low: 80, close: 85 }, "LONG", 90, 110), /invalid same-bar/);
   assert.throws(() => resolveSameBarStopTarget({ open: 100, high: 110, low: 90, close: 120 }, "LONG", 90, 110), /invalid same-bar/);
+  assert.throws(() => resolveSameBarStopTarget({ open: 100, high: 110, low: 90, close: 105 }, "LONG", 110, 90), /invalid same-bar/);
 });
 
 test("hash-chained ledger appends without rewriting and detects payload tampering", () => {
