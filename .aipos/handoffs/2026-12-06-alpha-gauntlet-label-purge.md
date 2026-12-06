@@ -23,7 +23,7 @@ Partial P1 progress in the existing walk-forward evaluator. The code change is c
 
 ## Limits and remaining P1 work
 
-The label horizon remains caller-supplied: this evaluator does not derive or prove the bound from a label definition. The common evaluator is not complete. Untouched holdout reservation, realistic cost/fill constraints, baseline parity, required metric set and confidence intervals, predeclared regime splits, family-wise/data-snooping control, and append-only hash-chained results still need work. No performance improvement or profitable strategy is claimed. The current walk-forward same-candle close-fill assumption remains optimistic until the fill work is completed.
+The label horizon remains caller-supplied: this evaluator does not derive or prove the bound from a label definition. The common evaluator is not complete. Untouched holdout reservation, realistic cost/fill constraints, baseline parity, required metric set and confidence intervals, predeclared regime splits, family-wise/data-snooping control, and append-only hash-chained results still need work. No performance improvement or profitable strategy is claimed. The reused engine executes at the next observation close; it still does not model queue position, order-book depth, minimum-notional constraints, or partial fills.
 
 ## Next permitted action
 
@@ -40,3 +40,7 @@ The implementation and handoff were pushed to the existing Draft PR with a guard
 ## Exact-head CI checkpoint
 
 PR #3456 remained open and Draft at exact head `475be5d17fbcff04fa5cec47b0e75c37f5b31194` on base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. GitHub checks passed: CI run 47624925792, PAPER public-market E2E 47624925790, Restricted LIVE Activation Rehearsal 47624925915, Capability Surface Guard 47624925809, Transport Credential Readiness 47624925827, and Read-only Broker Credential Integration 47624925814. This is repository CI evidence only; it is not evidence of strategy performance or production deployment. Independent non-author review is still required. The remaining evaluator work listed above is not complete.
+
+## Fill-contract correction awaiting publication
+
+A source/test cross-check found the runner header and contract had incorrectly described same-candle fills. The reused `BacktestEngine` actually forms a signal from completed observation `t`, then attempts execution at the next observation close (`t+1`). Its `BacktestPoint` input has close prices only; there is no next-open, queue-position, order-book-depth, minimum-notional, or partial-fill model. The runner contract, request-validation error, and handoff were corrected without changing execution logic. Local validation: TypeScript PASS; `tests/backtest-engine.test.js` and `tests/walk-forward-request.test.js` PASS; scoped ESLint and `git diff --check` PASS. This follow-up remains local and needs publication plus new exact-head CI. The previous remote PR head `475be5d17fbcff04fa5cec47b0e75c37f5b31194` had passed CI, PAPER E2E, and safety companion checks as recorded above.

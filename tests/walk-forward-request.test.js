@@ -94,11 +94,11 @@ test("an unsupported selectionMetric is rejected", () => {
   assert.ok(result.failures.some((m) => m.includes("selectionMetric")));
 });
 
-test("a non-zero execution.latencyCandles is rejected (not supported by the reused BacktestEngine)", () => {
+test("extra execution latency is rejected because BacktestEngine uses a fixed one-observation delay", () => {
   const request = baseRequest(); request.execution.latencyCandles = 1;
   const result = runWalkForwardRequest(request);
   assert.equal(result.status, "FAIL");
-  assert.ok(result.failures.some((m) => m.includes("latencyCandles")));
+  assert.ok(result.failures.some((m) => m.includes("execution.latencyCandles must be 0")));
 });
 
 test("a negative minimumTrades is rejected", () => {

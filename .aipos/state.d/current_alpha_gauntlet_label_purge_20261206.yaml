@@ -1,6 +1,6 @@
 current_alpha_gauntlet_label_purge_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: EXACT_HEAD_CI_PASS_INDEPENDENT_REVIEW_PENDING
+  status: LOCAL_FILL_SEMANTICS_CORRECTION_VALIDATED_PENDING_PUSH
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_commit: 4aaecf699bd12369b6927260641c6d3d40a7c27f
@@ -18,5 +18,7 @@ current_alpha_gauntlet_label_purge_20261206:
   limitations: "The label horizon is a caller-supplied bound; the evaluator does not infer it from or prove it against a label definition. Untouched final holdout, realistic fills, complete metric set, regime split, multiple-testing/data-snooping control, and append-only result ledger remain incomplete."
   data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
   exact_head_ci: "PASS: CI 47624925792; PAPER E2E 47624925790; restricted activation 47624925915; capability guard 47624925809; transport credential readiness 47624925827; read-only broker credential integration 47624925814. PR #3456 still Draft; no independent review yet."
-  next: "Obtain independent non-author review and continue the remaining P1 controls under the active work order. MAPIE or model comparison remains blocked on the completed evaluator and its separate gates."
+  followup_change: "Corrected stale same-candle fill claims: the reused engine schedules at the next observation close with a fixed one-observation delay; docs now disclose no next-open, queue, or partial-fill model. The underlying engine was not changed."
+  followup_validation: "TypeScript PASS; backtest-engine and walk-forward-request test files PASS; scoped ESLint and diff check PASS. Synthetic/local verification only."
+  next: "Publish the validated contract correction to existing Draft #3456 with expected-head protection, then verify CI for its new exact head. Keep Draft and obtain independent non-author review."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -31,12 +31,13 @@ deterministic production modules that exist today:
 
 Consequences of that reuse, disclosed rather than hidden:
 
-- **Same-candle fill, not next-candle.** `runBacktest()` generates a signal from prices
-  up to and including the current closed candle, then fills at that same candle's close
-  price adjusted by spread/slippage. This is a real, deterministic, cost-adjusted
-  execution convention, but it is not literally "next-candle open" execution. Because of
-  this, `execution.latencyCandles` is accepted only as `0` and rejected otherwise --
-  never silently ignored.
+- **Next-observation close fill, not same-candle or next-open.** `runBacktest()` forms
+  a signal from completed observation `t` and executes it when the next observation
+  arrives, at that observation's close adjusted by spread/slippage. The reused
+  `BacktestPoint` contains closes only, so this is not a next-open fill and does not
+  model queue position or partial fills. `execution.latencyCandles` must be `0` because
+  the engine's one-observation delay is fixed; extra delay values are unsupported, not
+  silently ignored.
 - **Single dataset hash.** `dataset.datasetContentSha256` is the only dataset integrity
   hash. There is no separate "source" vs. "normalized" hash pair.
 - **Rolling windows only.** Anchored (expanding) windows are out of scope, matching the
@@ -141,7 +142,8 @@ window was used), and recomputes every hash from the result's own recorded field
   different "most robust" parameter.
 - No market-regime segmentation is performed here (that is a separate, later study).
 - Dataset quality PASS does not imply the dataset is representative of future markets.
-- The reused Backtest Engine has no spread/market-impact/partial-fill model beyond the
-  configured `spreadBps`/`slippageBps` constants.
+- The reused Backtest Engine applies configured `spreadBps`/`slippageBps` constants,
+  but does not model queue position, order-book depth, minimum-notional constraints,
+  or partial fills. Its fixed next-observation close price is a simplified fill proxy.
 - This is not Live Trading evidence, not a profitability claim, and not a production
   parameter change; the SMA production default remains untouched.

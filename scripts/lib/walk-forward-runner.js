@@ -16,10 +16,12 @@
  *
  * Consequences that must be disclosed, not hidden:
  *   - There is a single dataset content hash, not a source/normalized pair.
- *   - runBacktest() fills at the SAME candle's close (adjusted by spread/slippage), not
- *     at the next candle's open. This is a real, deterministic, cost-adjusted execution
- *     model, but it is NOT literally "next-candle execution" -- `execution.latencyCandles`
- *     is therefore only accepted as 0 and rejected otherwise, rather than silently ignored.
+ *   - runBacktest() forms a signal from completed observation t and executes it when
+ *     the next observation arrives, at that observation's close adjusted by spread/slippage.
+ *     BacktestPoint has closes only, so this is next-observation-close execution, not
+ *     next-open, queue-position, or partial-fill simulation. `execution.latencyCandles`
+ *     must remain 0 because the reused engine has a fixed one-observation delay; extra
+ *     delay values are unsupported rather than silently ignored.
  *   - Only rolling windows are supported (anchored is explicitly out of scope, matching
  *     the WO's own "초기 구현은 rolling window 하나만 지원" recommendation).
  *   - Only one selection metric (RETURN_OVER_DRAWDOWN) is implemented.
@@ -114,7 +116,7 @@ function validateRequest(request, modules) {
   const execution = request.execution ?? {};
   if (!Number.isFinite(execution.initialCash) || execution.initialCash <= 0) errors.push("execution.initialCash must be a positive finite number");
   if (!Number.isFinite(execution.feeRate) || execution.feeRate < 0) errors.push("execution.feeRate must be a non-negative finite number");
-  if (execution.latencyCandles !== undefined && execution.latencyCandles !== 0) errors.push("execution.latencyCandles must be 0 (next-candle latency is not supported by the reused BacktestEngine; see file header)");
+  if (execution.latencyCandles !== undefined && execution.latencyCandles !== 0) errors.push("execution.latencyCandles must be 0 (the reused BacktestEngine has a fixed one-observation delay; extra delay values are unsupported)");
   const costs = execution.executionCosts ?? {};
   if (costs.spreadBps !== undefined && (!Number.isFinite(costs.spreadBps) || costs.spreadBps < 0)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
   if (costs.slippageBps !== undefined && (!Number.isFinite(costs.slippageBps) || costs.slippageBps < 0)) errors.push("execution.executionCosts.slippageBps must be a non-negative finite number");
