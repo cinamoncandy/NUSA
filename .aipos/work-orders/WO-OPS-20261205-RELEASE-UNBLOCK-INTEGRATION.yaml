@@ -60,7 +60,7 @@ verification:
 review: "Keep PR #3261 Draft until a fresh read-only review of the combined exact head is complete. The previous PR-specific reviews do not cover this combined head."
 owner_merge_path: "Owner-authorized only after the exact-head review and all required checks pass: temporarily relax the main branch-protection rule required by S3a, manually merge the protected-path PR, then restore the exact prior rule. Do not weaken or skip required CI."
 initial_local_validation: "Combined source merge had no conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43. Node 24 runtime, portability, platform-independent test, Android release contract, and strict AIPOS YAML preflight components passed directly. AIPOS provenance, drift, cross-AI conformance, work-order index, architecture checks, repository truth, zero-authority, safety-architecture, and git diff checks passed. The pnpm run preflight wrapper could not initialize its configured store in this environment; dependencies were not installed. The first combined exact-head CI run failed because three AIPOS files contained a forbidden Unix home absolute path; this is being corrected, with no gate waived."
-next: "Re-read the resulting exact PR head and verify its applicable checks, then request a fresh read-only review of that final head. Do not alter branch protection, mark Ready, or merge before those gates; the protected-path merge remains the owner's action."
+next: "The protected-path merge has occurred. Read-only inspect the Android Release Pipeline Guard failure and record its cause and owner disposition; do not rerun workflows, open artifacts, alter branch protection, or perform host/release actions under this work order."
 
 review_findings_follow_up_2026_12_05:
   reviewed_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
@@ -76,6 +76,16 @@ review_findings_follow_up_2026_12_05:
   next: "Re-read the current PR head after the AIPOS-only successor update, verify all pull_request checks on that exact head, then obtain a fresh read-only review of that final head. Keep Draft; no owner-only release step before fresh review."
 
 final_readback_review_follow_up: "For review of c36a1d2ea10eae14afd166aeb7838d42b2daaa3f, test the extracted workflow readback loop together with the final jq command. Five failed reads must stop the shell; a valid status must pass; adding || true to the final validator must make the test fail. Local focused tests and preflight passed; successor HEAD CI and fresh review remain pending."
+
+post_merge:
+  pull_request_state: CLOSED_MERGED
+  final_pr_head: c36a1d2ea10eae14afd166aeb7838d42b2daaa3f
+  merge_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  merged_at_utc: "2026-12-05T14:32:50Z"
+  formal_github_review_submissions: 0
+  checks: "Merge-commit push: CI 47531155485 PASS; Actual PAPER 47531155430 PASS; Android Stable Release Trigger 47531155449 PASS; Event Bridge 47531155471 PASS; Sandbox New-File Guard 47531155473 PASS; Mobile Native 47531155533 PASS; Android Release Pipeline Guard 47531155455 FAIL (cause not inspected)."
+  branch_protection_after_merge: NOT_VERIFIED
+  status: IN_PROGRESS_PENDING_ANDROID_RELEASE_PIPELINE_GUARD_DIAGNOSIS
 
 architecture_impact:
   acknowledged: true

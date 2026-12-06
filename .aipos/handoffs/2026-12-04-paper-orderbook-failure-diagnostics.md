@@ -1,5 +1,24 @@
 # Handoff — bounded Actual PAPER orderbook failure diagnostics
 
+## Current status (reconciled 2026-12-06)
+
+- PR #3451 remains CLOSED/MERGED at corrected head 71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7 and merge commit 10bda0338d23141ea78e368977e179d853ac7d41. Its diagnostics-only work is complete; the original PAPER_ORDERBOOK_UNRECONCILED cause remains unknown.
+- The cross-spawn advisory that failed the 10bda... main CI was addressed by the 7.1.2 patch carried in PR #3261 and merged at 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4.
+- On the #3261 merge-commit push, CI 47531155485, Actual PAPER 47531155430, Android Stable Release Trigger 47531155449, Event Bridge 47531155471, Sandbox New-File Guard 47531155473, and Mobile Native 47531155533 passed. Android Release Pipeline Guard 47531155455 failed; its cause has not been inspected. This is separate from #3451 diagnostics and is tracked in WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.
+- Do not manually rerun Actual PAPER or infer that the old orderbook cause was fixed. No host deployment or release action is authorized here.
+
+## Historical status at #3451 merge (2026-12-04)
+
+- Work order: `WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS` — `COMPLETED` for the diagnostics-only scope.
+- PR #3451 is closed and merged. Corrected PR HEAD: `71f3c71d90a3c46de0b7f8b637c0b6dc4643b5d7`; merge commit/current main at reconciliation: `10bda0338d23141ea78e368977e179d853ac7d41`; merged at `2026-12-04T23:21:32Z`.
+- Exact-head checks on the corrected PR HEAD passed 6/6: CI `47390196249`, Actual PAPER `47390196060`, Activation `47390196438`, Transport `47390196242`, Capability `47390196000`, Broker `47390196059`.
+- The standard post-merge Actual PAPER run `47446089924` passed. No later failure has exercised the new diagnostic fields, so the original `PAPER_ORDERBOOK_UNRECONCILED` cause remains unknown. No manual rerun was performed.
+- At the 2026-12-04 merge snapshot, CI 47446090002 failed at the Security gate on high cross-spawn advisory 1251581; Android Stable Release Trigger 47446089945 failed waiting for exact-main CI. Event Bridge 47446090085 and Sandbox New-File Guard 47446089922 passed. The issue was later addressed by #3261 as recorded above. Only the failed job log was inspected for that gate cause; no artifacts were opened.
+- GitHub lists zero formal review submissions on #3451. The supplied `ACCEPT` report is recorded as advisory evidence; its reviewer identity is not established from GitHub metadata.
+- Next: no further action under this work order. If a future standard Actual PAPER run fails, inspect only `feed_diagnostics`; any runtime repair requires a separate work order. Preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED.
+
+The sections below retain the pre-merge implementation history. Any earlier statement that #3451 is open, draft, or awaiting its corrected-head CI is superseded by this status section.
+
 ## Task
 
 - Work order: `WO-OPS-20261204-PAPER-ORDERBOOK-DIAGNOSTICS`.

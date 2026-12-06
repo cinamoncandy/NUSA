@@ -1,13 +1,16 @@
 current_alpha_lab_status_export_e5_20261128:
   work_order: WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE
   subtask: E5
-  status: IN_PROGRESS
+  status: MERGED
   branch: codex/alpha-lab-status-export-20261128
   base_branch: codex/alpha-lab-registry-20261128
   base_sha: 4b6588a7041c9afa0fc4bc7ca856e3d58475db57
   implementation_commit: bf541a670d3abca7bb56e063eb0a026de1c0d1be
   pull_request: 3360
-  pull_request_state: DRAFT
+  pull_request_state: CLOSED_MERGED
+  final_pr_head: 537f32ac43db466dd63ca5563ca6c00b28f7b335
+  merge_commit: 62f0103e335ff2540af72ca9036d401f55fa9b0f
+  merged_at_utc: "2026-12-01T03:30:04Z"
   scope: offline_display_only_status_export
   output_schema:
     schemaVersion: 1
@@ -32,11 +35,12 @@ current_alpha_lab_status_export_e5_20261128:
     work_order_index: PASS
     aipos_provenance: PASS
     diff_check: PASS
-    exact_head_ci: PENDING_NEW_HEAD
-    independent_review: PENDING
+    exact_head_ci: "PASS 6/6: CI 46558830025, Actual PAPER 46558830145, Broker 46558830146, Capability 46558830058, Activation 46558830061, Transport 46558830045. Merge-commit checks passed 5/5: CI 46562288667, Actual PAPER 46562288594, Android Stable Release Trigger 46562288710, Event Bridge 46562288694, Sandbox Guard 46562288708."
+    formal_github_reviews: 0
+    independent_review: "No formal GitHub review submissions recorded; merge and CI status are factual status only."
   limitations:
-    - "E5 verdicts use CLAIMED_ labels; the separate phone/server integration must be updated by its owner."
+    - "E5 verdicts use CLAIMED_ labels and do not authenticate the evaluator. Phone UI code #3366 and server status-v2 code #3449 are merged, but physical-device acceptance and owner-approved host enablement remain pending."
     - "CLI emits JSON on stdout; separate host/app integration chooses the destination and is outside this work order."
     - "No real registry data was inspected; missing registry produces the empty state, while invalid registry data fails without an export."
-  next: "Keep PR #3360 Draft and verify fresh exact-head CI after push; await independent review."
+  next: "The offline E5 exporter is merged. Its display integrations are tracked separately: phone UI code #3366 is merged but physical-device acceptance remains human-only; server status v2 #3449 is merged but its source flag remains disabled pending an owner-approved host/allow-list decision. Production registry/checkpoint authorization remains separate."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

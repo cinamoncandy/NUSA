@@ -1,5 +1,14 @@
 # Alpha Lab status v2 server route (S3)
 
+## Current status as of 2026-12-05
+
+- PR #3449 is CLOSED/MERGED: final head 4f08de6752404c6aab35763fd924ae7431487222, merge commit f427a1196432ddbc48201ec5a4d26c359d620964, merged 2026-12-04T10:09:46Z.
+- Final PR-head workflows passed 6/6: CI 47264465416, Actual PAPER 47264465451, Broker 47264465383, Capability 47264465697, Activation 47264465393, Transport 47264465384. Merge-commit checks passed 5/5: CI 47313297660, Actual PAPER 47313297406, Android Stable Release Trigger 47313297652, Event Bridge 47313297560, Sandbox Guard 47313297414.
+- GitHub lists zero formal review submissions. The owner-supplied ACCEPT report is advisory; reviewer identity is not established by GitHub metadata.
+- NUSA_ALPHA_LAB_STATUS_V2_SOURCE_ENABLED remains unset. No host deployment, raw-source request, or allow-list change is authorized by this merge. The owner must confirm the exact production host/allow-list and use a separate reviewed release procedure. Physical phone acceptance remains pending.
+
+The sections below preserve implementation history; references to the follow-up PR as OPEN/Draft are historical.
+
 Work order: `WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE`.
 Original S3 PR #3448 merged at `2b6a304b9186d29c53c001510019c7eac4e756ff` before fresh-review repairs were applied.
 Follow-up branch: `fix/alpha-lab-status-v2-review-findings`.

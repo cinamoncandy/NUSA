@@ -1,5 +1,15 @@
 # Handoff — combined release authorization and cross-spawn unblock
 
+## Current status after merge (reconciled 2026-12-06)
+
+- PR #3261 is CLOSED/MERGED. Final PR head: c36a1d2ea10eae14afd166aeb7838d42b2daaa3f; merge commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4; merged at 2026-12-05T14:32:50Z.
+- The final PR head had 8/8 workflows pass and 16 successful plus 3 skipped check-runs. GitHub lists zero formal review submissions; the owner-supplied review remains advisory and does not establish a formal approval.
+- The merge-commit push checks had six successes: CI 47531155485, Actual PAPER 47531155430, Android Stable Release Trigger 47531155449, Event Bridge 47531155471, Sandbox New-File Guard 47531155473, and Mobile Native 47531155533. Android Release Pipeline Guard 47531155455 failed. Its cause has not been inspected, so this work order remains IN_PROGRESS pending read-only diagnosis and an owner decision.
+- PR #3452 cross-spawn 7.1.2 patch is included in #3261 and is now on main. The earlier high advisory 1251581 is no longer the current main CI finding.
+- The PR merge is complete; do not repeat the owner-only branch-protection or merge procedure. No host deployment or release workflow dispatch is authorized by this record.
+
+## Historical decision and objective snapshot (2026-12-05)
+
 ## Decision and objective
 
 - Combined work order: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION.
@@ -40,7 +50,7 @@
 - The assistant has not changed branch protection, approved, merged, or deployed.
 - This dependency/release-workflow change is not an Oracle runtime deployment. Run post-merge exact-main checks; do not start host work.
 
-## Next permitted steps
+## Historical next steps before merge (2026-12-05)
 
 1. Confirm the docs-only verification update is pushed to the existing PR #3261 branch while keeping it Draft.
 2. Resolve the resulting exact PR head and confirm all applicable workflows pass on it; inspect failure logs only when needed and do not open artifacts.
