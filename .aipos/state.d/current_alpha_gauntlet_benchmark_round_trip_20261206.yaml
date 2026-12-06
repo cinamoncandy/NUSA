@@ -1,10 +1,10 @@
 current_alpha_gauntlet_benchmark_round_trip_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_REPAIRED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: FOLLOWUP_PUBLISHED_PENDING_EXACT_HEAD_CI
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  previous_remote_pr_head: 9deaec81269f52ad672057d28af320c52eab5689
-  current_remote_pr_head: 92b201e9b4db0ea248182bcd8d951c269986bcdf
+  previous_remote_pr_head: 92b201e9b4db0ea248182bcd8d951c269986bcdf
+  test_fix_commit: 4ea8a2694c0a2e18ed3bce8933447065847016e9
   source_commit: c552a23c25a261779dec0a2b5c00406564a18109
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
   finding: "The existing buy-and-hold benchmark charged buy-side fee/spread/slippage but used the unadjusted final close and omitted exit fee, overstating its cost-net return."
@@ -17,10 +17,10 @@ current_alpha_gauntlet_benchmark_round_trip_20261206:
     dist_loaded_tests: "2 files PASS"
     preflight: "PASS after sandbox review; 915 strict YAML files"
     validate_full: "BLOCKED at repository-truth ancestry: this shallow checkout ends at main@22f1efb and lacks historical base f875980 locally. GitHub compare confirms f875980 is an ancestor of 22f1efb (7,797 commits ahead); no validator bypass or mission-state change was made."
-    exact_head_ci: "FAIL at 92b201e9b4db0ea248182bcd8d951c269986bcdf: CI run 47639712594 failed only because tests/parameter-robustness-oos-warmup-behavior.test.js still expected entry-only costs; its test expectation is now corrected locally. Actual PAPER run 47639712561 and the four restricted companion workflows 47639712619, 47639712699, 47639712613, 47639712702 passed."
+    exact_head_ci: "At prior head 92b201e9b4db0ea248182bcd8d951c269986bcdf, CI run 47639712594 failed only because tests/parameter-robustness-oos-warmup-behavior.test.js still expected entry-only costs; Actual PAPER run 47639712561 and the four restricted companion workflows 47639712619, 47639712699, 47639712613, 47639712702 passed. The corrected fixture was published in 4ea8a2694c0a2e18ed3bce8933447065847016e9; its exact-head workflows are pending."
     corrected_cost_fixture: "The parameter-robustness warm-up fixture now expects both entry and liquidation costs; direct and prescribed dist-loaded test pass locally."
     diff_check: PASS
     data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed"
   limitation: "Benchmark accounting accuracy only; no net-profit/OOS improvement is measured. Minimum-order, queue, liquidity, and partial-fill constraints remain absent."
-  next: "Publish the corrected fixture and updated evidence to the existing Draft PR from a freshly rechecked remote head, then verify every exact-head workflow; keep independent review pending."
+  next: "Verify every exact-head workflow for the published correction and its evidence checkpoint; keep independent review pending."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
