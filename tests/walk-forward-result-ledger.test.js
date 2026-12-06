@@ -131,7 +131,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.equal(invalidAnchorRun.status, 1);
     assert.match(invalidAnchorRun.stderr, /TRIAL_LOG_ANCHOR_MISMATCH/);
     assert.equal(fs.existsSync(path.join(directory, "second.json")), false);
-    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: first.hash }).valid, true);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
