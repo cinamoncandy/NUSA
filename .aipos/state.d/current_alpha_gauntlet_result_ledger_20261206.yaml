@@ -1,16 +1,16 @@
 current_alpha_gauntlet_result_ledger_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: IMPLEMENTATION_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_head: 861764f3dd8bee897a7b2f91d007caad94ac0b45
-  latest_parent_head: 861764f3dd8bee897a7b2f91d007caad94ac0b45
+  state_key_repair_head: 60edceb6e92f395e68dd2e6e962f288b7fc728f4
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Pre-test regime attribution, audited Walk-Forward evaluation counts, signed Euler risk-contribution contract, and a filename-matched AIPOS state record."
+  change: "Added pre-test regime reporting and independent look accounting; corrected signed Euler variance-share semantics and the AIPOS state file key."
   validation:
-    parent_code_head: "861764f3dd8bee897a7b2f91d007caad94ac0b45"
-    parent_ci: "FAIL: CI 47665305415 coverage-core-3 found the state.d root key did not match the filename; all other required jobs completed successfully."
-    state_key_repair: "PASS: tests/aipos-state-dir.test.js 1/1 after matching the root key to the filename."
+    failed_initial_head: "861764f3dd8bee897a7b2f91d007caad94ac0b45 CI 47665305415 failed only because the state.d root key did not match its filename."
+    repair_head_exact_workflows: "6/6 PASS at 60edceb6e92f395e68dd2e6e962f288b7fc728f4: CI 47666344129; PAPER 47666344099; Activation 47666344113; Transport 47666344102; Capability 47666344143; Broker 47666344103."
+    state_key_test: "PASS: tests/aipos-state-dir.test.js 1/1"
     walk_forward_dist_suites: "PASS: 83/83 synthetic tests across eight suites"
     portfolio_risk_dist_suite: "PASS: 18/18 synthetic tests, including negative-correlation contributions"
     typescript: "PASS: pnpm exec tsc -p tsconfig.json"
@@ -18,14 +18,13 @@ current_alpha_gauntlet_result_ledger_20261206:
     scoped_eslint: "PASS: 0 errors"
     javascript_syntax: PASS
     diff_check: PASS
-    repair_head_exact_ci: PENDING
     independent_review: PENDING
-    data_access: "Synthetic fixtures only; no market, sealed, blind-window outcome, or order-book data accessed; Actual PAPER artifact not opened"
+    data_access: "Synthetic fixtures only; Actual PAPER artifact not opened; no market, sealed, blind-window outcome, or order-book data accessed"
   implemented:
-    - "Pre-test regime context is derived from the last scored close before the test segment; the verifier independently recomputes its fields and grouped summary."
-    - "The existing Alpha Lab ledger records the conservative declared and observed Walk-Forward model-run counts. It remains exploration-only; family-wise correction is not applied."
-    - "Portfolio risk contribution is documented and tested as a signed Euler variance share; existing Sharpe and drawdown consumer conventions were already explicit and verified."
-    - "The state.d record key is corrected to match its file basename."
+    - "Pre-test regime context is derived from the last scored close before the test segment; the verifier independently recomputes fields and grouped summary."
+    - "The existing Alpha Lab ledger records conservative declared and observed Walk-Forward model-run counts; family-wise correction remains unimplemented."
+    - "Portfolio risk contribution is documented and tested as a signed Euler variance share; existing Sharpe and drawdown consumer conventions were explicit and verified."
+    - "The AIPOS state record root key matches its filename."
   limitations:
     - "Equal-weight multi-market baseline is unavailable from the single-market evaluator."
     - "No net R-multiple is reported because no valid per-trade risk unit is declared."
@@ -33,5 +32,5 @@ current_alpha_gauntlet_result_ledger_20261206:
     - "Caller-declared label horizon is not derived from or checked against a label definition; same-bar stop/target handling is unsupported by the close-only engine."
     - "Regime summary is descriptive, uses volume-ratio liquidity proxy, and is not a strategy selector or profitability evidence."
     - "No profitability or net-profit improvement is claimed."
-  next: "Publish the state-key repair from guarded parent 861764f3dd8bee897a7b2f91d007caad94ac0b45, verify all exact-head workflows, and obtain independent review. Finish remaining P1 gaps before MAPIE/TradingAgents."
+  next: "Obtain independent non-author review; finish remaining P1 statistical and multi-market gaps before MAPIE/TradingAgents. Keep Draft."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

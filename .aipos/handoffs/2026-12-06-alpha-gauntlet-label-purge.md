@@ -2,7 +2,7 @@
 
 ## Result
 
-Partial P1 progress in the existing evaluator. The latest source fix, `c552a23c25a261779dec0a2b5c00406564a18109`, corrects missing sell-side costs in the buy-and-hold benchmark. The earlier purging, cost-floor, and fill-contract changes remain on the same branch. Draft PR #3456 is open against `main` at remote head `9deaec81269f52ad672057d28af320c52eab5689`; all six exact-head workflows pass there, but the new benchmark fix is local pending publication and its own exact-head checks. Independent non-author review is pending. No profitability improvement is claimed.
+Partial P1 progress in the existing evaluator. Draft PR #3456 is open at exact head `60edceb6e92f395e68dd2e6e962f288b7fc728f4`; implementation head `861764f3dd8bee897a7b2f91d007caad94ac0b45` and its filename-key repair both have passing exact-head checks. The repair was documentation/state-only. Local validation passed 83/83 synthetic Walk-Forward tests, 18/18 Portfolio Risk tests, TypeScript, preflight, scoped ESLint, and the state-directory check. Independent review and remaining P1 statistics/multi-market work are pending. No net-profit improvement is claimed.
 
 ## Change
 
@@ -168,3 +168,7 @@ All tests use synthetic fixtures. No real market, sealed, blind-window, or order
 ## Exact-head AIPOS state-key repair
 
 Exact-head CI run 47665305415 at commit 861764f3dd8bee897a7b2f91d007caad94ac0b45 failed only in coverage-core-3. The failure came from the new state file .aipos/state.d/current_alpha_gauntlet_result_ledger_20261206.yaml having a different top-level key than its basename. Reproduced locally, changed the key to current_alpha_gauntlet_result_ledger_20261206, then reran the state-directory contract test (1/1 PASS) and repository preflight (AIPOS_YAML 918 files PASS). The other three coverage shards, validation, and UI E2E passed; Actual PAPER and all four safety companion workflows passed. The corrected state file is ready for a guarded follow-up from parent 861764f3dd8bee897a7b2f91d007caad94ac0b45. Keep Draft until the repair's exact-head CI passes; no merge, deployment, or profitability claim.
+
+## Exact-head state-key repair verified (2026-12-06)
+
+The state-key repair was published at `60edceb6e92f395e68dd2e6e962f288b7fc728f4`. All six exact-head workflows passed: CI 47666344129, Actual PAPER 47666344099, Activation 47666344113, Transport 47666344102, Capability 47666344143, and Broker 47666344103. The AIPOS state-directory test passed 1/1 and repository preflight passed with 918 strict YAML files. Actual PAPER artifact was not opened. The repair changes AIPOS evidence only; implementation behavior is unchanged. No market, sealed, blind-window outcome, or order-book data was accessed. No profitability improvement is claimed. PR #3456 remains Draft pending independent non-author review and remaining P1 completion; no merge or deployment.
