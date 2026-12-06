@@ -123,9 +123,28 @@ test("fixed-rule regime split and bootstrap interval are deterministic", () => {
 
 test("same-bar stop and target resolves to the adverse stop for both directions", () => {
   const long = resolveSameBarStopTarget({ open: 100, high: 112, low: 88, close: 101 }, "LONG", 90, 110);
-  assert.deepEqual(long, { outcome: "STOP", price: 90, adverseTieBreak: true });
+  assert.deepEqual(long, { outcome: "STOP", price: 90, adverseTieBreak: true, gapThroughStop: false });
   const short = resolveSameBarStopTarget({ open: 100, high: 112, low: 88, close: 101 }, "SHORT", 110, 90);
-  assert.deepEqual(short, { outcome: "STOP", price: 110, adverseTieBreak: true });
+  assert.deepEqual(short, { outcome: "STOP", price: 110, adverseTieBreak: true, gapThroughStop: false });
+});
+
+test("same-bar stop gap fills at the adverse open while target gaps never improve the target fill", () => {
+  const longStopGap = resolveSameBarStopTarget({ open: 85, high: 92, low: 80, close: 89 }, "LONG", 90, 110);
+  assert.deepEqual(longStopGap, { outcome: "STOP", price: 85, adverseTieBreak: false, gapThroughStop: true });
+
+  const shortStopGap = resolveSameBarStopTarget({ open: 115, high: 120, low: 108, close: 111 }, "SHORT", 110, 90);
+  assert.deepEqual(shortStopGap, { outcome: "STOP", price: 115, adverseTieBreak: false, gapThroughStop: true });
+
+  const longTargetGap = resolveSameBarStopTarget({ open: 115, high: 120, low: 111, close: 118 }, "LONG", 90, 110);
+  assert.deepEqual(longTargetGap, { outcome: "TARGET", price: 110, adverseTieBreak: false, gapThroughStop: false });
+
+  const shortTargetGap = resolveSameBarStopTarget({ open: 85, high: 89, low: 80, close: 82 }, "SHORT", 110, 90);
+  assert.deepEqual(shortTargetGap, { outcome: "TARGET", price: 90, adverseTieBreak: false, gapThroughStop: false });
+});
+
+test("same-bar resolver rejects malformed OHLC bounds", () => {
+  assert.throws(() => resolveSameBarStopTarget({ open: 95, high: 90, low: 80, close: 85 }, "LONG", 90, 110), /invalid same-bar/);
+  assert.throws(() => resolveSameBarStopTarget({ open: 100, high: 110, low: 90, close: 120 }, "LONG", 90, 110), /invalid same-bar/);
 });
 
 test("hash-chained ledger appends without rewriting and detects payload tampering", () => {

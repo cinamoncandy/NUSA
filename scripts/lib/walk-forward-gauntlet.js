@@ -336,12 +336,13 @@ function classifyRegime(points, lookbackCandles, threshold) {
 }
 
 function resolveSameBarStopTarget(bar, side, stopPrice, targetPrice) {
-  if (!bar || ![bar.open, bar.high, bar.low, bar.close, stopPrice, targetPrice].every(Number.isFinite) || !["LONG", "SHORT"].includes(side) || stopPrice <= 0 || targetPrice <= 0 || bar.low > bar.high) throw new Error("invalid same-bar stop/target input");
+  if (!bar || ![bar.open, bar.high, bar.low, bar.close, stopPrice, targetPrice].every(Number.isFinite) || !["LONG", "SHORT"].includes(side) || stopPrice <= 0 || targetPrice <= 0 || bar.low > bar.high || bar.open < bar.low || bar.open > bar.high || bar.close < bar.low || bar.close > bar.high) throw new Error("invalid same-bar stop/target input");
+  const gapThroughStop = side === "LONG" ? bar.open <= stopPrice : bar.open >= stopPrice;
   const stopTouched = side === "LONG" ? bar.low <= stopPrice : bar.high >= stopPrice;
   const targetTouched = side === "LONG" ? bar.high >= targetPrice : bar.low <= targetPrice;
-  if (stopTouched) return { outcome: "STOP", price: stopPrice, adverseTieBreak: stopTouched && targetTouched };
-  if (targetTouched) return { outcome: "TARGET", price: targetPrice, adverseTieBreak: false };
-  return { outcome: "NONE", price: null, adverseTieBreak: false };
+  if (stopTouched) return { outcome: "STOP", price: gapThroughStop ? bar.open : stopPrice, adverseTieBreak: stopTouched && targetTouched, gapThroughStop };
+  if (targetTouched) return { outcome: "TARGET", price: targetPrice, adverseTieBreak: false, gapThroughStop: false };
+  return { outcome: "NONE", price: null, adverseTieBreak: false, gapThroughStop: false };
 }
 
 function createLedgerRecord(payload, previousRecord = null) {
