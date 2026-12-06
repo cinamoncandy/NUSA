@@ -7,7 +7,7 @@ PR: [#3460](https://github.com/cinamoncandy/NUSA/pull/3460)
 Branch: `codex/wo-research-20261130-alpha-lab-x1-candle-coverage`  
 Base: GitHub `main` at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`  
 Code-bearing HEAD: `bea6d0d2aba41722414db50e6b9d7d922fd6b31a`  
-PR state: OPEN / Draft; exact-head CI is pending.
+PR state: OPEN / Draft. Exact-head CI passed at `57be9485763793b4dc11fef96ca96b5fba93b247`; this document-only follow-up will require fresh exact-head checks.
 
 This slice reports only metadata from the existing allowed 60-minute discovery manifest. It parses the manifest JSON but only dereferences allowed discovery metadata. It never opens candle CSVs or holdout/hold-back CSV contents, order-book data, or the more recent manifests whose candle ranges cross the protected cutoff. It makes no network requests and fetches no new data.
 
@@ -39,7 +39,7 @@ No safe 5-minute discovery manifest was available in the included inputs, so 5m 
 - The report generator was run against the tracked discovery manifest; it uses only discovery metadata and does not open the underlying CSVs or any held-back CSV.
 - Runtime, portability, platform-independent-test, Android contract, AIPOS work-order status, and strict YAML validation components passed when invoked directly. `pnpm run preflight` initially could not create the environment's default pnpm store; dependencies were installed with a writable `/tmp` store before direct validation.
 - `node --check`, scoped ESLint, and `git diff --check` passed.
-- Exact-head GitHub CI is pending.
+- Exact-head GitHub checks on `57be9485763793b4dc11fef96ca96b5fba93b247`: 13 passed, 2 optional causal checks skipped, 0 failed. CI run `47675882956`; Actual PAPER `47675883010`; Guard `47675882995`; Readiness `47675882973`; Rehearsal `47675882979`; Verify `47675882948`. The Actual PAPER status was read; its artifact was not opened. The later document-only commit requires new exact-head checks.
 
 No blind-window prices, holdback outcomes, order-book data, or network data source was accessed. No profitability, strategy result, or execution claim is made.
 
