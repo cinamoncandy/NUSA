@@ -1,6 +1,6 @@
 current_alpha_gauntlet_benchmark_round_trip_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: LOCAL_VALIDATED_PENDING_COMBINED_PUBLICATION_AND_EXACT_HEAD_CI
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   previous_remote_pr_head: c40bd4f1324cdbf7238347aa4eecb67abe49dcc2
@@ -22,16 +22,15 @@ current_alpha_gauntlet_benchmark_round_trip_20261206:
     diff_check: PASS
     data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed"
   limitation: "Benchmark accounting accuracy only; no net-profit/OOS improvement is measured. Minimum-order, queue, liquidity, and partial-fill constraints remain absent."
-  next: "Publish the validated alias-gap and historical warm-up follow-up to the existing Draft PR, then verify every exact-head workflow; keep independent review pending."
+  next: "Publish the local gap/warm-up and untouched-tail follow-ups together to the existing Draft PR, then verify exact-head CI and keep independent review pending."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-
   walk_forward_gap_warmup_followup:
-    status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
-    previous_pr_head: f06143572ef615b56af0e36b9365f07a0a09f38e
-    change: "The boundaryGapCandles alias activates strict request and verifier separation. Training warms inside its own interval; validation warm-up uses only scored training candles; test and fixed-baseline warm-up uses only scored training plus validation candles, omitting purge/embargo gaps."
-    local_validation: "Isolated exact-source snapshot: syntax checks PASS; walk-forward-windowing 14/14 PASS. Removing the alias guards or warm-up forwarding fails targeted tests; using raw prior history fails the gap-exclusion assertion; restored code passes."
-    previous_head_ci: "At f06143572ef615b56af0e36b9365f07a0a09f38e, CI run 47642739536 failed in two walk-forward fixture cases: step size did not include the legacy boundary gap, and excluded gap candles affected results through warm-up. The other five workflows passed. This prior-head CI does not validate the corrected code."
-    exact_head_ci: "Pending for this corrected follow-up; full fixture CI, TypeScript, and preflight are not locally verified."
-    data_access: "Synthetic fixtures and isolated test modules only; no market, sealed, or outcome data accessed."
-    next: "Publish this correction, then verify all exact-head workflows; leave Draft and independent review pending."
+    status: LOCAL_FIX_VALIDATED_PENDING_COMBINED_PUBLICATION_AND_EXACT_HEAD_CI
+    previous_pr_head: 7d3e596f99500cf9927b0df7deb7d03cc45104de
+    prior_exact_head_ci: "At f06143572ef615b56af0e36b9365f07a0a09f38e, CI run 47642739536 failed in three coverage builds and the validator build because the gap fixture step was too small and an exclusion test mutated purge/embargo candles. Follow-up head 7d3e596f99500cf9927b0df7deb7d03cc45104de has CI 47643751467 and PAPER run 47643751435 in progress; the four companion checks pass. These receipts do not validate this later combined tree."
+    change: "Legacy boundaryGapCandles activates strict request and independent adjacent-test separation. Training uses no external warm-up; validation uses scored training points; test and fixed-parameter test use scored training plus validation points. Purge/embargo gaps and reserved tail are excluded."
+    local_fix: "Fixture step honors the declared gap; excluded-data invariance mutates only the reserved final tail; warm-up tests enforce gap exclusion. The fixed warm-up policy is recorded and included in windowPlanSha256."
+    validation: "Five synthetic walk-forward test files pass; TypeScript compile, scoped ESLint, repository preflight (916 strict YAML files), and git diff check pass."
+    limitation: "Warm-up only initializes strategy state and creates no broker/order/cost/PnL state. No profitability improvement is demonstrated; the reserved tail is not scored or released."
+    next: "Publish the combined tree to the existing Draft PR with 7d3e596f99500cf9927b0df7deb7d03cc45104de as the parent, then verify exact-head CI and retain independent review."
     safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

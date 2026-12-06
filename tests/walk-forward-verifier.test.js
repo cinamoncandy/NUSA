@@ -34,6 +34,35 @@ test("the verifier PASSes on an untouched result", () => {
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
 });
 
+test("the verifier confirms reserved OOS tail boundaries and rejects a result that reaches into the tail", () => {
+  const request = baseRequest();
+  request.windows.untouchedOosTailCandles = 20;
+  request.windows.requireUntouchedOosTail = true;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.windowPlan.evaluationCandleCount, 480);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.windows[0].boundaries.testEndIndex = 480;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("reserved untouched OOS tail")));
+});
+
+test("the verifier rejects altered untouched-tail metadata and window-plan hash", () => {
+  const request = baseRequest();
+  request.windows.untouchedOosTailCandles = 20;
+  const result = runWalkForwardRequest(request);
+  result.windowPlan = { ...result.windowPlan, evaluationCandleCount: 500 };
+  result.windowPlan.strategyWarmupPolicy = { ...result.windowPlan.strategyWarmupPolicy, gaps: "INCLUDED" };
+  result.hashes = { ...result.hashes, windowPlanSha256: "0".repeat(64) };
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("evaluationCandleCount")));
+  assert.ok(verification.errors.some((message) => message.includes("strategyWarmupPolicy")));
+  assert.ok(verification.errors.some((message) => message.includes("windowPlanSha256")));
+});
+
 test("the verifier rejects a below-floor request even when the runner returned a request-level failure", () => {
   const request = baseRequest();
   request.execution.executionCosts.slippageBps = 9;

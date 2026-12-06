@@ -43,6 +43,14 @@ Consequences of that reuse, disclosed rather than hidden:
 - **Rolling windows only.** Anchored (expanding) windows are out of scope, matching the
   work order's own "초기 구현은 rolling window 하나만 지원" guidance.
 - **One selection metric.** Only `RETURN_OVER_DRAWDOWN` is implemented.
+- **Prior-only strategy warm-up.** Training starts without external warm-up and
+  initializes from its own scored interval. Validation receives only scored training
+  points as warm-up; test and fixed-parameter test receive only scored training and
+  validation points. Each run uses at most the strategy's `longWindow` latest points.
+  Purge and embargo candles are excluded. Warm-up initializes strategy state only; it
+  does not create broker, order, cost, benchmark, or PnL state. The final reserved OOS
+  tail is removed before points or warm-up history are built, and the policy is recorded
+  and included in the independently verified window-plan hash.
 
 ## Window definitions
 
@@ -53,16 +61,25 @@ segment begins. `windows.embargoCandles` adds a separately recorded separation
 after each boundary. The legacy `windows.boundaryGapCandles` remains an alias for
 `embargoCandles`; if both are supplied they must match. A request can set
 `windows.requireLabelHorizon: true` to fail closed when no positive label horizon
-is declared. For a declared horizon, `stepCandles` must also be at least
-`testCandles + labelHorizonCandles + embargoCandles`, preventing adjacent test
-windows' label intervals from overlapping.
+is declared. When a label horizon or embargo is declared, `stepCandles` must also
+be at least `testCandles + labelHorizonCandles + embargoCandles`, preventing
+adjacent test windows' label intervals from overlapping or reaching across the
+declared embargo.
 
 The horizon is a caller-supplied conservative maximum, not inferred from price
 data. A research design must derive it from the actual label definition. This
 contract validates the declared temporal separation; it does not validate that
-the caller's label definition or horizon is truthful. It does not reserve an
-untouched final holdout or model realistic fills. Legacy requests that omit the
-horizon retain their previous behavior and must not be described as purged.
+the caller's label definition or horizon is truthful. The recorded warm-up policy
+uses only scored training/validation points and never reuses purge/embargo candles;
+it initializes indicators without widening the scored segment.
+`windows.untouchedOosTailCandles`
+reserves the final N candles outside every train, validation, and test window;
+the input remains in the dataset hash for lineage, while candidate selection,
+backtests, and reported outcome metrics receive only the prefix before that
+reserve. `requireUntouchedOosTail: true` fails closed unless a positive reserve
+is declared. The evaluator does not score or release the reserved tail. Legacy
+requests that omit the horizon or tail retain their previous behavior and must
+not be described as purged or as having an untouched holdout.
 
 Every run is explicitly marked `researchConclusion: EXPLORATION_ONLY` and
 `promotionEligible: false`. `status: PASS` means the deterministic computation

@@ -84,7 +84,7 @@ test("a request requiring purging cannot omit the label horizon or overlap test 
   assert.ok(validateRequest(overlap, modules).some((error) => error.includes("testCandles + labelHorizonCandles + embargoCandles")));
 });
 
-test("the legacy boundaryGapCandles alias enforces the full gap between adjacent test windows", () => {
+test("the legacy boundaryGapCandles alias enforces adjacent test-window separation", () => {
   const modules = { researchDataset: { validateResearchCandles() {} } };
   const base = {
     schemaVersion: 1, id: "synthetic", market: "KRW-BTC", candles: candles(100),
@@ -95,27 +95,24 @@ test("the legacy boundaryGapCandles alias enforces the full gap between adjacent
   };
   assert.ok(validateRequest(base, modules).some((error) => error.includes("testCandles + labelHorizonCandles + embargoCandles")));
 
-  const windows = { ...base.windows, stepCandles: 13 };
-  const plan = buildWindowPlan(base.candles, windows);
+  const validWindows = { ...base.windows, stepCandles: 13 };
+  const plan = buildWindowPlan(base.candles, validWindows);
   assert.ok(plan.length > 1);
   for (let index = 1; index < plan.length; index += 1) {
-    assert.ok(plan[index - 1].testEndIndex + windows.boundaryGapCandles < plan[index].testStartIndex);
+    assert.ok(plan[index - 1].testEndIndex + validWindows.boundaryGapCandles < plan[index].testStartIndex);
   }
 
-  // Imported results are independently checked, including legacy-alias-only requests.
-  // This synthetic result intentionally carries the runner's adjacent test windows
-  // from a too-small step to prove the verifier applies the alias separation rule.
   const overlappingWindows = { ...base.windows, stepCandles: 10 };
-  const forgedBoundaries = rebuildBoundaries(base.candles, overlappingWindows);
+  const overlapping = rebuildBoundaries(base.candles, overlappingWindows);
   const forged = {
     status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false,
     windowPlan: {
-      totalWindows: forgedBoundaries.length, labelHorizonCandles: null,
+      totalWindows: overlapping.length, labelHorizonCandles: null,
       requireLabelHorizon: false, purgeCandles: 0, embargoCandles: 3,
       effectiveGapCandles: 3, boundaryGapCandles: 3,
     },
-    windows: forgedBoundaries.map((boundary) => ({
-      status: "FAIL", boundaries: { ...boundary, purgeCandles: 0, embargoCandles: 3 },
+    windows: overlapping.map((boundaries) => ({
+      status: "FAIL", boundaries: { ...boundaries, purgeCandles: 0, embargoCandles: 3 },
     })),
     aggregate: { compoundedOosReturn: 0, profitableTestWindows: 0, totalFees: 0, totalTrades: 0 },
     benchmarks: { buyAndHold: { compoundedReturn: 0 } },
@@ -124,7 +121,7 @@ test("the legacy boundaryGapCandles alias enforces the full gap between adjacent
   assert.ok(verification.errors.some((error) => error.includes("prior test label horizon or embargo reaches the next test window")));
 });
 
-test("walk-forward training, validation, test and fixed-baseline calls get only preceding warm-up points", () => {
+test("walk-forward segments receive only strictly prior strategy warm-up points", () => {
   const repositoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-walk-forward-warmup-"));
   const cloudDir = path.join(repositoryRoot, "dist/apps/desktop/src/cloud");
   const strategyDir = path.join(repositoryRoot, "dist/apps/desktop/src/strategy");

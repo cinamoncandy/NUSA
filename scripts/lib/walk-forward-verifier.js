@@ -9,6 +9,12 @@
 const { canonicalHash } = require("./canonical-hash.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXPECTED_STRATEGY_WARMUP_POLICY = {
+  training: "NO_EXTERNAL_WARMUP",
+  validation: "TRAINING_SCORED_POINTS",
+  test: "TRAINING_AND_VALIDATION_SCORED_POINTS",
+  gaps: "PURGE_AND_EMBARGO_EXCLUDED"
+};
 
 function expectedExecutionCostBasis(request) {
   const execution = request?.execution;
@@ -45,7 +51,7 @@ function verifyExecutionCostBasis(request, result, errors) {
   if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
 }
 
-function rebuildBoundaries(candles, windows) {
+function rebuildBoundaries(candles, windows, evaluationCandleCount = candles.length) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
   const purgeCandles = windows.labelHorizonCandles ?? 0;
   const embargoCandles = windows.embargoCandles ?? windows.boundaryGapCandles ?? 0;
@@ -60,7 +66,7 @@ function rebuildBoundaries(candles, windows) {
     const validationEndIndex = hasValidation ? validationStartIndex + validationCandles - 1 : null;
     const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + gap;
     const testEndIndex = testStartIndex + testCandles - 1;
-    if (testEndIndex >= candles.length) break;
+    if (testEndIndex >= evaluationCandleCount) break;
     boundaries.push({ trainingStartIndex, trainingEndIndex, validationStartIndex, validationEndIndex, testStartIndex, testEndIndex });
     base += stepCandles;
   }
@@ -74,10 +80,27 @@ function verifyWalkForwardResult(request, result) {
   if (result.researchConclusion !== "EXPLORATION_ONLY") errors.push("researchConclusion must remain EXPLORATION_ONLY");
   if (result.promotionEligible !== false) errors.push("promotionEligible must remain false");
   verifyExecutionCostBasis(request, result, errors);
+  const requestWindows = request?.windows ?? {};
+  const requestCandles = Array.isArray(request?.candles) ? request.candles : [];
+  const declaredUntouchedOosTailCandles = requestWindows.untouchedOosTailCandles;
+  const untouchedOosTailCandles = declaredUntouchedOosTailCandles === undefined ? 0 : declaredUntouchedOosTailCandles;
+  if (!Number.isSafeInteger(untouchedOosTailCandles) || untouchedOosTailCandles < 0) {
+    errors.push("request untouchedOosTailCandles must be a non-negative safe integer");
+  }
+  if (requestWindows.requireUntouchedOosTail !== undefined && typeof requestWindows.requireUntouchedOosTail !== "boolean") {
+    errors.push("request requireUntouchedOosTail must be a boolean");
+  }
+  if (requestWindows.requireUntouchedOosTail === true && untouchedOosTailCandles <= 0) {
+    errors.push("request requires a positive untouched OOS tail reserve");
+  }
+  if (untouchedOosTailCandles > 0 && untouchedOosTailCandles >= requestCandles.length) {
+    errors.push("request untouched OOS tail must leave at least one evaluation candle");
+  }
   if (result.status === "FAIL" && (result.windows?.length ?? 0) === 0) return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
 
   const candles = request.candles;
-  const boundaries = rebuildBoundaries(candles, request.windows);
+  const evaluationCandleCount = candles.length - untouchedOosTailCandles;
+  const boundaries = rebuildBoundaries(candles, request.windows, evaluationCandleCount);
   const expectedPurge = request.windows.labelHorizonCandles ?? 0;
   const expectedEmbargo = request.windows.embargoCandles ?? request.windows.boundaryGapCandles ?? 0;
   const expectedGap = expectedPurge + expectedEmbargo;
@@ -90,12 +113,22 @@ function verifyWalkForwardResult(request, result) {
   if (result.windowPlan.boundaryGapCandles !== request.windows.boundaryGapCandles) {
     errors.push("windowPlan boundaryGapCandles does not match the request");
   }
+  if (result.windowPlan.untouchedOosTailCandles !== untouchedOosTailCandles) errors.push("windowPlan untouchedOosTailCandles does not match the request");
+  if (result.windowPlan.evaluationCandleCount !== evaluationCandleCount) errors.push("windowPlan evaluationCandleCount does not exclude the reserved OOS tail");
+  if (result.windowPlan.requireUntouchedOosTail !== (request.windows.requireUntouchedOosTail ?? false)) errors.push("windowPlan requireUntouchedOosTail does not match the request");
+  if (result.windowPlan.strategyWarmupPolicy == null || canonicalHash(result.windowPlan.strategyWarmupPolicy) !== canonicalHash(EXPECTED_STRATEGY_WARMUP_POLICY)) errors.push("windowPlan strategyWarmupPolicy does not match the fixed prior-scored-segment policy");
+  const expectedTailReserve = {
+    status: untouchedOosTailCandles > 0 ? "UNTOUCHED" : "NOT_CONFIGURED",
+    candleCount: untouchedOosTailCandles
+  };
+  if (result.untouchedOosTail == null || canonicalHash(result.untouchedOosTail) !== canonicalHash(expectedTailReserve)) errors.push("untouchedOosTail does not match the declared reserve");
   if (boundaries.length !== result.windowPlan.totalWindows) errors.push(`window count mismatch: independently derived ${boundaries.length}, result reports ${result.windowPlan.totalWindows}`);
 
   for (let index = 0; index < boundaries.length; index += 1) {
     const expected = boundaries[index];
     const actual = result.windows[index]?.boundaries;
     if (!actual) { errors.push(`missing window at index ${index}`); continue; }
+    if (actual.testEndIndex >= evaluationCandleCount) errors.push(`window ${index}: test outcome overlaps the reserved untouched OOS tail`);
     for (const key of ["trainingStartIndex", "trainingEndIndex", "validationStartIndex", "validationEndIndex", "testStartIndex", "testEndIndex"]) {
       if (expected[key] !== actual[key]) errors.push(`window ${index} boundary ${key} mismatch: expected ${expected[key]}, got ${actual[key]}`);
     }
@@ -169,6 +202,14 @@ function verifyWalkForwardResult(request, result) {
     if (recomputedRequestHash !== result.hashes.requestSha256) errors.push(`requestSha256 mismatch: recomputed ${recomputedRequestHash}, result reports ${result.hashes.requestSha256}`);
     const recomputedGridHash = canonicalHash(result.parameterGrid);
     if (recomputedGridHash !== result.hashes.candidateGridSha256) errors.push(`candidateGridSha256 mismatch`);
+    const recomputedWindowPlanHash = canonicalHash({
+      windows: result.windows.map((window) => ({ index: window.index, boundaries: window.boundaries })),
+      evaluationCandleCount,
+      untouchedOosTailCandles,
+      requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
+      strategyWarmupPolicy: EXPECTED_STRATEGY_WARMUP_POLICY
+    });
+    if (recomputedWindowPlanHash !== result.hashes.windowPlanSha256) errors.push("windowPlanSha256 mismatch");
     const recomputedAggregateHash = canonicalHash(result.aggregate);
     if (recomputedAggregateHash !== result.hashes.aggregateResultSha256) errors.push(`aggregateResultSha256 mismatch (result.aggregate may have been altered after hashing)`);
     for (const window of result.windows) {

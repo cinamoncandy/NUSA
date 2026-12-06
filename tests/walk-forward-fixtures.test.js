@@ -25,7 +25,7 @@ for (const fileName of fixtureFiles) {
 test("a boundary gap is applied and independently verified in a complete run", () => {
   const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
   request.windows.boundaryGapCandles = 3;
-  request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + request.windows.boundaryGapCandles);
+  request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + 3);
   const result = runWalkForwardRequest(request);
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
   assert.equal(result.windowPlan.boundaryGapCandles, 3);
@@ -68,26 +68,24 @@ test("label purge, separate embargo, and exploration-only disposition are verifi
   assert.ok(rejected.errors.some((error) => error.includes("promotionEligible")));
 });
 
-test("changing excluded candles cannot change that window's selection or outcomes", () => {
+test("changing an untouched final OOS tail cannot change selection or outcomes", () => {
   const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
   request.windows.labelHorizonCandles = 2;
   request.windows.embargoCandles = 1;
   request.windows.requireLabelHorizon = true;
   request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + 3);
+  request.windows.untouchedOosTailCandles = 20;
+  request.windows.requireUntouchedOosTail = true;
   const original = runWalkForwardRequest(request);
   assert.equal(original.status, "PASS", JSON.stringify(original.failures));
-  const { boundaries } = original.windows[0];
   const altered = structuredClone(request);
-  const gaps = [[boundaries.trainingEndIndex + 1, boundaries.validationStartIndex ?? boundaries.testStartIndex]];
-  if (boundaries.validationEndIndex !== null) gaps.push([boundaries.validationEndIndex + 1, boundaries.testStartIndex]);
-  for (const [start, end] of gaps) {
-    for (let index = start; index < end; index += 1) {
-      const candle = altered.candles[index];
-      for (const key of ["open", "high", "low", "close"]) candle[key] *= 2;
-    }
+  for (const candle of altered.candles.slice(-20)) {
+    for (const key of ["open", "high", "low", "close"]) candle[key] *= 2;
   }
   const result = runWalkForwardRequest(altered);
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
-  assert.deepEqual(result.windows[0], original.windows[0]);
+  assert.notEqual(result.dataset.datasetContentSha256, original.dataset.datasetContentSha256);
+  assert.deepEqual(result.windows, original.windows);
+  assert.deepEqual(result.aggregate, original.aggregate);
   assert.equal(verifyWalkForwardResult(altered, result).status, "PASS");
 });

@@ -1,6 +1,6 @@
 current_alpha_gauntlet_label_purge_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: CORRECTION_EXACT_HEAD_CI_PENDING_INDEPENDENT_REVIEW_PENDING
+  status: FOLLOWUP_EXACT_HEAD_CI_PENDING_INDEPENDENT_REVIEW_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_commit: 4aaecf699bd12369b6927260641c6d3d40a7c27f
@@ -22,11 +22,9 @@ current_alpha_gauntlet_label_purge_20261206:
   followup_validation: "TypeScript PASS; backtest-engine and walk-forward-request test files PASS; scoped ESLint and diff check PASS. Synthetic/local verification only."
   next: "Obtain independent non-author review and continue the remaining P1 controls under the active work order. Keep Draft; do not claim a profitability improvement. MAPIE or model comparisons remain blocked on the completed evaluator and separate gates."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-
-
   latest_followup:
     candidate_parent_commit: 7d3e596f99500cf9927b0df7deb7d03cc45104de
-    change: "Corrected tests/walk-forward-selection.test.js to mutate only the first test window [180,240); the former [120,180) range overlapped training and validation."
-    prior_exact_head_ci: "47643751467 failed in the selection-isolation fixture; the four safety companion workflows and Actual PAPER passed for that candidate."
-    local_validation: "node --check passed; compiled walk-forward test unavailable in the isolated workspace because dist modules and installed dependencies are absent."
-    next: "Publish with an expected-head guard, then verify all exact-head checks. Keep Draft; no approval, merge, or deployment."
+    change: "Corrected tests/walk-forward-selection.test.js to mutate only the first actual test window [180,240); the old [120,180) range overlapped training and validation."
+    prior_exact_head_ci: "CI run 47643751467 failed in the selection-isolation fixture; Actual PAPER and the four safety companion workflows passed."
+    local_validation: "Node syntax check and compiled fixture test pass locally after the range correction."
+    next: "Publish in the existing Draft PR with expected-head guard; verify all exact-head workflows and retain independent review."

@@ -37,6 +37,12 @@ const MAX_CANDIDATES = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const STRATEGY_WARMUP_POLICY = Object.freeze({
+  training: "NO_EXTERNAL_WARMUP",
+  validation: "TRAINING_SCORED_POINTS",
+  test: "TRAINING_AND_VALIDATION_SCORED_POINTS",
+  gaps: "PURGE_AND_EMBARGO_EXCLUDED"
+});
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
@@ -105,6 +111,21 @@ function validateRequest(request, modules) {
   const embargoCandles = isNonNegativeInteger(windows.embargoCandles)
     ? windows.embargoCandles
     : isNonNegativeInteger(windows.boundaryGapCandles) ? windows.boundaryGapCandles : 0;
+  const declaredUntouchedOosTailCandles = windows.untouchedOosTailCandles;
+  const untouchedOosTailCandles = declaredUntouchedOosTailCandles === undefined ? 0 : declaredUntouchedOosTailCandles;
+  if (declaredUntouchedOosTailCandles !== undefined && (!Number.isSafeInteger(declaredUntouchedOosTailCandles) || declaredUntouchedOosTailCandles < 0)) {
+    errors.push("windows.untouchedOosTailCandles must be a non-negative safe integer");
+  }
+  if (windows.requireUntouchedOosTail !== undefined && typeof windows.requireUntouchedOosTail !== "boolean") {
+    errors.push("windows.requireUntouchedOosTail must be a boolean");
+  }
+  if (windows.requireUntouchedOosTail === true && (!Number.isSafeInteger(untouchedOosTailCandles) || untouchedOosTailCandles <= 0)) {
+    errors.push("windows.untouchedOosTailCandles must be positive when requireUntouchedOosTail is true");
+  }
+  if (Array.isArray(request.candles) && Number.isSafeInteger(untouchedOosTailCandles)
+    && untouchedOosTailCandles >= request.candles.length && untouchedOosTailCandles > 0) {
+    errors.push("windows.untouchedOosTailCandles must leave at least one candle available for evaluation");
+  }
   const requiredTestStep = windows.testCandles + purgeCandles + embargoCandles;
   if (!Number.isSafeInteger(requiredTestStep)) errors.push("windows.testCandles plus label purge and embargo must be a safe integer");
   const strictLabelSeparation = windows.labelHorizonCandles !== undefined || windows.embargoCandles !== undefined || windows.boundaryGapCandles !== undefined || windows.requireLabelHorizon === true;
@@ -162,7 +183,7 @@ function resolveBoundarySeparation(windows) {
   return Object.freeze({ purgeCandles, embargoCandles, effectiveGapCandles: purgeCandles + embargoCandles });
 }
 
-function buildWindowPlan(candles, windows) {
+function buildWindowPlan(candles, windows, evaluationCandleCount = candles.length) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
   const { purgeCandles, embargoCandles, effectiveGapCandles } = resolveBoundarySeparation(windows);
   const plan = [];
@@ -174,7 +195,7 @@ function buildWindowPlan(candles, windows) {
     const validationEndIndex = hasValidation ? validationStartIndex + validationCandles - 1 : null;
     const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + effectiveGapCandles;
     const testEndIndex = testStartIndex + testCandles - 1;
-    if (testEndIndex >= candles.length) break;
+    if (testEndIndex >= evaluationCandleCount) break;
     plan.push(Object.freeze({
       index,
       trainingStartIndex, trainingEndIndex,
@@ -396,12 +417,18 @@ function runWalkForwardRequest(request, options = {}) {
 
   const candles = request.candles;
   const grid = sortedGrid(request.parameterGrid);
-  const plan = buildWindowPlan(candles, request.windows);
+  const untouchedOosTailCandles = request.windows.untouchedOosTailCandles ?? 0;
+  const evaluationCandleCount = candles.length - untouchedOosTailCandles;
+  const plan = buildWindowPlan(candles, request.windows, evaluationCandleCount);
   if (plan.length === 0) {
     return { schemaVersion: 1, requestId: request.id, status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
   }
 
-  const points = modules.researchDataset.candlesToBacktestPoints(candles);
+  // Reserved final candles remain in the dataset provenance hash, but are excluded
+  // from every train/validation/test backtest and from the point array used by the
+  // evaluator. Their outcomes cannot affect candidate selection or reported metrics.
+  const evaluationCandles = candles.slice(0, evaluationCandleCount);
+  const points = modules.researchDataset.candlesToBacktestPoints(evaluationCandles);
   const execConfig = {
     market: request.market,
     initialCash: request.execution.initialCash,
@@ -419,9 +446,8 @@ function runWalkForwardRequest(request, options = {}) {
     const trainPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
     const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
     const testPoints = points.slice(boundary.testStartIndex, boundary.testEndIndex + 1);
-    // Training warms within its own interval, which request validation guarantees is
-    // longer than every candidate lookback. For later segments, initialize from only
-    // earlier scored windows. Purge/embargo candles stay excluded from every strategy.
+    // Training initializes within its own scored interval. Later segments use only
+    // earlier scored windows, never candles inside a purged/embargo gap.
     const trainWarmupPoints = [];
     const validationWarmupPoints = validationPoints == null ? [] : trainPoints;
     const testWarmupPoints = validationPoints == null ? trainPoints : [...trainPoints, ...validationPoints];
@@ -500,9 +526,17 @@ function runWalkForwardRequest(request, options = {}) {
       purgeCandles: separation.purgeCandles,
       embargoCandles: separation.embargoCandles,
       effectiveGapCandles: separation.effectiveGapCandles,
+      untouchedOosTailCandles,
+      evaluationCandleCount,
+      requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
+      strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
       ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }),
       totalWindows: plan.length,
       incompleteFinalWindowPolicy: "EXCLUDED"
+    },
+    untouchedOosTail: {
+      status: untouchedOosTailCandles > 0 ? "UNTOUCHED" : "NOT_CONFIGURED",
+      candleCount: untouchedOosTailCandles
     },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
@@ -520,7 +554,13 @@ function runWalkForwardRequest(request, options = {}) {
   result.hashes = {
     requestSha256: canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
-    windowPlanSha256: canonicalHash(windowsForHash),
+    windowPlanSha256: canonicalHash({
+      windows: windowsForHash,
+      evaluationCandleCount,
+      untouchedOosTailCandles,
+      requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
+      strategyWarmupPolicy: STRATEGY_WARMUP_POLICY
+    }),
     candidateGridSha256: canonicalHash(grid),
     executionCostBasisSha256: canonicalHash(executionCostBasis),
     aggregateResultSha256: canonicalHash(aggregate)
