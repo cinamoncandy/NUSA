@@ -24,8 +24,9 @@ function validateEnvelope(request, record) {
   return { result, verification };
 }
 
-function buildLedgerTrial(request, record, metadata) {
+function buildLedgerTrial(request, record, metadataFor) {
   const { result, verification } = validateEnvelope(request, record);
+  const metadata = metadataFor(request, result);
   const requestSha256 = canonicalHash(request);
   if (result.hashes?.requestSha256 != null && result.hashes.requestSha256 !== requestSha256) {
     throw new Error("WALK_FORWARD_LEDGER_REQUEST_HASH_MISMATCH");
@@ -58,7 +59,7 @@ function buildLedgerTrial(request, record, metadata) {
 }
 
 function buildWalkForwardLedgerTrial(request, record) {
-  return buildLedgerTrial(request, record, (function metadata(input, result) {
+  return buildLedgerTrial(request, record, (input, result) => {
     const candidateGrid = Array.isArray(input.parameterGrid) ? input.parameterGrid : [];
     return {
       candidateGridSha256: result.hashes?.candidateGridSha256 ?? canonicalHash(candidateGrid),
@@ -66,11 +67,11 @@ function buildWalkForwardLedgerTrial(request, record) {
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)
     };
-  })(request, record?.result ?? {}));
+  });
 }
 
 function buildParameterRobustnessLedgerTrial(request, record) {
-  return buildLedgerTrial(request, record, (function metadata(input, result) {
+  return buildLedgerTrial(request, record, (input, result) => {
     const declaredLookCount = Array.isArray(input.candidateGrid)
       ? input.candidateGrid.length
       : Array.isArray(result.candidates) ? result.candidates.length : 0;
@@ -85,7 +86,7 @@ function buildParameterRobustnessLedgerTrial(request, record) {
       experimentKind: "PARAMETER_ROBUSTNESS",
       windowPlanSha256: result.hashes?.oosWindowPlanSha256 ?? canonicalHash(result.oosWindowPlan ?? null)
     };
-  })(request, record?.result ?? {}));
+  });
 }
 
 function appendWalkForwardResult(file, request, record, recordedAt, anchor) {
