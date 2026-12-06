@@ -1,0 +1,23 @@
+current_decision_horizon_authority_map_20261203:
+  work_order: WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP
+  status: READY_FOR_REVIEW
+  pull_request: 3441
+  pull_request_state: OPEN_DRAFT
+  branch: codex/decision-horizon-authority-map-20261203
+  base_main_sha: 60897f9894ce1e4a698841b7afe3a4f0cbaf290e
+  initial_documentation_commit: 0403f505c6fbce243b6486c472c26d5f216db80a
+  previous_pr_metadata_commit: 50b7efd92ce5edacf987cfad058ae672ebb3f4ae
+  architecture_document: docs/NUSA_AI_ARCHITECTURE_V1.md
+  changed_paths:
+    - docs/NUSA_AI_ARCHITECTURE_V1.md
+    - .aipos/work-orders/WO-ARCH-20261203-DECISION-HORIZON-AUTHORITY-MAP.yaml
+    - .aipos/handoffs/2026-12-03-decision-horizon-authority-map.md
+    - .aipos/state.d/current_decision_horizon_authority_map_20261203.yaml
+  authority_impact: none
+  finding: "Existing NUSA contracts keep AI at zero authority and require human approval for production/LIVE; this proposal makes the response-time axis explicit and keeps evaluation windows separate."
+  sources_reviewed: "ADR-0004 through ADR-0013; WO-0050; WO-0051; Alpha Lab phone status v2 design; WO-AI-011."
+  reference_limit: "The supplied article's company examples, reported figures, and formulas were not independently verified and are not used as NUSA evidence."
+  validation: "Documentation-only Draft PR. No local tests or manual market-data access; normal automatic PR CI may include Actual PAPER Public-Market Runtime Evidence. No protected-window, exchange, runtime, host, or release operation was manually performed. Exact-current-head repository checks are pending."
+  ci_observation: "At the last check, PR head 50b7efd92ce5edacf987cfad058ae672ebb3f4ae had standard PR workflows pending or in progress, including Actual PAPER Public-Market Runtime Evidence. Read current PR head for current CI status; no artifacts or logs were opened."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
+  next: "Fresh non-author review and exact-head repository documentation/architecture/AIPOS CI. Owner decides Ready; merge only through the canonical release bot. No host or live release is part of this order."
