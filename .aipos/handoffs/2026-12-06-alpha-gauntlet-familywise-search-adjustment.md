@@ -7,7 +7,7 @@ PR: [#3456](https://github.com/cinamoncandy/NUSA/pull/3456)
 Branch: `codex/wo-research-20261130-alpha-lab-p1-p3`  
 Code commit: `14c37b81ab1293cb0e9a7e50b4b51df36af7a8ff`  
 Parent: `ca2ae49082f0746cfd258a81bc59f9f18494b14c`  
-PR state at implementation start: OPEN / Draft; base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. The implementation and handoff are now published by guarded fast-forward; current PR HEAD is `47aeb64b1a23e9cf6e09a292babe9f5b730a6a97` and exact-head CI is pending.
+PR state at implementation start: OPEN / Draft; base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. The implementation and handoff are now published by guarded fast-forward; current PR HEAD is `264fb987b332aba23648104f4ee65b95b762dcf7`; its exact-head workflows pass as recorded below.
 
 The commit implements the family-wise/data-snooping P1 slice on the existing Walk-Forward and Parameter Robustness paths. It adds no engine, data source, product surface, selection rule, trade permission, or promotion path.
 
@@ -26,7 +26,7 @@ The commit implements the family-wise/data-snooping P1 slice on the existing Wal
 - `pnpm run preflight`: passed; runtime, portability, platform-independent tests, Android release contract, 819 Work Orders, and 919 strict AIPOS YAML files.
 - Scoped ESLint: zero errors; one existing unused-variable warning at `scripts/lib/parameter-robustness-runner.js:173`.
 - `git diff --check`: passed.
-- Exact-head CI for published PR HEAD `47aeb64b1a23e9cf6e09a292babe9f5b730a6a97`: pending. Parent `ca2ae49082f0746cfd258a81bc59f9f18494b14c` had six exact-head workflows passing; parent results are not evidence for this commit.
+- Exact-head workflows at published PR HEAD `264fb987b332aba23648104f4ee65b95b762dcf7` all passed: CI 47673150891; Actual PAPER 47673150897; Activation 47673150937; Transport 47673151089; Capability 47673150958; Broker 47673150935. CI validation, UI, core coverage shards, coverage aggregation, and test passed; two optional causal checks were skipped. The Actual PAPER artifact was not opened.
 
 All execution fixtures used synthetic candles and temporary synthetic ledgers. No market, sealed/blind-window outcome, order-book, or Actual PAPER artifact data was opened. No profitability improvement is claimed.
 
@@ -39,4 +39,4 @@ All execution fixtures used synthetic candles and temporary synthetic ledgers. N
 
 ## Next
 
-Inspect exact-head CI for the published Draft PR and keep the PR Draft. Independent review remains pending. Do not Ready, merge, deploy, activate, or grant authority from these diagnostics.
+Exact-head CI passed at `264fb987b332aba23648104f4ee65b95b762dcf7`. Obtain independent non-author review and continue only non-conflicting P1 work; keep the PR Draft. Do not Ready, merge, deploy, activate, or grant authority from these diagnostics.
