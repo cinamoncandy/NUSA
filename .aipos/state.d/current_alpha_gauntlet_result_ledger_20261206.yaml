@@ -1,12 +1,13 @@
 current_alpha_gauntlet_result_ledger_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: IMPLEMENTATION_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  status: LOCAL_FOLLOW_UP_VALIDATED_EXACT_HEAD_CI_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  implementation_head: 861764f3dd8bee897a7b2f91d007caad94ac0b45
+  implementation_head: 14c37b81ab1293cb0e9a7e50b4b51df36af7a8ff
+  implementation_parent: ca2ae49082f0746cfd258a81bc59f9f18494b14c
   state_key_repair_head: 60edceb6e92f395e68dd2e6e962f288b7fc728f4
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Added pre-test regime reporting and independent look accounting; corrected signed Euler variance-share semantics and the AIPOS state file key."
+  change: "Existing Draft now includes a candidate-by-OOS-window return matrix, cumulative ledger-based family-wise alpha spending, and the existing CSCV PBO diagnostic, all exploration-only."
   validation:
     failed_initial_head: "861764f3dd8bee897a7b2f91d007caad94ac0b45 CI 47665305415 failed only because the state.d root key did not match its filename."
     repair_head_exact_workflows: "6/6 PASS at 60edceb6e92f395e68dd2e6e962f288b7fc728f4: CI 47666344129; PAPER 47666344099; Activation 47666344113; Transport 47666344102; Capability 47666344143; Broker 47666344103."
@@ -19,18 +20,28 @@ current_alpha_gauntlet_result_ledger_20261206:
     javascript_syntax: PASS
     diff_check: PASS
     independent_review: PENDING
+    focused_synthetic_suites: "PASS: 214/214 across Walk-Forward, Parameter Robustness, trial ledger, and search-adjustment suites"
+    cscv_integration: "PASS: 16-window synthetic Walk-Forward run; PBO diagnostic independently recomputed"
+    latest_typescript: "PASS: pnpm exec tsc -p tsconfig.json"
+    latest_preflight: "PASS: pnpm run preflight; 819 work orders and 919 strict YAML files"
+    latest_scoped_eslint: "PASS: 0 errors; one existing unused-variable warning at scripts/lib/parameter-robustness-runner.js:173"
+    publication: PENDING_GUARDED_FAST_FORWARD
+    exact_head_ci: PENDING
     data_access: "Synthetic fixtures only; Actual PAPER artifact not opened; no market, sealed, blind-window outcome, or order-book data accessed"
   implemented:
     - "Pre-test regime context is derived from the last scored close before the test segment; the verifier independently recomputes fields and grouped summary."
-    - "The existing Alpha Lab ledger records conservative declared and observed Walk-Forward model-run counts; family-wise correction remains unimplemented."
+    - "The ledger records the current candidate count separately from model-run counts, reads only verified ledgered WF/Parameter Robustness attempts for cumulative alpha spending, and conservatively falls back to historical declaredLookCount."
+    - "Walk-Forward and Parameter Robustness results contain a net OOS return matrix, one-sided exact sign-test diagnostics with lifetime alpha spending, and a CSCV PBO summary; outputs remain EXPLORATION_ONLY and promotionEligible=false."
     - "Portfolio risk contribution is documented and tested as a signed Euler variance share; existing Sharpe and drawdown consumer conventions were explicit and verified."
     - "The AIPOS state record root key matches its filename."
   limitations:
     - "Equal-weight multi-market baseline is unavailable from the single-market evaluator."
     - "No net R-multiple is reported because no valid per-trade risk unit is declared."
-    - "Family-wise/data-snooping correction remains unimplemented; no registered candidate-level null statistic or p-value is available."
+    - "Sign-test p-values assume independent OOS window signs; this assumption is explicit and is not confirmed by non-overlap alone. Diagnostics are not confirmatory and cannot promote a strategy."
+    - "Only verified ledgered WF/Parameter Robustness attempts are counted. Pre-ledger search history is unknown and cannot be represented as complete historical coverage."
+    - "PBO is a diagnostic and does not establish profitability; no candidate is selected or promoted by these statistics."
     - "Caller-declared label horizon is not derived from or checked against a label definition; same-bar stop/target handling is unsupported by the close-only engine."
     - "Regime summary is descriptive, uses volume-ratio liquidity proxy, and is not a strategy selector or profitability evidence."
     - "No profitability or net-profit improvement is claimed."
-  next: "Obtain independent non-author review; finish remaining P1 statistical and multi-market gaps before MAPIE/TradingAgents. Keep Draft."
+  next: "Publish by guarded fast-forward to the existing Draft PR, verify exact-head CI, then obtain independent review. Equal-weight multi-market baseline, risk-unit-backed R-multiple, label-horizon validation, and adverse same-bar modeling remain separate P1 gaps. Keep Draft."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
