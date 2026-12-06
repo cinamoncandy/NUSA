@@ -1,0 +1,54 @@
+id: WO-RISK-20261206-PORTFOLIO-CORRELATION-PSD
+title: "Fail closed on non-PSD portfolio correlation matrices"
+status: IN_PROGRESS
+created: 2026-12-06
+owner: codex
+reviewer: non-author-validator
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+implementation_branch: codex/portfolio-risk-psd-validation
+authority_impact: paper-risk-evidence-validation-only
+owner_override: "2026-12-06: Owner directed selecting only genuinely useful Scout findings and working on them. Scope is limited to this confirmed PAPER risk evidence validation defect."
+objective: "Reject a non-positive-semidefinite correlation matrix before producing portfolio volatility or risk-contribution evidence."
+source_report: "https://github.com/cinamoncandy/NUSA/issues/2788#issuecomment-7450306524"
+finding:
+  - "Individually bounded pairwise correlations can form a non-PSD matrix. On base 22f1efb, rho_AB=1, rho_AC=1, rho_BC=-1 with equal 0.02 volatilities produced expectedRisk=0.0149071 and contributions [0.6, 0.2, 0.2] without an invalid-evidence reason."
+scope:
+  - "packages/contracts/src/portfolioRiskIntelligence.ts: validate the assembled correlation matrix and return null risk metrics with an explicit reason when invalid."
+  - "packages/contracts/src/portfolioRiskIntelligence.ts: describe risk contribution shares as signed and potentially outside [0,1]."
+  - "packages/contracts/src/portfolioRiskIntelligence.test.ts: regression for invalid 3-asset matrix and a valid singular rho=-1 hedge control."
+acceptance_criteria:
+  - "The 3-asset matrix [[1,1,1],[1,1,-1],[1,-1,1]] is rejected with CORRELATION_MATRIX_NOT_PSD; expectedRisk and riskContributions are null."
+  - "A valid positive-semidefinite singular 2-asset rho=-1 hedge remains accepted and retains signed contribution shares summing to approximately 1."
+  - "Existing missing, non-finite, and out-of-range correlation cases remain fail-closed."
+  - "No new dependencies, services, data paths, thresholds, trading rules, or authority are added."
+  - "TypeScript compilation, focused tests, repository preflight, and exact-head CI pass; an independent non-author Validator reproduces the new boundary tests."
+verification_commands:
+  - "node ./node_modules/typescript/bin/tsc -p tsconfig.json"
+  - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/packages/contracts/src/portfolioRiskIntelligence.test.js"
+  - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
+implementation_progress:
+  - "Added pivoted Schur-complement PSD validation before portfolio risk calculation; invalid correlation matrices now return null risk metrics with CORRELATION_MATRIX_NOT_PSD."
+  - "Corrected the contributionShare contract comment and added invalid-matrix, valid singular-hedge, and pivoting regression cases."
+local_verification:
+  typescript_compile: PASS
+  focused_test_files: "PASS: portfolio risk contract plus two mobile portfolio integration files; 0 failures"
+  preflight_constituents: PASS
+  aipos_yaml: "PASS: 911 tracked YAML files parse strictly with no duplicate keys"
+  diff_check: PASS
+  repository_truth: "BLOCKED: shallow checkout lacks historical AIPOS base commit f875980e4ff9111ab576f1e93294fae510d07167; not a source-code failure"
+  independent_validator: "PASS: non-author read-only source review and pivot/singularity probes; not CI or Release approval"
+  exact_head_ci: PENDING
+not_changed:
+  - "No PAPER/LIVE execution, order or transfer path, risk limit, capital threshold, strategy rule, or release authority."
+  - "No sealed data, market data, Marquee API, external service, or performance claim."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+next_action: "Implement the scoped validator and regression tests, then request exact-head independent validation. Keep the branch Draft and do not merge or deploy."

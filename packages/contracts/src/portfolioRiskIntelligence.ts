@@ -55,7 +55,7 @@ export interface PortfolioExposure {
 
 export interface PortfolioRiskContribution {
   readonly market: string;
-  /** Share of total portfolio variance attributable to this asset, 0..1. */
+  /** Signed share of total portfolio variance; hedges can make a share negative or greater than 1. */
   readonly contributionShare: number;
 }
 
@@ -76,6 +76,48 @@ export interface PortfolioRiskSummary {
 
 function correlationKey(a: string, b: string): string {
   return a <= b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function isPositiveSemidefinite(matrix: readonly (readonly number[])[]): boolean {
+  const size = matrix.length;
+  const residual = matrix.map((row) => [...row]);
+  // Pivoted Schur-complement elimination accepts singular valid matrices while tolerating roundoff.
+  const tolerance = 1e-10;
+
+  for (let pivot = 0; pivot < size; pivot += 1) {
+    let largestDiagonal = pivot;
+    for (let index = pivot + 1; index < size; index += 1) {
+      if (residual[index][index] > residual[largestDiagonal][largestDiagonal]) largestDiagonal = index;
+    }
+    if (largestDiagonal !== pivot) {
+      [residual[pivot], residual[largestDiagonal]] = [residual[largestDiagonal], residual[pivot]];
+      for (let row = 0; row < size; row += 1) {
+        [residual[row][pivot], residual[row][largestDiagonal]] = [residual[row][largestDiagonal], residual[row][pivot]];
+      }
+    }
+
+    const diagonal = residual[pivot][pivot];
+    if (diagonal < -tolerance) return false;
+    if (diagonal <= tolerance) {
+      for (let row = pivot; row < size; row += 1) {
+        for (let column = pivot; column < size; column += 1) {
+          if (Math.abs(residual[row][column]) > tolerance) return false;
+        }
+      }
+      return true;
+    }
+
+    for (let row = pivot + 1; row < size; row += 1) {
+      for (let column = row; column < size; column += 1) {
+        const value = residual[row][column]
+          - (residual[row][pivot] * residual[column][pivot]) / diagonal;
+        residual[row][column] = value;
+        residual[column][row] = value;
+      }
+    }
+  }
+
+  return true;
 }
 
 function validateRequiredNumerics(input: PortfolioRiskIntelligenceInput): void {
@@ -158,6 +200,14 @@ function computeRiskContributions(
   }
   if (invalidCorrelations.length > 0) {
     reasons.push(`CORRELATION_INVALID:${invalidCorrelations.join(",")}`);
+    return { contributions: null, portfolioVolatility: null, maxCorrelation: null };
+  }
+
+  const correlationMatrix = assets.map((asset, row) => assets.map((other, column) => (
+    row === column ? 1 : correlations[correlationKey(asset.market, other.market)]
+  )));
+  if (!isPositiveSemidefinite(correlationMatrix)) {
+    reasons.push("CORRELATION_MATRIX_NOT_PSD");
     return { contributions: null, portfolioVolatility: null, maxCorrelation: null };
   }
 

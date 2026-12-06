@@ -93,6 +93,60 @@ describe("portfolio risk intelligence", () => {
     assert.ok(invalidVolatility.insufficientEvidenceReasons.includes("VOLATILITY_INVALID:ETH-USD"));
   });
 
+  it("fails closed when bounded pairwise correlations form a non-PSD matrix", () => {
+    const result = summarizePortfolioRisk({
+      equity: 1000,
+      assets: [
+        { market: "A", marketValue: 1000 / 3 },
+        { market: "B", marketValue: 1000 / 3 },
+        { market: "C", marketValue: 1000 / 3 },
+      ],
+      correlations: { "A|B": 1, "A|C": 1, "B|C": -1 },
+      volatility: { A: 0.02, B: 0.02, C: 0.02 },
+    });
+
+    assert.equal(result.riskContributions, null);
+    assert.equal(result.expectedRisk, null);
+    assert.ok(result.insufficientEvidenceReasons.includes("CORRELATION_MATRIX_NOT_PSD"));
+  });
+
+  it("accepts a valid singular hedge matrix and reports signed risk contributions", () => {
+    const result = summarizePortfolioRisk({
+      equity: 1000,
+      assets: [{ market: "A", marketValue: 500 }, { market: "B", marketValue: 500 }],
+      correlations: { "A|B": -1 },
+      volatility: { A: 0.02, B: 0.03 },
+    });
+    const contributions = result.riskContributions ?? [];
+    const contributionA = contributions.find((entry) => entry.market === "A")?.contributionShare;
+    const contributionB = contributions.find((entry) => entry.market === "B")?.contributionShare;
+
+    assert.ok(Math.abs((result.expectedRisk ?? 0) - 0.005) < 1e-9);
+    assert.ok(Math.abs((contributionA ?? 0) + 2) < 1e-9);
+    assert.ok(Math.abs((contributionB ?? 0) - 3) < 1e-9);
+    assert.ok(Math.abs(contributions.reduce((sum, entry) => sum + entry.contributionShare, 0) - 1) < 1e-9);
+  });
+
+  it("accepts positive-definite matrices and rejects non-PSD matrices that require pivoting", () => {
+    const assets = ["A", "B", "C"].map((market) => ({ market, marketValue: 1000 / 3 }));
+    const positiveDefinite = summarizePortfolioRisk({
+      equity: 1000,
+      assets,
+      correlations: { "A|B": 0.9, "A|C": 0.5, "B|C": 0.8 },
+      volatility: { A: 0.02, B: 0.02, C: 0.02 },
+    });
+    const nonPsd = summarizePortfolioRisk({
+      equity: 1000,
+      assets,
+      correlations: { "A|B": 0.9, "A|C": 0.5, "B|C": -0.9 },
+      volatility: { A: 0.02, B: 0.02, C: 0.02 },
+    });
+
+    assert.notEqual(positiveDefinite.expectedRisk, null);
+    assert.equal(nonPsd.expectedRisk, null);
+    assert.ok(nonPsd.insufficientEvidenceReasons.includes("CORRELATION_MATRIX_NOT_PSD"));
+  });
+
   it("computes risk contributions and expected risk when correlations and volatility are supplied", () => {
     const result = summarizePortfolioRisk({
       equity: 1000,

@@ -1,0 +1,17 @@
+current_portfolio_correlation_psd_validation_20261206:
+  work_order: WO-RISK-20261206-PORTFOLIO-CORRELATION-PSD
+  status: IN_PROGRESS
+  branch: codex/portfolio-risk-psd-validation
+  base_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  finding: "Individually valid pairwise correlations formed a non-PSD matrix that was accepted as risk evidence."
+  validation:
+    typescript_compile: PASS
+    focused_portfolio_and_mobile_tests: "PASS: 3 files, 0 failures"
+    preflight_constituent_checks: PASS
+    aipos_yaml: PASS
+    git_diff_check: PASS
+    repository_truth: "BLOCKED: shallow checkout lacks historical AIPOS base commit f875980e4ff9111ab576f1e93294fae510d07167; not a source-code failure"
+    independent_validator: "PASS: non-author read-only source review and pivot/singularity probes; not CI or Release approval"
+    exact_head_ci: PENDING
+  next: "Reconcile the shallow-history repository-truth check, then obtain non-author review and exact-head CI on a Draft PR."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
