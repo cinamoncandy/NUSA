@@ -1,17 +1,27 @@
 # Alpha Gauntlet next gate: owner decision packet
 
-**Status:** DRAFT FOR OWNER DECISION. This packet records unresolved contract fields; it does not approve a model, risk policy, data access, experiment, or implementation.
+**Status:** OWNER APPROVED FOR CANDIDATE-LEVEL NET-R AGGREGATION ONLY. The approval below does not approve a model, risk policy, data access, experiment, or terminal audit.
 
-**Candidate:** local branch `codex/alpha-gauntlet-p1-consolidated-20261206`, code commit `231b0dd512f6415c606236d05b132107468ef82d`, latest documentation commit `0a13402ef7f876929e70f6fb3040518d309b7eeb`.
+**Candidate:** local branch `codex/alpha-gauntlet-p1-consolidated-20261206`, code commit `9d3b53a44684294463209d2f38c31c07ff9a577f`. AIPOS validation evidence was refreshed after this code commit; no remote PR or review is claimed.
 
 The implementation remains `P1_CORE_INCOMPLETE`; candidate decisions remain `NOT_ELIGIBLE`. The current code is PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED. No real or sealed data was accessed, and no experiment was run.
 
-## Contracts needed before more evaluator implementation
+## Owner-approved net-R aggregation addendum
 
-1. **Net R provider and candidate aggregation**
-   - The existing per-trade contract is already defined: after-cost matched-trade PnL divided by the positive initial-risk amount supplied by the risk layer at entry; partial exits allocate that risk proportionally; missing risk stays unavailable.
-   - Identify the actual risk-layer provider/interface that the serialized Gauntlet may call, or state that no provider will be integrated.
-   - Define one candidate-level statistic over available per-trade net R, including how missing values, unmatched/open trades, and the minimum trade count are handled. No implementation may infer risk from PnL, drawdown, or price movement.
+On 2026-12-06 the owner approved the following candidate-level contract for the existing Net-R work order:
+
+- The candidate statistic is the arithmetic mean across completed original entry lots. Group all partial exit rows by originating BUY entry-lot ID, sum after-cost net PnL within each lot, and divide once by that lot's positive initial risk amount.
+- Any closed lot with missing, invalid, inconsistent, or non-finite risk/PnL makes the entire candidate aggregate unavailable. Do not omit incomplete lots.
+- Any open position at the end of an outer test fold makes that fold and the candidate aggregate unavailable. Do not treat open PnL as zero or infer a mark-to-market R rule.
+- Require at least 30 completed entry lots for every candidate in every outer test fold. A larger preregistered power-analysis minimum supersedes 30. This is only a sample floor; it does not prove significance or eligibility.
+- The serialized risk provider remains `NONE`; this approval defines aggregation only. Net-R remains unavailable until a separately approved provider is integrated.
+
+The child work order records this scope amendment and adds the independent verifier path. The candidate remains `NOT_ELIGIBLE` and P1 remains incomplete.
+
+## Other unresolved contracts before evaluator integration
+
+1. **Actual net-R provider**
+   - No current provider is approved or configured. Do not infer risk from PnL, drawdown, or price movement. Serialized results must remain unavailable until a separate provider decision and integration.
 
 2. **Stop/target level source for OHLC execution**
    - Name the approved source and type of absolute stop and target levels.

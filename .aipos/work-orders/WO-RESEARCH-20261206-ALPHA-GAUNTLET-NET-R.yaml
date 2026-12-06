@@ -11,15 +11,23 @@ owner_decision: >-
   amount supplied by the existing risk layer at trade entry; calculate after-cost
   realized PnL divided by that amount; mark missing or non-positive values unavailable;
   never infer the denominator from loss, drawdown, or PnL. Proceed with this item only.
+  On 2026-12-06 the owner also approved the candidate aggregation addendum: arithmetic
+  mean across completed original entry lots, grouping partial exits by entry-lot ID;
+  any missing/invalid closed-lot risk or PnL makes the aggregate unavailable; an open
+  position makes the fold unavailable without zero-filling; require at least 30
+  completed entry lots per candidate per outer test fold (or a larger preregistered
+  power-analysis minimum). This is a sample floor, not significance or eligibility.
+  The actual serialized risk provider remains NONE; this approval defines aggregation
+  only and does not add a provider or permit risk inference.
 
 coordination:
   duplicate_check:
     checked_on: 2026-12-06
-    result: "Read-only repository search found no per-trade initial-risk provider in PaperRiskPolicy, BacktestConfig, MatchedTrade, or the current Alpha Gauntlet runners. Existing maxRealizedLoss is cumulative and is not a per-trade denominator."
+    result: "Read-only repository search found no per-trade initial-risk provider or competing candidate-level net-R aggregation contract in the active Alpha Gauntlet work orders/state. Existing maxRealizedLoss is cumulative and is not a per-trade denominator."
     related_work:
       - "WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3: parent Gauntlet evaluator; remains IN_PROGRESS."
       - "WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON: depends on reviewed P1 and remains blocked."
-  lease: "Local implementation lease acquired for branch codex/alpha-gauntlet-p1-net-r-20261206, based on the existing P1 candidate head 9b5e6a42a5857c038e9f9b21721a4aa709de06e8. This work order does not overlap the other four separately approved evaluator contracts."
+  lease: "Local implementation lease for the 2026-12-06 owner-approved aggregation addendum is on branch codex/alpha-gauntlet-p1-consolidated-20261206, starting at candidate HEAD cae0d8db3d25c87f8e83d3ebd8d0b3a167048026. The existing per-trade implementation remains from code commit 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a. This work order does not overlap the other separately approved evaluator contracts."
 
 objective: >-
   Preserve a trustworthy per-trade risk denominator and after-cost net R multiple in
@@ -31,7 +39,11 @@ scope:
   contract:
     - "A successful BUY fill may receive an optional initialRiskAmount from an explicitly supplied risk-layer resolver. The value is the total quote-currency risk amount for that filled entry lot, calculated by the risk layer at entry."
     - "For each FIFO matched exit quantity, allocate the entry lot's initial risk proportionally to the closed quantity. Record both the original entry risk amount and the allocated risk amount."
-    - "netRMultiple is the matched trade's after-cost netPnL divided by allocatedRiskAmount. No aggregate candidate statistic is defined by this order."
+    - "netRMultiple is the matched trade's after-cost netPnL divided by allocatedRiskAmount. Candidate net-R is the arithmetic mean of per-entry-lot net R across completed original entry lots."
+    - "Partial matched exits are grouped by the originating BUY entry-lot ID before candidate aggregation; an entry lot contributes exactly once, using the sum of its after-cost netPnL divided by its positive initialRiskAmount. Partial exit rows must not count as independent lots."
+    - "If any closed entry lot has missing, invalid, inconsistent, or non-finite risk/PnL metadata, the entire candidate aggregate is UNAVAILABLE; do not silently omit a row or lot."
+    - "Any open position at the end of an outer test fold makes candidate net-R unavailable for that fold and for the candidate aggregate; do not zero-fill open PnL or infer mark-to-market R."
+    - "Require at least 30 completed entry lots for the candidate in each outer test fold. If an applicable preregistered power analysis requires more, use the larger floor. The floor is a sample-size condition only, not evidence of statistical significance, promotion, or eligibility."
     - "No resolver, missing amount, non-finite amount, zero/negative amount, resolver exception, or invalid PnL must produce an explicit UNAVAILABLE reason. Do not derive or substitute risk from maxRealizedLoss, drawdown, entry price, exit price, or realized PnL."
     - "Risk metadata must not change broker decisions, fill price, position size, or order result. Existing Gauntlet JSON requests have no approved risk-layer resolver; they must continue to report net R unavailable and remain P1-ineligible."
   allowed_paths:
@@ -40,16 +52,19 @@ scope:
     - "tests/backtest-analytics.test.js"
     - "tests/walk-forward-gauntlet.test.js"
     - "scripts/lib/walk-forward-runner.js"
+    - "scripts/lib/walk-forward-verifier.js"
     - ".aipos/work-orders/WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R.yaml"
     - ".aipos/work-orders/WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3.yaml"
     - ".aipos/state.d/current_alpha_gauntlet_net_r_20261206.yaml"
     - ".aipos/state.d/current_alpha_gauntlet_p1_20261205.yaml"
     - ".aipos/handoffs/2026-12-06-alpha-gauntlet-net-r.md"
+    - ".aipos/handoffs/2026-12-06-alpha-gauntlet-next-gate-decision-packet.md"
     - ".aipos/handoffs/2026-12-05-alpha-gauntlet-p1.md"
   forbidden:
     - "Changing PaperRiskPolicy limits or introducing stop/target behavior."
     - "Changing broker, live order, capital, permissions, production, cloud/mobile, or release behavior."
     - "Inferring risk denominators from realized loss, drawdown, PnL, or price movement."
+    - "Treating the sample floor as a significance result or candidate eligibility; enabling an actual serialized risk provider."
     - "Reading market data, research manifests, registry/checkpoint, Cohort1, sealed holdout, or order-book values; running any experiment or model comparison."
     - "Changing equal-weight fills, OHLC execution, compute isolation, or terminal holdout contracts, each of which has its own owner-approved work order."
 
@@ -60,17 +75,19 @@ acceptance:
   - "Missing and invalid risk amounts remain UNAVAILABLE with fixed reason codes; no fallback inference exists."
   - "Synthetic tests prove resolver non-interference, BUY-only invocation, missing/invalid/throwing behavior, and partial-exit allocation."
   - "The serialized Gauntlet runner continues to expose the absent risk-layer source as a blocker and cannot promote a candidate based on this contract alone."
+  - "Candidate aggregation groups all partial exits per entry lot, fails closed for missing/invalid lot metadata and open positions, reports per-fold and per-market counts, and records the 30-lot-per-fold sample floor without changing candidate decisions."
+  - "The independent verifier recomputes the candidate aggregate from per-fold summary evidence and rejects tampered status, mean, counts, open-position handling, or sample-floor fields."
   - "Only synthetic tests and source-level checks are used. No data experiment, external push, PR, review, Ready transition, merge, or release."
 
 implementation_progress:
-  branch: codex/alpha-gauntlet-p1-net-r-20261206
-  base_sha: 9b5e6a42a5857c038e9f9b21721a4aa709de06e8
-  code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
-  completed: "The existing backtest contract now accepts an optional provenance-only risk-layer resolver, attaches explicit AVAILABLE/UNAVAILABLE net-R metadata to matched trades, and allocates entry risk proportionally across partial FIFO exits. The resolver is called only after a successful BUY fill and cannot change broker execution. The serialized Gauntlet request still has no provider, so its R metric remains unavailable and candidates remain ineligible."
-  validation: "Existing backtest analytics tests were run against the edited TypeScript source via Node 24 experimental type transformation and an ephemeral extension-resolution loader: 10/10 PASS. Walk-forward/parameter-robustness synthetic suites: 20/20 PASS. Platform-independent test validator, changed JavaScript syntax, git diff --check, AIPOS work-order status and YAML validation (912 files) PASS. A static TypeScript build and pnpm preflight were not run: no tsc/dependencies are installed in this sparse worktree."
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: cae0d8db3d25c87f8e83d3ebd8d0b3a167048026
+  code_commit: 9d3b53a44684294463209d2f38c31c07ff9a577f
+  prior_per_trade_code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
+  completed: "The existing backtest contract accepts an optional provenance-only risk-layer resolver and attaches explicit AVAILABLE/UNAVAILABLE net-R metadata to matched trades. This commit adds candidate aggregation by original BUY entry-lot ID, combines partial exits before division, fails closed for invalid closed-lot risk/PnL and open fold positions, reports the 30-lot-per-fold floor separately, and adds an independent summary-evidence verifier. The resolver remains metadata-only; serialized Gauntlet risk provider is hard-coded NONE, net R remains unavailable, and candidate decisions remain NOT_ELIGIBLE_P1_CORE_INCOMPLETE."
+  validation: "At code commit 9d3b53a44684294463209d2f38c31c07ff9a577f: focused synthetic backtest/Gauntlet tests 40/40 PASS; focused ESLint PASS; pnpm run build PASS (changed-test fast gate skipped outside primary PR CI); pnpm run validate:full PASS including preflight, runtime, portability, platform-independent tests, Android contract, 922-file AIPOS YAML, architecture, AI zero-authority, and safety checks. Final documentation diff check also passed. No full pnpm test run because the sparse checkout omits the protected Cohort1 preregistration input. Only synthetic fixtures were used."
   unresolved:
     - "No existing risk layer currently supplies initialRiskAmount; no actual Gauntlet run can produce available net R."
-    - "Candidate-level aggregation of per-trade R is intentionally outside this order; per-trade values only are defined."
-    - "Independent review and exact-head full validation remain pending."
-  next: "Finish only this per-trade provenance contract and tests. Then stop; do not proceed to the next owner-approved contract until this scoped head is validated and reviewed."
+    - "Independent exact-head review remains pending; no PR was opened and this local commit has not been pushed."
+  next: "Stop implementation here and obtain independent exact-head review of code commit 9d3b53a44684294463209d2f38c31c07ff9a577f. Do not enable a risk provider, start another evaluator contract, or access data/experiments."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
