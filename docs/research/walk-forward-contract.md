@@ -197,6 +197,41 @@ independent verifier recomputes this drawdown and the risk-metric arithmetic fro
 recorded PASS-window summaries and curves; it does not rerun BacktestEngine or rebuild
 fills from raw trades.
 
+### Predeclared regime split
+
+An optional `regimeSplit.classifierConfig` reuses the existing trailing OHLCV market
+regime classifier. For each window, regime attribution is taken at the last scored
+close strictly before that window's test segment: `validationEndIndex` when validation
+is configured, otherwise `trainingEndIndex`. The classifier receives only the candle
+prefix through that index; the independently implemented verifier derives trend,
+realized volatility, and volume-ratio liquidity from the same prefix and checks the
+reported timestamp is no later than the test start. The configuration hash and fixed
+policy id are included in the window-plan hash. A required split without a valid
+configuration fails closed.
+
+Regime groups include `UNKNOWN` dimensions rather than dropping them. Liquidity is a
+volume-ratio proxy, not observed order-book depth. Regime summaries are descriptive
+only and do not select a strategy or imply regime-specific profitability.
+
+The future-mutation check follows the failure-detection pattern in Freqtrade's
+[Lookahead Analysis](https://www.freqtrade.io/en/stable/lookahead-analysis/) and
+[Recursive Analysis](https://www.freqtrade.io/en/stable/recursive-analysis/): a synthetic
+test changes candles from the test boundary onward and requires that pre-test regime
+context to remain identical. The walk-forward verifier also re-derives the label from
+the allowed prefix instead of trusting the runner's stored label. No Freqtrade code or
+runtime dependency is imported.
+
+### Evaluation look accounting
+
+The result records a conservative upper bound over planned windows: every parameter
+candidate in training, up to the top three eligible candidates in validation, one
+selected candidate test run, and one fixed 5/20 benchmark run per window. The verifier
+recomputes the declared upper bound and observed run counts from the request and result.
+This records model backtest runs; cash and buy-and-hold are reference baselines, not
+searched parameter candidates. The current evaluator has no registered null statistic
+or candidate p-values, so it explicitly reports that family-wise correction was not
+applied. All results remain exploration-only and cannot nominate a statistical pass.
+
 ## Hash-chained result ledger
 
 Persisted runs through `scripts/run-walk-forward.js` and
@@ -213,9 +248,7 @@ The CLIs append to the ledger before writing the result file. If the append fail
 no result file is written. If writing the result file fails after a successful
 append, the attempt remains in the ledger and the CLI exits non-zero. The external
 anchor detects removal or replacement relative to the supplied checkpoint; the
-caller-supplied time is not trusted-clock evidence. This ledger currently records
-the declared count per request; cumulative family-wise correction and connection
-to DSR/PBO evidence are still incomplete.
+caller-supplied time is not trusted-clock evidence. For Walk-Forward rows, the ledger binds the conservative declared evaluation upper bound and observed model-run count; Parameter Robustness rows retain declared candidate count. This is accounting only: cumulative family-wise correction and connection to DSR/PBO evidence remain incomplete.
 
 
 ## Determinism and hashing
@@ -243,7 +276,7 @@ window was used), and recomputes every hash from the result's own recorded field
   screening signal, not proof.
 - The parameter grid itself is a researcher choice; a different grid can produce a
   different "most robust" parameter.
-- No market-regime segmentation is performed here (that is a separate, later study).
+- Optional pre-test regime reporting is descriptive and depends on the declared trailing OHLCV classifier configuration; it does not select strategies or establish regime-specific profitability.
 - Dataset quality PASS does not imply the dataset is representative of future markets.
 - The reused Backtest Engine applies configured `spreadBps`/`slippageBps` constants and
   optional caller-declared minimum-notional/maximum-fill-ratio constraints, but does not

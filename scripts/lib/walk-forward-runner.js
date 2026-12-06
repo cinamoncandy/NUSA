@@ -47,13 +47,15 @@ const STRATEGY_WARMUP_POLICY = Object.freeze({
   gaps: "PURGE_AND_EMBARGO_EXCLUDED"
 });
 
-function loadProductionModules(repositoryRoot) {
+function loadProductionModules(repositoryRoot, includeRegimeClassifier = false) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
-  return {
+  const modules = {
     researchDataset: require(path.join(distRoot, "cloud", "researchDataset.js")),
     backtestEngine: require(path.join(distRoot, "strategy", "backtestEngine.js")),
     strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js"))
   };
+  if (includeRegimeClassifier) modules.marketRegime = require(path.join(distRoot, "strategy", "marketRegime.js"));
+  return modules;
 }
 
 function isPositiveInteger(value) { return Number.isInteger(value) && value > 0; }
@@ -103,6 +105,22 @@ function validateRequest(request, modules) {
   } else {
     try { modules.researchDataset.validateResearchCandles(request.candles, { allowMissing: false }); }
     catch (error) { errors.push(`candles failed validation: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+
+  const regimeSplit = request.regimeSplit;
+  if (regimeSplit !== undefined) {
+    if (regimeSplit == null || typeof regimeSplit !== "object" || Array.isArray(regimeSplit)) {
+      errors.push("regimeSplit must be an object when supplied");
+    } else {
+      if (regimeSplit.required !== undefined && typeof regimeSplit.required !== "boolean") errors.push("regimeSplit.required must be a boolean");
+      if (regimeSplit.classifierConfig === undefined) {
+        if (regimeSplit.required === true) errors.push("regimeSplit.classifierConfig is required when regimeSplit.required is true");
+      } else {
+        if (!modules.marketRegime) errors.push("market regime classifier module is unavailable");
+        else try { modules.marketRegime.calculateRegimeClassifierId(regimeSplit.classifierConfig); }
+        catch (error) { errors.push("regimeSplit.classifierConfig is invalid: " + (error instanceof Error ? error.message : String(error))); }
+      }
+    }
   }
 
   const windows = request.windows ?? {};
@@ -297,7 +315,7 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
 
   if (!validationPoints) {
     const winner = rankedByTraining[0];
-    return { selected: winner.param, trainResult: winner.result, validationResult: null, selectionReason: "highest eligible train-only RETURN_OVER_DRAWDOWN score (no validation window configured)" };
+    return { selected: winner.param, trainResult: winner.result, validationResult: null, validationCandidateCount: 0, selectionReason: "highest eligible train-only RETURN_OVER_DRAWDOWN score (no validation window configured)" };
   }
 
   const shortlist = rankedByTraining.slice(0, Math.min(VALIDATION_SHORTLIST_SIZE, rankedByTraining.length));
@@ -310,7 +328,32 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
     { param: b.param, result: b.validationResult }
   ));
   const winner = withValidation[0];
-  return { selected: winner.param, trainResult: winner.result, validationResult: winner.validationResult, selectionReason: `best validation RETURN_OVER_DRAWDOWN score among top ${shortlist.length} training-ranked candidates` };
+  return { selected: winner.param, trainResult: winner.result, validationResult: winner.validationResult, validationCandidateCount: shortlist.length, selectionReason: `best validation RETURN_OVER_DRAWDOWN score among top ${shortlist.length} training-ranked candidates` };
+}
+
+function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCount, validationConfigured) {
+  const validationLimitPerWindow = validationConfigured ? Math.min(VALIDATION_SHORTLIST_SIZE, gridCount) : 0;
+  const declaredLookCount = plannedWindowCount * (gridCount + validationLimitPerWindow + 2);
+  const trainingCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.trainingCandidates ?? 0), 0);
+  const validationCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.validationCandidates ?? 0), 0);
+  const selectedTestCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.selectedTestCandidate ?? 0), 0);
+  const fixedParameterBenchmarkEvaluations = plannedWindowCount;
+  const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
+    + selectedTestCandidateEvaluations + fixedParameterBenchmarkEvaluations;
+  return {
+    contractId: "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1",
+    basis: "MODEL_BACKTEST_RUNS; CASH_AND_BUY_HOLD_ARE_REFERENCE_BASELINES_NOT_SEARCHED_CANDIDATES",
+    declaredLookCount,
+    observedLookCount,
+    trainingCandidateEvaluations,
+    validationCandidateEvaluations,
+    selectedTestCandidateEvaluations,
+    fixedParameterBenchmarkEvaluations,
+    plannedWindowCount,
+    candidateCount: gridCount,
+    validationLimitPerWindow,
+    correctionStatus: "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE"
+  };
 }
 
 function summarize(result) {
@@ -457,7 +500,95 @@ function summarizeOosWindowRiskMetrics(passedWindows, testWindowCandles, candleI
   };
 }
 
-function buildAggregate(windowResults, initialCash, testWindowCandles, candleInterval) {
+function classifyWindowRegime(modules, candles, boundary, config) {
+  const sourceEndIndex = boundary.validationEndIndex ?? boundary.trainingEndIndex;
+  const sourceCandles = candles.slice(0, sourceEndIndex + 1);
+  const timeline = modules.marketRegime.buildRegimeTimeline(sourceCandles, config);
+  const regime = timeline.points[timeline.points.length - 1].regime;
+  return {
+    contractId: "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1",
+    classifierId: timeline.classifierId,
+    classifierVersion: regime.classifierVersion,
+    attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+    sourceEndIndex,
+    sourceCloseTime: regime.timestamp,
+    testStartTime: candles[boundary.testStartIndex].openTime,
+    trend: regime.trend,
+    volatility: regime.volatility,
+    liquidity: regime.liquidity,
+    confidence: regime.confidence,
+    evidence: {
+      returnLookback: regime.evidence.returnLookback ?? null,
+      realizedVolatility: regime.evidence.realizedVolatility ?? null,
+      volumeRatio: regime.evidence.volumeRatio ?? null
+    }
+  };
+}
+
+function buildRegimeSplitSummary(windowResults, config, classifierId) {
+  const passed = windowResults.filter((window) => window.status === "PASS");
+  const contexts = windowResults.map((window) => window.regimeContext).filter(Boolean);
+  if (!config) {
+    return {
+      contractId: "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1",
+      status: "NOT_CONFIGURED",
+      classifierId: null,
+      classifierConfigSha256: null,
+      attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+      inputBasis: "CLOSED_OHLCV; LIQUIDITY_IS_VOLUME_RATIO_PROXY_NOT_ORDER_BOOK",
+      windowCount: windowResults.length,
+      passedWindowCount: passed.length,
+      classifiedWindowCount: 0,
+      unknownWindowCount: 0,
+      byRegime: {}
+    };
+  }
+
+  const groups = new Map();
+  for (const window of passed) {
+    const context = window.regimeContext;
+    if (!context) continue;
+    const key = context.trend + "|" + context.volatility + "|" + context.liquidity;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(window);
+  }
+  const byRegime = {};
+  for (const key of [...groups.keys()].sort()) {
+    const group = groups.get(key);
+    const returns = group.map((window) => window.test.summary.totalReturn);
+    const sorted = [...returns].sort((a, b) => a - b);
+    byRegime[key] = {
+      windowCount: group.length,
+      positiveWindowCount: returns.filter((value) => value > 0).length,
+      meanNetReturn: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
+      compoundedNetReturn: compoundedSequence(returns),
+      worstWindowNetReturn: sorted.length ? sorted[0] : null,
+      bestWindowNetReturn: sorted.length ? sorted[sorted.length - 1] : null,
+      maxWindowDrawdown: Math.max(...group.map((window) => window.test.summary.maxDrawdown)),
+      totalTrades: group.reduce((sum, window) => sum + window.test.summary.tradeCount, 0),
+      totalFees: group.reduce((sum, window) => sum + window.test.summary.fees, 0),
+      totalTradingCost: group.reduce((sum, window) => sum + window.test.summary.totalTradingCost, 0)
+    };
+  }
+  const unknownWindowCount = contexts.filter((context) => context.trend === "UNKNOWN"
+    || context.volatility === "UNKNOWN" || context.liquidity === "UNKNOWN").length;
+  const missingContext = windowResults.length - contexts.length;
+  return {
+    contractId: "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1",
+    status: passed.length === 0 ? "NO_PASS_WINDOWS" : (missingContext > 0 || unknownWindowCount > 0 ? "PARTIAL_UNKNOWN" : "REPORTED"),
+    classifierId,
+    classifierConfigSha256: canonicalHash(config),
+    attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+    inputBasis: "CLOSED_OHLCV; LIQUIDITY_IS_VOLUME_RATIO_PROXY_NOT_ORDER_BOOK",
+    windowCount: windowResults.length,
+    passedWindowCount: passed.length,
+    classifiedWindowCount: contexts.length,
+    unknownWindowCount,
+    byRegime
+  };
+}
+
+function buildAggregate(windowResults, initialCash, testWindowCandles, candleInterval, regimeConfig, regimeClassifierId, lookAccounting) {
   const passed = windowResults.filter((w) => w.status === "PASS");
   const testReturns = passed.map((w) => w.test.summary.totalReturn);
   const profitable = testReturns.filter((r) => r > 0).length;
@@ -567,6 +698,8 @@ function buildAggregate(windowResults, initialCash, testWindowCandles, candleInt
     aggregateMaxDrawdown,
     maxDrawdownConvention: "PEAK_TO_TROUGH_FRACTION_OF_SEQUENTIALLY_COMPOUNDED_PASS_TEST_MARK_TO_MARKET_EQUITY",
     riskMetrics: summarizeOosWindowRiskMetrics(passed, testWindowCandles, candleInterval),
+    regimeSplit: buildRegimeSplitSummary(windowResults, regimeConfig, regimeClassifierId),
+    lookAccounting,
     averageTestReturn: average,
     medianTestReturn: median,
     worstTestReturn: sorted.length ? sorted[0] : 0,
@@ -605,7 +738,7 @@ function buildWarnings(aggregate, _windowResults) {
 
 function runWalkForwardRequest(request, options = {}) {
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
-  const modules = loadProductionModules(repositoryRoot);
+  const modules = loadProductionModules(repositoryRoot, request?.regimeSplit?.classifierConfig != null);
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
@@ -650,13 +783,16 @@ function runWalkForwardRequest(request, options = {}) {
     const trainWarmupPoints = [];
     const validationWarmupPoints = validationPoints == null ? [] : trainPoints;
     const testWarmupPoints = validationPoints == null ? trainPoints : [...trainPoints, ...validationPoints];
+    const regimeContext = request.regimeSplit?.classifierConfig
+      ? classifyWindowRegime(modules, candles, boundary, request.regimeSplit.classifierConfig)
+      : null;
 
     const evaluatedTraining = evaluateCandidates(modules, grid, trainPoints, execConfig, request.minimumTrades, trainWarmupPoints);
     const selection = selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, validationWarmupPoints);
 
     if (selection.error) {
       failures.push(`window ${boundary.index}: ${selection.error}`);
-      windowResults.push({ index: boundary.index, boundaries: boundary, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })) });
+      windowResults.push({ index: boundary.index, boundaries: boundary, regimeContext, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })), selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: 0, selectedTestCandidate: 0 } });
       continue;
     }
 
@@ -664,13 +800,15 @@ function runWalkForwardRequest(request, options = {}) {
     const windowResult = {
       index: boundary.index,
       boundaries: boundary,
+      regimeContext,
       candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })),
       selectedParameter: selection.selected,
       selectionReason: selection.selectionReason,
       training: { summary: summarize(selection.trainResult) },
       validation: selection.validationResult ? { summary: summarize(selection.validationResult) } : null,
       test: { summary: summarize(testResult), equityCurve: testResult.equityCurve },
-      status: "PASS"
+      status: "PASS",
+      selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: selection.validationCandidateCount ?? 0, selectedTestCandidate: 1 }
     };
     windowResult.hashes = {
       trainingResultSha256: canonicalHash(windowResult.training.summary),
@@ -681,7 +819,10 @@ function runWalkForwardRequest(request, options = {}) {
   }
 
   const overallStatus = failures.length === 0 ? "PASS" : "FAIL";
-  const aggregate = buildAggregate(windowResults, request.execution.initialCash, request.windows.testCandles, candles[0]?.interval ?? null);
+  const regimeConfig = request.regimeSplit?.classifierConfig ?? null;
+  const regimeClassifierId = regimeConfig ? modules.marketRegime.calculateRegimeClassifierId(regimeConfig) : null;
+  const lookAccounting = buildEvaluationLookAccounting(windowResults, grid.length, plan.length, request.windows.validationCandles > 0);
+  const aggregate = buildAggregate(windowResults, request.execution.initialCash, request.windows.testCandles, candles[0]?.interval ?? null, regimeConfig, regimeClassifierId, lookAccounting);
   const warnings = buildWarnings(aggregate, windowResults);
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
@@ -730,6 +871,10 @@ function runWalkForwardRequest(request, options = {}) {
       evaluationCandleCount,
       requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
       strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
+      regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
+      regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
+      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1",
+      declaredLookCount: lookAccounting.declaredLookCount,
       ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }),
       totalWindows: plan.length,
       incompleteFinalWindowPolicy: "EXCLUDED"
@@ -759,7 +904,11 @@ function runWalkForwardRequest(request, options = {}) {
       evaluationCandleCount,
       untouchedOosTailCandles,
       requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
-      strategyWarmupPolicy: STRATEGY_WARMUP_POLICY
+      strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
+      regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
+      regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
+      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1",
+      declaredLookCount: lookAccounting.declaredLookCount
     }),
     candidateGridSha256: canonicalHash(grid),
     executionCostBasisSha256: canonicalHash(executionCostBasis),

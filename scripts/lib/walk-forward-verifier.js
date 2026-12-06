@@ -6,6 +6,7 @@
  * own recorded numbers, using separate arithmetic, so a bug in the runner cannot also
  * be baked into its own verifier.
  */
+const { createHash } = require("node:crypto");
 const { canonicalHash } = require("./canonical-hash.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
@@ -16,6 +17,10 @@ const EXPECTED_STRATEGY_WARMUP_POLICY = {
   test: "TRAINING_AND_VALIDATION_SCORED_POINTS",
   gaps: "PURGE_AND_EMBARGO_EXCLUDED"
 };
+const EXPECTED_REGIME_SPLIT_POLICY = "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1";
+const REGIME_SPLIT_CONTRACT_ID = "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1";
+const EXPECTED_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1";
+const LOOK_ACCOUNTING_CONTRACT_ID = "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1";
 
 function expectedExecutionCostBasis(request) {
   const execution = request?.execution;
@@ -369,6 +374,240 @@ function verifyAggregateDrawdown(request, result, passedWindows, errors) {
   }
 }
 
+function validRegimeConfig(config) {
+  if (config == null || typeof config !== "object" || Array.isArray(config)) return false;
+  const integerFields = ["trendLookback", "volatilityLookback", "liquidityLookback", "minimumSamples"];
+  if (!integerFields.every((field) => Number.isSafeInteger(config[field]) && config[field] > 0)) return false;
+  const thresholdFields = ["trendThreshold", "lowVolatilityThreshold", "highVolatilityThreshold", "lowLiquidityThreshold", "highLiquidityThreshold"];
+  if (!thresholdFields.every((field) => Number.isFinite(config[field]) && config[field] >= 0)) return false;
+  return config.lowVolatilityThreshold <= config.highVolatilityThreshold
+    && config.lowLiquidityThreshold <= config.highLiquidityThreshold
+    && typeof config.classifierVersion === "string"
+    && config.classifierVersion.trim().length > 0;
+}
+
+function deriveRegimeClassifierId(config) {
+  // Keep the upstream marketRegime canonical field order, but derive this hash here
+  // instead of loading the production classifier into the independent verifier.
+  const canonicalConfig = JSON.stringify({
+    trendLookback: config.trendLookback,
+    volatilityLookback: config.volatilityLookback,
+    liquidityLookback: config.liquidityLookback,
+    trendThreshold: config.trendThreshold,
+    lowVolatilityThreshold: config.lowVolatilityThreshold,
+    highVolatilityThreshold: config.highVolatilityThreshold,
+    lowLiquidityThreshold: config.lowLiquidityThreshold,
+    highLiquidityThreshold: config.highLiquidityThreshold,
+    minimumSamples: config.minimumSamples,
+    classifierVersion: config.classifierVersion
+  });
+  return createHash("sha256").update(canonicalConfig, "utf8").digest("hex");
+}
+
+function independentlyDeriveRegimeContext(candles, boundaries, config, classifierId) {
+  const sourceEndIndex = boundaries.validationEndIndex ?? boundaries.trainingEndIndex;
+  const testCandle = candles[boundaries.testStartIndex];
+  const sourceCandle = candles[sourceEndIndex];
+  if (!testCandle || !sourceCandle) return null;
+  const returnsStart = sourceEndIndex - config.trendLookback;
+  const volatilityStart = sourceEndIndex - config.volatilityLookback;
+  const liquidityStart = sourceEndIndex - config.liquidityLookback;
+
+  const returnLookback = returnsStart >= 0 && sourceEndIndex >= config.minimumSamples
+    ? Math.log(sourceCandle.close / candles[returnsStart].close)
+    : null;
+  let realizedVolatility = null;
+  if (volatilityStart >= 0 && sourceEndIndex >= config.minimumSamples) {
+    const returns = [];
+    for (let index = volatilityStart + 1; index <= sourceEndIndex; index += 1) {
+      returns.push(Math.log(candles[index].close / candles[index - 1].close));
+    }
+    const average = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+    realizedVolatility = Math.sqrt(returns.reduce((sum, value) => sum + (value - average) ** 2, 0) / returns.length);
+  }
+  let volumeRatio = null;
+  if (liquidityStart >= 0 && sourceEndIndex >= config.minimumSamples) {
+    const priorVolumes = candles.slice(liquidityStart, sourceEndIndex).map((candle) => candle.volume);
+    if (priorVolumes.length > 0 && priorVolumes.every((value) => Number.isFinite(value) && value >= 0)) {
+      const averageVolume = priorVolumes.reduce((sum, value) => sum + value, 0) / priorVolumes.length;
+      if (averageVolume > 0) volumeRatio = sourceCandle.volume / averageVolume;
+    }
+  }
+
+  const trend = returnLookback == null ? "UNKNOWN"
+    : returnLookback > config.trendThreshold ? "UP_TREND"
+      : returnLookback < -config.trendThreshold ? "DOWN_TREND" : "RANGE";
+  const volatility = realizedVolatility == null ? "UNKNOWN"
+    : realizedVolatility < config.lowVolatilityThreshold ? "LOW_VOLATILITY"
+      : realizedVolatility > config.highVolatilityThreshold ? "HIGH_VOLATILITY" : "NORMAL_VOLATILITY";
+  const liquidity = volumeRatio == null ? "UNKNOWN"
+    : volumeRatio < config.lowLiquidityThreshold ? "LOW_LIQUIDITY"
+      : volumeRatio > config.highLiquidityThreshold ? "HIGH_LIQUIDITY" : "NORMAL_LIQUIDITY";
+
+  return {
+    contractId: REGIME_SPLIT_CONTRACT_ID,
+    classifierId,
+    classifierVersion: config.classifierVersion,
+    attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+    sourceEndIndex,
+    sourceCloseTime: sourceCandle.closeTime,
+    testStartTime: testCandle.openTime,
+    trend,
+    volatility,
+    liquidity,
+    confidence: [trend, volatility, liquidity].filter((value) => value !== "UNKNOWN").length / 3,
+    evidence: { returnLookback, realizedVolatility, volumeRatio }
+  };
+}
+
+function verifyRegimeSplit(request, result, boundaries, errors) {
+  const declaration = request?.regimeSplit;
+  const config = declaration?.classifierConfig;
+  if (config !== undefined && !validRegimeConfig(config)) return;
+
+  const classifierId = config ? deriveRegimeClassifierId(config) : null;
+  const expectedContexts = [];
+  for (let index = 0; index < result.windows.length; index += 1) {
+    const window = result.windows[index];
+    const boundary = boundaries[index];
+    const expected = config && boundary ? independentlyDeriveRegimeContext(request.candles, boundary, config, classifierId) : null;
+    expectedContexts.push(expected);
+    const actual = window.regimeContext ?? null;
+    if (canonicalHash(actual) !== canonicalHash(expected)) errors.push(`window ${window.index}: regimeContext does not match independently derived pre-test state`);
+    if (expected && Number.isFinite(expected.sourceCloseTime) && Number.isFinite(expected.testStartTime)
+      && expected.sourceCloseTime > expected.testStartTime) {
+      errors.push(`window ${window.index}: regime source close occurs after test start`);
+    }
+  }
+
+  const passed = result.windows.filter((window) => window.status === "PASS");
+  let expectedSummary;
+  if (!config) {
+    expectedSummary = {
+      contractId: REGIME_SPLIT_CONTRACT_ID,
+      status: "NOT_CONFIGURED",
+      classifierId: null,
+      classifierConfigSha256: null,
+      attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+      inputBasis: "CLOSED_OHLCV; LIQUIDITY_IS_VOLUME_RATIO_PROXY_NOT_ORDER_BOOK",
+      windowCount: result.windows.length,
+      passedWindowCount: passed.length,
+      classifiedWindowCount: 0,
+      unknownWindowCount: 0,
+      byRegime: {}
+    };
+  } else {
+    const groups = new Map();
+    let unknownWindowCount = 0;
+    let classifiedWindowCount = 0;
+    for (let index = 0; index < result.windows.length; index += 1) {
+      const context = expectedContexts[index];
+      if (!context) continue;
+      classifiedWindowCount += 1;
+      if (context.trend === "UNKNOWN" || context.volatility === "UNKNOWN" || context.liquidity === "UNKNOWN") unknownWindowCount += 1;
+      const window = result.windows[index];
+      if (window.status !== "PASS") continue;
+      const key = `${context.trend}|${context.volatility}|${context.liquidity}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(window);
+    }
+    const byRegime = {};
+    for (const [key, group] of [...groups.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+      const returns = group.map((window) => window.test.summary.totalReturn);
+      const sorted = [...returns].sort((left, right) => left - right);
+      let multiplier = 1;
+      for (const value of returns) multiplier *= 1 + value;
+      byRegime[key] = {
+        windowCount: group.length,
+        positiveWindowCount: returns.filter((value) => value > 0).length,
+        meanNetReturn: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
+        compoundedNetReturn: multiplier - 1,
+        worstWindowNetReturn: sorted.length ? sorted[0] : null,
+        bestWindowNetReturn: sorted.length ? sorted[sorted.length - 1] : null,
+        maxWindowDrawdown: Math.max(...group.map((window) => window.test.summary.maxDrawdown)),
+        totalTrades: group.reduce((sum, window) => sum + window.test.summary.tradeCount, 0),
+        totalFees: group.reduce((sum, window) => sum + window.test.summary.fees, 0),
+        totalTradingCost: group.reduce((sum, window) => sum + window.test.summary.totalTradingCost, 0)
+      };
+    }
+    const missingContext = result.windows.length - classifiedWindowCount;
+    expectedSummary = {
+      contractId: REGIME_SPLIT_CONTRACT_ID,
+      status: passed.length === 0 ? "NO_PASS_WINDOWS" : (missingContext > 0 || unknownWindowCount > 0 ? "PARTIAL_UNKNOWN" : "REPORTED"),
+      classifierId,
+      classifierConfigSha256: canonicalHash(config),
+      attribution: "LAST_PRE_TEST_SCORED_CLOSE_TRAILING_ONLY",
+      inputBasis: "CLOSED_OHLCV; LIQUIDITY_IS_VOLUME_RATIO_PROXY_NOT_ORDER_BOOK",
+      windowCount: result.windows.length,
+      passedWindowCount: passed.length,
+      classifiedWindowCount,
+      unknownWindowCount,
+      byRegime
+    };
+  }
+  if (result.aggregate?.regimeSplit == null
+    || canonicalHash(result.aggregate.regimeSplit) !== canonicalHash(expectedSummary)) {
+    errors.push("aggregate regimeSplit does not match the independently recomputed pre-test groups");
+  }
+}
+
+function verifyLookAccounting(request, result, boundaries, errors) {
+  const candidateCount = Array.isArray(request?.parameterGrid) ? request.parameterGrid.length : 0;
+  const validationLimitPerWindow = (request?.windows?.validationCandles ?? 0) > 0 ? Math.min(3, candidateCount) : 0;
+  const declaredLookCount = boundaries.length * (candidateCount + validationLimitPerWindow + 2);
+  let trainingCandidateEvaluations = 0;
+  let validationCandidateEvaluations = 0;
+  let selectedTestCandidateEvaluations = 0;
+  for (const window of result.windows) {
+    const evaluations = Array.isArray(window.candidateEvaluations) ? window.candidateEvaluations : [];
+    const candidateKeys = evaluations.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`);
+    const expectedKeys = (request.parameterGrid ?? []).map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`);
+    if (candidateKeys.length !== expectedKeys.length || new Set(candidateKeys).size !== expectedKeys.length
+      || expectedKeys.some((key) => !candidateKeys.includes(key))) {
+      errors.push(`window ${window.index}: candidateEvaluations do not account for the declared parameter grid`);
+    }
+    const validationCount = validationLimitPerWindow > 0
+      ? Math.min(3, evaluations.filter((candidate) => candidate.eligible).length)
+      : 0;
+    const selectedTestCount = window.status === "PASS" ? 1 : 0;
+    const expectedCounts = {
+      trainingCandidates: candidateCount,
+      validationCandidates: validationCount,
+      selectedTestCandidate: selectedTestCount
+    };
+    if (canonicalHash(window.selectionLookCounts ?? null) !== canonicalHash(expectedCounts)) {
+      errors.push(`window ${window.index}: selectionLookCounts mismatch`);
+    }
+    trainingCandidateEvaluations += evaluations.length;
+    validationCandidateEvaluations += validationCount;
+    selectedTestCandidateEvaluations += selectedTestCount;
+  }
+  const fixedParameterBenchmarkEvaluations = boundaries.length;
+  const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
+    + selectedTestCandidateEvaluations + fixedParameterBenchmarkEvaluations;
+  const expected = {
+    contractId: LOOK_ACCOUNTING_CONTRACT_ID,
+    basis: "MODEL_BACKTEST_RUNS; CASH_AND_BUY_HOLD_ARE_REFERENCE_BASELINES_NOT_SEARCHED_CANDIDATES",
+    declaredLookCount,
+    observedLookCount,
+    trainingCandidateEvaluations,
+    validationCandidateEvaluations,
+    selectedTestCandidateEvaluations,
+    fixedParameterBenchmarkEvaluations,
+    plannedWindowCount: boundaries.length,
+    candidateCount,
+    validationLimitPerWindow,
+    correctionStatus: "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE"
+  };
+  if (canonicalHash(result.aggregate?.lookAccounting ?? null) !== canonicalHash(expected)) {
+    errors.push("aggregate lookAccounting does not match the independently recomputed evaluation counts");
+  }
+  if (result.windowPlan?.lookAccountingPolicy !== EXPECTED_LOOK_ACCOUNTING_POLICY
+    || result.windowPlan?.declaredLookCount !== declaredLookCount) {
+    errors.push("windowPlan does not match the predeclared evaluation-look schedule");
+  }
+}
+
 function verifyWalkForwardResult(request, result) {
   const errors = [];
 
@@ -379,6 +618,14 @@ function verifyWalkForwardResult(request, result) {
   verifyExecutionFillContract(request, result, errors);
   const requestWindows = request?.windows ?? {};
   const requestCandles = Array.isArray(request?.candles) ? request.candles : [];
+  const regimeDeclaration = request?.regimeSplit;
+  if (regimeDeclaration !== undefined && (regimeDeclaration == null || typeof regimeDeclaration !== "object" || Array.isArray(regimeDeclaration))) {
+    errors.push("request regimeSplit must be an object when supplied");
+  } else if (regimeDeclaration) {
+    if (regimeDeclaration.required !== undefined && typeof regimeDeclaration.required !== "boolean") errors.push("request regimeSplit.required must be a boolean");
+    if (regimeDeclaration.required === true && regimeDeclaration.classifierConfig === undefined) errors.push("request regimeSplit.classifierConfig is required when regimeSplit.required is true");
+    if (regimeDeclaration.classifierConfig !== undefined && !validRegimeConfig(regimeDeclaration.classifierConfig)) errors.push("request regimeSplit.classifierConfig is invalid");
+  }
   const declaredUntouchedOosTailCandles = requestWindows.untouchedOosTailCandles;
   const untouchedOosTailCandles = declaredUntouchedOosTailCandles === undefined ? 0 : declaredUntouchedOosTailCandles;
   if (!Number.isSafeInteger(untouchedOosTailCandles) || untouchedOosTailCandles < 0) {
@@ -447,6 +694,8 @@ function verifyWalkForwardResult(request, result) {
     if (actual.validationEndIndex != null && actual.validationEndIndex + expectedPurge >= actual.testStartIndex) errors.push(`window ${index}: validation label horizon reaches test`);
     if (actual.validationStartIndex == null && actual.trainingEndIndex + expectedPurge >= actual.testStartIndex) errors.push(`window ${index}: training label horizon reaches test`);
   }
+  verifyRegimeSplit(request, result, boundaries, errors);
+  verifyLookAccounting(request, result, boundaries, errors);
   for (let index = 1; index < result.windows.length; index += 1) {
     const prior = result.windows[index - 1]?.boundaries;
     const current = result.windows[index]?.boundaries;
@@ -527,7 +776,11 @@ function verifyWalkForwardResult(request, result) {
       evaluationCandleCount,
       untouchedOosTailCandles,
       requireUntouchedOosTail: request.windows.requireUntouchedOosTail ?? false,
-      strategyWarmupPolicy: EXPECTED_STRATEGY_WARMUP_POLICY
+      strategyWarmupPolicy: EXPECTED_STRATEGY_WARMUP_POLICY,
+      regimeSplitPolicy: EXPECTED_REGIME_SPLIT_POLICY,
+      regimeClassifierSha256: request.regimeSplit?.classifierConfig ? canonicalHash(request.regimeSplit.classifierConfig) : null,
+      lookAccountingPolicy: EXPECTED_LOOK_ACCOUNTING_POLICY,
+      declaredLookCount: result.windowPlan.declaredLookCount
     });
     if (recomputedWindowPlanHash !== result.hashes.windowPlanSha256) errors.push("windowPlanSha256 mismatch");
     const recomputedAggregateHash = canonicalHash(result.aggregate);

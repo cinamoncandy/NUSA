@@ -38,6 +38,10 @@ function buildLedgerTrial(request, record, metadataFor) {
   if (!Number.isSafeInteger(metadata.declaredLookCount) || metadata.declaredLookCount < 0) {
     throw new Error("WALK_FORWARD_LEDGER_LOOK_COUNT_INVALID");
   }
+  if (metadata.observedLookCount !== undefined
+    && (!Number.isSafeInteger(metadata.observedLookCount) || metadata.observedLookCount < 0)) {
+    throw new Error("WALK_FORWARD_LEDGER_OBSERVED_LOOK_COUNT_INVALID");
+  }
 
   return {
     ideaId: requestedId ?? `WF-${requestSha256.slice(0, 32)}`,
@@ -48,6 +52,7 @@ function buildLedgerTrial(request, record, metadataFor) {
       candidateGridSha256,
       datasetContentSha256: result.dataset?.datasetContentSha256 ?? null,
       declaredLookCount: metadata.declaredLookCount,
+      ...(metadata.observedLookCount === undefined ? {} : { observedLookCount: metadata.observedLookCount }),
       experimentKind: metadata.experimentKind,
       outputSha256,
       requestSha256,
@@ -63,7 +68,8 @@ function buildWalkForwardLedgerTrial(request, record) {
     const candidateGrid = Array.isArray(input.parameterGrid) ? input.parameterGrid : [];
     return {
       candidateGridSha256: result.hashes?.candidateGridSha256 ?? canonicalHash(candidateGrid),
-      declaredLookCount: candidateGrid.length,
+      declaredLookCount: result.aggregate?.lookAccounting?.declaredLookCount ?? 0,
+      observedLookCount: result.aggregate?.lookAccounting?.observedLookCount ?? 0,
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)
     };

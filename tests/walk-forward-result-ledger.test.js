@@ -45,7 +45,8 @@ test("result ledger reuses Alpha Lab chain and binds the exact exploration outpu
     assert.equal(first.kept, false);
     assert.equal(first.parameters.outputSha256, canonicalHash({ result, verification }));
     assert.equal(first.parameters.requestSha256, canonicalHash(input));
-    assert.equal(first.parameters.declaredLookCount, input.parameterGrid.length);
+    assert.equal(first.parameters.declaredLookCount, result.aggregate.lookAccounting.declaredLookCount);
+    assert.equal(first.parameters.observedLookCount, result.aggregate.lookAccounting.observedLookCount);
     assert.equal(verifyWalkForwardResultLedger(ledger, { trials: 1, tip: first.hash }).tip, first.hash);
     assert.throws(
       () => verifyWalkForwardResultLedger(ledger, { trials: 0, tip: ZERO_HASH }),
@@ -61,6 +62,24 @@ test("result ledger reuses Alpha Lab chain and binds the exact exploration outpu
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("evaluation look accounting uses a conservative predeclared upper bound and stays exploratory", () => {
+  const input = request();
+  const result = runWalkForwardRequest(input);
+  const accounting = result.aggregate.lookAccounting;
+  const validationLimit = Math.min(3, input.parameterGrid.length);
+  assert.equal(accounting.declaredLookCount, result.windowPlan.totalWindows * (input.parameterGrid.length + validationLimit + 2));
+  assert.ok(accounting.observedLookCount <= accounting.declaredLookCount);
+  assert.equal(accounting.correctionStatus, "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE");
+  assert.equal(verifyWalkForwardResult(input, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.aggregate.lookAccounting.observedLookCount += 1;
+  tampered.hashes.aggregateResultSha256 = canonicalHash(tampered.aggregate);
+  const verification = verifyWalkForwardResult(input, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("lookAccounting")));
 });
 
 test("ledger chain detects edited rows and an anchor detects a removed result", () => {

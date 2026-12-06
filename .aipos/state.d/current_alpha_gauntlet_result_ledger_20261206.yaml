@@ -1,26 +1,34 @@
-current_alpha_gauntlet_result_ledger_20261206:
+current_alpha_gauntlet_p1_followup_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: IMPLEMENTATION_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_head: ba676a97a744e69f52c6627f66e936840e1e2646
+  latest_parent_head: 65dfa00528ca46292bef13391eede9f5f5f90de5
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Persisted Walk-Forward and Parameter Robustness CLI attempts through the existing Alpha Lab append-only hash chain. Each row binds request/result/verifier/dataset/grid/window-plan hashes and records the declared candidate look count; ledger append precedes result-file creation."
+  change: "Reuse Alpha Lab; add pre-test regime attribution, independently checked evaluation-run counts, and signed Euler risk-contribution semantics while preserving the latest result-ledger CLI contract."
   validation:
-    exact_head_workflows: "6/6 PASS at implementation head ba676a97a744e69f52c6627f66e936840e1e2646: CI 47662161488 (8 jobs PASS, 2 optional causal jobs SKIPPED); Actual PAPER 47662161474; Activation 47662161539; Transport 47662161481; Capability 47662161509; Broker 47662161511."
-    local_direct: "Isolated synthetic adapter check 1/1 PASS. The full CLI suites were not independently rerun in this sparse task workspace; integrated coverage is represented by exact-head CI."
+    parent_exact_head_workflows: "6/6 PASS at 65dfa00528ca46292bef13391eede9f5f5f90de5: CI 47663524721; Actual PAPER 47663524644; Activation 47663524668; Transport 47663524717; Capability 47663524646; Broker 47663524744."
+    walk_forward_dist_suites: "PASS: 83/83 synthetic tests across eight suites"
+    portfolio_risk_dist_suite: "PASS: 18/18 synthetic tests, including negative-correlation contributions"
+    typescript: "PASS: pnpm exec tsc -p tsconfig.json"
+    preflight: "PASS: runtime, portability, platform-independent tests, Android contract, 819 work orders, 918 strict YAML files"
+    scoped_eslint: "PASS: 0 errors"
+    javascript_syntax: PASS
+    diff_check: PASS
+    followup_exact_head_ci: PENDING
     independent_review: PENDING
-    data_access: "Synthetic fixtures only for local check. Actual PAPER artifact was not opened. No market, sealed, or blind-window outcome data accessed."
+    data_access: "Synthetic fixtures only; no market, sealed, blind-window outcome, or order-book data accessed; Actual PAPER artifact not opened"
   implemented:
-    - "Both persisted CLI paths require a ledger, explicit UTC timestamp, and external count/tip anchor; the anchor is checked before evaluation and rechecked under the existing single-writer lock."
-    - "Walk-Forward and Parameter Robustness attempts, including invalid requests, are recorded with kept=false and EXPLORATION_ONLY."
-    - "A ledger append failure prevents result-file creation. If result-file creation fails after append, the attempt remains recorded and the CLI exits non-zero."
+    - "Pre-test regime context is derived from the last scored close before the test segment; the verifier independently recomputes its fields and grouped summary."
+    - "The existing Alpha Lab ledger records the conservative declared and observed Walk-Forward model-run counts. It remains exploration-only; family-wise correction is not applied."
+    - "Portfolio risk contribution is documented and tested as a signed Euler variance share; existing Sharpe and drawdown consumer conventions were already explicit and verified."
   limitations:
-    - "The ledger records each request's declared candidate count; it does not yet compute a cumulative family-wise correction or connect the results to DSR/PBO/data-snooping evidence."
-    - "The existing DSR/PBO interfaces consume aligned multi-candidate OOS return series and are not yet adapted to this evaluator's result contract."
-    - "Equal-weight multi-market baseline, regime splits, and net R-multiple with an explicit risk unit remain incomplete."
-    - "Label horizon is caller-declared and is not derived from a label definition; same-bar stop/target handling is unsupported by the close-only engine."
-    - "The supplied ledger timestamp is not trusted-clock evidence. A new ledger file/anchor is not a global search-history attestation."
+    - "Equal-weight multi-market baseline is unavailable from the single-market evaluator."
+    - "No net R-multiple is reported because no valid per-trade risk unit is declared."
+    - "Family-wise/data-snooping correction remains unimplemented; no registered candidate-level null statistic or p-value is available."
+    - "Caller-declared label horizon is not derived from or checked against a label definition; same-bar stop/target handling is unsupported by the close-only engine."
+    - "Regime summary is descriptive, uses volume-ratio liquidity proxy, and is not a strategy selector or profitability evidence."
     - "No profitability or net-profit improvement is claimed."
-  next: "Continue P1 by connecting a verifiable total-look count to a predeclared family-wise/data-snooping correction; keep Draft and independent review pending."
+  next: "Publish from guarded parent 65dfa00528ca46292bef13391eede9f5f5f90de5, verify all exact-head workflows, and obtain independent review. Finish P1 inference and multi-market baseline gaps before MAPIE/TradingAgents."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
