@@ -10,7 +10,9 @@ const { canonicalHash } = require("./canonical-hash.js");
 
 function rebuildBoundaries(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
-  const gap = windows.boundaryGapCandles ?? 0;
+  const purgeCandles = windows.labelHorizonCandles ?? 0;
+  const embargoCandles = windows.embargoCandles ?? windows.boundaryGapCandles ?? 0;
+  const gap = purgeCandles + embargoCandles;
   const boundaries = [];
   let base = 0;
   while (true) {
@@ -32,10 +34,21 @@ function verifyWalkForwardResult(request, result) {
   const errors = [];
 
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
-  if (result.status === "FAIL" && result.windows.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
+  if (result.researchConclusion !== "EXPLORATION_ONLY") errors.push("researchConclusion must remain EXPLORATION_ONLY");
+  if (result.promotionEligible !== false) errors.push("promotionEligible must remain false");
+  if (result.status === "FAIL" && result.windows.length === 0) return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
 
   const candles = request.candles;
   const boundaries = rebuildBoundaries(candles, request.windows);
+  const expectedPurge = request.windows.labelHorizonCandles ?? 0;
+  const expectedEmbargo = request.windows.embargoCandles ?? request.windows.boundaryGapCandles ?? 0;
+  const expectedGap = expectedPurge + expectedEmbargo;
+  const enforceTestWindowSeparation = request.windows.labelHorizonCandles !== undefined || request.windows.embargoCandles !== undefined || request.windows.requireLabelHorizon === true;
+  if (result.windowPlan.labelHorizonCandles !== (request.windows.labelHorizonCandles ?? null)) errors.push("windowPlan labelHorizonCandles does not match the request");
+  if (result.windowPlan.requireLabelHorizon !== (request.windows.requireLabelHorizon ?? false)) errors.push("windowPlan requireLabelHorizon does not match the request");
+  if (result.windowPlan.purgeCandles !== expectedPurge) errors.push("windowPlan purgeCandles does not match the declared label horizon");
+  if (result.windowPlan.embargoCandles !== expectedEmbargo) errors.push("windowPlan embargoCandles does not match the request");
+  if (result.windowPlan.effectiveGapCandles !== expectedGap) errors.push("windowPlan effectiveGapCandles does not match purge plus embargo");
   if (result.windowPlan.boundaryGapCandles !== request.windows.boundaryGapCandles) {
     errors.push("windowPlan boundaryGapCandles does not match the request");
   }
@@ -48,10 +61,22 @@ function verifyWalkForwardResult(request, result) {
     for (const key of ["trainingStartIndex", "trainingEndIndex", "validationStartIndex", "validationEndIndex", "testStartIndex", "testEndIndex"]) {
       if (expected[key] !== actual[key]) errors.push(`window ${index} boundary ${key} mismatch: expected ${expected[key]}, got ${actual[key]}`);
     }
+    if (actual.purgeCandles !== expectedPurge) errors.push(`window ${index}: recorded purgeCandles does not match the label horizon`);
+    if (actual.embargoCandles !== expectedEmbargo) errors.push(`window ${index}: recorded embargoCandles does not match the request`);
     // No-overlap invariant, checked independently of how the runner derived indices.
     if (actual.validationStartIndex != null && actual.validationStartIndex <= actual.trainingEndIndex) errors.push(`window ${index}: validation overlaps training`);
     if (actual.testStartIndex <= actual.trainingEndIndex) errors.push(`window ${index}: test overlaps training`);
     if (actual.validationEndIndex != null && actual.testStartIndex <= actual.validationEndIndex) errors.push(`window ${index}: test overlaps validation`);
+    if (actual.validationStartIndex != null && actual.trainingEndIndex + expectedPurge >= actual.validationStartIndex) errors.push(`window ${index}: training label horizon reaches validation`);
+    if (actual.validationEndIndex != null && actual.validationEndIndex + expectedPurge >= actual.testStartIndex) errors.push(`window ${index}: validation label horizon reaches test`);
+    if (actual.validationStartIndex == null && actual.trainingEndIndex + expectedPurge >= actual.testStartIndex) errors.push(`window ${index}: training label horizon reaches test`);
+  }
+  for (let index = 1; index < result.windows.length; index += 1) {
+    const prior = result.windows[index - 1]?.boundaries;
+    const current = result.windows[index]?.boundaries;
+    if (enforceTestWindowSeparation && prior && current && prior.testEndIndex + expectedPurge + expectedEmbargo >= current.testStartIndex) {
+      errors.push(`window ${index}: prior test label horizon or embargo reaches the next test window`);
+    }
   }
 
   // Parameter grid completeness: every selected parameter must actually be a member of

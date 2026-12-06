@@ -40,9 +40,39 @@ test("a boundary gap is applied and independently verified in a complete run", (
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
 });
 
+test("label purge, separate embargo, and exploration-only disposition are verified in a complete run", () => {
+  const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
+  request.windows.labelHorizonCandles = 2;
+  request.windows.embargoCandles = 1;
+  request.windows.requireLabelHorizon = true;
+  request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + 3);
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.researchConclusion, "EXPLORATION_ONLY");
+  assert.equal(result.promotionEligible, false);
+  assert.equal(result.windowPlan.labelHorizonCandles, 2);
+  assert.equal(result.windowPlan.purgeCandles, 2);
+  assert.equal(result.windowPlan.embargoCandles, 1);
+  assert.equal(result.windowPlan.effectiveGapCandles, 3);
+  for (const { boundaries } of result.windows) {
+    assert.ok(boundaries.trainingEndIndex + 2 < (boundaries.validationStartIndex ?? boundaries.testStartIndex));
+    if (boundaries.validationEndIndex !== null) assert.ok(boundaries.validationEndIndex + 2 < boundaries.testStartIndex);
+  }
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+  const promoted = { ...result, researchConclusion: "PASS", promotionEligible: true };
+  const rejected = verifyWalkForwardResult(request, promoted);
+  assert.equal(rejected.status, "FAIL");
+  assert.ok(rejected.errors.some((error) => error.includes("EXPLORATION_ONLY")));
+  assert.ok(rejected.errors.some((error) => error.includes("promotionEligible")));
+});
+
 test("changing excluded candles cannot change that window's selection or outcomes", () => {
   const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
-  request.windows.boundaryGapCandles = 3;
+  request.windows.labelHorizonCandles = 2;
+  request.windows.embargoCandles = 1;
+  request.windows.requireLabelHorizon = true;
+  request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + 3);
   const original = runWalkForwardRequest(request);
   assert.equal(original.status, "PASS", JSON.stringify(original.failures));
   const { boundaries } = original.windows[0];

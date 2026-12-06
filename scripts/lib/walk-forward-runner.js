@@ -65,8 +65,29 @@ function validateRequest(request, modules) {
   if (!isNonNegativeInteger(windows.validationCandles)) errors.push("windows.validationCandles must be a non-negative integer");
   if (!isPositiveInteger(windows.testCandles)) errors.push("windows.testCandles must be a positive integer");
   if (!isPositiveInteger(windows.stepCandles)) errors.push("windows.stepCandles must be a positive integer");
-  if (windows.boundaryGapCandles !== undefined && (!Number.isSafeInteger(windows.boundaryGapCandles) || windows.boundaryGapCandles < 0)) {
-    errors.push("windows.boundaryGapCandles must be a non-negative safe integer");
+  for (const field of ["boundaryGapCandles", "embargoCandles", "labelHorizonCandles"]) {
+    if (windows[field] !== undefined && (!Number.isSafeInteger(windows[field]) || windows[field] < 0)) {
+      errors.push(`windows.${field} must be a non-negative safe integer`);
+    }
+  }
+  if (windows.boundaryGapCandles !== undefined && windows.embargoCandles !== undefined && windows.boundaryGapCandles !== windows.embargoCandles) {
+    errors.push("windows.boundaryGapCandles and windows.embargoCandles are aliases and must match when both are supplied");
+  }
+  if (windows.requireLabelHorizon !== undefined && typeof windows.requireLabelHorizon !== "boolean") {
+    errors.push("windows.requireLabelHorizon must be a boolean");
+  }
+  if (windows.requireLabelHorizon === true && !isPositiveInteger(windows.labelHorizonCandles)) {
+    errors.push("windows.labelHorizonCandles must be a positive integer when requireLabelHorizon is true");
+  }
+  const purgeCandles = isNonNegativeInteger(windows.labelHorizonCandles) ? windows.labelHorizonCandles : 0;
+  const embargoCandles = isNonNegativeInteger(windows.embargoCandles)
+    ? windows.embargoCandles
+    : isNonNegativeInteger(windows.boundaryGapCandles) ? windows.boundaryGapCandles : 0;
+  const requiredTestStep = windows.testCandles + purgeCandles + embargoCandles;
+  if (!Number.isSafeInteger(requiredTestStep)) errors.push("windows.testCandles plus label purge and embargo must be a safe integer");
+  const strictLabelSeparation = windows.labelHorizonCandles !== undefined || windows.embargoCandles !== undefined || windows.requireLabelHorizon === true;
+  if (strictLabelSeparation && isPositiveInteger(windows.stepCandles) && isPositiveInteger(windows.testCandles) && windows.stepCandles < requiredTestStep) {
+    errors.push("windows.stepCandles must be at least testCandles + labelHorizonCandles + embargoCandles so test label intervals cannot overlap");
   }
   if (isPositiveInteger(windows.stepCandles) && isPositiveInteger(windows.testCandles) && windows.stepCandles < windows.testCandles) {
     errors.push("windows.stepCandles must not be smaller than windows.testCandles (it would overlap test windows)");
@@ -105,17 +126,23 @@ function sortedGrid(grid) {
   return [...grid].sort((a, b) => a.shortWindow - b.shortWindow || a.longWindow - b.longWindow);
 }
 
+function resolveBoundarySeparation(windows) {
+  const purgeCandles = windows.labelHorizonCandles ?? 0;
+  const embargoCandles = windows.embargoCandles ?? windows.boundaryGapCandles ?? 0;
+  return Object.freeze({ purgeCandles, embargoCandles, effectiveGapCandles: purgeCandles + embargoCandles });
+}
+
 function buildWindowPlan(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
-  const gap = windows.boundaryGapCandles ?? 0;
+  const { purgeCandles, embargoCandles, effectiveGapCandles } = resolveBoundarySeparation(windows);
   const plan = [];
   for (let index = 0, base = 0; ; index += 1, base += stepCandles) {
     const trainingStartIndex = base;
     const trainingEndIndex = trainingStartIndex + trainingCandles - 1;
     const hasValidation = validationCandles > 0;
-    const validationStartIndex = hasValidation ? trainingEndIndex + 1 + gap : null;
+    const validationStartIndex = hasValidation ? trainingEndIndex + 1 + effectiveGapCandles : null;
     const validationEndIndex = hasValidation ? validationStartIndex + validationCandles - 1 : null;
-    const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + gap;
+    const testStartIndex = (hasValidation ? validationEndIndex : trainingEndIndex) + 1 + effectiveGapCandles;
     const testEndIndex = testStartIndex + testCandles - 1;
     if (testEndIndex >= candles.length) break;
     plan.push(Object.freeze({
@@ -128,7 +155,9 @@ function buildWindowPlan(candles, windows) {
       validationStartTime: hasValidation ? candles[validationStartIndex].openTime : null,
       validationEndTime: hasValidation ? candles[validationEndIndex].closeTime : null,
       testStartTime: candles[testStartIndex].openTime,
-      testEndTime: candles[testEndIndex].closeTime
+      testEndTime: candles[testEndIndex].closeTime,
+      purgeCandles,
+      embargoCandles
     }));
   }
   return plan;
@@ -326,14 +355,14 @@ function runWalkForwardRequest(request, options = {}) {
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
-    return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
+    return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
   }
 
   const candles = request.candles;
   const grid = sortedGrid(request.parameterGrid);
   const plan = buildWindowPlan(candles, request.windows);
   if (plan.length === 0) {
-    return { schemaVersion: 1, requestId: request.id, status: "FAIL", windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
+    return { schemaVersion: 1, requestId: request.id, status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
   }
 
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
@@ -398,12 +427,28 @@ function runWalkForwardRequest(request, options = {}) {
   const fixedCompounded = compoundedSequence(fixedResults.map((r) => r.metrics.totalReturn));
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
+  const separation = resolveBoundarySeparation(request.windows);
   const result = {
     schemaVersion: 1,
     requestId: request.id,
     status: overallStatus,
+    researchConclusion: "EXPLORATION_ONLY",
+    promotionEligible: false,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
-    windowPlan: { trainingCandles: request.windows.trainingCandles, validationCandles: request.windows.validationCandles, testCandles: request.windows.testCandles, stepCandles: request.windows.stepCandles, ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }), totalWindows: plan.length, incompleteFinalWindowPolicy: "EXCLUDED" },
+    windowPlan: {
+      trainingCandles: request.windows.trainingCandles,
+      validationCandles: request.windows.validationCandles,
+      testCandles: request.windows.testCandles,
+      stepCandles: request.windows.stepCandles,
+      labelHorizonCandles: request.windows.labelHorizonCandles ?? null,
+      requireLabelHorizon: request.windows.requireLabelHorizon ?? false,
+      purgeCandles: separation.purgeCandles,
+      embargoCandles: separation.embargoCandles,
+      effectiveGapCandles: separation.effectiveGapCandles,
+      ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }),
+      totalWindows: plan.length,
+      incompleteFinalWindowPolicy: "EXCLUDED"
+    },
     parameterGrid: grid,
     selectionMetric: request.selectionMetric,
     minimumTrades: request.minimumTrades,
@@ -427,4 +472,4 @@ function runWalkForwardRequest(request, options = {}) {
   return result;
 }
 
-module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve };
+module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, resolveBoundarySeparation, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve };

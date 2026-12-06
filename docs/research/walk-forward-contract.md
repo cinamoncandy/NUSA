@@ -45,13 +45,28 @@ Consequences of that reuse, disclosed rather than hidden:
 
 ## Window definitions
 
-An optional `windows.boundaryGapCandles` excludes that many candles between
-training and validation and between validation and test. With no validation
-window, it excludes candles between training and test. Omission preserves the
-existing zero-gap behavior. This is a fixed chronological separation only. It
-does not inspect label end times, prove that labels do not overlap, reserve a
-final holdout, or establish a purged or embargoed evaluation. The caller must
-establish those properties for its specific data and labels.
+`windows.labelHorizonCandles` declares the maximum number of forward candles used
+to determine any sample label. The runner purges that many candles after training
+and validation, so the last label in either segment must end before the next
+segment begins. `windows.embargoCandles` adds a separately recorded separation
+after each boundary. The legacy `windows.boundaryGapCandles` remains an alias for
+`embargoCandles`; if both are supplied they must match. A request can set
+`windows.requireLabelHorizon: true` to fail closed when no positive label horizon
+is declared. For a declared horizon, `stepCandles` must also be at least
+`testCandles + labelHorizonCandles + embargoCandles`, preventing adjacent test
+windows' label intervals from overlapping.
+
+The horizon is a caller-supplied conservative maximum, not inferred from price
+data. A research design must derive it from the actual label definition. This
+contract validates the declared temporal separation; it does not validate that
+the caller's label definition or horizon is truthful. It does not reserve an
+untouched final holdout or model realistic fills. Legacy requests that omit the
+horizon retain their previous behavior and must not be described as purged.
+
+Every run is explicitly marked `researchConclusion: EXPLORATION_ONLY` and
+`promotionEligible: false`. `status: PASS` means the deterministic computation
+completed; it is not a statistical pass, a strategy-survival decision, or
+permission to promote a candidate.
 
 Every window is `[training][validation?][test]`, in strictly increasing candle index
 order, moving forward by `stepCandles` each iteration. `stepCandles` must be `>=

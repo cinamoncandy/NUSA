@@ -52,6 +52,35 @@ test("an explicit boundary gap excludes candles before validation and test", () 
   assert.equal(withoutValidation[0].testStartIndex, 23);
 });
 
+test("a declared label horizon is purged before validation and test, with embargo kept separate", () => {
+  const windows = { trainingCandles: 20, validationCandles: 10, testCandles: 10, stepCandles: 13, labelHorizonCandles: 2, embargoCandles: 1, requireLabelHorizon: true };
+  const plan = buildWindowPlan(candles(100), windows);
+  assert.equal(plan[0].trainingEndIndex, 19);
+  assert.equal(plan[0].validationStartIndex, 23);
+  assert.equal(plan[0].validationEndIndex, 32);
+  assert.equal(plan[0].testStartIndex, 36);
+  assert.equal(plan[0].purgeCandles, 2);
+  assert.equal(plan[0].embargoCandles, 1);
+  assert.ok(plan[0].trainingEndIndex + windows.labelHorizonCandles < plan[0].validationStartIndex);
+  assert.ok(plan[0].validationEndIndex + windows.labelHorizonCandles < plan[0].testStartIndex);
+  for (let index = 1; index < plan.length; index += 1) {
+    assert.ok(plan[index - 1].testEndIndex + windows.labelHorizonCandles + windows.embargoCandles < plan[index].testStartIndex);
+  }
+});
+
+test("a request requiring purging cannot omit the label horizon or overlap test label intervals", () => {
+  const modules = { researchDataset: { validateResearchCandles() {} } };
+  const base = {
+    schemaVersion: 1, id: "synthetic", market: "KRW-BTC", candles: candles(100),
+    windows: { trainingCandles: 30, validationCandles: 10, testCandles: 10, stepCandles: 10, requireLabelHorizon: true },
+    parameterGrid: [{ shortWindow: 1, longWindow: 2 }, { shortWindow: 2, longWindow: 3 }, { shortWindow: 3, longWindow: 4 }, { shortWindow: 4, longWindow: 5 }],
+    selectionMetric: "RETURN_OVER_DRAWDOWN", minimumTrades: 0, execution: { initialCash: 100, feeRate: 0 },
+  };
+  assert.ok(validateRequest(base, modules).some((error) => error.includes("labelHorizonCandles must be a positive integer")));
+  const overlap = { ...base, windows: { ...base.windows, labelHorizonCandles: 2, embargoCandles: 1, stepCandles: 12 } };
+  assert.ok(validateRequest(overlap, modules).some((error) => error.includes("testCandles + labelHorizonCandles + embargoCandles")));
+});
+
 test("invalid boundary gaps are rejected at request validation", () => {
   const modules = { researchDataset: { validateResearchCandles() {} } };
   for (const gap of [-1, 1.5, null, "3", Number.MAX_SAFE_INTEGER + 1]) {
