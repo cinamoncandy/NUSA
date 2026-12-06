@@ -51,6 +51,102 @@ function verifyExecutionCostBasis(request, result, errors) {
   if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
 }
 
+function sameMetric(actual, expected) {
+  if (actual === null || expected === null) return actual === expected;
+  return Number.isFinite(actual) && Number.isFinite(expected) && Math.abs(actual - expected) <= 1e-9;
+}
+
+function verifyTradeMetrics(summary, errors, label) {
+  const metrics = summary?.tradeMetrics;
+  if (metrics == null) { errors.push(`${label}: tradeMetrics is missing`); return; }
+
+  const countFields = ["closedTradeCount", "winningTradeCount", "losingTradeCount", "breakEvenTradeCount", "fillCount", "rejectionCount"];
+  for (const field of countFields) {
+    if (!Number.isSafeInteger(metrics[field]) || metrics[field] < 0) errors.push(`${label}: tradeMetrics.${field} must be a non-negative integer`);
+  }
+  if (metrics.closedTradeCount !== summary.tradeCount) errors.push(`${label}: closedTradeCount does not match tradeCount`);
+  if (metrics.winningTradeCount + metrics.losingTradeCount + metrics.breakEvenTradeCount !== metrics.closedTradeCount) {
+    errors.push(`${label}: closed trade outcomes do not partition closedTradeCount`);
+  }
+
+  const expectedWinRate = metrics.closedTradeCount > 0 ? metrics.winningTradeCount / metrics.closedTradeCount : null;
+  const expectedLossRate = metrics.closedTradeCount > 0 ? metrics.losingTradeCount / metrics.closedTradeCount : null;
+  if (!sameMetric(metrics.winRate, expectedWinRate)) errors.push(`${label}: tradeMetrics.winRate mismatch`);
+  if (!sameMetric(metrics.lossRate, expectedLossRate)) errors.push(`${label}: tradeMetrics.lossRate mismatch`);
+
+  const expectedNetProfit = metrics.netWinningProfit - metrics.netLosingLoss;
+  if (!sameMetric(metrics.closedTradeNetProfit, expectedNetProfit)) errors.push(`${label}: closedTradeNetProfit mismatch`);
+  const expectedExpectancy = metrics.closedTradeCount > 0 ? expectedNetProfit / metrics.closedTradeCount : null;
+  if (!sameMetric(metrics.expectancyNetPerClosedTrade, expectedExpectancy)) errors.push(`${label}: expectancyNetPerClosedTrade mismatch`);
+  const expectedProfitFactor = metrics.netLosingLoss > 0 ? metrics.netWinningProfit / metrics.netLosingLoss : null;
+  if (!sameMetric(metrics.profitFactor, expectedProfitFactor) || !sameMetric(summary.profitFactor, expectedProfitFactor)) errors.push(`${label}: tradeMetrics.profitFactor mismatch`);
+  const expectedAverageWin = metrics.winningTradeCount > 0 ? metrics.netWinningProfit / metrics.winningTradeCount : null;
+  const expectedAverageLoss = metrics.losingTradeCount > 0 ? metrics.netLosingLoss / metrics.losingTradeCount : null;
+  const expectedPayoffRatio = expectedAverageWin != null && expectedAverageLoss != null && expectedAverageLoss > 0
+    ? expectedAverageWin / expectedAverageLoss
+    : null;
+  if (!sameMetric(metrics.averageWinNet, expectedAverageWin)) errors.push(`${label}: tradeMetrics.averageWinNet mismatch`);
+  if (!sameMetric(metrics.averageLossNet, expectedAverageLoss)) errors.push(`${label}: tradeMetrics.averageLossNet mismatch`);
+  if (!sameMetric(metrics.payoffRatio, expectedPayoffRatio)) errors.push(`${label}: tradeMetrics.payoffRatio mismatch`);
+
+  const costParts = [metrics.feesPaid, metrics.spreadCost, metrics.slippageCost, metrics.totalTradingCost];
+  if (!costParts.every((value) => Number.isFinite(value) && value >= 0)
+    || !sameMetric(metrics.feesPaid, summary.fees)
+    || !sameMetric(metrics.totalTradingCost, metrics.feesPaid + metrics.spreadCost + metrics.slippageCost)) {
+    errors.push(`${label}: totalTradingCost does not match its fee, spread, and slippage components`);
+  }
+  if (!Number.isFinite(metrics.exposureFractionOfTestWindow) || metrics.exposureFractionOfTestWindow < 0 || metrics.exposureFractionOfTestWindow > 1) {
+    errors.push(`${label}: exposureFractionOfTestWindow must be between 0 and 1`);
+  }
+  if (!Number.isFinite(metrics.turnoverFractionOfInitialEquity) || metrics.turnoverFractionOfInitialEquity < 0) {
+    errors.push(`${label}: turnoverFractionOfInitialEquity must be finite and non-negative`);
+  }
+  for (const field of ["netWinningProfit", "netLosingLoss", "grossProfit", "grossLoss"]) {
+    if (!Number.isFinite(metrics[field]) || metrics[field] < 0) errors.push(`${label}: tradeMetrics.${field} must be finite and non-negative`);
+  }
+}
+
+function recomputePooledTradeMetrics(passedWindows) {
+  const rows = passedWindows.map((window) => window.test.summary.tradeMetrics);
+  const sum = (field) => rows.reduce((total, row) => total + row[field], 0);
+  const closedTradeCount = sum("closedTradeCount");
+  const winningTradeCount = sum("winningTradeCount");
+  const losingTradeCount = sum("losingTradeCount");
+  const netWinningProfit = sum("netWinningProfit");
+  const netLosingLoss = sum("netLosingLoss");
+  const averageWinNet = winningTradeCount ? netWinningProfit / winningTradeCount : null;
+  const averageLossNet = losingTradeCount ? netLosingLoss / losingTradeCount : null;
+  const closedTradeNetProfit = sum("closedTradeNetProfit");
+  const turnover = sum("turnoverFractionOfInitialEquity");
+  return {
+    closedTradeCount,
+    winningTradeCount,
+    losingTradeCount,
+    breakEvenTradeCount: sum("breakEvenTradeCount"),
+    winRate: closedTradeCount ? winningTradeCount / closedTradeCount : null,
+    lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
+    expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
+    closedTradeNetProfit,
+    netWinningProfit,
+    netLosingLoss,
+    profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
+    averageWinNet,
+    averageLossNet,
+    payoffRatio: averageWinNet != null && averageLossNet != null && averageLossNet > 0 ? averageWinNet / averageLossNet : null,
+    grossProfit: sum("grossProfit"),
+    grossLoss: sum("grossLoss"),
+    fillCount: sum("fillCount"),
+    rejectionCount: sum("rejectionCount"),
+    feesPaid: sum("feesPaid"),
+    spreadCost: sum("spreadCost"),
+    slippageCost: sum("slippageCost"),
+    totalTradingCost: sum("totalTradingCost"),
+    turnoverFractionOfInitialEquityAcrossWindows: turnover,
+    meanTurnoverFractionOfInitialEquityPerWindow: passedWindows.length ? turnover / passedWindows.length : 0,
+    meanExposureFractionPerTestWindow: passedWindows.length ? sum("exposureFractionOfTestWindow") / passedWindows.length : 0
+  };
+}
+
 function rebuildBoundaries(candles, windows, evaluationCandleCount = candles.length) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
   const purgeCandles = windows.labelHorizonCandles ?? 0;
@@ -156,6 +252,9 @@ function verifyWalkForwardResult(request, result) {
   const gridKeys = new Set(request.parameterGrid.map((p) => `${p.shortWindow}/${p.longWindow}`));
   for (const window of result.windows) {
     if (window.status !== "PASS") continue;
+    verifyTradeMetrics(window.training?.summary, errors, `window ${window.index} training`);
+    if (window.validation != null) verifyTradeMetrics(window.validation.summary, errors, `window ${window.index} validation`);
+    verifyTradeMetrics(window.test?.summary, errors, `window ${window.index} test`);
     const key = `${window.selectedParameter.shortWindow}/${window.selectedParameter.longWindow}`;
     if (!gridKeys.has(key)) errors.push(`window ${window.index}: selected parameter ${key} is not in the declared parameterGrid`);
     // Re-derive the tie-break winner independently from the window's own recorded
@@ -189,6 +288,16 @@ function verifyWalkForwardResult(request, result) {
   const totalTrades = passed.reduce((sum, w) => sum + w.test.summary.tradeCount, 0);
   if (totalTrades !== result.aggregate.totalTrades) errors.push(`totalTrades mismatch: recomputed ${totalTrades}, result reports ${result.aggregate.totalTrades}`);
 
+  const recomputedTradeMetrics = recomputePooledTradeMetrics(passed);
+  const reportedTradeMetrics = result.aggregate.tradeMetrics;
+  if (reportedTradeMetrics == null) {
+    errors.push("aggregate tradeMetrics is missing");
+  } else {
+    for (const [field, expected] of Object.entries(recomputedTradeMetrics)) {
+      if (!sameMetric(reportedTradeMetrics[field], expected)) errors.push(`aggregate tradeMetrics.${field} mismatch`);
+    }
+  }
+
   // Benchmark parity: buy-and-hold must be the same compounding formula applied to
   // each window's own benchmarkReturn field.
   let benchmarkMultiplier = 1;
@@ -215,6 +324,8 @@ function verifyWalkForwardResult(request, result) {
     for (const window of result.windows) {
       if (window.status !== "PASS") continue;
       if (canonicalHash(window.training.summary) !== window.hashes.trainingResultSha256) errors.push(`window ${window.index}: trainingResultSha256 mismatch (altered training summary)`);
+      if (window.validation != null && canonicalHash(window.validation.summary) !== window.hashes.validationResultSha256) errors.push(`window ${window.index}: validationResultSha256 mismatch (altered validation summary)`);
+      if (window.validation == null && window.hashes.validationResultSha256 !== null) errors.push(`window ${window.index}: validationResultSha256 must be null without validation`);
       if (canonicalHash(window.test.summary) !== window.hashes.testResultSha256) errors.push(`window ${window.index}: testResultSha256 mismatch (altered test summary)`);
     }
   } else {

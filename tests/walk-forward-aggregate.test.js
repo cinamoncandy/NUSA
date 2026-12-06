@@ -43,6 +43,44 @@ test("aggregate profitable/losing counts partition all PASSed windows by return 
   assert.ok(noTradeTestWindows >= 0 && noTradeTestWindows <= passedWindowCount);
 });
 
+test("per-window and pooled trade metrics expose net closed-trade quality and execution costs", () => {
+  const result = runWalkForwardRequest(baseRequest(trendingCandles(500)));
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+
+  const windows = result.windows.filter((window) => window.status === "PASS");
+  const rows = windows.map((window) => window.test.summary.tradeMetrics);
+  const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
+  for (const window of windows) {
+    const summary = window.test.summary;
+    const metrics = summary.tradeMetrics;
+    assert.equal(metrics.closedTradeCount, summary.tradeCount);
+    assert.equal(metrics.winningTradeCount + metrics.losingTradeCount + metrics.breakEvenTradeCount, metrics.closedTradeCount);
+    assert.equal(metrics.closedTradeNetProfit, metrics.netWinningProfit - metrics.netLosingLoss);
+    assert.ok(Math.abs(metrics.totalTradingCost - (metrics.feesPaid + metrics.spreadCost + metrics.slippageCost)) < 1e-9);
+    assert.ok(metrics.turnoverFractionOfInitialEquity >= 0);
+    assert.ok(metrics.exposureFractionOfTestWindow >= 0 && metrics.exposureFractionOfTestWindow <= 1);
+    assert.equal(metrics.winRate, metrics.closedTradeCount ? metrics.winningTradeCount / metrics.closedTradeCount : null);
+  }
+
+  const pooled = result.aggregate.tradeMetrics;
+  const closedTradeCount = sum("closedTradeCount");
+  assert.equal(pooled.closedTradeCount, closedTradeCount);
+  assert.equal(pooled.winningTradeCount, sum("winningTradeCount"));
+  assert.equal(pooled.losingTradeCount, sum("losingTradeCount"));
+  assert.equal(pooled.closedTradeNetProfit, sum("closedTradeNetProfit"));
+  assert.equal(pooled.averageWinNet, pooled.winningTradeCount ? pooled.netWinningProfit / pooled.winningTradeCount : null);
+  assert.equal(pooled.averageLossNet, pooled.losingTradeCount ? pooled.netLosingLoss / pooled.losingTradeCount : null);
+  assert.equal(pooled.totalTradingCost, sum("totalTradingCost"));
+  assert.equal(
+    pooled.expectancyNetPerClosedTrade,
+    closedTradeCount ? pooled.closedTradeNetProfit / closedTradeCount : null
+  );
+  assert.equal(
+    pooled.meanExposureFractionPerTestWindow,
+    rows.length ? sum("exposureFractionOfTestWindow") / rows.length : 0
+  );
+});
+
 test("compoundedOosReturn matches the product-of-(1+return) formula over recorded test returns", () => {
   const result = runWalkForwardRequest(baseRequest(trendingCandles(500)));
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));

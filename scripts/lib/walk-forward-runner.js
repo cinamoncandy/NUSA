@@ -276,6 +276,9 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
 }
 
 function summarize(result) {
+  const trades = result.trades ?? [];
+  const winningTradeCount = trades.filter((trade) => trade.netPnL > 0).length;
+  const losingTradeCount = trades.filter((trade) => trade.netPnL < 0).length;
   return {
     totalReturn: result.metrics.totalReturn,
     maxDrawdown: result.metrics.maxDrawdown,
@@ -285,7 +288,32 @@ function summarize(result) {
     benchmarkReturn: result.benchmark.buyAndHoldReturn,
     benchmarkExcessReturn: result.benchmark.outperformance,
     initialEquity: result.metrics.initialEquity,
-    finalEquity: result.metrics.finalEquity
+    finalEquity: result.metrics.finalEquity,
+    tradeMetrics: {
+      closedTradeCount: trades.length,
+      winningTradeCount,
+      losingTradeCount,
+      breakEvenTradeCount: trades.length - winningTradeCount - losingTradeCount,
+      winRate: trades.length ? winningTradeCount / trades.length : null,
+      lossRate: trades.length ? losingTradeCount / trades.length : null,
+      expectancyNetPerClosedTrade: result.performance.expectancy ?? null,
+      closedTradeNetProfit: result.performance.netProfit,
+      netWinningProfit: result.performance.netWinningProfit,
+      netLosingLoss: result.performance.netLosingLoss,
+      grossProfit: result.performance.grossProfit,
+      grossLoss: result.performance.grossLoss,
+      averageWinNet: result.performance.averageWin ?? null,
+      averageLossNet: result.performance.averageLoss ?? null,
+      payoffRatio: result.performance.payoffRatio ?? null,
+      exposureFractionOfTestWindow: result.performance.exposure,
+      turnoverFractionOfInitialEquity: result.metrics.turnover,
+      fillCount: result.metrics.fillCount,
+      rejectionCount: result.metrics.rejectionCount,
+      feesPaid: result.metrics.feesPaid,
+      spreadCost: result.metrics.spreadCost,
+      slippageCost: result.metrics.slippageCost,
+      totalTradingCost: result.metrics.totalTradingCost
+    }
   };
 }
 
@@ -311,6 +339,46 @@ function buildAggregate(windowResults, initialCash) {
   const profitable = testReturns.filter((r) => r > 0).length;
   const losing = testReturns.filter((r) => r < 0).length;
   const noTrade = passed.filter((w) => w.test.summary.tradeCount === 0).length;
+  const windowTradeMetrics = passed.map((window) => window.test.summary.tradeMetrics);
+  const sumTradeMetric = (key) => windowTradeMetrics.reduce((sum, metrics) => sum + (metrics?.[key] ?? 0), 0);
+  const closedTradeCount = sumTradeMetric("closedTradeCount");
+  const winningTradeCount = sumTradeMetric("winningTradeCount");
+  const losingTradeCount = sumTradeMetric("losingTradeCount");
+  const netWinningProfit = sumTradeMetric("netWinningProfit");
+  const netLosingLoss = sumTradeMetric("netLosingLoss");
+  const averageWinNet = winningTradeCount ? netWinningProfit / winningTradeCount : null;
+  const averageLossNet = losingTradeCount ? netLosingLoss / losingTradeCount : null;
+  const closedTradeNetProfit = sumTradeMetric("closedTradeNetProfit");
+  const totalTurnoverFraction = sumTradeMetric("turnoverFractionOfInitialEquity");
+  const pooledTradeMetrics = {
+    closedTradeCount,
+    winningTradeCount,
+    losingTradeCount,
+    breakEvenTradeCount: sumTradeMetric("breakEvenTradeCount"),
+    winRate: closedTradeCount ? winningTradeCount / closedTradeCount : null,
+    lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
+    expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
+    closedTradeNetProfit,
+    netWinningProfit,
+    netLosingLoss,
+    profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
+    averageWinNet,
+    averageLossNet,
+    payoffRatio: averageWinNet != null && averageLossNet != null && averageLossNet > 0 ? averageWinNet / averageLossNet : null,
+    grossProfit: sumTradeMetric("grossProfit"),
+    grossLoss: sumTradeMetric("grossLoss"),
+    fillCount: sumTradeMetric("fillCount"),
+    rejectionCount: sumTradeMetric("rejectionCount"),
+    feesPaid: sumTradeMetric("feesPaid"),
+    spreadCost: sumTradeMetric("spreadCost"),
+    slippageCost: sumTradeMetric("slippageCost"),
+    totalTradingCost: sumTradeMetric("totalTradingCost"),
+    turnoverFractionOfInitialEquityAcrossWindows: totalTurnoverFraction,
+    meanTurnoverFractionOfInitialEquityPerWindow: passed.length ? totalTurnoverFraction / passed.length : 0,
+    meanExposureFractionPerTestWindow: passed.length
+      ? sumTradeMetric("exposureFractionOfTestWindow") / passed.length
+      : 0
+  };
 
   let base = initialCash;
   const sequentialCurve = [];
@@ -377,6 +445,7 @@ function buildAggregate(windowResults, initialCash) {
     bestTestReturn: sorted.length ? sorted[sorted.length - 1] : 0,
     totalTrades: passed.reduce((sum, w) => sum + w.test.summary.tradeCount, 0),
     totalFees: passed.reduce((sum, w) => sum + w.test.summary.fees, 0),
+    tradeMetrics: pooledTradeMetrics,
     averageProfitFactor: (() => {
       const values = passed.map((w) => w.test.summary.profitFactor).filter((v) => v != null);
       return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;

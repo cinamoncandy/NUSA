@@ -63,6 +63,41 @@ test("the verifier rejects altered untouched-tail metadata and window-plan hash"
   assert.ok(verification.errors.some((message) => message.includes("windowPlanSha256")));
 });
 
+test("the verifier checks trade metric arithmetic and pooled OOS metrics", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+
+  const badWindow = structuredClone(result);
+  badWindow.windows[0].test.summary.tradeMetrics.totalTradingCost += 1;
+  const windowVerification = verifyWalkForwardResult(request, badWindow);
+  assert.equal(windowVerification.status, "FAIL");
+  assert.ok(windowVerification.errors.some((message) => message.includes("totalTradingCost does not match its fee, spread, and slippage components")));
+
+  const badAverage = structuredClone(result);
+  badAverage.windows[0].test.summary.tradeMetrics.averageWinNet = 999_999;
+  const averageVerification = verifyWalkForwardResult(request, badAverage);
+  assert.equal(averageVerification.status, "FAIL");
+  assert.ok(averageVerification.errors.some((message) => message.includes("tradeMetrics.averageWinNet mismatch")));
+
+  const badAggregate = structuredClone(result);
+  badAggregate.aggregate.tradeMetrics.meanExposureFractionPerTestWindow += 0.1;
+  const aggregateVerification = verifyWalkForwardResult(request, badAggregate);
+  assert.equal(aggregateVerification.status, "FAIL");
+  assert.ok(aggregateVerification.errors.some((message) => message.includes("aggregate tradeMetrics.meanExposureFractionPerTestWindow mismatch")));
+});
+
+test("the verifier checks the recorded validation summary hash", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  assert.ok(result.windows[0].validation);
+
+  const tampered = structuredClone(result);
+  tampered.windows[0].validation.summary.totalReturn += 0.01;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("validationResultSha256 mismatch")));
+});
+
 test("the verifier rejects a below-floor request even when the runner returned a request-level failure", () => {
   const request = baseRequest();
   request.execution.executionCosts.slippageBps = 9;
