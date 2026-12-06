@@ -13,6 +13,8 @@ const path = require("node:path");
 const { runWalkForwardRequest } = require("./lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("./lib/walk-forward-verifier.js");
 const { appendLedgerFileSync } = require("./lib/walk-forward-gauntlet.js");
+const { GAUNTLET_RESOURCE_LIMITS, sanitizeGauntletRequestForWorker } = require("./lib/walk-forward-resource-budget.js");
+const { runBoundedWorker } = require("./lib/run-bounded-worker.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -22,7 +24,7 @@ function parseArgs(argv) {
   return args;
 }
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.request || !args.output) {
     console.error("usage: node scripts/run-walk-forward.js --request <request.json> --output <result.json> [--ledger research/alpha-lab/reports/gauntlet/results.jsonl]");
@@ -35,6 +37,12 @@ function main() {
     return;
   }
 
+  const requestStat = fs.statSync(args.request);
+  if (!requestStat.isFile() || requestStat.size > GAUNTLET_RESOURCE_LIMITS.requestBytes) {
+    console.error(`request file must be a regular file no larger than ${GAUNTLET_RESOURCE_LIMITS.requestBytes} bytes`);
+    process.exitCode = 1;
+    return;
+  }
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
   if (request.gauntlet && !args.ledger) {
     console.error("Gauntlet exploration requires --ledger under research/alpha-lab/reports/gauntlet/ (append-only, no overwrite)");
@@ -61,8 +69,7 @@ function main() {
   }
   console.log(`[walk-forward] running request ${request.id}`);
   let persistedLedger = null;
-  const result = runWalkForwardRequest(request, request.gauntlet ? {
-    onTrialRecord(payload) {
+  const onTrialRecord = (payload) => {
       fs.mkdirSync(allowedLedgerRoot, { recursive: true });
       const ledger = appendLedgerFileSync(ledgerPath, [{
         runId: `${request.id}:trial:${payload.attemptIndex}`,
@@ -70,14 +77,71 @@ function main() {
         ...payload
       }], { allowedRoot: allowedLedgerRoot });
       persistedLedger = { recordCount: ledger.count, tailHash: ledger.tailHash, status: ledger.status };
+  };
+  let result;
+  let verification;
+  if (request.gauntlet) {
+    const repositoryRoot = path.resolve(__dirname, "..");
+    const isolated = await runBoundedWorker(path.join(__dirname, "lib", "walk-forward-gauntlet-worker.js"), {
+      request: sanitizeGauntletRequestForWorker(request),
+      repositoryRoot
+    }, {
+      limits: GAUNTLET_RESOURCE_LIMITS,
+      onTrialRecord
+    });
+    if (isolated.status === "COMPLETED") {
+      ({ result, verification } = isolated.value);
+    } else {
+      const limitCode = isolated.limit ?? isolated.failureCode ?? "WORKER_FAILED";
+      const ledger = appendLedgerFileSync(ledgerPath, [{
+        runId: `${request.id}:resource-limit`,
+        parentRunId: request.id,
+        recordType: "GAUNTLET_RUN_RESOURCE_LIMIT",
+        requestId: request.id,
+        failureCode: "RESOURCE_BUDGET_EXCEEDED",
+        limit: limitCode,
+        observedWallTimeMs: Number.isFinite(isolated.wallTimeMs) ? Math.ceil(isolated.wallTimeMs) : null,
+        observedCpuTimeMs: Number.isFinite(isolated.cpuTimeMs) ? Math.ceil(isolated.cpuTimeMs) : null
+      }], { allowedRoot: allowedLedgerRoot });
+      persistedLedger = { recordCount: ledger.count, tailHash: ledger.tailHash, status: ledger.status };
+      result = {
+        schemaVersion: 1,
+        requestId: request.id,
+        status: "FAIL",
+        failureKind: "RESOURCE_BUDGET_EXCEEDED",
+        stage: "EXPLORATION",
+        promotionDecision: "NOT_ELIGIBLE",
+        windows: [],
+        aggregate: null,
+        benchmarks: null,
+        warnings: [],
+        failures: [`Gauntlet execution stopped at fixed resource limit: ${limitCode}`],
+        resourceBudget: {
+          status: "LIMIT_EXCEEDED",
+          limit: limitCode,
+          estimatedWorkUnitsLimit: GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits,
+          evaluatedCandlesPerMarketLimit: GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket,
+          requestBytesLimit: GAUNTLET_RESOURCE_LIMITS.requestBytes,
+          resultBytesLimit: GAUNTLET_RESOURCE_LIMITS.resultBytes,
+          processRssLimitEnforced: false,
+          wallTimeMs: GAUNTLET_RESOURCE_LIMITS.wallTimeMs,
+          cpuTimeMs: GAUNTLET_RESOURCE_LIMITS.cpuTimeMs,
+          maxOldGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxOldGenerationSizeMb,
+          maxYoungGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxYoungGenerationSizeMb
+        },
+        untouchedOos: { startIndex: request.candles.length - request.gauntlet.untouchedOosCandles, candleCount: request.gauntlet.untouchedOosCandles, accessed: false },
+        hashes: null
+      };
+      verification = { status: "SKIPPED_RESOURCE_LIMIT", errors: [] };
     }
-  } : {});
+  } else {
+    result = runWalkForwardRequest(request);
+    verification = result.status === "FAIL" && result.windows.length === 0
+      ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
+      : verifyWalkForwardResult(request, result);
+  }
 
   for (const window of result.windows ?? []) console.log(`[walk-forward] window ${window.index}: ${window.status}`);
-
-  const verification = result.status === "FAIL" && result.windows.length === 0 && result.failureKind !== "CANDIDATE_TRIAL_FAILED"
-    ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
-    : verifyWalkForwardResult(request, result);
 
   console.log(`[walk-forward] status: ${result.status}, independent verification: ${verification.status}`);
   if (request.gauntlet && verification.status === "PASS" && result.gauntlet?.ledger?.records?.length > 0) {
@@ -98,4 +162,7 @@ function main() {
   }
 }
 
-main();
+main().catch(() => {
+  console.error("walk-forward runner failed closed");
+  process.exitCode = 1;
+});

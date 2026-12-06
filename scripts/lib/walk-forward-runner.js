@@ -29,6 +29,7 @@
  * candidate is evaluated through the real runBacktest() function.
  */
 const path = require("node:path");
+const { isMainThread } = require("node:worker_threads");
 const { canonicalHash } = require("./canonical-hash.js");
 const {
   validateGauntletPolicy,
@@ -40,11 +41,57 @@ const {
   classifyRegime,
   appendLedgerRecord
 } = require("./walk-forward-gauntlet.js");
+const { GAUNTLET_RESOURCE_LIMITS } = require("./walk-forward-resource-budget.js");
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
 const MAX_GAUNTLET_MARKETS = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
+
+function estimateGauntletWorkUnits(request) {
+  if (request?.gauntlet == null || !Array.isArray(request.candles) || !Array.isArray(request.parameterGrid)) return null;
+  const policy = request.gauntlet;
+  const windows = request.windows ?? {};
+  if (![policy.untouchedOosCandles, policy.purgeCandles, policy.embargoCandles, windows.trainingCandles, windows.validationCandles, windows.testCandles, windows.stepCandles, policy.bootstrap?.replicates].every(Number.isSafeInteger) ||
+      policy.untouchedOosCandles < 1 || policy.purgeCandles < 0 || policy.embargoCandles < 0 || windows.trainingCandles < 1 || windows.validationCandles < 0 || windows.testCandles < 1 || windows.stepCandles < 1 || policy.bootstrap.replicates < 1) return null;
+  const evaluatedCandlesPerMarket = Math.max(0, request.candles.length - policy.untouchedOosCandles);
+  const minimumSpan = windows.trainingCandles + windows.validationCandles + policy.purgeCandles + policy.embargoCandles + windows.testCandles;
+  const plannedWindowCount = evaluatedCandlesPerMarket < minimumSpan
+    ? 0
+    : Math.floor((evaluatedCandlesPerMarket - minimumSpan) / windows.stepCandles) + 1;
+  const weights = request.parameterGrid.map((candidate) => candidate?.shortWindow + candidate?.longWindow);
+  if (weights.some((weight) => !Number.isSafeInteger(weight) || weight <= 0)) return null;
+  const sortedWeights = [...weights].sort((a, b) => b - a);
+  const sumWeights = (values) => values.reduce((sum, value) => sum + BigInt(value), 0n);
+  const trainWork = BigInt(windows.trainingCandles) * sumWeights(weights);
+  const validationWork = BigInt(windows.validationCandles) * sumWeights(sortedWeights.slice(0, VALIDATION_SHORTLIST_SIZE));
+  const testWork = BigInt(windows.testCandles) * BigInt(sortedWeights[0] ?? 0);
+  const marketCount = 1 + (Array.isArray(request.marketPanels) ? request.marketPanels.length : 0);
+  const backtestUnits = BigInt(plannedWindowCount) * BigInt(marketCount) * (trainWork + validationWork + testWork);
+  // The reality-check, candidate confidence intervals, and per-candidate baseline
+  // tests perform at most seven bootstrap passes per candidate/fold/replicate.
+  const bootstrapUnits = BigInt(plannedWindowCount) * BigInt(request.parameterGrid.length) * BigInt(policy.bootstrap.replicates) * 7n;
+  const total = backtestUnits + bootstrapUnits;
+  return {
+    evaluatedCandlesPerMarket,
+    marketCount,
+    plannedWindowCount,
+    estimatedWorkUnits: total > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(total)
+  };
+}
+
+function validateGauntletResourceBudget(request) {
+  const estimate = estimateGauntletWorkUnits(request);
+  if (estimate == null) return [];
+  const errors = [];
+  if (estimate.evaluatedCandlesPerMarket > GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket) {
+    errors.push(`Gauntlet evaluated candles per market exceed the fixed cap (${GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket})`);
+  }
+  if (estimate.estimatedWorkUnits > GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits) {
+    errors.push(`Gauntlet estimated work exceeds the fixed budget (${GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits})`);
+  }
+  return errors;
+}
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
@@ -151,6 +198,7 @@ function validateRequest(request, modules) {
   if (costs.spreadBps !== undefined && (!Number.isFinite(costs.spreadBps) || costs.spreadBps < 0)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
   if (costs.slippageBps !== undefined && (!Number.isFinite(costs.slippageBps) || costs.slippageBps < 0)) errors.push("execution.executionCosts.slippageBps must be a non-negative finite number");
   if (request.gauntlet !== undefined) errors.push(...validateGauntletPolicy(request.gauntlet, Array.isArray(request.parameterGrid) ? request.parameterGrid.length : 0, execution, windows));
+  if (request.gauntlet !== undefined) errors.push(...validateGauntletResourceBudget(request));
 
   return errors;
 }
@@ -643,6 +691,24 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     candidateFoldEvaluationCount: keys.length * baselines.cash.length,
     marketCount,
     actualBacktestExecutionCount: Array.isArray(trialRecords) ? trialRecords.length * marketCount : null,
+    computeBudget: options.resourceBudget?.enforced === true
+      ? {
+          status: "BOUNDED_WORKER_HEAP",
+          estimatedWorkUnits: options.resourceEstimate?.estimatedWorkUnits ?? null,
+          estimatedWorkUnitsLimit: GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits,
+          evaluatedCandlesPerMarketLimit: GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket,
+          requestBytesLimit: GAUNTLET_RESOURCE_LIMITS.requestBytes,
+          resultBytesLimit: GAUNTLET_RESOURCE_LIMITS.resultBytes,
+          wallTimeMs: GAUNTLET_RESOURCE_LIMITS.wallTimeMs,
+          cpuTimeMs: GAUNTLET_RESOURCE_LIMITS.cpuTimeMs,
+          maxOldGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxOldGenerationSizeMb,
+          maxYoungGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxYoungGenerationSizeMb,
+          processRssLimitEnforced: false
+        }
+      : {
+          status: "IN_PROCESS_LIMITS_NOT_ENFORCED",
+          estimatedWorkUnits: options.resourceEstimate?.estimatedWorkUnits ?? null
+        },
     equalWeightBasket: {
       method: "EQUAL_INITIAL_CASH_BUY_AND_HOLD_NO_REBALANCE",
       marketCount,
@@ -665,7 +731,8 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
       "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
       ...(marketCount === 1 ? ["SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold because this request declares only one market"] : []),
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
-      "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
+      ...(options.resourceBudget?.enforced === true ? [] : ["COMPUTE_BUDGET_NOT_ENFORCED: direct in-process runner calls have no CPU-time or memory isolation"]),
+      "PROCESS_RSS_LIMIT_NOT_ENFORCED: the worker has a V8 heap cap and bounded inputs/results, but no portable OS resident-memory cap",
       "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
       ...(options.additionalBlockers ?? [])
     ],
@@ -681,6 +748,8 @@ function runWalkForwardRequestImpl(request, options = {}) {
   if (requestErrors.length > 0) {
     return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
   }
+
+  const resourceEstimate = estimateGauntletWorkUnits(request);
 
   const reservedOosCount = request.gauntlet?.untouchedOosCandles ?? 0;
   // Keep the final tail opaque: only its count and the start index are used.
@@ -816,7 +885,7 @@ function runWalkForwardRequestImpl(request, options = {}) {
   const aggregate = buildAggregate(windowResults, request.execution.initialCash);
   const warnings = buildWarnings(aggregate, windowResults);
   const gauntletAssessment = request.gauntlet
-    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash, { trialRecords: trialState.records, marketCount: gauntletMarketPanels.length, markets: gauntletMarketPanels.map(({ market }) => market) })
+    ? buildGauntletAssessment(grid, gauntletOutcomes, gauntletBaselines, gauntletRegimes, request.gauntlet, request.execution.initialCash, { trialRecords: trialState.records, marketCount: gauntletMarketPanels.length, markets: gauntletMarketPanels.map(({ market }) => market), resourceBudget: options.resourceBudget, resourceEstimate })
     : null;
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
@@ -873,7 +942,7 @@ function runWalkForwardRequestImpl(request, options = {}) {
   return result;
 }
 
-function buildCandidateTrialFailureResult(request, modules, error) {
+function buildCandidateTrialFailureResult(request, modules, error, options = {}) {
   const reservedOosCount = request.gauntlet.untouchedOosCandles;
   const candles = request.candles.slice(0, request.candles.length - reservedOosCount);
   const marketPanels = resolveMarketPanels(request, candles);
@@ -890,6 +959,24 @@ function buildCandidateTrialFailureResult(request, modules, error) {
     declaredLookCount: request.gauntlet.declaredLookCount,
     actualLookCount: 0,
     actualTrialCount: trialRecords.length,
+    computeBudget: options.resourceBudget?.enforced === true
+      ? {
+          status: "BOUNDED_WORKER_HEAP",
+          estimatedWorkUnits: estimateGauntletWorkUnits(request)?.estimatedWorkUnits ?? null,
+          estimatedWorkUnitsLimit: GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits,
+          evaluatedCandlesPerMarketLimit: GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket,
+          requestBytesLimit: GAUNTLET_RESOURCE_LIMITS.requestBytes,
+          resultBytesLimit: GAUNTLET_RESOURCE_LIMITS.resultBytes,
+          wallTimeMs: GAUNTLET_RESOURCE_LIMITS.wallTimeMs,
+          cpuTimeMs: GAUNTLET_RESOURCE_LIMITS.cpuTimeMs,
+          maxOldGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxOldGenerationSizeMb,
+          maxYoungGenerationSizeMb: GAUNTLET_RESOURCE_LIMITS.maxYoungGenerationSizeMb,
+          processRssLimitEnforced: false
+        }
+      : {
+          status: "IN_PROCESS_LIMITS_NOT_ENFORCED",
+          estimatedWorkUnits: estimateGauntletWorkUnits(request)?.estimatedWorkUnits ?? null
+        },
     marketCount,
     plannedBacktestExecutionCount: trialRecords.length * marketCount,
     equalWeightBasket: {
@@ -912,7 +999,8 @@ function buildCandidateTrialFailureResult(request, modules, error) {
       "NET_R_MULTIPLE_UNAVAILABLE: the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
       ...(marketCount === 1 ? ["SINGLE_MARKET_ONLY: equalWeightBasket is identical to buyAndHold because this request declares only one market"] : []),
       "CLOSE_ONLY_BACKTEST: the same-bar stop/target adverse helper is tested as a contract but this reused runner has no OHLC stop/target execution path",
-      "COMPUTE_BUDGET_NOT_ENFORCED: this runner records candidate/fold evaluations but has no CPU-time, memory, or per-arm budget limiter",
+      ...(options.resourceBudget?.enforced === true ? [] : ["COMPUTE_BUDGET_NOT_ENFORCED: direct in-process runner calls have no CPU-time or memory isolation"]),
+      "PROCESS_RSS_LIMIT_NOT_ENFORCED: the worker has a V8 heap cap and bounded inputs/results, but no portable OS resident-memory cap",
       "TERMINAL_HOLDOUT_AUDIT_PENDING: this Stage 1 core reserves and avoids the final tail but does not implement the separate frozen-finalist, one-time terminal-audit protocol",
       "CANDIDATE_TRIAL_FAILED: the run stopped at the first failed candidate attempt and no candidate can be considered eligible"
     ],
@@ -956,14 +1044,19 @@ function buildCandidateTrialFailureResult(request, modules, error) {
 function runWalkForwardRequest(request, options = {}) {
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
   const modules = options.modules || loadProductionModules(repositoryRoot);
+  // A caller in the main thread cannot make an in-process run claim isolation by
+  // passing a request-controlled metadata flag.
+  const resourceBudget = !isMainThread && options.resourceBudget?.enforced === true
+    ? options.resourceBudget
+    : undefined;
   try {
-    return runWalkForwardRequestImpl(request, { ...options, repositoryRoot, modules });
+    return runWalkForwardRequestImpl(request, { ...options, repositoryRoot, modules, resourceBudget });
   } catch (error) {
     if (request?.gauntlet && error instanceof CandidateTrialExecutionError) {
-      return buildCandidateTrialFailureResult(request, modules, error);
+      return buildCandidateTrialFailureResult(request, modules, error, options);
     }
     throw error;
   }
 }
 
-module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment };
+module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment, estimateGauntletWorkUnits };

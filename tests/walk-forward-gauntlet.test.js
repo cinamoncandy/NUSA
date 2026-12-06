@@ -20,7 +20,7 @@ const {
   appendLedgerFileSync,
   verifyLedgerFileSync
 } = require("../scripts/lib/walk-forward-gauntlet.js");
-const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { runWalkForwardRequest, estimateGauntletWorkUnits, validateRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
 
 function policy() {
@@ -240,6 +240,8 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   assert.equal(result.stage, "EXPLORATION");
   assert.equal(result.promotionDecision, "NOT_ELIGIBLE");
   assert.equal(result.gauntlet.completionStatus, "P1_CORE_INCOMPLETE");
+  assert.equal(result.gauntlet.computeBudget.status, "IN_PROCESS_LIMITS_NOT_ENFORCED");
+  assert.ok(result.gauntlet.blockers.some((blocker) => blocker.startsWith("COMPUTE_BUDGET_NOT_ENFORCED:")));
   assert.equal(result.windows[0].test.summary.netRMultiple, null);
   assert.match(result.windows[0].test.summary.netRMultipleUnavailableReason, /no approved risk-layer initial-risk provider/);
   assert.ok(result.gauntlet.blockers.some((blocker) => blocker.includes("NET_R_MULTIPLE_UNAVAILABLE") && blocker.includes("no approved risk-layer initial-risk provider")));
@@ -258,6 +260,49 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   const independentMetricsCheck = verifyWalkForwardResult(request, alteredMetrics);
   assert.equal(independentMetricsCheck.status, "FAIL");
   assert.ok(independentMetricsCheck.errors.some((error) => error.includes("baseline metrics mismatch")));
+  const alteredBudget = structuredClone(result);
+  alteredBudget.gauntlet.computeBudget.estimatedWorkUnits += 1;
+  alteredBudget.hashes.gauntletResultSha256 = canonicalHash(alteredBudget.gauntlet);
+  const budgetCheck = verifyWalkForwardResult(request, alteredBudget);
+  assert.equal(budgetCheck.status, "FAIL");
+  assert.ok(budgetCheck.errors.some((error) => error.includes("compute work estimate mismatch")));
+});
+
+test("Gauntlet work estimate bounds windows, candidates, lookback, markets, and bootstrap without changing alpha look count", () => {
+  const request = baseRequest();
+  const estimate = estimateGauntletWorkUnits(request);
+  assert.ok(estimate.estimatedWorkUnits > 0);
+  assert.equal(estimate.marketCount, 1);
+  assert.equal(estimate.plannedWindowCount, 5);
+
+  const expensive = baseRequest();
+  expensive.candles = Array.from({ length: 100 }, (_, index) => ({
+    market: "KRW-BTC", interval: "1m", openTime: index * 60_000, closeTime: (index + 1) * 60_000,
+    open: 100 + index, high: 101 + index, low: 99 + index, close: 100 + index, volume: 1
+  }));
+  expensive.windows = { trainingCandles: 40, validationCandles: 6, testCandles: 6, stepCandles: 1 };
+  expensive.parameterGrid = Array.from({ length: 12 }, (_, index) => ({ shortWindow: index + 2, longWindow: index + 20 }));
+  expensive.gauntlet.declaredLookCount = 12;
+  expensive.gauntlet.bootstrap.replicates = 100_000;
+  const expensiveEstimate = estimateGauntletWorkUnits(expensive);
+  assert.ok(expensiveEstimate.estimatedWorkUnits > 100_000_000);
+  const modules = makeModules();
+  const errors = validateRequest(expensive, modules);
+  assert.ok(errors.some((error) => error.includes("estimated work exceeds the fixed budget")));
+  const rejected = runWalkForwardRequest(expensive, { modules });
+  assert.equal(rejected.status, "FAIL");
+  assert.equal(modules.backtestConfigs.length, 0, "resource over-budget requests fail before any candidate execution");
+  assert.ok(rejected.failures.some((error) => error.includes("estimated work exceeds the fixed budget")));
+  assert.equal(expensive.gauntlet.declaredLookCount, 12, "resource caps do not rewrite the declared alpha look budget");
+});
+
+test("main-thread callers cannot claim bounded-worker enforcement through an option flag", () => {
+  const result = runWalkForwardRequest(baseRequest(), {
+    modules: makeModules(),
+    resourceBudget: { enforced: true, wallTimeMs: 1, cpuTimeMs: 1 }
+  });
+  assert.equal(result.gauntlet.computeBudget.status, "IN_PROCESS_LIMITS_NOT_ENFORCED");
+  assert.ok(result.gauntlet.blockers.some((blocker) => blocker.startsWith("COMPUTE_BUDGET_NOT_ENFORCED:")));
 });
 
 function makeOpaqueOosCandle() {

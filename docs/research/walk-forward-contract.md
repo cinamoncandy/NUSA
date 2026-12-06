@@ -111,6 +111,25 @@ its candle fields are not read. Market hashes are included in the request and da
 identity. Candidate/look counts remain per strategy parameter and fold; the result also
 records the number of underlying market-level backtest executions.
 
+### Gauntlet resource limits
+
+The Gauntlet CLI runs its evaluator and independent verifier in a Node worker. Fixed
+code-owned limits are: 16 MiB request JSON, 24 MiB serialized result, 50,000 evaluated
+candles per market, 100,000,000 estimated work units, five minutes wall time, four
+minutes aggregate process CPU, 256 MiB V8 old-generation heap, and 32 MiB V8
+young-generation heap. Request fields cannot increase these caps. Requests over the
+deterministic candle/work ceilings fail before any candidate execution. A worker limit
+failure writes a FAIL / NOT_ELIGIBLE result and a hash-chained run-level failure event.
+Each candidate trial is acknowledged only after the parent has durably appended it to
+the existing ledger.
+
+The work estimate covers rolling-window strategy visits and the declared bootstrap
+passes; it is a deterministic preflight bound, while the worker wall/CPU/heap controls
+bound the actual CLI execution. Main-thread programmatic calls to `runWalkForwardRequest`
+are not isolated and retain an explicit compute-budget blocker. Node worker heap limits
+do not cap total process RSS, so `PROCESS_RSS_LIMIT_NOT_ENFORCED` remains visible and
+the P1 evaluator cannot be called fully resource-isolated.
+
 ## Aggregate Out-of-Sample metrics
 
 Out-of-Sample compounding uses an equity multiplier, `∏(1 + windowReturn)`, never a

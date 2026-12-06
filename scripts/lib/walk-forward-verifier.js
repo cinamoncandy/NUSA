@@ -8,6 +8,54 @@ const { createHash } = require("node:crypto");
  * be baked into its own verifier.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+const { GAUNTLET_RESOURCE_LIMITS } = require("./walk-forward-resource-budget.js");
+
+function independentlyEstimateComputeWork(request) {
+  const policy = request.gauntlet;
+  const windows = request.windows;
+  const evaluatedCount = request.candles.length - policy.untouchedOosCandles;
+  const minimumSpan = windows.trainingCandles + windows.validationCandles + policy.purgeCandles + policy.embargoCandles + windows.testCandles;
+  const foldCount = evaluatedCount < minimumSpan ? 0 : Math.floor((evaluatedCount - minimumSpan) / windows.stepCandles) + 1;
+  const parameterWeights = request.parameterGrid.map((candidate) => candidate.shortWindow + candidate.longWindow);
+  const byWeight = [...parameterWeights].sort((a, b) => b - a);
+  const sumWeights = (values) => values.reduce((sum, value) => sum + BigInt(value), 0n);
+  const trainingVisits = BigInt(windows.trainingCandles) * sumWeights(parameterWeights);
+  const validationVisits = BigInt(windows.validationCandles) * sumWeights(byWeight.slice(0, 3));
+  const testVisits = BigInt(windows.testCandles) * BigInt(byWeight[0] ?? 0);
+  const marketCount = 1 + (request.marketPanels?.length ?? 0);
+  const backtestWork = BigInt(foldCount) * BigInt(marketCount) * (trainingVisits + validationVisits + testVisits);
+  const bootstrapWork = BigInt(foldCount) * BigInt(request.parameterGrid.length) * BigInt(policy.bootstrap.replicates) * 7n;
+  const total = backtestWork + bootstrapWork;
+  return total > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(total);
+}
+
+function verifyComputeBudget(request, assessment, errors) {
+  const budget = assessment?.computeBudget;
+  if (!budget || budget.estimatedWorkUnits !== independentlyEstimateComputeWork(request)) {
+    errors.push("Gauntlet compute work estimate mismatch");
+    return;
+  }
+  if (budget.status === "BOUNDED_WORKER_HEAP") {
+    const fixed = [
+      ["estimatedWorkUnitsLimit", GAUNTLET_RESOURCE_LIMITS.estimatedWorkUnits],
+      ["evaluatedCandlesPerMarketLimit", GAUNTLET_RESOURCE_LIMITS.evaluatedCandlesPerMarket],
+      ["requestBytesLimit", GAUNTLET_RESOURCE_LIMITS.requestBytes],
+      ["resultBytesLimit", GAUNTLET_RESOURCE_LIMITS.resultBytes],
+      ["wallTimeMs", GAUNTLET_RESOURCE_LIMITS.wallTimeMs],
+      ["cpuTimeMs", GAUNTLET_RESOURCE_LIMITS.cpuTimeMs],
+      ["maxOldGenerationSizeMb", GAUNTLET_RESOURCE_LIMITS.maxOldGenerationSizeMb],
+      ["maxYoungGenerationSizeMb", GAUNTLET_RESOURCE_LIMITS.maxYoungGenerationSizeMb]
+    ];
+    for (const [key, value] of fixed) if (budget[key] !== value) errors.push(`Gauntlet compute budget ${key} mismatch`);
+    if (budget.processRssLimitEnforced !== false) errors.push("Gauntlet process RSS limit claim is invalid");
+    if (assessment.blockers?.some((blocker) => blocker.startsWith("COMPUTE_BUDGET_NOT_ENFORCED:"))) errors.push("bounded Gauntlet result still claims compute limits are unenforced");
+    if (!assessment.blockers?.some((blocker) => blocker.startsWith("PROCESS_RSS_LIMIT_NOT_ENFORCED:"))) errors.push("bounded Gauntlet result omitted the process RSS limitation");
+  } else if (budget.status === "IN_PROCESS_LIMITS_NOT_ENFORCED") {
+    if (!assessment.blockers?.some((blocker) => blocker.startsWith("COMPUTE_BUDGET_NOT_ENFORCED:"))) errors.push("unisolated Gauntlet result omitted the compute-budget blocker");
+  } else {
+    errors.push("Gauntlet compute budget status is invalid");
+  }
+}
 
 function canonicalCandleDatasetHash(candles) {
   const canonical = candles.map((candle) => {
@@ -214,6 +262,7 @@ function verifyGauntletAssessment(request, result, errors) {
   const assessment = result.gauntlet;
   if (!assessment) return;
   if (assessment.completionStatus !== "P1_CORE_INCOMPLETE" || !Array.isArray(assessment.blockers) || assessment.blockers.length === 0) errors.push("Gauntlet evaluator gaps must remain explicitly fail-closed");
+  verifyComputeBudget(request, assessment, errors);
   const expectedKeys = request.parameterGrid.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`).sort((a, b) => {
     const [as, al] = a.split("/").map(Number); const [bs, bl] = b.split("/").map(Number);
     return as - bs || al - bl;
@@ -508,6 +557,7 @@ function verifyTrialLedgerChain(records, requestId, requestSha256, datasetConten
 function verifyCandidateTrialFailure(request, result) {
   const errors = [];
   const assessment = result.gauntlet;
+  verifyComputeBudget(request, assessment, errors);
   const records = assessment?.trialLedger?.records;
   if (result.status !== "FAIL" || result.stage !== "EXPLORATION" || result.promotionDecision !== "NOT_ELIGIBLE") errors.push("candidate trial failure must remain FAIL and exploration-only");
   if (result.windows?.length !== 0 || result.untouchedOos?.accessed !== false) errors.push("candidate trial failure must not publish windows or access the final tail");
@@ -537,4 +587,4 @@ function verifyCandidateTrialFailure(request, result) {
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }
 
-module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment, verifyCandidateTrialFailure };
+module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment, verifyCandidateTrialFailure, independentlyEstimateComputeWork };
