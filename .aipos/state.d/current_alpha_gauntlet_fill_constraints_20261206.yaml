@@ -1,9 +1,11 @@
 current_alpha_gauntlet_fill_constraints_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: MERGED_LOCAL_VALIDATION_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: LOCAL_VALIDATED_FOLLOWUP_CI_PENDING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   previous_pr_head: 37751d4568b465b253fa399d62b0a8f4975b033d
+  last_ci_pass_head: 185539d30721a4fdd0bb229f7f13301d58985e29
+  followup_code_head: 8768920171d0765192d5e7241743503875d99ff1
   integrated_metric_reporting_head: 75ea531c0e54b7625015a60a713bc9167c9e1117
   preserved_cli_diagnostic_head: c1cfc07ff4cb8e4de472457d435171826813c199
   preserved_profit_factor_fix_head: 37751d4568b465b253fa399d62b0a8f4975b033d
@@ -26,7 +28,7 @@ current_alpha_gauntlet_fill_constraints_20261206:
     untracked_state_yaml: PASS
     diff_check: PASS
     data_access: "Synthetic fixtures only; no market, sealed, or blind-window outcome data accessed"
-    exact_head_ci: PENDING
+    exact_head_ci: "Last PASS at 185539d30721a4fdd0bb229f7f13301d58985e29: CI 47650807565; Actual PAPER 47650807646; Activation 47650807556; Transport 47650807677; Capability 47650807625; Broker 47650807549. Follow-up 8768920171d0765192d5e7241743503875d99ff1 adds partial-fill metrics and cross-checks; its exact-head CI is pending."
     independent_review: PENDING
   p1_remaining: "Equal-weight basket parity, Sharpe/Sortino and dependence-aware OOS intervals, regime split, family-wise/multiple-testing control, append-only result ledger, and other Gauntlet tests."
   profit_claim: NONE

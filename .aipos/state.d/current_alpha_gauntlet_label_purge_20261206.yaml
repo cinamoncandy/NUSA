@@ -1,10 +1,10 @@
 current_alpha_gauntlet_label_purge_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: PROFIT_FACTOR_FIELD_FIX_CI_PENDING_INDEPENDENT_REVIEW_PENDING
+  status: FOLLOWUP_CI_PENDING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_commit: 4aaecf699bd12369b6927260641c6d3d40a7c27f
-  last_verified_pr_head: c65dd7400c37cdbe14869d0d250be3ec99e06a42
+  last_verified_pr_head: 185539d30721a4fdd0bb229f7f13301d58985e29
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
   handoff: .aipos/handoffs/2026-12-06-alpha-gauntlet-label-purge.md
   pr_head_before_push: 858faef599915651375355edc82fa84cac2508ce
@@ -17,7 +17,7 @@ current_alpha_gauntlet_label_purge_20261206:
     diff_check: PASS
   limitations: "The label horizon is a caller-supplied bound; the evaluator does not infer it from or prove it against a label definition. Trading metrics are descriptive summaries of existing engine outputs, not independent performance proof. Untouched final holdout scoring, realistic fills, full risk-adjusted metrics and intervals, regime split, multiple-testing/data-snooping control, and append-only result ledger remain incomplete."
   data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
-  exact_head_ci: "Last full PASS at c65dd7400c37cdbe14869d0d250be3ec99e06a42: CI 47645099770; Actual PAPER 47645099761; Activation 47645099780; Transport 47645099776; Capability 47645099917; Broker 47645099775. Follow-up 75ea531c0e54b7625015a60a713bc9167c9e1117 CI failed because the determinism CLI assertions hid child stdout. Diagnostic head c1cfc07ff4cb8e4de472457d435171826813c199 CI 47649428445 then reported missing per-window tradeMetrics.profitFactor; four restricted companion workflows passed; Actual PAPER was still in progress at last check. This candidate fix awaits exact-head validation; PR remains Draft."
+  exact_head_ci: "Last code PASS at 185539d30721a4fdd0bb229f7f13301d58985e29: CI 47650807565; Actual PAPER 47650807646; Activation 47650807556; Transport 47650807677; Capability 47650807625; Broker 47650807549. Follow-up 8768920171d0765192d5e7241743503875d99ff1 adds partial-fill trade metrics and verifier checks; fresh exact-head CI pending."
   followup_change: "Corrected stale same-candle fill claims: the reused engine schedules at the next observation close with a fixed one-observation delay; docs now disclose no next-open, queue, or partial-fill model. The underlying engine was not changed."
   followup_validation: "TypeScript PASS; backtest-engine and walk-forward-request test files PASS; scoped ESLint and diff check PASS. Synthetic/local verification only."
   next: "Obtain independent non-author review and continue the remaining P1 controls under the active work order. Keep Draft; do not claim a profitability improvement. MAPIE or model comparisons remain blocked on the completed evaluator and separate gates."
@@ -27,4 +27,4 @@ current_alpha_gauntlet_label_purge_20261206:
     change: "Include BacktestEngine profitFactor in each tradeMetrics summary because the independent verifier checks it; add a synthetic assertion."
     prior_exact_head_ci: "Diagnostic CI run 47649428445 reported tradeMetrics.profitFactor mismatch for training, validation, and test summaries. The command's result status was PASS; the field was missing from the newly added summary object."
     local_validation: "JavaScript syntax checks and synthetic windowing 14/14 passed previously. Re-run syntax, AIPOS YAML parsing, and exact-head CI for this correction; dist-loaded tests need CI."
-    next: "Publish with an expected-head guard, verify all six exact-head workflows, keep Draft, and retain independent review."
+    next: "Verify exact-head CI for the partial-fill metric follow-up, then obtain independent non-author review; keep Draft."
