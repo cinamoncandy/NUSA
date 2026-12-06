@@ -81,7 +81,7 @@ function verifyWalkForwardResult(request, result) {
   const expectedPurge = request.windows.labelHorizonCandles ?? 0;
   const expectedEmbargo = request.windows.embargoCandles ?? request.windows.boundaryGapCandles ?? 0;
   const expectedGap = expectedPurge + expectedEmbargo;
-  const enforceTestWindowSeparation = request.windows.labelHorizonCandles !== undefined || request.windows.embargoCandles !== undefined || request.windows.requireLabelHorizon === true;
+  const enforceTestWindowSeparation = request.windows.labelHorizonCandles !== undefined || request.windows.embargoCandles !== undefined || request.windows.boundaryGapCandles !== undefined || request.windows.requireLabelHorizon === true;
   if (result.windowPlan.labelHorizonCandles !== (request.windows.labelHorizonCandles ?? null)) errors.push("windowPlan labelHorizonCandles does not match the request");
   if (result.windowPlan.requireLabelHorizon !== (request.windows.requireLabelHorizon ?? false)) errors.push("windowPlan requireLabelHorizon does not match the request");
   if (result.windowPlan.purgeCandles !== expectedPurge) errors.push("windowPlan purgeCandles does not match the declared label horizon");

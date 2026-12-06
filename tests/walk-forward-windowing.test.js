@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { buildWindowPlan, validateRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { rebuildBoundaries, verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
 
@@ -79,6 +82,109 @@ test("a request requiring purging cannot omit the label horizon or overlap test 
   assert.ok(validateRequest(base, modules).some((error) => error.includes("labelHorizonCandles must be a positive integer")));
   const overlap = { ...base, windows: { ...base.windows, labelHorizonCandles: 2, embargoCandles: 1, stepCandles: 12 } };
   assert.ok(validateRequest(overlap, modules).some((error) => error.includes("testCandles + labelHorizonCandles + embargoCandles")));
+});
+
+test("the legacy boundaryGapCandles alias enforces the full gap between adjacent test windows", () => {
+  const modules = { researchDataset: { validateResearchCandles() {} } };
+  const base = {
+    schemaVersion: 1, id: "synthetic", market: "KRW-BTC", candles: candles(100),
+    windows: { trainingCandles: 20, validationCandles: 0, testCandles: 10, stepCandles: 12, boundaryGapCandles: 3 },
+    parameterGrid: [{ shortWindow: 1, longWindow: 2 }, { shortWindow: 2, longWindow: 3 }, { shortWindow: 3, longWindow: 4 }, { shortWindow: 4, longWindow: 5 }],
+    selectionMetric: "RETURN_OVER_DRAWDOWN", minimumTrades: 0,
+    execution: { initialCash: 100, feeRate: 0.0015 },
+  };
+  assert.ok(validateRequest(base, modules).some((error) => error.includes("testCandles + labelHorizonCandles + embargoCandles")));
+
+  const windows = { ...base.windows, stepCandles: 13 };
+  const plan = buildWindowPlan(base.candles, windows);
+  assert.ok(plan.length > 1);
+  for (let index = 1; index < plan.length; index += 1) {
+    assert.ok(plan[index - 1].testEndIndex + windows.boundaryGapCandles < plan[index].testStartIndex);
+  }
+
+  // Imported results are independently checked, including legacy-alias-only requests.
+  // This synthetic result intentionally carries the runner's adjacent test windows
+  // from a too-small step to prove the verifier applies the alias separation rule.
+  const overlappingWindows = { ...base.windows, stepCandles: 10 };
+  const forgedBoundaries = rebuildBoundaries(base.candles, overlappingWindows);
+  const forged = {
+    status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false,
+    windowPlan: {
+      totalWindows: forgedBoundaries.length, labelHorizonCandles: null,
+      requireLabelHorizon: false, purgeCandles: 0, embargoCandles: 3,
+      effectiveGapCandles: 3, boundaryGapCandles: 3,
+    },
+    windows: forgedBoundaries.map((boundary) => ({
+      status: "FAIL", boundaries: { ...boundary, purgeCandles: 0, embargoCandles: 3 },
+    })),
+    aggregate: { compoundedOosReturn: 0, profitableTestWindows: 0, totalFees: 0, totalTrades: 0 },
+    benchmarks: { buyAndHold: { compoundedReturn: 0 } },
+  };
+  const verification = verifyWalkForwardResult({ ...base, windows: overlappingWindows }, forged);
+  assert.ok(verification.errors.some((error) => error.includes("prior test label horizon or embargo reaches the next test window")));
+});
+
+test("walk-forward training, validation, test and fixed-baseline calls get only preceding warm-up points", () => {
+  const repositoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-walk-forward-warmup-"));
+  const cloudDir = path.join(repositoryRoot, "dist/apps/desktop/src/cloud");
+  const strategyDir = path.join(repositoryRoot, "dist/apps/desktop/src/strategy");
+  fs.mkdirSync(cloudDir, { recursive: true });
+  fs.mkdirSync(strategyDir, { recursive: true });
+  fs.writeFileSync(path.join(cloudDir, "researchDataset.js"), `
+    exports.validateResearchCandles = () => {};
+    exports.candlesToBacktestPoints = (values) => values.map((value) => ({ timestamp: value.openTime, close: value.close }));
+    exports.calculateCandleSha256 = () => "${"a".repeat(64)}";
+  `);
+  fs.writeFileSync(path.join(strategyDir, "strategyEngine.js"), `
+    exports.SmaCrossoverStrategy = class { constructor(shortWindow, longWindow) { this.shortWindow = shortWindow; this.longWindow = longWindow; } };
+  `);
+  fs.writeFileSync(path.join(strategyDir, "backtestEngine.js"), `
+    exports.runBacktest = (points, factory, config) => {
+      const strategy = factory();
+      globalThis.__nusaWalkForwardWarmupCalls.push({
+        firstScored: points[0].timestamp,
+        scored: points.map((point) => point.timestamp),
+        longWindow: strategy.longWindow,
+        warmup: (config.warmupPoints || []).map((point) => point.timestamp),
+      });
+      return {
+        metrics: { initialEquity: config.initialCash, finalEquity: config.initialCash, totalReturn: 0, maxDrawdown: 0, turnover: 0, feesPaid: 0 },
+        performance: { profitFactor: 1, trades: 1 },
+        benchmark: { buyAndHoldReturn: 0, outperformance: 0 },
+        equityCurve: points.map((point) => ({ timestamp: point.timestamp, equity: config.initialCash })),
+      };
+    };
+  `);
+
+  const data = candles(40);
+  const request = {
+    schemaVersion: 1, id: "synthetic-warmup", market: "KRW-BTC", candles: data,
+    windows: { trainingCandles: 12, validationCandles: 4, testCandles: 4, stepCandles: 4 },
+    parameterGrid: [{ shortWindow: 1, longWindow: 2 }, { shortWindow: 2, longWindow: 4 }, { shortWindow: 3, longWindow: 6 }, { shortWindow: 4, longWindow: 8 }],
+    selectionMetric: "RETURN_OVER_DRAWDOWN", minimumTrades: 0,
+    execution: { initialCash: 100, feeRate: 0.0015 },
+  };
+
+  try {
+    globalThis.__nusaWalkForwardWarmupCalls = [];
+    const result = require("../scripts/lib/walk-forward-runner.js").runWalkForwardRequest(request, { repositoryRoot });
+    assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+    const calls = globalThis.__nusaWalkForwardWarmupCalls;
+    assert.ok(calls.some((call) => call.firstScored === data[12].openTime));
+    assert.ok(calls.some((call) => call.firstScored === data[16].openTime));
+    for (const call of calls) {
+      const startIndex = call.firstScored / 60_000;
+      const warmupCount = Math.min(startIndex, call.longWindow);
+      const expected = data.slice(startIndex - warmupCount, startIndex).map((point) => point.openTime);
+      assert.deepEqual(call.warmup, expected);
+      assert.ok(call.warmup.every((timestamp) => timestamp < call.firstScored));
+      assert.equal(call.scored[0], call.firstScored);
+    }
+    assert.equal(calls.find((call) => call.firstScored === data[0].openTime).warmup.length, 0);
+  } finally {
+    delete globalThis.__nusaWalkForwardWarmupCalls;
+    fs.rmSync(repositoryRoot, { recursive: true, force: true });
+  }
 });
 
 test("invalid boundary gaps are rejected at request validation", () => {
