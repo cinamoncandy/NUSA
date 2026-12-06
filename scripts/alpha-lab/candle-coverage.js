@@ -79,10 +79,12 @@ function summarizeCoverageManifests(manifests, options = {}) {
       throw new Error("manifest.files must be an object");
     }
     const usedEntries = [];
-    for (const [fileName, metadata] of Object.entries(document.files)) {
-      // Holdback files are intentionally not parsed or summarized.
+    for (const fileName of Object.keys(document.files)) {
+      // Ignore holdback keys without reading their metadata values. The manifest JSON
+      // itself is parsed, but no holdback entry or candle CSV is used in this report.
       const match = /^(KRW-[A-Z0-9]+)_discovery_(5m|60m)\.csv$/.exec(fileName);
       if (match == null) continue;
+      const metadata = document.files[fileName];
       const [, market, interval] = match;
       const intervalMinutes = interval === "5m" ? 5 : 60;
       const entry = validateEntry(fileName, metadata, intervalMinutes);
@@ -145,7 +147,7 @@ function summarizeCoverageManifests(manifests, options = {}) {
   return {
     schemaVersion: 1,
     reportDateUtc: options.reportDateUtc ?? REPORT_DATE,
-    sourcePolicy: "TRACKED_MANIFEST_METADATA_ONLY; DISCOVERY SEGMENTS ONLY; NO CANDLE FILE CONTENTS; NO HOLDOUT OR HOLD-BACK SEGMENTS",
+    sourcePolicy: "TRACKED_MANIFEST_JSON; DISCOVERY METADATA ONLY; HOLD-BACK VALUES NOT USED; NO CANDLE CSV CONTENTS",
     cutoffExclusiveUtc,
     markets,
     intervals: intervalResults,

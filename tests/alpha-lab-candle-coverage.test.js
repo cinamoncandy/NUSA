@@ -67,3 +67,21 @@ test("duplicate discovery coverage for one market and interval is rejected rathe
     sourceWith({ "KRW-BTC_discovery_60m.csv": entry })
   ]), /duplicate discovery coverage segment/);
 });
+
+
+test("holdback metadata is not dereferenced", () => {
+  const files = {
+    "KRW-BTC_discovery_60m.csv": {
+      rows: 1, firstStartMs: stamp("2026-11-04T21:00:00Z"), lastStartMs: stamp("2026-11-04T21:00:00Z"),
+      listedHours: 1, missingHours: 0, missingShare: 0
+    }
+  };
+  Object.defineProperty(files, "KRW-BTC_holdback_60m.csv", {
+    enumerable: true,
+    get() { throw new Error("holdback metadata must not be read"); }
+  });
+  const report = summarizeCoverageManifests([{
+    path: "synthetic-manifest.json", sha256: "a".repeat(64), document: { source: "upbit-public-60m", files }
+  }]);
+  assert.equal(report.intervals["1h"].markets[0].observedCandleCount, 1);
+});
