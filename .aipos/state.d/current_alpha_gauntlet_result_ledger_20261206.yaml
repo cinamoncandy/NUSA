@@ -1,14 +1,16 @@
-current_alpha_gauntlet_p1_followup_20261206:
+current_alpha_gauntlet_result_ledger_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  implementation_head: ba676a97a744e69f52c6627f66e936840e1e2646
-  latest_parent_head: 65dfa00528ca46292bef13391eede9f5f5f90de5
+  implementation_head: 861764f3dd8bee897a7b2f91d007caad94ac0b45
+  latest_parent_head: 861764f3dd8bee897a7b2f91d007caad94ac0b45
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Reuse Alpha Lab; add pre-test regime attribution, independently checked evaluation-run counts, and signed Euler risk-contribution semantics while preserving the latest result-ledger CLI contract."
+  change: "Pre-test regime attribution, audited Walk-Forward evaluation counts, signed Euler risk-contribution contract, and a filename-matched AIPOS state record."
   validation:
-    parent_exact_head_workflows: "6/6 PASS at 65dfa00528ca46292bef13391eede9f5f5f90de5: CI 47663524721; Actual PAPER 47663524644; Activation 47663524668; Transport 47663524717; Capability 47663524646; Broker 47663524744."
+    parent_code_head: "861764f3dd8bee897a7b2f91d007caad94ac0b45"
+    parent_ci: "FAIL: CI 47665305415 coverage-core-3 found the state.d root key did not match the filename; all other required jobs completed successfully."
+    state_key_repair: "PASS: tests/aipos-state-dir.test.js 1/1 after matching the root key to the filename."
     walk_forward_dist_suites: "PASS: 83/83 synthetic tests across eight suites"
     portfolio_risk_dist_suite: "PASS: 18/18 synthetic tests, including negative-correlation contributions"
     typescript: "PASS: pnpm exec tsc -p tsconfig.json"
@@ -16,13 +18,14 @@ current_alpha_gauntlet_p1_followup_20261206:
     scoped_eslint: "PASS: 0 errors"
     javascript_syntax: PASS
     diff_check: PASS
-    followup_exact_head_ci: PENDING
+    repair_head_exact_ci: PENDING
     independent_review: PENDING
     data_access: "Synthetic fixtures only; no market, sealed, blind-window outcome, or order-book data accessed; Actual PAPER artifact not opened"
   implemented:
     - "Pre-test regime context is derived from the last scored close before the test segment; the verifier independently recomputes its fields and grouped summary."
     - "The existing Alpha Lab ledger records the conservative declared and observed Walk-Forward model-run counts. It remains exploration-only; family-wise correction is not applied."
     - "Portfolio risk contribution is documented and tested as a signed Euler variance share; existing Sharpe and drawdown consumer conventions were already explicit and verified."
+    - "The state.d record key is corrected to match its file basename."
   limitations:
     - "Equal-weight multi-market baseline is unavailable from the single-market evaluator."
     - "No net R-multiple is reported because no valid per-trade risk unit is declared."
@@ -30,5 +33,5 @@ current_alpha_gauntlet_p1_followup_20261206:
     - "Caller-declared label horizon is not derived from or checked against a label definition; same-bar stop/target handling is unsupported by the close-only engine."
     - "Regime summary is descriptive, uses volume-ratio liquidity proxy, and is not a strategy selector or profitability evidence."
     - "No profitability or net-profit improvement is claimed."
-  next: "Publish from guarded parent 65dfa00528ca46292bef13391eede9f5f5f90de5, verify all exact-head workflows, and obtain independent review. Finish P1 inference and multi-market baseline gaps before MAPIE/TradingAgents."
+  next: "Publish the state-key repair from guarded parent 861764f3dd8bee897a7b2f91d007caad94ac0b45, verify all exact-head workflows, and obtain independent review. Finish remaining P1 gaps before MAPIE/TradingAgents."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
