@@ -44,7 +44,9 @@ test("aggregate profitable/losing counts partition all PASSed windows by return 
 });
 
 test("per-window and pooled trade metrics expose net closed-trade quality and execution costs", () => {
-  const result = runWalkForwardRequest(baseRequest(trendingCandles(500)));
+  const request = baseRequest(trendingCandles(500));
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runWalkForwardRequest(request);
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
 
   const windows = result.windows.filter((window) => window.status === "PASS");
@@ -54,6 +56,9 @@ test("per-window and pooled trade metrics expose net closed-trade quality and ex
     const summary = window.test.summary;
     const metrics = summary.tradeMetrics;
     assert.equal(metrics.closedTradeCount, summary.tradeCount);
+    assert.equal(metrics.partialFillCount, summary.partialFillCount);
+    assert.equal(metrics.cancelledRemainderQuantity, summary.cancelledRemainderQuantity);
+    assert.ok(metrics.partialFillCount <= metrics.fillCount);
     assert.equal(metrics.winningTradeCount + metrics.losingTradeCount + metrics.breakEvenTradeCount, metrics.closedTradeCount);
     assert.equal(metrics.closedTradeNetProfit, metrics.netWinningProfit - metrics.netLosingLoss);
     assert.equal(metrics.profitFactor, metrics.netLosingLoss > 0 ? metrics.netWinningProfit / metrics.netLosingLoss : null);
@@ -65,6 +70,9 @@ test("per-window and pooled trade metrics expose net closed-trade quality and ex
 
   const pooled = result.aggregate.tradeMetrics;
   const closedTradeCount = sum("closedTradeCount");
+  assert.ok(pooled.partialFillCount > 0);
+  assert.equal(pooled.partialFillCount, sum("partialFillCount"));
+  assert.equal(pooled.cancelledRemainderQuantity, sum("cancelledRemainderQuantity"));
   assert.equal(pooled.closedTradeCount, closedTradeCount);
   assert.equal(pooled.winningTradeCount, sum("winningTradeCount"));
   assert.equal(pooled.losingTradeCount, sum("losingTradeCount"));

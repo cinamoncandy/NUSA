@@ -111,11 +111,17 @@ function verifyTradeMetrics(summary, errors, label) {
   const metrics = summary?.tradeMetrics;
   if (metrics == null) { errors.push(`${label}: tradeMetrics is missing`); return; }
 
-  const countFields = ["closedTradeCount", "winningTradeCount", "losingTradeCount", "breakEvenTradeCount", "fillCount", "rejectionCount"];
+  const countFields = ["closedTradeCount", "winningTradeCount", "losingTradeCount", "breakEvenTradeCount", "fillCount", "partialFillCount", "rejectionCount"];
   for (const field of countFields) {
     if (!Number.isSafeInteger(metrics[field]) || metrics[field] < 0) errors.push(`${label}: tradeMetrics.${field} must be a non-negative integer`);
   }
   if (metrics.closedTradeCount !== summary.tradeCount) errors.push(`${label}: closedTradeCount does not match tradeCount`);
+  if (metrics.partialFillCount > metrics.fillCount) errors.push(`${label}: partialFillCount cannot exceed fillCount`);
+  if (!Number.isFinite(metrics.cancelledRemainderQuantity) || metrics.cancelledRemainderQuantity < 0
+    || !sameMetric(summary.cancelledRemainderQuantity, metrics.cancelledRemainderQuantity)
+    || summary.partialFillCount !== metrics.partialFillCount) {
+    errors.push(`${label}: partial-fill summaries do not match top-level fill outcomes`);
+  }
   if (metrics.winningTradeCount + metrics.losingTradeCount + metrics.breakEvenTradeCount !== metrics.closedTradeCount) {
     errors.push(`${label}: closed trade outcomes do not partition closedTradeCount`);
   }
@@ -187,6 +193,8 @@ function recomputePooledTradeMetrics(passedWindows) {
     grossProfit: sum("grossProfit"),
     grossLoss: sum("grossLoss"),
     fillCount: sum("fillCount"),
+    partialFillCount: sum("partialFillCount"),
+    cancelledRemainderQuantity: sum("cancelledRemainderQuantity"),
     rejectionCount: sum("rejectionCount"),
     feesPaid: sum("feesPaid"),
     spreadCost: sum("spreadCost"),

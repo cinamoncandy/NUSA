@@ -65,6 +65,7 @@ test("the verifier rejects altered untouched-tail metadata and window-plan hash"
 
 test("the verifier checks trade metric arithmetic and pooled OOS metrics", () => {
   const request = baseRequest();
+  request.execution.fillModel = { maxFillRatio: 0.5 };
   const result = runWalkForwardRequest(request);
 
   const badWindow = structuredClone(result);
@@ -72,6 +73,12 @@ test("the verifier checks trade metric arithmetic and pooled OOS metrics", () =>
   const windowVerification = verifyWalkForwardResult(request, badWindow);
   assert.equal(windowVerification.status, "FAIL");
   assert.ok(windowVerification.errors.some((message) => message.includes("totalTradingCost does not match its fee, spread, and slippage components")));
+
+  const badFillSummary = structuredClone(result);
+  badFillSummary.windows[0].test.summary.tradeMetrics.partialFillCount += 1;
+  const fillSummaryVerification = verifyWalkForwardResult(request, badFillSummary);
+  assert.equal(fillSummaryVerification.status, "FAIL");
+  assert.ok(fillSummaryVerification.errors.some((message) => message.includes("partial-fill summaries do not match top-level fill outcomes")));
 
   const badAverage = structuredClone(result);
   badAverage.windows[0].test.summary.tradeMetrics.averageWinNet = 999_999;
@@ -84,6 +91,12 @@ test("the verifier checks trade metric arithmetic and pooled OOS metrics", () =>
   const aggregateVerification = verifyWalkForwardResult(request, badAggregate);
   assert.equal(aggregateVerification.status, "FAIL");
   assert.ok(aggregateVerification.errors.some((message) => message.includes("aggregate tradeMetrics.meanExposureFractionPerTestWindow mismatch")));
+
+  const badFillAggregate = structuredClone(result);
+  badFillAggregate.aggregate.tradeMetrics.partialFillCount += 1;
+  const fillAggregateVerification = verifyWalkForwardResult(request, badFillAggregate);
+  assert.equal(fillAggregateVerification.status, "FAIL");
+  assert.ok(fillAggregateVerification.errors.some((message) => message.includes("aggregate tradeMetrics.partialFillCount mismatch")));
 });
 
 test("the verifier checks the recorded validation summary hash", () => {
