@@ -6,12 +6,18 @@
  * the result's own recorded numbers, using separate arithmetic.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+const path = require("node:path");
+const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-search-adjustment-verifier.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
 const PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION = "EXPLORATION_ONLY";
 const PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID = "PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_V1";
 const PARAMETER_ROBUSTNESS_WARMUP_POLICY = "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED";
+
+function loadSearchAdjustedEvidence(repositoryRoot = path.resolve(__dirname, "..", "..")) {
+  return require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
+}
 
 function expectedExecutionCostBasis(request) {
   const conditions = request?.costConditions;
@@ -210,8 +216,48 @@ function verifyOosWindowPlan(request, result, errors) {
       const summary = candidate.costResults?.[cost.name]?.oos;
       if (summary == null) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} is missing its OOS summary`);
       else if (summary.windowCount !== rebuilt.plan.windows.length) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} OOS windowCount does not match the verified plan`);
+      else if (!Array.isArray(summary.windowReturns) || summary.windowReturns.length !== rebuilt.plan.windows.length
+        || summary.windowReturns.some((value) => !Number.isFinite(value))) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} OOS windowReturns do not match the verified plan`);
     }
   }
+}
+
+function verifySearchAdjustment(request, result, options, errors) {
+  const usesOos = request?.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request?.evaluation?.mode === "BOTH";
+  let declaredCount;
+  let candidateRows = [];
+  if (isGenericFamilyRequest(request)) {
+    declaredCount = request.candidateGrid?.length ?? 0;
+    candidateRows = [...(result.candidates ?? [])].sort((left, right) => left.candidateKey.localeCompare(right.candidateKey))
+      .map((candidate) => ({ candidateId: candidate.candidateKey, returns: candidate.costResults?.BASE?.oos?.windowReturns }));
+  } else {
+    declaredCount = rebuildGridKeys(request.referenceParameters ?? [], request.neighborhood ?? {}).size;
+    candidateRows = [...(result.candidates ?? [])].sort((left, right) => left.shortWindow - right.shortWindow || left.longWindow - right.longWindow)
+      .map((candidate) => ({ candidateId: `${candidate.shortWindow}/${candidate.longWindow}`, returns: candidate.costResults?.BASE?.oos?.windowReturns }));
+  }
+  const allCandidatesEvaluated = result.candidates?.length === declaredCount
+    && result.candidates.every((candidate) => candidate.status === "EVALUATED");
+  const windowIndices = usesOos && Array.isArray(result.oosWindowPlan?.windows)
+    ? result.oosWindowPlan.windows.map((window) => window.index)
+    : [];
+  const matrix = usesOos && allCandidatesEvaluated
+    ? makeMatrix(candidateRows, windowIndices, declaredCount)
+    : null;
+  const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
+  const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== declaredCount) {
+    errors.push("searchAdjustment currentDeclaredLookCount does not match the declared candidate family");
+  }
+  errors.push(...compareExpectedAdjustment({
+    actual: result.searchAdjustment,
+    matrix,
+    declaredCount,
+    runStatus: result.status,
+    priorDeclaredLookCount,
+    priorLookCountFallbackRows,
+    pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
+  }));
+  if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) errors.push("searchAdjustmentSha256 mismatch");
 }
 
 function verifyGenericParameterRobustnessResult(request, result) {
@@ -275,7 +321,7 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
   return keys;
 }
 
-function verifyParameterRobustnessResult(request, result) {
+function verifyParameterRobustnessResult(request, result, options = {}) {
   const errors = [];
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
   verifyExplorationOnly(result, errors);
@@ -286,6 +332,7 @@ function verifyParameterRobustnessResult(request, result) {
   if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
     return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
   }
+  verifySearchAdjustment(request, result, options, errors);
   if (isGenericFamilyRequest(request)) {
     const generic = verifyGenericParameterRobustnessResult(request, result);
     return { status: errors.length === 0 && generic.status === "PASS" ? "PASS" : "FAIL", errors: [...errors, ...generic.errors] };

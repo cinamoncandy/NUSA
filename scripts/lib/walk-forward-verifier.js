@@ -7,7 +7,9 @@
  * be baked into its own verifier.
  */
 const { createHash } = require("node:crypto");
+const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
+const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-search-adjustment-verifier.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
@@ -19,8 +21,12 @@ const EXPECTED_STRATEGY_WARMUP_POLICY = {
 };
 const EXPECTED_REGIME_SPLIT_POLICY = "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1";
 const REGIME_SPLIT_CONTRACT_ID = "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1";
-const EXPECTED_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1";
+const EXPECTED_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2";
 const LOOK_ACCOUNTING_CONTRACT_ID = "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1";
+
+function loadSearchAdjustedEvidence(repositoryRoot = path.resolve(__dirname, "..", "..")) {
+  return require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
+}
 
 function expectedExecutionCostBasis(request) {
   const execution = request?.execution;
@@ -554,10 +560,11 @@ function verifyRegimeSplit(request, result, boundaries, errors) {
 function verifyLookAccounting(request, result, boundaries, errors) {
   const candidateCount = Array.isArray(request?.parameterGrid) ? request.parameterGrid.length : 0;
   const validationLimitPerWindow = (request?.windows?.validationCandles ?? 0) > 0 ? Math.min(3, candidateCount) : 0;
-  const declaredLookCount = boundaries.length * (candidateCount + validationLimitPerWindow + 2);
+  const declaredLookCount = boundaries.length * (candidateCount * 2 + validationLimitPerWindow + 1);
   let trainingCandidateEvaluations = 0;
   let validationCandidateEvaluations = 0;
   let selectedTestCandidateEvaluations = 0;
+  let allCandidateOosEvaluations = 0;
   for (const window of result.windows) {
     const evaluations = Array.isArray(window.candidateEvaluations) ? window.candidateEvaluations : [];
     const candidateKeys = evaluations.map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`);
@@ -573,18 +580,35 @@ function verifyLookAccounting(request, result, boundaries, errors) {
     const expectedCounts = {
       trainingCandidates: candidateCount,
       validationCandidates: validationCount,
-      selectedTestCandidate: selectedTestCount
+      selectedTestCandidate: selectedTestCount,
+      allCandidateOosEvaluations: window.status === "PASS" ? candidateCount : 0
     };
     if (canonicalHash(window.selectionLookCounts ?? null) !== canonicalHash(expectedCounts)) {
       errors.push(`window ${window.index}: selectionLookCounts mismatch`);
     }
+    const expectedOosCount = window.status === "PASS" ? candidateCount : 0;
+    if ((window.oosCandidateEvaluations?.length ?? 0) !== expectedOosCount) {
+      errors.push(`window ${window.index}: oosCandidateEvaluations do not match the declared candidate grid`);
+    }
+    if (window.status === "PASS") {
+      const oosKeys = (window.oosCandidateEvaluations ?? []).map((candidate) => `${candidate.shortWindow}/${candidate.longWindow}`);
+      const sortedExpectedKeys = [...expectedKeys].sort((left, right) => {
+        const [leftShort, leftLong] = left.split("/").map(Number);
+        const [rightShort, rightLong] = right.split("/").map(Number);
+        return leftShort - rightShort || leftLong - rightLong;
+      });
+      if (new Set(oosKeys).size !== oosKeys.length || canonicalHash(oosKeys) !== canonicalHash(sortedExpectedKeys)) {
+        errors.push(`window ${window.index}: oosCandidateEvaluations do not match the canonical parameter-grid order`);
+      }
+    }
     trainingCandidateEvaluations += evaluations.length;
     validationCandidateEvaluations += validationCount;
     selectedTestCandidateEvaluations += selectedTestCount;
+    allCandidateOosEvaluations += window.oosCandidateEvaluations?.length ?? 0;
   }
   const fixedParameterBenchmarkEvaluations = boundaries.length;
   const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
-    + selectedTestCandidateEvaluations + fixedParameterBenchmarkEvaluations;
+    + allCandidateOosEvaluations + fixedParameterBenchmarkEvaluations;
   const expected = {
     contractId: LOOK_ACCOUNTING_CONTRACT_ID,
     basis: "MODEL_BACKTEST_RUNS; CASH_AND_BUY_HOLD_ARE_REFERENCE_BASELINES_NOT_SEARCHED_CANDIDATES",
@@ -593,11 +617,12 @@ function verifyLookAccounting(request, result, boundaries, errors) {
     trainingCandidateEvaluations,
     validationCandidateEvaluations,
     selectedTestCandidateEvaluations,
+    allCandidateOosEvaluations,
     fixedParameterBenchmarkEvaluations,
     plannedWindowCount: boundaries.length,
     candidateCount,
     validationLimitPerWindow,
-    correctionStatus: "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE"
+    correctionStatus: "CUMULATIVE_ALPHA_SPENDING_AND_PBO_RECORDED_SEPARATELY"
   };
   if (canonicalHash(result.aggregate?.lookAccounting ?? null) !== canonicalHash(expected)) {
     errors.push("aggregate lookAccounting does not match the independently recomputed evaluation counts");
@@ -608,7 +633,60 @@ function verifyLookAccounting(request, result, boundaries, errors) {
   }
 }
 
-function verifyWalkForwardResult(request, result) {
+function verifySearchAdjustment(request, result, options, errors) {
+  const candidateCount = Array.isArray(request?.parameterGrid) ? request.parameterGrid.length : 0;
+  const sortedGrid = [...(request?.parameterGrid ?? [])].sort((left, right) => left.shortWindow - right.shortWindow || left.longWindow - right.longWindow);
+  let matrix = null;
+  const allWindowsPassed = Array.isArray(result.windows) && result.windows.length > 0
+    && result.windows.every((window) => window.status === "PASS");
+  for (let index = 0; index < (result.windows?.length ?? 0); index += 1) {
+    if (result.windows[index]?.index !== index) errors.push(`window ${index}: result window index is not canonical`);
+  }
+  if (allWindowsPassed) {
+    const windowRows = sortedGrid.map((candidate) => {
+      const candidateId = `${candidate.shortWindow}/${candidate.longWindow}`;
+      const returns = [];
+      for (const window of result.windows) {
+        const rows = window.oosCandidateEvaluations;
+        const row = Array.isArray(rows) ? rows.find((entry) => entry.candidateId === candidateId) : null;
+        if (!row || row.shortWindow !== candidate.shortWindow || row.longWindow !== candidate.longWindow
+          || !Number.isFinite(row.netReturn)) {
+          errors.push(`window ${window.index}: OOS matrix is missing candidate ${candidateId}`);
+          return { candidateId, returns: [] };
+        }
+        if (candidate.shortWindow === window.selectedParameter?.shortWindow
+          && candidate.longWindow === window.selectedParameter?.longWindow
+          && Math.abs(row.netReturn - window.test?.summary?.totalReturn) > 1e-9) {
+          errors.push(`window ${window.index}: selected candidate OOS return does not match the selected test summary`);
+        }
+        returns.push(row.netReturn);
+      }
+      return { candidateId, returns };
+    });
+    if (!errors.some((message) => message.includes("OOS matrix is missing candidate"))) {
+      matrix = makeMatrix(windowRows, result.windows.map((_, index) => index), candidateCount);
+    }
+  }
+  const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
+  const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== candidateCount) {
+    errors.push("searchAdjustment currentDeclaredLookCount does not match the declared parameter grid");
+  }
+  errors.push(...compareExpectedAdjustment({
+    actual: result.searchAdjustment,
+    matrix,
+    declaredCount: candidateCount,
+    runStatus: result.status,
+    priorDeclaredLookCount,
+    priorLookCountFallbackRows,
+    pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
+  }));
+  if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) {
+    errors.push("searchAdjustmentSha256 mismatch");
+  }
+}
+
+function verifyWalkForwardResult(request, result, options = {}) {
   const errors = [];
 
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
@@ -696,6 +774,7 @@ function verifyWalkForwardResult(request, result) {
   }
   verifyRegimeSplit(request, result, boundaries, errors);
   verifyLookAccounting(request, result, boundaries, errors);
+  verifySearchAdjustment(request, result, options, errors);
   for (let index = 1; index < result.windows.length; index += 1) {
     const prior = result.windows[index - 1]?.boundaries;
     const current = result.windows[index]?.boundaries;

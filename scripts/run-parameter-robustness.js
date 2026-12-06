@@ -13,7 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runParameterRobustnessRequest } = require("./lib/parameter-robustness-runner.js");
 const { verifyParameterRobustnessResult } = require("./lib/parameter-robustness-verifier.js");
-const { appendParameterRobustnessResult, verifyParameterRobustnessResultLedger } = require("./lib/walk-forward-result-ledger.js");
+const { appendParameterRobustnessResult, verifyParameterRobustnessResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -49,9 +49,11 @@ function main() {
   }
 
   let ledgerOptions;
+  let familywiseLookCounts;
   try {
     ledgerOptions = parseLedgerOptions(args);
     verifyParameterRobustnessResultLedger(ledgerOptions.file, ledgerOptions.anchor);
+    familywiseLookCounts = countVerifiedFamilywiseLooks(ledgerOptions.file, ledgerOptions.anchor);
   } catch (error) {
     console.error(`[parameter-robustness] ledger preflight failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
@@ -60,13 +62,13 @@ function main() {
 
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
   console.log(`[parameter-robustness] running request ${request.id}`);
-  const result = runParameterRobustnessRequest(request);
+  const result = runParameterRobustnessRequest(request, familywiseLookCounts);
 
   for (const candidate of result.candidates ?? []) console.log(`[parameter-robustness] candidate ${candidate.shortWindow}/${candidate.longWindow}: ${candidate.status}`);
 
   const verification = result.status === "FAIL" && result.candidates.length === 0
     ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
-    : verifyParameterRobustnessResult(request, result);
+    : verifyParameterRobustnessResult(request, result, familywiseLookCounts);
 
   let ledgerRow;
   try {

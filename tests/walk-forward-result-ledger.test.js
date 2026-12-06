@@ -5,12 +5,14 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
+const { appendTrial } = require("../scripts/alpha-lab/trial-controls.js");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
 const {
   ZERO_HASH,
   appendWalkForwardResult,
-  verifyWalkForwardResultLedger
+  verifyWalkForwardResultLedger,
+  countVerifiedFamilywiseLooks
 } = require("../scripts/lib/walk-forward-result-ledger.js");
 
 function candle(openTime, close) {
@@ -47,6 +49,13 @@ test("result ledger reuses Alpha Lab chain and binds the exact exploration outpu
     assert.equal(first.parameters.requestSha256, canonicalHash(input));
     assert.equal(first.parameters.declaredLookCount, result.aggregate.lookAccounting.declaredLookCount);
     assert.equal(first.parameters.observedLookCount, result.aggregate.lookAccounting.observedLookCount);
+    assert.equal(first.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: first.hash }), {
+      priorDeclaredLookCount: input.parameterGrid.length,
+      priorLookCountFallbackRows: 0,
+      countedRows: 1,
+      verifiedLedgerRows: 1
+    });
     assert.equal(verifyWalkForwardResultLedger(ledger, { trials: 1, tip: first.hash }).tip, first.hash);
     assert.throws(
       () => verifyWalkForwardResultLedger(ledger, { trials: 0, tip: ZERO_HASH }),
@@ -69,9 +78,12 @@ test("evaluation look accounting uses a conservative predeclared upper bound and
   const result = runWalkForwardRequest(input);
   const accounting = result.aggregate.lookAccounting;
   const validationLimit = Math.min(3, input.parameterGrid.length);
-  assert.equal(accounting.declaredLookCount, result.windowPlan.totalWindows * (input.parameterGrid.length + validationLimit + 2));
+  assert.equal(accounting.declaredLookCount, result.windowPlan.totalWindows * (input.parameterGrid.length * 2 + validationLimit + 1));
   assert.ok(accounting.observedLookCount <= accounting.declaredLookCount);
-  assert.equal(accounting.correctionStatus, "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE");
+  assert.equal(accounting.correctionStatus, "CUMULATIVE_ALPHA_SPENDING_AND_PBO_RECORDED_SEPARATELY");
+  assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, input.parameterGrid.length);
+  assert.equal(result.searchAdjustment.familywise.priorDeclaredLookCount, 0);
+  assert.equal(result.searchAdjustment.status, "NOT_ESTIMABLE_INSUFFICIENT_WINDOWS");
   assert.equal(verifyWalkForwardResult(input, result).status, "PASS");
 
   const tampered = structuredClone(result);
@@ -80,6 +92,27 @@ test("evaluation look accounting uses a conservative predeclared upper bound and
   const verification = verifyWalkForwardResult(input, tampered);
   assert.equal(verification.status, "FAIL");
   assert.ok(verification.errors.some((message) => message.includes("lookAccounting")));
+});
+
+test("family-wise look counting uses the conservative legacy declared count for older ledger rows", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-legacy-look-count-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const row = appendTrial(ledger, {
+      ideaId: "legacy-wf",
+      variantId: "legacy-wf-v1",
+      kept: false,
+      parameters: { experimentKind: "WALK_FORWARD", declaredLookCount: 37 }
+    }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH }, true);
+    assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash }), {
+      priorDeclaredLookCount: 37,
+      priorLookCountFallbackRows: 1,
+      countedRows: 1,
+      verifiedLedgerRows: 1
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("ledger chain detects edited rows and an anchor detects a removed result", () => {
@@ -109,7 +142,8 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
   const outputPath = path.join(directory, "result.json");
   const ledgerPath = path.join(directory, "results.jsonl");
   try {
-    fs.writeFileSync(requestPath, JSON.stringify(request()));
+    const input = request();
+    fs.writeFileSync(requestPath, JSON.stringify(input));
     const withoutLedger = spawnSync(process.execPath, [
       "scripts/run-walk-forward.js", "--request", requestPath, "--output", path.join(directory, "unledgered.json")
     ], { encoding: "utf8" });
@@ -129,13 +163,27 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
 
+    const secondOutputPath = path.join(directory, "second-valid.json");
+    const secondRun = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", secondOutputPath,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:15Z",
+      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", row.hash
+    ], { encoding: "utf8" });
+    assert.equal(secondRun.status, 0, `${secondRun.stderr}\n${secondRun.stdout}`);
+    const secondRow = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim().split("\n")[1]);
+    const secondOutput = JSON.parse(fs.readFileSync(secondOutputPath, "utf8"));
+    assert.equal(secondOutput.result.searchAdjustment.familywise.priorDeclaredLookCount, input.parameterGrid.length);
+    assert.equal(secondOutput.result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, input.parameterGrid.length + 1);
+    assert.equal(secondRow.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: secondRow.hash }).valid, true);
+
     const lockPath = `${ledgerPath}.lock`;
     const lockedOutput = path.join(directory, "locked.json");
     fs.writeFileSync(lockPath, "held");
     const busy = spawnSync(process.execPath, [
       "scripts/run-walk-forward.js", "--request", requestPath, "--output", lockedOutput,
       "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:30Z",
-      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", row.hash
+      "--ledger-anchor-trials", "2", "--ledger-anchor-tip", secondRow.hash
     ], { encoding: "utf8" });
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /TRIAL_LOG_BUSY/);
@@ -145,12 +193,12 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     const invalidAnchorRun = spawnSync(process.execPath, [
       "scripts/run-walk-forward.js", "--request", requestPath, "--output", path.join(directory, "second.json"),
       "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:01:00Z",
-      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", ZERO_HASH
+      "--ledger-anchor-trials", "2", "--ledger-anchor-tip", ZERO_HASH
     ], { encoding: "utf8" });
     assert.equal(invalidAnchorRun.status, 1);
     assert.match(invalidAnchorRun.stderr, /TRIAL_LOG_ANCHOR_MISMATCH/);
     assert.equal(fs.existsSync(path.join(directory, "second.json")), false);
-    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: secondRow.hash }).valid, true);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

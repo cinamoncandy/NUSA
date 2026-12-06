@@ -33,6 +33,7 @@
  */
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
+const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
@@ -52,7 +53,8 @@ function loadProductionModules(repositoryRoot, includeRegimeClassifier = false) 
   const modules = {
     researchDataset: require(path.join(distRoot, "cloud", "researchDataset.js")),
     backtestEngine: require(path.join(distRoot, "strategy", "backtestEngine.js")),
-    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js"))
+    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js")),
+    searchAdjustedEvidence: require(path.join(__dirname, "..", "..", "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"))
   };
   if (includeRegimeClassifier) modules.marketRegime = require(path.join(distRoot, "strategy", "marketRegime.js"));
   return modules;
@@ -333,13 +335,14 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
 
 function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCount, validationConfigured) {
   const validationLimitPerWindow = validationConfigured ? Math.min(VALIDATION_SHORTLIST_SIZE, gridCount) : 0;
-  const declaredLookCount = plannedWindowCount * (gridCount + validationLimitPerWindow + 2);
+  const declaredLookCount = plannedWindowCount * (gridCount * 2 + validationLimitPerWindow + 1);
   const trainingCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.trainingCandidates ?? 0), 0);
   const validationCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.validationCandidates ?? 0), 0);
   const selectedTestCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.selectedTestCandidate ?? 0), 0);
+  const allCandidateOosEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.allCandidateOosEvaluations ?? 0), 0);
   const fixedParameterBenchmarkEvaluations = plannedWindowCount;
   const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
-    + selectedTestCandidateEvaluations + fixedParameterBenchmarkEvaluations;
+    + allCandidateOosEvaluations + fixedParameterBenchmarkEvaluations;
   return {
     contractId: "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1",
     basis: "MODEL_BACKTEST_RUNS; CASH_AND_BUY_HOLD_ARE_REFERENCE_BASELINES_NOT_SEARCHED_CANDIDATES",
@@ -348,11 +351,12 @@ function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCo
     trainingCandidateEvaluations,
     validationCandidateEvaluations,
     selectedTestCandidateEvaluations,
+    allCandidateOosEvaluations,
     fixedParameterBenchmarkEvaluations,
     plannedWindowCount,
     candidateCount: gridCount,
     validationLimitPerWindow,
-    correctionStatus: "NOT_APPLIED_NO_REGISTERED_NULL_STATISTIC_OR_P_VALUE"
+    correctionStatus: "CUMULATIVE_ALPHA_SPENDING_AND_PBO_RECORDED_SEPARATELY"
   };
 }
 
@@ -792,11 +796,26 @@ function runWalkForwardRequest(request, options = {}) {
 
     if (selection.error) {
       failures.push(`window ${boundary.index}: ${selection.error}`);
-      windowResults.push({ index: boundary.index, boundaries: boundary, regimeContext, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })), selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: 0, selectedTestCandidate: 0 } });
+      windowResults.push({ index: boundary.index, boundaries: boundary, regimeContext, status: "FAIL", failureReason: selection.error, candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })), oosCandidateEvaluations: [], selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: 0, selectedTestCandidate: 0, allCandidateOosEvaluations: 0 } });
       continue;
     }
 
-    const testResult = runCandidate(modules, testPoints, selection.selected, execConfig, testWarmupPoints);
+    const oosCandidateResults = grid.map((candidate) => ({
+      candidateId: `${candidate.shortWindow}/${candidate.longWindow}`,
+      shortWindow: candidate.shortWindow,
+      longWindow: candidate.longWindow,
+      result: runCandidate(modules, testPoints, candidate, execConfig, testWarmupPoints)
+    }));
+    const selectedOos = oosCandidateResults.find((entry) => entry.shortWindow === selection.selected.shortWindow
+      && entry.longWindow === selection.selected.longWindow);
+    if (!selectedOos) throw new Error("WALK_FORWARD_SELECTED_OOS_CANDIDATE_MISSING");
+    const testResult = selectedOos.result;
+    const oosCandidateEvaluations = oosCandidateResults.map((entry) => ({
+      candidateId: entry.candidateId,
+      shortWindow: entry.shortWindow,
+      longWindow: entry.longWindow,
+      netReturn: entry.result.metrics.totalReturn
+    }));
     const windowResult = {
       index: boundary.index,
       boundaries: boundary,
@@ -807,8 +826,9 @@ function runWalkForwardRequest(request, options = {}) {
       training: { summary: summarize(selection.trainResult) },
       validation: selection.validationResult ? { summary: summarize(selection.validationResult) } : null,
       test: { summary: summarize(testResult), equityCurve: testResult.equityCurve },
+      oosCandidateEvaluations,
       status: "PASS",
-      selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: selection.validationCandidateCount ?? 0, selectedTestCandidate: 1 }
+      selectionLookCounts: { trainingCandidates: evaluatedTraining.length, validationCandidates: selection.validationCandidateCount ?? 0, selectedTestCandidate: 1, allCandidateOosEvaluations: oosCandidateEvaluations.length }
     };
     windowResult.hashes = {
       trainingResultSha256: canonicalHash(windowResult.training.summary),
@@ -848,6 +868,23 @@ function runWalkForwardRequest(request, options = {}) {
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
   const separation = resolveBoundarySeparation(request.windows);
+  const completeOosMatrix = windowResults.length === plan.length && windowResults.every((window) => window.status === "PASS");
+  const matrix = completeOosMatrix
+    ? buildCandidateOosReturnMatrix(grid.map((candidate) => ({
+      candidateId: `${candidate.shortWindow}/${candidate.longWindow}`,
+      returns: windowResults.map((window) => window.oosCandidateEvaluations.find((entry) => entry.candidateId === `${candidate.shortWindow}/${candidate.longWindow}`)?.netReturn)
+    })), windowResults.map((window) => window.index), grid.length)
+    : null;
+  const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
+  const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  const searchAdjustment = buildSearchAdjustment({
+    matrix,
+    priorDeclaredLookCount,
+    currentDeclaredLookCount: grid.length,
+    runStatus: overallStatus,
+    pboModule: modules.searchAdjustedEvidence,
+    priorLookCountFallbackRows
+  });
   const result = {
     schemaVersion: 1,
     requestId: request.id,
@@ -873,7 +910,7 @@ function runWalkForwardRequest(request, options = {}) {
       strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
       regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
       regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
-      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1",
+      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2",
       declaredLookCount: lookAccounting.declaredLookCount,
       ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }),
       totalWindows: plan.length,
@@ -894,7 +931,8 @@ function runWalkForwardRequest(request, options = {}) {
       fixedParameter5x20: { compoundedReturn: fixedCompounded, vsSelected: aggregate.compoundedOosReturn - fixedCompounded }
     },
     warnings,
-    failures
+    failures,
+    searchAdjustment
   };
   result.hashes = {
     requestSha256: canonicalHash(request),
@@ -907,13 +945,14 @@ function runWalkForwardRequest(request, options = {}) {
       strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
       regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
       regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
-      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ONE_SELECTED_TEST_AND_ONE_FIXED_BASELINE_PER_WINDOW_V1",
+      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2",
       declaredLookCount: lookAccounting.declaredLookCount
     }),
     candidateGridSha256: canonicalHash(grid),
     executionCostBasisSha256: canonicalHash(executionCostBasis),
     executionFillContractSha256: canonicalHash(executionFillContract),
-    aggregateResultSha256: canonicalHash(aggregate)
+    aggregateResultSha256: canonicalHash(aggregate),
+    searchAdjustmentSha256: canonicalHash(searchAdjustment)
   };
   return result;
 }

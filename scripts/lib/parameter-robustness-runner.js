@@ -19,13 +19,15 @@
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildWindowPlan, compoundedSequence, computeMaxDrawdownFromCurve } = require("./walk-forward-runner.js");
+const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
   return {
     researchDataset: require(path.join(distRoot, "cloud", "researchDataset.js")),
     backtestEngine: require(path.join(distRoot, "strategy", "backtestEngine.js")),
-    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js"))
+    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js")),
+    searchAdjustedEvidence: require(path.join(__dirname, "..", "..", "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"))
   };
 }
 
@@ -419,6 +421,7 @@ function runOosFixed(modules, points, param, execConfig, oosWindowPlan) {
   const profitableWindows = testResults.filter((r) => r.metrics.totalReturn > 0).length;
   return {
     windowCount: plan.length,
+    windowReturns: testResults.map((r) => r.metrics.totalReturn),
     compoundedReturn,
     compoundedBenchmarkReturn,
     benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn,
@@ -447,7 +450,7 @@ function summarizeFullSample(result) {
   };
 }
 
-function runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan) {
+function runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions) {
   const grid = request.candidateGrid.map((candidate) => ({
     candidateKey: candidate.key,
     familyId: request.strategyFamily,
@@ -474,7 +477,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points,
           for (const point of result.equityCurve) curve.push({ timestamp: point.timestamp, equity: base * (point.equity / windowInitial) });
           base *= (1 + result.metrics.totalReturn);
         }
-        oosResult = { windowCount: plan.length, compoundedReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0), ...summarizeExecutionMetrics(testResults) };
+        oosResult = { windowCount: plan.length, windowReturns: testResults.map((result) => result.metrics.totalReturn), compoundedReturn, compoundedBenchmarkReturn, benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0), ...summarizeExecutionMetrics(testResults) };
       }
     }
     return { fullSample: fullSampleResult ? summarizeFullSample(fullSampleResult) : null, oos: oosResult };
@@ -538,7 +541,11 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points,
   const executionCostBasis = buildExecutionCostBasis(request);
   const executionFillContract = buildExecutionFillContract(request);
   const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION, promotionEligible: false, strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, oosWindowPlan, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, executionCostBasis, executionFillContract, references, candidates: candidateResults, aggregate, warnings, failures };
-  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis), executionFillContractSha256: canonicalHash(executionFillContract), oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null };
+  const matrix = oosWindowPlan && candidateResults.length === grid.length && candidateResults.every((candidate) => candidate.status === "EVALUATED" && Array.isArray(candidate.costResults.BASE?.oos?.windowReturns))
+    ? buildCandidateOosReturnMatrix(grid.map((candidate) => ({ candidateId: candidate.candidateKey, returns: byKey.get(candidate.candidateKey).costResults.BASE.oos.windowReturns })), oosWindowPlan.windows.map((window) => window.index), grid.length)
+    : null;
+  result.searchAdjustment = buildSearchAdjustment({ matrix, currentDeclaredLookCount: grid.length, runStatus: result.status, pboModule: modules.searchAdjustedEvidence, ...searchOptions });
+  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis), executionFillContractSha256: canonicalHash(executionFillContract), oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null, searchAdjustmentSha256: canonicalHash(result.searchAdjustment) };
   return result;
 }
 
@@ -556,7 +563,11 @@ function runParameterRobustnessRequest(request, options = {}) {
   const usesOosWindows = request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH";
   const oosWindowPlan = usesOosWindows ? buildParameterRobustnessOosWindowPlan(points, request.evaluation.oosWindows) : null;
   const evaluationPoints = oosWindowPlan ? points.slice(0, oosWindowPlan.evaluationCandleCount) : points;
-  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan);
+  const searchOptions = {
+    priorDeclaredLookCount: options.priorDeclaredLookCount ?? 0,
+    priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0
+  };
+  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;
   const grid = buildCandidateGrid(request.referenceParameters, request.neighborhood, trainingBound);
   const validCandidates = grid.filter((c) => c.valid);
@@ -713,6 +724,20 @@ function runParameterRobustnessRequest(request, options = {}) {
     warnings,
     failures
   };
+  const matrix = oosWindowPlan && candidateResults.length === grid.length
+    && candidateResults.every((candidate) => candidate.status === "EVALUATED" && Array.isArray(candidate.costResults.BASE?.oos?.windowReturns))
+    ? buildCandidateOosReturnMatrix(candidateResults.map((candidate) => ({
+      candidateId: `${candidate.shortWindow}/${candidate.longWindow}`,
+      returns: candidate.costResults.BASE.oos.windowReturns
+    })), oosWindowPlan.windows.map((window) => window.index), grid.length)
+    : null;
+  result.searchAdjustment = buildSearchAdjustment({
+    matrix,
+    currentDeclaredLookCount: grid.length,
+    runStatus: result.status,
+    pboModule: modules.searchAdjustedEvidence,
+    ...searchOptions
+  });
   result.hashes = {
     requestSha256: canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
@@ -723,7 +748,8 @@ function runParameterRobustnessRequest(request, options = {}) {
     referencesSha256: canonicalHash(references),
     executionCostBasisSha256: canonicalHash(executionCostBasis),
     executionFillContractSha256: canonicalHash(executionFillContract),
-    oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null
+    oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null,
+    searchAdjustmentSha256: canonicalHash(result.searchAdjustment)
   };
   return result;
 }

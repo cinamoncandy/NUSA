@@ -8,7 +8,8 @@ const { spawnSync } = require("node:child_process");
 const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
 const {
   ZERO_HASH,
-  verifyParameterRobustnessResultLedger
+  verifyParameterRobustnessResultLedger,
+  countVerifiedFamilywiseLooks
 } = require("../scripts/lib/walk-forward-result-ledger.js");
 
 function candle(openTime, close) {
@@ -67,6 +68,8 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(row.parameters.requestSha256, canonicalHash(input));
     assert.equal(row.parameters.declaredLookCount, output.result.candidates.length);
+    assert.equal(row.parameters.familywiseLookCount, output.result.candidates.length);
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: row.hash }).priorDeclaredLookCount, output.result.candidates.length);
     assert.equal(row.kept, false);
     assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
 

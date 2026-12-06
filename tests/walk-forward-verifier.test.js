@@ -33,6 +33,48 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runWalkForwardRequest(request);
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+  for (const window of result.windows) {
+    assert.equal(window.oosCandidateEvaluations.length, request.parameterGrid.length);
+    assert.ok(window.oosCandidateEvaluations.some((candidate) => candidate.netReturn === window.test.summary.totalReturn
+      && candidate.shortWindow === window.selectedParameter.shortWindow
+      && candidate.longWindow === window.selectedParameter.longWindow));
+  }
+  assert.ok(result.searchAdjustment.candidateOosReturnMatrixSha256);
+});
+
+test("the verifier detects a changed non-selected candidate OOS return matrix cell", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  const firstWindow = result.windows[0];
+  const otherCandidate = firstWindow.oosCandidateEvaluations.find((candidate) => candidate.shortWindow !== firstWindow.selectedParameter.shortWindow
+    || candidate.longWindow !== firstWindow.selectedParameter.longWindow);
+  otherCandidate.netReturn += 0.01;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("searchAdjustment") || message.includes("searchAdjustmentSha256")));
+});
+
+test("walk-forward adjustment assigns ordinals after verified prior ledger looks", () => {
+  const request = baseRequest();
+  const counts = { priorDeclaredLookCount: 6, priorLookCountFallbackRows: 2 };
+  const result = runWalkForwardRequest(request, counts);
+  assert.equal(verifyWalkForwardResult(request, result, counts).status, "PASS");
+  assert.equal(result.searchAdjustment.priorLookCountFallbackRows, 2);
+  assert.equal(result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, 7);
+});
+
+test("walk-forward builds the candidate-by-OOS matrix and runs exploratory CSCV with eight windows", () => {
+  const request = baseRequest();
+  request.candles = trendingCandles(790);
+  request.windows = { trainingCandles: 150, validationCandles: 0, testCandles: 40, stepCandles: 40 };
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.windows.length, 16);
+  assert.equal(result.searchAdjustment.status, "COMPUTED_EXPLORATORY_DIAGNOSTIC");
+  assert.equal(result.searchAdjustment.pbo.status, "AVAILABLE_EXPLORATORY_DIAGNOSTIC");
+  assert.equal(result.searchAdjustment.pbo.observationCount, 16);
+  assert.equal(result.searchAdjustment.familywise.candidateTests.length, request.parameterGrid.length);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
 });
 
 test("the verifier independently rejects a required but missing label horizon in a forged PASS result", () => {

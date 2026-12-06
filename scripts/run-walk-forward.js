@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runWalkForwardRequest } = require("./lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("./lib/walk-forward-verifier.js");
-const { appendWalkForwardResult, verifyWalkForwardResultLedger } = require("./lib/walk-forward-result-ledger.js");
+const { appendWalkForwardResult, verifyWalkForwardResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -52,9 +52,11 @@ function main() {
   }
 
   let ledgerOptions;
+  let familywiseLookCounts;
   try {
     ledgerOptions = parseLedgerOptions(args);
     verifyWalkForwardResultLedger(ledgerOptions.file, ledgerOptions.anchor);
+    familywiseLookCounts = countVerifiedFamilywiseLooks(ledgerOptions.file, ledgerOptions.anchor);
   } catch (error) {
     console.error(`[walk-forward] ledger preflight failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
@@ -63,13 +65,13 @@ function main() {
 
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
   console.log(`[walk-forward] running request ${request.id}`);
-  const result = runWalkForwardRequest(request);
+  const result = runWalkForwardRequest(request, familywiseLookCounts);
 
   for (const window of result.windows ?? []) console.log(`[walk-forward] window ${window.index}: ${window.status}`);
 
   const verification = result.status === "FAIL" && result.windows.length === 0
     ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
-    : verifyWalkForwardResult(request, result);
+    : verifyWalkForwardResult(request, result, familywiseLookCounts);
 
   let ledgerRow;
   try {
