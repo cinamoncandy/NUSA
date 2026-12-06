@@ -35,12 +35,15 @@ owner_approved_followups:
   - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT
     status: IN_PROGRESS
     scope: "Paired equal-initial-cash multi-market basket in the existing Gauntlet; no market data requests or experiments."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
+    status: IN_PROGRESS
+    scope: "Fixed CLI worker CPU/wall/V8-heap limits and deterministic work cap; no data or experiments."
 implementation_progress:
   updated_on: 2026-12-06
-  branch: codex/alpha-gauntlet-p1-equal-weight-20261206
-  base_sha: cd1d0a269205d6f5721b6a64c979ca2a765ce18a
-  latest_code_commit: 675be015b2135fde6eb7d0b53161b42243758b0f
-  completed_increment: "The optional per-trade initial-risk provenance increment is carried forward from WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R. The paired multi-market equal-weight baseline is committed under its separate owner-approved work order; it does not create eligibility or alpha authority."
-  validation: "Equal-weight synthetic Gauntlet suite 18/18 PASS; changed JavaScript syntax and git diff --check PASS. Full repository preflight and static TypeScript build remain pending in the sparse worktree."
-  unresolved: "No configured per-trade initialRiskAmount provider exists, so net R remains unavailable and candidates remain NOT_ELIGIBLE. Adverse same-bar OHLC fills, hard CPU/wall/memory budgets, terminal holdout audit, exact-head independent review, and full validation remain pending."
-  next: "Keep full validation and exact-head independent review pending for the completed increments; continue only separately approved evaluator contracts on separate branches. Do not inspect sealed data or run experiments. Keep the parent P1 work order IN_PROGRESS."
+  branch: codex/alpha-gauntlet-p1-resource-isolation-20261206
+  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
+  latest_code_commit: a9a27fa6c04edb880776ae0d93775eb6691bcf0e
+  completed_increment: "The optional per-trade initial-risk provenance and paired multi-market equal-weight increments are carried forward from their separate work orders. This increment adds bounded Gauntlet CLI execution, deterministic work caps, and durable resource-limit failures; it does not create eligibility or alpha authority."
+  validation: "Resource-budget synthetic Gauntlet suites 28/28 PASS; changed JavaScript syntax, platform-independent test scan, and git diff --check PASS. Full repository preflight and static TypeScript build remain pending in the sparse worktree."
+  unresolved: "No configured per-trade initialRiskAmount provider exists, so net R remains unavailable. Stop/target OHLC execution is unsupported by the current signal/backtest API. V8 heap and input/output caps do not enforce process RSS, and direct in-process API calls remain unisolated. Frozen-finalist terminal audit, exact-head independent review, and full validation remain pending."
+  next: "Keep full validation and exact-head independent review pending for completed increments; continue only separately approved evaluator contracts on separate branches. Do not inspect sealed data or run experiments. Keep the parent P1 work order IN_PROGRESS."

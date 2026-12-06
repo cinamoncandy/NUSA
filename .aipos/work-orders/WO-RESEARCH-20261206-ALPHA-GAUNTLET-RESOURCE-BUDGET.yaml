@@ -1,0 +1,101 @@
+id: WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
+title: "Bound existing Alpha Gauntlet compute work"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: "independent reviewer pending; no review or approval claimed"
+authority_impact: none
+owner_decision: >-
+  On 2026-12-06 the owner approved a separate resource-budget evaluator item within
+  the existing Alpha Gauntlet. Use fixed code-owned limits, do not let request fields
+  raise a limit, and fail closed when a cap is reached. No experiment or protected
+  data work is authorized.
+
+coordination:
+  duplicate_check:
+    checked_on: 2026-12-06
+    result: >-
+      Read-only inspection found no existing isolated worker or fixed compute budget
+      for scripts/run-walk-forward.js. Candidate and fold ceilings alone did not bound
+      runtime, request size, or heap use.
+    related_work:
+      - "WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3: parent evaluator; remains IN_PROGRESS."
+      - "WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R: per-trade R provenance; carried forward."
+      - "WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT: multi-market baseline; carried forward."
+  lease: "Local implementation lease acquired for branch codex/alpha-gauntlet-p1-resource-isolation-20261206, based on 7da22d00cae0f0274adc8bf4a61d5ee8289f7631."
+
+objective: >-
+  Bound the normal Gauntlet CLI execution and reject request shapes whose estimated
+  deterministic workload exceeds a fixed budget. Preserve append-only trial evidence,
+  untouched OOS handling, alpha look counts, and fail-closed exploration status.
+
+scope:
+  limits:
+    request_bytes: 16777216
+    result_bytes: 25165824
+    evaluated_candles_per_market: 50000
+    estimated_work_units: 100000000
+    worker_wall_time_ms: 300000
+    aggregate_process_cpu_time_ms: 240000
+    worker_v8_old_generation_mb: 256
+    worker_v8_young_generation_mb: 32
+    note: "Fixed in code; values are not request-configurable. The exact ceilings are implementation defaults because the owner approved fixed caps without specifying numeric values."
+  contract:
+    - "The Gauntlet CLI uses a Node worker with V8 heap limits, aggregate process CPU sampling, and a wall-time watchdog."
+    - "The parent durably appends and fsyncs each successful trial record before acknowledging it to the worker. A ledger append failure aborts the worker."
+    - "Resource exhaustion produces FAIL / NOT_ELIGIBLE and a hash-chained run-level resource-limit event; it never yields a partial candidate PASS."
+    - "Direct in-process API calls retain an explicit COMPUTE_BUDGET_NOT_ENFORCED blocker; passing an option cannot claim bounded-worker execution from the main thread."
+    - "The independent verifier recomputes the deterministic work estimate and checks fixed worker limits."
+    - "Reserved OOS candle values are replaced with null placeholders before worker cloning; only evaluated prefixes are copied."
+    - "Candidate/parameter look counts and alpha correction do not change."
+  allowed_paths:
+    - "scripts/lib/walk-forward-resource-budget.js"
+    - "scripts/lib/run-bounded-worker.js"
+    - "scripts/lib/walk-forward-gauntlet-worker.js"
+    - "scripts/lib/walk-forward-runner.js"
+    - "scripts/lib/walk-forward-verifier.js"
+    - "scripts/run-walk-forward.js"
+    - "tests/walk-forward-resource-budget.test.js"
+    - "tests/walk-forward-gauntlet.test.js"
+    - "docs/research/walk-forward-contract.md"
+    - ".aipos/work-orders/WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_resource_budget_20261206.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_p1_20261205.yaml"
+    - ".aipos/handoffs/2026-12-06-alpha-gauntlet-resource-budget.md"
+    - ".aipos/handoffs/2026-12-05-alpha-gauntlet-p1.md"
+  forbidden:
+    - "Reading or using Cohort1, sealed holdout, Alpha Lab registry/checkpoint, hypotheses, results, evidence, protected market values, or order-book data."
+    - "Requesting/substituting data, running an experiment, or comparing algorithm performance."
+    - "Changing strategy semantics, trading behavior, order/capital/risk limits, permissions, production, cloud/mobile, workflow, or release behavior."
+    - "Changing net-R provenance, same-bar stop/target modeling, terminal holdout policy, alpha budget, correction method, or OOS boundaries."
+    - "External push/PR, formal review or approval, Ready transition, merge, deployment, or experiment execution."
+
+acceptance:
+  - "Requests exceeding fixed candle/work limits fail before any candidate/backtest call."
+  - "Synthetic worker tests prove wall-time and aggregate CPU termination, V8 heap exhaustion, trial-record acknowledgement, ledger failure handling, and result verification."
+  - "The production Gauntlet worker verifies with the bounded metadata, remains P1_CORE_INCOMPLETE, and is NOT_ELIGIBLE."
+  - "Direct in-process calls cannot claim bounded execution and remain explicitly blocked."
+  - "No sealed/OOS values are read or cloned into the worker."
+  - "Only synthetic tests/source checks are run; no data, experiments, external push, PR, review submission, Ready transition, merge, or release."
+
+implementation_progress:
+  branch: codex/alpha-gauntlet-p1-resource-isolation-20261206
+  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
+  code_commit: a9a27fa6c04edb880776ae0d93775eb6691bcf0e
+  completed: >-
+    The CLI executes Gauntlet work in a bounded Node worker, enforces fixed wall/CPU/V8
+    heap limits and request/result/work ceilings, acknowledges every durable trial
+    record, and fails closed with a resource-limit ledger event. The independent
+    verifier recomputes work estimates and verifies fixed limits.
+  validation: >-
+    Synthetic Gauntlet and resource-budget suites: 28/28 PASS; changed JavaScript syntax,
+    platform-independent test scan, and git diff --check PASS. Full repository
+    preflight, TypeScript build, and exact-head independent review remain pending.
+  unresolved:
+    - "Worker V8 heap and bounded input/output sizes are enforced, but a portable OS-level process RSS cap is not available through this Node worker path; the result retains PROCESS_RSS_LIMIT_NOT_ENFORCED."
+    - "Direct in-process API calls remain unisolated and retain COMPUTE_BUDGET_NOT_ENFORCED."
+    - "The parent P1 evaluator still lacks a configured per-trade risk provider, an OHLC stop/target execution interface, and a frozen-finalist terminal audit."
+    - "Exact-head independent review and full repository validation remain pending."
+  next: "Keep this resource-budget implementation unreviewed; continue only another separately approved evaluator contract on its own branch. Do not read protected data or launch experiments."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

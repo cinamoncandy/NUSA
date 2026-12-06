@@ -1,0 +1,23 @@
+current_alpha_gauntlet_resource_budget_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-resource-isolation-20261206
+  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
+  code_commit: a9a27fa6c04edb880776ae0d93775eb6691bcf0e
+  scope: "Fixed resource limits around the existing Alpha Gauntlet CLI; no data or experiment work."
+  limits:
+    request_bytes: 16777216
+    result_bytes: 25165824
+    evaluated_candles_per_market: 50000
+    estimated_work_units: 100000000
+    worker_wall_time_ms: 300000
+    aggregate_process_cpu_time_ms: 240000
+    worker_v8_old_generation_mb: 256
+    worker_v8_young_generation_mb: 32
+  validation: "Synthetic Gauntlet/resource suites 28/28 PASS; changed JS syntax, platform-independent test scan, and git diff --check PASS. Full repository validation and exact-head independent review pending."
+  blockers:
+    - "Portable process RSS cap is not enforced; V8 worker heap and request/result sizes are bounded."
+    - "Direct in-process API calls remain unisolated and report a compute-budget blocker."
+    - "No experiment was run; no alpha improvement or eligibility is claimed."
+    - "Net-R provider, same-bar OHLC execution, terminal holdout audit, full validation, and exact-head independent review remain open."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

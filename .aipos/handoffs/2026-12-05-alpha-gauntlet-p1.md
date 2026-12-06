@@ -74,3 +74,21 @@ pending. No protected data or experiments were used.
 Implementation commit for this second increment: `675be015b2135fde6eb7d0b53161b42243758b0f`.
 The code is committed locally; full repository validation and exact-head independent
 review remain pending.
+
+## 2026-12-06 owner-approved resource-budget follow-up
+
+The Gauntlet CLI now runs the evaluator in a bounded Node worker under the separate
+`WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET` on branch
+`codex/alpha-gauntlet-p1-resource-isolation-20261206`, based on
+`7da22d00cae0f0274adc8bf4a61d5ee8289f7631`. Fixed request/result, candle, work,
+wall-time, aggregate CPU, and worker V8 heap caps are recorded in the new work order.
+Every trial ledger append is acknowledged only after the parent has fsynced it. A cap
+breach is FAIL / NOT_ELIGIBLE and is recorded as a run-level ledger event.
+
+The worker heap is bounded, but total process RSS is not controlled by a portable OS
+limit. Direct in-process API calls remain explicitly unbounded. The runner therefore
+keeps a `PROCESS_RSS_LIMIT_NOT_ENFORCED` blocker and retains the parent P1
+`IN_PROGRESS` status. No data or experiment was accessed or run.
+
+Resource-budget implementation commit: `a9a27fa6c04edb880776ae0d93775eb6691bcf0e`.
+Exact-head independent review and full repository validation remain pending.
