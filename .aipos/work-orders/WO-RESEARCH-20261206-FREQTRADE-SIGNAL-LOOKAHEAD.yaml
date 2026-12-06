@@ -1,0 +1,75 @@
+id: WO-RESEARCH-20261206-FREQTRADE-SIGNAL-LOOKAHEAD
+title: "Cover future-input invariance for every registered signal-screen feature"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: independent_non_author
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: WO-RESEARCH-20261206-FREQTRADE-SIGNAL-LOOKAHEAD
+base_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+canonical_issue: 2788
+owner_request: >-
+  The owner directed selecting only genuinely useful external findings and
+  provided a Freqtrade validation-absorption scope. Implement the verified,
+  non-duplicate test gap only; do not copy Freqtrade code or introduce a new
+  validator/runtime.
+source:
+  repository: https://github.com/freqtrade/freqtrade
+  revision: fffb57865e6030b7f5154dbea1f35ac2d2d23b98
+  license: GPL-3.0
+  evidence_record: https://github.com/cinamoncandy/NUSA/issues/2788#issuecomment-7450090747
+architecture_impact:
+  acknowledged: true
+  analysis: >-
+    Adds synthetic-only regression coverage to the existing signal-screen test file.
+    No runtime, model, strategy, data path, storage, dependency, or authority surface changes.
+  references:
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_AI_ARCHITECTURE_V1.md
+    - .aipos/architecture.md
+finding:
+  verified_gap: >-
+    On the selected main base, scripts/run-signal-screen.test.js perturbs future
+    close values only for retSix, retDay, and retThreeDays. It does not assert
+    future-input invariance for volDay, surge, and rangeDay, nor perturb future
+    volume inputs. The script's six signal functions are deterministic and
+    accept timestamped market state, so these missing synthetic controls can be
+    covered without production-code changes or market data.
+  limits: >-
+    This is a test-coverage gap, not evidence of a current look-ahead defect.
+    The recursive-history sweep from Freqtrade is not applicable to these six
+    fixed-window formulas; no recursive indicator or adaptive model is changed.
+scope:
+  - "scripts/run-signal-screen.test.js only for code behavior; exercise all six existing registered signal functions at one fixed decision time."
+  - "Perturb only close/volume values strictly after the decision time; assert all six outputs remain identical."
+  - "Include a deliberately future-reading synthetic control that changes under the same perturbation, proving the fixture can expose a leak."
+  - "Record the work order and per-entry AIPOS state; no other source, data, or research result changes."
+constraints:
+  - "Do not edit scripts/run-signal-screen.js, scripts/alpha-lab/cohort1.js, any pre-registration/evaluation schedule, or sealed data."
+  - "Use deterministic in-memory synthetic state only; no network, database, market candles, or protected OOS values."
+  - "Do not copy GPL code, add dependencies, create an external validator service, or claim economic-performance improvement."
+  - "Keep PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, realOrderAuthority false, realTransferAuthority false, aiAuthority ZERO_AUTHORITY, and FAIL_CLOSED unchanged."
+acceptance:
+  - "A future-only close and volume perturbation leaves all six existing signal outputs byte-for-byte/deep-equal at the same decision time."
+  - "A deliberate synthetic future-reading control changes under that perturbation."
+  - "The existing focused signal-screen tests and repository preflight pass."
+  - "An independent non-author reviewer and exact-head CI confirm this test-only scope."
+verification_commands:
+  - "node --test scripts/run-signal-screen.test.js"
+  - "pnpm run preflight"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "git diff --check"
+not_changed:
+  - "No trading logic, strategy, prediction model, risk policy, threshold, gate, execution path, runtime service, dependency, or external data source."
+  - "No Cohort 1 or sealed evaluation data read or modified."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+next: "Initial AIPOS claim is recorded on the named branch. Add the all-six future-input regression and run the recorded local checks before any Draft PR publication."
