@@ -1,9 +1,10 @@
 current_alpha_gauntlet_label_purge_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_PUSH
+  status: REMOTE_PUBLISHED_EXACT_HEAD_CI_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  implementation_commit: 4aaecf6
+  implementation_commit: 4aaecf699bd12369b6927260641c6d3d40a7c27f
+  last_published_checkpoint: 4adfe7722274b4ef225ff85be947a9d0a2ae2873
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
   handoff: .aipos/handoffs/2026-12-06-alpha-gauntlet-label-purge.md
   pr_head_before_push: 858faef599915651375355edc82fa84cac2508ce
@@ -16,5 +17,5 @@ current_alpha_gauntlet_label_purge_20261206:
     diff_check: PASS
   limitations: "The label horizon is a caller-supplied bound; the evaluator does not infer it from or prove it against a label definition. Untouched final holdout, realistic fills, complete metric set, regime split, multiple-testing/data-snooping control, and append-only result ledger remain incomplete."
   data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
-  next: "Push this validated slice to the existing Draft #3456 branch, verify exact-head CI, then continue remaining P1 requirements. Keep the PR Draft until independent review; MAPIE or model comparison remains blocked on the completed evaluator and its separate gates."
+  next: "Check exact-head CI on the current PR branch after the AIPOS status update; keep the PR Draft and continue remaining P1 requirements only after checks. MAPIE or model comparison remains blocked on the completed evaluator and its separate gates."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
