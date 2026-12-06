@@ -39,6 +39,8 @@ local_verification:
   diff_check: PASS
   repository_truth: "BLOCKED: shallow checkout lacks historical AIPOS base commit f875980e4ff9111ab576f1e93294fae510d07167; not a source-code failure"
   independent_validator: "PASS: non-author read-only source review and pivot/singularity probes; not CI or Release approval"
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3457
+  implementation_commit: 82acb871d17cdf40f7d00269f85e5100842eacce
   exact_head_ci: PENDING
 not_changed:
   - "No PAPER/LIVE execution, order or transfer path, risk limit, capital threshold, strategy rule, or release authority."
@@ -51,4 +53,4 @@ safety:
   realTransferAuthority: false
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
-next_action: "Implement the scoped validator and regression tests, then request exact-head independent validation. Keep the branch Draft and do not merge or deploy."
+next_action: "Push the PR status update and wait for exact-head CI plus non-author review. Keep the branch Draft and do not merge or deploy."
