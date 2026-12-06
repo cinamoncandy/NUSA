@@ -1,24 +1,26 @@
 current_alpha_gauntlet_result_ledger_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: IMPLEMENTATION_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  integration_parent_candidate_head: dd8e01fdc44583934c60e863ebeb44a99fe07e2c
+  implementation_head: ba676a97a744e69f52c6627f66e936840e1e2646
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Require persisted walk-forward CLI runs to append a hash-bound attempt row through the existing Alpha Lab trial-controls chain; record failed requests and never mark the exploration result as kept."
+  change: "Persisted Walk-Forward and Parameter Robustness CLI attempts through the existing Alpha Lab append-only hash chain. Each row binds request/result/verifier/dataset/grid/window-plan hashes and records the declared candidate look count; ledger append precedes result-file creation."
   validation:
-    focused_regression_suites: "PASS: 169/169 tests across 16 walk-forward, backtest, parameter-robustness, and existing Alpha Lab ledger files, including child-process CLI ledger tests"
-    scoped_eslint: PASS
-    javascript_syntax: PASS
-    diff_check: PASS
-    exact_head_ci: PENDING
+    exact_head_workflows: "6/6 PASS at implementation head ba676a97a744e69f52c6627f66e936840e1e2646: CI 47662161488 (8 jobs PASS, 2 optional causal jobs SKIPPED); Actual PAPER 47662161474; Activation 47662161539; Transport 47662161481; Capability 47662161509; Broker 47662161511."
+    local_direct: "Isolated synthetic adapter check 1/1 PASS. The full CLI suites were not independently rerun in this sparse task workspace; integrated coverage is represented by exact-head CI."
     independent_review: PENDING
-    data_access: "Synthetic fixtures only; no market, sealed, or blind-window outcome data accessed"
+    data_access: "Synthetic fixtures only for local check. Actual PAPER artifact was not opened. No market, sealed, or blind-window outcome data accessed."
+  implemented:
+    - "Both persisted CLI paths require a ledger, explicit UTC timestamp, and external count/tip anchor; the anchor is checked before evaluation and rechecked under the existing single-writer lock."
+    - "Walk-Forward and Parameter Robustness attempts, including invalid requests, are recorded with kept=false and EXPLORATION_ONLY."
+    - "A ledger append failure prevents result-file creation. If result-file creation fails after append, the attempt remains recorded and the CLI exits non-zero."
   limitations:
-    - "Ledger rows bind results by SHA-256; the external count/tip anchor is needed to detect tail truncation."
-    - "The caller-supplied timestamp is not a trusted-clock attestation."
-    - "A result file can remain unledgered if the append fails after output is written; the CLI exits non-zero and reports this condition."
-    - "Equal-weight basket, net R-multiple, regime splits, and family-wise/data-snooping control remain incomplete."
-    - "No profitability improvement is claimed."
-  next: "Publish with a guarded fast-forward from the latest PR head, then verify exact-head CI; continue remaining Alpha Gauntlet P1 work."
+    - "The ledger records each request's declared candidate count; it does not yet compute a cumulative family-wise correction or connect the results to DSR/PBO/data-snooping evidence."
+    - "The existing DSR/PBO interfaces consume aligned multi-candidate OOS return series and are not yet adapted to this evaluator's result contract."
+    - "Equal-weight multi-market baseline, regime splits, and net R-multiple with an explicit risk unit remain incomplete."
+    - "Label horizon is caller-declared and is not derived from a label definition; same-bar stop/target handling is unsupported by the close-only engine."
+    - "The supplied ledger timestamp is not trusted-clock evidence. A new ledger file/anchor is not a global search-history attestation."
+    - "No profitability or net-profit improvement is claimed."
+  next: "Continue P1 by connecting a verifiable total-look count to a predeclared family-wise/data-snooping correction; keep Draft and independent review pending."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

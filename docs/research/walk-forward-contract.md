@@ -199,17 +199,24 @@ fills from raw trades.
 
 ## Hash-chained result ledger
 
-Persisted runs through `scripts/run-walk-forward.js` require the existing Alpha Lab
-`trial-controls` ledger, an explicit UTC record time, and the current externally retained
-`{ trials, tip }` anchor. Both preflight and the locked append reject a stale anchor.
-Each append binds the request, result, verifier output,
-dataset, candidate grid, and window plan by SHA-256 and records the declared look
-count and completion statuses. Request-level failures are recorded too. Every row
-uses `kept: false` because these results are exploration-only and cannot promote a
-strategy. The external anchor is needed to
-detect a removed tail; the supplied time is not a trusted-clock attestation. If an
-append fails after the result file was written, the CLI exits non-zero and reports
-the output as unledgered for manual reconciliation.
+Persisted runs through `scripts/run-walk-forward.js` and
+`scripts/run-parameter-robustness.js` require the existing Alpha Lab
+`trial-controls` ledger, an explicit UTC record time, and the current externally
+retained `{ trials, tip }` anchor. Both preflight and the locked append reject a
+stale anchor. Each append binds the request, result, verifier output, dataset,
+candidate grid, and window plan by SHA-256, and records the declared candidate
+look count, experiment kind, and completion statuses. Request-level failures are
+recorded too. Every row uses `kept: false` because these results are
+exploration-only and cannot promote a strategy.
+
+The CLIs append to the ledger before writing the result file. If the append fails,
+no result file is written. If writing the result file fails after a successful
+append, the attempt remains in the ledger and the CLI exits non-zero. The external
+anchor detects removal or replacement relative to the supplied checkpoint; the
+caller-supplied time is not trusted-clock evidence. This ledger currently records
+the declared count per request; cumulative family-wise correction and connection
+to DSR/PBO evidence are still incomplete.
+
 
 ## Determinism and hashing
 

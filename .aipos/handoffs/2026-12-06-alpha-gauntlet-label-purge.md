@@ -134,8 +134,22 @@ At PR head 6247bc4bb589685565894d57cd56047b4c72ce7c, exact-head workflows passed
 
 No sealed/blind outcome or order-book data was accessed. No profitability improvement is claimed. Remaining P1 work includes a valid multi-market equal-weight baseline, regime reporting, net R-multiple only where a declared risk unit exists, family-wise/data-snooping control tied to a verifiable look count, and an append-only result ledger. The current backtest contract is a single-market, close-only evaluator; equal-weight basket parity cannot be claimed from it.
 
-## Mandatory Alpha Lab result ledger (2026-12-06)
+## Latest append-only result ledger checkpoint (2026-12-06)
 
-`scripts/run-walk-forward.js` now requires an output ledger, explicit UTC record time, and externally retained current `{ trials, tip }` anchor. The implementation reuses `scripts/alpha-lab/trial-controls.js` and does not create another persistence engine. Each append records request/result/verifier/dataset/grid/window-plan hashes, declared look count, result and verification statuses, and `kept: false` under the existing EXPLORATION_ONLY / non-promotable contract. Request-level failures are recorded as attempts rather than silently omitted. The CLI verifies the current anchor before evaluation; the existing append-only writer rechecks the exact count/tip under its single-writer lock and rejects a stale head. The timestamp is caller-supplied and not a trusted-clock attestation. The current external anchor is required to detect tail truncation. If append fails after writing the result artifact, the CLI returns non-zero and reports the artifact as unledgered.
+At implementation HEAD `ba676a97a744e69f52c6627f66e936840e1e2646`, both persisted entry points now use the existing Alpha Lab `trial-controls` append-only hash chain:
 
-Synthetic verification: 169/169 tests across Walk-Forward, Backtest, Parameter Robustness, and the existing Alpha Lab ledger pass, including edited-row/tail truncation, request-level failure, promotion-contract, mandatory CLI arguments, and stale anchor cases. Scoped ESLint, JavaScript syntax checks, strict AIPOS YAML, and `git diff --check` pass. Exact-head CI remains pending. No real market, sealed, or blind-window data accessed; no profit improvement is claimed. The equal-weight basket, net R-multiple, predeclared regime split, and family-wise/data-snooping controls remain incomplete.
+- `scripts/run-walk-forward.js`
+- `scripts/run-parameter-robustness.js`
+
+Both require an explicit UTC record time and externally retained `{ trials, tip }` anchor. They verify the exact current anchor before evaluation and the append writer rechecks it under the single-writer lock. Each row binds request, result, verifier output, dataset, declared grid, and window plan hashes; records the declared candidate look count and result/verification status; and keeps `kept: false`. Invalid requests are recorded as failed attempts. Both CLIs append before writing the result file: an append failure leaves no result file; an output-write failure leaves the attempt recorded and exits non-zero.
+
+Exact implementation-head GitHub checks at `ba676a97a744e69f52c6627f66e936840e1e2646` all completed:
+
+- CI run 47662161488: validation, UI E2E, four core coverage shards, test, and coverage aggregation passed; two optional causal checks were skipped.
+- Actual PAPER 47662161474, Activation 47662161539, Transport 47662161481, Capability 47662161509, and Broker 47662161511: all passed.
+- This is repository/runtime check evidence, not strategy profitability evidence. The Actual PAPER artifact was not opened.
+- The only local direct validation in this task workspace was an isolated synthetic adapter check (1/1). Full CLI suites were not independently rerun because the available workspace does not contain the exact PR checkout and compiled test environment.
+
+The ledger records a declared candidate count per request, but cumulative family-wise correction and DSR/PBO/data-snooping evidence are not connected. Existing DSR/PBO helpers require aligned multi-candidate OOS return series; the current evaluator does not yet emit that contract. Remaining P1 work also includes a comparable equal-weight multi-market baseline, predeclared regime splits, net R-multiple with an explicit risk unit, and deriving or validating the label horizon against actual labels. Same-bar stop/target handling is unsupported by the close-only engine.
+
+No profitability improvement is claimed. PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED remain. The PR stays Draft; independent review is pending. No approval, Ready transition, merge, deployment, or host operation was performed.
