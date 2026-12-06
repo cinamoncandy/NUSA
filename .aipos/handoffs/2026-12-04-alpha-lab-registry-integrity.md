@@ -1,12 +1,20 @@
 # Alpha Lab E1 registry integrity handoff — 2026-12-04
 
+## Current status as of 2026-12-05
+
+- PR #3447 is CLOSED/MERGED: final head ecf947737d6efab4d5514a969f9f668d7eb8ec8e, merge commit a8f2acf879e6631e0801704977111af2cffe0630, merged 2026-12-04T11:10:00Z. Its six exact-head workflows and five merge-commit workflows passed. GitHub lists zero formal review submissions; the same-author report is not represented as a non-author approval.
+- E4 PR #3358 is also CLOSED/MERGED at head 0e6c4bee88e9846c30e0860894876a47906cc20a, merge commit 30bf63765c1140aa9b916916e77e507a9b884542; six exact-head and five merge-commit workflows passed.
+- The remaining gate is a separate owner-authorized audit and initialization procedure for the production registry checkpoint. This handoff does not authorize reading or listing protected registry/anchor paths, initializing or repairing the checkpoint, registering hypotheses, or running comparisons.
+
+The sections below preserve the implementation and review history; statements that these PRs are open or Draft are historical.
+
 ## Why this order exists
 
 The owner-supplied review of E4 PR #3358 found that the shared E1 reader can treat a missing canonical registry as an empty ledger. That can erase the observable annual alpha spend after file loss. It also found that E4's `lstatSync()` followed by `readRegistry()` can race with deletion because the reader maps `ENOENT` to an empty state.
 
 The synthetic terminal/retired-alpha and row-digest/chain-link tests passed 11/11 on E4 code/test commit `52d6badc7d2509bf1339507a8fefb9ef0df1c44f`. Current PR #3358 head is `31c23ec30009e3988370cac04da6f58b1ee032bc`; its exact-head CI is 6/6 PASS (CI 15523, Actual PAPER 11163, Broker 9527, Capability 9527, Activation 9536, Transport 9530). Fresh independent review remains pending. These tests do not resolve the E1 missing-registry P1 or the E4 single-open P2.
 
-## Proposed next step
+## Historical proposed next step (superseded by the merged PRs above)
 
 `WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY` proposes a strict reader and a Git-reviewed checkpoint for the full registry bytes, row count/sequence and tail row hash. The checkpoint is stored separately from the event chain, so a truncated or replaced registry cannot appear fresh. The reader must open once with `O_NOFOLLOW`, inspect and read the same descriptor, and reject `ENOENT`; no `lstat`-then-reopen sequence is allowed.
 
@@ -54,4 +62,4 @@ A review report was provided for HEAD `396f75b65c7af73e94570a80f20d3f70673fb977`
 
 The report raised an operational P2: strict E1 consumers require the audited production checkpoint and will fail closed while it is absent. The report's directory listing is not treated as independent verification of the anchor's current presence. If the anchor is absent at merge/deployment time, E5 status/export and publisher consumers may be unavailable until a separate owner-authorized audited checkpoint PR is completed. This behavior is fail-closed by design; this work order does not authorize reading or initializing the production anchor.
 
-The P3 bounded-read concern is addressed in the local follow-up: reads are capped at the initial descriptor size plus one byte (at most the configured maximum plus one), the post-read descriptor size is checked, and observed size changes fail with `REGISTRY_FILE_CHANGED_DURING_READ`. A synthetic race test passes. The E1 registry suite is 39/39. Repository preflight, strict AIPOS YAML (895 files), provenance, drift, cross-AI conformance, and `git diff --check` also pass locally. The work order and handoff document stale-lock recovery, transient read/checkpoint mismatch behavior, and that `O_NOFOLLOW` protects only the final path component. These follow-up changes are not yet pushed; exact-head CI and a true non-author review remain pending. The PR remains Draft.
+Historical pre-push follow-up snapshot (superseded by merged PR #3447 head ecf947737d6efab4d5514a969f9f668d7eb8ec8e): the P3 bounded-read concern was addressed in the local follow-up: reads are capped at the initial descriptor size plus one byte (at most the configured maximum plus one), the post-read descriptor size is checked, and observed size changes fail with `REGISTRY_FILE_CHANGED_DURING_READ`. A synthetic race test passes. The E1 registry suite is 39/39. Repository preflight, strict AIPOS YAML (895 files), provenance, drift, cross-AI conformance, and `git diff --check` also pass locally. The work order and handoff document stale-lock recovery, transient read/checkpoint mismatch behavior, and that `O_NOFOLLOW` protects only the final path component. At that historical snapshot, these follow-up changes were not yet pushed. They were subsequently included in merged PR #3447; see the current-status section above. GitHub recorded zero formal review submissions on that PR.

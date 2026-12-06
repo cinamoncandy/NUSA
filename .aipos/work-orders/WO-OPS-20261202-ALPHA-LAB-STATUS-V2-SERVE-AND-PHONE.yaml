@@ -1,6 +1,7 @@
 id: WO-OPS-20261202-ALPHA-LAB-STATUS-V2-SERVE-AND-PHONE
 title: "Alpha Lab status v2, steps 3 and 4: serve the validated v2 snapshot, then show it on the Lab screen with a v1 fallback"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
+current_execution_status: "S3 server code PR #3449 and S4 phone code PR #3366 are merged. The source feature flag remains disabled, production host/allow-list and deployment are unverified, and physical-device acceptance is pending. Treat merged implementation as distinct from the fixed S3-deploy-before-S4-release sequence; no host action has been performed here."
 created: 2026-12-02
 assignee: codex
 reviewer: independent non-author (fresh read-only session)

@@ -1,5 +1,14 @@
 # AIPOS handoff — Alpha Lab E1 registry (2026-11-28)
 
+## Current status as of 2026-12-05
+
+- PR #3355 is CLOSED/MERGED: final head b7550a3e34ba53b7c38121b3443320e2fbfb406c, merge commit 889a5313e525af636e3be08574f0b557fbdf104b, merged 2026-12-01T00:47:54Z.
+- Exact-head checks passed 6/6 (CI 46546840574, Actual PAPER 46546840583, Broker 46546840615, Capability 46546840617, Activation 46546840590, Transport 46546840535). Merge-commit checks passed 5/5 (CI 46548148670, Actual PAPER 46548148580, Android Stable Release Trigger 46548148558, Event Bridge 46548148572, Sandbox Guard 46548148585).
+- GitHub reports zero formal review submissions. The merge and check results are recorded separately from any independent-review claim.
+- Strict checkpointed reading was added later in PR #3447 and E4 integration in #3358; both are merged. The production registry/checkpoint remains a separate owner-authorized audit/initialization gate. Do not inspect, initialize, register, or run comparisons under this handoff.
+
+The dated entries below are historical implementation snapshots, not current PR state.
+
 ## Owner-supplied review follow-up
 
 - The owner supplied a non-author `ACCEPT WITH P2` review for head `543e2d47ef9d7ba59b49a6ce555969f0627ea46c`. The registry now emits `verdictVerification: NOT_VERIFIED_BY_REGISTRY` for every recorded verdict and `null` when there is none. The unchanged `state` and verdict code are recorded claims; this field neither authenticates the evaluator nor verifies its mathematics.
@@ -11,7 +20,7 @@
 - A synthetic regressed clock allowed a new registration or retirement to receive an earlier timestamp than the previous event. Replay also accepted such a validly rehashed chain. E1 now rejects both cases before append or during replay, while equal timestamps remain allowed. The same rule is prepared in E3's local fallback reader; its prior PAPER CI failure remains unresolved.
 - Existing histories with regressed timestamps will fail closed and need investigation; no real registry was read or changed. This check does not attest the clock or detect a full rewrite. Local registry tests 21/21, combined synthetic E1/E3/E4/E5 tests 59/59, syntax, focused lint, preflight, AIPOS index and diff checks pass. Fresh exact-head CI and non-author review remain required.
 
-## Current work
+## Historical current-work snapshot (superseded)
 
 - Parent work order: `WO-RESEARCH-20261128-CODEX-ALPHA-LAB-ENGINE`, status `IN_PROGRESS`.
 - Subtask: E1 prospective hypothesis registry.
