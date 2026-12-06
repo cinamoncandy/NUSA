@@ -14,6 +14,14 @@ not establish independent window signs. It remains within the existing Alpha Gau
 research evaluator and does not introduce a strategy, data source, selection rule,
 trade permission, or promotion path.
 
+Published to the existing Draft PR at HEAD
+`6966c8e2ae63c2b29fcd8190b969ef9e37b742d4`. Exact-head workflows all passed:
+CI `47683101337`, Actual PAPER `47683101217`, Activation `47683101226`, Transport
+`47683101253`, Capability `47683101369`, and Broker `47683101262`. CI validation,
+UI/E2E, core coverage shards and coverage aggregation passed; the two optional causal
+checks were skipped. The Actual PAPER run used the existing public-market runtime check;
+its evidence artifact was not opened. The PR remains OPEN / Draft.
+
 ## Change
 
 - Retained the exact one-sided sign-test p-value and lifetime alpha-spending ordinal,
@@ -44,8 +52,10 @@ trade permission, or promotion path.
   run directly. The AIPOS YAML validator required subprocess permission for `git`.
 - `git diff --check`: passed at the time of this handoff.
 
-All test data were synthetic. No market, sealed, blind-window outcome, order-book, or
-Actual PAPER artifact data was opened. No profitability improvement is claimed.
+Local regression fixtures were synthetic. No sealed/blind-window outcome, order-book,
+or Actual PAPER artifact data was opened. The public-market PAPER workflow passing is
+runtime evidence only, not a profitability result. No profitability improvement is
+claimed.
 
 ## Remaining limits and next action
 
@@ -55,7 +65,7 @@ pre-ledger search history remains unknown. Equal-weight multi-market parity, a v
 per-trade risk unit, label-horizon validation, and adverse same-bar modeling remain
 separate P1 gaps.
 
-After this candidate is published, verify all CI workflows against the exact resulting
-head and obtain independent non-author review. Keep PR #3456 Draft. No Ready transition,
+All exact-head workflows passed for `6966c8e2ae63c2b29fcd8190b969ef9e37b742d4`.
+Independent non-author review remains pending; PR #3456 stays Draft. No Ready transition,
 merge, deployment, or authority change is permitted. PAPER_ONLY, ZERO_AUTHORITY, and
 FAIL_CLOSED remain unchanged.

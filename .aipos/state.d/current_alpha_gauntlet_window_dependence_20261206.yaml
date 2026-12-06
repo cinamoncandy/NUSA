@@ -1,10 +1,11 @@
 current_alpha_gauntlet_window_dependence_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_SYNTHETIC_VALIDATION_PASS_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_parent: d0ac049bfced5054f1449b6f5ea4321e546fb1e2
   implementation_commit: a4ee020642bac930dbd3ddda84d090ef711ebbed
+  published_pr_head: 6966c8e2ae63c2b29fcd8190b969ef9e37b742d4
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
   change: "Retain conditional exact sign-test diagnostics, block all statistical signals while IID OOS-window signs are unverified, and add only a descriptive circular moving-block tail-fraction sensitivity diagnostic."
   validation:
@@ -14,10 +15,11 @@ current_alpha_gauntlet_window_dependence_20261206:
     preflight_portability: "PASS"
     preflight_platform_independent_tests: "PASS"
     preflight_android_release_contract: "PASS: 9 semantic markers across 238 production source files"
-    preflight_strict_yaml: "PASS: 919 files parse strictly; no duplicate keys"
+    preflight_strict_yaml: "PASS: 920 files parse strictly; no duplicate keys"
     pnpm_preflight_wrapper: "BLOCKED: pnpm attempted a package-store install in the isolated linked worktree; SQLite returned unable to open database file; underlying validators were run directly"
     diff_check: PASS
-    exact_head_ci: PENDING_PUBLICATION
+    exact_head_workflows: "PASS 6/6 at 6966c8e2ae63c2b29fcd8190b969ef9e37b742d4: CI 47683101337; Actual PAPER 47683101217; Activation 47683101226; Transport 47683101253; Capability 47683101369; Broker 47683101262"
+    exact_head_ci_notes: "CI validation/UI/E2E/core coverage and aggregation passed; two optional causal checks skipped; Actual PAPER public-market runtime check passed and its artifact was not opened"
     independent_review: PENDING
   implemented:
     - "Sign-test pValue remains explicitly conditional on independent OOS-window signs; alpha-spending threshold is retained for audit only."
@@ -30,6 +32,6 @@ current_alpha_gauntlet_window_dependence_20261206:
     - "Only verified ledgered attempts are counted; pre-ledger search history is unknown."
     - "Equal-weight multi-market baseline, risk-unit-backed net R-multiple, label-horizon validation, and adverse same-bar modeling remain open P1 gaps."
     - "No profitability or net-profit improvement is claimed."
-  data_access: "Synthetic fixtures only; no market, sealed, blind-window outcome, order-book, or Actual PAPER artifact data accessed."
-  next: "Guard publication against current PR head d0ac049bfced5054f1449b6f5ea4321e546fb1e2; then run exact-head workflows and obtain independent non-author review. Keep Draft."
+  data_access: "Local regressions used synthetic fixtures; the existing Actual PAPER public-market workflow passed but its evidence artifact was not opened; no sealed/blind-window outcome or order-book data accessed."
+  next: "Obtain independent non-author review. Keep PR #3456 Draft; no Ready transition, merge, deployment, or authority change."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
