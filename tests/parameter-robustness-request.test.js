@@ -32,6 +32,10 @@ function baseRequest() {
 test("a well-formed request runs without schema failures", () => {
   const result = runParameterRobustnessRequest(baseRequest());
   assert.deepEqual(result.failures, []);
+  assert.equal(result.researchConclusion, "EXPLORATION_ONLY");
+  assert.equal(result.promotionEligible, false);
+  assert.equal(result.oosWindowPlan, null);
+  assert.equal(result.hashes.oosWindowPlanSha256, null);
   assert.equal(result.executionCostBasis.conditions.find((condition) => condition.name === "BASE").totalBpsPerSide, 15);
 });
 
@@ -142,4 +146,44 @@ test("a non-zero execution.latencyCandles is rejected", () => {
   const request = baseRequest(); request.execution.latencyCandles = 1;
   const result = runParameterRobustnessRequest(request);
   assert.equal(result.status, "FAIL");
+});
+
+test("OOS requires purge and embargo separation, a complete window, and an OOS-only untouched tail", () => {
+  const base = baseRequest();
+  base.neighborhood = { shortOffsets: [0], longOffsets: [0] };
+  base.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: {
+    trainingCandles: 100,
+    testCandles: 30,
+    stepCandles: 38,
+    labelHorizonCandles: 5,
+    requireLabelHorizon: true,
+    embargoCandles: 3,
+    untouchedOosTailCandles: 40,
+    requireUntouchedOosTail: true
+  } };
+  const result = runParameterRobustnessRequest(base);
+  assert.equal(result.status, "PASS");
+  assert.equal(result.researchConclusion, "EXPLORATION_ONLY");
+  assert.equal(result.promotionEligible, false);
+  assert.equal(result.oosWindowPlan.windows.length, 4);
+  assert.equal(result.oosWindowPlan.windows.at(-1).testEndIndex < result.oosWindowPlan.evaluationCandleCount, true);
+
+  const missingHorizon = structuredClone(base);
+  delete missingHorizon.evaluation.oosWindows.labelHorizonCandles;
+  assert.ok(runParameterRobustnessRequest(missingHorizon).failures.some((message) => message.includes("positive when requireLabelHorizon")));
+
+  const shortStep = structuredClone(base);
+  shortStep.evaluation.oosWindows.stepCandles = 37;
+  assert.ok(runParameterRobustnessRequest(shortStep).failures.some((message) => message.includes("testCandles + labelHorizonCandles + embargoCandles")));
+
+  const fullSampleTail = structuredClone(base);
+  fullSampleTail.evaluation.mode = "FULL_SAMPLE";
+  assert.ok(runParameterRobustnessRequest(fullSampleTail).failures.some((message) => message.includes("only in WALK_FORWARD_OOS_WINDOWS")));
+  const bothTail = structuredClone(base);
+  bothTail.evaluation.mode = "BOTH";
+  assert.ok(runParameterRobustnessRequest(bothTail).failures.some((message) => message.includes("only in WALK_FORWARD_OOS_WINDOWS")));
+
+  const noCompleteWindow = structuredClone(base);
+  noCompleteWindow.evaluation.oosWindows.untouchedOosTailCandles = 250;
+  assert.ok(runParameterRobustnessRequest(noCompleteWindow).failures.some((message) => message.includes("fit at least one complete test window")));
 });

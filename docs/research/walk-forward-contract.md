@@ -85,6 +85,24 @@ Every run is explicitly marked `researchConclusion: EXPLORATION_ONLY` and
 completed; it is not a statistical pass, a strategy-survival decision, or
 permission to promote a candidate.
 
+### Parameter Robustness OOS windows
+
+Parameter Robustness requests use the same label-horizon purge and embargo rules in
+`evaluation.oosWindows`. The runner records and hashes the complete train/test
+boundary plan. For each test window, only that window's training segment is passed
+as strategy warm-up; its purge and embargo gap is excluded. If a positive
+`untouchedOosTailCandles` reserve is declared, only
+`WALK_FORWARD_OOS_WINDOWS` mode is allowed. `FULL_SAMPLE` and `BOTH` fail
+closed because they would score the reserved data. The final tail is excluded from
+the evaluation points, candidate summaries, and selection inputs while remaining
+in the dataset hash for provenance. The independent verifier rebuilds every window
+and checks the recorded plan hash and candidate window counts.
+
+Parameter Robustness also labels every result `EXPLORATION_ONLY` and sets
+`promotionEligible: false`; its `status: PASS` reports only that the declared
+computation and checks completed. It never means the strategy passed a
+profitability or promotion gate.
+
 Every window is `[training][validation?][test]`, in strictly increasing candle index
 order, moving forward by `stepCandles` each iteration. `stepCandles` must be `>=
 testCandles` (test windows across iterations must never overlap). An incomplete final

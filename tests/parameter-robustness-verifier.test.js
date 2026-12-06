@@ -132,3 +132,38 @@ test("the verifier detects a tampered requestSha256", () => {
   assert.equal(verification.status, "FAIL");
   assert.ok(verification.errors.some((m) => m.includes("requestSha256")));
 });
+
+test("the verifier independently rebuilds purged OOS windows and rejects promotion or plan tampering", () => {
+  const request = baseRequest();
+  request.neighborhood = { shortOffsets: [0], longOffsets: [0] };
+  request.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: {
+    trainingCandles: 100,
+    testCandles: 30,
+    stepCandles: 38,
+    labelHorizonCandles: 5,
+    requireLabelHorizon: true,
+    embargoCandles: 3,
+    untouchedOosTailCandles: 40,
+    requireUntouchedOosTail: true
+  } };
+  const result = runParameterRobustnessRequest(request);
+  assert.equal(verifyParameterRobustnessResult(request, result).status, "PASS");
+
+  const boundaryTamper = structuredClone(result);
+  boundaryTamper.oosWindowPlan.windows[0].testStartIndex += 1;
+  const badBoundary = verifyParameterRobustnessResult(request, boundaryTamper);
+  assert.equal(badBoundary.status, "FAIL");
+  assert.ok(badBoundary.errors.some((message) => message.includes("oosWindowPlan")));
+
+  const promotionTamper = structuredClone(result);
+  promotionTamper.promotionEligible = true;
+  const badPromotion = verifyParameterRobustnessResult(request, promotionTamper);
+  assert.equal(badPromotion.status, "FAIL");
+  assert.ok(badPromotion.errors.some((message) => message.includes("promotionEligible")));
+
+  const conclusionTamper = structuredClone(result);
+  conclusionTamper.researchConclusion = "CONFIRMED";
+  const badConclusion = verifyParameterRobustnessResult(request, conclusionTamper);
+  assert.equal(badConclusion.status, "FAIL");
+  assert.ok(badConclusion.errors.some((message) => message.includes("researchConclusion")));
+});

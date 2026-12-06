@@ -9,6 +9,9 @@ const { canonicalHash } = require("./canonical-hash.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
+const PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION = "EXPLORATION_ONLY";
+const PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID = "PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_V1";
+const PARAMETER_ROBUSTNESS_WARMUP_POLICY = "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED";
 
 function expectedExecutionCostBasis(request) {
   const conditions = request?.costConditions;
@@ -102,6 +105,115 @@ function verifyExecutionSummaries(result, errors) {
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
 
+function isSafeNonNegativeInteger(value) { return Number.isSafeInteger(value) && value >= 0; }
+function rebuildParameterRobustnessOosWindowPlan(request) {
+  const mode = request?.evaluation?.mode;
+  if (mode !== "WALK_FORWARD_OOS_WINDOWS" && mode !== "BOTH") return { plan: null, errors: [] };
+  const windows = request?.evaluation?.oosWindows;
+  if (!windows || typeof windows !== "object" || Array.isArray(windows)) return { plan: null, errors: ["evaluation.oosWindows must be an object"] };
+  const errors = [];
+  for (const field of ["trainingCandles", "testCandles", "stepCandles"]) {
+    if (!Number.isSafeInteger(windows[field]) || windows[field] <= 0) errors.push(`evaluation.oosWindows.${field} must be a positive safe integer`);
+  }
+  for (const field of ["labelHorizonCandles", "embargoCandles", "boundaryGapCandles", "untouchedOosTailCandles"]) {
+    if (windows[field] !== undefined && !isSafeNonNegativeInteger(windows[field])) errors.push(`evaluation.oosWindows.${field} must be a non-negative safe integer`);
+  }
+  if (windows.boundaryGapCandles !== undefined && windows.embargoCandles !== undefined && windows.boundaryGapCandles !== windows.embargoCandles) errors.push("evaluation.oosWindows embargo aliases must match");
+  if (windows.requireLabelHorizon !== undefined && typeof windows.requireLabelHorizon !== "boolean") errors.push("evaluation.oosWindows.requireLabelHorizon must be boolean");
+  if (windows.requireLabelHorizon === true && (!Number.isSafeInteger(windows.labelHorizonCandles) || windows.labelHorizonCandles <= 0)) errors.push("evaluation.oosWindows requires a positive labelHorizonCandles");
+  if (windows.requireUntouchedOosTail !== undefined && typeof windows.requireUntouchedOosTail !== "boolean") errors.push("evaluation.oosWindows.requireUntouchedOosTail must be boolean");
+  const tailCount = windows.untouchedOosTailCandles ?? 0;
+  if (windows.requireUntouchedOosTail === true && tailCount <= 0) errors.push("evaluation.oosWindows requires a positive untouchedOosTailCandles");
+  if (tailCount > 0 && mode !== "WALK_FORWARD_OOS_WINDOWS") errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+  const candles = request?.candles;
+  if (!Array.isArray(candles) || candles.length === 0) errors.push("request.candles must be available to rebuild OOS windows");
+  if (!Number.isSafeInteger(tailCount) || tailCount < 0 || (Array.isArray(candles) && tailCount >= candles.length && tailCount > 0)) errors.push("untouched OOS tail count is invalid");
+  const purgeCandles = windows.labelHorizonCandles ?? 0;
+  const embargoCandles = windows.embargoCandles ?? windows.boundaryGapCandles ?? 0;
+  if (Number.isSafeInteger(windows.testCandles) && Number.isSafeInteger(purgeCandles) && Number.isSafeInteger(embargoCandles)
+    && Number.isSafeInteger(windows.stepCandles)) {
+    const minimumStep = windows.testCandles + purgeCandles + embargoCandles;
+    if (!Number.isSafeInteger(minimumStep)) errors.push("evaluation.oosWindows test + purge + embargo must be a safe integer");
+    else if (windows.stepCandles < minimumStep) errors.push("evaluation.oosWindows.stepCandles is shorter than test + purge + embargo");
+  }
+  if (Number.isSafeInteger(windows.trainingCandles) && Number.isSafeInteger(windows.testCandles)
+    && Number.isSafeInteger(purgeCandles) && Number.isSafeInteger(embargoCandles)) {
+    const firstTestEnd = windows.trainingCandles + purgeCandles + embargoCandles + windows.testCandles - 1;
+    if (!Number.isSafeInteger(firstTestEnd)) errors.push("evaluation.oosWindows first test boundary exceeds the safe integer range");
+  }
+  if (errors.length > 0) return { plan: null, errors };
+  const candleCount = candles.length;
+  const evaluationCandleCount = candleCount - tailCount;
+  const planWindows = [];
+  for (let index = 0, base = 0; ; index += 1, base += windows.stepCandles) {
+    const trainingStartIndex = base;
+    const trainingEndIndex = trainingStartIndex + windows.trainingCandles - 1;
+    const testStartIndex = trainingEndIndex + 1 + purgeCandles + embargoCandles;
+    const testEndIndex = testStartIndex + windows.testCandles - 1;
+    if (testEndIndex >= evaluationCandleCount) break;
+    planWindows.push({ index, trainingStartIndex, trainingEndIndex, testStartIndex, testEndIndex });
+    if (base + windows.stepCandles > Number.MAX_SAFE_INTEGER) {
+      errors.push("evaluation.oosWindows.step progression exceeds safe integer range");
+      return { plan: null, errors };
+    }
+  }
+  if (planWindows.length === 0) return { plan: null, errors: ["evaluation.oosWindows does not fit a complete OOS test before the reserved tail"] };
+  return {
+    plan: {
+      contractId: PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID,
+      mode: "WALK_FORWARD_OOS_WINDOWS",
+      candleCount,
+      evaluationCandleCount,
+      reservedTail: {
+        count: tailCount,
+        startIndex: tailCount > 0 ? evaluationCandleCount : null,
+        endIndex: tailCount > 0 ? candleCount - 1 : null,
+        usedForSelection: false,
+        usedForMetrics: false
+      },
+      labelHorizonCandles: purgeCandles,
+      purgeCandles,
+      embargoCandles,
+      warmupPolicy: PARAMETER_ROBUSTNESS_WARMUP_POLICY,
+      windows: planWindows
+    },
+    errors
+  };
+}
+
+function verifyExplorationOnly(result, errors) {
+  if (result.researchConclusion !== PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION) errors.push("researchConclusion must be EXPLORATION_ONLY");
+  if (result.promotionEligible !== false) errors.push("promotionEligible must be false for Parameter Robustness results");
+}
+
+function verifyOosWindowPlan(request, result, errors) {
+  const usesOos = request?.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request?.evaluation?.mode === "BOTH";
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!usesOos) {
+    const declaredWindows = request?.evaluation?.oosWindows ?? {};
+    if (declaredWindows.untouchedOosTailCandles !== undefined
+      && !isSafeNonNegativeInteger(declaredWindows.untouchedOosTailCandles)) errors.push("evaluation.oosWindows.untouchedOosTailCandles must be a non-negative safe integer");
+    if (declaredWindows.requireUntouchedOosTail !== undefined && typeof declaredWindows.requireUntouchedOosTail !== "boolean") errors.push("evaluation.oosWindows.requireUntouchedOosTail must be boolean");
+    if ((declaredWindows.untouchedOosTailCandles ?? 0) > 0 || declaredWindows.requireUntouchedOosTail === true) errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+    if (hasCalculatedResult && result.oosWindowPlan !== null) errors.push("non-OOS result must not include an OOS window plan");
+    if (hasCalculatedResult && result.hashes?.oosWindowPlanSha256 !== null) errors.push("non-OOS result must record a null oosWindowPlanSha256");
+    return;
+  }
+  const rebuilt = rebuildParameterRobustnessOosWindowPlan(request);
+  errors.push(...rebuilt.errors);
+  if (!rebuilt.plan || !hasCalculatedResult) return;
+  if (result.oosWindowPlan == null || canonicalHash(result.oosWindowPlan) !== canonicalHash(rebuilt.plan)) errors.push("oosWindowPlan does not match the independently rebuilt request boundaries");
+  if (result.hashes?.oosWindowPlanSha256 !== canonicalHash(rebuilt.plan)) errors.push("oosWindowPlanSha256 mismatch");
+  for (const candidate of result.candidates ?? []) {
+    if (candidate.status !== "EVALUATED") continue;
+    for (const cost of request.costConditions ?? []) {
+      const summary = candidate.costResults?.[cost.name]?.oos;
+      if (summary == null) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} is missing its OOS summary`);
+      else if (summary.windowCount !== rebuilt.plan.windows.length) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} OOS windowCount does not match the verified plan`);
+    }
+  }
+}
+
 function verifyGenericParameterRobustnessResult(request, result) {
   const errors = [];
   const expected = new Map((request.candidateGrid ?? []).map((candidate) => [candidate.key, candidate]));
@@ -166,9 +278,11 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
 function verifyParameterRobustnessResult(request, result) {
   const errors = [];
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
+  verifyExplorationOnly(result, errors);
   verifyExecutionCostBasis(request, result, errors);
   verifyExecutionFillContract(request, result, errors);
   verifyExecutionSummaries(result, errors);
+  verifyOosWindowPlan(request, result, errors);
   if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
     return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
   }

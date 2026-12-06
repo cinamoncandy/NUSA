@@ -105,3 +105,51 @@ test("parameter robustness OOS preserves pre-test state without warm-up executio
     backtestEngine.runBacktest = originalRunBacktest;
   }
 });
+
+test("parameter robustness OOS purges labels, excludes embargo and never scores the reserved tail", { concurrency: false }, () => {
+  const request = buildRequest();
+  request.id = "parameter-robustness-purged-oos-tail";
+  request.candles = Array.from({ length: 30 }, (_, index) => candle(index, 100 + index + Math.sin(index / 3)));
+  request.evaluation.oosWindows = {
+    trainingCandles: 6,
+    testCandles: 4,
+    stepCandles: 6,
+    labelHorizonCandles: 1,
+    requireLabelHorizon: true,
+    embargoCandles: 1,
+    untouchedOosTailCandles: 5,
+    requireUntouchedOosTail: true
+  };
+
+  const result = runParameterRobustnessRequest(request, { repositoryRoot });
+  assert.equal(result.status, "PASS");
+  assert.equal(result.researchConclusion, "EXPLORATION_ONLY");
+  assert.equal(result.promotionEligible, false);
+  assert.equal(result.oosWindowPlan.evaluationCandleCount, 25);
+  assert.deepEqual(result.oosWindowPlan.reservedTail, {
+    count: 5,
+    startIndex: 25,
+    endIndex: 29,
+    usedForSelection: false,
+    usedForMetrics: false
+  });
+  assert.equal(result.oosWindowPlan.warmupPolicy, "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED");
+  assert.deepEqual(result.oosWindowPlan.windows, [
+    { index: 0, trainingStartIndex: 0, trainingEndIndex: 5, testStartIndex: 8, testEndIndex: 11 },
+    { index: 1, trainingStartIndex: 6, trainingEndIndex: 11, testStartIndex: 14, testEndIndex: 17 },
+    { index: 2, trainingStartIndex: 12, trainingEndIndex: 17, testStartIndex: 20, testEndIndex: 23 }
+  ]);
+  assert.equal(result.candidates[0].costResults.BASE.oos.windowCount, 3);
+  assert.equal(result.hashes.oosWindowPlanSha256 != null, true);
+
+  // Indices 18–19 are the final purge/embargo gap; 25–29 are the untouched tail.
+  // Neither may alter any candidate's reported outcomes.
+  const perturbed = structuredClone(request);
+  for (const index of [18, 19, 25, 26, 27, 28, 29]) {
+    perturbed.candles[index] = candle(index, 500 + index);
+  }
+  const perturbedResult = runParameterRobustnessRequest(perturbed, { repositoryRoot });
+  assert.notEqual(perturbedResult.dataset.datasetContentSha256, result.dataset.datasetContentSha256);
+  assert.deepEqual(perturbedResult.oosWindowPlan, result.oosWindowPlan);
+  assert.deepEqual(perturbedResult.candidates, result.candidates);
+});
