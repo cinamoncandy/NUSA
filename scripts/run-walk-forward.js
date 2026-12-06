@@ -71,18 +71,25 @@ function main() {
     ? { status: "SKIPPED_REQUEST_INVALID", errors: [] }
     : verifyWalkForwardResult(request, result);
 
-  fs.mkdirSync(path.dirname(args.output), { recursive: true });
-  fs.writeFileSync(args.output, JSON.stringify({ result, verification }, null, 2));
-
+  let ledgerRow;
   try {
-    const row = appendWalkForwardResult(ledgerOptions.file, request, { result, verification }, ledgerOptions.recordedAt, ledgerOptions.anchor);
-    console.log(`[walk-forward] ledger sequence: ${row.seq}, tip: ${row.hash}`);
+    ledgerRow = appendWalkForwardResult(ledgerOptions.file, request, { result, verification }, ledgerOptions.recordedAt, ledgerOptions.anchor);
   } catch (error) {
-    console.error(`[walk-forward] output was written but ledger append failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`[walk-forward] result was not persisted because ledger append failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
     return;
   }
 
+  try {
+    fs.mkdirSync(path.dirname(args.output), { recursive: true });
+    fs.writeFileSync(args.output, JSON.stringify({ result, verification }, null, 2), { flag: "wx" });
+  } catch (error) {
+    console.error(`[walk-forward] ledger sequence ${ledgerRow.seq} was recorded but result output failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log(`[walk-forward] ledger sequence: ${ledgerRow.seq}, tip: ${ledgerRow.hash}`);
   console.log(`[walk-forward] status: ${result.status}, independent verification: ${verification.status}`);
   if (result.status !== "PASS" || verification.status === "FAIL") {
     process.exitCode = 1;

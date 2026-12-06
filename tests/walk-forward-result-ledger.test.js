@@ -110,6 +110,19 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
 
+    const lockPath = `${ledgerPath}.lock`;
+    const lockedOutput = path.join(directory, "locked.json");
+    fs.writeFileSync(lockPath, "held");
+    const busy = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", lockedOutput,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:30Z",
+      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", first.hash
+    ], { encoding: "utf8" });
+    assert.equal(busy.status, 1);
+    assert.match(busy.stderr, /TRIAL_LOG_BUSY/);
+    assert.equal(fs.existsSync(lockedOutput), false);
+    fs.rmSync(lockPath);
+
     const invalidAnchorRun = spawnSync(process.execPath, [
       "scripts/run-walk-forward.js", "--request", requestPath, "--output", path.join(directory, "second.json"),
       "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:01:00Z",
@@ -118,6 +131,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.equal(invalidAnchorRun.status, 1);
     assert.match(invalidAnchorRun.stderr, /TRIAL_LOG_ANCHOR_MISMATCH/);
     assert.equal(fs.existsSync(path.join(directory, "second.json")), false);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: first.hash }).valid, true);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
