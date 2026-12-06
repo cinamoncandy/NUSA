@@ -72,4 +72,4 @@ safety:
   realTransferAuthority: false
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
-next: "The all-six future-input regression is implemented and local focused tests/preflight pass. Publish a Draft PR, then obtain independent non-author review and exact-head CI; keep it unmerged."
+next: "PR #3459 is Draft. Obtain independent non-author review and exact-head CI, then leave the change unmerged for Coordinator review."

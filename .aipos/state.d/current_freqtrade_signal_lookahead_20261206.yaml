@@ -12,8 +12,9 @@ current_freqtrade_signal_lookahead_20261206:
     preflight: PASS
     aipos_yaml: PASS_913_FILES
     aipos_drift: PASS
-    independent_review: PENDING
-    exact_head_ci: PENDING
-  draft_pr: null
-  next: "Publish a Draft PR, then obtain independent non-author review and exact-head CI; keep it unmerged."
+    independent_review: IN_PROGRESS
+    exact_head_ci: IN_PROGRESS
+  draft_pr: 3459
+  draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3459
+  next: "Confirm independent non-author review and exact-head CI, then hand off to Coordinator; keep the PR unmerged."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
