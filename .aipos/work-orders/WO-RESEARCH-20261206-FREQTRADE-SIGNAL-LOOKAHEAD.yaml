@@ -72,4 +72,4 @@ safety:
   realTransferAuthority: false
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
-next: "PR #3459 is Draft. Obtain independent non-author review and exact-head CI, then leave the change unmerged for Coordinator review."
+next: "The review coverage finding is corrected: mutations now run through +80 h and a derived +72 h future-reading feature is the positive control. Local 16/16 tests and preflight pass; re-review the updated Draft head and confirm exact-head CI. Keep it unmerged."

@@ -5,16 +5,16 @@ current_freqtrade_signal_lookahead_20261206:
   base_commit: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   source_issue: 2788
   source_comment: 7450090747
-  finding: "The existing no-look-ahead regression perturbs only future close values for 3 of 6 registered signals; future volume and the other 3 signals are not covered."
+  finding: "Initial coverage omitted 3 signals and future volume. Independent review also found that the first draft's 10-hour mutation suffix could miss +24 h/+72 h reads; the revision now changes the full +80 h suffix and has a derived +72 h future-reading control."
   implementation: "TEST_ONLY; all six existing signals are checked with future close/volume perturbations and a deliberate future-reading positive control."
   validation:
     focused_tests: PASS_16_OF_16
     preflight: PASS
     aipos_yaml: PASS_913_FILES
     aipos_drift: PASS
-    independent_review: IN_PROGRESS
-    exact_head_ci: IN_PROGRESS
+    independent_review: RE_REVIEW_PENDING
+    exact_head_ci: PENDING_UPDATED_HEAD
   draft_pr: 3459
   draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3459
-  next: "Confirm independent non-author review and exact-head CI, then hand off to Coordinator; keep the PR unmerged."
+  next: "Request independent review and exact-head CI on the revised Draft head; do not merge or claim an economic-performance improvement."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

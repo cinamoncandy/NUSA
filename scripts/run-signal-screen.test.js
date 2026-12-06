@@ -151,27 +151,34 @@ test("every registered signal is invariant to future close and volume changes", 
     s.close.set(m, 1000 * Math.exp(-k * 0.00001));
     s.volume.set(m, 2 + (k % 23) / 10);
   }
-  for (let k = 1; k <= 600; k += 1) {
+  // Extend beyond the longest registered lookback so a +72 h accidental read is observable.
+  for (let k = 1; k <= 80 * 60; k += 1) {
     const m = t + k * M;
     s.close.set(m, 1000 * Math.exp(k * 0.00001));
     s.volume.set(m, 2 + (k % 23) / 10);
   }
 
   const signalOutputs = () => S.SIGNALS.map(({ key }) => [key, S.SIGNAL_FN[key](s, t)]);
-  const futureReadingControl = () => ({ close: s.close.get(t + M), volume: s.volume.get(t + M) });
+  const deliberateFutureSignal = (state, decisionTime) => {
+    const futureClose = state.close.get(decisionTime + 72 * H);
+    const laterClose = state.close.get(decisionTime + 71 * H);
+    const futureVolume = state.volume.get(decisionTime + 72 * H);
+    const laterVolume = state.volume.get(decisionTime + 71 * H);
+    return Math.log(futureClose / laterClose) + Math.log(futureVolume / laterVolume);
+  };
   const before = signalOutputs();
-  const controlBefore = futureReadingControl();
+  const controlBefore = deliberateFutureSignal(s, t);
   assert.equal(before.length, 6);
   assert.ok(before.every(([, value]) => Number.isFinite(value)), "the fixture supplies every signal's required history");
 
   // Change only inputs strictly after t. A deliberate future reader must notice this mutation.
-  for (let k = 1; k <= 600; k += 1) {
+  for (let k = 1; k <= 80 * 60; k += 1) {
     const m = t + k * M;
     s.close.set(m, 1e9 + k);
     s.volume.set(m, 1e6 + k);
   }
 
-  assert.notDeepEqual(futureReadingControl(), controlBefore, "positive control detects the future-only mutation");
+  assert.notEqual(deliberateFutureSignal(s, t), controlBefore, "synthetic +72 h future-reading feature detects both future input mutations");
   assert.deepEqual(signalOutputs(), before, "all six registered signals use no values after the decision time");
 });
 
