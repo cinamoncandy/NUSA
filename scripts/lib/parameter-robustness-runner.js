@@ -19,21 +19,63 @@
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildWindowPlan, compoundedSequence, computeMaxDrawdownFromCurve } = require("./walk-forward-runner.js");
+const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
   return {
     researchDataset: require(path.join(distRoot, "cloud", "researchDataset.js")),
     backtestEngine: require(path.join(distRoot, "strategy", "backtestEngine.js")),
-    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js"))
+    strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js")),
+    searchAdjustedEvidence: require(path.join(__dirname, "..", "..", "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"))
   };
 }
 
 const REQUIRED_COST_CONDITIONS = ["BASE", "MODERATE", "SEVERE"];
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
+const PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION = "EXPLORATION_ONLY";
+const PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID = "PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_V1";
+const PARAMETER_ROBUSTNESS_WARMUP_POLICY = "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED";
 
 function isPositiveInteger(value) { return Number.isInteger(value) && value > 0; }
 function isNonNegativeInteger(value) { return Number.isInteger(value) && value >= 0; }
 function isFiniteNonNegative(value) { return typeof value === "number" && Number.isFinite(value) && value >= 0; }
+
+function buildExecutionCostBasis(request) {
+  const spreadBps = request.execution.executionCosts?.spreadBps ?? 0;
+  const conditions = request.costConditions.map((cost) => {
+    const entry = {
+      name: cost.name,
+      feeBps: cost.feeRate * 10_000,
+      spreadBps,
+      spreadCostBpsPerSide: spreadBps / 2,
+      slippageBps: cost.slippageBps
+    };
+    entry.totalBpsPerSide = entry.feeBps + entry.spreadCostBpsPerSide + entry.slippageBps;
+    return entry;
+  });
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions
+  };
+}
+
+function buildExecutionFillContract(request) {
+  const execution = request.execution;
+  return {
+    contractId: EXECUTION_FILL_CONTRACT_ID,
+    minimumOrderNotional: execution.riskPolicy?.minOrderNotional ?? null,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio: execution.fillModel?.maxFillRatio ?? 1,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "COST_CONDITION_EXECUTION_COSTS_ONLY"
+  };
+}
 
 function isPlainObject(value) { return value != null && typeof value === "object" && !Array.isArray(value); }
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
@@ -146,15 +188,83 @@ function validateRequest(request, modules) {
   const execution = request.execution ?? {};
   if (!Number.isFinite(execution.initialCash) || execution.initialCash <= 0) errors.push("execution.initialCash must be a positive finite number");
   if (execution.latencyCandles !== undefined && execution.latencyCandles !== 0) errors.push("execution.latencyCandles must be 0 (see scope note in file header)");
+  const spreadBps = execution.executionCosts?.spreadBps ?? 0;
+  if (!isFiniteNonNegative(spreadBps)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
+  const riskPolicy = execution.riskPolicy;
+  if (riskPolicy !== undefined && !isPlainObject(riskPolicy)) errors.push("execution.riskPolicy must be an object when supplied");
+  else if (riskPolicy?.minOrderNotional !== undefined && !isFiniteNonNegative(riskPolicy.minOrderNotional)) {
+    errors.push("execution.riskPolicy.minOrderNotional must be a non-negative finite number");
+  }
+  if (execution.fillModel !== undefined) {
+    if (!isPlainObject(execution.fillModel)) errors.push("execution.fillModel must be an object when supplied");
+    else {
+      for (const key of Object.keys(execution.fillModel)) {
+        if (key !== "maxFillRatio") errors.push(`execution.fillModel.${key} is unsupported; costs are declared in costConditions and executionCosts`);
+      }
+      if (execution.fillModel.maxFillRatio !== undefined) {
+        const ratio = execution.fillModel.maxFillRatio;
+        if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio <= 0 || ratio > 1) errors.push("execution.fillModel.maxFillRatio must be in (0, 1]");
+      }
+    }
+  }
 
   const evaluation = request.evaluation ?? {};
   if (!["FULL_SAMPLE", "WALK_FORWARD_OOS_WINDOWS", "BOTH"].includes(evaluation.mode)) errors.push(`evaluation.mode must be one of FULL_SAMPLE, WALK_FORWARD_OOS_WINDOWS, BOTH (got ${evaluation.mode})`);
+  if (evaluation.mode === "FULL_SAMPLE") {
+    const windows = evaluation.oosWindows ?? {};
+    if (windows.untouchedOosTailCandles !== undefined
+      && (!Number.isSafeInteger(windows.untouchedOosTailCandles) || windows.untouchedOosTailCandles < 0)) {
+      errors.push("evaluation.oosWindows.untouchedOosTailCandles must be a non-negative safe integer");
+    }
+    if (windows.requireUntouchedOosTail !== undefined && typeof windows.requireUntouchedOosTail !== "boolean") {
+      errors.push("evaluation.oosWindows.requireUntouchedOosTail must be a boolean");
+    }
+    if ((windows.untouchedOosTailCandles ?? 0) > 0 || windows.requireUntouchedOosTail === true) {
+      errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+    }
+  }
   if (evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || evaluation.mode === "BOTH") {
     const windows = evaluation.oosWindows ?? {};
-    if (!isPositiveInteger(windows.trainingCandles)) errors.push("evaluation.oosWindows.trainingCandles must be a positive integer");
-    if (!isPositiveInteger(windows.testCandles)) errors.push("evaluation.oosWindows.testCandles must be a positive integer");
-    if (!isPositiveInteger(windows.stepCandles)) errors.push("evaluation.oosWindows.stepCandles must be a positive integer");
-    if (isPositiveInteger(windows.stepCandles) && isPositiveInteger(windows.testCandles) && windows.stepCandles < windows.testCandles) errors.push("evaluation.oosWindows.stepCandles must not be smaller than testCandles");
+    if (!Number.isSafeInteger(windows.trainingCandles) || windows.trainingCandles <= 0) errors.push("evaluation.oosWindows.trainingCandles must be a positive safe integer");
+    if (!Number.isSafeInteger(windows.testCandles) || windows.testCandles <= 0) errors.push("evaluation.oosWindows.testCandles must be a positive safe integer");
+    if (!Number.isSafeInteger(windows.stepCandles) || windows.stepCandles <= 0) errors.push("evaluation.oosWindows.stepCandles must be a positive safe integer");
+    for (const field of ["labelHorizonCandles", "embargoCandles", "boundaryGapCandles", "untouchedOosTailCandles"]) {
+      if (windows[field] !== undefined && (!Number.isSafeInteger(windows[field]) || windows[field] < 0)) {
+        errors.push(`evaluation.oosWindows.${field} must be a non-negative safe integer`);
+      }
+    }
+    if (windows.boundaryGapCandles !== undefined && windows.embargoCandles !== undefined && windows.boundaryGapCandles !== windows.embargoCandles) {
+      errors.push("evaluation.oosWindows.boundaryGapCandles and embargoCandles must match when both are supplied");
+    }
+    if (windows.requireLabelHorizon !== undefined && typeof windows.requireLabelHorizon !== "boolean") errors.push("evaluation.oosWindows.requireLabelHorizon must be a boolean");
+    if (windows.requireLabelHorizon === true && (!Number.isSafeInteger(windows.labelHorizonCandles) || windows.labelHorizonCandles <= 0)) {
+      errors.push("evaluation.oosWindows.labelHorizonCandles must be positive when requireLabelHorizon is true");
+    }
+    if (windows.requireUntouchedOosTail !== undefined && typeof windows.requireUntouchedOosTail !== "boolean") errors.push("evaluation.oosWindows.requireUntouchedOosTail must be a boolean");
+    const tail = windows.untouchedOosTailCandles ?? 0;
+    const hasReservedTail = Number.isSafeInteger(tail) && tail > 0;
+    if (windows.requireUntouchedOosTail === true && !hasReservedTail) errors.push("evaluation.oosWindows.untouchedOosTailCandles must be positive when requireUntouchedOosTail is true");
+    if ((hasReservedTail || windows.requireUntouchedOosTail === true) && evaluation.mode !== "WALK_FORWARD_OOS_WINDOWS") {
+      errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+    }
+    if (hasReservedTail && Array.isArray(request.candles) && tail >= request.candles.length) {
+      errors.push("evaluation.oosWindows.untouchedOosTailCandles must leave candles available for evaluation");
+    }
+    const purge = Number.isSafeInteger(windows.labelHorizonCandles) && windows.labelHorizonCandles >= 0 ? windows.labelHorizonCandles : 0;
+    const embargo = Number.isSafeInteger(windows.embargoCandles) && windows.embargoCandles >= 0
+      ? windows.embargoCandles
+      : Number.isSafeInteger(windows.boundaryGapCandles) && windows.boundaryGapCandles >= 0 ? windows.boundaryGapCandles : 0;
+    if (isPositiveInteger(windows.stepCandles) && isPositiveInteger(windows.testCandles)) {
+      const minimumStep = windows.testCandles + purge + embargo;
+      if (!Number.isSafeInteger(minimumStep)) errors.push("evaluation.oosWindows test + purge + embargo must be a safe integer");
+      else if (windows.stepCandles < minimumStep) errors.push("evaluation.oosWindows.stepCandles must be at least testCandles + labelHorizonCandles + embargoCandles");
+    }
+    if (isPositiveInteger(windows.trainingCandles) && isPositiveInteger(windows.testCandles) && Array.isArray(request.candles)) {
+      const firstTestEnd = windows.trainingCandles + purge + embargo + windows.testCandles - 1;
+      const evaluationCandleCount = request.candles.length - (hasReservedTail ? tail : 0);
+      if (!Number.isSafeInteger(firstTestEnd)) errors.push("evaluation.oosWindows first test boundary must be a safe integer");
+      else if (firstTestEnd >= evaluationCandleCount) errors.push("evaluation.oosWindows must fit at least one complete test window before the reserved tail");
+    }
   }
 
   const costConditions = request.costConditions;
@@ -166,6 +276,12 @@ function validateRequest(request, modules) {
     for (const condition of costConditions) {
       if (!isFiniteNonNegative(condition?.feeRate)) errors.push(`costConditions.${condition?.name}.feeRate must be a non-negative finite number`);
       if (!isFiniteNonNegative(condition?.slippageBps)) errors.push(`costConditions.${condition?.name}.slippageBps must be a non-negative finite number`);
+      if (isFiniteNonNegative(condition?.feeRate) && isFiniteNonNegative(condition?.slippageBps) && isFiniteNonNegative(spreadBps)) {
+        const costBpsPerSide = condition.feeRate * 10_000 + spreadBps / 2 + condition.slippageBps;
+        if (costBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
+          errors.push(`costConditions.${condition.name} must charge at least ${MINIMUM_COST_BPS_PER_SIDE} bps per side after fees, half-spread, and slippage`);
+        }
+      }
     }
     const byName = Object.fromEntries(costConditions.map((c) => [c?.name, c]));
     if (byName.BASE && byName.MODERATE && (byName.MODERATE.feeRate < byName.BASE.feeRate || byName.MODERATE.slippageBps < byName.BASE.slippageBps)) errors.push("costConditions.MODERATE must not be less stressful than BASE");
@@ -216,16 +332,80 @@ function runFullSample(modules, points, param, execConfig) {
   return modules.backtestEngine.runBacktest(points, factory, execConfig);
 }
 
+function buildParameterRobustnessOosWindowPlan(points, oosWindows) {
+  const untouchedOosTailCandles = oosWindows.untouchedOosTailCandles ?? 0;
+  const evaluationCandleCount = points.length - untouchedOosTailCandles;
+  const evaluationPoints = points.slice(0, evaluationCandleCount);
+  const candles = evaluationPoints.map((point) => ({
+    market: point.market ?? "PARAMETER_ROBUSTNESS",
+    interval: "1m",
+    openTime: point.timestamp - 1,
+    closeTime: point.timestamp,
+    open: point.close,
+    high: point.close,
+    low: point.close,
+    close: point.close,
+    volume: 1
+  }));
+  const purgeCandles = oosWindows.labelHorizonCandles ?? 0;
+  const embargoCandles = oosWindows.embargoCandles ?? oosWindows.boundaryGapCandles ?? 0;
+  const boundaries = buildWindowPlan(candles, {
+    trainingCandles: oosWindows.trainingCandles,
+    validationCandles: 0,
+    testCandles: oosWindows.testCandles,
+    stepCandles: oosWindows.stepCandles,
+    labelHorizonCandles: purgeCandles,
+    embargoCandles
+  }, evaluationCandleCount);
+  return {
+    contractId: PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID,
+    mode: "WALK_FORWARD_OOS_WINDOWS",
+    candleCount: points.length,
+    evaluationCandleCount,
+    reservedTail: {
+      count: untouchedOosTailCandles,
+      startIndex: untouchedOosTailCandles > 0 ? evaluationCandleCount : null,
+      endIndex: untouchedOosTailCandles > 0 ? points.length - 1 : null,
+      usedForSelection: false,
+      usedForMetrics: false
+    },
+    labelHorizonCandles: purgeCandles,
+    purgeCandles,
+    embargoCandles,
+    warmupPolicy: PARAMETER_ROBUSTNESS_WARMUP_POLICY,
+    windows: boundaries.map((boundary) => ({
+      index: boundary.index,
+      trainingStartIndex: boundary.trainingStartIndex,
+      trainingEndIndex: boundary.trainingEndIndex,
+      testStartIndex: boundary.testStartIndex,
+      testEndIndex: boundary.testEndIndex
+    }))
+  };
+}
+
 function runScoredOosBacktest(modules, points, boundary, factory, execConfig) {
   return modules.backtestEngine.runBacktest(
     points.slice(boundary.testStartIndex, boundary.testEndIndex + 1),
     factory,
-    { ...execConfig, warmupPoints: points.slice(0, boundary.testStartIndex) }
+    { ...execConfig, warmupPoints: points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1) }
   );
 }
 
-function runOosFixed(modules, points, param, execConfig, oosWindows) {
-  const plan = buildWindowPlan(points.map((p) => ({ market: execConfig.market, interval: "1m", openTime: p.timestamp - 1, closeTime: p.timestamp, open: p.close, high: p.close, low: p.close, close: p.close, volume: 1 })), { trainingCandles: oosWindows.trainingCandles, validationCandles: 0, testCandles: oosWindows.testCandles, stepCandles: oosWindows.stepCandles });
+function summarizeExecutionMetrics(results) {
+  return {
+    fillCount: results.reduce((sum, result) => sum + result.metrics.fillCount, 0),
+    partialFillCount: results.reduce((sum, result) => sum + result.metrics.partialFillCount, 0),
+    cancelledRemainderQuantity: results.reduce((sum, result) => sum + result.metrics.cancelledRemainderQuantity, 0),
+    rejectionCount: results.reduce((sum, result) => sum + result.metrics.rejectionCount, 0),
+    fees: results.reduce((sum, result) => sum + result.metrics.feesPaid, 0),
+    spreadCost: results.reduce((sum, result) => sum + result.metrics.spreadCost, 0),
+    slippageCost: results.reduce((sum, result) => sum + result.metrics.slippageCost, 0),
+    totalTradingCost: results.reduce((sum, result) => sum + result.metrics.totalTradingCost, 0)
+  };
+}
+
+function runOosFixed(modules, points, param, execConfig, oosWindowPlan) {
+  const plan = oosWindowPlan?.windows ?? [];
   if (plan.length === 0) return null;
   const factory = () => new modules.strategyEngine.SmaCrossoverStrategy(param.shortWindow, param.longWindow);
   const testResults = plan.map((boundary) => runScoredOosBacktest(modules, points, boundary, factory, execConfig));
@@ -239,14 +419,38 @@ function runOosFixed(modules, points, param, execConfig, oosWindows) {
     base *= (1 + result.metrics.totalReturn);
   }
   const profitableWindows = testResults.filter((r) => r.metrics.totalReturn > 0).length;
-  return { windowCount: plan.length, compoundedReturn, compoundedBenchmarkReturn, benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? profitableWindows / plan.length : 0, totalTrades: testResults.reduce((sum, r) => sum + r.performance.trades, 0) };
+  return {
+    windowCount: plan.length,
+    windowReturns: testResults.map((r) => r.metrics.totalReturn),
+    compoundedReturn,
+    compoundedBenchmarkReturn,
+    benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn,
+    maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0,
+    profitableWindowRatio: plan.length ? profitableWindows / plan.length : 0,
+    totalTrades: testResults.reduce((sum, r) => sum + r.performance.trades, 0),
+    ...summarizeExecutionMetrics(testResults)
+  };
 }
 
 function summarizeFullSample(result) {
-  return { totalReturn: result.metrics.totalReturn, maxDrawdown: result.metrics.maxDrawdown, profitFactor: result.performance.profitFactor ?? null, tradeCount: result.performance.trades, benchmarkExcessReturn: result.benchmark.outperformance };
+  return {
+    totalReturn: result.metrics.totalReturn,
+    maxDrawdown: result.metrics.maxDrawdown,
+    profitFactor: result.performance.profitFactor ?? null,
+    tradeCount: result.performance.trades,
+    benchmarkExcessReturn: result.benchmark.outperformance,
+    fillCount: result.metrics.fillCount,
+    partialFillCount: result.metrics.partialFillCount,
+    cancelledRemainderQuantity: result.metrics.cancelledRemainderQuantity,
+    rejectionCount: result.metrics.rejectionCount,
+    fees: result.metrics.feesPaid,
+    spreadCost: result.metrics.spreadCost,
+    slippageCost: result.metrics.slippageCost,
+    totalTradingCost: result.metrics.totalTradingCost
+  };
 }
 
-function runGenericParameterRobustnessRequest(request, modules, candles, points) {
+function runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions) {
   const grid = request.candidateGrid.map((candidate) => ({
     candidateKey: candidate.key,
     familyId: request.strategyFamily,
@@ -255,15 +459,15 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
     valid: true,
     isReference: request.referenceParameters.some((ref) => ref.candidateKey === candidate.key)
   })).sort((a, b) => a.candidateKey.localeCompare(b.candidateKey));
-  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
-  const runCandidate = (candidate, execConfig, oosWindows) => {
+  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, fillModel: request.execution.fillModel, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
+  const runCandidate = (candidate, execConfig, oosWindowPlan) => {
     const factory = strategyFactoryFor(modules, candidate.familyId, candidate.parameters);
     const fullSampleResult = request.evaluation.mode !== "WALK_FORWARD_OOS_WINDOWS" ? modules.backtestEngine.runBacktest(points, factory, execConfig) : null;
     let oosResult = null;
     if (request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH") {
-      const plan = buildWindowPlan(points.map((p) => ({ market: execConfig.market, interval: "1m", openTime: p.timestamp - 1, closeTime: p.timestamp, open: p.close, high: p.close, low: p.close, close: p.close, volume: 1 })), { trainingCandles: oosWindows.trainingCandles, validationCandles: 0, testCandles: oosWindows.testCandles, stepCandles: oosWindows.stepCandles });
+      const plan = oosWindowPlan?.windows ?? [];
       if (plan.length > 0) {
-        const testResults = plan.map((boundary) => runScoredOosBacktest(modules, points, boundary, factory, execConfig));
+        const testResults = plan.map((boundary) => runScoredOosBacktest(modules, evaluationPoints, boundary, factory, execConfig));
         const compoundedReturn = compoundedSequence(testResults.map((result) => result.metrics.totalReturn));
         const compoundedBenchmarkReturn = compoundedSequence(testResults.map((result) => result.benchmark.buyAndHoldReturn));
         let base = execConfig.initialCash;
@@ -273,7 +477,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
           for (const point of result.equityCurve) curve.push({ timestamp: point.timestamp, equity: base * (point.equity / windowInitial) });
           base *= (1 + result.metrics.totalReturn);
         }
-        oosResult = { windowCount: plan.length, compoundedReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0) };
+        oosResult = { windowCount: plan.length, windowReturns: testResults.map((result) => result.metrics.totalReturn), compoundedReturn, compoundedBenchmarkReturn, benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0), ...summarizeExecutionMetrics(testResults) };
       }
     }
     return { fullSample: fullSampleResult ? summarizeFullSample(fullSampleResult) : null, oos: oosResult };
@@ -288,7 +492,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
     : (candidate.costResults.BASE.fullSample?.benchmarkExcessReturn ?? 0);
   const candidateResults = grid.map((candidate) => {
     const costResults = {};
-    for (const cost of request.costConditions) costResults[cost.name] = runCandidate(candidate, execConfigFor(cost), request.evaluation.oosWindows);
+    for (const cost of request.costConditions) costResults[cost.name] = runCandidate(candidate, execConfigFor(cost), oosWindowPlan);
     const base = costResults.BASE;
     const eligible = prefersOos
       ? (base.oos?.totalTrades ?? 0) >= request.minimumTrades
@@ -334,8 +538,14 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
   if (references.some((reference) => reference.assessment === "ISOLATED_PEAK")) warnings.push("REFERENCE_ISOLATED_PEAK");
   if (references.some((reference) => reference.assessment === "UNSTABLE")) warnings.push("UNSTABLE_LOCAL_SURFACE");
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
-  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, references, candidates: candidateResults, aggregate, warnings, failures };
-  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references) };
+  const executionCostBasis = buildExecutionCostBasis(request);
+  const executionFillContract = buildExecutionFillContract(request);
+  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION, promotionEligible: false, strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, oosWindowPlan, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, executionCostBasis, executionFillContract, references, candidates: candidateResults, aggregate, warnings, failures };
+  const matrix = oosWindowPlan && candidateResults.length === grid.length && candidateResults.every((candidate) => candidate.status === "EVALUATED" && Array.isArray(candidate.costResults.BASE?.oos?.windowReturns))
+    ? buildCandidateOosReturnMatrix(grid.map((candidate) => ({ candidateId: candidate.candidateKey, returns: byKey.get(candidate.candidateKey).costResults.BASE.oos.windowReturns })), oosWindowPlan.windows.map((window) => window.index), grid.length)
+    : null;
+  result.searchAdjustment = buildSearchAdjustment({ matrix, currentDeclaredLookCount: grid.length, runStatus: result.status, pboModule: modules.searchAdjustedEvidence, ...searchOptions });
+  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis), executionFillContractSha256: canonicalHash(executionFillContract), oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null, searchAdjustmentSha256: canonicalHash(result.searchAdjustment) };
   return result;
 }
 
@@ -345,20 +555,27 @@ function runParameterRobustnessRequest(request, options = {}) {
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
-    return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", references: [], candidates: [], aggregate: null, warnings: [], failures: requestErrors, hashes: null };
+    return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION, promotionEligible: false, oosWindowPlan: null, references: [], candidates: [], aggregate: null, warnings: [], failures: requestErrors, hashes: null };
   }
 
   const candles = request.candles;
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
-  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points);
+  const usesOosWindows = request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH";
+  const oosWindowPlan = usesOosWindows ? buildParameterRobustnessOosWindowPlan(points, request.evaluation.oosWindows) : null;
+  const evaluationPoints = oosWindowPlan ? points.slice(0, oosWindowPlan.evaluationCandleCount) : points;
+  const searchOptions = {
+    priorDeclaredLookCount: options.priorDeclaredLookCount ?? 0,
+    priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0
+  };
+  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;
   const grid = buildCandidateGrid(request.referenceParameters, request.neighborhood, trainingBound);
   const validCandidates = grid.filter((c) => c.valid);
   if (validCandidates.length === 0) {
-    return { schemaVersion: 1, requestId: request.id, status: "FAIL", references: [], candidates: grid, aggregate: null, warnings: [], failures: ["no valid candidate could be constructed from the declared neighborhood"], hashes: null };
+    return { schemaVersion: 1, requestId: request.id, status: "FAIL", researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION, promotionEligible: false, oosWindowPlan, references: [], candidates: grid, aggregate: null, warnings: [], failures: ["no valid candidate could be constructed from the declared neighborhood"], hashes: null };
   }
 
-  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
+  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, fillModel: request.execution.fillModel, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
 
   const failures = [];
   const prefersOos = request.evaluation.mode !== "FULL_SAMPLE";
@@ -376,7 +593,7 @@ function runParameterRobustnessRequest(request, options = {}) {
     for (const cost of request.costConditions) {
       const execConfig = execConfigFor(cost);
       const fullSampleResult = request.evaluation.mode !== "WALK_FORWARD_OOS_WINDOWS" ? runFullSample(modules, points, candidate, execConfig) : null;
-      const oosResult = (request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH") ? runOosFixed(modules, points, candidate, execConfig, request.evaluation.oosWindows) : null;
+      const oosResult = (request.evaluation.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation.mode === "BOTH") ? runOosFixed(modules, evaluationPoints, candidate, execConfig, oosWindowPlan) : null;
       costResults[cost.name] = {
         fullSample: fullSampleResult ? summarizeFullSample(fullSampleResult) : null,
         oos: oosResult
@@ -486,20 +703,41 @@ function runParameterRobustnessRequest(request, options = {}) {
   if (references.some((r) => r.assessment === "UNSTABLE")) warnings.push("UNSTABLE_LOCAL_SURFACE");
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
 
+  const executionCostBasis = buildExecutionCostBasis(request);
+  const executionFillContract = buildExecutionFillContract(request);
   const result = {
     schemaVersion: 1,
     requestId: request.id,
     status: overallStatus,
+    researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION,
+    promotionEligible: false,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
+    oosWindowPlan,
     referenceParameters: request.referenceParameters,
     neighborhood: request.neighborhood,
     costConditions: request.costConditions,
+    executionCostBasis,
+    executionFillContract,
     references,
     candidates: candidateResults,
     aggregate,
     warnings,
     failures
   };
+  const matrix = oosWindowPlan && candidateResults.length === grid.length
+    && candidateResults.every((candidate) => candidate.status === "EVALUATED" && Array.isArray(candidate.costResults.BASE?.oos?.windowReturns))
+    ? buildCandidateOosReturnMatrix(candidateResults.map((candidate) => ({
+      candidateId: `${candidate.shortWindow}/${candidate.longWindow}`,
+      returns: candidate.costResults.BASE.oos.windowReturns
+    })), oosWindowPlan.windows.map((window) => window.index), grid.length)
+    : null;
+  result.searchAdjustment = buildSearchAdjustment({
+    matrix,
+    currentDeclaredLookCount: grid.length,
+    runStatus: result.status,
+    pboModule: modules.searchAdjustedEvidence,
+    ...searchOptions
+  });
   result.hashes = {
     requestSha256: canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
@@ -507,7 +745,11 @@ function runParameterRobustnessRequest(request, options = {}) {
     neighborhoodGridSha256: canonicalHash(grid.map((c) => ({ shortWindow: c.shortWindow, longWindow: c.longWindow, valid: c.valid }))),
     candidateResultsSha256: canonicalHash(candidateResults),
     aggregateResultSha256: canonicalHash(aggregate),
-    referencesSha256: canonicalHash(references)
+    referencesSha256: canonicalHash(references),
+    executionCostBasisSha256: canonicalHash(executionCostBasis),
+    executionFillContractSha256: canonicalHash(executionFillContract),
+    oosWindowPlanSha256: oosWindowPlan ? canonicalHash(oosWindowPlan) : null,
+    searchAdjustmentSha256: canonicalHash(result.searchAdjustment)
   };
   return result;
 }

@@ -1,0 +1,241 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
+const { appendTrial } = require("../scripts/alpha-lab/trial-controls.js");
+const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const {
+  ZERO_HASH,
+  appendWalkForwardResult,
+  verifyWalkForwardResultLedger,
+  countVerifiedFamilywiseLooks
+} = require("../scripts/lib/walk-forward-result-ledger.js");
+
+function candle(openTime, close) {
+  return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
+}
+
+function request() {
+  return {
+    schemaVersion: 1,
+    id: "WF-LEDGER-001",
+    market: "KRW-BTC",
+    candles: Array.from({ length: 400 }, (_, index) => candle(index * 60_000, 100_000 + Math.round(Math.sin(index / 6) * 500))),
+    windows: { trainingCandles: 150, validationCandles: 30, testCandles: 60, stepCandles: 60 },
+    parameterGrid: [
+      { shortWindow: 2, longWindow: 8 }, { shortWindow: 3, longWindow: 12 },
+      { shortWindow: 4, longWindow: 16 }, { shortWindow: 5, longWindow: 20 }
+    ],
+    selectionMetric: "RETURN_OVER_DRAWDOWN",
+    minimumTrades: 0,
+    execution: { initialCash: 100_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
+  };
+}
+
+test("result ledger reuses Alpha Lab chain and binds the exact exploration output", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    const result = runWalkForwardRequest(input);
+    const verification = verifyWalkForwardResult(input, result);
+    const first = appendWalkForwardResult(ledger, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+    assert.equal(first.kept, false);
+    assert.equal(first.parameters.outputSha256, canonicalHash({ result, verification }));
+    assert.equal(first.parameters.requestSha256, canonicalHash(input));
+    assert.equal(first.parameters.declaredLookCount, result.aggregate.lookAccounting.declaredLookCount);
+    assert.equal(first.parameters.observedLookCount, result.aggregate.lookAccounting.observedLookCount);
+    assert.equal(first.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: first.hash }), {
+      priorDeclaredLookCount: input.parameterGrid.length,
+      priorLookCountFallbackRows: 0,
+      countedRows: 1,
+      verifiedLedgerRows: 1
+    });
+    assert.equal(verifyWalkForwardResultLedger(ledger, { trials: 1, tip: first.hash }).tip, first.hash);
+    assert.throws(
+      () => verifyWalkForwardResultLedger(ledger, { trials: 0, tip: ZERO_HASH }),
+      /WALK_FORWARD_LEDGER_ANCHOR_NOT_CURRENT/
+    );
+
+    const tampered = structuredClone(result);
+    tampered.hashes.requestSha256 = "f".repeat(64);
+    assert.throws(
+      () => appendWalkForwardResult(ledger, input, { result: tampered, verification }, "2026-12-06T13:01:00Z", { trials: 1, tip: first.hash }),
+      /WALK_FORWARD_LEDGER_REQUEST_HASH_MISMATCH/
+    );
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("evaluation look accounting uses a conservative predeclared upper bound and stays exploratory", () => {
+  const input = request();
+  const result = runWalkForwardRequest(input);
+  const accounting = result.aggregate.lookAccounting;
+  const validationLimit = Math.min(3, input.parameterGrid.length);
+  assert.equal(accounting.declaredLookCount, result.windowPlan.totalWindows * (input.parameterGrid.length * 2 + validationLimit + 1));
+  assert.ok(accounting.observedLookCount <= accounting.declaredLookCount);
+  assert.equal(accounting.correctionStatus, "CUMULATIVE_ALPHA_SPENDING_AND_PBO_RECORDED_SEPARATELY");
+  assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, input.parameterGrid.length);
+  assert.equal(result.searchAdjustment.familywise.priorDeclaredLookCount, 0);
+  assert.equal(result.searchAdjustment.status, "NOT_ESTIMABLE_INSUFFICIENT_WINDOWS");
+  assert.equal(verifyWalkForwardResult(input, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.aggregate.lookAccounting.observedLookCount += 1;
+  tampered.hashes.aggregateResultSha256 = canonicalHash(tampered.aggregate);
+  const verification = verifyWalkForwardResult(input, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("lookAccounting")));
+});
+
+test("family-wise look counting uses the conservative legacy declared count for older ledger rows", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-legacy-look-count-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const row = appendTrial(ledger, {
+      ideaId: "legacy-wf",
+      variantId: "legacy-wf-v1",
+      kept: false,
+      parameters: { experimentKind: "WALK_FORWARD", declaredLookCount: 37 }
+    }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH }, true);
+    assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash }), {
+      priorDeclaredLookCount: 37,
+      priorLookCountFallbackRows: 1,
+      countedRows: 1,
+      verifiedLedgerRows: 1
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("ledger chain detects edited rows and an anchor detects a removed result", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    const result = runWalkForwardRequest(input);
+    const verification = verifyWalkForwardResult(input, result);
+    const first = appendWalkForwardResult(ledger, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+    const anchor = { trials: 1, tip: first.hash };
+    const row = JSON.parse(fs.readFileSync(ledger, "utf8").trim());
+
+    fs.writeFileSync(ledger, JSON.stringify({ ...row, kept: true }) + "\n");
+    assert.throws(() => verifyWalkForwardResultLedger(ledger, anchor), /TRIAL_LOG_INVALID/);
+
+    fs.writeFileSync(ledger, "");
+    assert.throws(() => verifyWalkForwardResultLedger(ledger, anchor), /TRIAL_LOG_TRUNCATED/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("CLI appends only with an explicit timestamp and externally supplied anchor", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-cli-"));
+  const requestPath = path.join(directory, "request.json");
+  const outputPath = path.join(directory, "result.json");
+  const ledgerPath = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    fs.writeFileSync(requestPath, JSON.stringify(input));
+    const withoutLedger = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", path.join(directory, "unledgered.json")
+    ], { encoding: "utf8" });
+    assert.equal(withoutLedger.status, 1);
+    assert.match(withoutLedger.stderr, /usage:.*--ledger/);
+    assert.equal(fs.existsSync(path.join(directory, "unledgered.json")), false);
+
+    const run = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z",
+      "--ledger-anchor-trials", "0", "--ledger-anchor-tip", ZERO_HASH
+    ], { encoding: "utf8" });
+    assert.equal(run.status, 0, `${run.stderr}\n${run.stdout}`);
+    assert.match(run.stdout, /ledger sequence: 1, tip: [a-f0-9]{64}/);
+    const row = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
+    const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+    assert.equal(row.parameters.outputSha256, canonicalHash(output));
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
+
+    const secondOutputPath = path.join(directory, "second-valid.json");
+    const secondRun = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", secondOutputPath,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:15Z",
+      "--ledger-anchor-trials", "1", "--ledger-anchor-tip", row.hash
+    ], { encoding: "utf8" });
+    assert.equal(secondRun.status, 0, `${secondRun.stderr}\n${secondRun.stdout}`);
+    const secondRow = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim().split("\n")[1]);
+    const secondOutput = JSON.parse(fs.readFileSync(secondOutputPath, "utf8"));
+    assert.equal(secondOutput.result.searchAdjustment.familywise.priorDeclaredLookCount, input.parameterGrid.length);
+    assert.equal(secondOutput.result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, input.parameterGrid.length + 1);
+    assert.equal(secondRow.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: secondRow.hash }).valid, true);
+
+    const lockPath = `${ledgerPath}.lock`;
+    const lockedOutput = path.join(directory, "locked.json");
+    fs.writeFileSync(lockPath, "held");
+    const busy = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", lockedOutput,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:30Z",
+      "--ledger-anchor-trials", "2", "--ledger-anchor-tip", secondRow.hash
+    ], { encoding: "utf8" });
+    assert.equal(busy.status, 1);
+    assert.match(busy.stderr, /TRIAL_LOG_BUSY/);
+    assert.equal(fs.existsSync(lockedOutput), false);
+    fs.rmSync(lockPath);
+
+    const invalidAnchorRun = spawnSync(process.execPath, [
+      "scripts/run-walk-forward.js", "--request", requestPath, "--output", path.join(directory, "second.json"),
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:01:00Z",
+      "--ledger-anchor-trials", "2", "--ledger-anchor-tip", ZERO_HASH
+    ], { encoding: "utf8" });
+    assert.equal(invalidAnchorRun.status, 1);
+    assert.match(invalidAnchorRun.stderr, /TRIAL_LOG_ANCHOR_MISMATCH/);
+    assert.equal(fs.existsSync(path.join(directory, "second.json")), false);
+    assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: secondRow.hash }).valid, true);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the ledger refuses result records that violate the exploration-only contract", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    const result = runWalkForwardRequest(input);
+    const verification = verifyWalkForwardResult(input, result);
+    assert.throws(
+      () => appendWalkForwardResult(ledger, input, { result: { ...result, promotionEligible: true }, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH }),
+      /WALK_FORWARD_LEDGER_PROMOTION_CONTRACT_INVALID/
+    );
+    assert.equal(fs.existsSync(ledger), false);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("request-level failures are still appended as unsuccessful exploration attempts", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-failed-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    delete input.market;
+    const result = runWalkForwardRequest(input);
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.hashes, null);
+    const verification = { status: "SKIPPED_REQUEST_INVALID", errors: [] };
+    const row = appendWalkForwardResult(ledger, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+    assert.equal(row.parameters.resultStatus, "FAIL");
+    assert.equal(row.parameters.verificationStatus, "SKIPPED_REQUEST_INVALID");
+    assert.equal(verifyWalkForwardResultLedger(ledger, { trials: 1, tip: row.hash }).valid, true);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

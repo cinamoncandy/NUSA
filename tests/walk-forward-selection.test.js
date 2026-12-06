@@ -27,16 +27,16 @@ function baseRequest(candles) {
     ],
     selectionMetric: "RETURN_OVER_DRAWDOWN",
     minimumTrades: 1,
-    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 5 }, latencyCandles: 0, riskPolicy: {} }
+    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
   };
 }
 
 test("test-window data does not affect which parameter is selected (training+validation determine selection)", () => {
   const candles = trendingCandles(500);
   const requestA = baseRequest(candles);
-  // Replace ONLY the test-window candles of the first window with wildly different
-  // data; training and validation candles for that window are untouched.
-  const requestB = baseRequest(candles.map((c, i) => (i >= 120 && i < 180 ? candle(c.openTime, 999_999 - i) : c)));
+  // With 150 training candles and 30 validation candles, the first test window
+  // is [180, 240). Change only that test segment; selection must stay unchanged.
+  const requestB = baseRequest(candles.map((c, i) => (i >= 180 && i < 240 ? candle(c.openTime, 999_999 - i) : c)));
   const resultA = runWalkForwardRequest(requestA);
   const resultB = runWalkForwardRequest(requestB);
   assert.equal(resultA.status, "PASS", JSON.stringify(resultA.failures));

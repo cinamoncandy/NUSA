@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
 
 function candle(openTime, close) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
@@ -23,7 +24,7 @@ function baseRequest() {
     ],
     selectionMetric: "RETURN_OVER_DRAWDOWN",
     minimumTrades: 1,
-    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 5 }, latencyCandles: 0, riskPolicy: {} }
+    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
   };
 }
 
@@ -32,6 +33,203 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runWalkForwardRequest(request);
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+  for (const window of result.windows) {
+    assert.equal(window.oosCandidateEvaluations.length, request.parameterGrid.length);
+    assert.ok(window.oosCandidateEvaluations.some((candidate) => candidate.netReturn === window.test.summary.totalReturn
+      && candidate.shortWindow === window.selectedParameter.shortWindow
+      && candidate.longWindow === window.selectedParameter.longWindow));
+  }
+  assert.ok(result.searchAdjustment.candidateOosReturnMatrixSha256);
+});
+
+test("the verifier detects a changed non-selected candidate OOS return matrix cell", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  const firstWindow = result.windows[0];
+  const otherCandidate = firstWindow.oosCandidateEvaluations.find((candidate) => candidate.shortWindow !== firstWindow.selectedParameter.shortWindow
+    || candidate.longWindow !== firstWindow.selectedParameter.longWindow);
+  otherCandidate.netReturn += 0.01;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("searchAdjustment") || message.includes("searchAdjustmentSha256")));
+});
+
+test("walk-forward adjustment assigns ordinals after verified prior ledger looks", () => {
+  const request = baseRequest();
+  const counts = { priorDeclaredLookCount: 6, priorLookCountFallbackRows: 2 };
+  const result = runWalkForwardRequest(request, counts);
+  assert.equal(verifyWalkForwardResult(request, result, counts).status, "PASS");
+  assert.equal(result.searchAdjustment.priorLookCountFallbackRows, 2);
+  assert.equal(result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, 7);
+});
+
+test("walk-forward builds the candidate-by-OOS matrix and runs exploratory CSCV with eight windows", () => {
+  const request = baseRequest();
+  request.candles = trendingCandles(790);
+  request.windows = { trainingCandles: 150, validationCandles: 0, testCandles: 40, stepCandles: 40 };
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.windows.length, 16);
+  assert.equal(result.searchAdjustment.status, "COMPUTED_EXPLORATORY_DIAGNOSTIC");
+  assert.equal(result.searchAdjustment.pbo.status, "AVAILABLE_EXPLORATORY_DIAGNOSTIC");
+  assert.equal(result.searchAdjustment.pbo.observationCount, 16);
+  assert.equal(result.searchAdjustment.familywise.candidateTests.length, request.parameterGrid.length);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+});
+
+test("the verifier independently rejects a required but missing label horizon in a forged PASS result", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS");
+
+  request.windows.requireLabelHorizon = true;
+  result.windowPlan.requireLabelHorizon = true;
+  result.hashes.requestSha256 = canonicalHash(request);
+
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("positive label horizon")));
+});
+
+test("the verifier independently recomputes risk metrics and sequential mark-to-market drawdown", () => {
+  const request = baseRequest();
+  request.candles = trendingCandles(2000);
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const forgedRisk = structuredClone(result);
+  forgedRisk.aggregate.riskMetrics.sharpeRatio += 1;
+  forgedRisk.hashes.aggregateResultSha256 = canonicalHash(forgedRisk.aggregate);
+  const riskCheck = verifyWalkForwardResult(request, forgedRisk);
+  assert.equal(riskCheck.status, "FAIL");
+  assert.ok(riskCheck.errors.some((message) => message.includes("riskMetrics.sharpeRatio mismatch")));
+
+  const forgedDrawdown = structuredClone(result);
+  forgedDrawdown.aggregate.aggregateMaxDrawdown = Math.min(1, forgedDrawdown.aggregate.aggregateMaxDrawdown + 0.05);
+  forgedDrawdown.hashes.aggregateResultSha256 = canonicalHash(forgedDrawdown.aggregate);
+  const drawdownCheck = verifyWalkForwardResult(request, forgedDrawdown);
+  assert.equal(drawdownCheck.status, "FAIL");
+  assert.ok(drawdownCheck.errors.some((message) => message.includes("aggregateMaxDrawdown mismatch")));
+});
+
+test("the verifier confirms reserved OOS tail boundaries and rejects a result that reaches into the tail", () => {
+  const request = baseRequest();
+  request.windows.untouchedOosTailCandles = 20;
+  request.windows.requireUntouchedOosTail = true;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.windowPlan.evaluationCandleCount, 480);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.windows[0].boundaries.testEndIndex = 480;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("reserved untouched OOS tail")));
+});
+
+test("the verifier rejects altered untouched-tail metadata and window-plan hash", () => {
+  const request = baseRequest();
+  request.windows.untouchedOosTailCandles = 20;
+  const result = runWalkForwardRequest(request);
+  result.windowPlan = { ...result.windowPlan, evaluationCandleCount: 500 };
+  result.windowPlan.strategyWarmupPolicy = { ...result.windowPlan.strategyWarmupPolicy, gaps: "INCLUDED" };
+  result.hashes = { ...result.hashes, windowPlanSha256: "0".repeat(64) };
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("evaluationCandleCount")));
+  assert.ok(verification.errors.some((message) => message.includes("strategyWarmupPolicy")));
+  assert.ok(verification.errors.some((message) => message.includes("windowPlanSha256")));
+});
+
+test("the verifier checks trade metric arithmetic and pooled OOS metrics", () => {
+  const request = baseRequest();
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runWalkForwardRequest(request);
+
+  const badWindow = structuredClone(result);
+  badWindow.windows[0].test.summary.tradeMetrics.totalTradingCost += 1;
+  const windowVerification = verifyWalkForwardResult(request, badWindow);
+  assert.equal(windowVerification.status, "FAIL");
+  assert.ok(windowVerification.errors.some((message) => message.includes("totalTradingCost does not match its fee, spread, and slippage components")));
+
+  const badFillSummary = structuredClone(result);
+  badFillSummary.windows[0].test.summary.tradeMetrics.partialFillCount += 1;
+  const fillSummaryVerification = verifyWalkForwardResult(request, badFillSummary);
+  assert.equal(fillSummaryVerification.status, "FAIL");
+  assert.ok(fillSummaryVerification.errors.some((message) => message.includes("partial-fill summaries do not match top-level fill outcomes")));
+
+  const badAverage = structuredClone(result);
+  badAverage.windows[0].test.summary.tradeMetrics.averageWinNet = 999_999;
+  const averageVerification = verifyWalkForwardResult(request, badAverage);
+  assert.equal(averageVerification.status, "FAIL");
+  assert.ok(averageVerification.errors.some((message) => message.includes("tradeMetrics.averageWinNet mismatch")));
+
+  const badAggregate = structuredClone(result);
+  badAggregate.aggregate.tradeMetrics.meanExposureFractionPerTestWindow += 0.1;
+  const aggregateVerification = verifyWalkForwardResult(request, badAggregate);
+  assert.equal(aggregateVerification.status, "FAIL");
+  assert.ok(aggregateVerification.errors.some((message) => message.includes("aggregate tradeMetrics.meanExposureFractionPerTestWindow mismatch")));
+
+  const badFillAggregate = structuredClone(result);
+  badFillAggregate.aggregate.tradeMetrics.partialFillCount += 1;
+  const fillAggregateVerification = verifyWalkForwardResult(request, badFillAggregate);
+  assert.equal(fillAggregateVerification.status, "FAIL");
+  assert.ok(fillAggregateVerification.errors.some((message) => message.includes("aggregate tradeMetrics.partialFillCount mismatch")));
+});
+
+test("the verifier checks the recorded validation summary hash", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  assert.ok(result.windows[0].validation);
+
+  const tampered = structuredClone(result);
+  tampered.windows[0].validation.summary.totalReturn += 0.01;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("validationResultSha256 mismatch")));
+});
+
+test("the verifier rejects a below-floor request even when the runner returned a request-level failure", () => {
+  const request = baseRequest();
+  request.execution.executionCosts.slippageBps = 9;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "FAIL");
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("below 15 bps per side")));
+});
+
+test("the verifier detects a tampered execution cost basis", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  result.executionCostBasis.conditions[0].totalBpsPerSide = 1;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
+});
+
+test("the verifier independently checks minimum-notional and fill-cap contract", () => {
+  const request = baseRequest();
+  request.execution.riskPolicy.minOrderNotional = 0.01;
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runWalkForwardRequest(request);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.executionFillContract.maxFillRatio = 1;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionFillContract")));
+});
+
+test("the verifier rejects a missing execution cost basis", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  delete result.executionCostBasis;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
 });
 
 test("the verifier detects a tampered window boundary", () => {

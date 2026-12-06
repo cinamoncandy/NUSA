@@ -31,7 +31,7 @@ function request() {
     execution: { initialCash: 10_000_000, orderQuantity: 0.001, executionCosts: { spreadBps: 5 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "BOTH", oosWindows: { trainingCandles: 120, testCandles: 20, stepCandles: 20 } },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.00075, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.001, slippageBps: 30 },
     ],
@@ -44,6 +44,7 @@ test("generic robustness evaluates the exact precommitted RSI grid and verifies 
   assert.equal(result.status, "PASS", result.failures.join(","));
   assert.equal(result.strategyFamily, "rsi-mean-reversion");
   assert.equal(result.candidates.length, 4);
+  assert.ok(result.executionCostBasis.conditions.every((condition) => condition.totalBpsPerSide >= 15));
   assert.deepEqual(result.candidates.map((candidate) => candidate.candidateKey), ["rsi-14-25-75", "rsi-14-30-70", "rsi-7-25-75", "rsi-7-30-70"]);
   assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
 });
@@ -80,4 +81,39 @@ test("generic robustness evaluates the exact precommitted Donchian grid and veri
   assert.equal(result.candidates.length, 5);
   assert.deepEqual(result.candidates.map((candidate) => candidate.candidateKey), ["donchian-10", "donchian-20", "donchian-30", "donchian-40", "donchian-55"]);
   assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+});
+
+test("generic-family OOS uses the same purged plan and excludes the reserved tail", () => {
+  const input = request();
+  input.id = "RSI-ROBUST-PURGED-TAIL";
+  input.candles = candles(90);
+  input.candidateGrid = [{ key: "rsi-fixed", parameters: { period: 7, oversold: 30, overbought: 70 }, neighbors: [] }];
+  input.referenceParameters = [{ source: "PRODUCTION_DEFAULT", candidateKey: "rsi-fixed", parameters: { period: 7, oversold: 30, overbought: 70 } }];
+  input.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: {
+    trainingCandles: 30,
+    testCandles: 10,
+    stepCandles: 15,
+    labelHorizonCandles: 2,
+    requireLabelHorizon: true,
+    embargoCandles: 1,
+    untouchedOosTailCandles: 10,
+    requireUntouchedOosTail: true
+  } };
+
+  const result = runParameterRobustnessRequest(input);
+  assert.equal(result.status, "PASS", result.failures.join(","));
+  assert.equal(result.researchConclusion, "EXPLORATION_ONLY");
+  assert.equal(result.promotionEligible, false);
+  assert.equal(result.oosWindowPlan.evaluationCandleCount, 80);
+  assert.equal(result.oosWindowPlan.windows.length, 3);
+  assert.equal(result.candidates[0].costResults.BASE.oos.windowCount, 3);
+  assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+
+  const altered = structuredClone(input);
+  for (const index of [60, 61, 62, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89]) {
+    altered.candles[index] = candle(index * 60_000, 700_000 + index);
+  }
+  const changed = runParameterRobustnessRequest(altered);
+  assert.notEqual(changed.dataset.datasetContentSha256, result.dataset.datasetContentSha256);
+  assert.deepEqual(changed.candidates, result.candidates);
 });

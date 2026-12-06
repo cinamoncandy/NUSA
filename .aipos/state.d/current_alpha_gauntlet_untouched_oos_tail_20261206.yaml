@@ -1,0 +1,18 @@
+current_alpha_gauntlet_untouched_oos_tail_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  previous_remote_pr_head: f06143572ef615b56af0e36b9365f07a0a09f38e
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  finding: "The walk-forward runner used all request candles for window planning and could not reserve a final segment outside model selection and scoring."
+  change: "Added opt-in windows.untouchedOosTailCandles and requireUntouchedOosTail. The runner drops the reserved tail before BacktestPoint construction and window planning; the independent verifier reconstructs the effective prefix and checks boundaries, metadata, and policy hash."
+  validation:
+    synthetic_prefix_invariance: "20 reserved candles changed across OHLC; windows, selected parameters, test summaries, and aggregates stayed identical while the provenance dataset hash changed."
+    walk_forward_test_files: "5 files PASS, synthetic fixtures"
+    typescript: PASS
+    diff_check: PASS
+    data_access: "Synthetic fixtures only; no market, sealed, or blind-window data accessed"
+  limitation: "This is a holdout-access control, not profitability evidence. The final tail is not scored or released. Equal-weight baseline, minimum-order/partial-fill constraints, regimes, confidence intervals, multiplicity/data-snooping controls, and append-only ledger remain incomplete."
+  next: "Publish the combined tree to the existing Draft PR, verify every exact-head workflow, and keep independent review pending."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

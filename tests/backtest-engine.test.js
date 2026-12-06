@@ -87,6 +87,28 @@ test("spread and slippage apply to the actual next-observation execution price",
   assert.ok(result.metrics.totalReturn < -0.01725);
 });
 
+test("buy-and-hold benchmark charges fee, spread, and slippage at entry and liquidation", () => {
+  const initialCash = 1_000;
+  const feeRate = 0.01;
+  const spreadBps = 20;
+  const slippageBps = 30;
+  const oneSideAdverseRate = spreadBps / 20_000 + slippageBps / 10_000;
+  const entryPrice = 100 * (1 + oneSideAdverseRate);
+  const quantity = initialCash / (entryPrice * (1 + feeRate));
+  const liquidationPrice = 100 * (1 - oneSideAdverseRate);
+  const finalCash = quantity * liquidationPrice * (1 - feeRate);
+  const expectedReturn = finalCash / initialCash - 1;
+
+  const result = runBacktest(
+    [{ timestamp: 1_000, close: 100 }, { timestamp: 2_000, close: 100 }],
+    () => new AlwaysBuyStrategy(),
+    { initialCash, feeRate, orderQuantity: 1, executionCosts: { spreadBps, slippageBps } }
+  );
+
+  assert.ok(Math.abs(result.benchmark.buyAndHoldReturn - expectedReturn) < 1e-12);
+  assert.ok(result.benchmark.buyAndHoldReturn < 0, "flat prices must lose money after round-trip costs");
+});
+
 test("a signal caused by close(t) cannot fill at close(t) or timestamp(t)", () => {
   const causalPoints = [
     { timestamp: 1_000, close: 90 },
@@ -147,6 +169,45 @@ test("backtest risk rejection is logged at the next observation without mutating
   assert.match(result.decisions[0].rejectionReason, /max order notional exceeded/);
   assert.equal(result.decisions[1].outcome, "UNFILLED");
   assert.equal(result.decisions[1].unfilledReason, "NO_NEXT_OBSERVATION");
+});
+
+test("partial fill caps are passed to PaperBroker and canceled remainders are reported", () => {
+  const result = runBacktest(
+    [{ timestamp: 1, close: 100 }, { timestamp: 2, close: 101 }],
+    () => new AlwaysBuyStrategy(),
+    { initialCash: 1_000, feeRate: 0, orderQuantity: 1, fillModel: { maxFillRatio: 0.5 } }
+  );
+
+  const filled = result.decisions[0];
+  assert.equal(filled.outcome, "PARTIALLY_FILLED");
+  assert.equal(filled.order.requestedQuantity, 1);
+  assert.equal(filled.order.quantity, 0.5);
+  assert.equal(filled.cancelledRemainderQuantity, 0.5);
+  assert.equal(result.metrics.fillCount, 1);
+  assert.equal(result.metrics.partialFillCount, 1);
+  assert.equal(result.finalPaperState.position.quantity, 0.5);
+  assert.equal(result.decisions[1].outcome, "UNFILLED", "a later signal cannot retry this canceled remainder");
+});
+
+test("minimum order notional is enforced on the actual capped fill", () => {
+  const rejected = runBacktest(
+    [{ timestamp: 1, close: 100 }, { timestamp: 2, close: 101 }],
+    () => new AlwaysBuyStrategy(),
+    {
+      initialCash: 1_000,
+      feeRate: 0,
+      orderQuantity: 1,
+      riskPolicy: { minOrderNotional: 51 },
+      fillModel: { maxFillRatio: 0.5 }
+    }
+  );
+
+  assert.equal(rejected.decisions[0].outcome, "REJECTED");
+  assert.match(rejected.decisions[0].rejectionReason, /minimum order notional/);
+  assert.equal(rejected.metrics.fillCount, 0);
+  assert.equal(rejected.metrics.partialFillCount, 0);
+  assert.equal(rejected.finalPaperState.position.quantity, 0);
+  assert.equal(rejected.finalPaperState.orders.length, 0);
 });
 
 test("backtest fails closed for empty, invalid, time-reversed, or impossible cost inputs", () => {
