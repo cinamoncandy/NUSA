@@ -1,10 +1,13 @@
 current_alpha_gauntlet_cost_floor_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_REVIEW
+  status: PUBLISHED_EXACT_HEAD_CI_PASS_REVIEW_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   implementation_commit: e1547dcd7cd90d21a7dbb839ebe00903c75d3648
   remote_pr_head_before_publish: dca7a9e75b182128f8cb600d80439b4a977aea58
+  validated_implementation_head: 53c6200e0a1c7631b8725a35f35da9dc8e9708a4
+  validated_tree_sha256: e2e96d41612c62c8d0be047af555d7596430b396
+  publication: "Guarded GitHub Git-data update_ref from the rechecked dca7a9e75b182128f8cb600d80439b4a977aea58; remote tree exactly matches the local worktree tree."
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
   change: "Requires 15 bps per side in walk-forward and parameter-robustness cost requests; records fee/half-spread/slippage basis and hash; independent verifiers recompute and reject under-floor requests. Adds research-only import-surface regression guard."
   validation:
@@ -13,8 +16,8 @@ current_alpha_gauntlet_cost_floor_20261206:
     scoped_eslint: "PASS: 0 errors, 5 pre-existing warnings"
     diff_check: PASS
     repository_preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, 819 work-order records, strict YAML 913 files"
-    exact_head_ci: PENDING
+    exact_head_ci: "6/6 PASS at 53c6200e0a1c7631b8725a35f35da9dc8e9708a4: CI 47633923458; PAPER 47633923481; Activation 47633923504; Capability 47633923324; Transport 47633923451; Broker 47633923503."
     data_access: "Synthetic fixtures only; no market, sealed, or outcome data accessed."
   limitations: "No minimum-order, queue-position, liquidity, partial-fill or empirical fill model. This is not profitability evidence; P1 evaluator controls remain incomplete."
-  next: "Run repository preflight; recheck main and the existing Draft PR, publish via guarded fast-forward, validate the new exact head, and keep independent review pending."
+  next: "Publish this AIPOS-only evidence follow-up to the same Draft PR, verify all workflows at the resulting exact head, and keep independent review pending. Continue the remaining Alpha Gauntlet P1 controls only within the active work order."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
