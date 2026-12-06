@@ -1,6 +1,6 @@
 current_alpha_gauntlet_risk_metrics_20261206:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  status: EXACT_HEAD_CI_PASS_INDEPENDENT_REVIEW_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   parent_candidate_head: 56a5d18ccc75c7668b39f106adc34226fc8d670a
@@ -9,7 +9,7 @@ current_alpha_gauntlet_risk_metrics_20261206:
   validation:
     focused_regression_suites: "PASS: 150/150 tests across 15 walk-forward, backtest, and parameter-robustness files, including child-process CLI determinism"
     javascript_syntax: PASS
-    exact_head_ci: PENDING
+    exact_head_ci: "PASS: CI run 47656778401; optional causal checks skipped"
     local_build_limits: "pnpm build stopped at local SQLite store open error; direct tsc emitted dist but exited on missing mobile React dependencies"
     preflight_components: "PASS: runtime, portability, platform-independent tests, Android contract, strict AIPOS YAML; new state YAML parsed separately"
     scoped_eslint: PASS
@@ -21,5 +21,15 @@ current_alpha_gauntlet_risk_metrics_20261206:
     - "The HAC interval is unavailable with fewer than eight PASS test windows or non-positive estimated long-run variance."
     - "Verifier checks recorded summaries/curves and does not rerun the backtest or reconstruct raw fills."
     - "No profitability improvement is claimed; other P1 requirements remain incomplete."
-  next: "Publish only via guarded fast-forward if PR head is still the recorded parent; then verify new exact-head CI and independent review."
+  latest_pr_head: "6247bc4bb589685565894d57cd56047b4c72ce7c"
+  risk_metrics_commit: "ad3342ddb4fe626595191a0cbb57f4425db84c8a"
+  warmup_contract_test_commit: "6247bc4bb589685565894d57cd56047b4c72ce7c"
+  exact_head_workflows:
+    ci: "PASS (run 47656778401)"
+    actual_paper: "PASS (run 47656778432; artifact not opened)"
+    activation: "PASS (run 47656778419)"
+    transport: "PASS (run 47656778418)"
+    capability: "PASS (run 47656778399)"
+    broker: "PASS (run 47656778480)"
+  next: "Keep PR #3456 OPEN Draft pending independent review. Continue remaining P1 controls only when their data model supports a comparable, predeclared evaluation; do not claim net-profit improvement."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
