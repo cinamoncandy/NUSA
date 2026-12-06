@@ -9,11 +9,11 @@ current_alpha_gauntlet_adverse_samebar_20261206:
     invalid_ohlc: REJECTED
     actual_runner_integration: NONE
     eligibility: "UNCHANGED; P1_CORE_INCOMPLETE and NOT_ELIGIBLE"
-  validation: "Component suites on the original same-bar worktree reported 25/25 PASS. On consolidated local code HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness suites pass 40/40; backtest analytics/net-R tests pass 10/10 via Node 24 experimental TypeScript transform; targeted strict tsc for backtestAnalytics, backtestEngine, paperBroker, and strategyEngine passes. JS syntax, Node 24 runtime, portability, platform-independent tests, Android contract, AIPOS YAML validation (922 files), diff check, and PyYAML parsing of four changed AIPOS files pass. Full project typecheck is unverified because dependency linking is incomplete in the sparse worktree. pnpm preflight/install is blocked by the missing default store path and cached @adobe/css-tools metadata."
+  validation: "Component suites on the original same-bar worktree reported 25/25 PASS. On consolidated local code HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness suites pass 40/40 and backtest analytics/net-R dist tests pass 10/10. pnpm run preflight, desktop/mobile typecheck, build, AIPOS YAML validation (922 files), runtime, portability, platform-independent tests, Android contract, diff check, and PyYAML parsing of four changed AIPOS files pass. Build changed-test fast gate skipped outside primary PR CI as designed. Full repository test suite and independent exact-head review remain pending."
   blockers:
     - "No stop/target price provider exists in current StrategySignal/BacktestPoint API; no risk-model distances will be inferred."
     - "Research dataset adapter still strips OHLC and the current backtest path is close-only."
-    - "Full repository validation and independent exact-head review remain pending; pnpm preflight could not start due missing dependencies and pnpm store path."
+    - "The full repository test suite and independent exact-head review remain pending."
     - "No real data was read and no experiment was run."
   next: "Keep the CLOSE_ONLY_BACKTEST blocker visible until an approved, explicit source of stop/target levels can be integrated and independently verified."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
