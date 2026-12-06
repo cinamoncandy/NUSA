@@ -297,6 +297,7 @@ function summarize(result) {
       winRate: trades.length ? winningTradeCount / trades.length : null,
       lossRate: trades.length ? losingTradeCount / trades.length : null,
       expectancyNetPerClosedTrade: result.performance.expectancy ?? null,
+      profitFactor: result.performance.profitFactor ?? null,
       closedTradeNetProfit: result.performance.netProfit,
       netWinningProfit: result.performance.netWinningProfit,
       netLosingLoss: result.performance.netLosingLoss,

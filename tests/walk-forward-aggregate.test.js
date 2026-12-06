@@ -56,6 +56,7 @@ test("per-window and pooled trade metrics expose net closed-trade quality and ex
     assert.equal(metrics.closedTradeCount, summary.tradeCount);
     assert.equal(metrics.winningTradeCount + metrics.losingTradeCount + metrics.breakEvenTradeCount, metrics.closedTradeCount);
     assert.equal(metrics.closedTradeNetProfit, metrics.netWinningProfit - metrics.netLosingLoss);
+    assert.equal(metrics.profitFactor, metrics.netLosingLoss > 0 ? metrics.netWinningProfit / metrics.netLosingLoss : null);
     assert.ok(Math.abs(metrics.totalTradingCost - (metrics.feesPaid + metrics.spreadCost + metrics.slippageCost)) < 1e-9);
     assert.ok(metrics.turnoverFractionOfInitialEquity >= 0);
     assert.ok(metrics.exposureFractionOfTestWindow >= 0 && metrics.exposureFractionOfTestWindow <= 1);
