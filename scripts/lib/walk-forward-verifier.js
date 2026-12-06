@@ -228,6 +228,147 @@ function rebuildBoundaries(candles, windows, evaluationCandleCount = candles.len
   return boundaries;
 }
 
+const EXPECTED_RISK_METRIC_CONTRACT = "ALPHA_GAUNTLET_WINDOW_RISK_METRICS_V1";
+const EXPECTED_HAC_MINIMUM_WINDOWS = 8;
+const EXPECTED_HAC_Z_95 = 1.959963984540054;
+const EXPECTED_DRAWDOWN_CONVENTION = "PEAK_TO_TROUGH_FRACTION_OF_SEQUENTIALLY_COMPOUNDED_PASS_TEST_MARK_TO_MARKET_EQUITY";
+
+function deriveMeanReturnInterval(values) {
+  const count = values.length;
+  const interval = {
+    method: "NEWEY_WEST_BARTLETT_NORMAL_95",
+    confidenceLevel: 0.95,
+    minimumTestWindows: EXPECTED_HAC_MINIMUM_WINDOWS,
+    zCriticalValue: EXPECTED_HAC_Z_95,
+    sampleCount: count,
+    bandwidth: null,
+    standardError: null,
+    lowerBound: null,
+    upperBound: null
+  };
+  if (count < EXPECTED_HAC_MINIMUM_WINDOWS) return { ...interval, status: "INSUFFICIENT_TEST_WINDOWS" };
+  const average = values.reduce((total, value) => total + value, 0) / count;
+  const residuals = values.map((value) => value - average);
+  const bandwidth = Math.min(count - 1, Math.floor(4 * (count / 100) ** (2 / 9)));
+  let covarianceSum = 0;
+  for (let lag = 0; lag <= bandwidth; lag += 1) {
+    let covariance = 0;
+    const firstIndex = lag;
+    for (let index = firstIndex; index < count; index += 1) covariance += residuals[index] * residuals[index - lag];
+    covariance /= count;
+    const weight = lag === 0 ? 1 : 1 - lag / (bandwidth + 1);
+    covarianceSum += (lag === 0 ? 1 : 2) * weight * covariance;
+  }
+  if (!(covarianceSum > 0) || !Number.isFinite(covarianceSum)) {
+    return { ...interval, status: "NON_POSITIVE_LONG_RUN_VARIANCE", bandwidth };
+  }
+  const error = Math.sqrt(covarianceSum / count);
+  const margin = EXPECTED_HAC_Z_95 * error;
+  return {
+    ...interval,
+    status: "AVAILABLE",
+    bandwidth,
+    standardError: error,
+    lowerBound: average - margin,
+    upperBound: average + margin
+  };
+}
+
+function verifyAggregateRiskMetrics(request, result, passedWindows, errors) {
+  const reported = result.aggregate?.riskMetrics;
+  if (reported == null) {
+    errors.push("aggregate riskMetrics is missing");
+    return;
+  }
+  const returns = passedWindows.map((window) => window.test?.summary?.totalReturn);
+  if (returns.some((value) => !Number.isFinite(value))) {
+    errors.push("PASS test-window total returns must be finite for risk metrics");
+    return;
+  }
+  const count = returns.length;
+  const mean = count ? returns.reduce((total, value) => total + value, 0) / count : null;
+  const sampleDeviation = count > 1
+    ? Math.sqrt(returns.reduce((total, value) => total + (value - mean) ** 2, 0) / (count - 1))
+    : null;
+  let downsideSquares = 0;
+  for (const value of returns) downsideSquares += Math.min(0, value) ** 2;
+  const downsideDeviation = count ? Math.sqrt(downsideSquares / count) : null;
+  const expectedInterval = deriveMeanReturnInterval(returns);
+  const expected = {
+    contractId: EXPECTED_RISK_METRIC_CONTRACT,
+    returnBasis: "PASS_TEST_WINDOW_NET_MARK_TO_MARKET_TOTAL_RETURN",
+    observationUnit: "FIXED_LENGTH_TEST_WINDOW",
+    testWindowCandles: request?.windows?.testCandles,
+    candleInterval: request?.candles?.[0]?.interval ?? null,
+    annualized: false,
+    riskFreeReturnPerWindow: 0,
+    downsideTargetReturnPerWindow: 0,
+    sampleCount: count,
+    meanReturnPerWindow: mean,
+    sampleStandardDeviationPerWindow: sampleDeviation,
+    sharpeRatio: sampleDeviation != null && sampleDeviation > 0 ? mean / sampleDeviation : null,
+    downsideDeviationPerWindow: downsideDeviation,
+    sortinoRatio: downsideDeviation != null && downsideDeviation > 0 ? mean / downsideDeviation : null,
+    meanReturnInterval95Hac: expectedInterval
+  };
+  for (const key of ["contractId", "returnBasis", "observationUnit", "testWindowCandles", "candleInterval", "annualized", "riskFreeReturnPerWindow", "downsideTargetReturnPerWindow", "sampleCount"]) {
+    if (reported[key] !== expected[key]) errors.push(`aggregate riskMetrics.${key} does not match its declared return basis`);
+  }
+  for (const key of ["meanReturnPerWindow", "sampleStandardDeviationPerWindow", "sharpeRatio", "downsideDeviationPerWindow", "sortinoRatio"]) {
+    if (!sameMetric(reported[key], expected[key])) errors.push(`aggregate riskMetrics.${key} mismatch`);
+  }
+  const actualInterval = reported.meanReturnInterval95Hac;
+  if (actualInterval == null) {
+    errors.push("aggregate riskMetrics.meanReturnInterval95Hac is missing");
+  } else {
+    for (const key of ["method", "status", "confidenceLevel", "minimumTestWindows", "zCriticalValue", "sampleCount", "bandwidth"]) {
+      if (actualInterval[key] !== expectedInterval[key]) errors.push(`aggregate riskMetrics.meanReturnInterval95Hac.${key} mismatch`);
+    }
+    for (const key of ["standardError", "lowerBound", "upperBound"]) {
+      if (!sameMetric(actualInterval[key], expectedInterval[key])) errors.push(`aggregate riskMetrics.meanReturnInterval95Hac.${key} mismatch`);
+    }
+  }
+  if (reported.sampleCount !== count) errors.push(`aggregate riskMetrics.sampleCount mismatch: recomputed ${count}, result reports ${reported.sampleCount}`);
+  if (!sameMetric(result.aggregate?.averageTestReturn, mean ?? 0)) errors.push("aggregate averageTestReturn mismatch");
+}
+
+function verifyAggregateDrawdown(request, result, passedWindows, errors) {
+  if (result.aggregate?.maxDrawdownConvention !== EXPECTED_DRAWDOWN_CONVENTION) {
+    errors.push("aggregate maxDrawdownConvention is missing or unsupported");
+  }
+  let sequentialCapital = request?.execution?.initialCash;
+  let runningPeak = null;
+  let largestDrawdown = 0;
+  for (const window of passedWindows) {
+    const summary = window.test?.summary;
+    const curve = window.test?.equityCurve;
+    if (!Number.isFinite(sequentialCapital) || sequentialCapital <= 0
+      || !Number.isFinite(summary?.initialEquity) || summary.initialEquity <= 0
+      || !Number.isFinite(summary?.finalEquity) || summary.finalEquity < 0
+      || !Array.isArray(curve) || curve.length === 0) {
+      errors.push(`window ${window.index} test equity curve is unavailable for aggregate drawdown`);
+      continue;
+    }
+    const impliedReturn = summary.finalEquity / summary.initialEquity - 1;
+    if (!sameMetric(summary.totalReturn, impliedReturn)) errors.push(`window ${window.index} totalReturn does not match its start and end equity`);
+    let previousTimestamp = -Infinity;
+    for (const point of curve) {
+      if (!Number.isFinite(point.timestamp) || point.timestamp <= previousTimestamp || !Number.isFinite(point.equity) || point.equity < 0) {
+        errors.push(`window ${window.index} test equity curve is not finite, non-negative, and strictly ordered`);
+        break;
+      }
+      previousTimestamp = point.timestamp;
+      const chainedEquity = sequentialCapital * (point.equity / summary.initialEquity);
+      runningPeak = runningPeak == null ? chainedEquity : Math.max(runningPeak, chainedEquity);
+      if (runningPeak > 0) largestDrawdown = Math.max(largestDrawdown, (runningPeak - chainedEquity) / runningPeak);
+    }
+    sequentialCapital *= summary.finalEquity / summary.initialEquity;
+  }
+  if (!sameMetric(result.aggregate?.aggregateMaxDrawdown, largestDrawdown)) {
+    errors.push(`aggregate aggregateMaxDrawdown mismatch: recomputed ${largestDrawdown}, result reports ${result.aggregate?.aggregateMaxDrawdown}`);
+  }
+}
+
 function verifyWalkForwardResult(request, result) {
   const errors = [];
 
@@ -340,6 +481,8 @@ function verifyWalkForwardResult(request, result) {
   // necessarily the same product-of-(1+r) definition -- what matters is that it is
   // recomputed from the per-window recorded returns, not copied from result.aggregate).
   const passed = result.windows.filter((w) => w.status === "PASS");
+  verifyAggregateRiskMetrics(request, result, passed, errors);
+  verifyAggregateDrawdown(request, result, passed, errors);
   let multiplier = 1;
   for (const window of passed) multiplier *= (1 + window.test.summary.totalReturn);
   const recomputedCompoundedReturn = multiplier - 1;

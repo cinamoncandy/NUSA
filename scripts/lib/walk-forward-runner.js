@@ -382,7 +382,82 @@ function compoundedSequence(returns) {
   return multiplier - 1;
 }
 
-function buildAggregate(windowResults, initialCash) {
+const OOS_RISK_METRIC_CONTRACT = "ALPHA_GAUNTLET_WINDOW_RISK_METRICS_V1";
+const OOS_HAC_MINIMUM_WINDOWS = 8;
+const OOS_HAC_Z_95 = 1.959963984540054;
+
+function summarizeHacMeanInterval(values) {
+  const sampleCount = values.length;
+  const base = {
+    method: "NEWEY_WEST_BARTLETT_NORMAL_95",
+    confidenceLevel: 0.95,
+    minimumTestWindows: OOS_HAC_MINIMUM_WINDOWS,
+    zCriticalValue: OOS_HAC_Z_95,
+    sampleCount,
+    bandwidth: null,
+    standardError: null,
+    lowerBound: null,
+    upperBound: null
+  };
+  if (sampleCount < OOS_HAC_MINIMUM_WINDOWS) return { ...base, status: "INSUFFICIENT_TEST_WINDOWS" };
+
+  const mean = values.reduce((sum, value) => sum + value, 0) / sampleCount;
+  const centered = values.map((value) => value - mean);
+  const bandwidth = Math.min(sampleCount - 1, Math.floor(4 * (sampleCount / 100) ** (2 / 9)));
+  let longRunVariance = centered.reduce((sum, value) => sum + value * value, 0) / sampleCount;
+  for (let lag = 1; lag <= bandwidth; lag += 1) {
+    let covariance = 0;
+    for (let index = lag; index < sampleCount; index += 1) covariance += centered[index] * centered[index - lag];
+    covariance /= sampleCount;
+    const bartlettWeight = 1 - lag / (bandwidth + 1);
+    longRunVariance += 2 * bartlettWeight * covariance;
+  }
+  if (!(longRunVariance > 0) || !Number.isFinite(longRunVariance)) {
+    return { ...base, status: "NON_POSITIVE_LONG_RUN_VARIANCE", bandwidth };
+  }
+  const standardError = Math.sqrt(longRunVariance / sampleCount);
+  const halfWidth = OOS_HAC_Z_95 * standardError;
+  return {
+    ...base,
+    status: "AVAILABLE",
+    bandwidth,
+    standardError,
+    lowerBound: mean - halfWidth,
+    upperBound: mean + halfWidth
+  };
+}
+
+function summarizeOosWindowRiskMetrics(passedWindows, testWindowCandles, candleInterval) {
+  const returns = passedWindows.map((window) => window.test.summary.totalReturn);
+  const sampleCount = returns.length;
+  const meanReturn = sampleCount ? returns.reduce((sum, value) => sum + value, 0) / sampleCount : null;
+  const sampleStandardDeviation = sampleCount > 1
+    ? Math.sqrt(returns.reduce((sum, value) => sum + (value - meanReturn) ** 2, 0) / (sampleCount - 1))
+    : null;
+  const downsideTarget = 0;
+  const downsideDeviation = sampleCount
+    ? Math.sqrt(returns.reduce((sum, value) => sum + Math.min(0, value - downsideTarget) ** 2, 0) / sampleCount)
+    : null;
+  return {
+    contractId: OOS_RISK_METRIC_CONTRACT,
+    returnBasis: "PASS_TEST_WINDOW_NET_MARK_TO_MARKET_TOTAL_RETURN",
+    observationUnit: "FIXED_LENGTH_TEST_WINDOW",
+    testWindowCandles,
+    candleInterval,
+    annualized: false,
+    riskFreeReturnPerWindow: 0,
+    downsideTargetReturnPerWindow: downsideTarget,
+    sampleCount,
+    meanReturnPerWindow: meanReturn,
+    sampleStandardDeviationPerWindow: sampleStandardDeviation,
+    sharpeRatio: sampleStandardDeviation != null && sampleStandardDeviation > 0 ? meanReturn / sampleStandardDeviation : null,
+    downsideDeviationPerWindow: downsideDeviation,
+    sortinoRatio: downsideDeviation != null && downsideDeviation > 0 ? meanReturn / downsideDeviation : null,
+    meanReturnInterval95Hac: summarizeHacMeanInterval(returns)
+  };
+}
+
+function buildAggregate(windowResults, initialCash, testWindowCandles, candleInterval) {
   const passed = windowResults.filter((w) => w.status === "PASS");
   const testReturns = passed.map((w) => w.test.summary.totalReturn);
   const profitable = testReturns.filter((r) => r > 0).length;
@@ -490,6 +565,8 @@ function buildAggregate(windowResults, initialCash) {
     positiveReturnRatio: passed.length === 0 ? 0 : profitable / passed.length,
     compoundedOosReturn: compoundedSequence(testReturns),
     aggregateMaxDrawdown,
+    maxDrawdownConvention: "PEAK_TO_TROUGH_FRACTION_OF_SEQUENTIALLY_COMPOUNDED_PASS_TEST_MARK_TO_MARKET_EQUITY",
+    riskMetrics: summarizeOosWindowRiskMetrics(passed, testWindowCandles, candleInterval),
     averageTestReturn: average,
     medianTestReturn: median,
     worstTestReturn: sorted.length ? sorted[0] : 0,
@@ -604,7 +681,7 @@ function runWalkForwardRequest(request, options = {}) {
   }
 
   const overallStatus = failures.length === 0 ? "PASS" : "FAIL";
-  const aggregate = buildAggregate(windowResults, request.execution.initialCash);
+  const aggregate = buildAggregate(windowResults, request.execution.initialCash, request.windows.testCandles, candles[0]?.interval ?? null);
   const warnings = buildWarnings(aggregate, windowResults);
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed

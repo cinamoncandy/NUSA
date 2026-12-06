@@ -1,0 +1,25 @@
+current_alpha_gauntlet_risk_metrics_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  parent_candidate_head: 56a5d18ccc75c7668b39f106adc34226fc8d670a
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "Report unannualized Sharpe and zero-target Sortino over fixed-length PASS test-window net mark-to-market returns; add a 95% Newey-West/Bartlett mean-return interval with explicit minimum sample; declare the aggregate max-drawdown convention and independently recompute both metrics from recorded summaries/curves."
+  validation:
+    focused_regression_suites: "PASS: 150/150 tests across 15 walk-forward, backtest, and parameter-robustness files, including child-process CLI determinism"
+    javascript_syntax: PASS
+    exact_head_ci: PENDING
+    local_build_limits: "pnpm build stopped at local SQLite store open error; direct tsc emitted dist but exited on missing mobile React dependencies"
+    preflight_components: "PASS: runtime, portability, platform-independent tests, Android contract, strict AIPOS YAML; new state YAML parsed separately"
+    scoped_eslint: PASS
+    diff_check: PASS
+    independent_review: PENDING
+    data_access: "Synthetic fixtures only; no market, sealed, or blind-window outcome data accessed"
+  limitations:
+    - "Metrics are unannualized per fixed-length test window with zero risk-free return; compare only identical test cadence."
+    - "The HAC interval is unavailable with fewer than eight PASS test windows or non-positive estimated long-run variance."
+    - "Verifier checks recorded summaries/curves and does not rerun the backtest or reconstruct raw fills."
+    - "No profitability improvement is claimed; other P1 requirements remain incomplete."
+  next: "Publish only via guarded fast-forward if PR head is still the recorded parent; then verify new exact-head CI and independent review."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

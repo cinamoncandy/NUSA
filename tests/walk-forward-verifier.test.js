@@ -49,6 +49,28 @@ test("the verifier independently rejects a required but missing label horizon in
   assert.ok(verification.errors.some((message) => message.includes("positive label horizon")));
 });
 
+test("the verifier independently recomputes risk metrics and sequential mark-to-market drawdown", () => {
+  const request = baseRequest();
+  request.candles = trendingCandles(2000);
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const forgedRisk = structuredClone(result);
+  forgedRisk.aggregate.riskMetrics.sharpeRatio += 1;
+  forgedRisk.hashes.aggregateResultSha256 = canonicalHash(forgedRisk.aggregate);
+  const riskCheck = verifyWalkForwardResult(request, forgedRisk);
+  assert.equal(riskCheck.status, "FAIL");
+  assert.ok(riskCheck.errors.some((message) => message.includes("riskMetrics.sharpeRatio mismatch")));
+
+  const forgedDrawdown = structuredClone(result);
+  forgedDrawdown.aggregate.aggregateMaxDrawdown = Math.min(1, forgedDrawdown.aggregate.aggregateMaxDrawdown + 0.05);
+  forgedDrawdown.hashes.aggregateResultSha256 = canonicalHash(forgedDrawdown.aggregate);
+  const drawdownCheck = verifyWalkForwardResult(request, forgedDrawdown);
+  assert.equal(drawdownCheck.status, "FAIL");
+  assert.ok(drawdownCheck.errors.some((message) => message.includes("aggregateMaxDrawdown mismatch")));
+});
+
 test("the verifier confirms reserved OOS tail boundaries and rejects a result that reaches into the tail", () => {
   const request = baseRequest();
   request.windows.untouchedOosTailCandles = 20;

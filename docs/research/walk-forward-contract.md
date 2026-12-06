@@ -180,6 +180,23 @@ validation→test, training→test), plus two overfitting-adjacent counts: how o
 positive training return was followed by a negative test return, and how often the
 validation and test directions disagreed.
 
+The risk-metric contract uses one net, mark-to-market total return per fixed-length,
+non-overlapping PASS test window. Sharpe is the arithmetic mean divided by the sample
+standard deviation of those window returns; Sortino uses a zero per-window target and
+downside deviation over all PASS windows. Both are unannualized with a zero risk-free
+return, so comparisons require the same test-window length and candle interval. A
+95% mean-return interval uses a Newey-West/Bartlett HAC estimator with bandwidth
+`floor(4 * (n/100)^(2/9))`; it is unavailable below eight test windows or when the
+estimated long-run variance is non-positive. The interval is descriptive evidence,
+not a selection or promotion gate.
+
+`aggregateMaxDrawdown` is the peak-to-trough fraction of the running peak on a single
+equity curve made by rebasing each PASS test-window curve onto the prior window's
+ending marked equity. Open positions remain marked to market in each window. The
+independent verifier recomputes this drawdown and the risk-metric arithmetic from the
+recorded PASS-window summaries and curves; it does not rerun BacktestEngine or rebuild
+fills from raw trades.
+
 ## Determinism and hashing
 
 `PaperBroker` order IDs are derived from the candle's own timestamp
