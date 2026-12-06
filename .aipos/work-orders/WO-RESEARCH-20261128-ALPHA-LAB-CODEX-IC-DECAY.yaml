@@ -1,6 +1,6 @@
 id: WO-RESEARCH-20261128-ALPHA-LAB-CODEX-IC-DECAY
 title: "Alpha Lab (Codex): offline IC-decay measurement for candidate signals on already-read history"
-status: IN_PROGRESS
+status: COMPLETED
 created: 2026-11-28
 assignee: codex
 implementation_branch: codex/alpha-lab-ic-decay-20261128
@@ -30,11 +30,19 @@ execution:
   implementation_commit: 5c19230b936492ba7a4443239a487139918291bc
   result_commit: 33c34c2a344a87a8bc419b74680fdd0a416760ec
   pull_request: 3349
-  pull_request_state: READY_FOR_REVIEW
+  pull_request_state: MERGED
   aipos_state: .aipos/state.d/current_alpha_lab_ic_decay_20261128.yaml
   handoff: .aipos/handoffs/2026-11-28-alpha-lab-ic-decay.md
   frozen_script_sha256: d69a349cad545fd0fa3f5866f1e7ae5d2fa30253a52a16e78068a90c597d9059
   frozen_spec_sha256: d7476a8c3b26638fb81f94231348addb1e702d60764c3b37cbe077e6e39ae141
+  validated_pr_head_sha: 57910dd3dd8317495eff047d6db1f7e80498ec9a
+  merge_commit_sha: 8d66608caf36fdec5958a8780ceedb8dba546a10
+  merged_at: "2026-11-28T05:01:56Z"
+  exact_head_ci_run_id: 46109583961
+  exact_head_actual_paper_run_id: 46109583875
+  current_main_sha_at_reconciliation: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  formal_github_review: NONE_RECORDED
+  owner_supplied_independent_review: ACCEPT_WITH_P2
   measurement:
     successful_runs: 1
     fetch_started_at: "2026-11-28T01:14:35.752Z"
@@ -54,4 +62,4 @@ execution:
     - "The referenced V3 design currently has sections 1-6 only; candidate sources and fixed formulas are recorded in the script."
     - "The first fetch invocation failed before returning candle data because Node did not use the environment proxy; the single successful measurement used NODE_USE_ENV_PROXY=1."
     - "The result note fetch-time line was corrected from the hash-verified JSON manifest; no second data fetch or analysis was performed."
-  next: "PR #3349 is ready for review. Fresh non-author review accepted the current implementation with two disclosed P2 research limitations; exact-head CI and companions passed. Await reviewer/owner/release-path decision; do not merge, register, select, or trade any signal. Any new historical analysis requires a new work order."
+  next: "Work order complete. No rerun, signal registration, selection, or trading. Any new historical analysis requires a new work order."
