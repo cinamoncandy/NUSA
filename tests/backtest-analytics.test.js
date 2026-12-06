@@ -7,7 +7,7 @@ const order = (id, side, quantity, price, fee, time) => ({ id, market: "KRW-BTC"
 
 test("trade matcher calculates a single closed trade with fees and holding time", () => {
   const matched = matchTrades([order("buy", "BUY", 1, 100, 1, 1_000), order("sell", "SELL", 1, 120, 1, 4_000)]);
-  assert.deepEqual(matched.trades, [{ entryTime: 1_000, exitTime: 4_000, entryPrice: 100, exitPrice: 120, quantity: 1, fees: 2, grossPnL: 20, netPnL: 18, holdingDuration: 3_000, risk: { status: "UNAVAILABLE", reason: "RISK_LAYER_NOT_CONFIGURED" } }]);
+  assert.deepEqual(matched.trades, [{ entryLotId: "buy", entryTime: 1_000, exitTime: 4_000, entryPrice: 100, exitPrice: 120, quantity: 1, fees: 2, grossPnL: 20, netPnL: 18, holdingDuration: 3_000, risk: { status: "UNAVAILABLE", reason: "RISK_LAYER_NOT_CONFIGURED" } }]);
   assert.deepEqual(matched.openPosition, { status: "FLAT", quantity: 0 });
 });
 
@@ -39,6 +39,17 @@ test("partial exits allocate the entry risk proportionally across matched quanti
     { status: "AVAILABLE", initialRiskAmount: 20, allocatedRiskAmount: 10, netRMultiple: 1 },
     { status: "AVAILABLE", initialRiskAmount: 20, allocatedRiskAmount: 10, netRMultiple: -1 }
   ]);
+  assert.deepEqual(trades.map((trade) => trade.entryLotId), ["buy", "buy"], "partial exits retain their original BUY entry-lot identity");
+});
+
+test("same-time same-price BUY lots remain distinct when exits are matched FIFO", () => {
+  const trades = matchTrades([
+    order("buy-a", "BUY", 1, 100, 0, 1_000),
+    order("buy-b", "BUY", 1, 100, 0, 1_000),
+    order("sell-a", "SELL", 1, 110, 0, 2_000),
+    order("sell-b", "SELL", 1, 90, 0, 3_000)
+  ]).trades;
+  assert.deepEqual(trades.map((trade) => trade.entryLotId), ["buy-a", "buy-b"]);
 });
 
 test("trade matcher uses FIFO lots for multiple partial exits", () => {

@@ -9,6 +9,8 @@ const { createHash } = require("node:crypto");
  */
 const { canonicalHash } = require("./canonical-hash.js");
 const { GAUNTLET_RESOURCE_LIMITS } = require("./walk-forward-resource-budget.js");
+const GAUNTLET_MIN_COMPLETED_ENTRY_LOTS_PER_FOLD = 30;
+const GAUNTLET_NO_RISK_PROVIDER_REASON = "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable";
 
 function independentlyEstimateComputeWork(request) {
   const policy = request.gauntlet;
@@ -257,6 +259,49 @@ function independentlyCalculateRealityCheck(matrix, options) {
   return { pValue: (exceedances + 1) / (options.replicates + 1), observedMaximumMean: observed, lookCount: keys.length, sampleCount: count, method: "CENTERED_BLOCK_SIGN_MAX", seed: options.seed, blockLength: options.blockLength, replicates: options.replicates };
 }
 
+function candidateNetRFromFoldEvidence(folds, providerStatus = "NONE") {
+  const countKnown = folds.every((fold) => Number.isSafeInteger(fold.completedEntryLotCount));
+  const completedEntryLotCount = countKnown ? folds.reduce((sum, fold) => sum + fold.completedEntryLotCount, 0) : null;
+  const sampleFloorSatisfied = folds.length > 0 && folds.every((fold) => fold.sampleFloorSatisfied);
+  const unavailable = folds.find((fold) => fold.status === "UNAVAILABLE");
+  const byMarketNames = [...new Set(folds.flatMap((fold) => fold.byMarket.map((entry) => entry.market)))].sort();
+  const byMarket = byMarketNames.map((market) => {
+    const entries = folds.map((fold) => fold.byMarket.find((entry) => entry.market === market));
+    const countKnownForMarket = entries.length > 0 && entries.every((entry) => Number.isSafeInteger(entry?.completedEntryLotCount));
+    const marketCount = countKnownForMarket ? entries.reduce((sum, entry) => sum + entry.completedEntryLotCount, 0) : null;
+    const canAggregateMarket = providerStatus === "AVAILABLE" && !unavailable && countKnownForMarket && marketCount > 0 &&
+      entries.every((entry) => entry.completedEntryLotCount === 0 || Number.isFinite(entry.netRMultiple));
+    return {
+      market,
+      completedEntryLotCount: marketCount,
+      netRMultiple: canAggregateMarket
+        ? entries.reduce((sum, entry) => sum + (entry.completedEntryLotCount === 0 ? 0 : entry.netRMultiple * entry.completedEntryLotCount), 0) / marketCount
+        : null
+    };
+  });
+  const canAggregate = providerStatus === "AVAILABLE" && folds.length > 0 && !unavailable && countKnown && completedEntryLotCount > 0 &&
+    folds.every((fold) => Number.isFinite(fold.netRMultiple));
+  const netRMultiple = canAggregate
+    ? folds.reduce((sum, fold) => sum + fold.netRMultiple * fold.completedEntryLotCount, 0) / completedEntryLotCount
+    : null;
+  const unavailableReason = canAggregate
+    ? null
+    : unavailable?.unavailableReason === "RISK_LAYER_NOT_CONFIGURED"
+      ? GAUNTLET_NO_RISK_PROVIDER_REASON
+      : unavailable?.unavailableReason ?? (folds.length === 0 ? "NO_OUTER_TEST_FOLDS" : providerStatus === "NONE" ? GAUNTLET_NO_RISK_PROVIDER_REASON : "NET_R_FOLD_UNAVAILABLE");
+  return {
+    providerStatus,
+    status: canAggregate ? (sampleFloorSatisfied ? "AVAILABLE" : "INSUFFICIENT_SAMPLE") : "UNAVAILABLE",
+    netRMultiple,
+    unavailableReason,
+    completedEntryLotCount,
+    minimumCompletedEntryLotsPerFold: GAUNTLET_MIN_COMPLETED_ENTRY_LOTS_PER_FOLD,
+    sampleFloorSatisfied,
+    byFold: folds,
+    byMarket
+  };
+}
+
 function verifyGauntletAssessment(request, result, errors) {
   const policy = request.gauntlet;
   const assessment = result.gauntlet;
@@ -270,6 +315,7 @@ function verifyGauntletAssessment(request, result, errors) {
   const matrix = Object.fromEntries(expectedKeys.map((key) => [key, []]));
   const expectedBuyHold = [];
   const expectedEqualWeightBasket = [];
+  const netRFoldsByKey = Object.fromEntries(expectedKeys.map((key) => [key, []]));
   const foldWindows = [...result.windows].sort((a, b) => a.index - b.index);
   const marketPanels = sourceMarketPanels(request);
   const independentlyHashedInput = independentlyBuildGauntletInput(request, policy.untouchedOosCandles);
@@ -309,6 +355,34 @@ function verifyGauntletAssessment(request, result, errors) {
       if (!Number.isFinite(portfolioBuyAndHoldReturn) || Math.abs(entry.summary.benchmarkReturn - portfolioBuyAndHoldReturn) > 1e-12) errors.push(`window ${window.index}: portfolio buy-and-hold benchmark mismatch`);
       if (!Number.isFinite(primaryMarketReturn) || Math.abs(entry.summary.primaryMarketBuyAndHoldReturn - primaryMarketReturn) > 1e-12) errors.push(`window ${window.index}: primary-market buy-and-hold diagnostic mismatch`);
       if (!Number.isFinite(equalWeightReturn) || Math.abs(entry.summary.equalWeightBasketReturn - equalWeightReturn) > 1e-12) errors.push(`window ${window.index}: equal-weight basket benchmark mismatch`);
+      const netR = entry.summary?.netR;
+      if (!netR || netR.foldIndex !== window.index || netR.providerStatus !== "NONE" || netR.status !== "UNAVAILABLE" || netR.netRMultiple !== null) {
+        errors.push(`window ${window.index}: serialized candidate net-R must remain unavailable`);
+      } else {
+        const validCount = netR.completedEntryLotCount === null || (Number.isSafeInteger(netR.completedEntryLotCount) && netR.completedEntryLotCount >= 0);
+        if (!validCount || netR.minimumCompletedEntryLots !== GAUNTLET_MIN_COMPLETED_ENTRY_LOTS_PER_FOLD ||
+            netR.sampleFloorSatisfied !== (Number.isSafeInteger(netR.completedEntryLotCount) && netR.completedEntryLotCount >= GAUNTLET_MIN_COMPLETED_ENTRY_LOTS_PER_FOLD) ||
+            !["FLAT", "OPEN_POSITION", "UNKNOWN"].includes(netR.openPositionStatus) ||
+            typeof netR.unavailableReason !== "string" || !Array.isArray(netR.byMarket)) {
+          errors.push(`window ${window.index}: candidate net-R fold evidence is malformed`);
+        }
+        if (Array.isArray(netR.byMarket) && canonicalHash(netR.byMarket.map((entry) => entry.market).sort()) !== canonicalHash(marketPanels.map(({ market }) => market).sort())) {
+          errors.push(`window ${window.index}: candidate net-R market set mismatch`);
+        }
+        if (entry.summary.netRMultiple !== netR.netRMultiple ||
+            entry.summary.netRMultipleUnavailableReason !== (netR.unavailableReason === "RISK_LAYER_NOT_CONFIGURED" ? GAUNTLET_NO_RISK_PROVIDER_REASON : netR.unavailableReason)) {
+          errors.push(`window ${window.index}: candidate net-R legacy summary mismatch`);
+        }
+        if (Array.isArray(netR.byMarket)) {
+          for (const market of netR.byMarket) {
+            if (typeof market.market !== "string" || !["FLAT", "OPEN_POSITION", "UNKNOWN"].includes(market.openPositionStatus) ||
+                !(market.completedEntryLotCount === null || (Number.isSafeInteger(market.completedEntryLotCount) && market.completedEntryLotCount >= 0)) || market.netRMultiple !== null) {
+              errors.push(`window ${window.index}: candidate net-R market diagnostics are malformed`);
+            }
+          }
+        }
+      }
+      if (netR && Array.isArray(netR.byMarket)) netRFoldsByKey[`${entry.shortWindow}/${entry.longWindow}`]?.push(netR);
     }
     if (canonicalHash(window.candidateTestEvaluations) !== window.hashes?.candidateTestResultsSha256) errors.push(`window ${window.index}: candidateTestResultsSha256 mismatch`);
   }
@@ -404,6 +478,16 @@ function verifyGauntletAssessment(request, result, errors) {
       })) errors.push(`Gauntlet baseline metrics mismatch for ${key} against ${name}`);
     }
     if (Math.abs(candidate.pValue - corrected[index].pValue) > 1e-12 || Math.abs(candidate.holmAdjustedPValue - corrected[index].adjustedPValue) > 1e-12) errors.push(`Gauntlet Holm correction mismatch for ${key}`);
+    const expectedNetR = candidateNetRFromFoldEvidence(netRFoldsByKey[key].filter(Boolean));
+    if (candidate.netRProviderStatus !== expectedNetR.providerStatus || candidate.netRStatus !== expectedNetR.status ||
+        candidate.netRMultiple !== expectedNetR.netRMultiple || candidate.netRMultipleUnavailableReason !== expectedNetR.unavailableReason ||
+        candidate.completedEntryLotCount !== expectedNetR.completedEntryLotCount ||
+        candidate.minimumCompletedEntryLotsPerFold !== expectedNetR.minimumCompletedEntryLotsPerFold ||
+        candidate.netRSampleFloorSatisfied !== expectedNetR.sampleFloorSatisfied ||
+        canonicalHash(candidate.netRByFold) !== canonicalHash(expectedNetR.byFold) ||
+        canonicalHash(candidate.netRByMarket) !== canonicalHash(expectedNetR.byMarket)) {
+      errors.push(`Gauntlet candidate net-R aggregate mismatch for ${key}`);
+    }
     if (candidate.decision !== "NOT_ELIGIBLE_P1_CORE_INCOMPLETE") errors.push(`Gauntlet candidate must remain ineligible while P1 is incomplete: ${key}`);
   });
   for (const [name, series] of Object.entries(baselineSeries)) {
@@ -587,4 +671,4 @@ function verifyCandidateTrialFailure(request, result) {
   return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
 }
 
-module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment, verifyCandidateTrialFailure, independentlyEstimateComputeWork };
+module.exports = { verifyWalkForwardResult, rebuildBoundaries, rebuildProtectedBoundaries, verifyGauntletAssessment, verifyCandidateTrialFailure, independentlyEstimateComputeWork, candidateNetRFromFoldEvidence };

@@ -20,8 +20,8 @@ const {
   appendLedgerFileSync,
   verifyLedgerFileSync
 } = require("../scripts/lib/walk-forward-gauntlet.js");
-const { runWalkForwardRequest, estimateGauntletWorkUnits, validateRequest } = require("../scripts/lib/walk-forward-runner.js");
-const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { runWalkForwardRequest, estimateGauntletWorkUnits, validateRequest, aggregateCandidateNetR } = require("../scripts/lib/walk-forward-runner.js");
+const { verifyWalkForwardResult, candidateNetRFromFoldEvidence } = require("../scripts/lib/walk-forward-verifier.js");
 
 function policy() {
   return {
@@ -32,6 +32,24 @@ function policy() {
     regimeLookbackCandles: 2, regimeThreshold: 0.005,
     bootstrap: { replicates: 399, blockLength: 1, seed: 42 }
   };
+}
+
+function syntheticNetRTrade(market, entryLotId, netPnL, initialRiskAmount, allocatedRiskAmount = initialRiskAmount, riskStatus = "AVAILABLE") {
+  const risk = riskStatus === "AVAILABLE"
+    ? { status: "AVAILABLE", initialRiskAmount, allocatedRiskAmount, netRMultiple: netPnL / allocatedRiskAmount }
+    : { status: "UNAVAILABLE", reason: "RISK_LAYER_NOT_CONFIGURED" };
+  return { market, entryLotId, netPnL, risk };
+}
+
+function syntheticNetRFold(trades, openPosition = { status: "FLAT" }) {
+  return { trades, openPosition };
+}
+
+function syntheticClosedLots(market, count, netR = 0.25) {
+  return Array.from({ length: count }, (_, index) => {
+    const initialRiskAmount = 10 + (index % 3);
+    return syntheticNetRTrade(market, `${market}-lot-${index}`, initialRiskAmount * netR, initialRiskAmount);
+  });
 }
 
 test("protected rolling plan purges and embargoes boundaries and reserves a final tail", () => {
@@ -102,6 +120,107 @@ test("candidate must beat every benchmark, not only the favorable cash baseline"
   assert.ok(assessment.candidates[0].metricsVsBaselines.buyAndHold.netExcessReturn < 0);
   assert.equal(assessment.candidates[0].decision, "NOT_ELIGIBLE_P1_CORE_INCOMPLETE");
   assert.equal(assessment.candidates[0].holmAdjustedPValue, 1);
+});
+
+test("candidate net R groups partial exits by original entry lot and equally weights lots across folds", () => {
+  const result = aggregateCandidateNetR([
+    syntheticNetRFold([
+      syntheticNetRTrade("KRW-BTC", "lot-a", 2, 10, 4),
+      syntheticNetRTrade("KRW-BTC", "lot-a", 4, 10, 6),
+      syntheticNetRTrade("KRW-ETH", "lot-b", -10, 20)
+    ]),
+    syntheticNetRFold([syntheticNetRTrade("KRW-ETH", "lot-c", 2.5, 5)])
+  ], { providerStatus: "AVAILABLE", markets: ["KRW-BTC", "KRW-ETH"] });
+  assert.equal(result.status, "INSUFFICIENT_SAMPLE");
+  assert.equal(result.completedEntryLotCount, 3, "two partial exits from lot-a count once");
+  assert.equal(result.sampleFloorSatisfied, false);
+  assert.ok(Math.abs(result.byFold[0].netRMultiple - 0.05) < 1e-12);
+  assert.ok(Math.abs(result.netRMultiple - 0.2) < 1e-12, "candidate mean equally weights three entry lots across folds");
+  assert.deepEqual(result.byMarket.map(({ market, completedEntryLotCount }) => [market, completedEntryLotCount]), [["KRW-BTC", 1], ["KRW-ETH", 2]]);
+  assert.ok(Math.abs(result.byMarket[0].netRMultiple - 0.6) < 1e-12);
+  assert.equal(result.byMarket[1].netRMultiple, 0);
+  assert.deepEqual(candidateNetRFromFoldEvidence(result.byFold, "AVAILABLE"), result, "independent verifier arithmetic matches the candidate aggregate");
+  const alteredFolds = structuredClone(result.byFold);
+  alteredFolds[0].netRMultiple += 0.1;
+  assert.notEqual(candidateNetRFromFoldEvidence(alteredFolds, "AVAILABLE").netRMultiple, result.netRMultiple);
+});
+
+test("candidate net R requires 30 completed entry lots in every outer test fold", () => {
+  const result = aggregateCandidateNetR([
+    syntheticNetRFold(syntheticClosedLots("KRW-BTC", 30)),
+    syntheticNetRFold(syntheticClosedLots("KRW-BTC", 29))
+  ], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(result.completedEntryLotCount, 59);
+  assert.equal(result.byFold[0].status, "AVAILABLE");
+  assert.equal(result.byFold[0].sampleFloorSatisfied, true);
+  assert.equal(result.byFold[1].status, "INSUFFICIENT_SAMPLE");
+  assert.equal(result.byFold[1].sampleFloorSatisfied, false);
+  assert.equal(result.status, "INSUFFICIENT_SAMPLE");
+  assert.equal(result.sampleFloorSatisfied, false);
+  assert.equal(result.minimumCompletedEntryLotsPerFold, 30);
+  assert.equal(result.netRMultiple, 0.25);
+});
+
+test("candidate net R fails closed for any missing risk metadata instead of omitting a lot", () => {
+  const result = aggregateCandidateNetR([syntheticNetRFold([
+    ...syntheticClosedLots("KRW-BTC", 30),
+    syntheticNetRTrade("KRW-BTC", "missing-risk", 3, 10, 10, "UNAVAILABLE")
+  ])], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(result.status, "UNAVAILABLE");
+  assert.equal(result.netRMultiple, null);
+  assert.equal(result.completedEntryLotCount, 31);
+  assert.equal(result.unavailableReason, "RISK_METADATA_UNAVAILABLE");
+});
+
+test("candidate net R rejects non-finite PnL and inconsistent per-trade R metadata", () => {
+  const invalidPnl = syntheticNetRTrade("KRW-BTC", "invalid-pnl", 1, 10);
+  invalidPnl.netPnL = Infinity;
+  const invalidPnlResult = aggregateCandidateNetR([syntheticNetRFold([invalidPnl])], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(invalidPnlResult.status, "UNAVAILABLE");
+  assert.equal(invalidPnlResult.unavailableReason, "TRADE_PNL_INVALID");
+
+  const inconsistent = syntheticNetRTrade("KRW-BTC", "inconsistent-r", 2, 10);
+  inconsistent.risk.netRMultiple = 0.1;
+  const inconsistentResult = aggregateCandidateNetR([syntheticNetRFold([inconsistent])], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(inconsistentResult.status, "UNAVAILABLE");
+  assert.equal(inconsistentResult.unavailableReason, "TRADE_NET_R_INCONSISTENT");
+});
+
+test("candidate net R is unavailable when an outer fold ends with an open position", () => {
+  const result = aggregateCandidateNetR([syntheticNetRFold(
+    syntheticClosedLots("KRW-BTC", 30),
+    { status: "OPEN_POSITION", quantity: 1 }
+  )], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(result.status, "UNAVAILABLE");
+  assert.equal(result.netRMultiple, null);
+  assert.equal(result.completedEntryLotCount, null, "open lots are not treated as completed or zero-filled");
+  assert.equal(result.byFold[0].unavailableReason, "OPEN_POSITION_AT_FOLD_END");
+  assert.equal(result.byFold[0].openPositionStatus, "OPEN_POSITION");
+});
+
+test("serialized Gauntlet candidate R remains unavailable even when synthetic result rows carry risk metadata", () => {
+  const result = aggregateCandidateNetR([syntheticNetRFold(syntheticClosedLots("KRW-BTC", 30))], { markets: ["KRW-BTC"] });
+  assert.equal(result.providerStatus, "NONE");
+  assert.equal(result.status, "UNAVAILABLE");
+  assert.equal(result.netRMultiple, null);
+  assert.equal(result.unavailableReason, "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable");
+  assert.equal(result.byFold[0].completedEntryLotCount, 30, "closed-lot count remains diagnostic only");
+});
+
+test("candidate net R rejects inconsistent partial-risk allocation and separates same IDs by market", () => {
+  const incomplete = aggregateCandidateNetR([syntheticNetRFold([
+    syntheticNetRTrade("KRW-BTC", "lot-x", 1, 10, 4),
+    syntheticNetRTrade("KRW-BTC", "lot-x", 1, 10, 5)
+  ])], { providerStatus: "AVAILABLE", markets: ["KRW-BTC"] });
+  assert.equal(incomplete.status, "UNAVAILABLE");
+  assert.equal(incomplete.unavailableReason, "ENTRY_LOT_RISK_ALLOCATION_INCOMPLETE");
+
+  const separate = aggregateCandidateNetR([syntheticNetRFold([
+    syntheticNetRTrade("KRW-BTC", "shared-id", 1, 10),
+    syntheticNetRTrade("KRW-ETH", "shared-id", 2, 10)
+  ])], { providerStatus: "AVAILABLE", markets: ["KRW-BTC", "KRW-ETH"] });
+  assert.equal(separate.completedEntryLotCount, 2);
+  assert.ok(Math.abs(separate.netRMultiple - 0.15) < 1e-12);
 });
 
 test("baseline-relative return metrics match hand-computed values", () => {
@@ -264,11 +383,15 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   assert.ok(result.gauntlet.blockers.some((blocker) => blocker.startsWith("COMPUTE_BUDGET_NOT_ENFORCED:")));
   assert.equal(result.windows[0].test.summary.netRMultiple, null);
   assert.match(result.windows[0].test.summary.netRMultipleUnavailableReason, /no approved risk-layer initial-risk provider/);
+  assert.equal(result.windows[0].test.summary.netR.providerStatus, "NONE");
   assert.ok(result.gauntlet.blockers.some((blocker) => blocker.includes("NET_R_MULTIPLE_UNAVAILABLE") && blocker.includes("no approved risk-layer initial-risk provider")));
   assert.ok(result.windows.every((window) => window.status === "EVALUATED"));
   assert.deepEqual(result.untouchedOos, { startIndex: 54, candleCount: 6, accessed: false });
   assert.ok(result.windows.every((window) => window.boundaries.testEndIndex < 54));
   assert.ok(result.gauntlet.candidates.every((candidate) => candidate.decision === "NOT_ELIGIBLE_P1_CORE_INCOMPLETE"));
+  assert.ok(result.gauntlet.candidates.every((candidate) => candidate.netRStatus === "UNAVAILABLE" && candidate.netRMultiple === null && candidate.netRProviderStatus === "NONE"));
+  assert.equal(result.gauntlet.candidates[0].minimumCompletedEntryLotsPerFold, 30);
+  assert.equal(result.gauntlet.candidates[0].netRByFold.length, result.windows.length);
   assert.equal(result.gauntlet.actualTrialCount, result.gauntlet.trialLedger.recordCount);
   assert.ok(result.gauntlet.trialLedger.records.length > 0);
   assert.ok(result.gauntlet.trialLedger.records.every((record) => record.payload.outcome === "SUCCEEDED"));
@@ -280,6 +403,13 @@ test("existing walk-forward runner protects final tail and emits exploration-onl
   const independentMetricsCheck = verifyWalkForwardResult(request, alteredMetrics);
   assert.equal(independentMetricsCheck.status, "FAIL");
   assert.ok(independentMetricsCheck.errors.some((error) => error.includes("baseline metrics mismatch")));
+  const alteredNetR = structuredClone(result);
+  alteredNetR.gauntlet.candidates[0].netRStatus = "AVAILABLE";
+  alteredNetR.gauntlet.candidates[0].netRMultiple = 0.5;
+  alteredNetR.hashes.gauntletResultSha256 = canonicalHash(alteredNetR.gauntlet);
+  const netRCheck = verifyWalkForwardResult(request, alteredNetR);
+  assert.equal(netRCheck.status, "FAIL");
+  assert.ok(netRCheck.errors.some((error) => error.includes("candidate net-R aggregate mismatch")));
   const alteredBudget = structuredClone(result);
   alteredBudget.gauntlet.computeBudget.estimatedWorkUnits += 1;
   alteredBudget.hashes.gauntletResultSha256 = canonicalHash(alteredBudget.gauntlet);
@@ -379,6 +509,8 @@ test("Gauntlet pairs every candidate with an equal-initial-cash multi-market buy
   assert.equal(result.gauntlet.baselines.buyAndHold[0], expectedBasket);
   assert.equal(result.gauntlet.baselines.equalWeightBasket[0], expectedBasket);
   assert.equal(result.benchmarks.equalWeightBasket.compoundedReturn, result.gauntlet.baselines.equalWeightBasket.reduce((product, value) => product * (1 + value), 1) - 1);
+  assert.deepEqual(result.gauntlet.candidates[0].netRByMarket.map(({ market }) => market), ["KRW-BTC", "KRW-ETH"]);
+  assert.ok(result.gauntlet.candidates[0].netRByMarket.every(({ completedEntryLotCount, netRMultiple }) => completedEntryLotCount === 0 && netRMultiple === null));
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
 

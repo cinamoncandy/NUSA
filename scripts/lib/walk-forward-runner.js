@@ -47,6 +47,9 @@ const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
 const MAX_GAUNTLET_MARKETS = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
+const MIN_COMPLETED_ENTRY_LOTS_PER_FOLD = 30;
+const SERIALIZED_GAUNTLET_RISK_PROVIDER = "NONE";
+const SERIALIZED_GAUNTLET_NET_R_UNAVAILABLE_REASON = "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable";
 
 function estimateGauntletWorkUnits(request) {
   if (request?.gauntlet == null || !Array.isArray(request.candles) || !Array.isArray(request.parameterGrid)) return null;
@@ -464,7 +467,211 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
   return { selected: winner.param, trainResult: winner.result, validationResult: winner.validationResult, selectionReason: `best validation RETURN_OVER_DRAWDOWN score among top ${shortlist.length} training-ranked candidates` };
 }
 
-function summarize(result, gauntlet = false) {
+function closeEnough(left, right) {
+  return Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - right) <= Math.max(1e-9, Math.abs(right) * 1e-9);
+}
+
+function normalizeFoldMarkets(result, declaredMarkets) {
+  const declared = [...new Set(declaredMarkets.filter((market) => typeof market === "string" && market.length > 0))];
+  if (declared.length > 0) return declared;
+  const fromResult = Array.isArray(result?.openPosition?.markets)
+    ? result.openPosition.markets.map((entry) => entry?.market)
+    : [];
+  const fromTrades = Array.isArray(result?.trades) ? result.trades.map((trade) => trade?.market) : [];
+  return [...new Set([...fromResult, ...fromTrades].filter((market) => typeof market === "string" && market.length > 0))];
+}
+
+function foldOpenPositionSummary(result, markets) {
+  const openPosition = result?.openPosition;
+  if (Array.isArray(openPosition?.markets)) {
+    const positions = openPosition.markets.map((entry) => ({ market: entry?.market, status: entry?.status }));
+    const positionMarkets = positions.map((entry) => entry.market);
+    const uniqueMarkets = new Set(positionMarkets);
+    const declaredMatches = markets.length === 0 || (uniqueMarkets.size === markets.length && markets.every((market) => uniqueMarkets.has(market)));
+    const valid = positions.length > 0 && uniqueMarkets.size === positions.length && declaredMatches &&
+      positions.every((entry) => typeof entry.market === "string" && ["FLAT", "OPEN_POSITION"].includes(entry.status));
+    const hasOpen = positions.some((entry) => entry.status === "OPEN_POSITION");
+    const overallStatus = valid ? (hasOpen ? "OPEN_POSITION" : "FLAT") : "UNKNOWN";
+    return openPosition.status === overallStatus ? { status: overallStatus, positions } : { status: "UNKNOWN", positions };
+  }
+  if (!["FLAT", "OPEN_POSITION"].includes(openPosition?.status)) {
+    return { status: "UNKNOWN", positions: markets.map((market) => ({ market, status: "UNKNOWN" })) };
+  }
+  const positions = markets.map((market) => ({ market, status: openPosition.status }));
+  if (positions.length === 0 && openPosition.status === "OPEN_POSITION") positions.push({ market: "UNSPECIFIED", status: "OPEN_POSITION" });
+  return { status: openPosition.status, positions };
+}
+
+function groupEntryLotRows(trades, markets) {
+  if (!Array.isArray(trades)) return { groups: new Map(), error: "TRADE_ROWS_MISSING" };
+  const groups = new Map();
+  let error = null;
+  for (const trade of trades) {
+    const market = typeof trade?.market === "string" && trade.market.length > 0
+      ? trade.market
+      : markets.length === 1 ? markets[0] : null;
+    if (!market) { error ??= "MARKET_ID_MISSING"; continue; }
+    if (markets.length > 0 && !markets.includes(market)) { error ??= "MARKET_ID_UNDECLARED"; continue; }
+    if (typeof trade?.entryLotId !== "string" || trade.entryLotId.length === 0) { error ??= "ENTRY_LOT_ID_MISSING"; continue; }
+    const key = `${market}\u0000${trade.entryLotId}`;
+    const group = groups.get(key) ?? { entryLotId: trade.entryLotId, market, rows: [] };
+    group.rows.push(trade);
+    groups.set(key, group);
+  }
+  return { groups, error };
+}
+
+function summarizeCandidateNetRFold(result, foldIndex, { providerStatus = SERIALIZED_GAUNTLET_RISK_PROVIDER, markets = [], minimumLots = MIN_COMPLETED_ENTRY_LOTS_PER_FOLD } = {}) {
+  const normalizedMarkets = normalizeFoldMarkets(result, markets);
+  const positionSummary = foldOpenPositionSummary(result, normalizedMarkets);
+  const grouped = groupEntryLotRows(result?.trades, normalizedMarkets);
+  const marketGroups = new Map(normalizedMarkets.map((market) => [market, 0]));
+  for (const group of grouped.groups.values()) marketGroups.set(group.market, (marketGroups.get(group.market) ?? 0) + 1);
+  const completedEntryLotCount = positionSummary.status === "FLAT" && grouped.error == null
+    ? grouped.groups.size
+    : positionSummary.status === "OPEN_POSITION" || positionSummary.status === "UNKNOWN" || grouped.error != null
+      ? null
+      : grouped.groups.size;
+  const byMarket = positionSummary.positions.map(({ market, status }) => ({
+    market,
+    openPositionStatus: status,
+    completedEntryLotCount: status === "FLAT" && grouped.error == null ? (marketGroups.get(market) ?? 0) : null,
+    netRMultiple: null
+  }));
+  let unavailableReason = null;
+  const lotNetR = [];
+
+  if (positionSummary.status === "UNKNOWN") unavailableReason = "OPEN_POSITION_STATUS_UNKNOWN";
+  else if (positionSummary.status === "OPEN_POSITION") unavailableReason = "OPEN_POSITION_AT_FOLD_END";
+  else if (grouped.error) unavailableReason = grouped.error;
+  else if (providerStatus === "NONE") unavailableReason = "RISK_LAYER_NOT_CONFIGURED";
+  else if (providerStatus !== "AVAILABLE") unavailableReason = "RISK_PROVIDER_STATUS_INVALID";
+  else if (grouped.groups.size === 0) unavailableReason = "NO_COMPLETED_ENTRY_LOTS";
+  else {
+    const netRByMarket = new Map();
+    for (const group of grouped.groups.values()) {
+      let initialRiskAmount = null;
+      let allocatedRiskAmount = 0;
+      let netPnL = 0;
+      for (const trade of group.rows) {
+        if (!Number.isFinite(trade.netPnL)) { unavailableReason = "TRADE_PNL_INVALID"; break; }
+        const risk = trade.risk;
+        if (risk?.status === "UNAVAILABLE") { unavailableReason = "RISK_METADATA_UNAVAILABLE"; break; }
+        if (risk?.status !== "AVAILABLE" || !Number.isFinite(risk.initialRiskAmount) || risk.initialRiskAmount <= 0 ||
+            !Number.isFinite(risk.allocatedRiskAmount) || risk.allocatedRiskAmount <= 0 || !Number.isFinite(risk.netRMultiple)) {
+          unavailableReason = "RISK_METADATA_INVALID";
+          break;
+        }
+        if (initialRiskAmount == null) initialRiskAmount = risk.initialRiskAmount;
+        else if (!closeEnough(risk.initialRiskAmount, initialRiskAmount)) { unavailableReason = "ENTRY_LOT_INITIAL_RISK_INCONSISTENT"; break; }
+        if (!closeEnough(risk.netRMultiple, trade.netPnL / risk.allocatedRiskAmount)) { unavailableReason = "TRADE_NET_R_INCONSISTENT"; break; }
+        allocatedRiskAmount += risk.allocatedRiskAmount;
+        netPnL += trade.netPnL;
+      }
+      if (unavailableReason) break;
+      if (!Number.isFinite(initialRiskAmount) || initialRiskAmount <= 0 || !closeEnough(allocatedRiskAmount, initialRiskAmount)) {
+        unavailableReason = "ENTRY_LOT_RISK_ALLOCATION_INCOMPLETE";
+        break;
+      }
+      const netRMultiple = netPnL / initialRiskAmount;
+      if (!Number.isFinite(netRMultiple)) { unavailableReason = "ENTRY_LOT_NET_R_INVALID"; break; }
+      lotNetR.push({ market: group.market, netRMultiple });
+      const marketValues = netRByMarket.get(group.market) ?? [];
+      marketValues.push(netRMultiple);
+      netRByMarket.set(group.market, marketValues);
+    }
+    if (!unavailableReason) {
+      for (const entry of byMarket) {
+        const values = netRByMarket.get(entry.market) ?? [];
+        entry.netRMultiple = values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
+      }
+    }
+  }
+
+  if (unavailableReason) {
+    return {
+      foldIndex,
+      providerStatus,
+      status: "UNAVAILABLE",
+      netRMultiple: null,
+      unavailableReason,
+      completedEntryLotCount,
+      minimumCompletedEntryLots: minimumLots,
+      sampleFloorSatisfied: Number.isSafeInteger(completedEntryLotCount) && completedEntryLotCount >= minimumLots,
+      openPositionStatus: positionSummary.status,
+      byMarket
+    };
+  }
+
+  const netRMultiple = lotNetR.reduce((sum, entry) => sum + entry.netRMultiple, 0) / lotNetR.length;
+  const sampleFloorSatisfied = completedEntryLotCount >= minimumLots;
+  return {
+    foldIndex,
+    providerStatus,
+    status: sampleFloorSatisfied ? "AVAILABLE" : "INSUFFICIENT_SAMPLE",
+    netRMultiple,
+    unavailableReason: null,
+    completedEntryLotCount,
+    minimumCompletedEntryLots: minimumLots,
+    sampleFloorSatisfied,
+    openPositionStatus: positionSummary.status,
+    byMarket
+  };
+}
+
+function aggregateCandidateNetR(windowResults, options = {}) {
+  const providerStatus = options.providerStatus ?? SERIALIZED_GAUNTLET_RISK_PROVIDER;
+  const markets = Array.isArray(options.markets) ? options.markets : [];
+  const minimumLots = options.minimumLots ?? MIN_COMPLETED_ENTRY_LOTS_PER_FOLD;
+  const folds = Array.isArray(windowResults)
+    ? windowResults.map((result, index) => summarizeCandidateNetRFold(result, index, { providerStatus, markets, minimumLots }))
+    : [];
+  const countKnown = folds.every((fold) => Number.isSafeInteger(fold.completedEntryLotCount));
+  const completedEntryLotCount = countKnown ? folds.reduce((sum, fold) => sum + fold.completedEntryLotCount, 0) : null;
+  const sampleFloorSatisfied = folds.length > 0 && folds.every((fold) => fold.sampleFloorSatisfied);
+  const firstUnavailableFold = folds.find((fold) => fold.status === "UNAVAILABLE");
+  const byMarketNames = [...new Set(folds.flatMap((fold) => fold.byMarket.map((entry) => entry.market)))].sort();
+  const byMarket = byMarketNames.map((market) => {
+    const entries = folds.map((fold) => fold.byMarket.find((entry) => entry.market === market));
+    const known = entries.length > 0 && entries.every((entry) => Number.isSafeInteger(entry?.completedEntryLotCount));
+    const count = known ? entries.reduce((sum, entry) => sum + entry.completedEntryLotCount, 0) : null;
+    const canAggregate = !firstUnavailableFold && known && count > 0 && entries.every((entry) =>
+      entry.completedEntryLotCount === 0 || Number.isFinite(entry.netRMultiple));
+    const netRMultiple = canAggregate
+      ? entries.reduce((sum, entry) => sum + (entry.completedEntryLotCount === 0 ? 0 : entry.netRMultiple * entry.completedEntryLotCount), 0) / count
+      : null;
+    return { market, completedEntryLotCount: count, netRMultiple };
+  });
+  if (folds.length === 0) {
+    return { providerStatus, status: "UNAVAILABLE", netRMultiple: null, unavailableReason: "NO_OUTER_TEST_FOLDS", completedEntryLotCount: 0, minimumCompletedEntryLotsPerFold: minimumLots, sampleFloorSatisfied: false, byFold: folds, byMarket };
+  }
+  if (firstUnavailableFold) {
+    const unavailableReason = firstUnavailableFold.unavailableReason === "RISK_LAYER_NOT_CONFIGURED"
+      ? SERIALIZED_GAUNTLET_NET_R_UNAVAILABLE_REASON
+      : firstUnavailableFold.unavailableReason;
+    return { providerStatus, status: "UNAVAILABLE", netRMultiple: null, unavailableReason, completedEntryLotCount, minimumCompletedEntryLotsPerFold: minimumLots, sampleFloorSatisfied, byFold: folds, byMarket };
+  }
+  if (!countKnown || completedEntryLotCount === 0) {
+    return { providerStatus, status: "UNAVAILABLE", netRMultiple: null, unavailableReason: "COMPLETED_ENTRY_LOT_COUNT_UNAVAILABLE", completedEntryLotCount, minimumCompletedEntryLotsPerFold: minimumLots, sampleFloorSatisfied: false, byFold: folds, byMarket };
+  }
+  const weightedNetR = folds.reduce((sum, fold) => sum + fold.netRMultiple * fold.completedEntryLotCount, 0) / completedEntryLotCount;
+  if (!Number.isFinite(weightedNetR)) {
+    return { providerStatus, status: "UNAVAILABLE", netRMultiple: null, unavailableReason: "CANDIDATE_NET_R_INVALID", completedEntryLotCount, minimumCompletedEntryLotsPerFold: minimumLots, sampleFloorSatisfied, byFold: folds, byMarket };
+  }
+  return {
+    providerStatus,
+    status: sampleFloorSatisfied ? "AVAILABLE" : "INSUFFICIENT_SAMPLE",
+    netRMultiple: weightedNetR,
+    unavailableReason: null,
+    completedEntryLotCount,
+    minimumCompletedEntryLotsPerFold: minimumLots,
+    sampleFloorSatisfied,
+    byFold: folds,
+    byMarket
+  };
+}
+
+function summarize(result, gauntlet = false, markets = [], foldIndex = 0) {
   const summary = {
     totalReturn: result.metrics.totalReturn,
     maxDrawdown: result.metrics.maxDrawdown,
@@ -487,6 +694,10 @@ function summarize(result, gauntlet = false) {
     netRMultipleUnavailableReason: "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable"
   };
   if (gauntlet) {
+    const netR = aggregateCandidateNetR([result], { providerStatus: SERIALIZED_GAUNTLET_RISK_PROVIDER, markets });
+    summary.netRMultiple = netR.netRMultiple;
+    summary.netRMultipleUnavailableReason = netR.unavailableReason;
+    summary.netR = { ...netR.byFold[0], foldIndex };
     summary.primaryMarketBuyAndHoldReturn = result.benchmark.primaryMarketBuyAndHoldReturn ?? result.benchmark.buyAndHoldReturn;
     summary.equalWeightBasketReturn = result.benchmark.equalWeightBasketReturn ?? result.benchmark.buyAndHoldReturn;
   }
@@ -639,6 +850,10 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
     const netWinningProfit = windowResults.reduce((sum, item) => sum + (item.performance.netWinningProfit ?? 0), 0);
     const netLosingLoss = windowResults.reduce((sum, item) => sum + (item.performance.netLosingLoss ?? 0), 0);
     const netProfit = windowResults.reduce((sum, item) => sum + (item.performance.netProfit ?? 0), 0);
+    const netR = aggregateCandidateNetR(windowResults, {
+      providerStatus: SERIALIZED_GAUNTLET_RISK_PROVIDER,
+      markets: options.markets ?? []
+    });
     const regimeMetrics = {};
     for (const label of ["UP", "DOWN", "SIDEWAYS"]) {
       const indexes = regimes.map((entry, i) => entry.label === label ? i : -1).filter((i) => i >= 0);
@@ -658,8 +873,15 @@ function buildGauntletAssessment(grid, outcomes, baselines, regimes, policy, ini
       totalTradingCost: windowResults.reduce((sum, item) => sum + (item.metrics.totalTradingCost ?? item.metrics.feesPaid ?? 0), 0),
       turnover: windowResults.reduce((sum, item) => sum + (item.metrics.turnover ?? 0), 0),
       averageMarketExposure: windowResults.reduce((sum, item) => sum + (item.performance.exposure ?? 0), 0) / Math.max(1, windowResults.length),
-      netRMultiple: null,
-      netRMultipleUnavailableReason: "the serialized Gauntlet request has no approved risk-layer initial-risk provider; per-trade net R remains unavailable",
+      netRProviderStatus: netR.providerStatus,
+      netRStatus: netR.status,
+      netRMultiple: netR.netRMultiple,
+      netRMultipleUnavailableReason: netR.unavailableReason,
+      completedEntryLotCount: netR.completedEntryLotCount,
+      minimumCompletedEntryLotsPerFold: netR.minimumCompletedEntryLotsPerFold,
+      netRSampleFloorSatisfied: netR.sampleFloorSatisfied,
+      netRByFold: netR.byFold,
+      netRByMarket: netR.byMarket,
       meanReturnConfidenceInterval: bootstrapMeanInterval(candidateReturns, { replicates: policy.bootstrap.replicates, seed: (policy.bootstrap.seed + index + 17) >>> 0 }),
       regimeMetrics,
       metricsVsBaselines: metrics,
@@ -764,6 +986,7 @@ function runWalkForwardRequestImpl(request, options = {}) {
 
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
   const gauntletMarketPanels = request.gauntlet ? resolveMarketPanels(request, candles) : null;
+  const gauntletMarketNames = gauntletMarketPanels?.map(({ market }) => market) ?? [];
   const marketPointPanels = gauntletMarketPanels?.map(({ market, candles: panelCandles }) => ({
     market,
     points: modules.researchDataset.candlesToBacktestPoints(panelCandles)
@@ -839,7 +1062,7 @@ function runWalkForwardRequestImpl(request, options = {}) {
         result: runCandidateAttempt(modules, testPoints, param, execConfig, attemptContextFor("TEST", boundary.index, param), testMarketPointPanels)
       }))
       : null;
-    const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result, true) })) ?? null;
+    const candidateTestEvaluations = testCandidateRuns?.map(({ param, result }) => ({ shortWindow: param.shortWindow, longWindow: param.longWindow, summary: summarize(result, true, gauntletMarketNames, boundary.index) })) ?? null;
     if (testCandidateRuns) {
       for (const { param, result } of testCandidateRuns) gauntletOutcomes.get(`${param.shortWindow}/${param.longWindow}`).push(result);
       gauntletRegimes.push(classifyRegime(testPoints, request.gauntlet.regimeLookbackCandles, request.gauntlet.regimeThreshold));
@@ -866,9 +1089,9 @@ function runWalkForwardRequestImpl(request, options = {}) {
       candidateEvaluations: evaluatedTraining.map((c) => ({ shortWindow: c.param.shortWindow, longWindow: c.param.longWindow, eligible: c.eligible, score: c.score, trades: c.result.performance.trades })),
       selectedParameter: selection.selected,
       selectionReason: selection.selectionReason,
-      training: { summary: summarize(selection.trainResult, Boolean(request.gauntlet)) },
-      validation: selection.validationResult ? { summary: summarize(selection.validationResult, Boolean(request.gauntlet)) } : null,
-      test: { summary: summarize(testResult, Boolean(request.gauntlet)), equityCurve: testResult.equityCurve },
+      training: { summary: summarize(selection.trainResult, Boolean(request.gauntlet), gauntletMarketNames, boundary.index) },
+      validation: selection.validationResult ? { summary: summarize(selection.validationResult, Boolean(request.gauntlet), gauntletMarketNames, boundary.index) } : null,
+      test: { summary: summarize(testResult, Boolean(request.gauntlet), gauntletMarketNames, boundary.index), equityCurve: testResult.equityCurve },
       ...(candidateTestEvaluations ? { candidateTestEvaluations } : {}),
       status: request.gauntlet ? "EVALUATED" : "PASS"
     };
@@ -1059,4 +1282,4 @@ function runWalkForwardRequest(request, options = {}) {
   }
 }
 
-module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment, estimateGauntletWorkUnits };
+module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, buildGauntletAssessment, aggregateCandidateNetR, estimateGauntletWorkUnits };

@@ -1,6 +1,8 @@
 import type { PaperOrder } from "../paper/paperBroker";
 
 export interface MatchedTrade {
+  /** Opaque originating BUY order ID; partial exits from one entry lot share this ID. */
+  readonly entryLotId: string;
   readonly entryTime: number;
   readonly exitTime: number;
   readonly entryPrice: number;
@@ -84,7 +86,7 @@ type OpenLotRisk =
   | { readonly status: "AVAILABLE"; readonly initialRiskAmount: number; remainingRiskAmount: number }
   | { readonly status: "UNAVAILABLE"; readonly reason: TradeRiskUnavailableReason };
 
-interface OpenLot { readonly timestamp: number; readonly price: number; remaining: number; remainingFee: number; risk: OpenLotRisk; }
+interface OpenLot { readonly id: string; readonly timestamp: number; readonly price: number; remaining: number; remainingFee: number; risk: OpenLotRisk; }
 
 const immutable = <T>(value: T): Readonly<T> => Object.freeze(value);
 const numeric = (value: number, name: string): void => { if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be finite and non-negative`); };
@@ -151,7 +153,7 @@ export function matchTrades(orders: readonly PaperOrder[], riskObservations?: Re
     if (!Number.isFinite(timestamp)) throw new Error("trade order filledAt must be a valid timestamp");
     numeric(order.quantity, "trade order quantity"); numeric(order.price, "trade order price"); numeric(order.fee, "trade order fee");
     if (isDust(order.quantity)) throw new Error("trade order quantity must be positive");
-    if (order.side === "BUY") { lots.push({ timestamp, price: order.price, remaining: order.quantity, remainingFee: order.fee, risk: initialRiskForOrder(order.id, riskObservations) }); continue; }
+    if (order.side === "BUY") { lots.push({ id: order.id, timestamp, price: order.price, remaining: order.quantity, remainingFee: order.fee, risk: initialRiskForOrder(order.id, riskObservations) }); continue; }
     let quantity = order.quantity;
     let remainingExitFee = order.fee;
     while (!isDust(quantity)) {
@@ -163,7 +165,7 @@ export function matchTrades(orders: readonly PaperOrder[], riskObservations?: Re
       const grossPnL = (order.price - lot.price) * matchedQuantity;
       const netPnL = grossPnL - entryFee - exitFee;
       const riskResult = matchedRiskForLot(lot, matchedQuantity, lot.remaining, netPnL);
-      trades.push(immutable({ entryTime: lot.timestamp, exitTime: timestamp, entryPrice: lot.price, exitPrice: order.price, quantity: matchedQuantity, fees: entryFee + exitFee, grossPnL, netPnL, holdingDuration: timestamp - lot.timestamp, risk: riskResult.risk }));
+      trades.push(immutable({ entryLotId: lot.id, entryTime: lot.timestamp, exitTime: timestamp, entryPrice: lot.price, exitPrice: order.price, quantity: matchedQuantity, fees: entryFee + exitFee, grossPnL, netPnL, holdingDuration: timestamp - lot.timestamp, risk: riskResult.risk }));
       if (lot.risk.status === "AVAILABLE" && riskResult.allocatedRiskAmount != null) {
         lot.risk.remainingRiskAmount = Math.max(0, lot.risk.remainingRiskAmount - riskResult.allocatedRiskAmount);
       }
