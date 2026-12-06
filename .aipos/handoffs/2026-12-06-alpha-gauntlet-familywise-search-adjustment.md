@@ -7,7 +7,7 @@ PR: [#3456](https://github.com/cinamoncandy/NUSA/pull/3456)
 Branch: `codex/wo-research-20261130-alpha-lab-p1-p3`  
 Code commit: `14c37b81ab1293cb0e9a7e50b4b51df36af7a8ff`  
 Parent: `ca2ae49082f0746cfd258a81bc59f9f18494b14c`  
-PR state at implementation start: OPEN / Draft; base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`.
+PR state at implementation start: OPEN / Draft; base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`. The implementation and handoff are now published by guarded fast-forward; current PR HEAD is `47aeb64b1a23e9cf6e09a292babe9f5b730a6a97` and exact-head CI is pending.
 
 The commit implements the family-wise/data-snooping P1 slice on the existing Walk-Forward and Parameter Robustness paths. It adds no engine, data source, product surface, selection rule, trade permission, or promotion path.
 
@@ -26,7 +26,7 @@ The commit implements the family-wise/data-snooping P1 slice on the existing Wal
 - `pnpm run preflight`: passed; runtime, portability, platform-independent tests, Android release contract, 819 Work Orders, and 919 strict AIPOS YAML files.
 - Scoped ESLint: zero errors; one existing unused-variable warning at `scripts/lib/parameter-robustness-runner.js:173`.
 - `git diff --check`: passed.
-- Exact-head CI on implementation commit: pending publication and GitHub execution. Parent `ca2ae49082f0746cfd258a81bc59f9f18494b14c` had six exact-head workflows passing; parent results are not evidence for this commit.
+- Exact-head CI for published PR HEAD `47aeb64b1a23e9cf6e09a292babe9f5b730a6a97`: pending. Parent `ca2ae49082f0746cfd258a81bc59f9f18494b14c` had six exact-head workflows passing; parent results are not evidence for this commit.
 
 All execution fixtures used synthetic candles and temporary synthetic ledgers. No market, sealed/blind-window outcome, order-book, or Actual PAPER artifact data was opened. No profitability improvement is claimed.
 
@@ -39,4 +39,4 @@ All execution fixtures used synthetic candles and temporary synthetic ledgers. N
 
 ## Next
 
-Publish this implementation to the existing Draft PR only by a guarded fast-forward, inspect exact-head CI, and keep the PR Draft. Independent review remains pending. Do not Ready, merge, deploy, activate, or grant authority from these diagnostics.
+Inspect exact-head CI for the published Draft PR and keep the PR Draft. Independent review remains pending. Do not Ready, merge, deploy, activate, or grant authority from these diagnostics.
