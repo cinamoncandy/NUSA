@@ -228,9 +228,15 @@ candidate in training, up to the top three eligible candidates in validation, on
 selected candidate test run, and one fixed 5/20 benchmark run per window. The verifier
 recomputes the declared upper bound and observed run counts from the request and result.
 This records model backtest runs; cash and buy-and-hold are reference baselines, not
-searched parameter candidates. The current evaluator has no registered null statistic
-or candidate p-values, so it explicitly reports that family-wise correction was not
-applied. All results remain exploration-only and cannot nominate a statistical pass.
+searched parameter candidates. The search-adjustment record includes a one-sided exact
+sign-test statistic and a lifetime alpha-spending threshold per declared candidate.
+That statistic is conditional on independent OOS window signs, an assumption that is
+not verified here; any would-be statistical signal is therefore blocked. A circular
+moving-block bootstrap reports a maximum tail fraction across predeclared block lengths
+as a noninferential sensitivity diagnostic only. Its short-sample and local-stationarity
+limitations mean it does not validate the sign-test assumption or provide a confirmatory
+p-value. The evaluator also reports CSCV PBO as descriptive evidence. All results remain
+exploration-only and cannot nominate a statistical pass.
 
 ## Hash-chained result ledger
 
@@ -248,7 +254,7 @@ The CLIs append to the ledger before writing the result file. If the append fail
 no result file is written. If writing the result file fails after a successful
 append, the attempt remains in the ledger and the CLI exits non-zero. The external
 anchor detects removal or replacement relative to the supplied checkpoint; the
-caller-supplied time is not trusted-clock evidence. For Walk-Forward rows, the ledger binds the conservative declared evaluation upper bound and observed model-run count; Parameter Robustness rows retain declared candidate count. This is accounting only: cumulative family-wise correction and connection to DSR/PBO evidence remain incomplete.
+caller-supplied time is not trusted-clock evidence. For Walk-Forward rows, the ledger binds the conservative declared evaluation upper bound and observed model-run count; Parameter Robustness rows retain declared candidate count. Candidate order and cumulative alpha spending are recorded, but a confirmatory family-wise claim remains unavailable because the sign-test independence assumption is unverified, pre-ledger search history is not censused, and the block-bootstrap output is descriptive only. Connection to DSR/PBO evidence remains incomplete.
 
 
 ## Determinism and hashing
