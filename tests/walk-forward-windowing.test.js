@@ -156,10 +156,10 @@ test("walk-forward training, validation, test and fixed-baseline calls get only 
     };
   `);
 
-  const data = candles(40);
+  const data = candles(26);
   const request = {
     schemaVersion: 1, id: "synthetic-warmup", market: "KRW-BTC", candles: data,
-    windows: { trainingCandles: 12, validationCandles: 4, testCandles: 4, stepCandles: 4 },
+    windows: { trainingCandles: 12, validationCandles: 4, testCandles: 4, stepCandles: 7, labelHorizonCandles: 2, embargoCandles: 1, requireLabelHorizon: true },
     parameterGrid: [{ shortWindow: 1, longWindow: 2 }, { shortWindow: 2, longWindow: 4 }, { shortWindow: 3, longWindow: 6 }, { shortWindow: 4, longWindow: 8 }],
     selectionMetric: "RETURN_OVER_DRAWDOWN", minimumTrades: 0,
     execution: { initialCash: 100, feeRate: 0.0015 },
@@ -170,17 +170,27 @@ test("walk-forward training, validation, test and fixed-baseline calls get only 
     const result = require("../scripts/lib/walk-forward-runner.js").runWalkForwardRequest(request, { repositoryRoot });
     assert.equal(result.status, "PASS", JSON.stringify(result.failures));
     const calls = globalThis.__nusaWalkForwardWarmupCalls;
-    assert.ok(calls.some((call) => call.firstScored === data[12].openTime));
-    assert.ok(calls.some((call) => call.firstScored === data[16].openTime));
+    const allowedPrior = new Map([
+      [0, []],
+      [15, data.slice(0, 12)],
+      [22, [...data.slice(0, 12), ...data.slice(15, 19)]],
+    ]);
+    assert.ok(calls.some((call) => call.firstScored === data[15].openTime));
+    assert.ok(calls.some((call) => call.firstScored === data[22].openTime));
     for (const call of calls) {
       const startIndex = call.firstScored / 60_000;
-      const warmupCount = Math.min(startIndex, call.longWindow);
-      const expected = data.slice(startIndex - warmupCount, startIndex).map((point) => point.openTime);
+      const allowed = allowedPrior.get(startIndex);
+      assert.ok(allowed, `unexpected scored segment start ${startIndex}`);
+      const expected = allowed.slice(-call.longWindow).map((point) => point.openTime);
       assert.deepEqual(call.warmup, expected);
       assert.ok(call.warmup.every((timestamp) => timestamp < call.firstScored));
       assert.equal(call.scored[0], call.firstScored);
     }
     assert.equal(calls.find((call) => call.firstScored === data[0].openTime).warmup.length, 0);
+    for (const call of calls) {
+      assert.ok(!call.warmup.some((timestamp) => timestamp >= data[12].openTime && timestamp < data[15].openTime));
+      assert.ok(!call.warmup.some((timestamp) => timestamp >= data[19].openTime && timestamp < data[22].openTime));
+    }
   } finally {
     delete globalThis.__nusaWalkForwardWarmupCalls;
     fs.rmSync(repositoryRoot, { recursive: true, force: true });

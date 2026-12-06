@@ -25,6 +25,7 @@ for (const fileName of fixtureFiles) {
 test("a boundary gap is applied and independently verified in a complete run", () => {
   const request = JSON.parse(fs.readFileSync(path.join(fixturesDir, fixtureFiles[0]), "utf8"));
   request.windows.boundaryGapCandles = 3;
+  request.windows.stepCandles = Math.max(request.windows.stepCandles, request.windows.testCandles + request.windows.boundaryGapCandles);
   const result = runWalkForwardRequest(request);
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
   assert.equal(result.windowPlan.boundaryGapCandles, 3);

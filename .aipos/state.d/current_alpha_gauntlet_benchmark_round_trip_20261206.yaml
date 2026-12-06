@@ -27,10 +27,11 @@ current_alpha_gauntlet_benchmark_round_trip_20261206:
 
   walk_forward_gap_warmup_followup:
     status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
-    previous_pr_head: c40bd4f1324cdbf7238347aa4eecb67abe49dcc2
-    change: "Legacy boundaryGapCandles now activates strict adjacent-test separation in both request validation and the independent verifier. Training, validation, selected OOS, and fixed-parameter test runs initialize strategy state from only strictly prior candles, capped to each strategy lookback."
-    local_validation: "Isolated exact-source snapshot: node --check runner/verifier PASS; walk-forward-windowing 14/14 PASS. A combined mutation removing both alias guards and warm-up forwarding caused the alias and warm-up regression tests to fail; restored tree passes."
-    exact_head_ci: "Not run for this follow-up yet. The pre-follow-up head c40bd4f1 had five of six workflows successful at last query and CI still in progress; those receipts do not validate these changes."
+    previous_pr_head: f06143572ef615b56af0e36b9365f07a0a09f38e
+    change: "The boundaryGapCandles alias activates strict request and verifier separation. Training warms inside its own interval; validation warm-up uses only scored training candles; test and fixed-baseline warm-up uses only scored training plus validation candles, omitting purge/embargo gaps."
+    local_validation: "Isolated exact-source snapshot: syntax checks PASS; walk-forward-windowing 14/14 PASS. Removing the alias guards or warm-up forwarding fails targeted tests; using raw prior history fails the gap-exclusion assertion; restored code passes."
+    previous_head_ci: "At f06143572ef615b56af0e36b9365f07a0a09f38e, CI run 47642739536 failed in two walk-forward fixture cases: step size did not include the legacy boundary gap, and excluded gap candles affected results through warm-up. The other five workflows passed. This prior-head CI does not validate the corrected code."
+    exact_head_ci: "Pending for this corrected follow-up; full fixture CI, TypeScript, and preflight are not locally verified."
     data_access: "Synthetic fixtures and isolated test modules only; no market, sealed, or outcome data accessed."
-    next: "Verify the new PR head and all exact-head workflows; leave Draft and independent review pending."
+    next: "Publish this correction, then verify all exact-head workflows; leave Draft and independent review pending."
     safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

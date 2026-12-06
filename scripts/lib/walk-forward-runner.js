@@ -402,8 +402,6 @@ function runWalkForwardRequest(request, options = {}) {
   }
 
   const points = modules.researchDataset.candlesToBacktestPoints(candles);
-  const candidateWarmupLookback = Math.max(...grid.map((candidate) => candidate.longWindow));
-  const warmupBefore = (startIndex, lookback) => points.slice(Math.max(0, startIndex - lookback), startIndex);
   const execConfig = {
     market: request.market,
     initialCash: request.execution.initialCash,
@@ -421,9 +419,12 @@ function runWalkForwardRequest(request, options = {}) {
     const trainPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
     const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
     const testPoints = points.slice(boundary.testStartIndex, boundary.testEndIndex + 1);
-    const trainWarmupPoints = warmupBefore(boundary.trainingStartIndex, candidateWarmupLookback);
-    const validationWarmupPoints = boundary.validationStartIndex == null ? [] : warmupBefore(boundary.validationStartIndex, candidateWarmupLookback);
-    const testWarmupPoints = warmupBefore(boundary.testStartIndex, candidateWarmupLookback);
+    // Training warms within its own interval, which request validation guarantees is
+    // longer than every candidate lookback. For later segments, initialize from only
+    // earlier scored windows. Purge/embargo candles stay excluded from every strategy.
+    const trainWarmupPoints = [];
+    const validationWarmupPoints = validationPoints == null ? [] : trainPoints;
+    const testWarmupPoints = validationPoints == null ? trainPoints : [...trainPoints, ...validationPoints];
 
     const evaluatedTraining = evaluateCandidates(modules, grid, trainPoints, execConfig, request.minimumTrades, trainWarmupPoints);
     const selection = selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, validationWarmupPoints);
@@ -465,13 +466,18 @@ function runWalkForwardRequest(request, options = {}) {
   const passedWindows = windowResults.filter((w) => w.status === "PASS");
   const buyAndHoldCompounded = compoundedSequence(passedWindows.map((w) => w.test.summary.benchmarkReturn));
   const fixedParam = { shortWindow: 5, longWindow: 20 };
-  const fixedResults = plan.map((boundary) => runCandidate(
-    modules,
-    points.slice(boundary.testStartIndex, boundary.testEndIndex + 1),
-    fixedParam,
-    execConfig,
-    warmupBefore(boundary.testStartIndex, fixedParam.longWindow)
-  ));
+  const fixedResults = plan.map((boundary) => {
+    const trainingPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
+    const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
+    const warmupPoints = validationPoints == null ? trainingPoints : [...trainingPoints, ...validationPoints];
+    return runCandidate(
+      modules,
+      points.slice(boundary.testStartIndex, boundary.testEndIndex + 1),
+      fixedParam,
+      execConfig,
+      warmupPoints
+    );
+  });
   const fixedCompounded = compoundedSequence(fixedResults.map((r) => r.metrics.totalReturn));
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
