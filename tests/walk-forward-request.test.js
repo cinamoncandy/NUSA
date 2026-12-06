@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
 
 function candle(openTime, overrides = {}) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: 100, high: 110, low: 90, close: 105, volume: 1, ...overrides };
@@ -91,6 +92,48 @@ test("execution cost below 15 bps per side is rejected", () => {
   const result = runWalkForwardRequest(request);
   assert.equal(result.status, "FAIL");
   assert.ok(result.failures.some((message) => message.includes("at least 15 bps per side")));
+});
+
+test("declared minimum notional and deterministic fill cap reach PaperBroker and are recorded", () => {
+  const request = baseRequest();
+  request.execution.riskPolicy.minOrderNotional = 0.01;
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runWalkForwardRequest(request);
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.deepEqual(result.executionFillContract, {
+    contractId: "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1",
+    minimumOrderNotional: 0.01,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio: 0.5,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "EXECUTION_COSTS_ONLY"
+  });
+  assert.ok(result.windows.every((window) => Number.isInteger(window.test.summary.partialFillCount)));
+  assert.ok(result.hashes.executionFillContractSha256);
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+});
+
+test("invalid minimum notional and fill caps fail closed", () => {
+  const belowZeroMinimum = baseRequest();
+  belowZeroMinimum.execution.riskPolicy.minOrderNotional = -1;
+  assert.ok(runWalkForwardRequest(belowZeroMinimum).failures.some((message) => message.includes("minOrderNotional")));
+
+  const nullRiskPolicy = baseRequest();
+  nullRiskPolicy.execution.riskPolicy = null;
+  assert.ok(runWalkForwardRequest(nullRiskPolicy).failures.some((message) => message.includes("riskPolicy must be an object")));
+
+  for (const maxFillRatio of [0, -0.1, 1.01, Infinity]) {
+    const invalidFillModel = baseRequest();
+    invalidFillModel.execution.fillModel = { maxFillRatio };
+    assert.ok(runWalkForwardRequest(invalidFillModel).failures.some((message) => message.includes("maxFillRatio")));
+  }
+
+  const doubleChargeAttempt = baseRequest();
+  doubleChargeAttempt.execution.fillModel = { maxFillRatio: 0.5, slippageBps: 10 };
+  assert.ok(runWalkForwardRequest(doubleChargeAttempt).failures.some((message) => message.includes("unsupported by the close-only backtest contract")));
 });
 
 test("missing schemaVersion is rejected", () => {

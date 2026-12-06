@@ -32,12 +32,11 @@ deterministic production modules that exist today:
 Consequences of that reuse, disclosed rather than hidden:
 
 - **Next-observation close fill, not same-candle or next-open.** `runBacktest()` forms
-  a signal from completed observation `t` and executes it when the next observation
+  a signal from completed observation `t` and attempts it when the next observation
   arrives, at that observation's close adjusted by spread/slippage. The reused
   `BacktestPoint` contains closes only, so this is not a next-open fill and does not
-  model queue position or partial fills. `execution.latencyCandles` must be `0` because
-  the engine's one-observation delay is fixed; extra delay values are unsupported, not
-  silently ignored.
+  model queue position or observed market depth. `execution.latencyCandles` must be `0`
+  because the engine's one-observation delay is fixed; extra delay values are unsupported.
 - **Single dataset hash.** `dataset.datasetContentSha256` is the only dataset integrity
   hash. There is no separate "source" vs. "normalized" hash pair.
 - **Rolling windows only.** Anchored (expanding) windows are out of scope, matching the
@@ -104,10 +103,24 @@ recompute it from the raw request and reject a below-floor request even when the
 returns a request-validation failure. BASE, MODERATE, and SEVERE retain their existing
 monotonic cost ordering.
 
-This floor makes the declared cost assumption inspectable; it does not add minimum-order,
-queue-position, liquidity, or partial-fill constraints. The reused engine still lacks
-those exchange fill constraints, so a passing cost-floor check is not execution realism
-or profitability evidence.
+### Declared fill constraints
+
+The walk-forward and parameter-robustness runners pass `execution.riskPolicy.minOrderNotional`
+into the existing PaperBroker, which checks the actual capped fill notional per order
+and rejects an undersized order. `execution.fillModel.maxFillRatio` optionally caps each
+requested quantity through the same PaperBroker in every declared cost condition. A
+result records both declarations in `executionFillContract`, hashes that contract, and
+the independent verifier recomputes it from the request. A capped order is recorded as
+`PARTIALLY_FILLED`; its remaining quantity is explicitly canceled with no queue or retry.
+Actual fees, spread, slippage, turnover, and fill counts use the quantity that filled.
+Spread and slippage are charged only through the declared cost inputs; the accepted
+`fillModel` schema excludes a second spread/slippage charge.
+
+`maxFillRatio` is a deterministic research cap, not an estimate from candle volume,
+queue position, or observed liquidity. The minimum notional is caller-declared and is
+not inferred from an exchange or market. An omitted minimum is recorded as not configured.
+These controls make the simulation contract explicit; they do not establish realistic
+fills or profitability.
 
 ## Parameter selection
 
@@ -176,8 +189,9 @@ window was used), and recomputes every hash from the result's own recorded field
   different "most robust" parameter.
 - No market-regime segmentation is performed here (that is a separate, later study).
 - Dataset quality PASS does not imply the dataset is representative of future markets.
-- The reused Backtest Engine applies configured `spreadBps`/`slippageBps` constants,
-  but does not model queue position, order-book depth, minimum-notional constraints,
-  or partial fills. Its fixed next-observation close price is a simplified fill proxy.
+- The reused Backtest Engine applies configured `spreadBps`/`slippageBps` constants and
+  optional caller-declared minimum-notional/maximum-fill-ratio constraints, but does not
+  model queue position, order-book depth, or observed liquidity. Its fixed
+  next-observation close price and deterministic fill cap are simplified proxies.
 - This is not Live Trading evidence, not a profitability claim, and not a production
   parameter change; the SMA production default remains untouched.

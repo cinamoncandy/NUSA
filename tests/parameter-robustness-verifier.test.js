@@ -55,6 +55,20 @@ test("the verifier detects a tampered execution cost basis", () => {
   assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
 });
 
+test("the verifier independently checks the parameter-robustness fill contract", () => {
+  const request = baseRequest();
+  request.execution.riskPolicy.minOrderNotional = 1;
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runParameterRobustnessRequest(request);
+  assert.equal(verifyParameterRobustnessResult(request, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.executionFillContract.maxFillRatio = 1;
+  const verification = verifyParameterRobustnessResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionFillContract")));
+});
+
 test("the verifier rejects a missing cost basis", () => {
   const request = baseRequest();
   const result = runParameterRobustnessRequest(request);

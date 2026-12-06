@@ -8,6 +8,7 @@
 const { canonicalHash } = require("./canonical-hash.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
 
 function expectedExecutionCostBasis(request) {
   const conditions = request?.costConditions;
@@ -48,6 +49,55 @@ function verifyExecutionCostBasis(request, result, errors) {
   if (result.executionCostBasis == null || canonicalHash(result.executionCostBasis) !== canonicalHash(expected)) errors.push("executionCostBasis does not match the independently recomputed request costs");
   if (result.costConditions == null || canonicalHash(result.costConditions) !== canonicalHash(request.costConditions)) errors.push("result.costConditions do not match the request");
   if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
+}
+
+function expectedExecutionFillContract(request) {
+  const execution = request?.execution;
+  const minimumOrderNotional = execution?.riskPolicy?.minOrderNotional ?? null;
+  const maxFillRatio = execution?.fillModel?.maxFillRatio ?? 1;
+  if (minimumOrderNotional !== null && (!Number.isFinite(minimumOrderNotional) || minimumOrderNotional < 0)) return null;
+  if (!Number.isFinite(maxFillRatio) || maxFillRatio <= 0 || maxFillRatio > 1) return null;
+  return {
+    contractId: EXECUTION_FILL_CONTRACT_ID,
+    minimumOrderNotional,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "COST_CONDITION_EXECUTION_COSTS_ONLY"
+  };
+}
+
+function verifyExecutionFillContract(request, result, errors) {
+  const expected = expectedExecutionFillContract(request);
+  if (expected == null) return;
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!hasCalculatedResult) return;
+  if (result.executionFillContract == null || canonicalHash(result.executionFillContract) !== canonicalHash(expected)) {
+    errors.push("executionFillContract does not match the independently recomputed request fill constraints");
+  }
+  if (result.hashes?.executionFillContractSha256 !== canonicalHash(expected)) errors.push("executionFillContractSha256 mismatch");
+}
+
+function verifyExecutionSummaries(result, errors) {
+  for (const candidate of result.candidates ?? []) {
+    if (candidate.status !== "EVALUATED") continue;
+    for (const [conditionName, condition] of Object.entries(candidate.costResults ?? {})) {
+      for (const segmentName of ["fullSample", "oos"]) {
+        const summary = condition?.[segmentName];
+        if (summary == null) continue;
+        const prefix = `candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${conditionName} ${segmentName}`;
+        if (!Number.isSafeInteger(summary.fillCount) || summary.fillCount < 0) errors.push(`${prefix} fillCount must be a non-negative integer`);
+        if (!Number.isSafeInteger(summary.partialFillCount) || summary.partialFillCount < 0 || summary.partialFillCount > summary.fillCount) errors.push(`${prefix} partialFillCount must be between zero and fillCount`);
+        if (!Number.isFinite(summary.cancelledRemainderQuantity) || summary.cancelledRemainderQuantity < 0) errors.push(`${prefix} cancelledRemainderQuantity must be finite and non-negative`);
+        if (![summary.fees, summary.spreadCost, summary.slippageCost, summary.totalTradingCost].every((value) => Number.isFinite(value) && value >= 0)) {
+          errors.push(`${prefix} execution costs must be finite and non-negative`);
+        } else if (Math.abs(summary.totalTradingCost - summary.fees - summary.spreadCost - summary.slippageCost) > 1e-6) {
+          errors.push(`${prefix} totalTradingCost does not equal fee, spread, and slippage components`);
+        }
+      }
+    }
+  }
 }
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
@@ -117,6 +167,8 @@ function verifyParameterRobustnessResult(request, result) {
   const errors = [];
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
   verifyExecutionCostBasis(request, result, errors);
+  verifyExecutionFillContract(request, result, errors);
+  verifyExecutionSummaries(result, errors);
   if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
     return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
   }

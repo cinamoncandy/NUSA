@@ -19,9 +19,11 @@
  *   - runBacktest() forms a signal from completed observation t and executes it when
  *     the next observation arrives, at that observation's close adjusted by spread/slippage.
  *     BacktestPoint has closes only, so this is next-observation-close execution, not
- *     next-open, queue-position, or partial-fill simulation. `execution.latencyCandles`
- *     must remain 0 because the reused engine has a fixed one-observation delay; extra
- *     delay values are unsupported rather than silently ignored.
+ *     next-open, queue-position, or observed-liquidity simulation. A request may pass
+ *     a declared `maxFillRatio` to the existing PaperBroker; the cap is deterministic,
+ *     the unfilled remainder is canceled without retry, and it is not an observed fill
+ *     probability. `execution.latencyCandles` must remain 0 because the reused engine
+ *     has a fixed one-observation delay; extra delay values are unsupported.
  *   - Only rolling windows are supported (anchored is explicitly out of scope, matching
  *     the WO's own "초기 구현은 rolling window 하나만 지원" recommendation).
  *   - Only one selection metric (RETURN_OVER_DRAWDOWN) is implemented.
@@ -37,6 +39,7 @@ const MAX_CANDIDATES = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
 const STRATEGY_WARMUP_POLICY = Object.freeze({
   training: "NO_EXTERNAL_WARMUP",
   validation: "TRAINING_SCORED_POINTS",
@@ -71,6 +74,20 @@ function buildExecutionCostBasis(execution) {
     minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
     spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
     conditions: [condition]
+  };
+}
+
+function buildExecutionFillContract(execution) {
+  const minOrderNotional = execution.riskPolicy?.minOrderNotional ?? null;
+  const maxFillRatio = execution.fillModel?.maxFillRatio ?? 1;
+  return {
+    contractId: EXECUTION_FILL_CONTRACT_ID,
+    minimumOrderNotional: minOrderNotional,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "EXECUTION_COSTS_ONLY"
   };
 }
 
@@ -167,6 +184,27 @@ function validateRequest(request, modules) {
     const costBpsPerSide = execution.feeRate * 10_000 + (costs.spreadBps ?? 0) / 2 + (costs.slippageBps ?? 0);
     if (costBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
       errors.push(`execution cost must be at least ${MINIMUM_COST_BPS_PER_SIDE} bps per side after fees, half-spread, and slippage`);
+    }
+  }
+
+  const riskPolicy = execution.riskPolicy;
+  if (riskPolicy !== undefined && (riskPolicy == null || typeof riskPolicy !== "object" || Array.isArray(riskPolicy))) {
+    errors.push("execution.riskPolicy must be an object when supplied");
+  } else if (riskPolicy?.minOrderNotional !== undefined
+    && (!Number.isFinite(riskPolicy.minOrderNotional) || riskPolicy.minOrderNotional < 0)) {
+    errors.push("execution.riskPolicy.minOrderNotional must be a non-negative finite number");
+  }
+  if (execution.fillModel !== undefined) {
+    if (execution.fillModel == null || typeof execution.fillModel !== "object" || Array.isArray(execution.fillModel)) {
+      errors.push("execution.fillModel must be an object when supplied");
+    } else {
+      for (const key of Object.keys(execution.fillModel)) {
+        if (key !== "maxFillRatio") errors.push(`execution.fillModel.${key} is unsupported by the close-only backtest contract`);
+      }
+      const maxFillRatio = execution.fillModel.maxFillRatio;
+      if (maxFillRatio !== undefined && (!Number.isFinite(maxFillRatio) || maxFillRatio <= 0 || maxFillRatio > 1)) {
+        errors.push("execution.fillModel.maxFillRatio must be in (0, 1]");
+      }
     }
   }
 
@@ -284,7 +322,15 @@ function summarize(result) {
     maxDrawdown: result.metrics.maxDrawdown,
     profitFactor: result.performance.profitFactor ?? null,
     tradeCount: result.performance.trades,
+    fillCount: result.metrics.fillCount,
+    partialFillCount: result.metrics.partialFillCount,
+    cancelledRemainderQuantity: result.metrics.cancelledRemainderQuantity,
+    rejectionCount: result.metrics.rejectionCount,
+    turnover: result.metrics.turnover,
     fees: result.metrics.feesPaid,
+    spreadCost: result.metrics.spreadCost,
+    slippageCost: result.metrics.slippageCost,
+    totalTradingCost: result.metrics.totalTradingCost,
     benchmarkReturn: result.benchmark.buyAndHoldReturn,
     benchmarkExcessReturn: result.benchmark.outperformance,
     initialEquity: result.metrics.initialEquity,
@@ -505,9 +551,11 @@ function runWalkForwardRequest(request, options = {}) {
     feeRate: request.execution.feeRate,
     orderQuantity: request.execution.orderQuantity,
     riskPolicy: request.execution.riskPolicy,
+    fillModel: request.execution.fillModel,
     executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: request.execution.executionCosts?.slippageBps ?? 0 }
   };
   const executionCostBasis = buildExecutionCostBasis(request.execution);
+  const executionFillContract = buildExecutionFillContract(request.execution);
 
   const failures = [];
   const windowResults = [];
@@ -586,6 +634,7 @@ function runWalkForwardRequest(request, options = {}) {
     promotionEligible: false,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
     executionCostBasis,
+    executionFillContract,
     windowPlan: {
       trainingCandles: request.windows.trainingCandles,
       validationCandles: request.windows.validationCandles,
@@ -633,6 +682,7 @@ function runWalkForwardRequest(request, options = {}) {
     }),
     candidateGridSha256: canonicalHash(grid),
     executionCostBasisSha256: canonicalHash(executionCostBasis),
+    executionFillContractSha256: canonicalHash(executionFillContract),
     aggregateResultSha256: canonicalHash(aggregate)
   };
   return result;

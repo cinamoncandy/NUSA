@@ -32,6 +32,7 @@ function loadProductionModules(repositoryRoot) {
 const REQUIRED_COST_CONDITIONS = ["BASE", "MODERATE", "SEVERE"];
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
 
 function isPositiveInteger(value) { return Number.isInteger(value) && value > 0; }
 function isNonNegativeInteger(value) { return Number.isInteger(value) && value >= 0; }
@@ -55,6 +56,19 @@ function buildExecutionCostBasis(request) {
     minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
     spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
     conditions
+  };
+}
+
+function buildExecutionFillContract(request) {
+  const execution = request.execution;
+  return {
+    contractId: EXECUTION_FILL_CONTRACT_ID,
+    minimumOrderNotional: execution.riskPolicy?.minOrderNotional ?? null,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio: execution.fillModel?.maxFillRatio ?? 1,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "COST_CONDITION_EXECUTION_COSTS_ONLY"
   };
 }
 
@@ -171,6 +185,23 @@ function validateRequest(request, modules) {
   if (execution.latencyCandles !== undefined && execution.latencyCandles !== 0) errors.push("execution.latencyCandles must be 0 (see scope note in file header)");
   const spreadBps = execution.executionCosts?.spreadBps ?? 0;
   if (!isFiniteNonNegative(spreadBps)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
+  const riskPolicy = execution.riskPolicy;
+  if (riskPolicy !== undefined && !isPlainObject(riskPolicy)) errors.push("execution.riskPolicy must be an object when supplied");
+  else if (riskPolicy?.minOrderNotional !== undefined && !isFiniteNonNegative(riskPolicy.minOrderNotional)) {
+    errors.push("execution.riskPolicy.minOrderNotional must be a non-negative finite number");
+  }
+  if (execution.fillModel !== undefined) {
+    if (!isPlainObject(execution.fillModel)) errors.push("execution.fillModel must be an object when supplied");
+    else {
+      for (const key of Object.keys(execution.fillModel)) {
+        if (key !== "maxFillRatio") errors.push(`execution.fillModel.${key} is unsupported; costs are declared in costConditions and executionCosts`);
+      }
+      if (execution.fillModel.maxFillRatio !== undefined) {
+        const ratio = execution.fillModel.maxFillRatio;
+        if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio <= 0 || ratio > 1) errors.push("execution.fillModel.maxFillRatio must be in (0, 1]");
+      }
+    }
+  }
 
   const evaluation = request.evaluation ?? {};
   if (!["FULL_SAMPLE", "WALK_FORWARD_OOS_WINDOWS", "BOTH"].includes(evaluation.mode)) errors.push(`evaluation.mode must be one of FULL_SAMPLE, WALK_FORWARD_OOS_WINDOWS, BOTH (got ${evaluation.mode})`);
@@ -255,6 +286,19 @@ function runScoredOosBacktest(modules, points, boundary, factory, execConfig) {
   );
 }
 
+function summarizeExecutionMetrics(results) {
+  return {
+    fillCount: results.reduce((sum, result) => sum + result.metrics.fillCount, 0),
+    partialFillCount: results.reduce((sum, result) => sum + result.metrics.partialFillCount, 0),
+    cancelledRemainderQuantity: results.reduce((sum, result) => sum + result.metrics.cancelledRemainderQuantity, 0),
+    rejectionCount: results.reduce((sum, result) => sum + result.metrics.rejectionCount, 0),
+    fees: results.reduce((sum, result) => sum + result.metrics.feesPaid, 0),
+    spreadCost: results.reduce((sum, result) => sum + result.metrics.spreadCost, 0),
+    slippageCost: results.reduce((sum, result) => sum + result.metrics.slippageCost, 0),
+    totalTradingCost: results.reduce((sum, result) => sum + result.metrics.totalTradingCost, 0)
+  };
+}
+
 function runOosFixed(modules, points, param, execConfig, oosWindows) {
   const plan = buildWindowPlan(points.map((p) => ({ market: execConfig.market, interval: "1m", openTime: p.timestamp - 1, closeTime: p.timestamp, open: p.close, high: p.close, low: p.close, close: p.close, volume: 1 })), { trainingCandles: oosWindows.trainingCandles, validationCandles: 0, testCandles: oosWindows.testCandles, stepCandles: oosWindows.stepCandles });
   if (plan.length === 0) return null;
@@ -270,11 +314,34 @@ function runOosFixed(modules, points, param, execConfig, oosWindows) {
     base *= (1 + result.metrics.totalReturn);
   }
   const profitableWindows = testResults.filter((r) => r.metrics.totalReturn > 0).length;
-  return { windowCount: plan.length, compoundedReturn, compoundedBenchmarkReturn, benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? profitableWindows / plan.length : 0, totalTrades: testResults.reduce((sum, r) => sum + r.performance.trades, 0) };
+  return {
+    windowCount: plan.length,
+    compoundedReturn,
+    compoundedBenchmarkReturn,
+    benchmarkExcessReturn: compoundedReturn - compoundedBenchmarkReturn,
+    maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0,
+    profitableWindowRatio: plan.length ? profitableWindows / plan.length : 0,
+    totalTrades: testResults.reduce((sum, r) => sum + r.performance.trades, 0),
+    ...summarizeExecutionMetrics(testResults)
+  };
 }
 
 function summarizeFullSample(result) {
-  return { totalReturn: result.metrics.totalReturn, maxDrawdown: result.metrics.maxDrawdown, profitFactor: result.performance.profitFactor ?? null, tradeCount: result.performance.trades, benchmarkExcessReturn: result.benchmark.outperformance };
+  return {
+    totalReturn: result.metrics.totalReturn,
+    maxDrawdown: result.metrics.maxDrawdown,
+    profitFactor: result.performance.profitFactor ?? null,
+    tradeCount: result.performance.trades,
+    benchmarkExcessReturn: result.benchmark.outperformance,
+    fillCount: result.metrics.fillCount,
+    partialFillCount: result.metrics.partialFillCount,
+    cancelledRemainderQuantity: result.metrics.cancelledRemainderQuantity,
+    rejectionCount: result.metrics.rejectionCount,
+    fees: result.metrics.feesPaid,
+    spreadCost: result.metrics.spreadCost,
+    slippageCost: result.metrics.slippageCost,
+    totalTradingCost: result.metrics.totalTradingCost
+  };
 }
 
 function runGenericParameterRobustnessRequest(request, modules, candles, points) {
@@ -286,7 +353,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
     valid: true,
     isReference: request.referenceParameters.some((ref) => ref.candidateKey === candidate.key)
   })).sort((a, b) => a.candidateKey.localeCompare(b.candidateKey));
-  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
+  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, fillModel: request.execution.fillModel, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
   const runCandidate = (candidate, execConfig, oosWindows) => {
     const factory = strategyFactoryFor(modules, candidate.familyId, candidate.parameters);
     const fullSampleResult = request.evaluation.mode !== "WALK_FORWARD_OOS_WINDOWS" ? modules.backtestEngine.runBacktest(points, factory, execConfig) : null;
@@ -304,7 +371,7 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
           for (const point of result.equityCurve) curve.push({ timestamp: point.timestamp, equity: base * (point.equity / windowInitial) });
           base *= (1 + result.metrics.totalReturn);
         }
-        oosResult = { windowCount: plan.length, compoundedReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0) };
+        oosResult = { windowCount: plan.length, compoundedReturn, maxDrawdown: curve.length ? computeMaxDrawdownFromCurve(curve) : 0, profitableWindowRatio: plan.length ? testResults.filter((result) => result.metrics.totalReturn > 0).length / plan.length : 0, totalTrades: testResults.reduce((sum, result) => sum + result.performance.trades, 0), ...summarizeExecutionMetrics(testResults) };
       }
     }
     return { fullSample: fullSampleResult ? summarizeFullSample(fullSampleResult) : null, oos: oosResult };
@@ -366,8 +433,9 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
   if (references.some((reference) => reference.assessment === "UNSTABLE")) warnings.push("UNSTABLE_LOCAL_SURFACE");
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
   const executionCostBasis = buildExecutionCostBasis(request);
-  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, executionCostBasis, references, candidates: candidateResults, aggregate, warnings, failures };
-  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis) };
+  const executionFillContract = buildExecutionFillContract(request);
+  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, executionCostBasis, executionFillContract, references, candidates: candidateResults, aggregate, warnings, failures };
+  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis), executionFillContractSha256: canonicalHash(executionFillContract) };
   return result;
 }
 
@@ -390,7 +458,7 @@ function runParameterRobustnessRequest(request, options = {}) {
     return { schemaVersion: 1, requestId: request.id, status: "FAIL", references: [], candidates: grid, aggregate: null, warnings: [], failures: ["no valid candidate could be constructed from the declared neighborhood"], hashes: null };
   }
 
-  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
+  const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, fillModel: request.execution.fillModel, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
 
   const failures = [];
   const prefersOos = request.evaluation.mode !== "FULL_SAMPLE";
@@ -519,6 +587,7 @@ function runParameterRobustnessRequest(request, options = {}) {
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
 
   const executionCostBasis = buildExecutionCostBasis(request);
+  const executionFillContract = buildExecutionFillContract(request);
   const result = {
     schemaVersion: 1,
     requestId: request.id,
@@ -528,6 +597,7 @@ function runParameterRobustnessRequest(request, options = {}) {
     neighborhood: request.neighborhood,
     costConditions: request.costConditions,
     executionCostBasis,
+    executionFillContract,
     references,
     candidates: candidateResults,
     aggregate,
@@ -542,7 +612,8 @@ function runParameterRobustnessRequest(request, options = {}) {
     candidateResultsSha256: canonicalHash(candidateResults),
     aggregateResultSha256: canonicalHash(aggregate),
     referencesSha256: canonicalHash(references),
-    executionCostBasisSha256: canonicalHash(executionCostBasis)
+    executionCostBasisSha256: canonicalHash(executionCostBasis),
+    executionFillContractSha256: canonicalHash(executionFillContract)
   };
   return result;
 }

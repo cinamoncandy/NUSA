@@ -117,6 +117,20 @@ test("the verifier detects a tampered execution cost basis", () => {
   assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
 });
 
+test("the verifier independently checks minimum-notional and fill-cap contract", () => {
+  const request = baseRequest();
+  request.execution.riskPolicy.minOrderNotional = 0.01;
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runWalkForwardRequest(request);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const tampered = structuredClone(result);
+  tampered.executionFillContract.maxFillRatio = 1;
+  const verification = verifyWalkForwardResult(request, tampered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionFillContract")));
+});
+
 test("the verifier rejects a missing execution cost basis", () => {
   const request = baseRequest();
   const result = runWalkForwardRequest(request);

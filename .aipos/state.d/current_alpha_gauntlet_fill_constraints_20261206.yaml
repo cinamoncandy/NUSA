@@ -1,0 +1,33 @@
+current_alpha_gauntlet_fill_constraints_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: MERGED_LOCAL_VALIDATION_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  previous_pr_head: 37751d4568b465b253fa399d62b0a8f4975b033d
+  integrated_metric_reporting_head: 75ea531c0e54b7625015a60a713bc9167c9e1117
+  preserved_cli_diagnostic_head: c1cfc07ff4cb8e4de472457d435171826813c199
+  preserved_profit_factor_fix_head: 37751d4568b465b253fa399d62b0a8f4975b033d
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  finding: "BacktestEngine ignored PaperBroker minOrderNotional and maxFillRatio; all accepted PaperBroker executions were reported FILLED."
+  change: "Pass the caller-declared minimum notional and maxFillRatio to the existing PaperBroker in walk-forward and parameter-robustness runs. Record PARTIALLY_FILLED, actual filled quantity, canceled remainder, and fill/cost summary fields. Hash an executionFillContract and independently verify it from the request. Spread/slippage remain charged only through the existing cost inputs."
+  limitations:
+    - "maxFillRatio is a deterministic cap, not observed liquidity, volume, depth, or queue position."
+    - "The unfilled remainder is canceled and never queued or retried."
+    - "Minimum notional is caller-declared; no exchange default is hardcoded."
+    - "Execution still uses next-observation close and does not establish realistic fills or profitability."
+  validation:
+    typescript: PASS
+    backtest_engine_tests: "9/9 PASS"
+    walk_forward_request_tests: "19/19 PASS"
+    walk_forward_verifier_tests: "14/14 PASS"
+    focused_test_suites: "21/21 Alpha Gauntlet/backtest/parameter-robustness/walk-forward suite files PASS; determinism/CLI suites 8/8 PASS"
+    eslint: "0 errors; two pre-existing unused-variable warnings; BacktestEngine TypeScript ignored by the JS lint configuration"
+    preflight: "PASS; 819 work-order status records and 917 strict AIPOS YAML files"
+    untracked_state_yaml: PASS
+    diff_check: PASS
+    data_access: "Synthetic fixtures only; no market, sealed, or blind-window outcome data accessed"
+    exact_head_ci: PENDING
+    independent_review: PENDING
+  p1_remaining: "Equal-weight basket parity, Sharpe/Sortino and dependence-aware OOS intervals, regime split, family-wise/multiple-testing control, append-only result ledger, and other Gauntlet tests."
+  profit_claim: NONE
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

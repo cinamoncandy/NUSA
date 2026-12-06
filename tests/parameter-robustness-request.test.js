@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runParameterRobustnessRequest } = require("../scripts/lib/parameter-robustness-runner.js");
+const { verifyParameterRobustnessResult } = require("../scripts/lib/parameter-robustness-verifier.js");
 
 function candle(openTime, close) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
@@ -32,6 +33,37 @@ test("a well-formed request runs without schema failures", () => {
   const result = runParameterRobustnessRequest(baseRequest());
   assert.deepEqual(result.failures, []);
   assert.equal(result.executionCostBasis.conditions.find((condition) => condition.name === "BASE").totalBpsPerSide, 15);
+});
+
+test("declared fill constraints reach PaperBroker across every cost condition", () => {
+  const request = baseRequest();
+  request.execution.riskPolicy.minOrderNotional = 1;
+  request.execution.fillModel = { maxFillRatio: 0.5 };
+  const result = runParameterRobustnessRequest(request);
+
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.executionFillContract.minimumOrderNotional, 1);
+  assert.equal(result.executionFillContract.maxFillRatio, 0.5);
+  assert.equal(result.executionFillContract.unfilledRemainderPolicy, "CANCEL_NO_QUEUE_NO_RETRY");
+  const baseResults = result.candidates.filter((candidate) => candidate.status === "EVALUATED").map((candidate) => candidate.costResults.BASE.fullSample);
+  assert.ok(baseResults.some((summary) => summary.partialFillCount > 0));
+  assert.ok(baseResults.every((summary) => summary.totalTradingCost >= summary.fees));
+  assert.ok(result.hashes.executionFillContractSha256);
+  assert.equal(verifyParameterRobustnessResult(request, result).status, "PASS");
+});
+
+test("invalid minimum notional and unsupported fill-cost fields fail closed", () => {
+  const invalidMinimum = baseRequest();
+  invalidMinimum.execution.riskPolicy.minOrderNotional = -1;
+  assert.ok(runParameterRobustnessRequest(invalidMinimum).failures.some((message) => message.includes("minOrderNotional")));
+
+  const nullRiskPolicy = baseRequest();
+  nullRiskPolicy.execution.riskPolicy = null;
+  assert.ok(runParameterRobustnessRequest(nullRiskPolicy).failures.some((message) => message.includes("riskPolicy must be an object")));
+
+  const doubleCharge = baseRequest();
+  doubleCharge.execution.fillModel = { maxFillRatio: 0.5, spreadBps: 10 };
+  assert.ok(runParameterRobustnessRequest(doubleCharge).failures.some((message) => message.includes("unsupported")));
 });
 
 test("each cost condition must reach the 15 bps per side floor", () => {
