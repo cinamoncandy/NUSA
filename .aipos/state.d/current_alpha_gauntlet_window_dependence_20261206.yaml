@@ -1,0 +1,35 @@
+current_alpha_gauntlet_window_dependence_20261206:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_SYNTHETIC_VALIDATION_PASS_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  implementation_parent: d0ac049bfced5054f1449b6f5ea4321e546fb1e2
+  implementation_commit: a4ee020642bac930dbd3ddda84d090ef711ebbed
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "Retain conditional exact sign-test diagnostics, block all statistical signals while IID OOS-window signs are unverified, and add only a descriptive circular moving-block tail-fraction sensitivity diagnostic."
+  validation:
+    focused_synthetic_tests: "PASS 88/88 across nine Alpha Gauntlet, Walk-Forward, Parameter Robustness, verifier, determinism, and ledger suites"
+    typescript: "PASS: ./node_modules/.bin/tsc -p tsconfig.json --noEmit"
+    preflight_runtime: "PASS: Node 24.22.3 and node:sqlite"
+    preflight_portability: "PASS"
+    preflight_platform_independent_tests: "PASS"
+    preflight_android_release_contract: "PASS: 9 semantic markers across 238 production source files"
+    preflight_strict_yaml: "PASS: 919 files parse strictly; no duplicate keys"
+    pnpm_preflight_wrapper: "BLOCKED: pnpm attempted a package-store install in the isolated linked worktree; SQLite returned unable to open database file; underlying validators were run directly"
+    diff_check: PASS
+    exact_head_ci: PENDING_PUBLICATION
+    independent_review: PENDING
+  implemented:
+    - "Sign-test pValue remains explicitly conditional on independent OOS-window signs; alpha-spending threshold is retained for audit only."
+    - "statisticalSignals is empty and signalEligibility is BLOCKED_UNVERIFIED_IID_OOS_WINDOW_SIGNS."
+    - "Bootstrap sensitivity uses fixed block lengths [1, 2, 4], 5,000 resamples, and deterministic seed base plus look ordinal; outputs tail fractions, not p-values."
+    - "Near-zero-variance input returns NOT_ESTIMABLE_DEGENERATE_SERIES."
+    - "Independent verifier reconstructs the diagnostic; research contract documents assumptions and inferential limits."
+  limitations:
+    - "Block-bootstrap output is noninferential and does not establish stationarity, independence, calibrated p-values, or confirmatory family-wise control."
+    - "Only verified ledgered attempts are counted; pre-ledger search history is unknown."
+    - "Equal-weight multi-market baseline, risk-unit-backed net R-multiple, label-horizon validation, and adverse same-bar modeling remain open P1 gaps."
+    - "No profitability or net-profit improvement is claimed."
+  data_access: "Synthetic fixtures only; no market, sealed, blind-window outcome, order-book, or Actual PAPER artifact data accessed."
+  next: "Guard publication against current PR head d0ac049bfced5054f1449b6f5ea4321e546fb1e2; then run exact-head workflows and obtain independent non-author review. Keep Draft."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

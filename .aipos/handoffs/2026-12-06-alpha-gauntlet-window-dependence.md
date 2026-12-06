@@ -5,7 +5,8 @@
 Work Order: `WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3`  
 PR: [#3456](https://github.com/cinamoncandy/NUSA/pull/3456)  
 Branch: `codex/wo-research-20261130-alpha-lab-p1-p3`  
-Implementation parent: `d0ac049bfced5054f1449b6f5ea4321e546fb1e2`  
+Implementation parent: `d0ac049bfced5054f1449b6f5ea4321e546fb1e2`
+Implementation commit: `a4ee020642bac930dbd3ddda84d090ef711ebbed`
 PR state at start: OPEN / Draft; main base `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`.
 
 This follow-up addresses the explicit limitation that non-overlapping OOS windows do
