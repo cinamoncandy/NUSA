@@ -1,0 +1,26 @@
+id: WO-RESEARCH-20261206-ALPHA-GAUNTLET-ADVERSE-SAMEBAR
+title: "Alpha Gauntlet adverse same-bar OHLC resolution contract"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: independent-review-pending
+parent_work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+scope: "Complete the deterministic adverse same-bar OHLC resolver contract in the existing Gauntlet helper and tests. Do not invent or assign stop/target levels and do not change broker behavior."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. Tests use synthetic OHLC only; do not inspect real or sealed data and do not run experiments."
+  - "A stop gap through the stop fills at the bar open, which is worse than the stop price. Otherwise a touched stop fills at the stop price."
+  - "A target touched intrabar fills at the target price; favorable opening gaps do not improve the fill. If stop and target are both touched, the stop wins."
+  - "Reject malformed OHLC bounds. This helper change must not imply that the backtest runner has integrated OHLC exits."
+acceptance:
+  - "Synthetic tests cover long and short stop gaps, favorable target gaps, simultaneous stop/target touches, and invalid OHLC bounds."
+  - "Existing close-only runner remains fail-closed and continues to disclose that it has no OHLC stop/target execution path."
+  - "No stop/target distance, risk model, broker behavior, production path, or candidate eligibility rule is added or changed."
+validation:
+  command: "node --test tests/walk-forward-gauntlet.test.js tests/walk-forward-gauntlet-boundary.test.js tests/walk-forward-gauntlet-parameter-robustness.test.js"
+  result: "25/25 PASS"
+  additional: "Changed JavaScript syntax, git diff --check, Node runtime check, repository portability, platform-independent test scan, Android release contract, and existing import-graph guard PASS. PyYAML parsed the three changed AIPOS YAML files."
+remaining:
+  - "The BacktestPoint and StrategySignal contracts expose no explicit stop/target levels, and the research runner strips OHLC into close-only points. A level provider and safe runner integration are not implemented."
+  - "The Gauntlet retains CLOSE_ONLY_BACKTEST and other P1 blockers; candidates remain NOT_ELIGIBLE."
+  - "On the consolidated local candidate HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness tests pass 40/40 and runtime, portability, platform-independent tests, Android contract, JS syntax, diff check, and PyYAML parsing of four changed AIPOS files pass. Direct AIPOS validation cannot load missing js-yaml; TypeScript build, full repository validation, and independent exact-head review remain pending. No dependency installation, experiment, or real-data access occurred."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

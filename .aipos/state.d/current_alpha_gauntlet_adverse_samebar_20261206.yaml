@@ -1,0 +1,19 @@
+current_alpha_gauntlet_adverse_samebar_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-ADVERSE-SAMEBAR
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-adverse-samebar-20261206
+  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
+  code_commit: 38ab4f2146cbeb0c089bf6f448fd10e521eb9f62
+  implementation:
+    resolver: "Stop gap fills at adverse open; touched stop fills at stop; target fills at target even on favorable opening gap; stop wins simultaneous touches."
+    invalid_ohlc: REJECTED
+    actual_runner_integration: NONE
+    eligibility: "UNCHANGED; P1_CORE_INCOMPLETE and NOT_ELIGIBLE"
+  validation: "Component suites on the original same-bar worktree reported 25/25 PASS. On consolidated local code HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness suites pass 40/40; JS syntax, Node 24 runtime, portability, platform-independent tests, Android contract, diff check, and PyYAML parsing of four changed AIPOS files pass. Direct validate-aipos-yaml.js is blocked by missing js-yaml; no dependency install was attempted."
+  blockers:
+    - "No stop/target price provider exists in current StrategySignal/BacktestPoint API; no risk-model distances will be inferred."
+    - "Research dataset adapter still strips OHLC and the current backtest path is close-only."
+    - "Full repository validation and independent exact-head review remain pending; pnpm preflight could not start due missing dependencies and pnpm store path."
+    - "No real data was read and no experiment was run."
+  next: "Keep the CLOSE_ONLY_BACKTEST blocker visible until an approved, explicit source of stop/target levels can be integrated and independently verified."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

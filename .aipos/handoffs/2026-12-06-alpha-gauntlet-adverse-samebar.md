@@ -1,0 +1,16 @@
+# Alpha Gauntlet adverse same-bar OHLC contract
+
+Updated the pure `resolveSameBarStopTarget()` helper to implement the explicitly specified adverse fill rules:
+
+- A gap through a long/short stop fills at the bar open; a non-gap stop touch fills at the stop price.
+- A target fills at the target price even when the bar opens through it favorably.
+- When both stop and target are touched in one candle, the stop wins.
+- Malformed OHLC open/close bounds are rejected.
+
+On consolidated local code HEAD `231b0dd512f6415c606236d05b132107468ef82d`, the integrated synthetic Gauntlet, worker-budget, and terminal-readiness suites pass 40/40. Runtime, repository portability, platform-independent test, Android release contract, JavaScript syntax, `git diff --check`, and PyYAML parsing of the four changed AIPOS YAML files passed.
+
+This is only the deterministic resolution contract. It is **not integrated into backtest execution**: the current research adapter strips candles to close-only `BacktestPoint`s, `StrategySignal` does not carry stop/target levels, and no approved level provider or risk-distance policy exists. I did not invent levels, modify PaperBroker, change eligibility, access real/sealed candles, or run an experiment. The `CLOSE_ONLY_BACKTEST` blocker remains, and P1 stays `IN_PROGRESS`.
+
+Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY / FAIL_CLOSED`.
+
+`node scripts/validate-aipos-yaml.js` could not load missing `js-yaml`. The worktree has no `node_modules` or built `dist`, so the TypeScript build and `tests/backtest-analytics.test.js` were not independently validated; a direct source-test attempt also stopped on extensionless TypeScript imports. Full `pnpm` validation and exact-head independent review remain pending. No dependency installation was attempted.

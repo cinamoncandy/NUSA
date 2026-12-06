@@ -41,12 +41,15 @@ owner_approved_followups:
   - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-TERMINAL-AUDIT-GATE
     status: IN_PROGRESS
     scope: "Metadata-only readiness checker for a future one-time holdout handoff; never reads data or authorizes execution."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-ADVERSE-SAMEBAR
+    status: IN_PROGRESS
+    scope: "Adverse same-bar resolver contract only; no inferred stop/target levels or runner integration."
 implementation_progress:
   updated_on: 2026-12-06
-  branch: codex/alpha-gauntlet-p1-terminal-audit-20261206
-  base_sha: c3c685c7f5a7cef3d3b3a7ae650405e925ce68bf
-  latest_code_commit: b56b912f02fc624363aff4b52375ff2f019f2047
-  completed_increment: "The optional per-trade initial-risk provenance, paired multi-market equal-weight execution, and bounded Gauntlet CLI increment are carried forward from separate work orders. This increment adds only a metadata-based terminal-holdout readiness check; it cannot read the tail, authorize an audit, or create eligibility or alpha authority."
-  validation: "Metadata-only terminal-audit readiness suite 5/5 PASS; changed JavaScript syntax and git diff --check PASS. Full repository preflight and static TypeScript build remain pending in the sparse worktree."
-  unresolved: "No configured per-trade initialRiskAmount provider exists, so net R remains unavailable. Stop/target OHLC execution is unsupported by the current signal/backtest API. V8 heap and input/output caps do not enforce process RSS, and direct in-process API calls remain unisolated. The new readiness helper never authorizes execution and does not authenticate attestations/custody or enforce durable single-use claims. Independent review and full validation remain pending."
-  next: "Keep full validation and exact-head independent review pending for completed increments; resolve evaluator/resource blockers and obtain separate custodian approval before any terminal audit. Do not inspect sealed data or run experiments. Keep the parent P1 work order IN_PROGRESS."
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: b0ac582457b837ecaeb33ddeaaa5ae8eefe06545
+  latest_code_commit: 231b0dd512f6415c606236d05b132107468ef82d
+  completed_increment: "The local review candidate carries per-trade risk provenance, equal-weight multi-market comparisons, bounded CLI work, metadata-only terminal-audit readiness, and the adverse gap/same-bar resolver contract. These changes do not create a risk provider, OHLC exit-level provider, eligibility, or audit authority."
+  validation: "On local code HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness suite 40/40 PASS. JS syntax, Node 24 runtime, repository portability, platform-independent tests, Android contract, git diff --check, and PyYAML parse of four changed AIPOS files PASS. Direct validate-aipos-yaml.js is blocked by missing js-yaml; TypeScript build/backtest analytics tests, full pnpm validation, and independent exact-head review remain pending."
+  unresolved: "No configured per-trade initialRiskAmount provider exists, so net R remains unavailable; candidate-level R aggregation is undefined. Stop/target levels are not supplied and research BacktestPoint remains close-only, so the adverse resolver is not part of actual runner execution. V8 heap/input/output caps do not enforce process RSS; direct in-process API calls remain unisolated. Terminal readiness never authorizes execution, does not authenticate evidence/custody, and has no durable one-time claim service. Full validation and independent review remain pending."
+  next: "Keep the integrated candidate P1_CORE_INCOMPLETE and NOT_ELIGIBLE. Resolve the missing risk/exit providers and compute isolation; complete exact-head validation and independent review before any algorithm comparison, and obtain separate custodian authorization before a one-time terminal audit. Do not inspect sealed data or run experiments."

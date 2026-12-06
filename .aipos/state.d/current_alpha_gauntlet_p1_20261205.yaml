@@ -1,19 +1,18 @@
 current_alpha_gauntlet_p1_20261205:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   status: IN_PROGRESS
-  branch: codex/alpha-gauntlet-p1-resource-isolation-20261206
-  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
-  code_commit: a9a27fa6c04edb880776ae0d93775eb6691bcf0e
-  validation: "Resource-budget synthetic Gauntlet suites 28/28 PASS; changed JavaScript syntax, platform-independent test scan, and git diff --check PASS. Full repository preflight, static TypeScript build, and exact-head independent review remain pending."
-  completed: "Walk-forward and parameter-robustness trial attempts are hash chained, sanitized, independently verified, and appendable through the existing bounded ledger writer. Failed fits remain FAIL/NOT_ELIGIBLE. The parameter-robustness CLI persists attempt records immediately and appends completed exploration summaries only after verification; direct in-memory runs retain a persistence-pending blocker."
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: b0ac582457b837ecaeb33ddeaaa5ae8eefe06545
+  code_commit: 231b0dd512f6415c606236d05b132107468ef82d
+  validation: "On local code HEAD 231b0dd512f6415c606236d05b132107468ef82d, integrated synthetic Gauntlet/worker/readiness suite 40/40 PASS. JS syntax, Node 24 runtime, repository portability, platform-independent tests, Android contract, git diff --check, and PyYAML parse of four changed AIPOS files PASS. Direct validate-aipos-yaml.js is blocked by missing js-yaml; TypeScript build/backtest analytics tests, full pnpm validation, and independent exact-head review remain pending."
+  completed: "The candidate branch locally combines optional per-trade risk provenance, equal-weight multi-market baseline, bounded CLI work, metadata-only terminal-audit readiness, and the adverse gap/same-bar resolver. It does not supply actual per-trade risk or exit levels, create eligibility, or authorize holdout execution."
   blockers:
-    - "A per-trade risk provenance contract is in progress under WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R; no actual risk-layer provider is configured, so Gauntlet R remains unavailable and candidates stay ineligible."
-    - "Close-only BacktestPoint cannot model adverse OHLC same-bar stop/target fills."
-    - "Synchronous runner does not enforce CPU, wall-time, or memory caps."
-    - "Frozen-finalist one-time terminal holdout audit remains pending."
+    - "No actual risk-layer provider supplies per-trade initialRiskAmount; candidate-level R aggregation also remains undefined, so Gauntlet R is unavailable and candidates remain ineligible."
+    - "Adverse gap/same-bar resolver is tested, but no stop/target level provider exists and actual runner integration remains close-only."
+    - "CLI wall/CPU/V8-heap/work/input/output caps exist, but process RSS and direct in-process API limits remain unenforced."
+    - "Terminal-audit readiness helper only checks metadata; it never authorizes execution, authenticates custody, or enforces durable one-time claims. No holdout audit occurred."
     - "Multi-market equal-weight implementation is committed at 675be015b2135fde6eb7d0b53161b42243758b0f under WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT; exact-head independent review and full validation remain pending. This does not claim improved performance or alpha discovery."
-    - "Gauntlet CLI resource limits are implemented under WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET; portable process RSS and direct in-process calls remain unbounded, and this does not claim improved performance or alpha discovery."
-    - "OHLC same-bar fills, hard CPU/wall/memory caps, and terminal-holdout audit remain open."
+    - "Equal-weight and other evaluator increments have not been independently reviewed or fully validated; no performance improvement or alpha discovery is claimed."
     - "Exact-head independent review and full validation remain pending."
-  next: "Keep exact-head reviews and full validation pending; continue only separately authorized evaluator contracts on separate branches. Do not inspect sealed data or run experiments; keep the parent P1 work order IN_PROGRESS."
+  next: "Resolve Net-R, stop/target-level, and resource isolation blockers; then validate and independently review the exact integrated head. Keep P1 IN_PROGRESS and all candidates NOT_ELIGIBLE; do not inspect sealed data or run experiments."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
