@@ -23,7 +23,7 @@ function baseRequest() {
     ],
     selectionMetric: "RETURN_OVER_DRAWDOWN",
     minimumTrades: 1,
-    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 5 }, latencyCandles: 0, riskPolicy: {} }
+    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
   };
 }
 
@@ -32,6 +32,34 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runWalkForwardRequest(request);
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+});
+
+test("the verifier rejects a below-floor request even when the runner returned a request-level failure", () => {
+  const request = baseRequest();
+  request.execution.executionCosts.slippageBps = 9;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "FAIL");
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("below 15 bps per side")));
+});
+
+test("the verifier detects a tampered execution cost basis", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  result.executionCostBasis.conditions[0].totalBpsPerSide = 1;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
+});
+
+test("the verifier rejects a missing execution cost basis", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  delete result.executionCostBasis;
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
 });
 
 test("the verifier detects a tampered window boundary", () => {

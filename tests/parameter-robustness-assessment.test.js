@@ -21,7 +21,7 @@ function baseRequest(mode = "FULL_SAMPLE") {
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]

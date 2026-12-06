@@ -20,7 +20,7 @@ function baseRequest(candleCount = 260) {
     ],
     selectionMetric: "RETURN_OVER_DRAWDOWN",
     minimumTrades: 1,
-    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 5 }, latencyCandles: 0, riskPolicy: {} }
+    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
   };
 }
 
@@ -28,6 +28,15 @@ test("a well-formed request is accepted (execution runs, may PASS or FAIL on tra
   const result = runWalkForwardRequest(baseRequest());
   assert.notEqual(result.failures?.length, undefined);
   assert.deepEqual(result.failures, []);
+  assert.equal(result.executionCostBasis.conditions[0].totalBpsPerSide, 15);
+});
+
+test("execution cost below 15 bps per side is rejected", () => {
+  const request = baseRequest();
+  request.execution.executionCosts.slippageBps = 9.99;
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.failures.some((message) => message.includes("at least 15 bps per side")));
 });
 
 test("missing schemaVersion is rejected", () => {

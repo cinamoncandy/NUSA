@@ -6,6 +6,49 @@
  * the result's own recorded numbers, using separate arithmetic.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+
+function expectedExecutionCostBasis(request) {
+  const conditions = request?.costConditions;
+  if (!Array.isArray(conditions)) return null;
+  const spreadBps = request?.execution?.executionCosts?.spreadBps ?? 0;
+  if (!Number.isFinite(spreadBps) || spreadBps < 0) return null;
+  const normalized = [];
+  for (const cost of conditions) {
+    if (!Number.isFinite(cost?.feeRate) || cost.feeRate < 0 || !Number.isFinite(cost?.slippageBps) || cost.slippageBps < 0) return null;
+    const feeBps = cost.feeRate * 10_000;
+    normalized.push({
+      name: cost.name,
+      feeBps,
+      spreadBps,
+      spreadCostBpsPerSide: spreadBps / 2,
+      slippageBps: cost.slippageBps,
+      totalBpsPerSide: feeBps + spreadBps / 2 + cost.slippageBps
+    });
+  }
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions: normalized
+  };
+}
+
+function verifyExecutionCostBasis(request, result, errors) {
+  const expected = expectedExecutionCostBasis(request);
+  if (!expected) return;
+  for (const condition of expected.conditions) {
+    if (condition.totalBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
+      errors.push(`request costConditions.${condition.name} is below ${MINIMUM_COST_BPS_PER_SIDE} bps per side`);
+    }
+  }
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!hasCalculatedResult) return;
+  if (result.executionCostBasis == null || canonicalHash(result.executionCostBasis) !== canonicalHash(expected)) errors.push("executionCostBasis does not match the independently recomputed request costs");
+  if (result.costConditions == null || canonicalHash(result.costConditions) !== canonicalHash(request.costConditions)) errors.push("result.costConditions do not match the request");
+  if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
+}
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
 
@@ -73,8 +116,14 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
 function verifyParameterRobustnessResult(request, result) {
   const errors = [];
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
-  if (result.status === "FAIL" && result.candidates.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
-  if (isGenericFamilyRequest(request)) return verifyGenericParameterRobustnessResult(request, result);
+  verifyExecutionCostBasis(request, result, errors);
+  if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
+    return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
+  }
+  if (isGenericFamilyRequest(request)) {
+    const generic = verifyGenericParameterRobustnessResult(request, result);
+    return { status: errors.length === 0 && generic.status === "PASS" ? "PASS" : "FAIL", errors: [...errors, ...generic.errors] };
+  }
 
   // Grid completeness + tuple uniqueness, rebuilt independently from the raw request.
   const expectedKeys = rebuildGridKeys(request.referenceParameters, request.neighborhood);

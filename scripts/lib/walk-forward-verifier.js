@@ -7,6 +7,43 @@
  * be baked into its own verifier.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+
+function expectedExecutionCostBasis(request) {
+  const execution = request?.execution;
+  const feeRate = execution?.feeRate;
+  const spreadBps = execution?.executionCosts?.spreadBps ?? 0;
+  const slippageBps = execution?.executionCosts?.slippageBps ?? 0;
+  if (![feeRate, spreadBps, slippageBps].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  const feeBps = feeRate * 10_000;
+  const condition = {
+    name: "BASE",
+    feeBps,
+    spreadBps,
+    spreadCostBpsPerSide: spreadBps / 2,
+    slippageBps,
+    totalBpsPerSide: feeBps + spreadBps / 2 + slippageBps
+  };
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions: [condition]
+  };
+}
+
+function verifyExecutionCostBasis(request, result, errors) {
+  const expected = expectedExecutionCostBasis(request);
+  if (!expected) return;
+  if (expected.conditions.some((condition) => condition.totalBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE)) {
+    errors.push(`request execution cost is below ${MINIMUM_COST_BPS_PER_SIDE} bps per side`);
+  }
+  const hasCalculatedResult = result.status !== "FAIL" || (result.windows?.length ?? 0) > 0;
+  if (!hasCalculatedResult) return;
+  if (result.executionCostBasis == null || canonicalHash(result.executionCostBasis) !== canonicalHash(expected)) errors.push("executionCostBasis does not match the independently recomputed request costs");
+  if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
+}
 
 function rebuildBoundaries(candles, windows) {
   const { trainingCandles, validationCandles, testCandles, stepCandles } = windows;
@@ -36,7 +73,8 @@ function verifyWalkForwardResult(request, result) {
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
   if (result.researchConclusion !== "EXPLORATION_ONLY") errors.push("researchConclusion must remain EXPLORATION_ONLY");
   if (result.promotionEligible !== false) errors.push("promotionEligible must remain false");
-  if (result.status === "FAIL" && result.windows.length === 0) return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
+  verifyExecutionCostBasis(request, result, errors);
+  if (result.status === "FAIL" && (result.windows?.length ?? 0) === 0) return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
 
   const candles = request.candles;
   const boundaries = rebuildBoundaries(candles, request.windows);

@@ -22,7 +22,7 @@ function baseRequest() {
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "FULL_SAMPLE" },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]
@@ -34,6 +34,34 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runParameterRobustnessRequest(request);
   const verification = verifyParameterRobustnessResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+});
+
+test("the verifier rejects under-floor costs on a request-level failure", () => {
+  const request = baseRequest();
+  request.costConditions[0].slippageBps = 9;
+  const result = runParameterRobustnessRequest(request);
+  assert.equal(result.status, "FAIL");
+  const verification = verifyParameterRobustnessResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("BASE is below 15 bps per side")));
+});
+
+test("the verifier detects a tampered execution cost basis", () => {
+  const request = baseRequest();
+  const result = runParameterRobustnessRequest(request);
+  result.executionCostBasis.conditions[0].totalBpsPerSide = 1;
+  const verification = verifyParameterRobustnessResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
+});
+
+test("the verifier rejects a missing cost basis", () => {
+  const request = baseRequest();
+  const result = runParameterRobustnessRequest(request);
+  delete result.executionCostBasis;
+  const verification = verifyParameterRobustnessResult(request, result);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("executionCostBasis")));
 });
 
 test("the verifier detects a missing candidate", () => {

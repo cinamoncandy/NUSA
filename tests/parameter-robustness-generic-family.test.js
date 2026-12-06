@@ -31,7 +31,7 @@ function request() {
     execution: { initialCash: 10_000_000, orderQuantity: 0.001, executionCosts: { spreadBps: 5 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "BOTH", oosWindows: { trainingCandles: 120, testCandles: 20, stepCandles: 20 } },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.00075, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.001, slippageBps: 30 },
     ],
@@ -44,6 +44,7 @@ test("generic robustness evaluates the exact precommitted RSI grid and verifies 
   assert.equal(result.status, "PASS", result.failures.join(","));
   assert.equal(result.strategyFamily, "rsi-mean-reversion");
   assert.equal(result.candidates.length, 4);
+  assert.ok(result.executionCostBasis.conditions.every((condition) => condition.totalBpsPerSide >= 15));
   assert.deepEqual(result.candidates.map((candidate) => candidate.candidateKey), ["rsi-14-25-75", "rsi-14-30-70", "rsi-7-25-75", "rsi-7-30-70"]);
   assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
 });

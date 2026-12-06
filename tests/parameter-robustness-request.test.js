@@ -21,7 +21,7 @@ function baseRequest() {
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "FULL_SAMPLE" },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]
@@ -31,6 +31,15 @@ function baseRequest() {
 test("a well-formed request runs without schema failures", () => {
   const result = runParameterRobustnessRequest(baseRequest());
   assert.deepEqual(result.failures, []);
+  assert.equal(result.executionCostBasis.conditions.find((condition) => condition.name === "BASE").totalBpsPerSide, 15);
+});
+
+test("each cost condition must reach the 15 bps per side floor", () => {
+  const request = baseRequest();
+  request.costConditions[0].slippageBps = 9.99;
+  const result = runParameterRobustnessRequest(request);
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.failures.some((message) => message.includes("BASE must charge at least 15 bps per side")));
 });
 
 test("missing schemaVersion is rejected", () => {
@@ -89,7 +98,7 @@ test("MODERATE cannot be less stressful than BASE", () => {
   const request = baseRequest();
   request.costConditions = [
     { name: "BASE", feeRate: 0.002, slippageBps: 30 },
-    { name: "MODERATE", feeRate: 0.0005, slippageBps: 5 },
+    { name: "MODERATE", feeRate: 0.0005, slippageBps: 10 },
     { name: "SEVERE", feeRate: 0.003, slippageBps: 40 }
   ];
   const result = runParameterRobustnessRequest(request);

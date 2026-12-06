@@ -76,6 +76,22 @@ test window is excluded, never padded, and never selected after seeing partial d
 Training, validation, and test never overlap by construction; the independent verifier
 re-derives every boundary from scratch and checks this directly.
 
+## Execution cost floor
+
+The Alpha Gauntlet P1 cost contract requires at least **15 bps per side** for every
+walk-forward request and every parameter-robustness condition. The input-level basis is
+`feeRate * 10,000 + spreadBps / 2 + slippageBps`: the Backtest Engine applies half of
+the quoted full spread and the configured slippage adversely on each side, plus fees.
+The runners record this component breakdown and hash it; their independent verifiers
+recompute it from the raw request and reject a below-floor request even when the runner
+returns a request-validation failure. BASE, MODERATE, and SEVERE retain their existing
+monotonic cost ordering.
+
+This floor makes the declared cost assumption inspectable; it does not add minimum-order,
+queue-position, liquidity, or partial-fill constraints. The reused engine still lacks
+those exchange fill constraints, so a passing cost-floor check is not execution realism
+or profitability evidence.
+
 ## Parameter selection
 
 1. Every parameter-grid candidate runs on the training window only, through the real

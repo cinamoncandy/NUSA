@@ -35,6 +35,8 @@ const { canonicalHash } = require("./canonical-hash.js");
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
 const VALIDATION_SHORTLIST_SIZE = 3;
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
@@ -47,6 +49,24 @@ function loadProductionModules(repositoryRoot) {
 
 function isPositiveInteger(value) { return Number.isInteger(value) && value > 0; }
 function isNonNegativeInteger(value) { return Number.isInteger(value) && value >= 0; }
+
+function buildExecutionCostBasis(execution) {
+  const spreadBps = execution.executionCosts?.spreadBps ?? 0;
+  const condition = {
+    name: "BASE",
+    feeBps: execution.feeRate * 10_000,
+    spreadBps,
+    spreadCostBpsPerSide: spreadBps / 2,
+    slippageBps: execution.executionCosts?.slippageBps ?? 0
+  };
+  condition.totalBpsPerSide = condition.feeBps + condition.spreadCostBpsPerSide + condition.slippageBps;
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions: [condition]
+  };
+}
 
 function validateRequest(request, modules) {
   const errors = [];
@@ -120,6 +140,14 @@ function validateRequest(request, modules) {
   const costs = execution.executionCosts ?? {};
   if (costs.spreadBps !== undefined && (!Number.isFinite(costs.spreadBps) || costs.spreadBps < 0)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
   if (costs.slippageBps !== undefined && (!Number.isFinite(costs.slippageBps) || costs.slippageBps < 0)) errors.push("execution.executionCosts.slippageBps must be a non-negative finite number");
+  if (Number.isFinite(execution.feeRate) && execution.feeRate >= 0
+    && Number.isFinite(costs.spreadBps ?? 0) && (costs.spreadBps ?? 0) >= 0
+    && Number.isFinite(costs.slippageBps ?? 0) && (costs.slippageBps ?? 0) >= 0) {
+    const costBpsPerSide = execution.feeRate * 10_000 + (costs.spreadBps ?? 0) / 2 + (costs.slippageBps ?? 0);
+    if (costBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
+      errors.push(`execution cost must be at least ${MINIMUM_COST_BPS_PER_SIDE} bps per side after fees, half-spread, and slippage`);
+    }
+  }
 
   return errors;
 }
@@ -376,6 +404,7 @@ function runWalkForwardRequest(request, options = {}) {
     riskPolicy: request.execution.riskPolicy,
     executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: request.execution.executionCosts?.slippageBps ?? 0 }
   };
+  const executionCostBasis = buildExecutionCostBasis(request.execution);
 
   const failures = [];
   const windowResults = [];
@@ -437,6 +466,7 @@ function runWalkForwardRequest(request, options = {}) {
     researchConclusion: "EXPLORATION_ONLY",
     promotionEligible: false,
     dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) },
+    executionCostBasis,
     windowPlan: {
       trainingCandles: request.windows.trainingCandles,
       validationCandles: request.windows.validationCandles,
@@ -469,6 +499,7 @@ function runWalkForwardRequest(request, options = {}) {
     datasetContentSha256: result.dataset.datasetContentSha256,
     windowPlanSha256: canonicalHash(windowsForHash),
     candidateGridSha256: canonicalHash(grid),
+    executionCostBasisSha256: canonicalHash(executionCostBasis),
     aggregateResultSha256: canonicalHash(aggregate)
   };
   return result;

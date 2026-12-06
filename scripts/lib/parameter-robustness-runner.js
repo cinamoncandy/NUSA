@@ -30,10 +30,33 @@ function loadProductionModules(repositoryRoot) {
 }
 
 const REQUIRED_COST_CONDITIONS = ["BASE", "MODERATE", "SEVERE"];
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 
 function isPositiveInteger(value) { return Number.isInteger(value) && value > 0; }
 function isNonNegativeInteger(value) { return Number.isInteger(value) && value >= 0; }
 function isFiniteNonNegative(value) { return typeof value === "number" && Number.isFinite(value) && value >= 0; }
+
+function buildExecutionCostBasis(request) {
+  const spreadBps = request.execution.executionCosts?.spreadBps ?? 0;
+  const conditions = request.costConditions.map((cost) => {
+    const entry = {
+      name: cost.name,
+      feeBps: cost.feeRate * 10_000,
+      spreadBps,
+      spreadCostBpsPerSide: spreadBps / 2,
+      slippageBps: cost.slippageBps
+    };
+    entry.totalBpsPerSide = entry.feeBps + entry.spreadCostBpsPerSide + entry.slippageBps;
+    return entry;
+  });
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions
+  };
+}
 
 function isPlainObject(value) { return value != null && typeof value === "object" && !Array.isArray(value); }
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
@@ -146,6 +169,8 @@ function validateRequest(request, modules) {
   const execution = request.execution ?? {};
   if (!Number.isFinite(execution.initialCash) || execution.initialCash <= 0) errors.push("execution.initialCash must be a positive finite number");
   if (execution.latencyCandles !== undefined && execution.latencyCandles !== 0) errors.push("execution.latencyCandles must be 0 (see scope note in file header)");
+  const spreadBps = execution.executionCosts?.spreadBps ?? 0;
+  if (!isFiniteNonNegative(spreadBps)) errors.push("execution.executionCosts.spreadBps must be a non-negative finite number");
 
   const evaluation = request.evaluation ?? {};
   if (!["FULL_SAMPLE", "WALK_FORWARD_OOS_WINDOWS", "BOTH"].includes(evaluation.mode)) errors.push(`evaluation.mode must be one of FULL_SAMPLE, WALK_FORWARD_OOS_WINDOWS, BOTH (got ${evaluation.mode})`);
@@ -166,6 +191,12 @@ function validateRequest(request, modules) {
     for (const condition of costConditions) {
       if (!isFiniteNonNegative(condition?.feeRate)) errors.push(`costConditions.${condition?.name}.feeRate must be a non-negative finite number`);
       if (!isFiniteNonNegative(condition?.slippageBps)) errors.push(`costConditions.${condition?.name}.slippageBps must be a non-negative finite number`);
+      if (isFiniteNonNegative(condition?.feeRate) && isFiniteNonNegative(condition?.slippageBps) && isFiniteNonNegative(spreadBps)) {
+        const costBpsPerSide = condition.feeRate * 10_000 + spreadBps / 2 + condition.slippageBps;
+        if (costBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
+          errors.push(`costConditions.${condition.name} must charge at least ${MINIMUM_COST_BPS_PER_SIDE} bps per side after fees, half-spread, and slippage`);
+        }
+      }
     }
     const byName = Object.fromEntries(costConditions.map((c) => [c?.name, c]));
     if (byName.BASE && byName.MODERATE && (byName.MODERATE.feeRate < byName.BASE.feeRate || byName.MODERATE.slippageBps < byName.BASE.slippageBps)) errors.push("costConditions.MODERATE must not be less stressful than BASE");
@@ -334,8 +365,9 @@ function runGenericParameterRobustnessRequest(request, modules, candles, points)
   if (references.some((reference) => reference.assessment === "ISOLATED_PEAK")) warnings.push("REFERENCE_ISOLATED_PEAK");
   if (references.some((reference) => reference.assessment === "UNSTABLE")) warnings.push("UNSTABLE_LOCAL_SURFACE");
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
-  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, references, candidates: candidateResults, aggregate, warnings, failures };
-  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references) };
+  const executionCostBasis = buildExecutionCostBasis(request);
+  const result = { schemaVersion: 1, requestId: request.id, status: failures.length === 0 ? "PASS" : "FAIL", strategyFamily: request.strategyFamily, dataset: { market: request.market, candleCount: candles.length, datasetContentSha256: modules.researchDataset.calculateCandleSha256(candles) }, referenceParameters: request.referenceParameters, candidateGrid: request.candidateGrid, costConditions: request.costConditions, executionCostBasis, references, candidates: candidateResults, aggregate, warnings, failures };
+  result.hashes = { requestSha256: canonicalHash(request), datasetContentSha256: result.dataset.datasetContentSha256, referenceParametersSha256: canonicalHash(request.referenceParameters), neighborhoodGridSha256: canonicalHash(request.candidateGrid), candidateResultsSha256: canonicalHash(candidateResults), aggregateResultSha256: canonicalHash(aggregate), referencesSha256: canonicalHash(references), executionCostBasisSha256: canonicalHash(executionCostBasis) };
   return result;
 }
 
@@ -486,6 +518,7 @@ function runParameterRobustnessRequest(request, options = {}) {
   if (references.some((r) => r.assessment === "UNSTABLE")) warnings.push("UNSTABLE_LOCAL_SURFACE");
   if (survivorsByCondition.SEVERE < survivorsByCondition.BASE * 0.5) warnings.push("SEVERE_COST_COLLAPSE_MAJORITY");
 
+  const executionCostBasis = buildExecutionCostBasis(request);
   const result = {
     schemaVersion: 1,
     requestId: request.id,
@@ -494,6 +527,7 @@ function runParameterRobustnessRequest(request, options = {}) {
     referenceParameters: request.referenceParameters,
     neighborhood: request.neighborhood,
     costConditions: request.costConditions,
+    executionCostBasis,
     references,
     candidates: candidateResults,
     aggregate,
@@ -507,7 +541,8 @@ function runParameterRobustnessRequest(request, options = {}) {
     neighborhoodGridSha256: canonicalHash(grid.map((c) => ({ shortWindow: c.shortWindow, longWindow: c.longWindow, valid: c.valid }))),
     candidateResultsSha256: canonicalHash(candidateResults),
     aggregateResultSha256: canonicalHash(aggregate),
-    referencesSha256: canonicalHash(references)
+    referencesSha256: canonicalHash(references),
+    executionCostBasisSha256: canonicalHash(executionCostBasis)
   };
   return result;
 }
