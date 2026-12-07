@@ -25,7 +25,7 @@ Local strict YAML parsing, official-link host allowlisting, and report whitespac
 
 ## Next permitted action
 
-Open one Draft PR, obtain non-author review, and request/await owner M1 provider, plan, budget and retention decision before any data collection or contact.
+Obtain non-author review on Draft PR #3469. Await the owner M1 provider, plan, budget and retention decision before any data collection or provider contact.
 
 Safety remains PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY and FAIL_CLOSED.
 
