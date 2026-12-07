@@ -1,19 +1,24 @@
 current_alpha_gauntlet_ledger_request_grid_repair_20261207:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: PUBLISHED_DRAFT_EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  status: P3_REVIEW_FIX_PUBLISHED_PENDING_EXACT_HEAD_CI
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   reviewed_parent: 8584d6920cd538b1489904623f576611896be9d9
   implementation_commit: fe51b085c2e20cd0bd0c539c96a74cad18d7b34a
   ci_verified_pr_head: 28b619a4ebd4c6d049ade31fcabbc454b6533278
+  p3_implementation_commit: 9642ab226a71b49f915fed3928dd1d2201dcd312
+  p3_parent_head: faf643c8480cd5bc5a2f8256ef0517925fc03ea5
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
-  change: "Derive new Walk-Forward and Parameter Robustness family-wise look counts from request grids while preserving failed attempts in the append-only ledger; fail closed on legacy unverified failures."
+  change: "P2 derives family-wise counts from request grids; P3 marks prior-count provenance, degenerate samples, research-only boundaries, and verifier scope explicitly."
   validation:
     focused_synthetic_suites: "PASS: 61/61 across seven suites"
     validate_full: PASS
     scoped_eslint: PASS
     diff_check: PASS
-    exact_head_ci_for_successor: "PASS at 28b619a4ebd4c6d049ade31fcabbc454b6533278: CI 47723850211; Actual PAPER 47723850197; Activation 47723850234; Transport 47723850151; Capability 47723850184; Broker 47723850159. CI had 13 successful checks and two optional skips."
+    exact_head_ci_for_p2_parent: "PASS at 28b619a4ebd4c6d049ade31fcabbc454b6533278: CI 47723850211; Actual PAPER 47723850197; Activation 47723850234; Transport 47723850151; Capability 47723850184; Broker 47723850159. CI had 13 successful checks and two optional skips."
+    p3_focused_local_tests: "PASS: 53 synthetic tests across six suites; two sandbox-blocked spawnSync cases were separately exercised by direct CLI runs."
+    p3_javascript_syntax_and_diff: PASS
+    p3_final_exact_head_ci: PENDING
     release_authorized_status: "ABSENT; combined commit status remains pending with zero legacy statuses"
     autopilot_event_bridge: "startup_failure on pull_request_target run 47723845661; logs not inspected and cause unverified"
     github_reviews: "None at recorded PR query; independent review is still required"
@@ -23,8 +28,9 @@ current_alpha_gauntlet_ledger_request_grid_repair_20261207:
     - "This repairs ledger look-count provenance; it does not complete the Alpha Gauntlet P1."
     - "The implementation commit is published as an ancestor of ci_verified_pr_head; PR #3456 remains Draft."
     - "Equal-weight multi-market baseline, valid risk-unit R-multiple, label-horizon validation, and adverse same-bar modeling remain open."
-    - "Previously reported P3 observations were not re-derived in this repair."
+    - "The verifier checks recorded summaries and internal consistency; it does not rerun raw-candle backtests or fills."
+    - "Pre-ledger search history remains unknown; remaining Alpha Gauntlet P1 items are still open."
   data_access: "Local tests used synthetic fixtures. The GitHub Actual PAPER Public-Market Runtime workflow passed at ci_verified_pr_head; its artifact and logs were not opened. No sealed, blind-window, or order-book data were accessed."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Obtain a fresh independent review of the successor code at the exact published head. Keep Draft; do not treat missing release authorization as satisfied."
+  next: "Check exact-head CI for the P3 successor, then obtain a fresh independent non-author review. Keep Draft; do not treat missing release authorization as satisfied."
   handoff: .aipos/handoffs/2026-12-07-alpha-gauntlet-ledger-count-repair.md

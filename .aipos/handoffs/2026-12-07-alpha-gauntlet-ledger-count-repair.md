@@ -28,4 +28,32 @@ The implementation and AIPOS record were published as fast-forward commits to th
 
 At 28b619a4ebd4c6d049ade31fcabbc454b6533278, exact-head workflows all passed: CI run 47723850211, Actual PAPER 47723850197, Activation 47723850234, Transport 47723850151, Capability 47723850184, and Broker 47723850159. CI check-runs were 13 success and two optional causal checks skipped. The separate Autopilot GitHub Event Bridge pull_request_target run 47723845661 had startup_failure; its logs and cause were not inspected.
 
-The protected-branch release authorization is still absent: the commit status response remains pending with zero legacy statuses, including no nusa/release-authorized context. GitHub showed no official PR review at the status query. Obtain a fresh independent review for the successor head and keep the PR Draft. The Work Order remains IN_PROGRESS; other P1 requirements and previously reported P3 observations remain outstanding. No profitability improvement is claimed.
+The protected-branch release authorization is still absent: the commit status response remains pending with zero legacy statuses, including no nusa/release-authorized context. GitHub showed no official PR review at the status query. Obtain a fresh independent review for the successor head and keep the PR Draft. The Work Order remains IN_PROGRESS; other P1 requirements remain outstanding. No profitability improvement is claimed.
+
+
+## Static review P3 follow-up (2026-12-07)
+
+P2 request-derived ledger accounting is published in commit
+`fe51b085c2e20cd0bd0c539c96a74cad18d7b34a`. This follow-up closes the four P3
+auditability items from the static review in implementation commit
+`9642ab226a71b49f915fed3928dd1d2201dcd312`:
+
+- Direct library inputs label prior look counts as caller supplied; the persisted CLIs
+  label them ledger verified only after validating the hash-chain anchor.
+- Degenerate candidate return series have a null sign-test p-value and
+  `NOT_ESTIMABLE_DEGENERATE_SERIES` status.
+- The import-surface regression guard covers desktop, packages, executor, autopilot,
+  Supabase, cloud/mobile, deploy, and workflow roots, and strips comments before scanning.
+- Both verifier results expose
+  `RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST`.
+
+Local verification on synthetic fixtures: 53 focused tests passed across six suites.
+Two subprocess-based CLI cases were blocked by sandbox `EPERM` in the test harness;
+both CLIs were separately run directly and returned runner and verifier PASS. JavaScript
+syntax checks, `git diff --check`, the AIPOS state-directory test, and direct parsing
+of changed AIPOS YAML passed. The final P3 exact-head CI is pending. No market,
+sealed/blind-window, order-book, or Actual PAPER artifact data was accessed, and no
+profitability improvement is claimed.
+
+PR #3456 remains OPEN / Draft. Independent non-author review, remaining P1 work, and
+PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED restrictions remain in effect.
