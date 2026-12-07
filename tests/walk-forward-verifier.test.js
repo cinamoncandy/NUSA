@@ -43,6 +43,26 @@ test("the verifier PASSes on an untouched result", () => {
   assert.ok(result.searchAdjustment.candidateOosReturnMatrixSha256);
 });
 
+test("the verifier rejects fractional top-level rejection counts within metric tolerance", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  const targetWindow = result.windows.find((window) => window.status === "PASS");
+
+  for (const segment of ["training", "validation", "test"]) {
+    const tampered = structuredClone(result);
+    const window = tampered.windows.find((candidate) => candidate.index === targetWindow.index);
+    const summary = window[segment].summary;
+    summary.rejectionCount += 5e-10;
+    window.hashes[`${segment}ResultSha256`] = canonicalHash(summary);
+
+    const verification = verifyWalkForwardResult(request, tampered);
+    assert.equal(verification.status, "FAIL", `${segment}: ${verification.errors.join("; ")}`);
+    assert.ok(verification.errors.some((message) => message.includes(
+      `window ${window.index} ${segment} rejectionCount must be a non-negative integer`
+    )), `${segment}: ${verification.errors.join("; ")}`);
+  }
+});
+
 test("the verifier detects a changed non-selected candidate OOS return matrix cell", () => {
   const request = baseRequest();
   const result = runWalkForwardRequest(request);

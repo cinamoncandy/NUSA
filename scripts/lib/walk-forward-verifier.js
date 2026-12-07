@@ -103,6 +103,7 @@ function verifyFillSummaries(result, errors) {
       const summary = window[segmentName]?.summary;
       if (summary == null) continue;
       if (!Number.isSafeInteger(summary.fillCount) || summary.fillCount < 0) errors.push(`window ${window.index} ${segmentName} fillCount must be a non-negative integer`);
+      if (!Number.isSafeInteger(summary.rejectionCount) || summary.rejectionCount < 0) errors.push(`window ${window.index} ${segmentName} rejectionCount must be a non-negative integer`);
       if (!Number.isSafeInteger(summary.partialFillCount) || summary.partialFillCount < 0 || summary.partialFillCount > summary.fillCount) {
         errors.push(`window ${window.index} ${segmentName} partialFillCount must be between zero and fillCount`);
       }
