@@ -1,0 +1,40 @@
+id: WO-RESEARCH-20261207-COHORT1-RECORDER-CONTINUITY
+title: "Alpha Lab cohort 1 recorder: root cause of the continuity stop and a reviewed recovery proposal (no gate change)"
+status: READY_FOR_REVIEW
+created: 2026-12-07
+implementation_branch: claude/cohort1-recorder-continuity-wo
+assignee: claude
+reviewer: owner
+owner_request: "2026-12-07: owner asked to propose a recovery for the cohort 1 recorder that does not weaken the guard."
+facts_read:
+  - "Workflow .github/workflows/research-alpha-lab-cohort1.yml (schedule 00:40 UTC) step 'Find the latest successful main-run checkpoint' requires the latest successful scheduled main run to have run_number == GITHUB_RUN_NUMBER - 1, otherwise it stops with 'Recorder continuity requires review: previous scheduled run is missing or failed'."
+  - "Run history of research-alpha-lab-cohort1.yml: run 1 (2026-12-01) success, run 2 (2026-12-02, id 46980132573) success, run 3 (2026-12-04 01:25 UTC, id 47243380820) failure, run 4 (2026-12-05, id 47498653041) failure, run 5 (2026-12-06 08:05 UTC, id 47626050151) failure."
+  - "ROOT CAUSE of run 3: the same step failed with 'failed to get jobs: HTTP 502: Server Error' while querying GET /repos/{repo}/actions/runs/46980132573/attempts/1/jobs for the previous run. This is a transient GitHub API error, not a missing checkpoint (artifacts have retention-days 90). The step has no retry, so one transient 502 failed run 3."
+  - "WHY IT STAYS BROKEN: after run 3 failed, the latest successful run is still run 2 (run_number 2). Run 4 needs a previous run_number of 3 and run 5 needs 4, so every later run is refused by the continuity guard, as designed. Run numbers never go back, so the chain cannot heal by itself."
+  - "The 2026-12-06 first signal date fell on run 5, so no cohort 1 observation was recorded for it. This note does not read any recorded data."
+  - "The cross-section recorder is a different matter: it stops with RECORDER_GENESIS_APPROVAL_REQUIRED because its owner-approved genesis marker is not initialized. That is an approval gate, not a failure, and is out of scope here."
+options:
+  - id: R1
+    what: "Harden the step only: wrap the gh api calls of that step in a bounded retry (at most 3 attempts, same request, short fixed delay) for HTTP 5xx and network errors, and keep every other outcome fail-closed. A persistent error or any non-transient result still fails. This reduces recurrence; it does not repair the existing chain."
+    gate_change: "None to the continuity rule. Only the transport of one read."
+  - id: R2
+    what: "Repair the existing chain with the guard unchanged: re-run the failed runs strictly in order 3, then 4, then 5 (Re-run failed jobs on each run, one at a time, waiting for success before the next). A re-run keeps its run_number, so after run 3 succeeds the guard accepts run 4 (previous = 3), then run 5, then the next scheduled run 6 (previous = 5)."
+    open_question: "What does a re-run record? If the recorder stamps observations with the time it runs rather than the original schedule day, the re-runs would record the re-run day, not 12-04, 12-05 and 12-06. The owner or the Alpha Lab author must say whether those three observations are acceptable as late records or must be marked as gaps before any re-run. Reading the recorder code and data model (not the data) answers this."
+    gate_change: "None."
+  - id: R3
+    what: "Accept the gap: leave runs 3 to 5 failed and add a reviewed, owner-approved continuity acknowledgment for the specific gap. This changes the guard and needs its own design and review."
+    gate_change: "Yes. Not recommended without a separate work order."
+recommendation: "R1 now (small, reviewable, no rule change), and decide R2 only after the open question is answered from the recorder's code and the pre-registration, by the owner. Do not run any workflow from this work order."
+not_changed:
+  - "Workflows, the continuity rule, any recorder data, the registry, anchors, thresholds, limits, capital, permissions, runtime, host. No workflow run, re-run or dispatch was performed."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+acceptance:
+  - "Owner chooses among R1, R2, R3 (recommended: R1, then R2 after the open question). Each chosen option becomes its own work order, Draft PR and independent review."
+unverified: "The recorder's behavior on re-run and what it records were not read; the data written by runs 1 and 2 was not opened."
