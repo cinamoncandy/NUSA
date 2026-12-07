@@ -26,12 +26,12 @@ current_alpha_lab_market_state_m1_20261207:
     direct_preflight_components: "Runtime, repository portability, platform-independent tests, Android contract, architecture, research architecture, architecture surfaces, AI zero-authority, and safety architecture passed."
     pnpm_preflight_wrapper: "Default invocation hit pnpm SQLite/registry failure. With dependency verification set to warn, underlying checks ran, then the wrapper exited because the AIPOS CLI's nested git ls-files subprocess returned EPERM; the official validator functions passed when supplied the tracked path list externally."
     strict_aipos_yaml: "PASS: 917 tracked/new AIPOS YAML files parsed with zero failures; 822 work-order statuses passed using the official validator functions with the tracked path list supplied externally after nested git returned EPERM."
-    exact_head_ci: REQUIRED_GREEN_ON_CURRENT_PR_HEAD_BEFORE_READY
+    exact_head_ci: PENDING_ON_CURRENT_PR_HEAD
     independent_non_author_claude_review: REQUIRED_BEFORE_READY
     profitability: NOT_TESTED
   not_verified:
     - "No OOS or PAPER performance effect was measured."
     - "Bar-close freshness does not prove actual collectableAt or provider receipt time."
     - "No blind-window, market, order-book, provider, model, or production data was read."
-  next: "Obtain a fresh non-author Claude review; immediately before any Ready transition, confirm required CI is green on the current exact PR head. Keep the PR Draft until both conditions are met."
+  next: "Verify required CI on the current PR head and obtain a fresh non-author Claude review; keep the PR Draft until both are satisfied."
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"

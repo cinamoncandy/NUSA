@@ -31,7 +31,7 @@ steps:
     verification:
       focused_synthetic_tests: "8 candidate cases and 2 import-boundary cases pass locally."
       repository_preflight: "Direct preflight components passed; 917 tracked/new AIPOS YAML files parsed with zero failures and 822 work-order statuses passed. The pnpm wrapper could not start because its SQLite store failed and registry access was unavailable."
-      exact_head_ci: PENDING
+      exact_head_ci: REQUIRED_GREEN_ON_CURRENT_PR_HEAD_BEFORE_READY
       independent_non_author_review: PENDING
       profitability: "NOT TESTED; no performance improvement claimed."
   - id: M2
