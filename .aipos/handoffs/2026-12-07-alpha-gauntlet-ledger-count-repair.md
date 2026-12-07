@@ -97,3 +97,16 @@ existing PR Draft. Remaining P1 gaps include multi-market equal-weight parity,
 a valid declared risk unit for net R-multiple, label-horizon derivation, and
 adverse same-bar modeling. Preserve `PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED`;
 no merge, deployment, risk change, or profitability claim is permitted.
+
+
+## Exact-head checkpoint after publication
+
+Commit `31e46e52fe6f9983af1313c57d957a3a6e25df30` is the current PR #3456
+head; the PR remains OPEN / Draft and unmerged. All six exact-head workflows
+passed: CI 47757143327, Actual PAPER 47757143299, Transport 47757143345,
+Activation 47757143379, Broker 47757143291, and Capability 47757143330. The
+CI's two optional causal jobs were skipped. The Actual PAPER evidence artifact
+and logs were not opened. No independent PR review has been submitted. The
+change improves recorded-summary consistency only; it is not a backtest rerun
+or profitability result. Remaining P1 work and PAPER_ONLY / ZERO_AUTHORITY /
+FAIL_CLOSED restrictions remain in force.

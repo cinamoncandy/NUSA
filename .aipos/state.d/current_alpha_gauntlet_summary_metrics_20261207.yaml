@@ -1,6 +1,6 @@
 current_alpha_gauntlet_summary_metrics_20261207:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_GUARDED_PUBLICATION
+  status: EXACT_HEAD_CI_PASS_REVIEW_PENDING
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   candidate_parent: eacd5c949192f94c7e386014466632addc2375c1
@@ -14,16 +14,19 @@ current_alpha_gauntlet_summary_metrics_20261207:
     direct_preflight: "PASS: runtime, portability, platform-independent tests, Android contract, work-order status, strict AIPOS YAML (922 files via the validator API; default CLI subprocess git listing is blocked by sandbox spawnSync EPERM)."
     pnpm_preflight_wrapper: "Not usable in isolated worktree: pnpm refuses the shared node_modules symlink; equivalent preflight validators ran directly."
     typescript_compile: "Attempted; emitted the required dist files but exited with missing React and React Native dependency type errors from the shared workspace installation. No TypeScript source changed."
-    exact_head_ci: PENDING_NOT_PUBLISHED
+    exact_head_ci: "PASS at published PR HEAD 31e46e52fe6f9983af1313c57d957a3a6e25df30; all six workflows succeeded; two optional causal jobs skipped"
     independent_review: PENDING
     performance_or_profitability_claim: NONE
     data_access: "Synthetic fixtures only; no market, sealed, blind-window, order-book, or Actual PAPER artifact data accessed."
   current_pr_truth:
     status: OPEN_DRAFT
     head_at_candidate_creation: eacd5c949192f94c7e386014466632addc2375c1
+    published_head: 31e46e52fe6f9983af1313c57d957a3a6e25df30
     prior_p2_p3_review_findings: "Already repaired in the current PR; not duplicated here."
+    exact_head_workflows: "CI 47757143327, Actual PAPER 47757143299, Transport 47757143345, Activation 47757143379, Broker 47757143291, Capability 47757143330: all success; causal-regression-contract and attest-causal-regression skipped"
+    actual_paper_evidence: "Workflow succeeded; artifact and logs not opened."
     submitted_reviews: NONE
   limitation: "Verifier checks recorded metrics and their duplicated summaries; it does not reconstruct fills from raw trade rows or rerun backtests from raw candles."
-  next: "Recheck PR HEAD eacd5c949192f94c7e386014466632addc2375c1, fast-forward this validated candidate to the existing Draft PR with an expected-head guard, then verify exact-head CI. Keep P1 incomplete, obtain a fresh independent review, and preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
+  next: "Obtain a fresh independent review of PR HEAD 31e46e52fe6f9983af1313c57d957a3a6e25df30; keep Draft and continue only non-conflicting P1 work. No profitability improvement is claimed; preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   handoff: .aipos/handoffs/2026-12-07-alpha-gauntlet-ledger-count-repair.md
