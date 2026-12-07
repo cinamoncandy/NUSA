@@ -160,3 +160,51 @@ test("owner 2026-12-03: the sphere has no event motion; a real rise only changes
   assert.match(src, /rotate\(v, yaw, LATTICE_TILT\)/, "the nodes only follow the turning");
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes");
 });
+
+test("owner 2026-12-03 (W): a node a ring has passed stays a little lit and fades over five seconds; nothing before the ring or after the window", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.match(src, /moving && live \? afterglow\(v, trails\.current, now\)/, "only with motion and live data");
+  assert.doesNotMatch(model.slice(model.indexOf("Afterglow (owner")), /Math\.random|Date\.now/, "pure");
+  const o = [0, 0, 1], p = { born: 1000, order: false, origin: o };
+  const v = [Math.sin(0.6), 0, Math.cos(0.6)]; // 0.6 rad from the origin
+  const passedAt = (0.6 / (Math.PI * 1.05)) * m.LATTICE_PULSE_MS;
+  assert.deepEqual(m.afterglow(v, [], 2000), { glow: 0, order: false }, "no ring, no glow");
+  assert.equal(m.afterglow(v, [p], 1000).glow, 0, "not born yet");
+  assert.equal(m.afterglow(v, [p], 1000 + passedAt - 5).glow, 0, "the ring has not reached the node yet");
+  const peak = m.afterglow(v, [p], 1000 + passedAt + 1).glow;
+  assert.ok(peak > 0.5 * m.LATTICE_AFTERGLOW_PEAK && peak <= m.LATTICE_AFTERGLOW_PEAK + 1e-9, `starts near the peak (${peak})`);
+  const mid = m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS / 2).glow;
+  assert.ok(mid > 0 && mid < peak, "fades");
+  assert.ok(Math.abs(mid - m.LATTICE_AFTERGLOW_PEAK * 0.5) < 1e-9, `half the window leaves half the peak (${mid})`);
+  assert.ok(Math.abs(m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS * 0.9).glow - m.LATTICE_AFTERGLOW_PEAK * 0.1) < 1e-9, "linear to the end");
+  assert.equal(m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS + 1).glow, 0, "gone after five seconds");
+  assert.equal(m.afterglow(v, [{ ...p, order: true }], 1000 + passedAt + 100).order, true, "an order ring leaves an order glow");
+  assert.equal(m.afterglow(v, [p], 1000 + passedAt + 100).order, false);
+  assert.ok(m.afterglow(v, [p, { ...p, born: 1500 }], 1000 + passedAt + 700).glow <= m.LATTICE_AFTERGLOW_PEAK + 1e-9, "several rings never exceed the peak");
+});
+
+test("owner 2026-12-03 (L): a 60 s tick ring leaves one tick per real rise at its second of the minute; it fades and is gone after a minute", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.match(src, /moving && live \? liveTicks\(ticks\.current, now\)\.map/, "only with motion and live data");
+  assert.match(src, /R \* 1\.07/); assert.match(src, /R \* 1\.15/);
+  assert.ok(0.42 * 1.15 < 0.5, "the ticks stay inside the canvas (ball radius is 0.42 of it)");
+  assert.doesNotMatch(model.slice(model.indexOf("Tick ring")), /Math\.random|Date\.now/, "pure");
+  assert.equal(m.tickAngle(0), 0, "second 0 is the top");
+  assert.ok(Math.abs(m.tickAngle(15_000) - Math.PI / 2) < 1e-12, "15 s is a quarter turn clockwise");
+  assert.ok(Math.abs(m.tickAngle(30_000) - Math.PI) < 1e-12);
+  assert.equal(m.tickAngle(60_000), 0, "a full minute wraps");
+  assert.ok(Math.abs(m.tickAngle(75_000) - Math.PI / 2) < 1e-12);
+  assert.ok(m.tickAngle(-1000) >= 0 && m.tickAngle(-1000) < 2 * Math.PI, "a negative time still lands on the ring");
+  assert.equal(m.tickAlpha(0), 1);
+  assert.ok(Math.abs(m.tickAlpha(30_000) - 0.6) < 1e-12);
+  assert.ok(m.tickAlpha(59_999) > 0.19 && m.tickAlpha(59_999) < 0.21, "about 0.2 at the end");
+  assert.equal(m.tickAlpha(60_000), 0, "gone at a minute");
+  assert.equal(m.tickAlpha(-1), 0, "not born yet");
+  const now = 100_000;
+  const ticks = [{ born: 30_000, kind: "decision" }, { born: 90_000, kind: "order" }, { born: 99_000, kind: "fill" }, { born: 120_000, kind: "decision" }];
+  assert.deepEqual(m.liveTicks(ticks, now).map((t) => t.kind), ["order", "fill"], "old ticks and not-yet-born ticks are dropped");
+  const many = Array.from({ length: 100 }, (_, i) => ({ born: 70_000 + i * 100, kind: "decision" }));
+  assert.equal(m.liveTicks(many, now).length, m.LATTICE_TICK_MAX, "at most the cap, newest kept");
+  assert.equal(m.liveTicks(many, now).at(-1).born, many.at(-1).born, "the newest tick is kept");
+  assert.equal(m.liveTicks(many, now)[0].born, many[60].born, "the oldest 60 are dropped by the cap");
+});
