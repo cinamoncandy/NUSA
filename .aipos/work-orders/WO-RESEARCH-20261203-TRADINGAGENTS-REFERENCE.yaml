@@ -1,0 +1,26 @@
+id: WO-RESEARCH-20261203-TRADINGAGENTS-REFERENCE
+title: "Reference note: TradingAgents multi-agent LLM framework (no adoption)"
+status: IN_PROGRESS
+created: 2026-12-03
+implementation_branch: claude/research-tradingagents-reference
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-03: owner shared a video of the TradingAgents project and asked for the multi-agent structure to be considered as a reference; recommended outcome: one documentation note and no code."
+objective: "Record what the project does, what it does not prove for NUSA, and which ideas could be evaluated later under zero AI authority."
+change:
+  - "docs/RESEARCH_TRADINGAGENTS_REFERENCE_2026-12-03.md (new research note)."
+not_changed:
+  - "Code, workflows, thresholds, limits, capital, permissions, secrets, host state, any external service or API key."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "validate-aipos-yaml, validate-repository-portability pass; documentation only."
+acceptance:
+  - "Owner decides whether any idea in section 5 becomes its own work order. Nothing is adopted by this note."
+unverified: "Later sections of the paper and the raw repository README were not read verbatim; the repository and paper describe different products."
