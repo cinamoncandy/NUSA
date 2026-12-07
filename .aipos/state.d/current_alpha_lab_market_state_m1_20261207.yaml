@@ -1,0 +1,34 @@
+current_alpha_lab_market_state_m1_20261207:
+  work_order: WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT
+  subtask: M1
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_REVIEW
+  owner_authorization: "Pure offline M1 implementation scope from the ready work order; no external provider, data, or model access."
+  branch: codex/wo-research-20261130-market-state-m1
+  base_main_sha: fe12efd55f817aa0c6b1008917dd422fc5e5b224
+  source_audit:
+    existing: "Orderbook feature code computes mid-price, spread, microprice, and imbalance; existing state/regime modules cover freshness, depth, volume, volatility, and deterministic regime classification."
+    missing: "No research-only aligned multi-timeframe direction candidate was found. Bar-close asOf is available; actual collection/availability time is not."
+  implementation:
+    files:
+      - scripts/alpha-lab/market-state-mtf.js
+      - tests/alpha-lab-market-state-mtf.test.js
+      - tests/alpha-lab-market-state-mtf-boundary.test.js
+      - .aipos/work-orders/WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT.yaml
+    claim: "Descriptive, pure research candidate only; not a forecast, strategy, profitability result, or operating signal."
+    no_runtime_wiring: true
+    no_external_or_model_calls: true
+  validation:
+    synthetic_candidate_and_boundary_tests: PASS
+    git_diff_check: PASS
+    direct_preflight_components: "Runtime, repository portability, platform-independent tests, Android contract, architecture, research architecture, architecture surfaces, AI zero-authority, and safety architecture passed."
+    pnpm_preflight_wrapper: "BLOCKED: pnpm SQLite store open error and npm registry access failure before scripts ran."
+    strict_aipos_yaml: "PASS: 917 tracked/new AIPOS YAML files parsed with zero failures; 822 work-order statuses passed using the official validator functions with the tracked path list supplied externally after nested git returned EPERM."
+    exact_head_ci: REQUIRED_BEFORE_READY
+    independent_non_author_claude_review: REQUIRED_BEFORE_READY
+    profitability: NOT_TESTED
+  not_verified:
+    - "No OOS or PAPER performance effect was measured."
+    - "Bar-close freshness does not prove actual collectableAt or provider receipt time."
+    - "No blind-window, market, order-book, provider, model, or production data was read."
+  next: "Finish strict YAML validation, publish the branch as one Draft PR, inspect exact-head CI, and keep Draft until a fresh non-author Claude review."
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
