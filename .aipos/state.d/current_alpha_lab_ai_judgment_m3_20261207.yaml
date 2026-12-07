@@ -1,12 +1,13 @@
 current_alpha_lab_ai_judgment_m3_20261207:
   work_order: WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT
   subtask: M3
-  status: LOCAL_VALIDATED_PENDING_DRAFT_PR
+  status: DRAFT_PR_OPEN
   owner_authorization: "Owner-approved pure-code M3 scope in the READY_FOR_REVIEW work order; no model call or external provider action."
   branch: codex/wo-research-20261130-market-state-m3
   base_main_sha: fe12efd55f817aa0c6b1008917dd422fc5e5b224
   implementation_commit_sha: 7ff5e1e24
-  pull_request: NOT_OPENED
+  pull_request: 3464
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3464
   scope: "Pre-outcome AI judgment schema and append-only event in the existing Alpha Lab checkpointed hash-chain registry; no app/runtime wiring."
   implementation:
     files:
@@ -31,9 +32,9 @@ current_alpha_lab_ai_judgment_m3_20261207:
     alpha_registry_synthetic_regressions: "39/39 passed"
     preflight: "PASS via pnpm_config_verify_deps_before_run=warn; no dependency install was performed (workspace clone has no node_modules)."
     validate_full: PASS
-    exact_head_ci: PENDING
+    exact_head_ci: PENDING_NEW_HEAD_AFTER_AIPOS_UPDATE
     independent_non_author_review: PENDING
   limitation: "Records are research observations only. Local registry time is not trusted-time attestation; the existing anchored registry must be available before any append. No AI forecast value or trading benefit is established."
-  blocker: "Draft PR not yet opened; exact-head CI and fresh non-author review remain required before Ready. Local validation used existing workspace dependencies with dependency installation disabled."
-  next: "Publish the validated claimed branch, open one Draft PR, then obtain exact-head CI and fresh non-author review."
+  blocker: "PR is Draft; exact-head CI for the final PR head and fresh non-author review remain required before Ready. Local validation used existing workspace dependencies with dependency installation disabled."
+  next: "Keep PR #3464 in Draft; verify exact-head CI after this AIPOS update and obtain fresh non-author review before any Ready transition."
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
