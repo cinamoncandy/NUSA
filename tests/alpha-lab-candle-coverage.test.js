@@ -1,8 +1,13 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const test = require("node:test");
 const { summarizeCoverageManifests, renderMarkdown } = require("../scripts/alpha-lab/candle-coverage.js");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.resolve(__dirname, "..");
 
 const stamp = (value) => Date.parse(value);
 
@@ -36,9 +41,10 @@ test("coverage summarizes discovery metadata, excludes holdback, and treats abse
     })
   ], { cutoffExclusiveUtc: "2026-11-05T00:00:00Z" });
 
-  assert.deepEqual(report.markets, ["KRW-BTC", "KRW-ETH"]);
+  assert.deepEqual(report.markets, ["KRW-BTC", "KRW-ETH", "KRW-SOL"]);
   assert.equal(report.intervals["1h"].markets[0].missingCandleCount, 1);
   assert.equal(report.intervals["1h"].markets[1].status, "NO_MANIFEST");
+  assert.equal(report.intervals["1h"].markets[2].status, "NO_MANIFEST");
   assert.equal(report.intervals["5m"].markets[0].status, "NO_MANIFEST");
   assert.equal(report.intervals["5m"].markets[1].observedCandleCount, 4);
   assert.equal(report.excludedSegmentsCrossingCutoff.length, 1);
@@ -84,4 +90,23 @@ test("holdback metadata is not dereferenced", () => {
     path: "synthetic-manifest.json", sha256: "a".repeat(64), document: { source: "upbit-public-60m", files }
   }]);
   assert.equal(report.intervals["1h"].markets[0].observedCandleCount, 1);
+});
+
+test("X1 stays outside product and operational import paths", () => {
+  const trackedFiles = execFileSync("git", ["ls-files", "-z"], {
+    cwd: ROOT,
+    encoding: "utf8"
+  }).split("\0").filter(Boolean);
+  const sourceFile = /\.(?:[cm]?js|jsx?|tsx?|json|ya?ml|sh|ps1|bat|cmd)$/i;
+  const testPath = /(?:^|\/)(?:tests?|__tests__)(?:\/|$)/i;
+  const testFile = /\.(?:test|spec)\.[^.]+$/i;
+  const boundaryPath = /^(?:apps\/|deploy\/|\.github\/|packages\/|services\/|scripts\/)/;
+  const x1Path = "scripts/alpha-lab/candle-coverage.js";
+  const importers = trackedFiles.filter((file) => {
+    if (!sourceFile.test(file) || testPath.test(file) || testFile.test(file) || file === x1Path) return false;
+    if (!boundaryPath.test(file) || file.startsWith("scripts/alpha-lab/")) return false;
+    return fs.readFileSync(path.join(ROOT, file), "utf8").includes("candle-coverage");
+  });
+
+  assert.deepEqual(importers, [], "product/shared/deploy/release source must not import the research-only X1 module");
 });

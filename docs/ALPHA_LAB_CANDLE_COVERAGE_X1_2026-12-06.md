@@ -1,7 +1,7 @@
 # Alpha Lab X1 — KRW candle coverage and gaps
 
-Report date: 2026-12-06 UTC  
-Protected cutoff: candles ending at or after 2026-11-05T00:00:00.000Z are excluded.  
+Report date: 2026-12-06 UTC
+Protected cutoff: candles ending at or after 2026-11-05T00:00:00.000Z are excluded.
 Inputs: tracked manifest metadata only; discovery segments only. No candle CSVs, holdout/hold-back segments, order-book data, or network fetches were used.
 
 ## Results

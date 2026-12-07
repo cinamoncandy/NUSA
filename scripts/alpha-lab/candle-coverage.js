@@ -64,6 +64,7 @@ function summarizeCoverageManifests(manifests, options = {}) {
   const cutoffExclusiveUtc = options.cutoffExclusiveUtc ?? DEFAULT_CUTOFF;
   const cutoffMs = parseUtc(cutoffExclusiveUtc, "cutoffExclusiveUtc");
   const selected = new Map();
+  const discoveredMarkets = new Set();
   const sourceManifests = [];
   const excludedCrossingCutoff = [];
 
@@ -86,6 +87,7 @@ function summarizeCoverageManifests(manifests, options = {}) {
       if (match == null) continue;
       const metadata = document.files[fileName];
       const [, market, interval] = match;
+      discoveredMarkets.add(market);
       const intervalMinutes = interval === "5m" ? 5 : 60;
       const entry = validateEntry(fileName, metadata, intervalMinutes);
       const intervalMs = INTERVALS[interval];
@@ -123,7 +125,7 @@ function summarizeCoverageManifests(manifests, options = {}) {
     }
   }
 
-  const markets = [...new Set([...selected.values()].map((item) => item.market))].sort();
+  const markets = [...discoveredMarkets].sort();
   const intervalResults = {};
   for (const interval of ["5m", "1h"]) {
     const byMarket = markets.map((market) => selected.get(`${market}|${interval}`) ?? {
