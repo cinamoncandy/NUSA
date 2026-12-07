@@ -20,8 +20,8 @@ function buildStatusFromRegistry(registryState) {
   return { schemaVersion: SCHEMA_VERSION, hypotheses };
 }
 
-function buildStatus(registryPath = DEFAULT_REGISTRY) {
-  return buildStatusFromRegistry(readRegistry(registryPath));
+function buildStatus(registryPath = DEFAULT_REGISTRY, checkpointPath) {
+  return buildStatusFromRegistry(readRegistry(registryPath, checkpointPath));
 }
 
 function serializeStatus(status) {
@@ -34,7 +34,7 @@ function runCli(argv = process.argv.slice(2), io = process, options = {}) {
     return 2;
   }
   try {
-    io.stdout.write(serializeStatus(buildStatus(options.registryPath)));
+    io.stdout.write(serializeStatus(buildStatus(options.registryPath, options.checkpointPath)));
     return 0;
   } catch (error) {
     io.stderr.write(`${error.message}\n`);

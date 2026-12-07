@@ -1,0 +1,57 @@
+current_windows_stable_publish_on_app_change_20261202:
+  work_order: WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+  source_work_order_pr: 3412
+  source_work_order_head: b329b26a984d3a137efb23e5ed393784b2a3cf7a
+  source_work_order_state: MERGED
+  owner_directed_implementation: true
+  status: DRAFT_PR_OPEN_PENDING_SUCCESSOR_HEAD_CI_AND_FRESH_NON_AUTHOR_REVIEW
+  branch: codex/WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+  pull_request: 3413
+  reviewed_head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+  current_main_sha_at_reconciliation: ae2c18172c99e3566abca32b0796a02dd911b47e
+  synchronization_merge_commit: 9847c9825799635259d04a6f10c131693e1d26ff
+  implementation_base_sha: 1728911d4a728badbbd20f699af4685dc187e61d
+  implementation_follow_up_commit: 6313f5d01
+  initial_implementation_commit: b32a204c27e415848e27794745ac5c7f2c75b6bb
+  line_ending_regression_commit: 600b277a7201e9ab4a6f754202ba823492376195
+  scope: windows_stable_workflow_run_app_change_filter
+  behavior: "workflow_run compares the nusa-windows target SHA to exact main; skip only for a complete, nonempty list all positively classified non-app; uncertainty publishes. workflow_dispatch remains unfiltered and always publishes."
+  non_app_paths: "docs/**, research/**, .aipos/**, root *.md, scripts/alpha-lab/**, tests/** (package files exclude tests)"
+  conservative_publish_cases: "unknown/app path, either side of rename app path, missing/invalid baseline, API error, incomplete/empty list, non-ancestor baseline, comparison file list at the 300-file API cap"
+  latest_review:
+    head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+    verdict: ACCEPT_WITH_CONDITIONS
+    blocking_findings: 0
+    p2: "Reconcile AIPOS current status with historical failures. The review reports code and release safeguards acceptable; AIPOS state/handoff are being updated here."
+    limitation: "Reviewer inspected the current code and CI but did not independently rerun local tests, mutation tests, or preflight."
+  prior_reviews:
+    - "2824ca38: ACCEPT WITH P2; earlier P2 follow-up findings were addressed in later commits."
+    - "0472d61a: ACCEPT WITH P2; CRLF normalization test gap was subsequently addressed by commit 6313f5d01."
+  historical_ci_failures:
+    - head: 90f9a34bebf5b189e404cfe10e56b430f5a2ac5
+      run: 46895060626
+      finding: "Windows workflow-text test assumed LF while Windows checkout supplied CRLF; fixed by testing normalized source forms."
+    - head: 7b9e336531def83706788ec2787936e67428f025
+      run: 46909111236
+      finding: "Repository portability rejected an absolute sandbox home path in AIPOS records; those path strings were removed."
+    - head: c762268581afbc41d8e02294b1e8ada09010ed04
+      run: 46910268781
+      finding: "Mutation-test source matching assumed LF on Windows; fixture now normalizes line endings."
+  exact_head_ci:
+    head: d68b8ac3f4450f1edf9f9eb910e670c543d1d329
+    result: "6/6 PASS, reported by the independent reviewer for this exact head."
+    runs:
+      - "CI 46920878729"
+      - "Actual PAPER Public-Market Runtime Evidence 46920878641"
+      - "Read-only Broker Credential Integration 46920878619"
+      - "Restricted LIVE Capability Surface Guard 46920878856"
+      - "Restricted LIVE Activation Rehearsal 46920878867"
+      - "Restricted LIVE Transport Credential Readiness 46920878625"
+    successor_head_status: "Pending after main synchronization and this AIPOS reconciliation; check CI on the live PR head, never on a prior SHA."
+  validation:
+    author_reported: "Focused Windows tests 45/45; the temporary mutation removing CRLF normalization failed the new regression test as intended; npm run preflight with NODE_PATH pointing to the repository-locked js-yaml 4.3.2 passed all five components; strict AIPOS YAML parsed 873 files; workflow authority-map (55), action-pin, platform-independent, repository portability, AIPOS drift and cross-AI conformance checks passed."
+    independently_reexecuted: "After synchronizing main: 45/45 focused Windows tests pass, including the mutation suite; npm run preflight, workflow authority-map, action-pin, platform-independent-test, and diff checks pass. The prior independent reviewer did not rerun their original local tests or preflight."
+    environment_limit: "Direct pnpm commands could not create the configured user-data directory; no dependencies were installed. The documented node --stdout CURRENT_TRUTH fallback succeeded."
+  limits: "The GitHub workflow was not dispatched and no live release publication was attempted. The compare API count invariants are fixture-tested; actual GitHub release/compare endpoint behavior remains unverified."
+  next: "After pushing this AIPOS-only reconciliation, verify CI for the resulting exact PR head and obtain a fresh non-author review for that head. Keep PR #3413 Draft; the owner decides Ready. Do not dispatch a release."
+  safety: PAPER_ONLY_liveAuthority_NONE_productionMutationAllowed_false_aiAuthority_ZERO_AUTHORITY

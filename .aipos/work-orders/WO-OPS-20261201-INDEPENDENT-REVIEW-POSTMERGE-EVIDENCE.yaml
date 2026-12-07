@@ -1,0 +1,60 @@
+id: WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
+title: Reconcile the owner-watched post-merge independent-review observation
+status: READY_FOR_REVIEW
+created: 2026-12-01
+implementation_branch: codex/WO-OPS-20261201-INDEPENDENT-REVIEW-POSTMERGE-EVIDENCE
+source_work_order: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+authority_impact: none
+objective: "Record the verified post-merge manual review workflow observation in AIPOS and close its stale pending state without retaining provider output or overstating what one successful call proves."
+scope:
+  - "Update the source work order, its state.d record, and a dated handoff with verified PR/run/comment metadata only."
+  - "Record that PR #3367 merged and that the owner-triggered post-merge run succeeded on that merge commit."
+  - "Record the sanitized comment's PR number, comment id, reviewed head, fixed verdict, and stale-at-creation metadata; treat it as historical to that exact head."
+  - "Add one AIPOS state entry for this documentation-only reconciliation."
+exclusions:
+  - "Do not read or retain workflow logs, downloaded artifacts, the raw API response, prompt, reviewer findings, full comment body, usage payload, or credentials."
+  - "Do not make another paid API call, post a comment, submit a review, approve, merge, mark ready, or change workflow/API permissions."
+  - "Do not change runtime, host, deployment, trading, Risk, order-path, capital, thresholds, or authority behavior."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+acceptance:
+  - "GitHub metadata confirms PR #3367 is merged at commit 99493ace62ce97acc5e744ac9bb6afecbd6aab03 and run 46534712936 is a successful owner-triggered workflow_dispatch on that commit."
+  - "The run metadata shows all three jobs succeeded; no logs or artifacts are opened."
+  - "The one bot comment on PR #3372 is recorded only by fixed metadata: comment id, created time, reviewed SHA, fixed verdict, and stale-at-creation value."
+  - "The source work order and its prior state entry no longer claim the post-merge live observation is pending; the historical REJECT is explicitly limited to its reviewed SHA."
+  - "The handoff states that successful delivery is not proof of reviewer accuracy and that no further paid call is required."
+  - "Relevant AIPOS validators and git diff --check pass; the PR remains Draft and no review or merge action is taken."
+validation:
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-aipos-work-order-provenance.js
+  - node scripts/validate-aipos-drift.js
+  - node scripts/validate-aipos-cross-ai-conformance.js
+  - node scripts/validate-repository-truth.js
+  - git diff --check
+validation_results:
+  local_aipos_yaml: PASS_866_FILES
+  work_order_provenance: PASS
+  architecture_aipos_drift: PASS
+  cross_ai_conformance: PASS
+  repository_architecture_truth: PASS
+  git_diff_check: PASS
+  pull_request: 3388
+  pull_request_state: OPEN_DRAFT
+  pull_request_mergeable_at_last_check: true
+  last_completed_exact_head_ci:
+    head_sha: 9e5ff88562637f81d9a2c7ad00296ad131d23885
+    result: PASS_ALL_NON_SKIPPED_CHECKS
+    workflow_runs:
+      ci: 46675510215
+      actual_paper: 46675510128
+      bridge: 46675506689
+      guard: 46675509934
+      readiness: 46675510042
+      rehearsal: 46675510115
+      verify: 46675509978
+    skipped_checks: [attest-causal-regression, causal-regression-contract, audit-dispatch-fallback]
+  note: "This AIPOS status update adds a documentation commit after the verified head; use GitHub checks for the exact current PR tip."
+unverified: "The independent-review comment's findings and the model's general accuracy were not inspected or measured. No raw provider response or artifact was read."
