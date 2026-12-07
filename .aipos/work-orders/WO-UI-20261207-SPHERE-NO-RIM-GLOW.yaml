@@ -1,0 +1,27 @@
+id: WO-UI-20261207-SPHERE-NO-RIM-GLOW
+title: "지금 판단 구: remove the rim glow"
+status: IN_PROGRESS
+created: 2026-12-07
+implementation_branch: claude/ui-sphere-no-rim-glow
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-07: owner asked to delete the rim glow after PR #3468."
+objective: "No rim glow ring around the decision sphere; glass shell, back blur and aurora tint stay."
+change:
+  - "apps/mobile/src/latticeSphere.tsx: remove the rim glow circle."
+  - "tests/mobile-lattice-sphere.test.js: pin that the rim glow is gone."
+not_changed:
+  - "Ball size, node positions, pulses, afterglow, glass, blur, aurora, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, AIPOS, portability."
+acceptance:
+  - "Owner asked directly; Ready right away."
+unverified: "No device rendering was inspected."

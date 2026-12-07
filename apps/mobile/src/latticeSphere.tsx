@@ -163,10 +163,6 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
           <SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(150,120,255,0.9)", "rgba(110,220,230,0.9)", "rgba(150,120,255,0.0)", "rgba(150,120,255,0.9)"]} positions={[0, 0.3, 0.65, 1]} />
         </Circle>
       </Group>
-      {/* Rim glow: the edge of the ball glows softly (static, the ball keeps its size). */}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.12} opacity={live ? 1 : legible ? 0.6 : 0.3}>
-        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.R * 1.12} colors={["rgba(143,211,242,0)", "rgba(143,211,242,0)", "rgba(143,211,242,0.26)", "rgba(170,150,255,0.16)", "rgba(143,211,242,0)"]} positions={[0, 0.7, 0.89, 0.95, 1]} />
-      </Circle>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: LATTICE_RIM_REST }]} opacity={live ? 0.95 : legible ? 0.6 : 0.3}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={2.4} strokeCap="round">
