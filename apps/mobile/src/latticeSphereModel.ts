@@ -193,5 +193,18 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
 
+/**
+ * Aurora tint (owner 2026-12-07, proposal 4): a faint violet/teal colour wash on the ball that drifts around it. It follows only the
+ * turning angle (no data, no randomness) at 0.6 of the turning speed, so it stands still whenever the sphere does. Radians, 0..2pi.
+ */
+export function auroraAngle(yaw: number): number {
+  if (!Number.isFinite(yaw)) return 0;
+  const a = (yaw * 0.6) % (Math.PI * 2);
+  return a < 0 ? a + Math.PI * 2 : a;
+}
+
+/** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
+export const LATTICE_BACK_BLUR = 1.2;
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;

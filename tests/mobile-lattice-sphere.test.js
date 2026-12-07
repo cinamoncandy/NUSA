@@ -189,3 +189,21 @@ test("owner 2026-12-07: the tick ring was removed; only the afterglow remains", 
   assert.doesNotMatch(model, /tickAngle|tickAlpha|liveTicks|LATTICE_TICK|LatticeTick/, "no tick ring in the model");
   assert.equal(typeof m.afterglow, "function", "the afterglow stays");
 });
+
+test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ball keeps its size and nothing new moves except the tint", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.match(src, /Rim glow/, "rim glow");
+  assert.match(src, /Glass shell/, "glass shell");
+  assert.match(src, /BUCKETS\[b\]!\.z < 0 \? <BlurMask blur=\{LATTICE_BACK_BLUR\}/, "only the back nodes are blurred");
+  assert.match(src, /rotate: scene\.aurora/, "the tint follows the turning angle");
+  assert.doesNotMatch(src, /scene\.R \* 1\.19/, "nothing outside the canvas");
+  assert.ok(src.includes("scene.R * 1.12"), "the glow stays inside the canvas (0.42 * 1.12 < 0.5)");
+  assert.doesNotMatch(model.slice(model.indexOf("Aurora tint")), /Math\.random|Date\.now/, "pure");
+  assert.equal(m.auroraAngle(0), 0);
+  assert.equal(m.auroraAngle(Number.NaN), 0);
+  assert.ok(Math.abs(m.auroraAngle(1) - 0.6) < 1e-12, "0.6 of the turning angle");
+  for (const y of [-50, -0.5, 3, 200]) { const a = m.auroraAngle(y); assert.ok(a >= 0 && a < Math.PI * 2); }
+  assert.equal(m.auroraAngle(m.LATTICE_REST_YAW), m.auroraAngle(m.LATTICE_REST_YAW), "still when the yaw is still");
+  assert.ok(m.LATTICE_BACK_BLUR > 0 && m.LATTICE_BACK_BLUR <= 2);
+});

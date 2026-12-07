@@ -1,0 +1,28 @@
+id: WO-UI-20261207-SPHERE-RIM-GLASS-DEPTH-AURORA
+title: "지금 판단 구: rim glow, glass shell, depth blur, aurora tint"
+status: IN_PROGRESS
+created: 2026-12-07
+implementation_branch: claude/ui-sphere-rim-arc-depth
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-07: owner chose proposals 1, 2, 3, 4 (rim glow, glass shell, depth blur, aurora tint); the data arc was dropped."
+objective: "Four static or turning-linked looks on the decision sphere; ball size, node positions and event rings unchanged."
+change:
+  - "apps/mobile/src/latticeSphere.tsx: rim glow ring, glass shell skin and highlight, blur on back nodes and back lines, aurora tint wash."
+  - "apps/mobile/src/latticeSphereModel.ts: auroraAngle (0.6 of the turning angle, pure) and LATTICE_BACK_BLUR."
+  - "tests/mobile-lattice-sphere.test.js: one pin test."
+not_changed:
+  - "Ball radius, node positions, pulses, afterglow, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word."
+unverified: "No device rendering was inspected; the look (tint strength, blur) may need tuning."
