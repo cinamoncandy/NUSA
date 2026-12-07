@@ -24,7 +24,7 @@ current_alpha_gauntlet_ledger_request_grid_repair_20261207:
     - "The implementation commit is published as an ancestor of ci_verified_pr_head; PR #3456 remains Draft."
     - "Equal-weight multi-market baseline, valid risk-unit R-multiple, label-horizon validation, and adverse same-bar modeling remain open."
     - "Previously reported P3 observations were not re-derived in this repair."
-  data_access: "Synthetic fixtures only; no market, sealed, blind-window, or order-book data accessed."
+  data_access: "Local tests used synthetic fixtures. The GitHub Actual PAPER Public-Market Runtime workflow passed at ci_verified_pr_head; its artifact and logs were not opened. No sealed, blind-window, or order-book data were accessed."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   next: "Obtain a fresh independent review of the successor code at the exact published head. Keep Draft; do not treat missing release authorization as satisfied."
   handoff: .aipos/handoffs/2026-12-07-alpha-gauntlet-ledger-count-repair.md

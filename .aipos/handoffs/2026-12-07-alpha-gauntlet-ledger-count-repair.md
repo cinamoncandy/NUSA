@@ -20,7 +20,7 @@ Implementation commit: fe51b085c2e20cd0bd0c539c96a74cad18d7b34a.
 - pnpm run validate:full: passed.
 - Scoped ESLint on the changed source and test files: passed.
 - git diff --check: passed.
-- Only synthetic fixtures were used. No market, sealed, blind-window, or order-book data was accessed.
+- Local tests used synthetic fixtures. The GitHub Actual PAPER Public-Market Runtime workflow ran and passed; its artifact and logs were not opened. No sealed, blind-window, or order-book data was accessed.
 
 ## Published exact-head checkpoint
 
