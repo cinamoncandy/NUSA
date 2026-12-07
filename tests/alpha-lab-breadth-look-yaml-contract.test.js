@@ -35,20 +35,19 @@ const bashWithGnuDate = (() => {
   return probe.status === 0 && probe.stdout.trim() === String(Date.parse("2027-01-05T03:00:00Z") / 1000);
 })();
 
-// Runs the REAL gate step in bash. `date -u +%s` (the current time) is replaced by FAKE_NOW; every other date call is the real date.
+// Runs the REAL gate step in bash. Only the current-time call `date -u +%s` is replaced by FAKE_NOW (a shell function loaded through
+// BASH_ENV, so no PATH or executable-bit tricks are needed and it works the same on Windows git-bash); every other date call is real.
 function runGate({ look, now, ref = "refs/heads/main" }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "breadth-gate-"));
   try {
-    const bin = path.join(dir, "bin");
-    fs.mkdirSync(bin);
-    const realDate = spawnSync("bash", ["-c", "command -v date"], { encoding: "utf8" }).stdout.trim();
-    fs.writeFileSync(path.join(bin, "date"), `#!/usr/bin/env bash
-if [ "$#" -eq 2 ] && [ "$1" = "-u" ] && [ "$2" = "+%s" ]; then echo "$FAKE_NOW"; exit 0; fi
-exec ${JSON.stringify(realDate)} "$@"
-`, { mode: 0o755 });
+    const envFile = path.join(dir, "fake-date.sh");
+    fs.writeFileSync(envFile, `date() {
+  if [ "$#" -eq 2 ] && [ "$1" = "-u" ] && [ "$2" = "+%s" ]; then printf '%s\\n' "$FAKE_NOW"; else command date "$@"; fi
+}
+`);
     const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", gateScript()], {
       encoding: "utf8",
-      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, LOOK: look, GITHUB_REF: ref, FAKE_NOW: String(now) },
+      env: { ...process.env, BASH_ENV: envFile.replace(/\\/g, "/"), LOOK: look, GITHUB_REF: ref, FAKE_NOW: String(now) },
     });
     return { status: result.status, stdout: result.stdout };
   } finally {
