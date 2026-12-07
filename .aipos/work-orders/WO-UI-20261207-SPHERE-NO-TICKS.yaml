@@ -1,0 +1,27 @@
+id: WO-UI-20261207-SPHERE-NO-TICKS
+title: "지금 판단 구: remove the tick ring (L), keep the afterglow (W)"
+status: IN_PROGRESS
+created: 2026-12-07
+implementation_branch: claude/ui-sphere-no-ticks
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-07: owner asked to delete the tick ring after it was merged (PR #3466)."
+objective: "No tick ring or ticks on the decision sphere; the afterglow of nodes a ring has passed stays."
+change:
+  - "apps/mobile/src/latticeSphere.tsx and latticeSphereModel.ts: remove the ticks ref, the tick marks, the thin ring and the tick helpers; keep afterglow."
+  - "tests/mobile-lattice-sphere.test.js: replace the tick tests with one pin that no tick ring exists and the afterglow remains."
+not_changed:
+  - "The afterglow, node colours, ball size and positions, the turning, floor light, rim, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests (45), mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Owner asked for this directly; Ready on the owner's word."
+unverified: "No device rendering was inspected."

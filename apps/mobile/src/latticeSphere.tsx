@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, buildLattice, liveTicks, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, tickAlpha, tickAngle, unrotate, type LatticePulse, type LatticeTick, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -46,9 +46,8 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
   }, [turning]);
   const pulses = useRef<readonly LatticePulse[]>([]);
   const fillAt = useRef<number | null>(null);
-  // Afterglow keeps the rings a few seconds longer than they travel; ticks keep one mark per real rise for a minute.
+  // Afterglow keeps the rings a few seconds longer than they travel.
   const trails = useRef<readonly LatticePulse[]>([]);
-  const ticks = useRef<readonly LatticeTick[]>([]);
   const lastDecisions = useRef<number | null>(decisionCount);
   const lastOrders = useRef<number | null>(orderCount);
   const lastFills = useRef<number | null>(fillCount);
@@ -72,7 +71,6 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     if (fresh.length === 0) return;
     pulses.current = [...pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_STATIC_MS), ...fresh].slice(-LATTICE_MAX_PULSES);
     trails.current = [...trails.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS), ...fresh].slice(-LATTICE_MAX_PULSES);
-    ticks.current = liveTicks([...ticks.current, ...fresh.map((p) => ({ born: p.born, kind: p.order ? "order" as const : "decision" as const }))], now);
     setFrame((n) => n + 1);
     setKick((n) => n + 1);
     settleLater();
@@ -83,7 +81,6 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     lastFills.current = fillCount;
     if (n === 0) return;
     fillAt.current = Date.now();
-    ticks.current = liveTicks([...ticks.current, { born: fillAt.current, kind: "fill" as const }], fillAt.current);
     setFrame((k) => k + 1);
     setKick((k) => k + 1);
     settleLater();
@@ -98,8 +95,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       const now = Date.now();
       pulses.current = pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS);
       trails.current = trails.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS);
-      ticks.current = liveTicks(ticks.current, now);
-      const animating = pulses.current.length > 0 || trails.current.length > 0 || ticks.current.length > 0 || (fillAt.current != null && now - fillAt.current < LATTICE_FILL_MS);
+      const animating = pulses.current.length > 0 || trails.current.length > 0 || (fillAt.current != null && now - fillAt.current < LATTICE_FILL_MS);
       if (!turning && !animating) { setFrame((n) => n + 1); return; }
       if (ts - last >= 33) { last = ts; setFrame((n) => n + 1); }
       handle = requestAnimationFrame(loop);
@@ -118,12 +114,8 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     // The ball, its nodes and its lines never move on an event; only the turning below moves them.
     const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
-    // Afterglow and ticks show only with motion allowed and live data; they change brightness and add marks, never positions.
+    // The afterglow shows only with motion allowed and live data; it changes brightness, never positions.
     const glows = lattice.vertices.map((v) => (moving && live ? afterglow(v, trails.current, now) : { glow: 0, order: false }));
-    const tickMarks = moving && live ? liveTicks(ticks.current, now).map((t) => {
-      const angle = tickAngle(t.born), sin = Math.sin(angle), cos = Math.cos(angle);
-      return { x1: cx + sin * R * 1.07, y1: cy - cos * R * 1.07, x2: cx + sin * R * 1.15, y2: cy - cos * R * 1.15, alpha: tickAlpha(now - t.born), kind: t.kind };
-    }) : [];
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
@@ -144,7 +136,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, lit, tickMarks };
+    return { cx, cy, R, front, back, plain, lit };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -177,8 +169,6 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
-      {scene.tickMarks.length > 0 ? <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.07} style="stroke" strokeWidth={0.8} color={latticePalette.ice} opacity={0.22} /> : null}
-      {scene.tickMarks.map((t, i) => <Path key={`t${i}`} path={`M ${t.x1} ${t.y1} L ${t.x2} ${t.y2}`} style="stroke" strokeWidth={2} strokeCap="round" color={t.kind === "order" ? wavePalette.pink : t.kind === "fill" ? latticePalette.white : latticePalette.ice} opacity={t.alpha} />)}
     </Canvas>
   </View>;
 }
