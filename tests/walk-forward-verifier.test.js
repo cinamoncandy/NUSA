@@ -303,3 +303,92 @@ test("the verifier detects a missing window", () => {
   assert.equal(verification.status, "FAIL");
   assert.ok(verification.errors.some((m) => m.includes("missing window") || m.includes("mismatch")));
 });
+
+test("the verifier rejects trade metrics that disagree with duplicated window summaries after hashes are resealed", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  const cases = [
+    {
+      metricField: "fillCount",
+      summaryField: "fillCount",
+      mutate: (metrics, aggregate) => {
+        metrics.fillCount += 1;
+        if (aggregate) aggregate.fillCount += 1;
+      }
+    },
+    {
+      metricField: "rejectionCount",
+      summaryField: "rejectionCount",
+      mutate: (metrics, aggregate) => {
+        metrics.rejectionCount += 1;
+        if (aggregate) aggregate.rejectionCount += 1;
+      }
+    },
+    {
+      metricField: "spreadCost",
+      summaryField: "spreadCost",
+      mutate: (metrics, aggregate) => {
+        metrics.spreadCost += 1;
+        metrics.totalTradingCost += 1;
+        if (aggregate) {
+          aggregate.spreadCost += 1;
+          aggregate.totalTradingCost += 1;
+        }
+      }
+    },
+    {
+      metricField: "slippageCost",
+      summaryField: "slippageCost",
+      mutate: (metrics, aggregate) => {
+        metrics.slippageCost += 1;
+        metrics.totalTradingCost += 1;
+        if (aggregate) {
+          aggregate.slippageCost += 1;
+          aggregate.totalTradingCost += 1;
+        }
+      }
+    },
+    {
+      metricField: "totalTradingCost",
+      summaryField: "totalTradingCost",
+      mutate: (metrics, aggregate) => {
+        metrics.spreadCost += 1;
+        metrics.totalTradingCost += 1;
+        if (aggregate) {
+          aggregate.spreadCost += 1;
+          aggregate.totalTradingCost += 1;
+        }
+      }
+    },
+    {
+      metricField: "turnoverFractionOfInitialEquity",
+      summaryField: "turnover",
+      mutate: (metrics, aggregate) => {
+        metrics.turnoverFractionOfInitialEquity += 1;
+        if (aggregate) {
+          aggregate.turnoverFractionOfInitialEquityAcrossWindows += 1;
+          aggregate.meanTurnoverFractionOfInitialEquityPerWindow += 1
+            / result.windows.filter((window) => window.status === "PASS").length;
+        }
+      }
+    }
+  ];
+
+  for (const testCase of cases) {
+    for (const segment of ["training", "validation", "test"]) {
+      const tampered = structuredClone(result);
+      const window = tampered.windows[0];
+      const summary = window[segment].summary;
+      const aggregate = segment === "test" ? tampered.aggregate.tradeMetrics : null;
+      testCase.mutate(summary.tradeMetrics, aggregate);
+      window.hashes[`${segment}ResultSha256`] = canonicalHash(summary);
+      if (aggregate) tampered.hashes.aggregateResultSha256 = canonicalHash(tampered.aggregate);
+
+      const verification = verifyWalkForwardResult(request, tampered);
+      assert.equal(verification.status, "FAIL", `${segment}.${testCase.metricField}`);
+      assert.ok(verification.errors.some((message) => message.includes(
+        `tradeMetrics.${testCase.metricField} does not match summary.${testCase.summaryField}`
+      )), `${segment}.${testCase.metricField}: ${verification.errors.join("; ")}`);
+    }
+  }
+});

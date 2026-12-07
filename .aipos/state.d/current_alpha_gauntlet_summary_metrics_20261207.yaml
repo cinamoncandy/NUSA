@@ -1,0 +1,29 @@
+current_alpha_gauntlet_summary_metrics_20261207:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_GUARDED_PUBLICATION
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  candidate_parent: eacd5c949192f94c7e386014466632addc2375c1
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "The walk-forward verifier cross-checks six duplicated tradeMetrics/window summary fields; no execution or selection behavior changes."
+  validation:
+    focused_suites: "PASS 35/35 direct test cases: aggregate 11/11, verifier 22/22, deterministic in-process cases 2/2. The two subprocess CLI cases hit sandbox spawnSync EPERM under node:test; equivalent direct CLI runner/verifier and overwrite-guard checks passed with synthetic fixtures."
+    scoped_eslint: PASS
+    javascript_syntax: PASS
+    diff_check: PASS
+    direct_preflight: "PASS: runtime, portability, platform-independent tests, Android contract, work-order status, strict AIPOS YAML (922 files via the validator API; default CLI subprocess git listing is blocked by sandbox spawnSync EPERM)."
+    pnpm_preflight_wrapper: "Not usable in isolated worktree: pnpm refuses the shared node_modules symlink; equivalent preflight validators ran directly."
+    typescript_compile: "Attempted; emitted the required dist files but exited with missing React and React Native dependency type errors from the shared workspace installation. No TypeScript source changed."
+    exact_head_ci: PENDING_NOT_PUBLISHED
+    independent_review: PENDING
+    performance_or_profitability_claim: NONE
+    data_access: "Synthetic fixtures only; no market, sealed, blind-window, order-book, or Actual PAPER artifact data accessed."
+  current_pr_truth:
+    status: OPEN_DRAFT
+    head_at_candidate_creation: eacd5c949192f94c7e386014466632addc2375c1
+    prior_p2_p3_review_findings: "Already repaired in the current PR; not duplicated here."
+    submitted_reviews: NONE
+  limitation: "Verifier checks recorded metrics and their duplicated summaries; it does not reconstruct fills from raw trade rows or rerun backtests from raw candles."
+  next: "Recheck PR HEAD eacd5c949192f94c7e386014466632addc2375c1, fast-forward this validated candidate to the existing Draft PR with an expected-head guard, then verify exact-head CI. Keep P1 incomplete, obtain a fresh independent review, and preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  handoff: .aipos/handoffs/2026-12-07-alpha-gauntlet-ledger-count-repair.md

@@ -57,3 +57,43 @@ profitability improvement is claimed.
 
 PR #3456 remains OPEN / Draft. Independent non-author review, remaining P1 work, and
 PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED restrictions remain in effect.
+
+## Trade-metric summary consistency follow-up
+
+The current PR parent was rechecked at `eacd5c949192f94c7e386014466632addc2375c1`.
+The earlier static-review P2 and P3 findings were already fixed in the existing
+PR, so this follow-up does not duplicate them. A separate accounting consistency
+gap remained: the verifier checked calculations within `tradeMetrics`, and some
+other duplicated fields, but did not compare fill count, rejection count, spread
+cost, slippage cost, total trading cost, and turnover with the enclosing window
+summary.
+
+The verifier now checks those six duplicated values. The synthetic regression
+changes each value in training, validation, and test summaries, keeps the
+underlying metric arithmetic and pooled test metrics consistent, reseals the
+window and aggregate hashes, and confirms rejection on the cross-summary check.
+This strengthens report integrity only. It does not recompute fills from raw
+trades or candles, alter execution assumptions, or establish profitability.
+
+On the isolated PR-head worktree, direct test execution passed 35/35 cases:
+walk-forward aggregate 11/11, verifier 22/22, and the two in-process determinism
+cases 2/2. The two determinism CLI subprocess cases could not run inside
+`node:test` because the sandbox returned `spawnSync EPERM`; the equivalent direct
+synthetic CLI run and verifier passed, and a second direct invocation confirmed
+the output-overwrite guard. Scoped ESLint, syntax checks, and `git diff --check`
+passed. Runtime, portability, platform-independent, Android contract, and
+work-order status validators passed. Strict AIPOS YAML passed for 922 files via
+the validator API; the validator CLI's nested `git` listing was blocked by the
+same sandbox `spawnSync EPERM`. The `pnpm run preflight` wrapper also cannot use
+the isolated worktree's shared `node_modules` symlink. The TypeScript build
+emitted the needed dist files but returned errors for missing React / React
+Native dependencies in the shared workspace install; this change touches
+JavaScript only. No market, sealed, blind-window, order-book, or Actual PAPER
+artifact data was accessed.
+
+The code and AIPOS record are based on current PR parent `eacd5c949192f94c7e386014466632addc2375c1`.
+Exact-head CI and independent review for this follow-up remain pending. Keep the
+existing PR Draft. Remaining P1 gaps include multi-market equal-weight parity,
+a valid declared risk unit for net R-multiple, label-horizon derivation, and
+adverse same-bar modeling. Preserve `PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED`;
+no merge, deployment, risk change, or profitability claim is permitted.

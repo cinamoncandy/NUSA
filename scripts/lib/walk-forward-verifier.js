@@ -168,6 +168,19 @@ function verifyTradeMetrics(summary, errors, label) {
     || !sameMetric(metrics.totalTradingCost, metrics.feesPaid + metrics.spreadCost + metrics.slippageCost)) {
     errors.push(`${label}: totalTradingCost does not match its fee, spread, and slippage components`);
   }
+  const duplicatedSummaryFields = [
+    ["fillCount", "fillCount"],
+    ["rejectionCount", "rejectionCount"],
+    ["spreadCost", "spreadCost"],
+    ["slippageCost", "slippageCost"],
+    ["totalTradingCost", "totalTradingCost"],
+    ["turnoverFractionOfInitialEquity", "turnover"]
+  ];
+  for (const [metricField, summaryField] of duplicatedSummaryFields) {
+    if (!sameMetric(metrics[metricField], summary[summaryField])) {
+      errors.push(`${label}: tradeMetrics.${metricField} does not match summary.${summaryField}`);
+    }
+  }
   if (!Number.isFinite(metrics.exposureFractionOfTestWindow) || metrics.exposureFractionOfTestWindow < 0 || metrics.exposureFractionOfTestWindow > 1) {
     errors.push(`${label}: exposureFractionOfTestWindow must be between 0 and 1`);
   }
