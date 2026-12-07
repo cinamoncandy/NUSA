@@ -51,7 +51,7 @@ Local verification on synthetic fixtures: 53 focused tests passed across six sui
 Two subprocess-based CLI cases were blocked by sandbox `EPERM` in the test harness;
 both CLIs were separately run directly and returned runner and verifier PASS. JavaScript
 syntax checks, `git diff --check`, the AIPOS state-directory test, and direct parsing
-of changed AIPOS YAML passed. The final P3 exact-head CI is pending. No market,
+of changed AIPOS YAML passed. The final P3 exact-head workflows passed at `26a0dc6beed702f64120061ac33e633cd4bc734f`: CI 47725988497, Actual PAPER 47725988541, Activation 47725988520, Transport 47725988586, Capability 47725988545, and Broker 47725988524. Two optional causal jobs were skipped. The Actual PAPER artifact and logs were not opened. No market,
 sealed/blind-window, order-book, or Actual PAPER artifact data was accessed, and no
 profitability improvement is claimed.
 
