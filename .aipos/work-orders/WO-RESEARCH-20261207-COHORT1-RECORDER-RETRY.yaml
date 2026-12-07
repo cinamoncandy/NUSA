@@ -1,0 +1,27 @@
+id: WO-RESEARCH-20261207-COHORT1-RECORDER-RETRY
+title: "Alpha Lab cohort 1 recorder: bounded retry for transient reads in the continuity step (option R1)"
+status: IN_PROGRESS
+created: 2026-12-07
+implementation_branch: claude/cohort1-recorder-retry
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-07: owner said to proceed after the recorder continuity proposal (WO-RESEARCH-20261207-COHORT1-RECORDER-CONTINUITY, PR #3462). The recommended option R1 is implemented; R2 (re-running failed runs 3, 4 and 5) and R3 are NOT part of this work order."
+objective: "Stop a single transient GitHub API 5xx from breaking the cohort 1 recorder's continuity chain, without changing the continuity rule."
+change:
+  - ".github/workflows/research-alpha-lab-cohort1.yml, step 'Find the latest successful main-run checkpoint': a local gh_read helper repeats the same read-only call up to 3 times (10 s apart) for the three reads of that step (run list, artifact list, gh run view --log). A persistent failure still fails the step."
+  - "tests/alpha-lab-cohort1-continuity-retry.test.js (new): runs the real step script in bash with stubbed gh and sleep."
+not_changed:
+  - "The continuity rule (run_number == GITHUB_RUN_NUMBER - 1), the first-checkpoint cut-off, the unexpired-artifact requirement, the anchor check, permissions, triggers, action pins, any recorder data, the registry, thresholds, limits, capital, runtime, host. No workflow was run or re-run."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "node --test tests/alpha-lab-cohort1-continuity-retry.test.js tests/alpha-lab-cohort1.test.js tests/alpha-lab-status-publisher-workflow.test.js: 24 pass. Mutations (single attempt, five attempts, swallowing the final failure) are caught. validate-workflow-action-inputs, validate-workflow-action-pins, validate-workflow-authority-map, AIPOS, portability and platform-independent tests pass."
+acceptance:
+  - "Independent non-author review of the exact head. This PR does not repair the already broken chain; that needs the owner's decision on R2."
+unverified: "Real GitHub 5xx behaviour and whether a 3 x 10 s window covers a real outage are not tested. The existing chain (runs 3 to 5) stays broken until R2 or another reviewed recovery is chosen."
