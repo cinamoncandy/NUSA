@@ -50,6 +50,7 @@ test("result ledger reuses Alpha Lab chain and binds the exact exploration outpu
     assert.equal(first.parameters.declaredLookCount, result.aggregate.lookAccounting.declaredLookCount);
     assert.equal(first.parameters.observedLookCount, result.aggregate.lookAccounting.observedLookCount);
     assert.equal(first.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.equal(first.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
     assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: first.hash }), {
       priorDeclaredLookCount: input.parameterGrid.length,
       priorLookCountFallbackRows: 0,
@@ -102,7 +103,7 @@ test("family-wise look counting uses the conservative legacy declared count for 
       ideaId: "legacy-wf",
       variantId: "legacy-wf-v1",
       kept: false,
-      parameters: { experimentKind: "WALK_FORWARD", declaredLookCount: 37 }
+      parameters: { experimentKind: "WALK_FORWARD", declaredLookCount: 37, familywiseLookCount: 1 }
     }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH }, true);
     assert.deepEqual(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash }), {
       priorDeclaredLookCount: 37,
@@ -110,6 +111,57 @@ test("family-wise look counting uses the conservative legacy declared count for 
       countedRows: 1,
       verifiedLedgerRows: 1
     });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy failed rows fail closed when their request grid cannot be reconstructed", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-legacy-unverified-look-count-"));
+  try {
+    const cases = [
+      { verificationStatus: "FAIL" },
+      { resultStatus: "FAIL" }
+    ];
+    for (const [index, statuses] of cases.entries()) {
+      const ledger = path.join(directory, `results-${index}.jsonl`);
+      const row = appendTrial(ledger, {
+        ideaId: `legacy-wf-failed-${index}`,
+        variantId: `legacy-wf-failed-v1-${index}`,
+        kept: false,
+        parameters: {
+          experimentKind: "WALK_FORWARD",
+          declaredLookCount: 37,
+          familywiseLookCount: 1,
+          ...statuses
+        }
+      }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH }, true);
+
+      assert.throws(
+        () => countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash }),
+        /WALK_FORWARD_LEDGER_LEGACY_UNVERIFIED_LOOK_COUNT_REQUIRES_RECONCILIATION/
+      );
+    }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("verification failures remain ledgered and familywise counts come from the request grid", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-ledger-verification-fail-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    const result = runWalkForwardRequest(input);
+    result.searchAdjustment.familywise.currentDeclaredLookCount = 1;
+    const verification = { status: "FAIL", errors: ["search-adjustment look count mismatch"] };
+    const row = appendWalkForwardResult(ledger, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+
+    assert.equal(row.parameters.verificationStatus, "FAIL");
+    assert.equal(row.parameters.familywiseLookCount, input.parameterGrid.length);
+    assert.equal(row.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
+    assert.equal(row.parameters.candidateGridSha256, canonicalHash(input.parameterGrid));
+    assert.equal(countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash }).priorDeclaredLookCount, input.parameterGrid.length);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
 const {
   ZERO_HASH,
+  appendParameterRobustnessResult,
   verifyParameterRobustnessResultLedger,
   countVerifiedFamilywiseLooks
 } = require("../scripts/lib/walk-forward-result-ledger.js");
@@ -69,6 +70,7 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
     assert.equal(row.parameters.requestSha256, canonicalHash(input));
     assert.equal(row.parameters.declaredLookCount, output.result.candidates.length);
     assert.equal(row.parameters.familywiseLookCount, output.result.candidates.length);
+    assert.equal(row.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
     assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: row.hash }).priorDeclaredLookCount, output.result.candidates.length);
     assert.equal(row.kept, false);
     assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
@@ -96,6 +98,64 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
     assert.equal(rows[1].parameters.resultStatus, "FAIL");
     assert.equal(rows[1].parameters.verificationStatus, "SKIPPED_REQUEST_INVALID");
     assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 2, tip: rows[1].hash }).valid, true);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("verification-failed Parameter Robustness attempts count the request-derived candidate grid", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parameter-robustness-ledger-verification-fail-"));
+  const ledgerPath = path.join(directory, "results.jsonl");
+  try {
+    const input = {
+      id: "ROBUST-GENERIC-LEDGER-FAIL",
+      candidateGrid: [
+        { key: "candidate-a", parameters: { period: 8 }, neighbors: ["candidate-b"] },
+        { key: "candidate-b", parameters: { period: 12 }, neighbors: ["candidate-a"] }
+      ]
+    };
+    const result = {
+      researchConclusion: "EXPLORATION_ONLY",
+      promotionEligible: false,
+      status: "PASS",
+      candidates: [],
+      searchAdjustment: { familywise: { currentDeclaredLookCount: 1 } },
+      hashes: { requestSha256: canonicalHash(input), neighborhoodGridSha256: canonicalHash([]) }
+    };
+    const verification = { status: "FAIL", errors: ["candidate grid mismatch"] };
+    const row = appendParameterRobustnessResult(ledgerPath, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+    const declaredLookCount = input.candidateGrid.length;
+
+    assert.equal(row.parameters.verificationStatus, "FAIL");
+    assert.equal(row.parameters.familywiseLookCount, declaredLookCount);
+    assert.equal(row.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
+    assert.equal(row.parameters.candidateGridSha256, canonicalHash(input.candidateGrid));
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: row.hash }).priorDeclaredLookCount, declaredLookCount);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy Parameter Robustness familywise count is reconstructed from request offsets", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parameter-robustness-ledger-legacy-grid-"));
+  const ledgerPath = path.join(directory, "results.jsonl");
+  try {
+    const input = request();
+    const result = {
+      researchConclusion: "EXPLORATION_ONLY",
+      promotionEligible: false,
+      status: "PASS",
+      candidates: [],
+      searchAdjustment: { familywise: { currentDeclaredLookCount: 1 } },
+      hashes: { requestSha256: canonicalHash(input), neighborhoodGridSha256: canonicalHash([]) }
+    };
+    const verification = { status: "FAIL", errors: ["candidate grid count mismatch"] };
+    const row = appendParameterRobustnessResult(ledgerPath, input, { result, verification }, "2026-12-06T13:00:00Z", { trials: 0, tip: ZERO_HASH });
+
+    assert.equal(row.parameters.verificationStatus, "FAIL");
+    assert.equal(row.parameters.familywiseLookCount, 25);
+    assert.equal(row.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: row.hash }).priorDeclaredLookCount, 25);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

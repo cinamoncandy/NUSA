@@ -4,9 +4,11 @@
 // records an immutable digest of each exploration result; it does not promote it.
 const { appendTrial, verifyTrialLog, readVerifiedTrials } = require("../alpha-lab/trial-controls.js");
 const { canonicalHash } = require("./canonical-hash.js");
+const { buildCandidateGrid } = require("./parameter-robustness-runner.js");
 
 const ZERO_HASH = "0".repeat(64);
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const FAMILYWISE_LOOK_COUNT_SOURCE = "REQUEST_GRID_V1";
 
 function validateEnvelope(request, record) {
   if (request === null || typeof request !== "object" || Array.isArray(request)) {
@@ -45,6 +47,9 @@ function buildLedgerTrial(request, record, metadataFor) {
   if (!Number.isSafeInteger(metadata.familywiseLookCount) || metadata.familywiseLookCount < 0) {
     throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
   }
+  if (metadata.familywiseLookCountSource !== FAMILYWISE_LOOK_COUNT_SOURCE) {
+    throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_SOURCE_INVALID");
+  }
 
   return {
     ideaId: requestedId ?? `WF-${requestSha256.slice(0, 32)}`,
@@ -56,6 +61,7 @@ function buildLedgerTrial(request, record, metadataFor) {
       datasetContentSha256: result.dataset?.datasetContentSha256 ?? null,
       declaredLookCount: metadata.declaredLookCount,
       familywiseLookCount: metadata.familywiseLookCount,
+      familywiseLookCountSource: metadata.familywiseLookCountSource,
       ...(metadata.observedLookCount === undefined ? {} : { observedLookCount: metadata.observedLookCount }),
       experimentKind: metadata.experimentKind,
       outputSha256,
@@ -71,36 +77,82 @@ function buildWalkForwardLedgerTrial(request, record) {
   return buildLedgerTrial(request, record, (input, result) => {
     const candidateGrid = Array.isArray(input.parameterGrid) ? input.parameterGrid : [];
     return {
-      candidateGridSha256: result.hashes?.candidateGridSha256 ?? canonicalHash(candidateGrid),
+      candidateGridSha256: canonicalHash(candidateGrid),
       declaredLookCount: result.aggregate?.lookAccounting?.declaredLookCount ?? 0,
       observedLookCount: result.aggregate?.lookAccounting?.observedLookCount ?? 0,
-      familywiseLookCount: result.searchAdjustment?.familywise?.currentDeclaredLookCount ?? result.aggregate?.lookAccounting?.candidateCount ?? candidateGrid.length,
+      familywiseLookCount: candidateGrid.length,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE,
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)
     };
   });
 }
 
+function parameterRobustnessRequestGrid(input) {
+  if (Array.isArray(input.candidateGrid)) {
+    return {
+      candidateGridSha256: canonicalHash(input.candidateGrid),
+      familywiseLookCount: input.candidateGrid.length,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE
+    };
+  }
+
+  const referenceParameters = Array.isArray(input.referenceParameters) ? input.referenceParameters : [];
+  const neighborhood = input.neighborhood;
+  const declaredGrid = {
+    referenceParameters: input.referenceParameters ?? null,
+    neighborhood: neighborhood ?? null
+  };
+  if (referenceParameters.length === 0
+    || !Array.isArray(neighborhood?.shortOffsets)
+    || !Array.isArray(neighborhood?.longOffsets)) {
+    return {
+      candidateGridSha256: canonicalHash(declaredGrid),
+      familywiseLookCount: 0,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE
+    };
+  }
+
+  const trainingCandleBound = input.evaluation?.mode === "FULL_SAMPLE"
+    ? Array.isArray(input.candles) ? input.candles.length : undefined
+    : input.evaluation?.oosWindows?.trainingCandles;
+  try {
+    const candidateGrid = buildCandidateGrid(referenceParameters, neighborhood, trainingCandleBound)
+      .map(({ shortWindow, longWindow, valid }) => ({ shortWindow, longWindow, valid }));
+    return {
+      candidateGridSha256: canonicalHash(candidateGrid),
+      familywiseLookCount: candidateGrid.length,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE
+    };
+  } catch {
+    const upperBound = referenceParameters.length * neighborhood.shortOffsets.length * neighborhood.longOffsets.length;
+    if (!Number.isSafeInteger(upperBound)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
+    return {
+      candidateGridSha256: canonicalHash(declaredGrid),
+      familywiseLookCount: upperBound,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE
+    };
+  }
+}
+
 function buildParameterRobustnessLedgerTrial(request, record) {
   return buildLedgerTrial(request, record, (input, result) => {
+    const requestGrid = parameterRobustnessRequestGrid(input);
     const declaredLookCount = Array.isArray(input.candidateGrid)
       ? input.candidateGrid.length
       : Array.isArray(result.candidates) ? result.candidates.length : 0;
-    const declaredGrid = Array.isArray(input.candidateGrid)
-      ? input.candidateGrid
-      : { referenceParameters: input.referenceParameters ?? null, neighborhood: input.neighborhood ?? null };
     return {
-      candidateGridSha256: result.hashes?.candidateGridSha256
-        ?? result.hashes?.neighborhoodGridSha256
-        ?? canonicalHash(declaredGrid),
+      candidateGridSha256: requestGrid.candidateGridSha256,
       declaredLookCount,
-      familywiseLookCount: result.searchAdjustment?.familywise?.currentDeclaredLookCount ?? declaredLookCount,
+      familywiseLookCount: requestGrid.familywiseLookCount,
+      familywiseLookCountSource: requestGrid.familywiseLookCountSource,
       experimentKind: "PARAMETER_ROBUSTNESS",
       windowPlanSha256: result.hashes?.oosWindowPlanSha256 ?? canonicalHash(result.oosWindowPlan ?? null)
     };
   });
 }
 
+// Verification failures are still append-only research evidence; never hide a searched grid.
 function appendWalkForwardResult(file, request, record, recordedAt, anchor) {
   return appendTrial(file, buildWalkForwardLedgerTrial(request, record), recordedAt, anchor, true);
 }
@@ -130,11 +182,32 @@ function countVerifiedFamilywiseLooks(file, anchor) {
   for (const row of rows) {
     const parameters = row.parameters;
     if (parameters?.experimentKind !== "WALK_FORWARD" && parameters?.experimentKind !== "PARAMETER_ROBUSTNESS") continue;
-    const count = parameters.familywiseLookCount ?? parameters.declaredLookCount;
+    let count;
+    if (parameters.familywiseLookCountSource === FAMILYWISE_LOOK_COUNT_SOURCE) {
+      // New rows must carry the count computed directly from their request grid.
+      count = parameters.familywiseLookCount;
+    } else {
+      if ((parameters.verificationStatus !== undefined && parameters.verificationStatus !== "PASS")
+        || (parameters.resultStatus !== undefined && parameters.resultStatus !== "PASS")) {
+        throw new Error("WALK_FORWARD_LEDGER_LEGACY_UNVERIFIED_LOOK_COUNT_REQUIRES_RECONCILIATION");
+      }
+      const independentlyVerified = parameters.verificationStatus === "PASS" && parameters.resultStatus === "PASS";
+      // Preserve a legacy familywise count only when both stored statuses say it passed.
+      // Otherwise use the larger declared run count; never trust an unverified value
+      // to reduce later alpha spending.
+      count = independentlyVerified
+        ? (parameters.familywiseLookCount ?? parameters.declaredLookCount)
+        : parameters.declaredLookCount;
+    }
     if (!Number.isSafeInteger(count) || count < 0) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
+    // Every attempted grid spends its look budget, even if result verification failed.
+    // Filtering failed rows would let repeated unverified searches evade alpha spending.
     priorDeclaredLookCount += count;
     if (!Number.isSafeInteger(priorDeclaredLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_CUMULATIVE_COUNT_INVALID");
-    if (parameters.familywiseLookCount === undefined) priorLookCountFallbackRows += 1;
+    if (parameters.familywiseLookCountSource !== FAMILYWISE_LOOK_COUNT_SOURCE
+      && !(parameters.verificationStatus === "PASS" && parameters.resultStatus === "PASS" && parameters.familywiseLookCount !== undefined)) {
+      priorLookCountFallbackRows += 1;
+    }
     countedRows += 1;
   }
   return { priorDeclaredLookCount, priorLookCountFallbackRows, countedRows, verifiedLedgerRows: rows.length };
