@@ -113,6 +113,52 @@ export function fillWash(ms: number): number {
   return Math.pow(1 - k, 2) * Math.min(1, ms / 100);
 }
 
+/** Afterglow (owner 2026-12-03, proposal W): a node a ring has passed stays a little lit and fades out over LATTICE_AFTERGLOW_MS. It only changes how bright the node is. */
+export const LATTICE_AFTERGLOW_MS = 5000;
+export const LATTICE_AFTERGLOW_PEAK = 0.55;
+
+export interface Afterglow { readonly glow: number; readonly order: boolean }
+
+/**
+ * Afterglow (0..LATTICE_AFTERGLOW_PEAK) of a node from the rings still within their afterglow window: zero until the travelling
+ * ring has reached the node, then a linear fade. `order` is true when the strongest glow came from an order ring. Pure.
+ */
+export function afterglow(vertex: Vec3, pulses: readonly LatticePulse[], now: number): Afterglow {
+  let glow = 0, order = false;
+  for (const p of pulses) {
+    const age = now - p.born;
+    if (!(age > 0) || age > LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS) continue;
+    const passedAt = (angleBetween(vertex, p.origin) / (Math.PI * 1.05)) * LATTICE_PULSE_MS;
+    if (age < passedAt) continue;
+    const g = LATTICE_AFTERGLOW_PEAK * Math.max(0, 1 - (age - passedAt) / LATTICE_AFTERGLOW_MS);
+    if (g > glow) { glow = g; order = p.order; }
+  }
+  return { glow, order };
+}
+
+/** Tick ring (proposal L): a 60 s clock face. Each real rise leaves one tick at its second of the minute; it fades and is gone after a minute. */
+export const LATTICE_TICK_WINDOW_MS = 60_000;
+export const LATTICE_TICK_MAX = 40;
+export type TickKind = "decision" | "order" | "fill";
+export interface LatticeTick { readonly born: number; readonly kind: TickKind }
+
+/** Angle in radians from the top, clockwise, of a tick born at `bornMs` (the second of the minute). */
+export function tickAngle(bornMs: number): number {
+  const second = ((bornMs % LATTICE_TICK_WINDOW_MS) + LATTICE_TICK_WINDOW_MS) % LATTICE_TICK_WINDOW_MS;
+  return (second / LATTICE_TICK_WINDOW_MS) * 2 * Math.PI;
+}
+
+/** Opacity of a tick `ageMs` old: 1 when new, 0.2 at a minute, 0 outside the window or before it was born. */
+export function tickAlpha(ageMs: number): number {
+  if (!(ageMs >= 0) || ageMs >= LATTICE_TICK_WINDOW_MS) return 0;
+  return 1 - 0.8 * (ageMs / LATTICE_TICK_WINDOW_MS);
+}
+
+/** Ticks that are still inside the window, newest last, at most LATTICE_TICK_MAX. */
+export function liveTicks(ticks: readonly LatticeTick[], now: number): readonly LatticeTick[] {
+  return ticks.filter((t) => tickAlpha(now - t.born) > 0).slice(-LATTICE_TICK_MAX);
+}
+
 /** Opacity of a node by depth z (-1 back .. 1 front) and state. No data: grey and dimmer. */
 export function nodeOpacity(z: number, live: boolean): number {
   const base = z > 0 ? 0.5 + 0.5 * z : 0.22;
