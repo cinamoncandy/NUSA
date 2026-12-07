@@ -2,12 +2,22 @@
 
 ## Scope
 
-Work Order: `WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3` (step X1)  
-PR: [#3460](https://github.com/cinamoncandy/NUSA/pull/3460)  
-Branch: `codex/wo-research-20261130-alpha-lab-x1-candle-coverage`  
-Base: GitHub `main` at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`  
-Code-bearing HEAD: `bea6d0d2aba41722414db50e6b9d7d922fd6b31a`  
-PR state: OPEN / Draft. Exact-head CI passed at `57be9485763793b4dc11fef96ca96b5fba93b247`; this document-only follow-up will require fresh exact-head checks.
+Work Order: `WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3` (step X1)
+PR: [#3460](https://github.com/cinamoncandy/NUSA/pull/3460)
+Branch: `codex/wo-research-20261130-alpha-lab-x1-candle-coverage`
+Base: GitHub `main` at `22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`
+Current code-bearing commit: `5dba2c1241ba4973468e43cb5c726b463ff2f84e` (`fix(alpha-lab): retain markets excluded by cutoff`)
+PR state: OPEN / Draft. Read the current PR head and its checks live; historical CI below does not validate this follow-up.
+
+## Latest review follow-up — 2026-12-07
+
+- Added a tracked-source boundary test that rejects references to the X1 module from product, shared, deployment, and release paths.
+- Retained market names from discovery entries even when their segments are excluded by the protected cutoff; those intervals now report `NO_MANIFEST` rather than dropping the market. The synthetic cutoff case covers this behavior.
+- Removed trailing whitespace from the report and handoff so the complete diff passes `git diff --check`.
+- Local verification on the code-bearing commit: X1 tests **5/5 PASS**, `pnpm run preflight` PASS, scoped ESLint PASS, Node syntax checks PASS, `git diff --check origin/main` PASS.
+- Immediately before this code change, PR HEAD `20be5ddb276ce96c3da0d4811d52a7da4660692c` had 13 successful checks, 2 optional causal checks skipped, and 0 failures (CI `47676841705`; Actual PAPER `47676841776`; Guard `47676841724`; Readiness `47676841696`; Rehearsal `47676841715`; Verify `47676841746`). This does not validate the new code-bearing commit.
+- This work read no candle CSV, held-back data, protected prices, order-book data, or CI artifact. It made no network data request.
+- Exact-head CI for the next pushed PR head must be checked live. Non-author review remains pending; keep the PR Draft and do not activate PAPER, promote a strategy, merge, or deploy.
 
 This slice reports only metadata from the existing allowed 60-minute discovery manifest. It parses the manifest JSON but only dereferences allowed discovery metadata. It never opens candle CSVs or holdout/hold-back CSV contents, order-book data, or the more recent manifests whose candle ranges cross the protected cutoff. It makes no network requests and fetches no new data.
 
@@ -39,7 +49,7 @@ No safe 5-minute discovery manifest was available in the included inputs, so 5m 
 - The report generator was run against the tracked discovery manifest; it uses only discovery metadata and does not open the underlying CSVs or any held-back CSV.
 - Runtime, portability, platform-independent-test, Android contract, AIPOS work-order status, and strict YAML validation components passed when invoked directly. `pnpm run preflight` initially could not create the environment's default pnpm store; dependencies were installed with a writable `/tmp` store before direct validation.
 - `node --check`, scoped ESLint, and `git diff --check` passed.
-- Exact-head GitHub checks on `57be9485763793b4dc11fef96ca96b5fba93b247`: 13 passed, 2 optional causal checks skipped, 0 failed. CI run `47675882956`; Actual PAPER `47675883010`; Guard `47675882995`; Readiness `47675882973`; Rehearsal `47675882979`; Verify `47675882948`. The Actual PAPER status was read; its artifact was not opened. The later document-only commit requires new exact-head checks.
+- Historical exact-head GitHub checks on `57be9485763793b4dc11fef96ca96b5fba93b247`: 13 passed, 2 optional causal checks skipped, 0 failed. CI run `47675882956`; Actual PAPER `47675883010`; Guard `47675882995`; Readiness `47675882973`; Rehearsal `47675882979`; Verify `47675882948`. The Actual PAPER status was read; its artifact was not opened. These checks do not cover later PR heads.
 
 No blind-window prices, holdback outcomes, order-book data, or network data source was accessed. No profitability, strategy result, or execution claim is made.
 

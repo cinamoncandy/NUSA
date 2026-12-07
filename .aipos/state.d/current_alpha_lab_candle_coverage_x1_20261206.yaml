@@ -4,7 +4,7 @@ current_alpha_lab_candle_coverage_x1_20261206:
   status: IMPLEMENTED_DRAFT
   branch: codex/wo-research-20261130-alpha-lab-x1-candle-coverage
   base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
-  implementation_head: bea6d0d2aba41722414db50e6b9d7d922fd6b31a
+  implementation_head: 5dba2c1241ba4973468e43cb5c726b463ff2f84e
   draft_pr: https://github.com/cinamoncandy/NUSA/pull/3460
   change: "Adds a deterministic, manifest-only KRW 5m/1h coverage report. It filters to discovery metadata, reconciles counts, excludes segments reaching the protected cutoff, and represents missing manifests as unknown."
   source_manifest:
@@ -18,17 +18,19 @@ current_alpha_lab_candle_coverage_x1_20261206:
     interval_1h: "5 manifest-reported markets; 13,416 expected hours each; missing counts 18,18,21,18,19; exact gap locations unavailable"
     interval_5m: "NO_MANIFEST in safe inputs; coverage unknown, not zero"
   validation:
-    synthetic_tests: "PASS 4/4"
+    synthetic_tests: "PASS 5/5, including product/deploy/release import-boundary guard and cutoff-excluded market remains NO_MANIFEST"
     report_generator: "PASS: generated from discovery metadata only"
     repository_preflight_components: "PASS: runtime, portability, platform-independent tests, Android contract, AIPOS work-order status and strict YAML validation"
-    last_validated_pr_head: 57be9485763793b4dc11fef96ca96b5fba93b247
-    exact_head_ci_at_last_validated_head: "PASS: 13 checks succeeded, 2 optional checks skipped, 0 failed"
-    current_head_ci: "Read the live PR checks; this record only covers last_validated_pr_head"
+    local_validation_head: 5dba2c1241ba4973468e43cb5c726b463ff2f84e
+    local_validation: "X1 tests 5/5; pnpm run preflight; scoped ESLint; Node syntax checks; git diff --check origin/main — all PASS"
+    last_validated_pr_head: 20be5ddb276ce96c3da0d4811d52a7da4660692c
+    exact_head_ci_at_last_validated_head: "13 successful checks, 2 optional causal checks skipped, 0 failed; this is historical evidence only"
+    current_head_ci: "Always read live GitHub checks for the current PR HEAD; this state records no result for a later head"
     independent_review: PENDING
   limitations:
     - "Manifest-reported counts were reconciled arithmetically; underlying candle CSV files were not opened or hash-verified."
     - "The available historical 1h segment ends in 2023 and does not establish current freshness or cover all KRW markets."
     - "The report does not provide missing-gap timestamps because the manifest contains only aggregate missing counts."
     - "No real prices, holdback outcomes, order-book data, or network data source was accessed."
-  next: "Verify exact-head CI on any new commit, then wait for non-author review before any Ready decision. Keep promotion, PAPER activation, and release separate."
+  next: "Verify live exact-head CI after the branch update, then obtain non-author review before any Ready decision. Keep promotion, PAPER activation, and release separate."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
