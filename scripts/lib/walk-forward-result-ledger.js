@@ -2,9 +2,10 @@
 
 // Reuse Alpha Lab's existing append-only, hash-chained trial log. This adapter
 // records an immutable digest of each exploration result; it does not promote it.
-const { appendTrial, verifyTrialLog, readVerifiedTrials } = require("../alpha-lab/trial-controls.js");
+const { appendTrial, verifyTrialLog } = require("../alpha-lab/trial-controls.js");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildCandidateGrid } = require("./parameter-robustness-runner.js");
+const { countVerifiedFamilywiseLooks } = require("./alpha-gauntlet-verified-look-counts.js");
 
 const ZERO_HASH = "0".repeat(64);
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -168,49 +169,6 @@ function verifyWalkForwardResultLedger(file, anchor) {
     throw new Error("WALK_FORWARD_LEDGER_ANCHOR_NOT_CURRENT");
   }
   return verified;
-}
-
-function countVerifiedFamilywiseLooks(file, anchor) {
-  if (anchor == null) throw new Error("WALK_FORWARD_LEDGER_ANCHOR_REQUIRED");
-  const rows = readVerifiedTrials(file, anchor);
-  if (rows.length !== anchor.trials || (rows.length > 0 ? rows[rows.length - 1].hash : ZERO_HASH) !== anchor.tip) {
-    throw new Error("WALK_FORWARD_LEDGER_ANCHOR_NOT_CURRENT");
-  }
-  let priorDeclaredLookCount = 0;
-  let priorLookCountFallbackRows = 0;
-  let countedRows = 0;
-  for (const row of rows) {
-    const parameters = row.parameters;
-    if (parameters?.experimentKind !== "WALK_FORWARD" && parameters?.experimentKind !== "PARAMETER_ROBUSTNESS") continue;
-    let count;
-    if (parameters.familywiseLookCountSource === FAMILYWISE_LOOK_COUNT_SOURCE) {
-      // New rows must carry the count computed directly from their request grid.
-      count = parameters.familywiseLookCount;
-    } else {
-      if ((parameters.verificationStatus !== undefined && parameters.verificationStatus !== "PASS")
-        || (parameters.resultStatus !== undefined && parameters.resultStatus !== "PASS")) {
-        throw new Error("WALK_FORWARD_LEDGER_LEGACY_UNVERIFIED_LOOK_COUNT_REQUIRES_RECONCILIATION");
-      }
-      const independentlyVerified = parameters.verificationStatus === "PASS" && parameters.resultStatus === "PASS";
-      // Preserve a legacy familywise count only when both stored statuses say it passed.
-      // Otherwise use the larger declared run count; never trust an unverified value
-      // to reduce later alpha spending.
-      count = independentlyVerified
-        ? (parameters.familywiseLookCount ?? parameters.declaredLookCount)
-        : parameters.declaredLookCount;
-    }
-    if (!Number.isSafeInteger(count) || count < 0) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
-    // Every attempted grid spends its look budget, even if result verification failed.
-    // Filtering failed rows would let repeated unverified searches evade alpha spending.
-    priorDeclaredLookCount += count;
-    if (!Number.isSafeInteger(priorDeclaredLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_CUMULATIVE_COUNT_INVALID");
-    if (parameters.familywiseLookCountSource !== FAMILYWISE_LOOK_COUNT_SOURCE
-      && !(parameters.verificationStatus === "PASS" && parameters.resultStatus === "PASS" && parameters.familywiseLookCount !== undefined)) {
-      priorLookCountFallbackRows += 1;
-    }
-    countedRows += 1;
-  }
-  return { priorDeclaredLookCount, priorLookCountFallbackRows, countedRows, verifiedLedgerRows: rows.length };
 }
 
 module.exports = {

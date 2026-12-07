@@ -1,6 +1,7 @@
 "use strict";
 
 const { canonicalHash } = require("./canonical-hash.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
 const CANDIDATE_OOS_MATRIX_ID = "ALPHA_GAUNTLET_CANDIDATE_OOS_RETURN_MATRIX_V1";
 const SEARCH_ADJUSTMENT_ID = "ALPHA_GAUNTLET_CUMULATIVE_SEARCH_ADJUSTMENT_V1";
@@ -189,21 +190,24 @@ function derivePbo(matrix, searchAdjustedEvidenceModule) {
   }
 }
 
-function buildSearchAdjustment({ matrix, priorDeclaredLookCount = 0, currentDeclaredLookCount, runStatus, pboModule, priorLookCountFallbackRows = 0, priorLookCountSource = "CALLER_SUPPLIED_PRIOR_LOOK_COUNT" }) {
-  if (!Number.isSafeInteger(priorDeclaredLookCount) || priorDeclaredLookCount < 0) throw new Error("SEARCH_ADJUSTMENT_PRIOR_LOOK_COUNT_INVALID");
+function buildSearchAdjustment({ matrix, priorDeclaredLookCount = 0, currentDeclaredLookCount, runStatus, pboModule, priorLookCountFallbackRows = 0, verifiedFamilywiseLookCounts }) {
+  const verifiedContext = getVerifiedFamilywiseLookCounts(verifiedFamilywiseLookCounts);
+  const effectivePriorDeclaredLookCount = verifiedContext?.priorDeclaredLookCount ?? priorDeclaredLookCount;
+  const effectiveFallbackRows = verifiedContext?.priorLookCountFallbackRows ?? priorLookCountFallbackRows;
+  const priorLookCountSource = verifiedContext == null
+    ? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
+    : "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER";
+  if (!Number.isSafeInteger(effectivePriorDeclaredLookCount) || effectivePriorDeclaredLookCount < 0) throw new Error("SEARCH_ADJUSTMENT_PRIOR_LOOK_COUNT_INVALID");
   if (!Number.isSafeInteger(currentDeclaredLookCount) || currentDeclaredLookCount < 0) throw new Error("SEARCH_ADJUSTMENT_CURRENT_LOOK_COUNT_INVALID");
-  if (!Number.isSafeInteger(priorLookCountFallbackRows) || priorLookCountFallbackRows < 0) throw new Error("SEARCH_ADJUSTMENT_FALLBACK_ROW_COUNT_INVALID");
-  if (priorLookCountSource !== "CALLER_SUPPLIED_PRIOR_LOOK_COUNT" && priorLookCountSource !== "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER") {
-    throw new Error("SEARCH_ADJUSTMENT_PRIOR_LOOK_COUNT_SOURCE_INVALID");
-  }
-  const cumulativeDeclaredLookCount = priorDeclaredLookCount + currentDeclaredLookCount;
+  if (!Number.isSafeInteger(effectiveFallbackRows) || effectiveFallbackRows < 0) throw new Error("SEARCH_ADJUSTMENT_FALLBACK_ROW_COUNT_INVALID");
+  const cumulativeDeclaredLookCount = effectivePriorDeclaredLookCount + currentDeclaredLookCount;
   if (!Number.isSafeInteger(cumulativeDeclaredLookCount)) throw new Error("SEARCH_ADJUSTMENT_CUMULATIVE_LOOK_COUNT_INVALID");
   const matrixComplete = matrix != null && matrix.candidates.length === currentDeclaredLookCount
     && matrix.candidates.length >= 2
     && matrix.candidates.every((candidate) => candidate.netWindowReturns.length === matrix.windowIndices.length);
   const canTest = runStatus === "PASS" && matrixComplete && matrix.windowIndices.length >= MINIMUM_INFERENCE_WINDOWS;
   const candidateTests = matrixComplete ? matrix.candidates.map((candidate, index) => {
-    const lookOrdinal = priorDeclaredLookCount + index + 1;
+    const lookOrdinal = effectivePriorDeclaredLookCount + index + 1;
     const dependenceSensitivity = canTest ? circularMovingBlockMeanSensitivity(candidate.netWindowReturns, lookOrdinal) : null;
     const degenerateSeries = dependenceSensitivity?.status === "NOT_ESTIMABLE_DEGENERATE_SERIES";
     const pValue = canTest && !degenerateSeries ? exactOneSidedSignPValue(candidate.netWindowReturns) : null;
@@ -245,7 +249,7 @@ function buildSearchAdjustment({ matrix, priorDeclaredLookCount = 0, currentDecl
     ],
     historicalCoverage: "VERIFIED_LEDGERED_WALK_FORWARD_AND_PARAMETER_ROBUSTNESS_ATTEMPTS_ONLY; PRE_LEDGER_SEARCH_HISTORY_NOT_CENSUSED",
     priorLookCountSource,
-    priorLookCountFallbackRows,
+    priorLookCountFallbackRows: effectiveFallbackRows,
     familywise: {
       method: "EXACT_ONE_SIDED_SIGN_TEST_WITH_LIFETIME_BONFERRONI_ALPHA_SPENDING_6_OVER_PI2_K2_CONDITIONAL_ON_IID_OOS_WINDOW_SIGNS",
       nullHypothesis: "MEDIAN_NET_OOS_WINDOW_RETURN_LESS_THAN_OR_EQUAL_TO_ZERO",
@@ -259,7 +263,7 @@ function buildSearchAdjustment({ matrix, priorDeclaredLookCount = 0, currentDecl
         summaryRule: "MAXIMUM_ONE_SIDED_NULL_CENTERED_CIRCULAR_MOVING_BLOCK_TAIL_FRACTION_ACROSS_DECLARED_BLOCK_LENGTHS",
         inferentialUse: "NONE; SHORT_SAMPLE_AND_LOCAL_STATIONARITY_ASSUMPTIONS_UNVERIFIED"
       },
-      priorDeclaredLookCount,
+      priorDeclaredLookCount: effectivePriorDeclaredLookCount,
       currentDeclaredLookCount,
       cumulativeDeclaredLookCount,
       testedCandidateCount: candidateTests.filter((candidate) => candidate.pValue != null).length,

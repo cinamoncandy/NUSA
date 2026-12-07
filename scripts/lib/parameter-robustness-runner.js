@@ -20,6 +20,7 @@ const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildWindowPlan, compoundedSequence, computeMaxDrawdownFromCurve } = require("./walk-forward-runner.js");
 const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
 function loadProductionModules(repositoryRoot) {
   const distRoot = path.join(repositoryRoot, "dist", "apps", "desktop", "src");
@@ -566,7 +567,7 @@ function runParameterRobustnessRequest(request, options = {}) {
   const searchOptions = {
     priorDeclaredLookCount: options.priorDeclaredLookCount ?? 0,
     priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0,
-    priorLookCountSource: options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
+    verifiedFamilywiseLookCounts: getVerifiedFamilywiseLookCounts(options)
   };
   if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;

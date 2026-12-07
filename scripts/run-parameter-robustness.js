@@ -53,10 +53,7 @@ function main() {
   try {
     ledgerOptions = parseLedgerOptions(args);
     verifyParameterRobustnessResultLedger(ledgerOptions.file, ledgerOptions.anchor);
-    familywiseLookCounts = {
-      ...countVerifiedFamilywiseLooks(ledgerOptions.file, ledgerOptions.anchor),
-      priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER"
-    };
+    familywiseLookCounts = countVerifiedFamilywiseLooks(ledgerOptions.file, ledgerOptions.anchor);
   } catch (error) {
     console.error(`[parameter-robustness] ledger preflight failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

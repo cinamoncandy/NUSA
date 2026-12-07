@@ -23,6 +23,7 @@ const RESEARCH_ONLY_MODULES = [
   "scripts/research-real-market-run.js",
   "scripts/lib/alpha-gauntlet-search-adjustment.js",
   "scripts/lib/alpha-gauntlet-search-adjustment-verifier.js",
+  "scripts/lib/alpha-gauntlet-verified-look-counts.js",
   "scripts/lib/walk-forward-result-ledger.js",
   "scripts/lib/walk-forward-runner.js",
   "scripts/lib/walk-forward-verifier.js",
@@ -31,6 +32,12 @@ const RESEARCH_ONLY_MODULES = [
 ];
 const SOURCE_EXTENSIONS = new Set([".cjs", ".js", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const IMPORT_EXTENSIONS = [".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx", ".mts", ".cts"];
+const IMPORT_SPECIFIER_PATTERNS = [
+  /\brequire(?:\.resolve)?\s*\(\s*(["'])([^"']+)\1/g,
+  /\bimport\s*\(\s*(["'])([^"']+)\1/g,
+  /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\sfrom\s*)?(["'])([^"']+)\1/g
+];
 
 function filesUnder(relativeRoot) {
   const absoluteRoot = path.join(ROOT, relativeRoot);
@@ -53,14 +60,66 @@ function stripSourceComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^\S\r\n])\/\/.*$/gm, "$1");
 }
 
+function extractImportSpecifiers(source) {
+  const uncommented = stripSourceComments(source);
+  const specifiers = new Set();
+  for (const pattern of IMPORT_SPECIFIER_PATTERNS) {
+    pattern.lastIndex = 0;
+    for (const match of uncommented.matchAll(pattern)) specifiers.add(match[2]);
+  }
+  return [...specifiers];
+}
+
+function resolvesToRegisteredModule(importerPath, specifier, modulePath) {
+  if (!specifier.startsWith(".")) return false;
+  const resolved = path.resolve(path.dirname(importerPath), specifier);
+  const target = path.resolve(ROOT, modulePath);
+  const candidates = [resolved, ...IMPORT_EXTENSIONS.map((extension) => `${resolved}${extension}`)];
+  for (const extension of IMPORT_EXTENSIONS) candidates.push(path.join(resolved, `index${extension}`));
+  const normalizeForComparison = (candidate) => {
+    const normalized = path.normalize(candidate);
+    return process.platform === "win32" ? normalized.toLocaleLowerCase("en-US") : normalized;
+  };
+  return candidates.some((candidate) => normalizeForComparison(candidate) === normalizeForComparison(target));
+}
+
+function findResearchOnlyImports(source, importerPath) {
+  const importerLabel = path.relative(ROOT, importerPath).replaceAll("\\", "/");
+  const violations = [];
+  for (const specifier of extractImportSpecifiers(source)) {
+    for (const modulePath of RESEARCH_ONLY_MODULES) {
+      if (resolvesToRegisteredModule(importerPath, specifier, modulePath)) {
+        violations.push(`${importerLabel} -> ${modulePath}`);
+      }
+    }
+  }
+  return violations;
+}
+
+test("boundary guard resolves extensionless and explicit relative research imports", () => {
+  const importerPath = path.join(ROOT, "apps", "desktop", "src", "candidate.js");
+  const mutatedSource = [
+    'const runner = require("../../../scripts/lib/walk-forward-runner");',
+    'const verifier = require.resolve("../../../scripts/lib/parameter-robustness-verifier", { paths: [] });',
+    'import { verifyWalkForwardResult } from "../../../scripts/lib/walk-forward-verifier.js";'
+  ].join("\n");
+
+  assert.deepEqual(findResearchOnlyImports(mutatedSource, importerPath), [
+    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-runner.js",
+    "apps/desktop/src/candidate.js -> scripts/lib/parameter-robustness-verifier.js",
+    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-verifier.js"
+  ]);
+  assert.deepEqual(findResearchOnlyImports(
+    '// require("../../../scripts/lib/walk-forward-runner");\nconst note = "scripts/lib/walk-forward-runner.js";',
+    importerPath
+  ), []);
+});
+
 test("Alpha Gauntlet research runners stay outside product and release import surfaces", () => {
   const violations = [];
   for (const root of PROTECTED_ROOTS) {
     for (const file of filesUnder(root)) {
-      const source = stripSourceComments(fs.readFileSync(file, "utf8")).replaceAll("\\", "/");
-      for (const modulePath of RESEARCH_ONLY_MODULES) {
-        if (source.includes(modulePath)) violations.push(`${path.relative(ROOT, file)} -> ${modulePath}`);
-      }
+      violations.push(...findResearchOnlyImports(fs.readFileSync(file, "utf8"), file));
     }
   }
   assert.deepEqual(violations, [], `research-only code must not enter product or release paths:\n${violations.join("\n")}`);

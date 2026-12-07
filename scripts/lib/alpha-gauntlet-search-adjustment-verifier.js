@@ -1,6 +1,7 @@
 "use strict";
 
 const { canonicalHash } = require("./canonical-hash.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
 const CONTRACT_ID = "ALPHA_GAUNTLET_CUMULATIVE_SEARCH_ADJUSTMENT_V1";
 const MATRIX_ID = "ALPHA_GAUNTLET_CANDIDATE_OOS_RETURN_MATRIX_V1";
@@ -171,21 +172,24 @@ function makeMatrix(candidateRows, windowIndices, declaredCount) {
   };
 }
 
-function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, priorDeclaredLookCount, priorLookCountFallbackRows, priorLookCountSource = "CALLER_SUPPLIED_PRIOR_LOOK_COUNT", pboModule }) {
+function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, priorDeclaredLookCount = 0, priorLookCountFallbackRows = 0, verifiedFamilywiseLookCounts, pboModule }) {
   const errors = [];
-  if (!Number.isSafeInteger(priorDeclaredLookCount) || priorDeclaredLookCount < 0) errors.push("verified prior family-wise look count is invalid");
-  if (!Number.isSafeInteger(priorLookCountFallbackRows) || priorLookCountFallbackRows < 0) errors.push("prior look-count fallback row count is invalid");
-  if (priorLookCountSource !== "CALLER_SUPPLIED_PRIOR_LOOK_COUNT" && priorLookCountSource !== "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER") {
-    errors.push("prior look-count source is invalid");
-  }
+  const verifiedContext = getVerifiedFamilywiseLookCounts(verifiedFamilywiseLookCounts);
+  const effectivePriorDeclaredLookCount = verifiedContext?.priorDeclaredLookCount ?? priorDeclaredLookCount;
+  const effectiveFallbackRows = verifiedContext?.priorLookCountFallbackRows ?? priorLookCountFallbackRows;
+  const priorLookCountSource = verifiedContext == null
+    ? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
+    : "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER";
+  if (!Number.isSafeInteger(effectivePriorDeclaredLookCount) || effectivePriorDeclaredLookCount < 0) errors.push("prior family-wise look count is invalid");
+  if (!Number.isSafeInteger(effectiveFallbackRows) || effectiveFallbackRows < 0) errors.push("prior look-count fallback row count is invalid");
   if (!Number.isSafeInteger(declaredCount) || declaredCount < 0) errors.push("declared family-wise look count is invalid");
   if (errors.length) return errors;
-  const cumulative = priorDeclaredLookCount + declaredCount;
+  const cumulative = effectivePriorDeclaredLookCount + declaredCount;
   if (!Number.isSafeInteger(cumulative)) return ["cumulative family-wise look count exceeds the safe integer range"];
   const complete = matrix != null && matrix.candidates.length === declaredCount && matrix.candidates.length >= 2;
   const canCalculate = runStatus === "PASS" && complete && matrix.windowIndices.length >= MIN_WINDOWS;
   const candidateTests = complete ? matrix.candidates.map((candidate, index) => {
-    const ordinal = priorDeclaredLookCount + index + 1;
+    const ordinal = effectivePriorDeclaredLookCount + index + 1;
     const dependenceSensitivity = canCalculate ? recomputeBlockBootstrapSensitivity(candidate.netWindowReturns, ordinal) : null;
     const degenerateSeries = dependenceSensitivity?.status === "NOT_ESTIMABLE_DEGENERATE_SERIES";
     const pValue = canCalculate && !degenerateSeries ? recomputeSignPValue(candidate.netWindowReturns) : null;
@@ -225,7 +229,7 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
     ],
     historicalCoverage: "VERIFIED_LEDGERED_WALK_FORWARD_AND_PARAMETER_ROBUSTNESS_ATTEMPTS_ONLY; PRE_LEDGER_SEARCH_HISTORY_NOT_CENSUSED",
     priorLookCountSource,
-    priorLookCountFallbackRows,
+    priorLookCountFallbackRows: effectiveFallbackRows,
     familywise: {
       method: "EXACT_ONE_SIDED_SIGN_TEST_WITH_LIFETIME_BONFERRONI_ALPHA_SPENDING_6_OVER_PI2_K2_CONDITIONAL_ON_IID_OOS_WINDOW_SIGNS",
       nullHypothesis: "MEDIAN_NET_OOS_WINDOW_RETURN_LESS_THAN_OR_EQUAL_TO_ZERO",
@@ -239,7 +243,7 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
         summaryRule: "MAXIMUM_ONE_SIDED_NULL_CENTERED_CIRCULAR_MOVING_BLOCK_TAIL_FRACTION_ACROSS_DECLARED_BLOCK_LENGTHS",
         inferentialUse: "NONE; SHORT_SAMPLE_AND_LOCAL_STATIONARITY_ASSUMPTIONS_UNVERIFIED"
       },
-      priorDeclaredLookCount,
+      priorDeclaredLookCount: effectivePriorDeclaredLookCount,
       currentDeclaredLookCount: declaredCount,
       cumulativeDeclaredLookCount: cumulative,
       testedCandidateCount: candidateTests.filter((candidate) => candidate.pValue != null).length,

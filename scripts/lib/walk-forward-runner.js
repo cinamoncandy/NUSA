@@ -34,6 +34,7 @@
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
@@ -877,6 +878,7 @@ function runWalkForwardRequest(request, options = {}) {
     : null;
   const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
   const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
   const searchAdjustment = buildSearchAdjustment({
     matrix,
     priorDeclaredLookCount,
@@ -884,7 +886,7 @@ function runWalkForwardRequest(request, options = {}) {
     runStatus: overallStatus,
     pboModule: modules.searchAdjustedEvidence,
     priorLookCountFallbackRows,
-    priorLookCountSource: options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
+    verifiedFamilywiseLookCounts
   });
   const result = {
     schemaVersion: 1,

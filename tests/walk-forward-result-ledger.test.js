@@ -95,6 +95,24 @@ test("evaluation look accounting uses a conservative predeclared upper bound and
   assert.ok(verification.errors.some((message) => message.includes("lookAccounting")));
 });
 
+test("Walk-Forward runner and verifier ignore a caller-forged ledger source string", () => {
+  const input = request();
+  const forgedOptions = {
+    priorDeclaredLookCount: 0,
+    priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER"
+  };
+  const result = runWalkForwardRequest(input, forgedOptions);
+  assert.equal(result.searchAdjustment.priorLookCountSource, "CALLER_SUPPLIED_PRIOR_LOOK_COUNT");
+  assert.equal(verifyWalkForwardResult(input, result, forgedOptions).status, "PASS");
+
+  const forgedResult = structuredClone(result);
+  forgedResult.searchAdjustment.priorLookCountSource = "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER";
+  forgedResult.hashes.searchAdjustmentSha256 = canonicalHash(forgedResult.searchAdjustment);
+  const verification = verifyWalkForwardResult(input, forgedResult, forgedOptions);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("searchAdjustment")));
+});
+
 test("family-wise look counting uses the conservative legacy declared count for older ledger rows", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-legacy-look-count-"));
   const ledger = path.join(directory, "results.jsonl");

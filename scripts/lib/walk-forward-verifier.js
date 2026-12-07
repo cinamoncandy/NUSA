@@ -10,6 +10,7 @@ const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { canonicalHash } = require("./canonical-hash.js");
 const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-search-adjustment-verifier.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
@@ -686,9 +687,9 @@ function verifySearchAdjustment(request, result, options, errors) {
       matrix = makeMatrix(windowRows, result.windows.map((_, index) => index), candidateCount);
     }
   }
-  const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
-  const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
-  const priorLookCountSource = options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT";
+  const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
+  const priorDeclaredLookCount = verifiedFamilywiseLookCounts?.priorDeclaredLookCount ?? options.priorDeclaredLookCount ?? 0;
+  const priorLookCountFallbackRows = verifiedFamilywiseLookCounts?.priorLookCountFallbackRows ?? options.priorLookCountFallbackRows ?? 0;
   if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== candidateCount) {
     errors.push("searchAdjustment currentDeclaredLookCount does not match the declared parameter grid");
   }
@@ -699,7 +700,7 @@ function verifySearchAdjustment(request, result, options, errors) {
     runStatus: result.status,
     priorDeclaredLookCount,
     priorLookCountFallbackRows,
-    priorLookCountSource,
+    verifiedFamilywiseLookCounts,
     pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
   }));
   if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) {

@@ -6,6 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
+const { runParameterRobustnessRequest } = require("../scripts/lib/parameter-robustness-runner.js");
+const { verifyParameterRobustnessResult } = require("../scripts/lib/parameter-robustness-verifier.js");
 const {
   ZERO_HASH,
   appendParameterRobustnessResult,
@@ -43,6 +45,24 @@ function runCli(requestPath, outputPath, ledgerPath, at, trials, tip) {
     "--ledger-anchor-trials", String(trials), "--ledger-anchor-tip", tip
   ], { encoding: "utf8" });
 }
+
+test("Parameter Robustness runner and verifier ignore a caller-forged ledger source string", () => {
+  const input = request();
+  const forgedOptions = {
+    priorDeclaredLookCount: 0,
+    priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER"
+  };
+  const result = runParameterRobustnessRequest(input, forgedOptions);
+  assert.equal(result.searchAdjustment.priorLookCountSource, "CALLER_SUPPLIED_PRIOR_LOOK_COUNT");
+  assert.equal(verifyParameterRobustnessResult(input, result, forgedOptions).status, "PASS");
+
+  const forgedResult = structuredClone(result);
+  forgedResult.searchAdjustment.priorLookCountSource = "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER";
+  forgedResult.hashes.searchAdjustmentSha256 = canonicalHash(forgedResult.searchAdjustment);
+  const verification = verifyParameterRobustnessResult(input, forgedResult, forgedOptions);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("searchAdjustment")));
+});
 
 test("Parameter Robustness CLI logs candidate looks before writing output, including failed requests", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parameter-robustness-ledger-"));

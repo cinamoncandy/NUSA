@@ -67,7 +67,7 @@ test("conditional sign-test evidence is not emitted as a signal while window ind
   assert.deepEqual(afterPriorSearch.familywise.statisticalSignals, []);
 });
 
-test("prior look-count provenance is explicit and independently reconstructed", () => {
+test("caller-supplied provenance strings cannot forge a verified ledger source", () => {
   const matrix = matrixFor([
     { candidateId: "a", returns: [0.01, -0.01, 0.02, -0.02, 0.01, -0.01, 0.02, -0.02] },
     { candidateId: "b", returns: [-0.01, 0.01, -0.02, 0.02, -0.01, 0.01, -0.02, 0.02] }
@@ -90,16 +90,16 @@ test("prior look-count provenance is explicit and independently reconstructed", 
     priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER",
     pboModule
   });
-  assert.equal(result.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+  assert.equal(result.priorLookCountSource, "CALLER_SUPPLIED_PRIOR_LOOK_COUNT");
   assert.deepEqual(errors, []);
   assert.ok(compareExpectedAdjustment({
-    actual: result,
+    actual: { ...result, priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER" },
     matrix,
     declaredCount: 2,
     runStatus: "PASS",
     priorDeclaredLookCount: 20,
     priorLookCountFallbackRows: 0,
-    priorLookCountSource: "CALLER_SUPPLIED_PRIOR_LOOK_COUNT",
+    priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER",
     pboModule
   }).some((message) => message.includes("searchAdjustment")));
 });
