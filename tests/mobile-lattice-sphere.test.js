@@ -183,28 +183,9 @@ test("owner 2026-12-03 (W): a node a ring has passed stays a little lit and fade
   assert.ok(m.afterglow(v, [p, { ...p, born: 1500 }], 1000 + passedAt + 700).glow <= m.LATTICE_AFTERGLOW_PEAK + 1e-9, "several rings never exceed the peak");
 });
 
-test("owner 2026-12-03 (L): a 60 s tick ring leaves one tick per real rise at its second of the minute; it fades and is gone after a minute", () => {
+test("owner 2026-12-07: the tick ring was removed; only the afterglow remains", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.match(src, /moving && live \? liveTicks\(ticks\.current, now\)\.map/, "only with motion and live data");
-  assert.match(src, /R \* 1\.07/); assert.match(src, /R \* 1\.15/);
-  assert.ok(0.42 * 1.15 < 0.5, "the ticks stay inside the canvas (ball radius is 0.42 of it)");
-  assert.doesNotMatch(model.slice(model.indexOf("Tick ring")), /Math\.random|Date\.now/, "pure");
-  assert.equal(m.tickAngle(0), 0, "second 0 is the top");
-  assert.ok(Math.abs(m.tickAngle(15_000) - Math.PI / 2) < 1e-12, "15 s is a quarter turn clockwise");
-  assert.ok(Math.abs(m.tickAngle(30_000) - Math.PI) < 1e-12);
-  assert.equal(m.tickAngle(60_000), 0, "a full minute wraps");
-  assert.ok(Math.abs(m.tickAngle(75_000) - Math.PI / 2) < 1e-12);
-  assert.ok(m.tickAngle(-1000) >= 0 && m.tickAngle(-1000) < 2 * Math.PI, "a negative time still lands on the ring");
-  assert.equal(m.tickAlpha(0), 1);
-  assert.ok(Math.abs(m.tickAlpha(30_000) - 0.6) < 1e-12);
-  assert.ok(m.tickAlpha(59_999) > 0.19 && m.tickAlpha(59_999) < 0.21, "about 0.2 at the end");
-  assert.equal(m.tickAlpha(60_000), 0, "gone at a minute");
-  assert.equal(m.tickAlpha(-1), 0, "not born yet");
-  const now = 100_000;
-  const ticks = [{ born: 30_000, kind: "decision" }, { born: 90_000, kind: "order" }, { born: 99_000, kind: "fill" }, { born: 120_000, kind: "decision" }];
-  assert.deepEqual(m.liveTicks(ticks, now).map((t) => t.kind), ["order", "fill"], "old ticks and not-yet-born ticks are dropped");
-  const many = Array.from({ length: 100 }, (_, i) => ({ born: 70_000 + i * 100, kind: "decision" }));
-  assert.equal(m.liveTicks(many, now).length, m.LATTICE_TICK_MAX, "at most the cap, newest kept");
-  assert.equal(m.liveTicks(many, now).at(-1).born, many.at(-1).born, "the newest tick is kept");
-  assert.equal(m.liveTicks(many, now)[0].born, many[60].born, "the oldest 60 are dropped by the cap");
+  assert.doesNotMatch(src, /tickMarks|liveTicks|tickAngle|tickAlpha|ticks\.current|LatticeTick/, "no tick ring in the component");
+  assert.doesNotMatch(model, /tickAngle|tickAlpha|liveTicks|LATTICE_TICK|LatticeTick/, "no tick ring in the model");
+  assert.equal(typeof m.afterglow, "function", "the afterglow stays");
 });
