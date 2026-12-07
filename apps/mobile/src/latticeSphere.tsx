@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
-import { Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
+import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -136,7 +136,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, lit };
+    return { cx, cy, R, front, back, plain, lit, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -157,15 +157,32 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
       </Circle>
+      {/* Aurora tint: a faint violet/teal wash drifting with the turning angle (still when the ball is still). */}
+      <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.aurora }]} opacity={live ? 0.16 : legible ? 0.08 : 0.04}>
+        <Circle cx={scene.cx} cy={scene.cy} r={scene.R}>
+          <SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(150,120,255,0.9)", "rgba(110,220,230,0.9)", "rgba(150,120,255,0.0)", "rgba(150,120,255,0.9)"]} positions={[0, 0.3, 0.65, 1]} />
+        </Circle>
+      </Group>
+      {/* Rim glow: the edge of the ball glows softly (static, the ball keeps its size). */}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.R * 1.12} opacity={live ? 1 : legible ? 0.6 : 0.3}>
+        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.R * 1.12} colors={["rgba(143,211,242,0)", "rgba(143,211,242,0)", "rgba(143,211,242,0.26)", "rgba(170,150,255,0.16)", "rgba(143,211,242,0)"]} positions={[0, 0.7, 0.89, 0.95, 1]} />
+      </Circle>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: LATTICE_RIM_REST }]} opacity={live ? 0.95 : legible ? 0.6 : 0.3}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={2.4} strokeCap="round">
           <SweepGradient c={vec(scene.cx, scene.cy)} colors={["transparent", "rgba(191,233,255,0.95)", "transparent", "transparent"]} positions={[0, 0.16, 0.34, 1]} />
         </Circle>
       </Group>
-      <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1} />
+      <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
       <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
-      {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)} />)}
+      {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
+      {/* Glass shell: a faint translucent skin over the back half and a small highlight, so the front nodes read as in front of it. */}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
+        <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
+      </Circle>
+      <Circle cx={scene.cx - scene.R * 0.42} cy={scene.cy - scene.R * 0.46} r={scene.R * 0.2} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
+        <RadialGradient c={vec(scene.cx - scene.R * 0.42, scene.cy - scene.R * 0.46)} r={scene.R * 0.2} colors={["rgba(255,255,255,0.30)", "rgba(255,255,255,0)"]} />
+      </Circle>
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
