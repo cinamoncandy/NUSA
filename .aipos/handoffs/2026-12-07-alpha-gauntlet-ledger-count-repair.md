@@ -22,6 +22,10 @@ Implementation commit: fe51b085c2e20cd0bd0c539c96a74cad18d7b34a.
 - git diff --check: passed.
 - Only synthetic fixtures were used. No market, sealed, blind-window, or order-book data was accessed.
 
-## Status and next step
+## Published exact-head checkpoint
 
-PR #3456 is still OPEN / Draft at the reviewed parent 8584d6920cd538b1489904623f576611896be9d9; the implementation and documentation commits have not yet been published. Exact-head CI for the successor has not run. Publish as a fast-forward to the existing Draft branch only if the remote head still matches the verified parent, then verify the new exact-head checks and obtain a fresh independent review. Keep the PR Draft. The Work Order remains IN_PROGRESS; other P1 requirements and previously reported P3 observations remain outstanding. No profitability improvement is claimed.
+The implementation and AIPOS record were published as fast-forward commits to the existing Draft PR. The implementation commit is fe51b085c2e20cd0bd0c539c96a74cad18d7b34a; the recorded PR head is 28b619a4ebd4c6d049ade31fcabbc454b6533278. GitHub confirmed the PR remains OPEN / Draft and unmerged.
+
+At 28b619a4ebd4c6d049ade31fcabbc454b6533278, exact-head workflows all passed: CI run 47723850211, Actual PAPER 47723850197, Activation 47723850234, Transport 47723850151, Capability 47723850184, and Broker 47723850159. CI check-runs were 13 success and two optional causal checks skipped. The separate Autopilot GitHub Event Bridge pull_request_target run 47723845661 had startup_failure; its logs and cause were not inspected.
+
+The protected-branch release authorization is still absent: the commit status response remains pending with zero legacy statuses, including no nusa/release-authorized context. GitHub showed no official PR review at the status query. Obtain a fresh independent review for the successor head and keep the PR Draft. The Work Order remains IN_PROGRESS; other P1 requirements and previously reported P3 observations remain outstanding. No profitability improvement is claimed.
