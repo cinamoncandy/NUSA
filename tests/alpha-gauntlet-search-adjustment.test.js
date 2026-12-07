@@ -37,6 +37,7 @@ test("cumulative alpha spending reports no exploratory signal for synthetic null
   const result = buildSearchAdjustment({ matrix, priorDeclaredLookCount: 0, currentDeclaredLookCount: 6, runStatus: "PASS", pboModule });
 
   assert.equal(result.status, "COMPUTED_EXPLORATORY_DIAGNOSTIC");
+  assert.equal(result.priorLookCountSource, "CALLER_SUPPLIED_PRIOR_LOOK_COUNT");
   assert.deepEqual(result.familywise.statisticalSignals, []);
   assert.equal(result.familywise.candidateTests.length, 6);
   assert.ok(result.familywise.candidateTests.every((candidate) => candidate.pValue > candidate.alphaThreshold));
@@ -61,8 +62,69 @@ test("conditional sign-test evidence is not emitted as a signal while window ind
   const afterPriorSearch = buildSearchAdjustment({ matrix, priorDeclaredLookCount: 20, currentDeclaredLookCount: 2, runStatus: "PASS", pboModule });
   assert.equal(afterPriorSearch.familywise.candidateTests[0].lookOrdinal, 21);
   assert.equal(afterPriorSearch.familywise.candidateTests[1].lookOrdinal, 22);
+  assert.equal(afterPriorSearch.priorLookCountSource, "CALLER_SUPPLIED_PRIOR_LOOK_COUNT");
   assert.ok(afterPriorSearch.familywise.candidateTests[0].alphaThreshold < result.familywise.candidateTests[0].alphaThreshold);
   assert.deepEqual(afterPriorSearch.familywise.statisticalSignals, []);
+});
+
+test("prior look-count provenance is explicit and independently reconstructed", () => {
+  const matrix = matrixFor([
+    { candidateId: "a", returns: [0.01, -0.01, 0.02, -0.02, 0.01, -0.01, 0.02, -0.02] },
+    { candidateId: "b", returns: [-0.01, 0.01, -0.02, 0.02, -0.01, 0.01, -0.02, 0.02] }
+  ]);
+  const result = buildSearchAdjustment({
+    matrix,
+    priorDeclaredLookCount: 20,
+    currentDeclaredLookCount: 2,
+    runStatus: "PASS",
+    priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER",
+    pboModule
+  });
+  const errors = compareExpectedAdjustment({
+    actual: result,
+    matrix,
+    declaredCount: 2,
+    runStatus: "PASS",
+    priorDeclaredLookCount: 20,
+    priorLookCountFallbackRows: 0,
+    priorLookCountSource: "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER",
+    pboModule
+  });
+  assert.equal(result.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+  assert.deepEqual(errors, []);
+  assert.ok(compareExpectedAdjustment({
+    actual: result,
+    matrix,
+    declaredCount: 2,
+    runStatus: "PASS",
+    priorDeclaredLookCount: 20,
+    priorLookCountFallbackRows: 0,
+    priorLookCountSource: "CALLER_SUPPLIED_PRIOR_LOOK_COUNT",
+    pboModule
+  }).some((message) => message.includes("searchAdjustment")));
+});
+
+test("degenerate candidate returns do not expose a sign-test p-value", () => {
+  const matrix = matrixFor([
+    { candidateId: "constant-positive", returns: Array(8).fill(0.1) },
+    { candidateId: "variable", returns: [0.02, -0.01, 0.03, -0.02, 0.01, -0.03, 0.04, -0.01] }
+  ]);
+  const result = buildSearchAdjustment({ matrix, currentDeclaredLookCount: 2, runStatus: "PASS", pboModule });
+  const candidate = result.familywise.candidateTests[0];
+  assert.equal(candidate.dependenceSensitivity.status, "NOT_ESTIMABLE_DEGENERATE_SERIES");
+  assert.equal(candidate.pValue, null);
+  assert.equal(candidate.belowSpendThreshold, false);
+  assert.equal(candidate.status, "NOT_ESTIMABLE_DEGENERATE_SERIES");
+  assert.equal(result.familywise.testedCandidateCount, 1);
+  assert.deepEqual(compareExpectedAdjustment({
+    actual: result,
+    matrix,
+    declaredCount: 2,
+    runStatus: "PASS",
+    priorDeclaredLookCount: 0,
+    priorLookCountFallbackRows: 0,
+    pboModule
+  }), []);
 });
 
 test("block-bootstrap sensitivity uses ordered windows and exposes dependence assumptions", () => {

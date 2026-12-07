@@ -883,7 +883,8 @@ function runWalkForwardRequest(request, options = {}) {
     currentDeclaredLookCount: grid.length,
     runStatus: overallStatus,
     pboModule: modules.searchAdjustedEvidence,
-    priorLookCountFallbackRows
+    priorLookCountFallbackRows,
+    priorLookCountSource: options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
   });
   const result = {
     schemaVersion: 1,

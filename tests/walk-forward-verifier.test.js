@@ -33,6 +33,7 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runWalkForwardRequest(request);
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+  assert.equal(verification.verificationScope, "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST");
   for (const window of result.windows) {
     assert.equal(window.oosCandidateEvaluations.length, request.parameterGrid.length);
     assert.ok(window.oosCandidateEvaluations.some((candidate) => candidate.netReturn === window.test.summary.totalReturn
@@ -51,6 +52,7 @@ test("the verifier detects a changed non-selected candidate OOS return matrix ce
   otherCandidate.netReturn += 0.01;
   const verification = verifyWalkForwardResult(request, result);
   assert.equal(verification.status, "FAIL");
+  assert.equal(verification.verificationScope, "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST");
   assert.ok(verification.errors.some((message) => message.includes("searchAdjustment") || message.includes("searchAdjustmentSha256")));
 });
 

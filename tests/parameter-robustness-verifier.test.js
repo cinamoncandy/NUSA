@@ -34,6 +34,7 @@ test("the verifier PASSes on an untouched result", () => {
   const result = runParameterRobustnessRequest(request);
   const verification = verifyParameterRobustnessResult(request, result);
   assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+  assert.equal(verification.verificationScope, "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST");
 });
 
 test("the verifier rejects under-floor costs on a request-level failure", () => {
@@ -43,6 +44,7 @@ test("the verifier rejects under-floor costs on a request-level failure", () => 
   assert.equal(result.status, "FAIL");
   const verification = verifyParameterRobustnessResult(request, result);
   assert.equal(verification.status, "FAIL");
+  assert.equal(verification.verificationScope, "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST");
   assert.ok(verification.errors.some((message) => message.includes("BASE is below 15 bps per side")));
 });
 

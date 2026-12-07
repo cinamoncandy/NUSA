@@ -565,7 +565,8 @@ function runParameterRobustnessRequest(request, options = {}) {
   const evaluationPoints = oosWindowPlan ? points.slice(0, oosWindowPlan.evaluationCandleCount) : points;
   const searchOptions = {
     priorDeclaredLookCount: options.priorDeclaredLookCount ?? 0,
-    priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0
+    priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0,
+    priorLookCountSource: options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
   };
   if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;

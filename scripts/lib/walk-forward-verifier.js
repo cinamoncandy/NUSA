@@ -23,6 +23,11 @@ const EXPECTED_REGIME_SPLIT_POLICY = "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_
 const REGIME_SPLIT_CONTRACT_ID = "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1";
 const EXPECTED_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2";
 const LOOK_ACCOUNTING_CONTRACT_ID = "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1";
+const VERIFICATION_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
+
+function verificationResult(errors, extra = {}) {
+  return { ...extra, status: errors.length === 0 ? "PASS" : "FAIL", errors, verificationScope: VERIFICATION_SCOPE };
+}
 
 function loadSearchAdjustedEvidence(repositoryRoot = path.resolve(__dirname, "..", "..")) {
   return require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
@@ -669,6 +674,7 @@ function verifySearchAdjustment(request, result, options, errors) {
   }
   const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
   const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  const priorLookCountSource = options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT";
   if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== candidateCount) {
     errors.push("searchAdjustment currentDeclaredLookCount does not match the declared parameter grid");
   }
@@ -679,6 +685,7 @@ function verifySearchAdjustment(request, result, options, errors) {
     runStatus: result.status,
     priorDeclaredLookCount,
     priorLookCountFallbackRows,
+    priorLookCountSource,
     pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
   }));
   if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) {
@@ -689,7 +696,7 @@ function verifySearchAdjustment(request, result, options, errors) {
 function verifyWalkForwardResult(request, result, options = {}) {
   const errors = [];
 
-  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
+  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return verificationResult(errors); }
   if (result.researchConclusion !== "EXPLORATION_ONLY") errors.push("researchConclusion must remain EXPLORATION_ONLY");
   if (result.promotionEligible !== false) errors.push("promotionEligible must remain false");
   verifyExecutionCostBasis(request, result, errors);
@@ -725,7 +732,7 @@ function verifyWalkForwardResult(request, result, options = {}) {
   if (untouchedOosTailCandles > 0 && untouchedOosTailCandles >= requestCandles.length) {
     errors.push("request untouched OOS tail must leave at least one evaluation candle");
   }
-  if (result.status === "FAIL" && (result.windows?.length ?? 0) === 0) return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
+  if (result.status === "FAIL" && (result.windows?.length ?? 0) === 0) return verificationResult(errors, { note: "request-level validation failure; nothing further to verify" });
   verifyFillSummaries(result, errors);
 
   const candles = request.candles;
@@ -875,7 +882,7 @@ function verifyWalkForwardResult(request, result, options = {}) {
     errors.push("result.hashes is missing");
   }
 
-  return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
+  return verificationResult(errors);
 }
 
 module.exports = { verifyWalkForwardResult, rebuildBoundaries };

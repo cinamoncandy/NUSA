@@ -212,6 +212,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.match(run.stdout, /ledger sequence: 1, tip: [a-f0-9]{64}/);
     const row = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
     const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+    assert.equal(output.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
 
@@ -225,6 +226,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     const secondRow = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim().split("\n")[1]);
     const secondOutput = JSON.parse(fs.readFileSync(secondOutputPath, "utf8"));
     assert.equal(secondOutput.result.searchAdjustment.familywise.priorDeclaredLookCount, input.parameterGrid.length);
+    assert.equal(secondOutput.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
     assert.equal(secondOutput.result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, input.parameterGrid.length + 1);
     assert.equal(secondRow.parameters.familywiseLookCount, input.parameterGrid.length);
     assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: secondRow.hash }).valid, true);

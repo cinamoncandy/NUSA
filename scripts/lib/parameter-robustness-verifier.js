@@ -11,6 +11,11 @@ const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-sear
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
 const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
+const VERIFICATION_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
+
+function verificationResult(errors, extra = {}) {
+  return { ...extra, status: errors.length === 0 ? "PASS" : "FAIL", errors, verificationScope: VERIFICATION_SCOPE };
+}
 const PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION = "EXPLORATION_ONLY";
 const PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID = "PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_V1";
 const PARAMETER_ROBUSTNESS_WARMUP_POLICY = "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED";
@@ -245,6 +250,7 @@ function verifySearchAdjustment(request, result, options, errors) {
     : null;
   const priorDeclaredLookCount = options.priorDeclaredLookCount ?? 0;
   const priorLookCountFallbackRows = options.priorLookCountFallbackRows ?? 0;
+  const priorLookCountSource = options.priorLookCountSource ?? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT";
   if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== declaredCount) {
     errors.push("searchAdjustment currentDeclaredLookCount does not match the declared candidate family");
   }
@@ -255,6 +261,7 @@ function verifySearchAdjustment(request, result, options, errors) {
     runStatus: result.status,
     priorDeclaredLookCount,
     priorLookCountFallbackRows,
+    priorLookCountSource,
     pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
   }));
   if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) errors.push("searchAdjustmentSha256 mismatch");
@@ -323,19 +330,19 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
 
 function verifyParameterRobustnessResult(request, result, options = {}) {
   const errors = [];
-  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
+  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return verificationResult(errors); }
   verifyExplorationOnly(result, errors);
   verifyExecutionCostBasis(request, result, errors);
   verifyExecutionFillContract(request, result, errors);
   verifyExecutionSummaries(result, errors);
   verifyOosWindowPlan(request, result, errors);
   if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
-    return { status: errors.length === 0 ? "PASS" : "FAIL", errors, note: "request-level validation failure; nothing further to verify" };
+    return verificationResult(errors, { note: "request-level validation failure; nothing further to verify" });
   }
   verifySearchAdjustment(request, result, options, errors);
   if (isGenericFamilyRequest(request)) {
     const generic = verifyGenericParameterRobustnessResult(request, result);
-    return { status: errors.length === 0 && generic.status === "PASS" ? "PASS" : "FAIL", errors: [...errors, ...generic.errors] };
+    return verificationResult([...errors, ...generic.errors]);
   }
 
   // Grid completeness + tuple uniqueness, rebuilt independently from the raw request.
@@ -408,7 +415,7 @@ function verifyParameterRobustnessResult(request, result, options = {}) {
     errors.push("result.hashes is missing");
   }
 
-  return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
+  return verificationResult(errors);
 }
 
 module.exports = { verifyParameterRobustnessResult };

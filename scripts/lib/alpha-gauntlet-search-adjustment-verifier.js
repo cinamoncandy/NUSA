@@ -171,10 +171,13 @@ function makeMatrix(candidateRows, windowIndices, declaredCount) {
   };
 }
 
-function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, priorDeclaredLookCount, priorLookCountFallbackRows, pboModule }) {
+function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, priorDeclaredLookCount, priorLookCountFallbackRows, priorLookCountSource = "CALLER_SUPPLIED_PRIOR_LOOK_COUNT", pboModule }) {
   const errors = [];
   if (!Number.isSafeInteger(priorDeclaredLookCount) || priorDeclaredLookCount < 0) errors.push("verified prior family-wise look count is invalid");
   if (!Number.isSafeInteger(priorLookCountFallbackRows) || priorLookCountFallbackRows < 0) errors.push("prior look-count fallback row count is invalid");
+  if (priorLookCountSource !== "CALLER_SUPPLIED_PRIOR_LOOK_COUNT" && priorLookCountSource !== "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER") {
+    errors.push("prior look-count source is invalid");
+  }
   if (!Number.isSafeInteger(declaredCount) || declaredCount < 0) errors.push("declared family-wise look count is invalid");
   if (errors.length) return errors;
   const cumulative = priorDeclaredLookCount + declaredCount;
@@ -184,7 +187,8 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
   const candidateTests = complete ? matrix.candidates.map((candidate, index) => {
     const ordinal = priorDeclaredLookCount + index + 1;
     const dependenceSensitivity = canCalculate ? recomputeBlockBootstrapSensitivity(candidate.netWindowReturns, ordinal) : null;
-    const pValue = canCalculate ? recomputeSignPValue(candidate.netWindowReturns) : null;
+    const degenerateSeries = dependenceSensitivity?.status === "NOT_ESTIMABLE_DEGENERATE_SERIES";
+    const pValue = canCalculate && !degenerateSeries ? recomputeSignPValue(candidate.netWindowReturns) : null;
     const nonZero = candidate.netWindowReturns.filter((value) => value !== 0).length;
     return {
       candidateId: candidate.candidateId,
@@ -200,7 +204,8 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
       belowSpendThreshold: pValue != null && pValue <= (ALPHA * 6 / (Math.PI * Math.PI)) / ordinal / ordinal,
       signalEligibility: "BLOCKED_UNVERIFIED_IID_OOS_WINDOW_SIGNS",
       status: !canCalculate ? "NOT_ESTIMABLE"
-        : pValue == null ? "NOT_ESTIMABLE_INVALID_SAMPLE"
+        : degenerateSeries ? "NOT_ESTIMABLE_DEGENERATE_SERIES"
+          : pValue == null ? "NOT_ESTIMABLE_INVALID_SAMPLE"
           : "COMPUTED_EXPLORATORY_DIAGNOSTIC"
     };
   }) : [];
@@ -219,7 +224,7 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
       "LOOK_ORDINALS_FOLLOW_CANONICAL_PREDECLARED_CANDIDATE_ORDER"
     ],
     historicalCoverage: "VERIFIED_LEDGERED_WALK_FORWARD_AND_PARAMETER_ROBUSTNESS_ATTEMPTS_ONLY; PRE_LEDGER_SEARCH_HISTORY_NOT_CENSUSED",
-    priorLookCountSource: priorDeclaredLookCount > 0 ? "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER" : "ZERO_PRIOR_LEDGERED_LOOKS",
+    priorLookCountSource,
     priorLookCountFallbackRows,
     familywise: {
       method: "EXACT_ONE_SIDED_SIGN_TEST_WITH_LIFETIME_BONFERRONI_ALPHA_SPENDING_6_OVER_PI2_K2_CONDITIONAL_ON_IID_OOS_WINDOW_SIGNS",

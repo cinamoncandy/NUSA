@@ -238,6 +238,11 @@ limitations mean it does not validate the sign-test assumption or provide a conf
 p-value. The evaluator also reports CSCV PBO as descriptive evidence. All results remain
 exploration-only and cannot nominate a statistical pass.
 
+When the block-bootstrap sensitivity marks a candidate return series
+`NOT_ESTIMABLE_DEGENERATE_SERIES`, that candidate's sign-test p-value is also null and
+its candidate status is not estimable. This prevents a constant-positive series from
+showing a numeric p-value or a below-threshold flag.
+
 ## Hash-chained result ledger
 
 Persisted runs through `scripts/run-walk-forward.js` and
@@ -249,6 +254,19 @@ candidate grid, and window plan by SHA-256, and records the declared candidate
 look count, experiment kind, and completion statuses. Request-level failures are
 recorded too. Every row uses `kept: false` because these results are
 exploration-only and cannot promote a strategy.
+
+The family-wise candidate count is derived from the request's declared parameter grid
+or candidate neighborhood; a result-reported count is retained only as an audit field
+and never controls subsequent alpha-spending ordinals. Legacy rows without the request-derived source marker are handled
+conservatively: rows with an explicitly non-PASS result or verification status stop
+cumulative accounting pending reconciliation; rows missing either status use
+declaredLookCount; rows with both statuses PASS retain the recorded family-wise count
+(or declaredLookCount if that field is absent), because those rows were independently
+verified. For Walk-Forward, declaredLookCount may overcount model evaluations as
+candidate looks. The search-adjustment output
+labels a prior count as `VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER` only when the persisted
+CLI has verified the supplied current ledger anchor. Direct library calls identify the
+count as `CALLER_SUPPLIED_PRIOR_LOOK_COUNT`.
 
 The CLIs append to the ledger before writing the result file. If the append fails,
 no result file is written. If writing the result file fails after a successful
@@ -275,6 +293,9 @@ own loop, recomputes OOS compounding and benchmark parity from each window's rec
 test return, confirms every selected parameter is a genuine member of the declared grid,
 confirms no eligible candidate scored higher than the one selected (when no validation
 window was used), and recomputes every hash from the result's own recorded fields.
+Both Walk-Forward and Parameter Robustness verifier results expose
+`verificationScope: "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST"`: they check
+recorded summaries and internal consistency, not raw-candle backtest or fill replay.
 
 ## Known limitations (do not overstate results)
 

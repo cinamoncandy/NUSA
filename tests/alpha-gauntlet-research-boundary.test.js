@@ -6,10 +6,24 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "..");
-const PROTECTED_ROOTS = ["apps/cloud", "apps/mobile", "deploy", ".github/workflows"];
+const PROTECTED_ROOTS = [
+  "apps/cloud",
+  "apps/mobile",
+  "apps/desktop",
+  "apps/executor",
+  "apps/autopilot",
+  "packages",
+  "supabase",
+  "deploy",
+  ".github/workflows"
+];
 const RESEARCH_ONLY_MODULES = [
   "scripts/run-walk-forward.js",
+  "scripts/run-parameter-robustness.js",
   "scripts/research-real-market-run.js",
+  "scripts/lib/alpha-gauntlet-search-adjustment.js",
+  "scripts/lib/alpha-gauntlet-search-adjustment-verifier.js",
+  "scripts/lib/walk-forward-result-ledger.js",
   "scripts/lib/walk-forward-runner.js",
   "scripts/lib/walk-forward-verifier.js",
   "scripts/lib/parameter-robustness-runner.js",
@@ -35,11 +49,15 @@ function filesUnder(relativeRoot) {
   return files;
 }
 
+function stripSourceComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^\S\r\n])\/\/.*$/gm, "$1");
+}
+
 test("Alpha Gauntlet research runners stay outside product and release import surfaces", () => {
   const violations = [];
   for (const root of PROTECTED_ROOTS) {
     for (const file of filesUnder(root)) {
-      const source = fs.readFileSync(file, "utf8").replaceAll("\\", "/");
+      const source = stripSourceComments(fs.readFileSync(file, "utf8")).replaceAll("\\", "/");
       for (const modulePath of RESEARCH_ONLY_MODULES) {
         if (source.includes(modulePath)) violations.push(`${path.relative(ROOT, file)} -> ${modulePath}`);
       }

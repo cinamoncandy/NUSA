@@ -65,6 +65,7 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
     assert.equal(run.status, 0, `${run.stderr}\n${run.stdout}`);
     const row = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
     const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+    assert.equal(output.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
     assert.equal(row.parameters.experimentKind, "PARAMETER_ROBUSTNESS");
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(row.parameters.requestSha256, canonicalHash(input));
