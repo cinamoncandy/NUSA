@@ -30,4 +30,4 @@
 
 ## Next gate
 
-Complete strict YAML validation, publish the validated branch as a Draft PR, verify required CI on the final exact head, and keep the PR Draft until a fresh non-author Claude review is available. Preserve `PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED`; do not wire the candidate into app/runtime paths or claim profitability.
+Draft PR [#3465](https://github.com/cinamoncandy/NUSA/pull/3465) is open on `codex/wo-research-20261130-market-state-m1`; implementation commit `45d33698e8e7d3d2275dc8875c50c4a8819e2e9f` is the code-and-test checkpoint. Recheck current PR HEAD and required CI, then obtain a fresh non-author Claude review. Keep the PR Draft until both are satisfied. Preserve `PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED`; do not wire the candidate into app/runtime paths or claim profitability.
