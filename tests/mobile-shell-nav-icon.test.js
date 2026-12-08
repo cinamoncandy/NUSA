@@ -35,3 +35,14 @@ test("app icon: lit glass ball, thicker and brighter lines in front, and every i
   assert.doesNotMatch(read(`${res}/drawable/ic_nusa_notification.xml`), /radial/, "the notification icon stays monochrome");
   assert.doesNotMatch(read(`${res}/drawable/ic_nusa_logo_monochrome.xml`), /radial/);
 });
+
+test("glass menu: translucent bar pulled up over the bottom of the screen, no blur library", () => {
+  const nav = read("apps/mobile/src/primaryNavigation.tsx");
+  assert.match(nav, /export const NAV_OVERLAP = 30;/);
+  assert.match(nav, /marginTop: -NAV_OVERLAP, zIndex: 2/);
+  assert.doesNotMatch(nav, /frame: \{[^}]*backgroundColor/, "the frame no longer paints an opaque ground");
+  const ds = read("apps/mobile/src/designSystem.ts");
+  const m = /navFrost: "rgba\(\d+,\d+,\d+,([0-9.]+)\)"/.exec(ds);
+  assert.ok(m && Number(m[1]) >= 0.4 && Number(m[1]) <= 0.8, "translucent but still readable");
+  assert.doesNotMatch(read("apps/mobile/package.json"), /blur/i, "no new native blur dependency");
+});

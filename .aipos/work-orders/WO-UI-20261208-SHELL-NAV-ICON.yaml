@@ -1,5 +1,5 @@
 id: WO-UI-20261208-SHELL-NAV-ICON
-title: "Tab backdrop unified; menu bar and app icon upgraded"
+title: "Tab backdrop unified; glass menu bar and app icon upgraded"
 status: IN_PROGRESS
 created: 2026-12-08
 implementation_branch: claude/ux-shell-nav-icon
@@ -11,6 +11,7 @@ change:
   - "aiKit.tsx AiBackdropFrame; recordsView.tsx and safetyView.tsx wrap their scroll view in it and drop the opaque ground."
   - "primaryNavigation.tsx and designSystem.ts navEdge: lit selected cell and top edge, 11 px labels, 56 px cells."
   - "scripts/generate-lattice-icon.js and the 6 generated icon drawables: depth bands and a radial glow (notification and monochrome icons unchanged)."
+  - "Glass menu (owner 2026-12-08): translucent navFrost bar (62%), frame transparent and pulled up by NAV_OVERLAP 30 px so the end of each screen scrolls under it; no blur library, so content shows through but is not blurred."
   - "tests: mobile-shell-nav-icon.test.js, mobile-home-master-shell.test.js pin updated."
 not_changed:
   - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."

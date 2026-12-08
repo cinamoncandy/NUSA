@@ -11,6 +11,9 @@ import { visualSystem } from "./visualSystem";
 import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
 import { TabIcon } from "./tabIcons";
 
+/** How far the bar overlaps the bottom of the screen above it (px). */
+export const NAV_OVERLAP = 30;
+
 const DESCRIPTIONS: Readonly<Record<PrimaryDestination, string>> = Object.freeze({
   Home: "현재 NUSA 상태",
   Paper: "PAPER 실행과 증거",
@@ -31,7 +34,7 @@ export function PrimaryNavigation({
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <View style={styles.frame} pointerEvents="box-none">
-    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navGlass, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
+    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -62,7 +65,8 @@ export function PrimaryNavigation({
 
 const styles = StyleSheet.create({
   // A floating glass bar in the lattice language (UI v8); the selected tab is a faint lit cell with one ice node above its icon.
-  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", backgroundColor: aiIslandPalette.ground },
+  // Glass (owner 2026-12-08): the frame is transparent and pulled up by NAV_OVERLAP so the last stretch of the screen scrolls under the translucent bar. No blur library: the content shows through, not blurred.
+  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", marginTop: -NAV_OVERLAP, zIndex: 2 },
   navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
   item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },

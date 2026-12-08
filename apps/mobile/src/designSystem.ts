@@ -165,6 +165,8 @@ export const aiIslandPalette = Object.freeze({
   glassEdge: "rgba(191,233,255,0.10)",
   glassStrong: "rgba(244,248,251,0.06)",
   navGlass: "rgba(5,8,13,0.92)",
+  /** Frosted menu bar (owner 2026-12-08): translucent, so the screen content shows through where it scrolls under the bar. */
+  navFrost: "rgba(14,22,32,0.62)",
   navActive: "rgba(191,233,255,0.16)",
   /** The lit edge of the selected tab cell and the top edge of the bar (owner 2026-12-08: menu design upgrade). */
   navEdge: "rgba(191,233,255,0.34)",
