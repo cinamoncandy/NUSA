@@ -207,3 +207,25 @@ test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ba
   assert.equal(m.auroraAngle(m.LATTICE_REST_YAW), m.auroraAngle(m.LATTICE_REST_YAW), "still when the yaw is still");
   assert.ok(m.LATTICE_BACK_BLUR > 0 && m.LATTICE_BACK_BLUR <= 2);
 });
+
+test("owner 2026-12-08 (holographic tint and film grain): a faint colour shift on plain front nodes and lines, fixed grain dots; event colours and ball size untouched", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Holographic tint")), /Math\.random|Date\.now/, "pure");
+  assert.doesNotMatch(src, /Math\.random/, "the grain is not random at draw time");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.match(src, /if \(live && b >= 1\) \{ iris\[/, "only with live data, only plain front nodes; lit nodes keep their event colours");
+  assert.match(src, /n\.pink \? wavePalette\.pink : latticePalette\.flash/, "event colours are unchanged");
+  for (const [x, y, yaw] of [[0, 0, 0], [-1, 1, 5], [1, -1, -5], [0.3, 0.2, 100]]) { const p = m.irisPhase(x, y, yaw); assert.ok(p >= 0 && p < 1); const i = m.irisIndex(p); assert.ok(i >= 0 && i < m.LATTICE_IRIS_COLORS.length); }
+  assert.equal(m.irisPhase(Number.NaN, Number.NaN, Number.NaN), m.irisPhase(0, 0, 0), "bad input is the neutral phase");
+  assert.notEqual(m.irisPhase(-0.8, 0, 0), m.irisPhase(0.8, 0, 0), "it varies across the ball");
+  assert.equal(m.irisIndex(Number.NaN), 0);
+  assert.equal(m.irisIndex(0.9999999), m.LATTICE_IRIS_COLORS.length - 1);
+  const g = m.grainPoints(500, 7), g2 = m.grainPoints(500, 7);
+  assert.equal(g.length, 500);
+  assert.deepEqual(g, g2, "the same dots every time");
+  assert.ok(g.every(([x, y]) => x * x + y * y <= 1), "inside the ball");
+  assert.notDeepEqual(g, m.grainPoints(500, 8), "the seed changes the dots");
+  assert.equal(m.grainPoints(-3, 1).length, 0);
+  assert.equal(m.grainPoints(Number.NaN, 1).length, 0);
+  assert.equal(m.grainPoints(10_000_000, 1).length, 4000, "capped");
+});
