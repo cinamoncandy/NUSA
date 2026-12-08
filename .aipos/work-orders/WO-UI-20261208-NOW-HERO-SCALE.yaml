@@ -1,0 +1,28 @@
+id: WO-UI-20261208-NOW-HERO-SCALE
+title: "지금 화면: smaller headline so the decision number leads"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-hero-size
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner approved the design improvement candidates (headline size) after the before/after mock-up."
+objective: "The 지금 headline is a sentence ('판단은 돌지만 실행이 없습니다') shown in the same 40 px hero as the short screen titles, so it competes with the decision number. It now uses 80% of the fitted hero size (about 32 px); other screens are unchanged."
+change:
+  - "apps/mobile/src/instrumentKit.tsx: optional scale prop on InstrumentHero (0.6 to 1 shrinks, default 1 changes nothing)."
+  - "apps/mobile/src/instrumentNow.tsx: passes scale 0.8."
+  - "tests/mobile-now-screen-model.test.js: one source pin."
+not_changed:
+  - "Section order, wording, data, other screens' hero size, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile now/futures/title/learning/lab/decision tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected; 0.8 may need tuning on small phones."
