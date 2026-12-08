@@ -68,6 +68,16 @@ does not permit a PR, Ready transition, review submission, approval, merge, rele
 deployment, experiment, protected-data access, or trading authority. See
 `WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION` for scope and safety gates.
 
+The later exact-tree review and atomic-output remediation are recorded in
+`.aipos/handoffs/2026-12-08-alpha-gauntlet-p3-review-remediation.md`. In brief, a review
+of prior head `8dce3bf` found one P3 because both result CLIs could expose partial output;
+commit `85ef5db` writes and syncs a temporary sibling then publishes by no-replace hard
+link. The updated follow-up validation is 78/78 affected synthetic tests and full
+TypeScript compilation PASS. The CLI's parent still parses the complete request JSON
+before worker sanitization, so protected/sealed OOS data must not be supplied through
+that CLI. Fresh exact-head review is pending; `pnpm run build` and `validate:full` are
+not claimed as passing.
+
 ## 2026-12-07 local review-fix follow-up
 
 Read-only review of integrated candidate `9fbe0349114904c3885853029f99eacdb0263138`

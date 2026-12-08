@@ -19,6 +19,26 @@ non-overlapping mobile lattice-sphere UI/tests. The branch includes current main
 and the focused 70-test suite was rerun at validation head `cb7aa3fc40a612aeb53b758fc3eaa854699b205e`.
 PR #3456 remains a separate Draft and its lifetime look ledger is not duplicated here.
 
+## Follow-up exact-tree review
+
+A read-only technical review of the prior branch head `8dce3bfebf69012c7d45918ebe7c1e62d62c023c`
+reported no P0/P1/P2 and one remaining P3: the parameter-robustness CLI and the shared
+output helper opened the final pathname before writing, so a crash could leave a partial
+visible file despite the documented atomicity. It also observed that the walk-forward
+CLI reads and parses the complete request JSON before worker-side OOS sanitization, and
+that terminal readiness is metadata-only. This report was not an official GitHub review
+and does not authorize approval or release.
+
+Commit `85ef5db96c7ad98ae7b59f63a700051392db32d3` fixes the output publication issue by
+writing and syncing a unique sibling temporary file, creating the final name with an
+atomic hard link that cannot replace an existing result, syncing the parent directory
+where supported, and cleaning the temporary name on success or failure. Both result
+CLIs use the shared publisher. The contract now states that callers must not pass
+protected/sealed OOS values through the CLI because its parent process parses the full
+JSON before worker sanitization; the readiness helper neither authenticates custody nor
+authorizes or consumes a holdout. A final exact-head review of the new head remains
+required.
+
 ## Implemented remediation
 
 - Kept the fixed CPU limit and clarified that `process.cpuUsage()` is process-wide and
@@ -34,9 +54,11 @@ PR #3456 remains a separate Draft and its lifetime look ledger is not duplicated
 - Documented manual stale-lock/checkpoint recovery, full-ledger hashing cost, status-
   dependent net-R interpretation, and that sanitized request hashes do not bind the
   untouched OOS tail's identity or contents.
-- Made CLI result creation exclusive and atomic using `open(..., "wx")`, `fsync`, and
-  partial-file cleanup. The risk resolver receives frozen copies of order and signal
-  context rather than live mutable objects.
+- Made CLI result publication atomic and exclusive: write/fsync a sibling temporary
+  file, publish via no-replace hard link, sync the parent directory where supported,
+  and remove the temporary name. Added partial-write cleanup, race/no-overwrite, and
+  directory-sync failure tests. The risk resolver receives frozen copies of order and
+  signal context rather than live mutable objects.
 
 No resource cap, correction rule, OOS boundary, eligibility state, trading behavior,
 Risk, TradePermission, order/capital path, workflow, or release authority was changed.
@@ -44,23 +66,29 @@ Risk, TradePermission, order/capital path, workflow, or release authority was ch
 ## Validation
 
 - Supported runtime: Node `v24.22.3`.
-- Validation head: `cb7aa3fc40a612aeb53b758fc3eaa854699b205e`, including current main
-  `60f7d93c72c41d05040a5a3f459d89cbca0c2501`.
-- Seven affected synthetic suites: **70/70 PASS**, including heap exhaustion, no-overwrite
-  output, malformed work-estimate inputs, and frozen risk-resolver snapshots.
+- Validation head for the output-publication fix: `85ef5db96c7ad98ae7b59f63a700051392db32d3`,
+  based on current main `60f7d93c72c41d05040a5a3f459d89cbca0c2501`.
+- Eight affected synthetic suites: **78/78 PASS** on Node `v24.22.3`, including heap
+  exhaustion, partial-write cleanup, CLI routing, race/no-overwrite, directory-sync
+  failure, malformed work-estimate inputs, and frozen risk-resolver snapshots.
 - Targeted strict TypeScript compilation of
   `apps/desktop/src/strategy/backtestEngine.ts`: PASS.
 - Runtime, repository portability, platform-independent tests, research architecture,
   safety architecture, AI zero-authority, architecture surfaces, AIPOS drift, strict
   AIPOS YAML, and `git diff --check`: PASS.
-- Full `tsc -p tsconfig.json`: BLOCKED by absent `react` and
-  `@react-native-async-storage/async-storage` declarations in the mobile project; related
-  implicit-any diagnostics follow from those absent types.
+- Full `tsc -p tsconfig.json`: PASS using the repository's existing lockfile-matched
+  dependencies. The sparse worktree temporarily linked root and mobile `node_modules`
+  to the sibling validation checkout; package manifests and the root lockfile matched.
+  Those temporary symlinks were removed. No package installation occurred.
 - `pnpm run validate:full`: stopped before validators because pnpm refused to operate on
   this worktree's `node_modules` symlink to another worktree. No package install occurred;
   the symlink was then removed. Full build/validate:full is not claimed as passing.
 - The owner-reported earlier `66/67` on Node 22 was not used as this branch's result;
   focused suites were run on supported Node 24.
+- `pnpm run build` and `pnpm run validate:full` remain unverified: pnpm refused to run
+  with the temporary external dependency symlink, and no install was attempted. Direct
+  TypeScript compilation and the listed validators are not a claim that those pnpm
+  orchestration commands passed.
 
 ## Safety and remaining gates
 

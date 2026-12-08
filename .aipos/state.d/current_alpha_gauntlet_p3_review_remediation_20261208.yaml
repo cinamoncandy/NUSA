@@ -4,7 +4,7 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
   branch: codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation
   initial_base_sha: 94553ac686e5afd20909f5683b97729290e9ffd2
   base_sha: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
-  validation_head: cb7aa3fc40a612aeb53b758fc3eaa854699b205e
+  validation_head: 85ef5db96c7ad98ae7b59f63a700051392db32d3
   source_candidate_sha: 9e76da78ee638d3a95915e8b79686435009e7eb5
   source_candidate_base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   scope: >-
@@ -31,26 +31,28 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
   objective: >-
     Preserve the candidate's fixed resource ceilings, fail-closed behavior, untouched-OOS
     handling, and NOT_ELIGIBLE result while resolving the review's P3 test and contract gaps.
-  owner_supplied_review: "ACCEPT WITH P3 for the exact source candidate; reviewer identity and official GitHub review record not independently verified in this session."
+  owner_supplied_review: "ACCEPT WITH P3 for the source candidate; reviewer identity and official GitHub review record were not verified. A separate read-only technical review of 8dce3bf found no P0/P1/P2 and one output-publication P3, now remediated at 85ef5db; fresh exact-head review remains pending."
   implementation_commit: 1fa8eebfaa1f689765b3e6b58fe49f7f173f73b5
-  focused_tests: "70/70 PASS on Node 24.22.3 across seven affected synthetic suites."
-  typecheck: "Changed backtestEngine.ts strict compile PASS; full tsc blocked by missing mobile react and @react-native-async-storage/async-storage declarations."
+  latest_remediation_commit: 85ef5db96c7ad98ae7b59f63a700051392db32d3
+  focused_tests: "78/78 PASS on Node 24.22.3 across eight affected synthetic suites at 85ef5db. Includes atomic output publication, partial-write cleanup, CLI integration and race/no-overwrite cases."
+  typecheck: "Full tsc -p tsconfig.json PASS at the 85ef5db source tree using lockfile-matched dependencies from a sibling validation checkout via temporary workspace symlinks; links removed afterward."
   validation: >-
-    Runtime, portability, platform-independent tests, research architecture, safety architecture,
-    AI zero-authority, architecture surfaces, AIPOS drift, strict AIPOS YAML, and git diff check
-    passed. pnpm run validate:full stopped before validation because pnpm refused the preexisting
-    node_modules symlink to another worktree; the link was removed afterward and no package
-    installation occurred.
+    Repository portability, platform-independent tests, research architecture, safety
+    architecture, AI zero-authority, architecture surfaces, AIPOS drift, strict AIPOS YAML,
+    cross-AI conformance, and git diff check passed. Full TypeScript compilation passed using
+    lockfile-matched dependencies via temporary symlinks, which were removed. pnpm build and
+    validate:full remain unverified because pnpm refuses the external symlink and no package
+    installation was attempted.
   blockers:
-    - "Full repository build and validate:full are not verified in this environment."
-    - "Exact-head independent review is pending."
+    - "pnpm build and validate:full are not verified in this environment."
+    - "Fresh exact-head independent review of 85ef5db is pending; the earlier technical review was for 8dce3bf."
     - "PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED; evaluator remains NOT_ELIGIBLE; no experiment, protected data, or profitability claim."
   scope_details:
     - "Make the heap-exhaustion synthetic test robust to the process-wide CPU watchdog without raising production caps or weakening fail-closed assertions; document CPU accounting scope."
     - "State explicitly that this candidate's declared-look correction is request-scoped, not a programme-wide alpha budget; keep it P1_CORE_INCOMPLETE and NOT_ELIGIBLE unless an independently verified lifetime ledger is integrated. Do not duplicate the ledger in PR #3456."
     - "Add focused synthetic coverage for unsafe work-estimate inputs and malformed verifier inputs, preserving rejection before any candidate/backtest call."
     - "Document manual stale-lock/checkpoint recovery and repeated full-ledger hashing cost; do not add automatic recovery or change ledger semantics."
-    - "Use atomic exclusive creation for no-overwrite CLI output; enforce immutable risk-resolver input snapshots where compatible with existing callers; document status-dependent net-R semantics and the fact that sanitized request hashes do not bind the untouched OOS tail."
+    - "Use atomic no-replace CLI output publication through a synced sibling temporary file; enforce immutable risk-resolver input snapshots where compatible with existing callers; document status-dependent net-R semantics, the untouched-OOS hash boundary, and full CLI JSON parsing before worker sanitization."
   allowed_paths:
     - "scripts/lib/walk-forward-*.js"
     - "scripts/lib/parameter-robustness-*.js"
