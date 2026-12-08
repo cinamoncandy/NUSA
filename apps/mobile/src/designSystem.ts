@@ -112,8 +112,8 @@ export const latticePalette = Object.freeze({
   ice: "#BFE9FF",
   flash: "#FFFFFF",
   markerFill: "#0B0D10",
-  /** Holographic tint steps (owner 2026-12-08): cyan, violet, pink, mint. Only the plain front nodes and lines use them. */
-  iris: Object.freeze(["#BFEFF7", "#D2D0FF", "#F1D2F0", "#C9F2E8"]),
+  /** Mint: a real fill and healthy status only (colour-meaning rule, owner 2026-12-08: ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention). */
+  fill: "#7CE3B0",
 });
 
 export const wavePalette = Object.freeze({
@@ -153,9 +153,9 @@ export const aiIslandPalette = Object.freeze({
   ground: "#05080D",
   groundGlow: "#0B1520",
   /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
-  aurora: "rgba(143,211,242,0.20)",
-  auroraLow: "rgba(110,150,255,0.10)",
-  grid: "rgba(191,233,255,0.05)",
+  aurora: "rgba(143,211,242,0.16)",
+  auroraLow: "rgba(162,173,184,0.07)",
+  grid: "rgba(191,233,255,0.16)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   glassStrong: "rgba(244,248,251,0.06)",
