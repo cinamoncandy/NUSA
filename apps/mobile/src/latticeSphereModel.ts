@@ -167,6 +167,9 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
 
 /** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
 export const LATTICE_BACK_BLUR = 1.2;
+/** Glass refraction (owner 2026-12-08): the lines behind the glass skin sit slightly larger and shifted, as seen through a lens (fractions of the ball radius). */
+export const LATTICE_REFRACT_SCALE = 1.05;
+export const LATTICE_REFRACT_SHIFT = Object.freeze({ x: -0.025, y: 0.02 });
 
 /**
  * Neural links and thinking dots (owner 2026-12-08, proposals 1 and 5). When a new decision arrives (not an order), short lines
