@@ -286,3 +286,17 @@ test("owner 2026-12-08: the edge ring and the core sphere were removed; the neur
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
 });
+
+test("anamorphic streak: sweeps once per decision, peaks mid-way, absent outside its window and for orders", () => {
+  const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  assert.equal(m.streakAt(-1), null);
+  assert.equal(m.streakAt(m.LATTICE_STREAK_MS + 1), null);
+  assert.equal(m.streakAt(NaN), null);
+  assert.equal(m.streakAt(0).x, 0);
+  assert.equal(m.streakAt(m.LATTICE_STREAK_MS).x, 1);
+  assert.ok(Math.abs(m.streakAt(m.LATTICE_STREAK_MS / 2).alpha - 1) < 1e-9);
+  let prev = -1;
+  for (let t = 0; t <= m.LATTICE_STREAK_MS; t += 50) { const x = m.streakAt(t).x; assert.ok(x >= prev); prev = x; }
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps/mobile/src/latticeSphere.tsx"), "utf8");
+  assert.match(src, /const streak = born == null \? null : streakAt\(age\);/, "tied to the decision's `born` (orders and static mode excluded)");
+});

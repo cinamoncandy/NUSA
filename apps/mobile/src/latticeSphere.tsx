@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots, streakAt } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -137,7 +137,8 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       fire = { paths: levels, nodes };
     }
     const think = born == null ? null : thinkingDots(age).map((a, i) => ({ x: cx + (i - 1) * size * 0.035, y: cy + R + size * 0.045, a }));
-    return { cx, cy, R, fire, fireAlpha: neuralAlpha(age), think, front, back, plain, lit };
+    const streak = born == null ? null : streakAt(age);
+    return { cx, cy, R, streak, fire, fireAlpha: neuralAlpha(age), think, front, back, plain, lit };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -175,6 +176,18 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       {scene.fire == null ? null : <Group opacity={scene.fireAlpha}>
         {scene.fire.paths.map((path, level) => <Path key={`f${level}`} path={path} style="stroke" strokeWidth={0.9 + level * 0.5} strokeCap="round" color={latticePalette.ice} opacity={0.35 + level * 0.3} />)}
         {scene.fire.nodes.length > 0 ? <Points points={scene.fire.nodes} mode="points" style="stroke" strokeCap="round" strokeWidth={3.4} color={latticePalette.flash} opacity={0.9} /> : null}
+      </Group>}
+      {/* Anamorphic streak: a thin horizontal light sweeps across the ball once per new decision (ice for decisions; not drawn for orders). */}
+      {scene.streak == null ? null : <Group opacity={scene.streak.alpha}>
+        {(() => { const x = scene.cx - scene.R * 1.25 + scene.streak.x * scene.R * 2.5; return <>
+          <Rect x={scene.cx - scene.R * 1.4} y={scene.cy - 1} width={scene.R * 2.8} height={2}>
+            <LinearGradient start={vec(x - scene.R * 0.7, scene.cy)} end={vec(x + scene.R * 0.7, scene.cy)} colors={["rgba(191,233,255,0)", "rgba(255,255,255,0.95)", "rgba(191,233,255,0)"]} />
+          </Rect>
+          <Rect x={scene.cx - scene.R * 1.4} y={scene.cy - 5} width={scene.R * 2.8} height={10} opacity={0.3}>
+            <LinearGradient start={vec(x - scene.R * 0.7, scene.cy)} end={vec(x + scene.R * 0.7, scene.cy)} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0.9)", "rgba(191,233,255,0)"]} />
+          </Rect>
+          <Circle cx={x} cy={scene.cy} r={size * 0.06}><RadialGradient c={vec(x, scene.cy)} r={size * 0.06} colors={["rgba(255,255,255,0.8)", "rgba(255,255,255,0)"]} /></Circle>
+        </>; })()}
       </Group>}
       {/* Thinking dots: three small dots blink in turn under the ball after a new decision (event-bound, not a loading indicator). */}
       {scene.think == null ? null : scene.think.map((d, i) => d.a <= 0 ? null : <Circle key={`t${i}`} cx={d.x} cy={d.y} r={size * 0.011} color={latticePalette.ice} opacity={d.a} />)}
