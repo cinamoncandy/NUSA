@@ -303,12 +303,24 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
   const perMarketCash = totalInitialCash / request.markets.length;
   if (!Number.isFinite(perMarketCash) || perMarketCash <= 0) return failed(request, ["execution.initialCash must allocate positive equal capital to every market"]);
 
-  const marketResults = request.markets.map((entry, index) => {
-    const childRequest = makeSingleMarketRequest(request, entry, index, perMarketCash);
+  const childRequests = request.markets.map((entry, index) => makeSingleMarketRequest(request, entry, index, perMarketCash));
+  if (typeof options.onSearchStart === "function") {
+    if (typeof options.validateSingleMarketRequest !== "function") {
+      return failed(request, ["single-market request validator is unavailable before look reservation"]);
+    }
+    const childValidationErrors = childRequests.flatMap((childRequest) =>
+      options.validateSingleMarketRequest(childRequest).map((error) => `${childRequest.market}: ${error}`));
+    if (childValidationErrors.length) return failed(request, childValidationErrors);
+  }
+
+  const marketResults = childRequests.map((childRequest, index) => {
     // The authoritative familywise adjustment is built once over all market/candidate
     // pairs below. Child adjustments remain market-scoped diagnostics.
-    const result = runSingleMarket(childRequest, { repositoryRoot });
-    return { market: entry.market, requestSha256: canonicalHash(childRequest), result };
+    const result = runSingleMarket(childRequest, {
+      repositoryRoot,
+      ...(index === 0 && typeof options.onSearchStart === "function" ? { onSearchStart: options.onSearchStart } : {})
+    });
+    return { market: childRequest.market, requestSha256: canonicalHash(childRequest), result };
   });
   const childFailures = marketResults.flatMap((entry) => entry.result.status === "PASS"
     ? []

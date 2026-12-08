@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runWalkForwardRequest } = require("./lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("./lib/walk-forward-verifier.js");
-const { appendWalkForwardResult, verifyWalkForwardResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
+const { appendWalkForwardResult, appendWalkForwardLookReservation, verifyWalkForwardResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -65,7 +65,24 @@ function main() {
 
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
   console.log(`[walk-forward] running request ${request.id}`);
-  const result = runWalkForwardRequest(request, familywiseLookCounts);
+  let reservationRow = null;
+  let result;
+  try {
+    result = runWalkForwardRequest(request, {
+      ...familywiseLookCounts,
+      verifiedFamilywiseLookCounts: familywiseLookCounts,
+      onSearchStart: () => {
+        if (reservationRow) throw new Error("WALK_FORWARD_LEDGER_RESERVATION_DUPLICATE");
+        reservationRow = appendWalkForwardLookReservation(ledgerOptions.file, request, ledgerOptions.recordedAt, ledgerOptions.anchor);
+        ledgerOptions.anchor = { trials: reservationRow.seq, tip: reservationRow.hash };
+        console.log(`[walk-forward] look reservation sequence: ${reservationRow.seq}, tip: ${reservationRow.hash}`);
+      }
+    });
+  } catch (error) {
+    console.error(`[walk-forward] search stopped before a result was recorded: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+    return;
+  }
 
   for (const window of result.windows ?? []) console.log(`[walk-forward] window ${window.index}: ${window.status}`);
 
@@ -75,7 +92,16 @@ function main() {
 
   let ledgerRow;
   try {
-    ledgerRow = appendWalkForwardResult(ledgerOptions.file, request, { result, verification }, ledgerOptions.recordedAt, ledgerOptions.anchor);
+    ledgerRow = appendWalkForwardResult(
+      ledgerOptions.file,
+      request,
+      { result, verification },
+      ledgerOptions.recordedAt,
+      ledgerOptions.anchor,
+      reservationRow
+        ? { recordType: "RUN_RESULT", reservation: { seq: reservationRow.seq, hash: reservationRow.hash } }
+        : { recordType: "UNRESERVED_RESULT" }
+    );
   } catch (error) {
     console.error(`[walk-forward] result was not persisted because ledger append failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

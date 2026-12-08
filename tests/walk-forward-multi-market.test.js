@@ -46,10 +46,12 @@ function multiMarketRequest() {
 
 test("schema v2 uses equal per-market cash and independently verifiable costed basket baseline", () => {
   const request = multiMarketRequest();
-  const result = runWalkForwardRequest(request);
+  let searchStartCalls = 0;
+  const result = runWalkForwardRequest(request, { onSearchStart: () => { searchStartCalls += 1; } });
   const replay = runWalkForwardRequest(request);
 
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(searchStartCalls, 1, "the full multi-market request reserves once before its first candidate search");
   assert.equal(result.schemaVersion, 2);
   assert.equal(result.dataset.marketCount, 2);
   assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
@@ -102,6 +104,10 @@ test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
   const misaligned = multiMarketRequest();
   misaligned.markets[1].candles[12].openTime += 60_000;
   assert.ok(runWalkForwardRequest(misaligned).failures.some((failure) => failure.includes("timestamp-aligned")));
+
+  let invalidSearchStartCalls = 0;
+  runWalkForwardRequest(misaligned, { onSearchStart: () => { invalidSearchStartCalls += 1; } });
+  assert.equal(invalidSearchStartCalls, 0, "an invalid multi-market request does not reserve family-wise looks");
 
   const missing = multiMarketRequest();
   missing.markets[1].candles.pop();

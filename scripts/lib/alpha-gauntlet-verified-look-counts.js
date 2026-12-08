@@ -17,9 +17,48 @@ function countVerifiedFamilywiseLooks(file, anchor) {
   let priorDeclaredLookCount = 0;
   let priorLookCountFallbackRows = 0;
   let countedRows = 0;
+  const reservationsBySequence = new Map();
   for (const row of rows) {
     const parameters = row.parameters;
     if (parameters?.experimentKind !== "WALK_FORWARD" && parameters?.experimentKind !== "PARAMETER_ROBUSTNESS") continue;
+
+    if (parameters.recordType === "LOOK_RESERVATION") {
+      const count = parameters.familywiseLookCount;
+      if (parameters.familywiseLookCountSource !== FAMILYWISE_LOOK_COUNT_SOURCE
+        || !Number.isSafeInteger(count) || count <= 0
+        || typeof parameters.requestSha256 !== "string" || !/^[a-f0-9]{64}$/.test(parameters.requestSha256)
+        || row.variantId !== parameters.requestSha256
+        || typeof parameters.candidateGridSha256 !== "string" || !/^[a-f0-9]{64}$/.test(parameters.candidateGridSha256)) {
+        throw new Error("WALK_FORWARD_LEDGER_LOOK_RESERVATION_INVALID");
+      }
+      reservationsBySequence.set(row.seq, row);
+      priorDeclaredLookCount += count;
+      if (!Number.isSafeInteger(priorDeclaredLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_CUMULATIVE_COUNT_INVALID");
+      countedRows += 1;
+      continue;
+    }
+
+    if (parameters.recordType === "RUN_RESULT") {
+      const reservation = reservationsBySequence.get(parameters.lookReservationSeq);
+      if (!reservation || reservation.hash !== parameters.lookReservationHash
+        || reservation.parameters.experimentKind !== parameters.experimentKind
+        || reservation.parameters.requestSha256 !== parameters.requestSha256
+        || reservation.parameters.familywiseLookCount !== parameters.familywiseLookCount
+        || reservation.parameters.candidateGridSha256 !== parameters.candidateGridSha256) {
+        throw new Error("WALK_FORWARD_LEDGER_RESULT_RESERVATION_MISMATCH");
+      }
+      continue;
+    }
+
+    if (parameters.recordType === "UNRESERVED_RESULT") {
+      if (parameters.familywiseLookCount !== 0 || parameters.declaredLookCount !== 0) {
+        throw new Error("WALK_FORWARD_LEDGER_UNRESERVED_RESULT_COUNT_INVALID");
+      }
+      continue;
+    }
+
+    if (parameters.recordType !== undefined) throw new Error("WALK_FORWARD_LEDGER_RECORD_TYPE_INVALID");
+
     let count;
     if (parameters.familywiseLookCountSource === FAMILYWISE_LOOK_COUNT_SOURCE) {
       count = parameters.familywiseLookCount;

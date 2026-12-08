@@ -276,10 +276,15 @@ Persisted runs through `scripts/run-walk-forward.js` and
 `scripts/run-parameter-robustness.js` require the existing Alpha Lab
 `trial-controls` ledger, an explicit UTC record time, and the current externally
 retained `{ trials, tip }` anchor. Both preflight and the locked append reject a
-stale anchor. Each append binds the request, result, verifier output, dataset,
-candidate grid, and window plan by SHA-256, and records the declared candidate
-look count, experiment kind, and completion statuses. Request-level failures are
-recorded too. Every row uses `kept: false` because these results are
+stale anchor. After request and grid validation, each CLI first appends an
+immutable `LOOK_RESERVATION` row binding the request hash, candidate-grid hash,
+experiment kind, and request-derived look count. This happens before the first
+backtest. A crash or later append failure therefore leaves the reserved family
+count visible to cumulative alpha spending; the reservation is conservative and
+is never released. A completed run appends a `RUN_RESULT` row that references
+the reservation and binds the result, verifier output, dataset, and window plan
+by SHA-256. Invalid requests still receive an `UNRESERVED_RESULT` record with a
+zero counted look budget. Every row uses `kept: false` because these results are
 exploration-only and cannot promote a strategy.
 
 The family-wise candidate count is derived from the request's declared parameter grid
@@ -295,9 +300,11 @@ labels a prior count as `VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER` only when the p
 CLI has verified the supplied current ledger anchor. Direct library calls identify the
 count as `CALLER_SUPPLIED_PRIOR_LOOK_COUNT`.
 
-The CLIs append to the ledger before writing the result file. If the append fails,
-no result file is written. If writing the result file fails after a successful
-append, the attempt remains in the ledger and the CLI exits non-zero. The external
+The CLIs append the reservation and completed result to the ledger before writing
+the result file. If reservation append fails, no search runs. If writing the
+result file fails after a successful append, the reservation and result remain in
+the ledger and the CLI exits non-zero. If the process stops during search, the
+reservation remains without a result row and is still counted. The external
 anchor detects removal or replacement relative to the supplied checkpoint; the
 caller-supplied time is not trusted-clock evidence. For Walk-Forward rows, the ledger binds the conservative declared evaluation upper bound and observed model-run count; Parameter Robustness rows retain declared candidate count. Candidate order and cumulative alpha spending are recorded, but a confirmatory family-wise claim remains unavailable because the sign-test independence assumption is unverified, pre-ledger search history is not censused, and the block-bootstrap output is descriptive only. Connection to DSR/PBO evidence remains incomplete.
 

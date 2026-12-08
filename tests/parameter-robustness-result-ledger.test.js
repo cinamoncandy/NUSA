@@ -64,7 +64,7 @@ test("Parameter Robustness runner and verifier ignore a caller-forged ledger sou
   assert.ok(verification.errors.some((message) => message.includes("searchAdjustment")));
 });
 
-test("Parameter Robustness CLI logs candidate looks before writing output, including failed requests", () => {
+test("Parameter Robustness CLI reserves candidate looks before search and excludes invalid requests", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parameter-robustness-ledger-"));
   const requestPath = path.join(directory, "request.json");
   const outputPath = path.join(directory, "result.json");
@@ -83,23 +83,42 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
 
     const run = runCli(requestPath, outputPath, ledgerPath, "2026-12-06T13:00:00Z", 0, ZERO_HASH);
     assert.equal(run.status, 0, `${run.stderr}\n${run.stdout}`);
-    const row = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
+    assert.match(run.stdout, /look reservation sequence: 1/);
+    const initialRows = fs.readFileSync(ledgerPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(initialRows.length, 2);
+    const reservation = initialRows[0];
+    const row = initialRows[1];
     const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
     assert.equal(output.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(reservation.parameters.recordType, "LOOK_RESERVATION");
+    assert.equal(reservation.parameters.familywiseLookCount, output.result.candidates.length);
+    assert.equal(row.parameters.recordType, "RUN_RESULT");
+    assert.equal(row.parameters.lookReservationSeq, reservation.seq);
+    assert.equal(row.parameters.lookReservationHash, reservation.hash);
     assert.equal(row.parameters.experimentKind, "PARAMETER_ROBUSTNESS");
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(row.parameters.requestSha256, canonicalHash(input));
     assert.equal(row.parameters.declaredLookCount, output.result.candidates.length);
     assert.equal(row.parameters.familywiseLookCount, output.result.candidates.length);
     assert.equal(row.parameters.familywiseLookCountSource, "REQUEST_GRID_V1");
-    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: row.hash }).priorDeclaredLookCount, output.result.candidates.length);
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 2, tip: row.hash }).priorDeclaredLookCount, output.result.candidates.length);
     assert.equal(row.kept, false);
-    assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 1, tip: row.hash }).valid, true);
+    assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 2, tip: row.hash }).valid, true);
+
+    const secondOutputPath = path.join(directory, "second-result.json");
+    const secondRun = runCli(requestPath, secondOutputPath, ledgerPath, "2026-12-06T13:00:30Z", 2, row.hash);
+    assert.equal(secondRun.status, 0, `${secondRun.stderr}\n${secondRun.stdout}`);
+    const secondOutput = JSON.parse(fs.readFileSync(secondOutputPath, "utf8"));
+    assert.equal(secondOutput.result.searchAdjustment.familywise.priorDeclaredLookCount, output.result.candidates.length);
+    assert.equal(secondOutput.result.searchAdjustment.familywise.cumulativeDeclaredLookCount, output.result.candidates.length * 2);
+    const secondRows = fs.readFileSync(ledgerPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(secondRows.length, 4);
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 4, tip: secondRows[3].hash }).priorDeclaredLookCount, output.result.candidates.length * 2);
 
     const lockPath = `${ledgerPath}.lock`;
     const lockedOutput = path.join(directory, "locked.json");
     fs.writeFileSync(lockPath, "held");
-    const busy = runCli(requestPath, lockedOutput, ledgerPath, "2026-12-06T13:01:00Z", 1, row.hash);
+    const busy = runCli(requestPath, lockedOutput, ledgerPath, "2026-12-06T13:01:00Z", 4, secondRows[3].hash);
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /TRIAL_LOG_BUSY/);
     assert.equal(fs.existsSync(lockedOutput), false);
@@ -110,15 +129,61 @@ test("Parameter Robustness CLI logs candidate looks before writing output, inclu
     const invalidPath = path.join(directory, "invalid.json");
     const invalidOutput = path.join(directory, "invalid-result.json");
     fs.writeFileSync(invalidPath, JSON.stringify(invalid));
-    const failed = runCli(invalidPath, invalidOutput, ledgerPath, "2026-12-06T13:02:00Z", 1, row.hash);
+    const failed = runCli(invalidPath, invalidOutput, ledgerPath, "2026-12-06T13:02:00Z", 4, secondRows[3].hash);
     assert.equal(failed.status, 1);
-    assert.match(failed.stdout, /ledger sequence: 2/);
+    assert.match(failed.stdout, /ledger sequence: 5/);
     const rows = fs.readFileSync(ledgerPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    assert.equal(rows.length, 2);
-    assert.equal(rows[1].kept, false);
-    assert.equal(rows[1].parameters.resultStatus, "FAIL");
-    assert.equal(rows[1].parameters.verificationStatus, "SKIPPED_REQUEST_INVALID");
-    assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 2, tip: rows[1].hash }).valid, true);
+    assert.equal(rows.length, 5);
+    assert.equal(rows[4].kept, false);
+    assert.equal(rows[4].parameters.recordType, "UNRESERVED_RESULT");
+    assert.equal(rows[4].parameters.requestedFamilywiseLookCount, request().neighborhood.shortOffsets.length * request().neighborhood.longOffsets.length);
+    assert.equal(rows[4].parameters.familywiseLookCount, 0);
+    assert.equal(rows[4].parameters.declaredLookCount, 0);
+    assert.equal(rows[4].parameters.resultStatus, "FAIL");
+    assert.equal(rows[4].parameters.verificationStatus, "SKIPPED_REQUEST_INVALID");
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 5, tip: rows[4].hash }).priorDeclaredLookCount, output.result.candidates.length * 2);
+    assert.equal(verifyParameterRobustnessResultLedger(ledgerPath, { trials: 5, tip: rows[4].hash }).valid, true);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Parameter Robustness CLI preserves its look reservation if the process dies in the first backtest", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "parameter-robustness-ledger-reservation-crash-"));
+  const requestPath = path.join(directory, "request.json");
+  const outputPath = path.join(directory, "result.json");
+  const ledgerPath = path.join(directory, "results.jsonl");
+  const preloadPath = path.join(directory, "abort-on-backtest.js");
+  try {
+    const input = request();
+    fs.writeFileSync(requestPath, JSON.stringify(input));
+    fs.writeFileSync(preloadPath, [
+      '"use strict";',
+      'const Module = require("node:module");',
+      'const originalLoad = Module._load;',
+      'Module._load = function(request, parent, isMain) {',
+      '  const loaded = originalLoad.apply(this, arguments);',
+      '  if (typeof request === "string" && request.endsWith("strategy/backtestEngine.js")) {',
+      '    return { ...loaded, runBacktest: () => process.exit(77) };',
+      '  }',
+      '  return loaded;',
+      '};'
+    ].join("\n"));
+
+    const interrupted = spawnSync(process.execPath, ["--require", preloadPath,
+      "scripts/run-parameter-robustness.js", "--request", requestPath, "--output", outputPath,
+      "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z",
+      "--ledger-anchor-trials", "0", "--ledger-anchor-tip", ZERO_HASH
+    ], { encoding: "utf8" });
+    assert.equal(interrupted.status, 77, `${interrupted.stderr}\n${interrupted.stdout}`);
+    assert.match(interrupted.stdout, /look reservation sequence: 1/);
+    assert.equal(fs.existsSync(outputPath), false);
+
+    const rows = fs.readFileSync(ledgerPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].parameters.recordType, "LOOK_RESERVATION");
+    assert.equal(rows[0].parameters.familywiseLookCount, 25);
+    assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 1, tip: rows[0].hash }).priorDeclaredLookCount, 25);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

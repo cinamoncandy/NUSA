@@ -13,7 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runParameterRobustnessRequest } = require("./lib/parameter-robustness-runner.js");
 const { verifyParameterRobustnessResult } = require("./lib/parameter-robustness-verifier.js");
-const { appendParameterRobustnessResult, verifyParameterRobustnessResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
+const { appendParameterRobustnessResult, appendParameterRobustnessLookReservation, verifyParameterRobustnessResultLedger, countVerifiedFamilywiseLooks } = require("./lib/walk-forward-result-ledger.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -62,7 +62,24 @@ function main() {
 
   const request = JSON.parse(fs.readFileSync(args.request, "utf8"));
   console.log(`[parameter-robustness] running request ${request.id}`);
-  const result = runParameterRobustnessRequest(request, familywiseLookCounts);
+  let reservationRow = null;
+  let result;
+  try {
+    result = runParameterRobustnessRequest(request, {
+      ...familywiseLookCounts,
+      verifiedFamilywiseLookCounts: familywiseLookCounts,
+      onSearchStart: () => {
+        if (reservationRow) throw new Error("WALK_FORWARD_LEDGER_RESERVATION_DUPLICATE");
+        reservationRow = appendParameterRobustnessLookReservation(ledgerOptions.file, request, ledgerOptions.recordedAt, ledgerOptions.anchor);
+        ledgerOptions.anchor = { trials: reservationRow.seq, tip: reservationRow.hash };
+        console.log(`[parameter-robustness] look reservation sequence: ${reservationRow.seq}, tip: ${reservationRow.hash}`);
+      }
+    });
+  } catch (error) {
+    console.error(`[parameter-robustness] search stopped before a result was recorded: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+    return;
+  }
 
   for (const candidate of result.candidates ?? []) console.log(`[parameter-robustness] candidate ${candidate.shortWindow}/${candidate.longWindow}: ${candidate.status}`);
 
@@ -72,7 +89,16 @@ function main() {
 
   let ledgerRow;
   try {
-    ledgerRow = appendParameterRobustnessResult(ledgerOptions.file, request, { result, verification }, ledgerOptions.recordedAt, ledgerOptions.anchor);
+    ledgerRow = appendParameterRobustnessResult(
+      ledgerOptions.file,
+      request,
+      { result, verification },
+      ledgerOptions.recordedAt,
+      ledgerOptions.anchor,
+      reservationRow
+        ? { recordType: "RUN_RESULT", reservation: { seq: reservationRow.seq, hash: reservationRow.hash } }
+        : { recordType: "UNRESERVED_RESULT" }
+    );
   } catch (error) {
     console.error(`[parameter-robustness] result was not persisted because ledger append failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

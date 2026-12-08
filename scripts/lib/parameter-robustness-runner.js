@@ -569,13 +569,21 @@ function runParameterRobustnessRequest(request, options = {}) {
     priorLookCountFallbackRows: options.priorLookCountFallbackRows ?? 0,
     verifiedFamilywiseLookCounts: getVerifiedFamilywiseLookCounts(options)
   };
-  if (isGenericFamilyRequest(request)) return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
+  if (isGenericFamilyRequest(request)) {
+    // The explicit candidate graph is fully validated above. Reserve its looks
+    // before the first BacktestEngine call so an interrupted run remains counted.
+    options.onSearchStart?.();
+    return runGenericParameterRobustnessRequest(request, modules, candles, points, evaluationPoints, oosWindowPlan, searchOptions);
+  }
   const trainingBound = request.evaluation.mode === "FULL_SAMPLE" ? candles.length : request.evaluation.oosWindows.trainingCandles;
   const grid = buildCandidateGrid(request.referenceParameters, request.neighborhood, trainingBound);
   const validCandidates = grid.filter((c) => c.valid);
   if (validCandidates.length === 0) {
     return { schemaVersion: 1, requestId: request.id, status: "FAIL", researchConclusion: PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION, promotionEligible: false, oosWindowPlan, references: [], candidates: grid, aggregate: null, warnings: [], failures: ["no valid candidate could be constructed from the declared neighborhood"], hashes: null };
   }
+
+  // The request and generated grid are valid; reserve before evaluating a candidate.
+  options.onSearchStart?.();
 
   const execConfigFor = (cost) => ({ market: request.market, initialCash: request.execution.initialCash, feeRate: cost.feeRate, orderQuantity: request.execution.orderQuantity, riskPolicy: request.execution.riskPolicy, fillModel: request.execution.fillModel, executionCosts: { spreadBps: request.execution.executionCosts?.spreadBps ?? 0, slippageBps: cost.slippageBps } });
 

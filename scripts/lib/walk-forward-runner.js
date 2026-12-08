@@ -744,7 +744,17 @@ function buildWarnings(aggregate, _windowResults) {
 function runWalkForwardRequest(request, options = {}) {
   if (request?.schemaVersion === 2) {
     const { runMultiMarketWalkForwardRequest } = require("./walk-forward-multi-market-runner.js");
-    return runMultiMarketWalkForwardRequest(request, options, runWalkForwardRequest);
+    const multiMarketOptions = { ...options };
+    const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
+    if (verifiedFamilywiseLookCounts) multiMarketOptions.verifiedFamilywiseLookCounts = verifiedFamilywiseLookCounts;
+    if (typeof options.onSearchStart === "function") {
+      const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
+      const modules = loadProductionModules(repositoryRoot, request.regimeSplit?.classifierConfig != null);
+      multiMarketOptions.validateSingleMarketRequest = (childRequest) => validateRequest(childRequest, modules);
+    }
+    return runMultiMarketWalkForwardRequest(request, {
+      ...multiMarketOptions
+    }, runWalkForwardRequest);
   }
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
   const modules = loadProductionModules(repositoryRoot, request?.regimeSplit?.classifierConfig != null);
@@ -779,6 +789,10 @@ function runWalkForwardRequest(request, options = {}) {
   };
   const executionCostBasis = buildExecutionCostBasis(request.execution);
   const executionFillContract = buildExecutionFillContract(request.execution);
+
+  // Persist the declared search before the first candidate backtest. If the
+  // process exits while evaluating a window, the family-wise look stays spent.
+  options.onSearchStart?.();
 
   const failures = [];
   const windowResults = [];

@@ -2,7 +2,7 @@
 
 // Reuse Alpha Lab's existing append-only, hash-chained trial log. This adapter
 // records an immutable digest of each exploration result; it does not promote it.
-const { appendTrial, verifyTrialLog } = require("../alpha-lab/trial-controls.js");
+const { appendTrial, readVerifiedTrials, verifyTrialLog } = require("../alpha-lab/trial-controls.js");
 const { canonicalHash } = require("./canonical-hash.js");
 const { buildCandidateGrid } = require("./parameter-robustness-runner.js");
 const { countVerifiedFamilywiseLooks } = require("./alpha-gauntlet-verified-look-counts.js");
@@ -76,23 +76,28 @@ function buildLedgerTrial(request, record, metadataFor) {
 
 function buildWalkForwardLedgerTrial(request, record) {
   return buildLedgerTrial(request, record, (input, result) => {
-    const candidateGrid = Array.isArray(input.parameterGrid) ? input.parameterGrid : [];
-    const marketCount = input.schemaVersion === 2 && Array.isArray(input.markets) ? input.markets.length : 1;
-    const candidateFamily = input.schemaVersion === 2
-      ? { marketIds: Array.isArray(input.markets) ? input.markets.map((market) => market?.market ?? null) : [], parameterGrid: candidateGrid }
-      : candidateGrid;
-    const familywiseLookCount = candidateGrid.length * marketCount;
-    if (!Number.isSafeInteger(familywiseLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
+    const descriptor = walkForwardLookDescriptor(input);
     return {
-      candidateGridSha256: canonicalHash(candidateFamily),
+      candidateGridSha256: descriptor.candidateGridSha256,
       declaredLookCount: result.aggregate?.lookAccounting?.declaredLookCount ?? 0,
       observedLookCount: result.aggregate?.lookAccounting?.observedLookCount ?? 0,
-      familywiseLookCount,
+      familywiseLookCount: descriptor.familywiseLookCount,
       familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE,
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)
     };
   });
+}
+
+function walkForwardLookDescriptor(request) {
+  const candidateGrid = Array.isArray(request.parameterGrid) ? request.parameterGrid : [];
+  const marketCount = request.schemaVersion === 2 && Array.isArray(request.markets) ? request.markets.length : 1;
+  const candidateFamily = request.schemaVersion === 2
+    ? { marketIds: Array.isArray(request.markets) ? request.markets.map((market) => market?.market ?? null) : [], parameterGrid: candidateGrid }
+    : candidateGrid;
+  const familywiseLookCount = candidateGrid.length * marketCount;
+  if (!Number.isSafeInteger(familywiseLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
+  return { candidateGridSha256: canonicalHash(candidateFamily), familywiseLookCount };
 }
 
 function parameterRobustnessRequestGrid(input) {
@@ -159,13 +164,88 @@ function buildParameterRobustnessLedgerTrial(request, record) {
   });
 }
 
-// Verification failures are still append-only research evidence; never hide a searched grid.
-function appendWalkForwardResult(file, request, record, recordedAt, anchor) {
-  return appendTrial(file, buildWalkForwardLedgerTrial(request, record), recordedAt, anchor, true);
+function buildLookReservationTrial(request, experimentKind) {
+  if (request === null || typeof request !== "object" || Array.isArray(request)) {
+    throw new Error("WALK_FORWARD_LEDGER_REQUEST_INVALID");
+  }
+  const requestSha256 = canonicalHash(request);
+  const descriptor = experimentKind === "WALK_FORWARD"
+    ? walkForwardLookDescriptor(request)
+    : experimentKind === "PARAMETER_ROBUSTNESS"
+      ? parameterRobustnessRequestGrid(request)
+      : null;
+  if (descriptor === null) throw new Error("WALK_FORWARD_LEDGER_EXPERIMENT_KIND_INVALID");
+  if (!Number.isSafeInteger(descriptor.familywiseLookCount) || descriptor.familywiseLookCount <= 0) {
+    throw new Error("WALK_FORWARD_LEDGER_RESERVATION_LOOK_COUNT_INVALID");
+  }
+  const requestedId = typeof request.id === "string" && SAFE_ID.test(request.id) ? request.id : null;
+  return {
+    ideaId: requestedId ?? `WF-${requestSha256.slice(0, 32)}`,
+    variantId: requestSha256,
+    kept: false,
+    parameters: {
+      candidateGridSha256: descriptor.candidateGridSha256,
+      experimentKind,
+      familywiseLookCount: descriptor.familywiseLookCount,
+      familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE,
+      recordType: "LOOK_RESERVATION",
+      requestSha256
+    }
+  };
 }
 
-function appendParameterRobustnessResult(file, request, record, recordedAt, anchor) {
-  return appendTrial(file, buildParameterRobustnessLedgerTrial(request, record), recordedAt, anchor, true);
+function appendWalkForwardLookReservation(file, request, recordedAt, anchor) {
+  return appendTrial(file, buildLookReservationTrial(request, "WALK_FORWARD"), recordedAt, anchor, true);
+}
+
+function appendParameterRobustnessLookReservation(file, request, recordedAt, anchor) {
+  return appendTrial(file, buildLookReservationTrial(request, "PARAMETER_ROBUSTNESS"), recordedAt, anchor, true);
+}
+
+function validateLookReservation(file, request, anchor, reservation, experimentKind) {
+  if (reservation == null || !Number.isSafeInteger(reservation.seq) || reservation.seq < 1
+    || typeof reservation.hash !== "string" || !/^[a-f0-9]{64}$/.test(reservation.hash)
+    || anchor?.trials !== reservation.seq || anchor?.tip !== reservation.hash) {
+    throw new Error("WALK_FORWARD_LEDGER_RESERVATION_ANCHOR_INVALID");
+  }
+  const rows = readVerifiedTrials(file, anchor);
+  const row = rows[reservation.seq - 1];
+  if (row?.hash !== reservation.hash
+    || row.parameters?.recordType !== "LOOK_RESERVATION"
+    || row.parameters?.experimentKind !== experimentKind
+    || row.parameters?.requestSha256 !== canonicalHash(request)) {
+    throw new Error("WALK_FORWARD_LEDGER_RESERVATION_NOT_FOUND");
+  }
+}
+
+function applyResultLifecycle(file, request, trial, anchor, lifecycle, experimentKind) {
+  if (lifecycle == null) return trial; // Retain legacy adapter behavior for existing callers.
+  if (lifecycle.recordType === "RUN_RESULT") {
+    validateLookReservation(file, request, anchor, lifecycle.reservation, experimentKind);
+    trial.parameters.recordType = "RUN_RESULT";
+    trial.parameters.lookReservationSeq = lifecycle.reservation.seq;
+    trial.parameters.lookReservationHash = lifecycle.reservation.hash;
+    return trial;
+  }
+  if (lifecycle.recordType === "UNRESERVED_RESULT") {
+    trial.parameters.recordType = "UNRESERVED_RESULT";
+    trial.parameters.requestedFamilywiseLookCount = trial.parameters.familywiseLookCount;
+    trial.parameters.familywiseLookCount = 0;
+    trial.parameters.declaredLookCount = 0;
+    return trial;
+  }
+  throw new Error("WALK_FORWARD_LEDGER_RESULT_LIFECYCLE_INVALID");
+}
+
+// Verification failures are still append-only research evidence; never hide a searched grid.
+function appendWalkForwardResult(file, request, record, recordedAt, anchor, lifecycle) {
+  const trial = applyResultLifecycle(file, request, buildWalkForwardLedgerTrial(request, record), anchor, lifecycle, "WALK_FORWARD");
+  return appendTrial(file, trial, recordedAt, anchor, true);
+}
+
+function appendParameterRobustnessResult(file, request, record, recordedAt, anchor, lifecycle) {
+  const trial = applyResultLifecycle(file, request, buildParameterRobustnessLedgerTrial(request, record), anchor, lifecycle, "PARAMETER_ROBUSTNESS");
+  return appendTrial(file, trial, recordedAt, anchor, true);
 }
 
 function verifyWalkForwardResultLedger(file, anchor) {
@@ -180,7 +260,9 @@ function verifyWalkForwardResultLedger(file, anchor) {
 module.exports = {
   ZERO_HASH,
   appendParameterRobustnessResult,
+  appendParameterRobustnessLookReservation,
   appendWalkForwardResult,
+  appendWalkForwardLookReservation,
   buildParameterRobustnessLedgerTrial,
   buildWalkForwardLedgerTrial,
   countVerifiedFamilywiseLooks,

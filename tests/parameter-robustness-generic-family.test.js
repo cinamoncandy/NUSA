@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 const { runParameterRobustnessRequest } = require("../scripts/lib/parameter-robustness-runner.js");
 const { verifyParameterRobustnessResult } = require("../scripts/lib/parameter-robustness-verifier.js");
 
@@ -40,8 +41,24 @@ function request() {
 
 test("generic robustness evaluates the exact precommitted RSI grid and verifies independently", () => {
   const input = request();
-  const result = runParameterRobustnessRequest(input);
+  let searchStarted = false;
+  let backtestCalls = 0;
+  const enginePath = path.resolve(__dirname, "../dist/apps/desktop/src/strategy/backtestEngine.js");
+  const engine = require(enginePath);
+  const originalRunBacktest = engine.runBacktest;
+  engine.runBacktest = (...args) => {
+    assert.equal(searchStarted, true, "the reservation callback must run before the first candidate backtest");
+    backtestCalls += 1;
+    return originalRunBacktest(...args);
+  };
+  let result;
+  try {
+    result = runParameterRobustnessRequest(input, { onSearchStart: () => { searchStarted = true; } });
+  } finally {
+    engine.runBacktest = originalRunBacktest;
+  }
   assert.equal(result.status, "PASS", result.failures.join(","));
+  assert.equal(backtestCalls > 0, true);
   assert.equal(result.strategyFamily, "rsi-mean-reversion");
   assert.equal(result.candidates.length, 4);
   assert.ok(result.executionCostBasis.conditions.every((condition) => condition.totalBpsPerSide >= 15));
@@ -52,8 +69,10 @@ test("generic robustness evaluates the exact precommitted RSI grid and verifies 
 test("generic robustness fails closed on asymmetric or post-hoc adjacency", () => {
   const input = request();
   input.candidateGrid[0].neighbors = ["rsi-7-30-70"];
-  const result = runParameterRobustnessRequest(input);
+  let searchStarted = false;
+  const result = runParameterRobustnessRequest(input, { onSearchStart: () => { searchStarted = true; } });
   assert.equal(result.status, "FAIL");
+  assert.equal(searchStarted, false, "invalid candidate graphs must not reserve search looks");
   assert.ok(result.failures.some((failure) => failure.includes("adjacency must be symmetric")));
 });
 
