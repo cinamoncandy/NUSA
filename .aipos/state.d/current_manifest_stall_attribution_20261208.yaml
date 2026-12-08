@@ -11,5 +11,5 @@ current_manifest_stall_attribution_20261208:
   typescript: "Previous full tsc run had no diagnostics in changed apps/cloud files and exited 2 on 11 apps/mobile errors from missing react and @react-native-async-storage/async-storage. No new TypeScript run was possible without project dependencies."
   runtime_effect: "PENDING_APPROVED_RELEASE_AND_MATCHED_TIME_OF_DAY_HOST_MEASUREMENT"
   prior_runtime_measurement: "Historical before/after values are not matched by time of day; not accepted as completion evidence."
-  next: "Publish commit 891749e84a through a Draft PR, obtain exact-head CI and fresh independent review, then use a separately approved release for matched KST windows with eventLoopStallCount deltas and timestamped stall-duration records."
+  next: "Publish the feature branch through a Draft PR, obtain exact-head CI and fresh independent review, then use a separately approved release for matched KST windows with eventLoopStallCount deltas and timestamped stall-duration records."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY
