@@ -1,0 +1,29 @@
+id: WO-UI-20261208-SHELL-NAV-ICON
+title: "Tab backdrop unified; menu bar and app icon upgraded"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-shell-nav-icon
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner said to unify the screen backgrounds and upgrade the menu design and the app icon."
+objective: "기록 and 실거래 painted an opaque ground and showed no backdrop glow, unlike Lab and 선물. They now sit on the same backdrop. The bottom menu gets a lit selected cell and top edge, larger labels and cells. The app icon (vector, generated) gets depth-weighted lines and a soft ice glow."
+change:
+  - "aiKit.tsx AiBackdropFrame; recordsView.tsx and safetyView.tsx wrap their scroll view in it and drop the opaque ground."
+  - "primaryNavigation.tsx and designSystem.ts navEdge: lit selected cell and top edge, 11 px labels, 56 px cells."
+  - "scripts/generate-lattice-icon.js and the 6 generated icon drawables: depth bands and a radial glow (notification and monochrome icons unchanged)."
+  - "tests: mobile-shell-nav-icon.test.js, mobile-home-master-shell.test.js pin updated."
+not_changed:
+  - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering of the screens, menu or icon was inspected. The legacy raster mipmap PNGs (below Android 8) are not regenerated; minSdk 24 uses the vectors."

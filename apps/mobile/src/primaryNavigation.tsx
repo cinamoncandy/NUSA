@@ -31,7 +31,7 @@ export function PrimaryNavigation({
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <View style={styles.frame} pointerEvents="box-none">
-    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navGlass, borderColor: aiIslandPalette.glassEdge }]}>
+    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navGlass, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -44,7 +44,7 @@ export function PrimaryNavigation({
             onPress={() => onNavigate(destination)}
             style={({ pressed }) => [
               styles.item,
-              { backgroundColor: active ? theme.colors.primarySoft : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
+              { backgroundColor: active ? aiIslandPalette.navActive : "transparent", borderColor: active ? aiIslandPalette.navEdge : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
             ]}
             testID={`tab-${destination}`}
           >
@@ -65,9 +65,9 @@ const styles = StyleSheet.create({
   frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", backgroundColor: aiIslandPalette.ground },
   navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
-  item: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16 },
+  item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   // The selected tab is marked by one lit node (a small ice dot), like a node of the sphere.
   indicator: { height: 5, width: 5, borderRadius: 999 },
-  label: { fontSize: readableFont(10), fontWeight: "600" },
+  label: { fontSize: readableFont(11), fontWeight: "600" },
   activeLabel: { fontWeight: "700" },
 });

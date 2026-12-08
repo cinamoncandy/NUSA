@@ -166,6 +166,8 @@ export const aiIslandPalette = Object.freeze({
   glassStrong: "rgba(244,248,251,0.06)",
   navGlass: "rgba(5,8,13,0.92)",
   navActive: "rgba(191,233,255,0.16)",
+  /** The lit edge of the selected tab cell and the top edge of the bar (owner 2026-12-08: menu design upgrade). */
+  navEdge: "rgba(191,233,255,0.34)",
   accentStart: "#BFE9FF",
   accentMid: "#8FD3F2",
   accentEnd: "#8FD3F2",

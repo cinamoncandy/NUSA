@@ -45,15 +45,38 @@ function mark(ox, oy, s, weight, simple = false) {
   const front = [], back = [];
   for (const [a, b] of g.edges) { const z = (P[a].z + P[b].z) / 2; (z >= 0 ? front : back).push(`M${f(P[a].x)},${f(P[a].y)} L${f(P[b].x)},${f(P[b].y)}`); }
   if (!simple) strokes.push({ d: back.join(" "), w: s * 0.008 * weight, alpha: 0.3 });
-  strokes.push({ d: front.join(" "), w: s * (simple ? 0.017 : 0.013) * weight, alpha: 0.85 });
+  if (simple) strokes.push({ d: front.join(" "), w: s * 0.017 * weight, alpha: 0.85 });
+  else {
+    // Depth (owner 2026-12-08, as in the app): lines facing the viewer are thicker and brighter than those near the rim.
+    const bands = [[0, 0.35, 0.009, 0.55], [0.35, 0.7, 0.013, 0.85], [0.7, 2, 0.019, 1]].map(() => []);
+    for (const [a, b] of g.edges) {
+      const z = (P[a].z + P[b].z) / 2; if (z < 0) continue;
+      bands[z < 0.35 ? 0 : z < 0.7 ? 1 : 2].push(`M${f(P[a].x)},${f(P[a].y)} L${f(P[b].x)},${f(P[b].y)}`);
+    }
+    [[0.009, 0.55], [0.013, 0.85], [0.019, 1]].forEach(([w, alpha], i) => { if (bands[i].length) strokes.push({ d: bands[i].join(" "), w: s * w * weight, alpha }); });
+  }
   if (!simple) for (const p of P) if (p.z > 0.1) dots.push({ x: p.x, y: p.y, r: s * (0.011 + 0.013 * p.z), alpha: 0.55 + 0.45 * p.z });
   let lit = P[0]; for (const p of P) if (p.z > 0.55 && p.x < c.x && p.y < c.y && p.z > lit.z * 0) { lit = p; break; }
-  return { strokes, dots, lit: { x: lit.x, y: lit.y, r: s * (simple ? 0.06 : 0.04) } };
+  return { glow: simple ? null : { x: c.x, y: c.y, r: R * 1.45 }, strokes, dots, lit: { x: lit.x, y: lit.y, r: s * (simple ? 0.06 : 0.04) } };
 }
 const hexA = (a) => Math.round(a * 255).toString(16).padStart(2, "0").toUpperCase();
 const circle = (x, y, r) => `M${f(x - r)},${f(y)} a${f(r)},${f(r)} 0 1,0 ${f(2 * r)},0 a${f(r)},${f(r)} 0 1,0 ${f(-2 * r)},0z`;
+function glowPath(g) {
+  if (g == null) return "";
+  // A soft ice glow behind the ball, so the icon reads as a lit glass sphere instead of a flat drawing.
+  return `    <path android:pathData="${circle(g.x, g.y, g.r)}">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="${f(g.x)}" android:centerY="${f(g.y)}" android:gradientRadius="${f(g.r)}">
+                <item android:offset="0" android:color="#3DBFE9FF" />
+                <item android:offset="0.6" android:color="#14BFE9FF" />
+                <item android:offset="1" android:color="#00BFE9FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+`;
+}
 function colourPaths(m, x0, x1) {
-  return m.strokes.map((p) => `    <path android:strokeWidth="${f(p.w)}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="${p.d}">
+  return glowPath(m.glow) + m.strokes.map((p) => `    <path android:strokeWidth="${f(p.w)}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="${p.d}">
         <aapt:attr name="android:strokeColor">
             <gradient android:type="linear" android:startX="${f(x0)}" android:startY="${f(x0)}" android:endX="${f(x1)}" android:endY="${f(x1)}">
                 <item android:offset="0" android:color="#${hexA(p.alpha)}F4F8FB" />
