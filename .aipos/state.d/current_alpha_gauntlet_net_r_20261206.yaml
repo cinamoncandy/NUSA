@@ -1,0 +1,13 @@
+current_alpha_gauntlet_net_r_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: cae0d8db3d25c87f8e83d3ebd8d0b3a167048026
+  code_commit: 9d3b53a44684294463209d2f38c31c07ff9a577f
+  prior_per_trade_code_commit: 1fbc51d2c6df03c4147db42e8e83eeb5108a6d2a
+  scope: "Optional per-trade risk provenance plus owner-approved candidate net-R aggregation; serialized provider NONE, no broker or risk-policy changes."
+  blockers:
+    - "No actual initial-risk provider is present in the existing risk layer; the serialized Gauntlet path must still report R unavailable."
+    - "Independent exact-head review remains pending; no PR has been opened and the local commit is not pushed."
+  validation: "At code commit 9d3b53a44684294463209d2f38c31c07ff9a577f: focused synthetic tests 40/40 PASS, focused ESLint PASS, pnpm run build PASS, pnpm run validate:full PASS including preflight and safety/architecture gates. No full pnpm test run because protected Cohort1 preregistration material is absent from this sparse checkout. No market/research data, registry/checkpoint, sealed holdout, or experiment was accessed."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

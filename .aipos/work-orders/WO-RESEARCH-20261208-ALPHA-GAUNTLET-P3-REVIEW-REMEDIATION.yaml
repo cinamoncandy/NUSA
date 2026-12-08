@@ -1,0 +1,79 @@
+id: WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION
+title: "Remediate reviewed Alpha Gauntlet resource-budget follow-up findings"
+status: IN_PROGRESS
+created: 2026-12-08
+assignee: codex
+reviewer: "independent review pending; owner supplied ACCEPT WITH P3 report is not an independent approval by this session"
+authority_impact: none
+
+owner_decision: >-
+  On 2026-12-08 the owner authorized applying the exact reviewed candidate to a separate
+  branch based on current main, implementing its P3 remediation, and pushing that named
+  branch. This does not authorize a pull request, Ready transition, approval, merge,
+  release, deployment, experiment, protected-data access, or trading authority.
+
+coordination:
+  duplicate_check: >-
+    Read-only GitHub inspection found no branch or open pull request for this follow-up.
+    PR #3456 remains a separate Draft lifetime-look-ledger change; this work does not
+    duplicate that ledger.
+  lease: >-
+    Initially claimed on codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation from
+    origin/main 94553ac686e5afd20909f5683b97729290e9ffd2. Before commit, refreshed to current
+    origin/main bf48fd86681ee803d0e5985ac7ed367f74c2ad84; the intervening commits only changed
+    mobile lattice-sphere UI and tests, with no overlap in this worktree.
+  current_base_sha: bf48fd86681ee803d0e5985ac7ed367f74c2ad84
+  source_candidate:
+    sha: 9e76da78ee638d3a95915e8b79686435009e7eb5
+    base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+    patch_sha256: dfbde7d2663a3b9877ef5bfdcdca80f27a3621b82193bf77acaec11629112848
+
+objective: >-
+  Preserve fixed resource ceilings, fail-closed behavior, untouched-OOS handling and
+  NOT_ELIGIBLE state while addressing the candidate review's test and contract gaps.
+
+scope:
+  - Clarify process-wide CPU accounting and make the synthetic heap-exhaustion case deterministic without weakening fail-closed assertions or raising production limits.
+  - Document that declared-look correction is request-scoped, not programme-wide; keep eligibility blocked until an independently verified lifetime ledger is integrated.
+  - Add synthetic coverage for unsafe work-estimate and malformed verifier inputs, failing before candidate/backtest calls.
+  - Document manual stale-lock/checkpoint recovery and repeated full-ledger hashing costs; add no automatic recovery.
+  - Make CLI output creation atomic and exclusive, pass immutable snapshots to the risk resolver, and document status-dependent net-R and sanitized OOS-tail hash semantics.
+
+allowed_paths:
+  - "scripts/lib/walk-forward-*.js"
+  - "scripts/lib/parameter-robustness-*.js"
+  - "scripts/lib/run-bounded-worker.js"
+    - "scripts/lib/write-exclusive-output.js"
+  - "scripts/lib/write-exclusive-output.js"
+  - "scripts/run-walk-forward.js"
+  - "scripts/run-parameter-robustness.js"
+  - "apps/desktop/src/strategy/backtestEngine.ts"
+  - "tests/walk-forward-*.test.js"
+  - "tests/parameter-robustness-*.test.js"
+  - "tests/backtest-analytics.test.js"
+  - "docs/research/walk-forward-contract.md"
+  - ".aipos/handoffs/2026-12-08-alpha-gauntlet-p3-review-remediation.md"
+  - ".aipos/work-orders/WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION.yaml"
+  - ".aipos/state.d/current_alpha_gauntlet_p3_review_remediation_20261208.yaml"
+  - ".aipos/work-orders/WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET.yaml"
+  - ".aipos/state.d/current_alpha_gauntlet_resource_budget_20261206.yaml"
+  - ".aipos/handoffs/2026-12-06-alpha-gauntlet-resource-budget.md"
+
+forbidden:
+  - "Accessing Cohort1, sealed holdout, blind-window, market-price, order-book, registry, hypothesis, result, or protected evidence data."
+  - "Running research experiments, selecting algorithms or parameters, or claiming profitability or eligibility."
+  - "Changing alpha budgets, correction methods, trading behavior, Risk, TradePermission, orders, capital, production, cloud/mobile deployment, workflows, or release authority."
+  - "Weakening CPU, wall-time, heap, request/result, work-unit, OOS, validation, or FAIL_CLOSED guarantees."
+  - "Opening a PR, submitting reviews, transitioning Ready, approving, merging, releasing, or deploying."
+
+validation:
+  - "Run focused synthetic suites under supported Node 24."
+  - "Run applicable architecture, safety, portability, and AIPOS validators."
+  - "Run the repository build and validate:full only if the declared dependency set is available; record any environment blocker without changing runtime policy."
+  - "Record exact branch HEAD, test counts, and remaining blockers in the handoff."
+
+acceptance:
+  - "P3 findings are fixed or bounded in the contract, with focused regression coverage for behavior changes."
+  - "Resource ceilings, fail-closed behavior, and NOT_ELIGIBLE state remain unchanged."
+  - "All fixtures are synthetic; no protected data or experiment is used."
+  - "The branch remains unsubmitted: no PR, Ready, approval, merge, release, or deployment."

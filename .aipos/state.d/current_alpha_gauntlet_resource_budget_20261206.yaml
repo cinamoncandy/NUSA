@@ -1,0 +1,38 @@
+current_alpha_gauntlet_resource_budget_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-resource-isolation-20261206
+  base_sha: 7da22d00cae0f0274adc8bf4a61d5ee8289f7631
+  code_commit: a9a27fa6c04edb880776ae0d93775eb6691bcf0e
+  scope: "Fixed resource limits around the existing Alpha Gauntlet CLI; no data or experiment work."
+  limits:
+    request_bytes: 16777216
+    result_bytes: 25165824
+    evaluated_candles_per_market: 50000
+    estimated_work_units: 100000000
+    worker_wall_time_ms: 300000
+    aggregate_process_cpu_time_ms: 240000
+    worker_v8_old_generation_mb: 256
+    worker_v8_young_generation_mb: 32
+  validation: "Synthetic Gauntlet/resource suites 28/28 PASS; changed JS syntax, platform-independent test scan, and git diff --check PASS. Full repository validation and exact-head independent review pending."
+  review_fix_branch: codex/alpha-gauntlet-review-fixes-20261207
+  review_fix_base_sha: 9fbe0349114904c3885853029f99eacdb0263138
+  review_fix_status: LOCAL_VALIDATED_PNPM_WRAPPER_LIMITATION
+  review_fix_validation: "Focused synthetic Gauntlet/resource and adjacent contract suites 63/63 PASS after the lookback guard. Full TypeScript compilation passed via the local tsc executable using exact lockfile versions already present in the local pnpm virtual store. Direct runtime, portability, platform-independent, Android, AIPOS YAML/drift/conformance, architecture, repository truth, AI zero-authority, safety architecture/invariants/inputs, syntax, and diff checks passed after this update. pnpm run orchestration was not completed because its automatic dependency check tried to create the default user store outside the task's writable roots."
+  review_fix_findings: "Work estimate counts all outer-test candidates; malformed OOS reserve and market-panel lengths fail before candle validation/worker cloning; walk-forward parameterGrid requests reject featureLookbackCandles below the maximum candidate longWindow without rewriting purge/embargo values. No broader claim is made for the separate parameter-robustness candidateGrid path."
+  blockers:
+    - "Portable process RSS cap is not enforced; V8 worker heap and request/result sizes are bounded."
+    - "Direct in-process API calls remain unisolated and report a compute-budget blocker."
+    - "No experiment was run; no alpha improvement or eligibility is claimed."
+    - "Net-R provider, same-bar OHLC execution, terminal holdout audit, full validation, and exact-head independent review remain open."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  owner_authorized_p3_followup:
+    work_order: WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION
+    branch: codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation
+    initial_base_sha: 94553ac686e5afd20909f5683b97729290e9ffd2
+    base_sha: bf48fd86681ee803d0e5985ac7ed367f74c2ad84
+    source_candidate_sha: 9e76da78ee638d3a95915e8b79686435009e7eb5
+    owner_supplied_review: "ACCEPT WITH P3; reviewer identity and official GitHub review were not independently verified."
+    status: IN_PROGRESS
+    validation: "Affected synthetic suites 70/70 PASS under Node 24.22.3; focused changed-file TypeScript compile and direct architecture/safety/AIPOS checks PASS. Full tsc is blocked by missing mobile react and @react-native-async-storage/async-storage declarations; validate:full stops because pnpm refuses the preexisting external node_modules symlink."
+    next: "Finish AIPOS handoff and exact-head recording, then obtain independent review. No PR, Ready, approval, merge, release, deployment, experiment, or protected-data access."

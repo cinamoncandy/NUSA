@@ -1,0 +1,42 @@
+current_alpha_gauntlet_p1_20261205:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: b0ac582457b837ecaeb33ddeaaa5ae8eefe06545
+  code_commit: 9d3b53a44684294463209d2f38c31c07ff9a577f
+  validation: "At local code commit 9d3b53a44684294463209d2f38c31c07ff9a577f, the focused synthetic backtest/Gauntlet suite passed 40/40, focused ESLint passed, pnpm run build passed (changed-test fast gate skipped outside primary PR CI), and pnpm run validate:full passed including preflight, runtime/portability/platform-independent checks, Android contract, AIPOS YAML, architecture, AI zero-authority, and safety gates. The full pnpm test suite was not run because this sparse checkout omits the protected Cohort1 preregistration file; no protected content was fetched or read. Independent exact-head review remains pending. Earlier 231b0dd validation and frozen-lockfile evidence are historical and are not reused as proof for this commit."
+  review_fix_branch: codex/alpha-gauntlet-review-fixes-20261207
+  review_fix_base_sha: 9fbe0349114904c3885853029f99eacdb0263138
+  review_fix_code_commit: 3f1b779657f21f147555f3fa6658b7bc01c5def0
+  review_fix_status: FINDINGS_FIXED_INTERNAL_REVIEW_ACCEPTED_FULL_VALIDATION_PASS_DOC_WORDING_CLARIFIED_AWAITING_FINAL_HEAD_REVIEW
+  review_findings_addressed:
+    - "P2: missing/nonpositive/fractional/unsafe-integer parameter-robustness OOS reserves fail before candle validation or any candidate execution; oversized positive safe-integer reserves reach empty-prefix validation, which fails before candidate execution without reading candle rows."
+    - "P2: single-market Gauntlet input now requires candle identity to equal request.market even without marketPanels."
+    - "P3: matched-trade risk metadata is copied and frozen; caller-owned unavailable observations remain mutable and cannot mutate the returned result."
+  review_fix_validation: >-
+    At source commit 3f1b779657f21f147555f3fa6658b7bc01c5def0, six changed synthetic
+    JavaScript test files passed 66/66 through the changed-test runner. Root TypeScript
+    compilation and apps/mobile TypeScript compilation passed. All validate:full
+    constituent scripts passed individually: runtime, portability, platform-independent
+    tests, Android release contract, AIPOS YAML, repository truth, safety architecture,
+    AI zero-authority, architecture, research architecture, architecture surfaces,
+    AIPOS drift/conformance, safety invariants, and safety-input literals. git diff
+    --check passed. At branch tip 92b4a23c08eb37dcb692b443e9f9d46ba4291a40, pnpm run
+    build and pnpm run typecheck passed using the frozen lockfile and local content
+    store. The first pnpm run validate:full attempt failed portability because these
+    AIPOS files contained an environment-specific home path. After removing that text,
+    pnpm run validate:full passed all constituent runtime, portability, platform,
+    Android, strict AIPOS YAML (922 files), repository truth, safety, architecture,
+    drift, conformance, and safety-input checks. The result was obtained before this
+    documentation-only correction is committed; source code is unchanged. All tests
+    were synthetic. The candidate remains P1_CORE_INCOMPLETE and NOT_ELIGIBLE.
+  completed: "The candidate branch locally combines optional per-trade risk provenance, equal-weight multi-market baseline, bounded CLI work, metadata-only terminal-audit readiness, and the adverse gap/same-bar resolver. It does not supply actual per-trade risk or exit levels, create eligibility, or authorize holdout execution."
+  blockers:
+    - "No actual risk-layer provider supplies per-trade initialRiskAmount; the owner-approved entry-lot aggregate is implemented but serialized Gauntlet R remains unavailable, so candidates remain ineligible."
+    - "Adverse gap/same-bar resolver is tested, but no stop/target level provider exists and actual runner integration remains close-only."
+    - "CLI wall/CPU/V8-heap/work/input/output caps exist, but process RSS and direct in-process API limits remain unenforced."
+    - "Terminal-audit readiness helper only checks metadata; it never authorizes execution, authenticates custody, or enforces durable one-time claims. No holdout audit occurred."
+    - "Equal-weight and other evaluator increments were included in the cumulative internal static review and local build/validation. No profitability improvement or alpha discovery is established."
+    - "This internal AI review is not an official GitHub review, independent human approval, or Release authorization."
+  next: "Obtain an internal static review of the final documentation-only head, then preserve P1 as IN_PROGRESS and candidates as NOT_ELIGIBLE. Other unresolved contracts remain: an actual risk provider; stop/target level source and timing; process-RSS/direct-API isolation or retention of those blockers; authenticated custodian identity, durable claim-before-read, allowed outputs, consume-on-failure storage. Algorithm-comparison prerequisites and sealed-data restrictions are unchanged. Do not inspect sealed data or run experiments."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

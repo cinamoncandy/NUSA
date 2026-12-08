@@ -1,0 +1,28 @@
+id: WO-RESEARCH-20261206-ALPHA-GAUNTLET-TERMINAL-AUDIT-GATE
+title: "Alpha Gauntlet terminal holdout readiness manifest"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: independent-review-pending
+parent_work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+scope: "Add a metadata-only, fail-closed readiness checker for a future one-time terminal holdout handoff. Do not read, hash, clone, evaluate, or otherwise access the untouched OOS tail."
+rules:
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No experiment, candidate scoring, model or parameter selection, release, host operation, or market-data access."
+  - "Do not change the existing exploration runner's NOT_ELIGIBLE decision or its untouched-OOS boundary. The helper accepts metadata only and must never authorize or execute a terminal audit."
+  - "No audit may proceed until every prerequisite attestation, full exact-head validation, independent review, distinct custodian identity, output allowlist, and durable one-time claim-before-read behavior are externally verified. A failed attempt consumes the claim; there is no retry."
+  - "This helper checks manifest shape and pinned hashes only. It does not authenticate attestations, prove reviewer/custodian identity, implement the durable claim, or replace a separate human/custodian authorization."
+acceptance:
+  - "Candidate identity binds source commit/tree, preregistration, development result, declared candidate set, and selected candidate hashes; any post-review change blocks handoff."
+  - "Readiness requires attestations for unchanged alpha budget, verified exploration ledger, net-R provider, adverse same-bar OHLC, process resource bounds, full exact-head validation, and independent exact-head review."
+  - "Custody metadata pins a single evaluation, a distinct custodian, an allowed-output manifest, durable claim before read, and consume-on-failure semantics."
+  - "Even a complete synthetic manifest returns READY_FOR_EXTERNAL_CUSTODIAN_VERIFICATION with executionAuthorized=false and holdoutRead=false."
+  - "Tests use synthetic metadata only and prove extra OOS/market-row properties are never accessed."
+validation:
+  command: "node --test tests/terminal-holdout-readiness.test.js"
+  result: "5/5 PASS"
+  additional: "Changed JavaScript syntax and git diff --check PASS. No real data, sealed tail, or experiment was accessed."
+remaining:
+  - "Net-R provider, OHLC same-bar execution, portable RSS/direct-API isolation, full repository validation, and independent exact-head review are not yet complete."
+  - "No trusted external custodian identity or authorization was verified, and no durable single-use claim service is implemented here."
+  - "No terminal holdout audit was read, run, or consumed; this work does not prove performance or produce a release decision."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

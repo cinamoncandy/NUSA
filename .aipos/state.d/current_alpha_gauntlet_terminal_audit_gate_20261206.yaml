@@ -1,0 +1,21 @@
+current_alpha_gauntlet_terminal_audit_gate_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-TERMINAL-AUDIT-GATE
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-terminal-audit-20261206
+  base_sha: c3c685c7f5a7cef3d3b3a7ae650405e925ce68bf
+  scope: "Metadata-only readiness manifest; no terminal holdout access or execution."
+  code_commit: b56b912f02fc624363aff4b52375ff2f019f2047
+  implementation:
+    candidate_identity: "Pins exact source commit/tree, preregistration, development result, candidate set, and selected candidate."
+    prerequisites: "Alpha budget, verified exploration ledger, net-R, same-bar OHLC, resource bounds, full exact-head validation, and independent exact-head review attestations."
+    custody: "Requires distinct custodian, one-evaluation scope, output manifest, durable claim-before-read, and consume-on-failure metadata."
+    authority: "NEVER_AUTHORIZES_EXECUTION"
+    oos_access: NONE
+  validation: "Synthetic readiness tests 5/5 PASS; JS syntax and git diff --check PASS."
+  blockers:
+    - "Required evaluator prerequisites remain open; no manifest can currently pass using verified evidence."
+    - "Attestations and custodian identity are not cryptographically/authentically verified by this helper."
+    - "No durable single-use claim service exists; no holdout audit was read, run, or consumed."
+    - "Full repository validation and independent exact-head review remain pending."
+  next: "Keep P1 IN_PROGRESS. Resolve evaluator/resource blockers and obtain independent review plus separate custodian authorization before any one-time terminal audit. Do not open sealed data under this work order."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

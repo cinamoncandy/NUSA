@@ -1,0 +1,90 @@
+id: WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT
+title: "Add paired equal-weight multi-market baseline to the existing Alpha Gauntlet"
+status: IN_PROGRESS
+created: 2026-12-06
+assignee: codex
+reviewer: "independent reviewer pending; no review or approval claimed"
+authority_impact: none
+owner_decision: >-
+  On 2026-12-06 the owner approved the recommended equal-weight baseline contract as
+  the second separately scoped Alpha Gauntlet evaluator item: use the same declared
+  markets and common evaluation times for candidate and baseline; split initial capital
+  equally; hold without rebalance; fail closed if any required market data is absent or
+  misaligned; do not request or substitute data. Proceed with this item only.
+
+coordination:
+  duplicate_check:
+    checked_on: 2026-12-06
+    result: >-
+      Read-only search found an existing cross-market validation runner that scores
+      independent market cells, but no equal-initial-capital, synchronized,
+      no-rebalance basket in the Alpha Gauntlet. The parent P1 runner explicitly used
+      single-market buy-and-hold as the equalWeightBasket placeholder.
+    related_work:
+      - "WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3: parent evaluator; remains IN_PROGRESS."
+      - "WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R: prior evaluator item; carried forward unchanged."
+  lease: "Local implementation lease acquired for branch codex/alpha-gauntlet-p1-equal-weight-20261206, based on the reviewed-in-session local candidate head cd1d0a269205d6f5721b6a64c979ca2a765ce18a."
+
+objective: >-
+  Replace the single-market equalWeightBasket placeholder for explicitly declared
+  multi-market Gauntlet requests with a paired candidate and buy-and-hold basket using
+  the same complete market set, common timestamps, initial cash split, and execution
+  costs. Keep every result exploratory and ineligible while other P1 blockers remain.
+
+scope:
+  contract:
+    - "Top-level market/candles remain the primary member; marketPanels declares 1–11 additional markets, sorted lexically, for at most 12 total."
+    - "All market panels must have identical candle count and exact evaluated interval/openTime/closeTime sequence. Missing, invalid, incomplete, or misaligned required data fails before a candidate run; no substitution or data fetch is allowed."
+    - "Candidate evaluation runs the same parameter on every declared market with equal initial cash shares, identical fee/spread/slippage/order quantity, and the supplied market-level risk policy. maxRealizedLoss, a quote-currency portfolio ceiling, is divided evenly across subaccounts; per-order and per-market position limits remain unchanged."
+    - "The basket baseline buys and holds each declared market with equal initial cash shares and configured entry costs, makes no interim trades or rebalance, and uses the same common test timestamps. Multi-market paired BUY_AND_HOLD and equalWeightBasket refer to this basket; primary-market-only return is diagnostic only."
+    - "Only evaluated prefixes are validated and hashed. Reserved OOS fields remain unaccessed; request and dataset hashes bind all evaluated market panels."
+    - "Candidate/look counts remain parameter/fold counts. Report underlying market-level backtest execution count separately. The runner stays exploration-only and candidate decisions remain NOT_ELIGIBLE while other P1 blockers exist."
+  allowed_paths:
+    - "scripts/lib/walk-forward-runner.js"
+    - "scripts/lib/walk-forward-verifier.js"
+    - "tests/walk-forward-gauntlet.test.js"
+    - "docs/research/walk-forward-contract.md"
+    - ".aipos/work-orders/WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_equal_weight_20261206.yaml"
+    - ".aipos/state.d/current_alpha_gauntlet_p1_20261205.yaml"
+    - ".aipos/handoffs/2026-12-06-alpha-gauntlet-equal-weight.md"
+    - ".aipos/handoffs/2026-12-05-alpha-gauntlet-p1.md"
+  forbidden:
+    - "Reading or using Cohort1, sealed holdout, Alpha Lab registry/checkpoint, hypotheses, results, evidence, protected market values, or order-book data."
+    - "Requesting, downloading, or substituting market data; running an experiment or model comparison."
+    - "Changing live orders, PaperBroker behavior, capital, permissions, production, host, cloud/mobile, workflow, or release behavior."
+    - "Changing net-R provenance, OHLC same-bar fills, hard compute isolation, terminal holdout audit, or any other separately scoped evaluator contract."
+    - "Changing alpha budget, multiple-testing correction, training/validation/test boundaries, purge, embargo, or untouched OOS policy."
+    - "External push/PR, formal review or approval, Ready transition, merge, deployment, or experiment execution."
+
+acceptance:
+  - "Valid multi-market synthetic requests run each candidate on every declared market with equal initial cash shares and synchronized equity curves."
+  - "The paired no-rebalance baseline is independently recomputed from the declared market data and exact common test range using configured fees, spread, and slippage."
+  - "Missing, invalid, duplicated, oversized, or misaligned panels fail before any candidate/backtest call."
+  - "Synthetic OOS-tail getter fixtures prove panel validation, hashing, candidate execution, and verification do not read reserved OOS candle fields."
+  - "Market-level execution counts are distinct from the unchanged candidate/look alpha budget; no P1 eligibility or authority is granted."
+  - "Existing single-market behavior and verifier tests remain compatible."
+  - "Only synthetic tests/source checks are run. No market data experiment, external push, PR, review submission, Ready transition, merge, or release."
+
+implementation_progress:
+  branch: codex/alpha-gauntlet-p1-equal-weight-20261206
+  base_sha: cd1d0a269205d6f5721b6a64c979ca2a765ce18a
+  code_commit: 675be015b2135fde6eb7d0b53161b42243758b0f
+  completed: >-
+    The Gauntlet accepts sorted additional market panels, validates exact evaluated
+    timestamp alignment and required data completeness, runs each candidate with equal
+    initial-cash subaccounts and the same costs, aggregates synchronized portfolio
+    equity curves, and computes a no-rebalance equal-weight buy-and-hold comparator.
+    The independent verifier recomputes each panel hash and baseline from request data.
+  validation: >-
+    Synthetic Gauntlet suite: 18/18 PASS; changed JavaScript syntax and git diff --check
+    PASS. Full repository validation and a static TypeScript build were not run; this
+    scoped change does not alter TypeScript sources. Exact-head full-suite verification
+    and independent review remain pending.
+  unresolved:
+    - "No market data experiment was run; performance improvement or alpha discovery is not claimed."
+    - "The parent P1 evaluator remains incomplete because net-R provider, OHLC adverse same-bar fills, compute isolation, and terminal holdout audit remain open."
+    - "Independent exact-head review and full repository validation remain pending."
+  next: "Keep this implementation at exact-head independent review pending; continue only a separately authorized evaluator contract on its own branch. Do not read protected data or launch experiments."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

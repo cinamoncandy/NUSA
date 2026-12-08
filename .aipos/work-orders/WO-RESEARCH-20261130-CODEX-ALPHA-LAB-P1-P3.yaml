@@ -1,6 +1,6 @@
 id: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
 title: "Codex: Alpha Gauntlet P1 first (common evaluator), then X1-X3 (candle data check, pure CRT and candle-pattern detectors, declared exploration report); X4-X6 only after owner decisions E1-E4"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 created: 2026-11-30
 assignee: codex
 reviewer: claude
@@ -28,3 +28,28 @@ blocked_until_owner:
   - "X5 registry allowlist and recorder support for the new signal kinds"
   - "X6 TimesFM harness (needs E3 weights source, licence and runner)"
 report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data was touched."
+owner_approved_followups:
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-NET-R
+    status: IN_PROGRESS
+    scope: "Optional per-trade initial-risk provenance plus the owner-approved completed-entry-lot candidate aggregate; no risk provider, risk model, or broker behavior change."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT
+    status: IN_PROGRESS
+    scope: "Paired equal-initial-cash multi-market basket in the existing Gauntlet; no market data requests or experiments."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
+    status: IN_PROGRESS
+    scope: "Fixed CLI worker CPU/wall/V8-heap limits and deterministic work cap; no data or experiments."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-TERMINAL-AUDIT-GATE
+    status: IN_PROGRESS
+    scope: "Metadata-only readiness checker for a future one-time holdout handoff; never reads data or authorizes execution."
+  - work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-ADVERSE-SAMEBAR
+    status: IN_PROGRESS
+    scope: "Adverse same-bar resolver contract only; no inferred stop/target levels or runner integration."
+implementation_progress:
+  updated_on: 2026-12-06
+  branch: codex/alpha-gauntlet-p1-consolidated-20261206
+  base_sha: b0ac582457b837ecaeb33ddeaaa5ae8eefe06545
+  latest_code_commit: 9d3b53a44684294463209d2f38c31c07ff9a577f
+  completed_increment: "The local candidate carries per-trade risk provenance, equal-weight multi-market comparisons, bounded CLI work, metadata-only terminal-audit readiness, adverse gap/same-bar resolver contract, and owner-approved original-entry-lot net-R aggregation. It adds no risk provider, OHLC exit-level provider, eligibility, or audit authority."
+  validation: "At local code commit 9d3b53a44684294463209d2f38c31c07ff9a577f, focused synthetic backtest/Gauntlet tests passed 40/40, focused ESLint passed, pnpm run build passed (changed-test fast gate skipped outside primary PR CI), and pnpm run validate:full passed including preflight, runtime/portability/platform-independent checks, Android contract, AIPOS YAML, architecture, AI zero-authority, and safety gates. The full pnpm test suite was not run because the sparse checkout omits the protected Cohort1 preregistration file; it was not fetched or read. No experiment was run. Independent exact-head review remains pending."
+  unresolved: "No configured per-trade initialRiskAmount provider exists, so the serialized path reports net R unavailable. The candidate-level aggregate is now owner-approved and implemented in the Net-R child order, but actual candidate R remains unavailable until a separate provider is approved. Stop/target levels are not supplied and research BacktestPoint remains close-only, so the adverse resolver is not part of actual runner execution. V8 heap/input/output caps do not enforce process RSS; direct in-process API calls remain unisolated. Terminal readiness never authorizes execution, does not authenticate evidence/custody, and has no durable one-time claim service. Full validation and independent review remain pending."
+  next: "Keep the integrated candidate P1_CORE_INCOMPLETE and NOT_ELIGIBLE. Do not invent or wire a per-trade risk provider, stop/target levels, process-RSS/direct-API enforcement, or custodian claim service. The approved candidate aggregation does not authorize actual risk metadata or experiments. Complete full exact-head validation and independent review before any algorithm comparison, and obtain separate custodian authorization before any one-time terminal audit. Do not inspect sealed data or run experiments."

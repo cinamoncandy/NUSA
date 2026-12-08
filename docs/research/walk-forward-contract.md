@@ -73,11 +73,105 @@ re-derives every boundary from scratch and checks this directly.
 
 ## Benchmarks
 
-Every window's test result is compared against `CASH` (always flat), `BUY_AND_HOLD`
-(compounded from the real per-window benchmark field the Backtest Engine already
-computes), and `FIXED_PARAMETER_5_20` (the production default 5/20 re-run, unselected,
-on the exact same test windows). All three share the identical dataset, cost
-assumptions, and window boundaries as the Walk-Forward-selected run.
+Non-Gauntlet requests compare each window against `CASH`, primary-market `BUY_AND_HOLD`,
+and `FIXED_PARAMETER_5_20`. The Gauntlet does not add the uncorrected fixed-parameter
+look; it compares against `CASH`, `BUY_AND_HOLD`, and `equalWeightBasket`.
+
+### Gauntlet equal-weight market panel
+
+A Gauntlet request may declare additional markets as `marketPanels`, each with a
+`market` and its own `candles` array. The existing top-level `market` and `candles` are
+the primary member. `marketPanels` must contain 1–11 additional, uniquely named markets
+in ascending lexical order (12 markets maximum including the primary). Every panel must
+have the same candle count, interval, and exact evaluated `openTime`/`closeTime` sequence
+as the primary market. Any missing, invalid, or misaligned candle rejects the whole
+request before a candidate run; no market is substituted and no data is fetched.
+
+The candidate is evaluated independently on every declared market using equal initial
+cash shares (`execution.initialCash / marketCount`) and the same strategy parameters,
+fees, spread, slippage, order quantity, and market-level risk policy. Each subaccount
+starts once and is never rebalanced or transferred. The quote-currency
+`maxRealizedLoss` ceiling is divided evenly across subaccounts so the sum of the
+per-market ceilings does not exceed the request's portfolio ceiling; per-order and
+per-market position limits remain the supplied values.
+
+`equalWeightBasket` buys and holds each declared market at the first test observation,
+with the same equal cash split and configured entry fee/spread/slippage, then marks each
+holding at the last test observation. It makes no interim trades or rebalances. The
+candidate's basket return is calculated from synchronized per-market equity curves,
+summed at every common timestamp. For multi-market requests, the paired
+`BUY_AND_HOLD`/`equalWeightBasket` baseline is this same declared-market basket; the
+primary-market-only buy-and-hold return is reported separately as diagnostic metadata
+and is not used as a portfolio comparator. Single-market requests retain the prior
+behavior and continue to report `SINGLE_MARKET_ONLY` as an evaluator blocker.
+
+Only each market's evaluated prefix is validated and hashed. A malformed reserve or a
+market panel whose length does not match the primary series is rejected before candle
+fields are read or rows are cloned into the worker. For valid Gauntlet requests, the
+reserved terminal OOS tail is used only through array lengths and the reserve boundary;
+its candle fields are not read. Market hashes are included in the request and dataset
+identity. The request and dataset hashes bind the evaluated prefixes, reserve count, and
+boundary, but do not bind the reserved tail's identity or contents. A later terminal
+audit must bind that tail separately; these hashes are not evidence about OOS values.
+Candidate/look counts remain per strategy parameter and fold; the result also records
+the number of underlying market-level backtest executions.
+
+The declared-look correction in this candidate is scoped to one request. Its
+`declaredLookCount` covers the candidate family declared in that request; the run and
+trial ledgers do not reconcile counts across requests or establish a programme-wide
+family. A new request ID does not make previously explored alternatives disappear. Do
+not interpret this correction as cumulative alpha-budget enforcement. Until a separately
+verified lifetime ledger is integrated and enforced, the evaluator remains
+`P1_CORE_INCOMPLETE` and every candidate remains `NOT_ELIGIBLE`.
+
+Net-R summaries include a `status`. `netRMultiple` may be numeric when status is
+`INSUFFICIENT_SAMPLE`; that number is descriptive only. Consumers must require
+`status === "AVAILABLE"` and `sampleFloorSatisfied === true` before treating a Net-R
+value as usable. `UNAVAILABLE` results carry a null value and an explicit reason.
+
+### Gauntlet resource limits
+
+The Gauntlet CLI runs its evaluator and independent verifier in a Node worker. Fixed
+code-owned limits are: 16 MiB request JSON, 24 MiB serialized result, 50,000 evaluated
+candles per market, 100,000,000 estimated work units, five minutes wall time, four
+minutes aggregate process CPU, 256 MiB V8 old-generation heap, and 32 MiB V8
+young-generation heap. Request fields cannot increase these caps. Requests over the
+deterministic candle/work ceilings fail before any candidate execution. A worker limit
+failure writes a FAIL / NOT_ELIGIBLE result and a hash-chained run-level failure event.
+Each candidate trial is acknowledged only after the parent has durably appended it to
+the existing ledger.
+
+The CPU watchdog uses `process.cpuUsage()` in the parent process. Its counter is
+process-wide and includes the parent, worker threads, and runtime/GC helper activity;
+it is not a worker-only CPU measurement. A CPU limit can therefore end a heap-stress
+fixture before V8 emits a heap-exhaustion error. Either outcome still fails the run
+closed; a CPU-time observation does not prove that the V8 heap limit fired.
+
+Each append re-reads and re-hashes the bounded ledger and verifies its checkpoint more
+than once. The 32 MiB ledger ceiling limits the input size, but deterministic work-unit
+estimates do not include this repeated ledger I/O/hash cost; aggregate process CPU still
+covers it. A process crash can leave a `.lock` file or a ledger/checkpoint mismatch.
+Both cases intentionally block later appends. Recovery is manual: first establish that
+no writer is active, preserve copies of the ledger, checkpoint, and lock, and verify
+the pair read-only. Do not delete a lock while a writer may be active, truncate a ledger,
+or synthesize a checkpoint. If the pair does not verify, leave the append path blocked
+and obtain owner-controlled recovery. No automatic recovery is provided.
+
+The result CLI creates output with exclusive `wx` semantics and syncs the completed
+file. If another invocation creates the destination first, the operation returns
+`EEXIST` instead of replacing that result.
+
+The work estimate covers every candidate run in training and outer-test folds, the
+three-candidate validation shortlist, and the declared bootstrap passes. It is a
+deterministic preflight bound, while the worker wall/CPU/heap controls bound the actual
+CLI execution. Main-thread programmatic calls to `runWalkForwardRequest`
+are not isolated and retain an explicit compute-budget blocker. Node worker heap limits
+do not cap total process RSS, so `PROCESS_RSS_LIMIT_NOT_ENFORCED` remains visible and
+the P1 evaluator cannot be called fully resource-isolated.
+
+For Gauntlet parameter grids, `featureLookbackCandles` must cover the maximum candidate
+`longWindow`. An under-declared value rejects the request before candidate evaluation;
+the runner does not silently enlarge the declared lookback, purge, or embargo.
 
 ## Aggregate Out-of-Sample metrics
 

@@ -1,0 +1,73 @@
+# Alpha Gauntlet P3 review remediation — 2026-12-08
+
+## Scope and provenance
+
+Work order: `WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION`.
+
+The owner supplied a review report for candidate
+`9e76da78ee638d3a95915e8b79686435009e7eb5` (base
+`22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4`, patch SHA-256
+`dfbde7d2663a3b9877ef5bfdcdca80f27a3621b82193bf77acaec11629112848`) with verdict
+`ACCEPT WITH P3`. The report is recorded as owner-supplied evidence. This session did
+not establish the report author's GitHub identity or an official GitHub review record.
+
+Per the owner's separate authorization, the candidate patch was applied on branch
+`codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation`. Before commit, main
+advanced from `94553ac686e5afd20909f5683b97729290e9ffd2` to
+`bf48fd86681ee803d0e5985ac7ed367f74c2ad84`; the intervening changes were limited to mobile
+lattice-sphere UI/tests and did not overlap. The branch was refreshed to that current main
+and the focused 70-test suite rerun successfully. PR #3456 remains a separate Draft and its
+lifetime look ledger is not duplicated here.
+
+## Implemented remediation
+
+- Kept the fixed CPU limit and clarified that `process.cpuUsage()` is process-wide and
+  includes parent work, worker execution, and GC/helper threads. The synthetic heap
+  exhaustion test uses a bounded heap fixture and longer CPU allowance while still
+  requiring `WORKER_FAILED/MEMORY_HEAP`.
+- Documented that candidate `declaredLookCount` correction is request-scoped, not a
+  programme-wide alpha budget. The evaluator remains `P1_CORE_INCOMPLETE` and
+  `NOT_ELIGIBLE` unless an independently verified lifetime ledger is integrated.
+- Added verifier-side input guards and synthetic tests for unsafe bootstrap counts,
+  unsafe candidate weights, non-array grids, and malformed requests. Invalid inputs
+  fail before candidate/backtest execution.
+- Documented manual stale-lock/checkpoint recovery, full-ledger hashing cost, status-
+  dependent net-R interpretation, and that sanitized request hashes do not bind the
+  untouched OOS tail's identity or contents.
+- Made CLI result creation exclusive and atomic using `open(..., "wx")`, `fsync`, and
+  partial-file cleanup. The risk resolver receives frozen copies of order and signal
+  context rather than live mutable objects.
+
+No resource cap, correction rule, OOS boundary, eligibility state, trading behavior,
+Risk, TradePermission, order/capital path, workflow, or release authority was changed.
+
+## Validation
+
+- Supported runtime: Node `v24.22.3`.
+- Seven affected synthetic suites: **70/70 PASS**, including heap exhaustion, no-overwrite
+  output, malformed work-estimate inputs, and frozen risk-resolver snapshots.
+- Targeted strict TypeScript compilation of
+  `apps/desktop/src/strategy/backtestEngine.ts`: PASS.
+- Runtime, repository portability, platform-independent tests, research architecture,
+  safety architecture, AI zero-authority, architecture surfaces, AIPOS drift, strict
+  AIPOS YAML, and `git diff --check`: PASS.
+- Full `tsc -p tsconfig.json`: BLOCKED by absent `react` and
+  `@react-native-async-storage/async-storage` declarations in the mobile project; related
+  implicit-any diagnostics follow from those absent types.
+- `pnpm run validate:full`: BLOCKED before validators run because pnpm refused to remove
+  the worktree's preexisting `node_modules` symlink, whose target is outside this project
+  root. The symlink was not followed or replaced by pnpm. Full build/validate:full is not
+  claimed as passing.
+- The owner-reported earlier `66/67` on Node 22 was not used as this branch's result;
+  focused suites were run on supported Node 24.
+
+## Safety and remaining gates
+
+Only synthetic fixtures were used. No market, Cohort1, registry, sealed holdout, or
+protected evidence was opened; no research experiment or parameter/strategy selection
+was run. The evaluator remains `P1_CORE_INCOMPLETE` / `NOT_ELIGIBLE`. No performance or
+profitability claim is made. `PAPER_ONLY`, `ZERO_AUTHORITY`, and `FAIL_CLOSED` remain.
+
+Implementation commit: to be recorded after commit creation. Independent exact-head
+review remains pending. No PR, review submission, approval, Ready transition, merge,
+release, or deployment is authorized by this work order.

@@ -1,0 +1,20 @@
+current_alpha_gauntlet_equal_weight_20261206:
+  work_order: WO-RESEARCH-20261206-ALPHA-GAUNTLET-EQUAL-WEIGHT
+  status: IN_PROGRESS
+  branch: codex/alpha-gauntlet-p1-equal-weight-20261206
+  base_sha: cd1d0a269205d6f5721b6a64c979ca2a765ce18a
+  code_commit: 675be015b2135fde6eb7d0b53161b42243758b0f
+  scope: "Paired equal-initial-cash multi-market candidate and no-rebalance buy-and-hold baseline in the existing Gauntlet; no data or experiment work."
+  implementation:
+    market_panel_limit: 12
+    missing_or_misaligned_data: FAIL_CLOSED
+    rebalance: NONE
+    untouched_oos: PRESERVED
+    alpha_budget: "unchanged; candidate/parameter look count stays distinct from market-level execution count"
+    eligibility: "NOT_ELIGIBLE while other P1 blockers remain"
+  validation: "Synthetic Gauntlet suite 18/18 PASS; changed JavaScript syntax and git diff --check PASS. Full repository validation and exact-head independent review pending."
+  blockers:
+    - "No market data experiment was run; no performance improvement or alpha discovery is claimed."
+    - "Net-R provider, adverse same-bar OHLC execution, hard compute isolation, and terminal holdout audit remain open under the parent P1 order."
+    - "Independent review and full repository validation remain pending."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
