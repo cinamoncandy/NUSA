@@ -117,6 +117,30 @@ function verifyExecutionSummaries(result, errors) {
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
 
+function genericCandidateLookbackViolations(request) {
+  const mode = request?.evaluation?.mode;
+  if (mode !== "WALK_FORWARD_OOS_WINDOWS" && mode !== "BOTH") return [];
+  const trainingCandles = request?.evaluation?.oosWindows?.trainingCandles;
+  if (!Number.isSafeInteger(trainingCandles) || trainingCandles <= 0) return [];
+  if (!Array.isArray(request?.candidateGrid)) return [];
+  const requiredFor = (parameters) => {
+    if (request.strategyFamily === "sma-crossover") return parameters.longPeriod ?? parameters.longWindow ?? 20;
+    if (request.strategyFamily === "rsi-mean-reversion") return (parameters.period ?? 14) + 1;
+    if (request.strategyFamily === "donchian-breakout") return (parameters.channelPeriod ?? 20) + 1;
+    return null;
+  };
+  return request.candidateGrid.flatMap((candidate) => {
+    const parameters = candidate?.parameters;
+    if (parameters == null || typeof parameters !== "object" || Array.isArray(parameters)) return [];
+    const required = requiredFor(parameters);
+    const key = typeof candidate.key === "string" ? candidate.key.trim() : String(candidate.key ?? "");
+    if (required == null) return [];
+    if (!Number.isSafeInteger(required) || required <= 0) return [`candidateGrid ${key} lookback requirement must be a positive safe integer`];
+    if (required <= trainingCandles) return [];
+    return [`candidateGrid ${key} requires ${required} training observations for its lookback; evaluation.oosWindows.trainingCandles is ${trainingCandles}`];
+  });
+}
+
 function isSafeNonNegativeInteger(value) { return Number.isSafeInteger(value) && value >= 0; }
 function rebuildParameterRobustnessOosWindowPlan(request) {
   const mode = request?.evaluation?.mode;
@@ -337,6 +361,15 @@ function verifyParameterRobustnessResult(request, result, options = {}) {
   verifyExecutionFillContract(request, result, errors);
   verifyExecutionSummaries(result, errors);
   verifyOosWindowPlan(request, result, errors);
+  const lookbackViolations = genericCandidateLookbackViolations(request);
+  const requestLevelFailure = result.status === "FAIL" && (result.candidates?.length ?? 0) === 0;
+  for (const violation of lookbackViolations) {
+    if (requestLevelFailure) {
+      if (!(result.failures ?? []).includes(violation)) errors.push(`request-level failure omitted candidate lookback rejection: ${violation}`);
+    } else {
+      errors.push(`request ${violation}`);
+    }
+  }
   if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
     return verificationResult(errors, { note: "request-level validation failure; nothing further to verify" });
   }
