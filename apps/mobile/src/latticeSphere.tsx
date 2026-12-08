@@ -176,12 +176,9 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
       <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
       {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
-      {/* Glass shell: a faint translucent skin over the back half and a small highlight, so the front nodes read as in front of it. */}
+      {/* Glass shell: a faint translucent skin (no highlight spot: owner 2026-12-08), so the front nodes read as in front of it. */}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
-      </Circle>
-      <Circle cx={scene.cx - scene.R * 0.42} cy={scene.cy - scene.R * 0.46} r={scene.R * 0.2} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
-        <RadialGradient c={vec(scene.cx - scene.R * 0.42, scene.cy - scene.R * 0.46)} r={scene.R * 0.2} colors={["rgba(255,255,255,0.30)", "rgba(255,255,255,0)"]} />
       </Circle>
       {/* Scan line: one soft band of light sweeping down the ball when a decision arrives (nothing otherwise). */}
       {scene.band == null ? null : <Group clip={scene.clip}>
