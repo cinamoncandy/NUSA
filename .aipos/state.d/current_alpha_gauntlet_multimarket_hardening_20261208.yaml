@@ -1,6 +1,6 @@
 current_alpha_gauntlet_multimarket_hardening_20261208:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_CI_FAILURE_REPRODUCED_FIXED_PENDING_GUARDED_FOLLOWUP
+  status: CODE_CANDIDATE_VALIDATED_AWAITING_INDEPENDENT_REVIEW
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   base_main: 95f19d5edf7855e915cfe6d60c162d71b4f9c21b
   pr_base: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
@@ -45,18 +45,21 @@ current_alpha_gauntlet_multimarket_hardening_20261208:
       capability: "PASS run 48003810616"
       broker: "PASS run 48003810669"
     local_failure_reproduction: "PASS: tests/aipos-state-dir.test.js first failed because this file was not wrapped under its exact filename key; after wrapping, the same test passes 1/1."
-    corrected_followup_exact_head_ci: PENDING
+    corrected_followup_head: 4d35f1e614c8cfeae231a610cce69672e0484453
+    corrected_followup_exact_head_ci: >-
+      PASS 6/6: CI 48005416942, Actual PAPER 48005416981, Activation 48005417007,
+      Transport 48005417047, Capability 48005416967, Broker 48005417071. All four
+      core shards and coverage aggregation passed; two optional causal checks skipped.
     independent_non_author_review: PENDING; GitHub formal reviews list was empty at inspection.
     shared_work_order_file: "LEFT_UNCHANGED because the root worktree has concurrent uncommitted edits to that same file; this candidate records status in its dedicated state/handoff files."
   evidence_scope: "Synthetic fixtures only. No market, sealed/blind evaluation, Actual PAPER artifact, or workflow log data accessed."
   profitability_claim: NONE
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED; liveAuthority=NONE; productionMutationAllowed=false
   next: >-
-    The current PR head is 911bb764c84e7882b1b8cbd33194d53469704fc7. Publish the
-    locally reproduced state-key fix only as a guarded fast-forward if the branch still
-    equals that exact SHA; otherwise stop and recheck. The shared Work Order YAML has
-    concurrent root-worktree edits and was left untouched. Obtain fresh exact-head CI,
-    keep the PR Draft, and obtain independent non-author review before any readiness or
-    release decision.
+    Corrected PR HEAD 4d35f1e614c8cfeae231a610cce69672e0484453 has 6/6 required
+    workflows passing. Keep PR #3456 OPEN/Draft and obtain a fresh independent
+    non-author review before any readiness or release decision. The shared Work Order
+    YAML has concurrent root-worktree edits and remains untouched. Recheck the new
+    exact-head workflows after the AIPOS evidence-only successor is published.
   prohibited: "No Ready transition, approval, merge, deployment, production mutation, or sealed-data access."
   handoff: .aipos/handoffs/2026-12-08-alpha-gauntlet-multimarket-hardening.md
