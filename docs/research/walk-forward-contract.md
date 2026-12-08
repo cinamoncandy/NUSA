@@ -306,14 +306,18 @@ declaredLookCount; rows with both statuses PASS retain the recorded family-wise 
 (or declaredLookCount if that field is absent), because those rows were independently
 verified. For Walk-Forward, declaredLookCount may overcount model evaluations as
 candidate looks. The search-adjustment output labels a prior count as
-`VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER` only when the caller passes an opaque context
-returned by `countVerifiedFamilywiseLooks()` after that function verifies the supplied
-ledger path and `{ trials, tip }` anchor. This proves that the selected file matched
-the selected anchor at verification time; it does not authenticate a canonical ledger
-path or ledger identity, identify the operator, or establish that the CLI was the only
-caller. Direct library calls without that context identify the count as
-`CALLER_SUPPLIED_PRIOR_LOOK_COUNT`. The label describes hash-chain verification of the
-caller-selected ledger snapshot, not independent provenance of the file or anchor.
+CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT only when the caller passes an opaque context
+returned by countVerifiedFamilywiseLooks() after that function validates the
+caller-supplied ledger path and { trials, tip } anchor. This proves that the
+selected file is internally hash-chain consistent and matched the selected anchor
+at verification time. It does not authenticate a canonical ledger identity, the
+operator's complete search history, or that the CLI was the only caller. Therefore
+the prior count and its look ordinals are scoped to that caller-selected snapshot;
+they do not establish lifetime family-wise accounting across all searches. The
+output source label states this limit, and statistical signals remain blocked.
+Direct library calls without the opaque context identify the count as
+CALLER_SUPPLIED_PRIOR_LOOK_COUNT. A trusted canonical identity and initial
+anchor require a separate governed contract; none is inferred here.
 
 The CLIs append the reservation and completed result to the ledger before writing
 the result file. If reservation append fails, no search runs. If writing the

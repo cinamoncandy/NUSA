@@ -89,7 +89,9 @@ test("Parameter Robustness CLI reserves candidate looks before search and exclud
     const reservation = initialRows[0];
     const row = initialRows[1];
     const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
-    assert.equal(output.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(output.result.searchAdjustment.priorLookCountSource, "CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT");
+    assert.equal(output.result.searchAdjustment.historicalCoverage, "CALLER_SELECTED_HASH_CHAINED_SNAPSHOT_ONLY; OPERATOR_WIDE_HISTORY_NOT_AUTHENTICATED");
+    assert.deepEqual(output.result.searchAdjustment.familywise.statisticalSignals, []);
     assert.equal(reservation.parameters.recordType, "LOOK_RESERVATION");
     assert.equal(reservation.parameters.familywiseLookCount, output.result.candidates.length);
     assert.equal(row.parameters.recordType, "RUN_RESULT");

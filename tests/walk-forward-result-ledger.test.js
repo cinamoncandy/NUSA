@@ -239,7 +239,9 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     assert.equal(row.parameters.recordType, "RUN_RESULT");
     assert.equal(row.parameters.lookReservationSeq, reservation.seq);
     assert.equal(row.parameters.lookReservationHash, reservation.hash);
-    assert.equal(output.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(output.result.searchAdjustment.priorLookCountSource, "CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT");
+    assert.equal(output.result.searchAdjustment.historicalCoverage, "CALLER_SELECTED_HASH_CHAINED_SNAPSHOT_ONLY; OPERATOR_WIDE_HISTORY_NOT_AUTHENTICATED");
+    assert.deepEqual(output.result.searchAdjustment.familywise.statisticalSignals, []);
     assert.equal(row.parameters.outputSha256, canonicalHash(output));
     assert.equal(verifyWalkForwardResultLedger(ledgerPath, { trials: 2, tip: row.hash }).valid, true);
     assert.equal(countVerifiedFamilywiseLooks(ledgerPath, { trials: 2, tip: row.hash }).priorDeclaredLookCount, input.parameterGrid.length);
@@ -257,7 +259,7 @@ test("CLI appends only with an explicit timestamp and externally supplied anchor
     const secondRow = allRows[3];
     const secondOutput = JSON.parse(fs.readFileSync(secondOutputPath, "utf8"));
     assert.equal(secondOutput.result.searchAdjustment.familywise.priorDeclaredLookCount, input.parameterGrid.length);
-    assert.equal(secondOutput.result.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(secondOutput.result.searchAdjustment.priorLookCountSource, "CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT");
     assert.equal(secondOutput.result.searchAdjustment.familywise.candidateTests[0].lookOrdinal, input.parameterGrid.length + 1);
     assert.equal(secondRow.parameters.familywiseLookCount, input.parameterGrid.length);
     assert.equal(secondRow.parameters.lookReservationSeq, secondReservation.seq);

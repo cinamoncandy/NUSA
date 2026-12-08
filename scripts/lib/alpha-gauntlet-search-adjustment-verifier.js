@@ -179,7 +179,7 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
   const effectiveFallbackRows = verifiedContext?.priorLookCountFallbackRows ?? priorLookCountFallbackRows;
   const priorLookCountSource = verifiedContext == null
     ? "CALLER_SUPPLIED_PRIOR_LOOK_COUNT"
-    : "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER";
+    : "CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT";
   if (!Number.isSafeInteger(effectivePriorDeclaredLookCount) || effectivePriorDeclaredLookCount < 0) errors.push("prior family-wise look count is invalid");
   if (!Number.isSafeInteger(effectiveFallbackRows) || effectiveFallbackRows < 0) errors.push("prior look-count fallback row count is invalid");
   if (!Number.isSafeInteger(declaredCount) || declaredCount < 0) errors.push("declared family-wise look count is invalid");
@@ -227,11 +227,11 @@ function compareExpectedAdjustment({ actual, matrix, declaredCount, runStatus, p
       "MAXIMUM_TAIL_FRACTION_ACROSS_PREDECLARED_BLOCK_LENGTHS_IS_REPORTED_AS_A_SENSITIVITY_ENVELOPE",
       "LOOK_ORDINALS_FOLLOW_CANONICAL_PREDECLARED_CANDIDATE_ORDER"
     ],
-    historicalCoverage: "VERIFIED_LEDGERED_WALK_FORWARD_AND_PARAMETER_ROBUSTNESS_ATTEMPTS_ONLY; PRE_LEDGER_SEARCH_HISTORY_NOT_CENSUSED",
+    historicalCoverage: "CALLER_SELECTED_HASH_CHAINED_SNAPSHOT_ONLY; OPERATOR_WIDE_HISTORY_NOT_AUTHENTICATED",
     priorLookCountSource,
     priorLookCountFallbackRows: effectiveFallbackRows,
     familywise: {
-      method: "EXACT_ONE_SIDED_SIGN_TEST_WITH_LIFETIME_BONFERRONI_ALPHA_SPENDING_6_OVER_PI2_K2_CONDITIONAL_ON_IID_OOS_WINDOW_SIGNS",
+      method: "EXACT_ONE_SIDED_SIGN_TEST_WITH_CALLER_SELECTED_LEDGER_BONFERRONI_ALPHA_SPENDING_6_OVER_PI2_K2_CONDITIONAL_ON_IID_OOS_WINDOW_SIGNS",
       nullHypothesis: "MEDIAN_NET_OOS_WINDOW_RETURN_LESS_THAN_OR_EQUAL_TO_ZERO",
       familywiseAlpha: ALPHA,
       minimumOosWindows: MIN_WINDOWS,

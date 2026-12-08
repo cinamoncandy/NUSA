@@ -90,7 +90,7 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
     const verifiedCounts = countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash });
     assert.equal(verifiedCounts.priorDeclaredLookCount, request.parameterGrid.length * request.markets.length);
     const nextResult = runWalkForwardRequest(request, verifiedCounts);
-    assert.equal(nextResult.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(nextResult.searchAdjustment.priorLookCountSource, "CALLER_SELECTED_HASH_CHAIN_CONSISTENT_SNAPSHOT");
     assert.equal(nextResult.searchAdjustment.familywise.cumulativeDeclaredLookCount, request.parameterGrid.length * request.markets.length * 2);
     assert.equal(verifyWalkForwardResult(request, nextResult, verifiedCounts).status, "PASS");
   } finally {
