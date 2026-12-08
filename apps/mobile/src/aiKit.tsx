@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { AmbientTone } from "./sparklineModel";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Canvas, Group, LinearGradient, Path, RadialGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
 import { aiIslandMotion, aiIslandPalette, readableFont } from "./designSystem";
@@ -17,9 +18,10 @@ import type { AiChip, TraceStep } from "./stageTraceModel";
 export const aiEase = Easing.bezier(...aiIslandMotion.curve);
 
 const GRID_STEP = 34;
+const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMint, amber: aiIslandPalette.glowAmber, red: aiIslandPalette.glowRed, neutral: aiIslandPalette.glowNeutral };
 
 /** The deep navy ground with a soft glow at the top and a faint coordinate grid that fades out towards the edges. */
-export function AiBackdrop({ width, height }: { readonly width: number; readonly height: number }) {
+export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width: number; readonly height: number; readonly glow?: AmbientTone }) {
   const grid = useMemo(() => {
     const p = Skia.Path.Make();
     for (let x = GRID_STEP; x < width; x += GRID_STEP) { p.moveTo(x, 0); p.lineTo(x, height); }
@@ -31,6 +33,9 @@ export function AiBackdrop({ width, height }: { readonly width: number; readonly
     <Rect x={0} y={0} width={width} height={height} color={aiIslandPalette.ground} />
     <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(width / 2, 0)} r={Math.max(width, height * 0.6)} colors={[aiIslandPalette.groundGlow, "transparent"]} />
+    </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width / 2, 0)} r={width * 0.9} colors={[GLOW_COLORS[glow], "transparent"]} />
     </Rect>
     <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(width * 0.82, height * 0.12)} r={width * 0.75} colors={[aiIslandPalette.aurora, "transparent"]} />
