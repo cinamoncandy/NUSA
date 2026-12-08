@@ -96,9 +96,10 @@ test("parameter robustness OOS preserves pre-test state without warm-up executio
       assert.equal(result.decisions.some((decision) => decision.order != null), false);
 
       // Benchmark entry remains anchored to the first scored OOS close (120), not
-      // any warm-up close (100). A flat scored window still pays both entry and
-      // liquidation spread/slippage/fee costs.
-      const expectedBenchmarkReturn = ((1 - 0.004) * (1 - 0.01)) / ((1 + 0.004) * (1 + 0.01)) - 1;
+      // any warm-up close (100). Open holdings are marked to the final close, so
+      // a flat scored window pays entry spread/slippage/fee without an unexecuted
+      // terminal sale.
+      const expectedBenchmarkReturn = 1 / ((1 + 0.004) * (1 + 0.01)) - 1;
       assert.ok(Math.abs(result.metrics.benchmarkReturn - expectedBenchmarkReturn) < 1e-12);
     }
   } finally {
