@@ -105,8 +105,16 @@ function strategyFactoryFor(modules, familyId, parameters) {
   }
   throw new Error(`unsupported parameter robustness strategy family: ${familyId}`);
 }
+function requiredTrainingObservations(familyId, parameters) {
+  if (familyId === "sma-crossover") return parameters.longPeriod ?? parameters.longWindow ?? 20;
+  if (familyId === "rsi-mean-reversion") return (parameters.period ?? 14) + 1;
+  if (familyId === "donchian-breakout") return (parameters.channelPeriod ?? 20) + 1;
+  return null;
+}
 function validateGenericCandidateGrid(request, modules) {
   const errors = [];
+  const needsOosWarmup = request.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation?.mode === "BOTH";
+  const trainingCandles = request.evaluation?.oosWindows?.trainingCandles;
   if (!["sma-crossover", "rsi-mean-reversion", "donchian-breakout"].includes(request.strategyFamily)) errors.push(`unsupported strategyFamily: ${request.strategyFamily}`);
   if (!Array.isArray(request.candidateGrid) || request.candidateGrid.length === 0) {
     errors.push("request.candidateGrid must be a non-empty precommitted array");
@@ -122,6 +130,14 @@ function validateGenericCandidateGrid(request, modules) {
     let parameters;
     try { parameters = canonicalParameters(candidate.parameters); strategyFactoryFor(modules, request.strategyFamily, parameters)(); }
     catch (error) { errors.push(`candidateGrid ${key} is invalid: ${error instanceof Error ? error.message : String(error)}`); continue; }
+    if (needsOosWarmup && Number.isSafeInteger(trainingCandles) && trainingCandles > 0) {
+      const required = requiredTrainingObservations(request.strategyFamily, parameters);
+      if (!Number.isSafeInteger(required) || required <= 0) {
+        errors.push(`candidateGrid ${key} lookback requirement must be a positive safe integer`);
+      } else if (required > trainingCandles) {
+        errors.push(`candidateGrid ${key} requires ${required} training observations for its lookback; evaluation.oosWindows.trainingCandles is ${trainingCandles}`);
+      }
+    }
     candidates.set(key, parameters);
     if (!Array.isArray(candidate.neighbors)) errors.push(`candidateGrid ${key} requires an explicit neighbors array`);
   }
