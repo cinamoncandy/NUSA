@@ -101,12 +101,12 @@ validation_results:
   focused_tests: "node --test tests/github-wip-lease.test.js: 23/23 PASS on Node 24.22.3, including AES-256-GCM purpose/key/tamper checks, encrypted state/request/receipt handling, owner-trigger and rerun checks, local CLI round-trip, concurrency, CAS retry ceiling, and receipt-capacity refusal."
   syntax_and_diff: "Node syntax checks and git diff --check PASS on the encrypted candidate worktree."
   workflow_guards: "Candidate WIP workflow authority-map entry and SHA-pinned actions PASS; validator ran against the isolated sparse candidate tree."
-  prior_head_security_gate: "Not rerun on the encrypted candidate. Earlier pre-encryption scanner and CI evidence is stale for this HEAD; fresh exact-head CI is pending."
+  prior_head_security_gate: "At exact encrypted code HEAD 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2, all 12 required GitHub checks passed and 2 optional checks skipped. A subsequent documentation-only update requires fresh exact-head checks."
   preflight: "Not run on the encrypted candidate; the isolated sparse checkout omits the complete repository validator inputs."
   aipos: "Both changed AIPOS YAML files parse with js-yaml; the full tracked AIPOS set was not available in the sparse candidate checkout."
   safety: "No PAPER, risk, TradePermission, order, capital, host, or Cloudflare paths changed. Full safety validators were not rerun on the encrypted candidate."
   not_run: "Full repository preflight, validate:full/build, full repository tests, and full AIPOS/architecture validator suites were not run because this isolated checkout is sparse; no trading source is part of this change."
-review_status: "Fresh independent review and exact-head GitHub CI are pending."
+review_status: "Fresh independent review pending. Exact-head CI passed for 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2 (12 required PASS, 2 optional SKIP); a later documentation-only head needs its own CI result."
 activation_status: "DISABLED; no state branch or claim was created. No protection settings were verified or changed."
 safety:
   paper_only: true

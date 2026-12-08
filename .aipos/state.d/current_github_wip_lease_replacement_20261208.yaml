@@ -7,8 +7,8 @@ current_github_wip_lease_replacement_20261208:
   base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
   owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
   scope: "Manual GitHub Actions status/claim/renew/release with a fixed 2-slot cap, 1-hour TTL, encrypted request-ID idempotency, non-force Git-ref compare-and-swap, and AES-256-GCM encrypted request/state/receipt payloads. Existing Cloudflare coordinator and callers remain unchanged."
-  validation: "Encrypted candidate: 23/23 focused synthetic tests PASS on Node 24.22.3; candidate workflow authority map and action pins PASS; both changed AIPOS YAML files parse; syntax/diff checks PASS. Full preflight/build/validate:full and full repository suites not run in sparse checkout."
+  validation: "Encrypted code HEAD 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2: 23/23 focused synthetic tests PASS, all 12 required exact-head GitHub checks PASS, 2 optional SKIP; candidate authority map/action pins/AIPOS YAML/syntax/diff checks PASS. A later documentation-only revision requires fresh exact-head checks; full preflight/build/validate:full not run in sparse checkout."
   mutation_enabled: false
   live_claim_created: false
-  next: "Keep PR #3492 in Draft for fresh review and exact-head CI. Mutation stays disabled; owner environment/secret setup, protection verification, enablement, shadow/equivalence, and cutover require separate owner decisions."
+  next: "Keep PR #3492 Draft for independent review and exact-head checks of any new commit. Mutation stays disabled; owner environment/secret setup, protection verification, enablement, shadow/equivalence, and cutover require separate owner decisions."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

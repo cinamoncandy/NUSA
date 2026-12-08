@@ -25,6 +25,7 @@ This is a review candidate, not an activated replacement. The mutation gate rema
 - Node syntax checks and git diff --check passed.
 - Candidate WIP workflow authority-map entry and action SHA pins passed. The validators ran against the isolated sparse candidate tree; the action check covered the candidate workflow.
 - Both changed AIPOS YAML files parse strictly with js-yaml. The full tracked AIPOS set was not available in this sparse checkout.
+- Exact-head GitHub CI for code HEAD 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2: 12 required checks passed, 2 optional checks skipped, 0 failed. The documentation-only update that records this result creates a new head and requires its own CI result.
 - Full repository preflight, validate:full, build, full test suite, full AIPOS/architecture validators, and live GitHub adapter rehearsal were not run on this encrypted candidate because the isolated checkout omits their inputs. No repository or trading runtime data was read.
 - Earlier 17/17 and full preflight/AIPOS/safety validator results belong to the pre-encryption candidate and are not evidence for this encrypted HEAD.
 
@@ -32,7 +33,7 @@ This is a review candidate, not an activated replacement. The mutation gate rema
 
 - The owner has not created/protected the nusa-wip-lease-state GitHub Environment or configured the encryption key secret. Mutation remains disabled and no live state ref was created.
 
-- Exact-head GitHub CI and fresh review are pending for the current PR head. PR #3492 remains Draft.
+- Fresh independent review remains pending. Exact-head CI passed on code HEAD 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2; the following documentation-only commit needs its own CI run. PR #3492 remains Draft.
 - No live GitHub API/state-branch rehearsal was run; adapter tests use synthetic responses only.
 - Branch protections for `main`, workflow files, and the dedicated state ref were not verified or changed.
 - Mutation activation, shadow/equivalence rehearsal, caller migration, cutover, merge, release, and deployment all require separate authorization and evidence.
