@@ -22,14 +22,25 @@ export const LATTICE_REST_YAW = -0.5;
 const normalize = (v: Vec3): Vec3 => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
 
 let cached: Lattice | null = null;
+let cachedCore: Lattice | null = null;
 
 /** The same icosphere (frequency 4) every time. */
 export function buildLattice(): Lattice {
-  if (cached != null) return cached;
+  if (cached == null) cached = buildIcosphere(2);
+  return cached;
+}
+
+/** The sparse core inside the ball (owner 2026-12-08): the frequency-2 icosphere, 42 nodes and 120 edges. */
+export function buildCore(): Lattice {
+  if (cachedCore == null) cachedCore = buildIcosphere(1);
+  return cachedCore;
+}
+
+function buildIcosphere(rounds: number): Lattice {
   const phi = (1 + Math.sqrt(5)) / 2;
   let vertices: Vec3[] = ([[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]] as Vec3[]).map(normalize);
   let faces: (readonly [number, number, number])[] = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let round = 0; round < 2; round += 1) {
+  for (let round = 0; round < rounds; round += 1) {
     const midpoint = new Map<number, number>();
     const mid = (a: number, b: number): number => {
       const key = Math.min(a, b) * 100_000 + Math.max(a, b);
@@ -53,8 +64,7 @@ export function buildLattice(): Lattice {
     const lo = Math.min(p, q), hi = Math.max(p, q), key = lo * 100_000 + hi;
     if (!seen.has(key)) { seen.add(key); edges.push([lo, hi]); }
   }
-  cached = Object.freeze({ vertices: Object.freeze(vertices), edges: Object.freeze(edges) });
-  return cached;
+  return Object.freeze({ vertices: Object.freeze(vertices), edges: Object.freeze(edges) });
 }
 
 /** Rotate a model-space point by yaw (around the vertical axis) then tilt (around the horizontal axis). */
@@ -223,6 +233,37 @@ export function neuralTargets(vertices: readonly Vec3[], from: number, count: nu
   const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(32, count)) : 0;
   if (origin == null || n === 0) return Object.freeze([]);
   const ranked = vertices.map((v, i) => ({ i, d: angleBetween(origin, v) })).filter((e) => e.i !== from)
+    .sort((a, b) => a.d - b.d || a.i - b.i);
+  return Object.freeze(ranked.slice(0, n).map((e) => e.i));
+}
+
+/**
+ * Core sphere (owner 2026-12-08): a small, sparse, dark wireframe ball inside the main ball. It turns the other way at
+ * LATTICE_CORE_TURN of the main speed, so it follows the turning angle only (still when the main ball is still), and a new decision
+ * lights a few of its nodes for LATTICE_CORE_MS. Pure: no randomness, no clock. The main ball's size and nodes never change.
+ */
+export const LATTICE_CORE_SCALE = 0.34;
+export const LATTICE_CORE_TILT = 0.5;
+export const LATTICE_CORE_TURN = -0.6;
+export const LATTICE_CORE_MS = 1400;
+export const LATTICE_CORE_LIT_NODES = 5;
+
+/** The core's turning angle for the main ball's angle: opposite direction, slower, same rest pose. */
+export function coreYaw(yaw: number): number {
+  if (!Number.isFinite(yaw)) return LATTICE_REST_YAW;
+  return LATTICE_REST_YAW + (yaw - LATTICE_REST_YAW) * LATTICE_CORE_TURN;
+}
+
+/** Opacity (0..1) of the lit core nodes `ms` after a decision: quick in, slow out; 0 outside the window. */
+export function coreFlash(ms: number): number {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_CORE_MS) return 0;
+  return Math.min(1, ms / 100) * (1 - ms / LATTICE_CORE_MS);
+}
+
+/** Indices of the `count` front-facing core nodes nearest the screen centre-right of the core, nearest first (ties: lower index). */
+export function coreLitNodes(projected: readonly Vec3[], count: number = LATTICE_CORE_LIT_NODES): readonly number[] {
+  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(16, count)) : 0;
+  const ranked = projected.map((p, i) => ({ i, d: Math.hypot(p[0] - 0.25, p[1] - 0.2) })).filter((e) => projected[e.i]![2] > 0.15)
     .sort((a, b) => a.d - b.d || a.i - b.i);
   return Object.freeze(ranked.slice(0, n).map((e) => e.i));
 }

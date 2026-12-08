@@ -234,3 +234,34 @@ test("owner 2026-12-08 (neural links and thinking dots): event-bound only; short
   assert.ok(a1 > a0 && a1 > a2, "the second dot leads at one step");
   assert.ok(b2 > b0 && b2 > b1, "the third dot leads at two steps");
 });
+
+test("owner 2026-12-08 (core sphere): a small sparse dark ball inside, turning the other way; a new decision lights a few of its nodes; the main ball is untouched", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Core sphere (owner")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius for the main ball");
+  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order\)\.map\(\(p\) => now - p\.born\)\.filter\(\(ms\) => ms >= 0 && ms <= LATTICE_CORE_MS\)/, "the flash needs motion and live data, decisions only");
+  const lat = m.buildLattice(), core = m.buildCore();
+  assert.equal(lat.vertices.length, m.LATTICE_NODE_COUNT, "the main lattice is unchanged");
+  assert.equal(lat.edges.length, m.LATTICE_EDGE_COUNT);
+  assert.equal(core.vertices.length, 42);
+  assert.equal(core.edges.length, 120);
+  assert.equal(m.buildCore(), core, "built once");
+  for (const v of core.vertices) assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-9);
+  assert.ok(m.LATTICE_CORE_SCALE > 0.25 && m.LATTICE_CORE_SCALE < 0.45, "a small core");
+  assert.equal(m.coreYaw(m.LATTICE_REST_YAW), m.LATTICE_REST_YAW, "same rest pose, still when the ball is still");
+  assert.equal(m.coreYaw(Number.NaN), m.LATTICE_REST_YAW);
+  const a = m.coreYaw(m.LATTICE_REST_YAW + 1) - m.LATTICE_REST_YAW;
+  assert.ok(a < 0 && Math.abs(a) < 1, "the other way, slower");
+  assert.equal(m.coreFlash(-1), 0);
+  assert.equal(m.coreFlash(m.LATTICE_CORE_MS + 1), 0);
+  assert.equal(m.coreFlash(Number.NaN), 0);
+  assert.equal(m.coreFlash(0), 0);
+  assert.ok(m.coreFlash(150) > m.coreFlash(1200), "quick in, slow out");
+  const projected = core.vertices.map((v) => m.rotate(v, m.coreYaw(m.LATTICE_REST_YAW), m.LATTICE_CORE_TILT));
+  const lit = m.coreLitNodes(projected);
+  assert.equal(lit.length, m.LATTICE_CORE_LIT_NODES);
+  assert.ok(lit.every((i) => projected[i][2] > 0.15), "only front-facing nodes");
+  assert.deepEqual(m.coreLitNodes(projected), lit, "deterministic");
+  assert.equal(m.coreLitNodes(projected, Number.NaN).length, 0);
+  assert.equal(m.coreLitNodes(projected, 1000).length <= 16, true, "capped");
+});
