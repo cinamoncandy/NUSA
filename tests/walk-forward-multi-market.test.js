@@ -98,6 +98,36 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
   }
 });
 
+test("schema v2 carries the narrowly fixed SMA 5/20 mode through child verification and look ledger", () => {
+  const request = multiMarketRequest();
+  request.candidateMode = "FIXED_SMA_5_20";
+  request.parameterGrid = [{ shortWindow: 5, longWindow: 20 }];
+  const result = runWalkForwardRequest(request);
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.candidateMode, "FIXED_SMA_5_20");
+  assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, request.markets.length);
+  assert.equal(result.aggregate.lookAccounting.perMarketCandidateCount, 1);
+  assert.equal(result.aggregate.lookAccounting.fixedParameterBenchmarkEvaluations, 0);
+  assert.ok(result.markets.every((market) => market.result.candidateMode === "FIXED_SMA_5_20"));
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const ledgerTrial = buildWalkForwardLedgerTrial(request, { result, verification: { status: "PASS", errors: [] } });
+  assert.equal(ledgerTrial.parameters.familywiseLookCount, request.markets.length);
+  assert.equal(ledgerTrial.parameters.candidateMode, "FIXED_SMA_5_20");
+  assert.equal(ledgerTrial.parameters.candidateGridSha256, canonicalHash({
+    marketIds: request.markets.map((entry) => entry.market),
+    parameterGrid: request.parameterGrid
+  }));
+
+  const invalid = structuredClone(request);
+  invalid.parameterGrid = [{ shortWindow: 3, longWindow: 12 }];
+  let reservations = 0;
+  const rejected = runWalkForwardRequest(invalid, { onSearchStart: () => { reservations += 1; } });
+  assert.equal(rejected.status, "FAIL");
+  assert.equal(reservations, 0, "invalid fixed-mode requests fail before ledger look reservation");
+});
+
 test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
   const unsorted = multiMarketRequest();
   unsorted.markets.reverse();

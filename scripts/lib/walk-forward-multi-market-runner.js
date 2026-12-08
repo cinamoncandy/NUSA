@@ -10,6 +10,8 @@ const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-l
 
 const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1";
 const MULTI_MARKET_LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
+const FIXED_SMA_5_20_CANDIDATE_MODE = "FIXED_SMA_5_20";
+const FIXED_CANDIDATE_LOOK_POLICY = "PER_MARKET_FIXED_SINGLE_CANDIDATE_TRAINING_VALIDATION_AND_OOS_WITHOUT_EXTRA_BENCHMARK_V1";
 const QUOTE_CURRENCY_POLICY = "SAME_CALLER_DECLARED_QUOTE_CURRENCY; NO_FX_CONVERSION";
 const POSITION_SIZING_POLICY = "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_NOT_NORMALIZED_BY_MARKET";
 
@@ -21,6 +23,7 @@ function failed(request, failures, marketResults = []) {
   return {
     schemaVersion: 2,
     requestId: request?.id,
+    ...(request?.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }),
     status: "FAIL",
     researchConclusion: "EXPLORATION_ONLY",
     promotionEligible: false,
@@ -43,6 +46,16 @@ function validateEnvelope(request) {
   const errors = [];
   if (request == null || typeof request !== "object" || Array.isArray(request)) return ["request must be an object"];
   if (request.schemaVersion !== 2) errors.push(`unsupported schemaVersion: ${request.schemaVersion}`);
+  const candidateMode = request.candidateMode ?? "GRID_SEARCH";
+  if (candidateMode !== "GRID_SEARCH" && candidateMode !== FIXED_SMA_5_20_CANDIDATE_MODE) errors.push(`unsupported candidateMode: ${candidateMode}`);
+  if (!Array.isArray(request.parameterGrid)) errors.push("parameterGrid must be an array");
+  else if (candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE) {
+    if (request.parameterGrid.length !== 1 || request.parameterGrid[0]?.shortWindow !== 5 || request.parameterGrid[0]?.longWindow !== 20) {
+      errors.push("FIXED_SMA_5_20 requires exactly one parameterGrid candidate with shortWindow 5 and longWindow 20");
+    }
+  } else if (request.parameterGrid.length < 4 || request.parameterGrid.length > 12) {
+    errors.push("GRID_SEARCH parameterGrid must contain between 4 and 12 candidates");
+  }
   if (typeof request.id !== "string" || request.id.length === 0) errors.push("request.id must be a non-empty string");
   if (!Array.isArray(request.markets) || request.markets.length < 2) errors.push("request.markets must contain at least two market datasets");
   if (Array.isArray(request.markets)) {
@@ -101,6 +114,7 @@ function makeSingleMarketRequest(request, entry, index, initialCash) {
     candles: entry.candles,
     windows: request.windows,
     parameterGrid: request.parameterGrid,
+    ...(request.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }),
     selectionMetric: request.selectionMetric,
     minimumTrades: request.minimumTrades,
     ...(request.regimeSplit === undefined ? {} : { regimeSplit: request.regimeSplit }),
@@ -423,6 +437,7 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
   const result = {
     schemaVersion: 2,
     requestId: request.id,
+    ...(request.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }),
     status: "PASS",
     researchConclusion: "EXPLORATION_ONLY",
     promotionEligible: false,
@@ -448,7 +463,7 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
       quoteCurrencyPolicy: QUOTE_CURRENCY_POLICY,
       positionSizingPolicy: POSITION_SIZING_POLICY,
       benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT,
-      lookAccountingPolicy: MULTI_MARKET_LOOK_POLICY,
+      lookAccountingPolicy: request.candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE ? FIXED_CANDIDATE_LOOK_POLICY : MULTI_MARKET_LOOK_POLICY,
       declaredLookCount: lookAccounting.declaredLookCount
     },
     markets: marketResults,

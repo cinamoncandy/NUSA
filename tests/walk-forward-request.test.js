@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { buildWalkForwardLedgerTrial } = require("../scripts/lib/walk-forward-result-ledger.js");
 
 function candle(openTime, overrides = {}) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: 100, high: 110, low: 90, close: 105, volume: 1, ...overrides };
@@ -161,6 +162,57 @@ test("fewer than 4 parameterGrid candidates is rejected", () => {
   const result = runWalkForwardRequest(request);
   assert.equal(result.status, "FAIL");
   assert.ok(result.failures.some((m) => m.includes("parameterGrid must contain")));
+});
+
+test("fixed SMA 5/20 runs as one declared candidate without grid search or a duplicate fixed benchmark", () => {
+  const request = baseRequest(300);
+  request.candidateMode = "FIXED_SMA_5_20";
+  request.parameterGrid = [{ shortWindow: 5, longWindow: 20 }];
+  const result = runWalkForwardRequest(request);
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.candidateMode, "FIXED_SMA_5_20");
+  assert.ok(result.windows.every((window) => window.selectedParameter.shortWindow === 5 && window.selectedParameter.longWindow === 20));
+  assert.ok(result.windows.every((window) => window.selectionReason === "fixed SMA 5/20 candidate; no parameter search or selection"));
+  assert.equal(result.aggregate.lookAccounting.candidateCount, 1);
+  assert.equal(result.aggregate.lookAccounting.fixedParameterBenchmarkEvaluations, 0);
+  assert.equal(result.aggregate.lookAccounting.declaredLookCount, result.aggregate.lookAccounting.observedLookCount);
+  assert.equal(result.benchmarks.fixedParameter5x20.compoundedReturn, result.aggregate.compoundedOosReturn);
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const ledgerTrial = buildWalkForwardLedgerTrial(request, { result, verification: { status: "PASS", errors: [] } });
+  assert.equal(ledgerTrial.parameters.familywiseLookCount, 1);
+  assert.equal(ledgerTrial.parameters.candidateMode, "FIXED_SMA_5_20");
+  assert.equal(ledgerTrial.parameters.resultStatus, "PASS");
+
+  const forged = structuredClone(result);
+  forged.candidateMode = "GRID_SEARCH";
+  const forgedVerification = verifyWalkForwardResult(request, forged);
+  assert.equal(forgedVerification.status, "FAIL");
+  assert.ok(forgedVerification.errors.some((message) => message.includes("candidateMode")));
+});
+
+test("legacy grid-search summaries without candidateMode remain independently verifiable", () => {
+  const request = baseRequest(300);
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  delete result.candidateMode;
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+});
+
+test("single-candidate mode cannot be used for arbitrary parameters or to weaken grid search", () => {
+  const arbitraryFixed = baseRequest();
+  arbitraryFixed.candidateMode = "FIXED_SMA_5_20";
+  arbitraryFixed.parameterGrid = [{ shortWindow: 6, longWindow: 24 }];
+  assert.ok(runWalkForwardRequest(arbitraryFixed).failures.some((message) => message.includes("requires exactly one")));
+
+  const weakenedGrid = baseRequest();
+  weakenedGrid.parameterGrid = [{ shortWindow: 5, longWindow: 20 }];
+  assert.ok(runWalkForwardRequest(weakenedGrid).failures.some((message) => message.includes("between 4 and 12")));
+
+  const unknownMode = baseRequest();
+  unknownMode.candidateMode = "UNRESTRICTED_SINGLE_CANDIDATE";
+  assert.ok(runWalkForwardRequest(unknownMode).failures.some((message) => message.includes("unsupported candidateMode")));
 });
 
 test("more than 12 parameterGrid candidates is rejected", () => {

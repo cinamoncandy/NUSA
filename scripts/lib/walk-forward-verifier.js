@@ -22,7 +22,10 @@ const EXPECTED_STRATEGY_WARMUP_POLICY = {
 };
 const EXPECTED_REGIME_SPLIT_POLICY = "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1";
 const REGIME_SPLIT_CONTRACT_ID = "ALPHA_GAUNTLET_PRETEST_REGIME_SPLIT_V1";
-const EXPECTED_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2";
+const GRID_SEARCH_CANDIDATE_MODE = "GRID_SEARCH";
+const FIXED_SMA_5_20_CANDIDATE_MODE = "FIXED_SMA_5_20";
+const EXPECTED_GRID_SEARCH_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2";
+const EXPECTED_FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY = "FIXED_SINGLE_CANDIDATE_TRAINING_VALIDATION_AND_OOS_WITHOUT_EXTRA_BENCHMARK_V1";
 const LOOK_ACCOUNTING_CONTRACT_ID = "ALPHA_GAUNTLET_CANDIDATE_EVALUATION_LOOKS_V1";
 const VERIFICATION_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
 
@@ -577,10 +580,32 @@ function verifyRegimeSplit(request, result, boundaries, errors) {
   }
 }
 
-function verifyLookAccounting(request, result, boundaries, errors) {
+function verifyCandidateMode(request, result, errors) {
+  const candidateMode = request?.candidateMode ?? GRID_SEARCH_CANDIDATE_MODE;
+  if (candidateMode !== GRID_SEARCH_CANDIDATE_MODE && candidateMode !== FIXED_SMA_5_20_CANDIDATE_MODE) {
+    errors.push(`request candidateMode is unsupported: ${candidateMode}`);
+  }
+  const grid = request?.parameterGrid;
+  if (!Array.isArray(grid)) {
+    errors.push("request parameterGrid must be an array");
+  } else if (candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE) {
+    if (grid.length !== 1 || grid[0]?.shortWindow !== 5 || grid[0]?.longWindow !== 20) {
+      errors.push("FIXED_SMA_5_20 requires exactly one parameterGrid candidate with shortWindow 5 and longWindow 20");
+    }
+  } else if (grid.length < 4 || grid.length > 12) {
+    errors.push("GRID_SEARCH parameterGrid must contain between 4 and 12 candidates");
+  }
+  if (result?.candidateMode !== undefined && result.candidateMode !== candidateMode) errors.push("result candidateMode does not match the request");
+  if ((request?.candidateMode !== undefined || candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE)
+    && result?.candidateMode !== candidateMode) errors.push("result candidateMode is missing or does not match the request");
+  return candidateMode;
+}
+
+function verifyLookAccounting(request, result, boundaries, errors, candidateMode) {
   const candidateCount = Array.isArray(request?.parameterGrid) ? request.parameterGrid.length : 0;
   const validationLimitPerWindow = (request?.windows?.validationCandles ?? 0) > 0 ? Math.min(3, candidateCount) : 0;
-  const declaredLookCount = boundaries.length * (candidateCount * 2 + validationLimitPerWindow + 1);
+  const fixedParameterBenchmarkEvaluations = candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE ? 0 : boundaries.length;
+  const declaredLookCount = boundaries.length * (candidateCount * 2 + validationLimitPerWindow) + fixedParameterBenchmarkEvaluations;
   let trainingCandidateEvaluations = 0;
   let validationCandidateEvaluations = 0;
   let selectedTestCandidateEvaluations = 0;
@@ -626,7 +651,6 @@ function verifyLookAccounting(request, result, boundaries, errors) {
     selectedTestCandidateEvaluations += selectedTestCount;
     allCandidateOosEvaluations += window.oosCandidateEvaluations?.length ?? 0;
   }
-  const fixedParameterBenchmarkEvaluations = boundaries.length;
   const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
     + allCandidateOosEvaluations + fixedParameterBenchmarkEvaluations;
   const expected = {
@@ -647,7 +671,10 @@ function verifyLookAccounting(request, result, boundaries, errors) {
   if (canonicalHash(result.aggregate?.lookAccounting ?? null) !== canonicalHash(expected)) {
     errors.push("aggregate lookAccounting does not match the independently recomputed evaluation counts");
   }
-  if (result.windowPlan?.lookAccountingPolicy !== EXPECTED_LOOK_ACCOUNTING_POLICY
+  const expectedLookAccountingPolicy = candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE
+    ? EXPECTED_FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY
+    : EXPECTED_GRID_SEARCH_LOOK_ACCOUNTING_POLICY;
+  if (result.windowPlan?.lookAccountingPolicy !== expectedLookAccountingPolicy
     || result.windowPlan?.declaredLookCount !== declaredLookCount) {
     errors.push("windowPlan does not match the predeclared evaluation-look schedule");
   }
@@ -716,6 +743,7 @@ function verifyWalkForwardResult(request, result, options = {}) {
   const errors = [];
 
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return verificationResult(errors); }
+  const candidateMode = verifyCandidateMode(request, result, errors);
   if (result.researchConclusion !== "EXPLORATION_ONLY") errors.push("researchConclusion must remain EXPLORATION_ONLY");
   if (result.promotionEligible !== false) errors.push("promotionEligible must remain false");
   verifyExecutionCostBasis(request, result, errors);
@@ -799,7 +827,7 @@ function verifyWalkForwardResult(request, result, options = {}) {
     if (actual.validationStartIndex == null && actual.trainingEndIndex + expectedPurge >= actual.testStartIndex) errors.push(`window ${index}: training label horizon reaches test`);
   }
   verifyRegimeSplit(request, result, boundaries, errors);
-  verifyLookAccounting(request, result, boundaries, errors);
+  verifyLookAccounting(request, result, boundaries, errors, candidateMode);
   verifySearchAdjustment(request, result, options, errors);
   for (let index = 1; index < result.windows.length; index += 1) {
     const prior = result.windows[index - 1]?.boundaries;
@@ -884,7 +912,9 @@ function verifyWalkForwardResult(request, result, options = {}) {
       strategyWarmupPolicy: EXPECTED_STRATEGY_WARMUP_POLICY,
       regimeSplitPolicy: EXPECTED_REGIME_SPLIT_POLICY,
       regimeClassifierSha256: request.regimeSplit?.classifierConfig ? canonicalHash(request.regimeSplit.classifierConfig) : null,
-      lookAccountingPolicy: EXPECTED_LOOK_ACCOUNTING_POLICY,
+      lookAccountingPolicy: candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE
+        ? EXPECTED_FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY
+        : EXPECTED_GRID_SEARCH_LOOK_ACCOUNTING_POLICY,
       declaredLookCount: result.windowPlan.declaredLookCount
     });
     if (recomputedWindowPlanHash !== result.hashes.windowPlanSha256) errors.push("windowPlanSha256 mismatch");

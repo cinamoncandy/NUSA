@@ -1,0 +1,28 @@
+current_alpha_gauntlet_fixed_sma_mode_local_20261208:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  observed_at: '2026-12-08T11:28:22Z'
+  status: LOCAL_SYNTHETIC_VALIDATION_COMPLETE_PENDING_PR_UPDATE
+  isolated_candidate:
+    base_commit: f3686c119dc40a3d334d6b488f5904b5af74af10
+    scope: Explicit FIXED_SMA_5_20 mode only; default GRID_SEARCH remains 4-12 candidates; no tuning path added.
+    source_blob_parity: All seven changed source/test base blobs match exact PR HEAD 5a041b16818beade86f3a1267a88f0678b57221e; the walk-forward contract file also matches.
+  verification:
+    synthetic_walk_forward_suites: '4/4 files PASS: request, selection, single-market verifier, multi-market verifier.'
+    result_ledger_suite: '12/12 PASS, including CLI reservation and invalid-request cases.'
+    syntax_and_diff_checks: PASS
+    direct_preflight: 'Runtime, repository portability, platform-independent tests, Android contract, AIPOS status (819 WOs), and strict YAML (926 files) PASS when run as direct scripts.'
+    actual_data_experiment: NOT_RUN; no ledger reservation or profitability claim.
+  remote_state:
+    pull_request: 3456
+    pr_head: 5a041b16818beade86f3a1267a88f0678b57221e
+    main_head: 54b4631a7bf372d9fc29456703ae90d01796788b
+    pr: OPEN_DRAFT_UNMERGED_MERGEABLE_BEHIND
+    main_delta_overlap: NONE across the 73 paths reported by the base-to-main comparison.
+    formal_reviews: NONE
+    branch_protection_api: UNAVAILABLE_403
+  blockers:
+    - 'No exact-head CI or independent non-author review exists for the fixed-mode candidate.'
+    - 'The study still requires the preregistration, Alpha admission, audited checkpoint, and usable aligned-data gates.'
+    - 'The PR head is 126 commits behind current main; no up-to-date policy could be verified because GitHub denied branch-protection reads.'
+  next: 'Use the existing PR only; publish only with an expected-head guard after preserving Draft status. Do not run the study until its admission, preregistration, checkpoint, and data gates are evidenced.'
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_LIVE_AUTHORITY_NONE_PRODUCTION_MUTATION_FALSE

@@ -38,6 +38,10 @@ const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-l
 
 const MIN_CANDIDATES = 4;
 const MAX_CANDIDATES = 12;
+const GRID_SEARCH_CANDIDATE_MODE = "GRID_SEARCH";
+const FIXED_SMA_5_20_CANDIDATE_MODE = "FIXED_SMA_5_20";
+const FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY = "FIXED_SINGLE_CANDIDATE_TRAINING_VALIDATION_AND_OOS_WITHOUT_EXTRA_BENCHMARK_V1";
+const GRID_SEARCH_LOOK_ACCOUNTING_POLICY = "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2";
 const VALIDATION_SHORTLIST_SIZE = 3;
 const MINIMUM_COST_BPS_PER_SIDE = 15;
 const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
@@ -174,10 +178,21 @@ function validateRequest(request, modules) {
     errors.push("windows.stepCandles must not be smaller than windows.testCandles (it would overlap test windows)");
   }
 
+  const candidateMode = request.candidateMode ?? GRID_SEARCH_CANDIDATE_MODE;
+  if (candidateMode !== GRID_SEARCH_CANDIDATE_MODE && candidateMode !== FIXED_SMA_5_20_CANDIDATE_MODE) {
+    errors.push(`unsupported candidateMode: ${candidateMode}`);
+  }
   const grid = request.parameterGrid;
-  if (!Array.isArray(grid) || grid.length < MIN_CANDIDATES || grid.length > MAX_CANDIDATES) {
+  if (!Array.isArray(grid)) {
+    errors.push("parameterGrid must be an array");
+  } else if (candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE) {
+    if (grid.length !== 1 || grid[0]?.shortWindow !== 5 || grid[0]?.longWindow !== 20) {
+      errors.push("FIXED_SMA_5_20 requires exactly one parameterGrid candidate with shortWindow 5 and longWindow 20");
+    }
+  } else if (grid.length < MIN_CANDIDATES || grid.length > MAX_CANDIDATES) {
     errors.push(`parameterGrid must contain between ${MIN_CANDIDATES} and ${MAX_CANDIDATES} candidates`);
-  } else {
+  }
+  if (Array.isArray(grid)) {
     const seen = new Set();
     for (const candidate of grid) {
       if (!isPositiveInteger(candidate?.shortWindow)) { errors.push("every parameterGrid entry needs a positive integer shortWindow"); continue; }
@@ -334,14 +349,14 @@ function selectCandidate(evaluatedTraining, validationPoints, modules, execConfi
   return { selected: winner.param, trainResult: winner.result, validationResult: winner.validationResult, validationCandidateCount: shortlist.length, selectionReason: `best validation RETURN_OVER_DRAWDOWN score among top ${shortlist.length} training-ranked candidates` };
 }
 
-function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCount, validationConfigured) {
+function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCount, validationConfigured, candidateMode) {
   const validationLimitPerWindow = validationConfigured ? Math.min(VALIDATION_SHORTLIST_SIZE, gridCount) : 0;
-  const declaredLookCount = plannedWindowCount * (gridCount * 2 + validationLimitPerWindow + 1);
+  const fixedParameterBenchmarkEvaluations = candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE ? 0 : plannedWindowCount;
+  const declaredLookCount = plannedWindowCount * (gridCount * 2 + validationLimitPerWindow) + fixedParameterBenchmarkEvaluations;
   const trainingCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.trainingCandidates ?? 0), 0);
   const validationCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.validationCandidates ?? 0), 0);
   const selectedTestCandidateEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.selectedTestCandidate ?? 0), 0);
   const allCandidateOosEvaluations = windowResults.reduce((sum, window) => sum + (window.selectionLookCounts?.allCandidateOosEvaluations ?? 0), 0);
-  const fixedParameterBenchmarkEvaluations = plannedWindowCount;
   const observedLookCount = trainingCandidateEvaluations + validationCandidateEvaluations
     + allCandidateOosEvaluations + fixedParameterBenchmarkEvaluations;
   return {
@@ -761,7 +776,7 @@ function runWalkForwardRequest(request, options = {}) {
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
-    return { schemaVersion: 1, requestId: request && request.id, status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
+    return { schemaVersion: 1, requestId: request && request.id, ...(request.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }), status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
   }
 
   const candles = request.candles;
@@ -770,7 +785,7 @@ function runWalkForwardRequest(request, options = {}) {
   const evaluationCandleCount = candles.length - untouchedOosTailCandles;
   const plan = buildWindowPlan(candles, request.windows, evaluationCandleCount);
   if (plan.length === 0) {
-    return { schemaVersion: 1, requestId: request.id, status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
+    return { schemaVersion: 1, requestId: request.id, ...(request.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }), status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: ["no complete window can be built from the supplied candles and window plan"], hashes: null };
   }
 
   // Reserved final candles remain in the dataset provenance hash, but are excluded
@@ -812,6 +827,9 @@ function runWalkForwardRequest(request, options = {}) {
 
     const evaluatedTraining = evaluateCandidates(modules, grid, trainPoints, execConfig, request.minimumTrades, trainWarmupPoints);
     const selection = selectCandidate(evaluatedTraining, validationPoints, modules, execConfig, validationWarmupPoints);
+    if (!selection.error && (request.candidateMode ?? GRID_SEARCH_CANDIDATE_MODE) === FIXED_SMA_5_20_CANDIDATE_MODE) {
+      selection.selectionReason = "fixed SMA 5/20 candidate; no parameter search or selection";
+    }
 
     if (selection.error) {
       failures.push(`window ${boundary.index}: ${selection.error}`);
@@ -860,30 +878,32 @@ function runWalkForwardRequest(request, options = {}) {
   const overallStatus = failures.length === 0 ? "PASS" : "FAIL";
   const regimeConfig = request.regimeSplit?.classifierConfig ?? null;
   const regimeClassifierId = regimeConfig ? modules.marketRegime.calculateRegimeClassifierId(regimeConfig) : null;
-  const lookAccounting = buildEvaluationLookAccounting(windowResults, grid.length, plan.length, request.windows.validationCandles > 0);
+  const candidateMode = request.candidateMode ?? GRID_SEARCH_CANDIDATE_MODE;
+  const lookAccounting = buildEvaluationLookAccounting(windowResults, grid.length, plan.length, request.windows.validationCandles > 0, candidateMode);
   const aggregate = buildAggregate(windowResults, request.execution.initialCash, request.windows.testCandles, candles[0]?.interval ?? null, regimeConfig, regimeClassifierId, lookAccounting);
   const warnings = buildWarnings(aggregate, windowResults);
 
   // Benchmarks: CASH is trivially flat; BUY_AND_HOLD is compounded from each PASSed
   // test window's own benchmark field (already computed by the real BacktestEngine
-  // under identical dataset/cost/window boundaries); FIXED_PARAMETER_5_20 re-runs the
-  // production default on the exact same test windows with no re-selection.
+  // under identical dataset/cost/window boundaries). Grid search re-runs fixed 5/20
+  // as its reference; fixed-SMA mode reuses its only candidate result, so it adds no
+  // duplicate backtest or extra look.
   const passedWindows = windowResults.filter((w) => w.status === "PASS");
   const buyAndHoldCompounded = compoundedSequence(passedWindows.map((w) => w.test.summary.benchmarkReturn));
-  const fixedParam = { shortWindow: 5, longWindow: 20 };
-  const fixedResults = plan.map((boundary) => {
-    const trainingPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
-    const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
-    const warmupPoints = validationPoints == null ? trainingPoints : [...trainingPoints, ...validationPoints];
-    return runCandidate(
-      modules,
-      points.slice(boundary.testStartIndex, boundary.testEndIndex + 1),
-      fixedParam,
-      execConfig,
-      warmupPoints
-    );
-  });
-  const fixedCompounded = compoundedSequence(fixedResults.map((r) => r.metrics.totalReturn));
+  const fixedCompounded = candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE
+    ? compoundedSequence(passedWindows.map((window) => window.test.summary.totalReturn))
+    : compoundedSequence(plan.map((boundary) => {
+      const trainingPoints = points.slice(boundary.trainingStartIndex, boundary.trainingEndIndex + 1);
+      const validationPoints = boundary.validationStartIndex == null ? null : points.slice(boundary.validationStartIndex, boundary.validationEndIndex + 1);
+      const warmupPoints = validationPoints == null ? trainingPoints : [...trainingPoints, ...validationPoints];
+      return runCandidate(
+        modules,
+        points.slice(boundary.testStartIndex, boundary.testEndIndex + 1),
+        { shortWindow: 5, longWindow: 20 },
+        execConfig,
+        warmupPoints
+      ).metrics.totalReturn;
+    }));
 
   const windowsForHash = windowResults.map((w) => ({ index: w.index, boundaries: w.boundaries }));
   const separation = resolveBoundarySeparation(request.windows);
@@ -909,6 +929,7 @@ function runWalkForwardRequest(request, options = {}) {
   const result = {
     schemaVersion: 1,
     requestId: request.id,
+    ...(request.candidateMode === undefined ? {} : { candidateMode }),
     status: overallStatus,
     researchConclusion: "EXPLORATION_ONLY",
     promotionEligible: false,
@@ -931,7 +952,7 @@ function runWalkForwardRequest(request, options = {}) {
       strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
       regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
       regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
-      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2",
+      lookAccountingPolicy: candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE ? FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY : GRID_SEARCH_LOOK_ACCOUNTING_POLICY,
       declaredLookCount: lookAccounting.declaredLookCount,
       ...(request.windows.boundaryGapCandles === undefined ? {} : { boundaryGapCandles: request.windows.boundaryGapCandles }),
       totalWindows: plan.length,
@@ -966,7 +987,7 @@ function runWalkForwardRequest(request, options = {}) {
       strategyWarmupPolicy: STRATEGY_WARMUP_POLICY,
       regimeSplitPolicy: "PRE_TEST_LAST_SCORED_CLOSE_TRAILING_OHLCV_V1",
       regimeClassifierSha256: regimeConfig ? canonicalHash(regimeConfig) : null,
-      lookAccountingPolicy: "ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_PER_WINDOW_V2",
+      lookAccountingPolicy: candidateMode === FIXED_SMA_5_20_CANDIDATE_MODE ? FIXED_CANDIDATE_LOOK_ACCOUNTING_POLICY : GRID_SEARCH_LOOK_ACCOUNTING_POLICY,
       declaredLookCount: lookAccounting.declaredLookCount
     }),
     candidateGridSha256: canonicalHash(grid),

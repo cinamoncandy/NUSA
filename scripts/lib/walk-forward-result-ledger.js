@@ -64,6 +64,7 @@ function buildLedgerTrial(request, record, metadataFor) {
       familywiseLookCount: metadata.familywiseLookCount,
       familywiseLookCountSource: metadata.familywiseLookCountSource,
       ...(metadata.observedLookCount === undefined ? {} : { observedLookCount: metadata.observedLookCount }),
+      ...(metadata.candidateMode === undefined ? {} : { candidateMode: metadata.candidateMode }),
       experimentKind: metadata.experimentKind,
       outputSha256,
       requestSha256,
@@ -83,6 +84,7 @@ function buildWalkForwardLedgerTrial(request, record) {
       observedLookCount: result.aggregate?.lookAccounting?.observedLookCount ?? 0,
       familywiseLookCount: descriptor.familywiseLookCount,
       familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE,
+      candidateMode: input.candidateMode ?? "GRID_SEARCH",
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)
     };
