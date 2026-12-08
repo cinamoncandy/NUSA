@@ -1,7 +1,8 @@
 current_manifest_stall_attribution_20261208:
   work_order: WO-OPS-20261208-MANIFEST-STALL-ATTRIBUTION
-  status: LOCAL_VALIDATED_PENDING_PUBLICATION
+  status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI_AND_REVIEW
   branch: codex/wo-ops-20261208-manifest-stall-attribution
+  pull_request: 3500
   base_sha: cab2849af06df8aaeb4f71dacff9eb57a66fff30
   implementation_commit: 891749e84a7d0e0f8f8907a8303532da8f7d4c01
   existing_chunked_manifest_path: PRESENT_ON_BASE
@@ -11,5 +12,5 @@ current_manifest_stall_attribution_20261208:
   typescript: "Previous full tsc run had no diagnostics in changed apps/cloud files and exited 2 on 11 apps/mobile errors from missing react and @react-native-async-storage/async-storage. No new TypeScript run was possible without project dependencies."
   runtime_effect: "PENDING_APPROVED_RELEASE_AND_MATCHED_TIME_OF_DAY_HOST_MEASUREMENT"
   prior_runtime_measurement: "Historical before/after values are not matched by time of day; not accepted as completion evidence."
-  next: "Publish the feature branch through a Draft PR, obtain exact-head CI and fresh independent review, then use a separately approved release for matched KST windows with eventLoopStallCount deltas and timestamped stall-duration records."
+  next: "Obtain exact-head CI and fresh independent review for Draft PR #3500, then use a separately approved release for matched KST windows with eventLoopStallCount deltas and timestamped stall-duration records."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY

@@ -2,7 +2,7 @@
 
 ## Result
 
-Local implementation commit `891749e84a` is based on protected `main` SHA `cab2849af06df8aaeb4f71dacff9eb57a66fff30` in branch `codex/wo-ops-20261208-manifest-stall-attribution`. The implementation is committed locally but not published; there is no PR head yet.
+Local implementation commit `891749e84a` is based on protected `main` SHA `cab2849af06df8aaeb4f71dacff9eb57a66fff30` in branch `codex/wo-ops-20261208-manifest-stall-attribution`. The branch is published as Draft PR [#3500](https://github.com/cinamoncandy/NUSA/pull/3500). GitHub reported the initial PR head `0bba605c5bdffd7bfecfc357d725f4f2cadd87fe`, base `cab2849af06df8aaeb4f71dacff9eb57a66fff30`, OPEN/Draft/MERGEABLE; its checks were pending at first inspection. This AIPOS checkpoint will advance the PR head, so exact-head CI must be checked again afterwards.
 
 The requested cooperative manifest calculation already exists on the base: candle reads are sliced, materialization yields between bounded chunks through the default `setImmediate`, and golden coverage pins manifest identity. This change adds attribution around that existing path rather than duplicating its algorithm.
 
@@ -30,4 +30,4 @@ After a separately approved release, collect equal-duration windows on the same 
 
 ## Next permitted work
 
-Publish the locally validated implementation through the feature-branch workflow, then acquire exact-head CI and a fresh independent review. Host comparison remains pending until a separately approved release and matched KST windows exist. Do not enable PAPER orders, change Risk or permissions, or deploy under this work order alone.
+Acquire exact-head CI and a fresh independent review for Draft PR #3500. Host comparison remains pending until a separately approved release and matched KST windows exist. Do not enable PAPER orders, change Risk or permissions, or deploy under this work order alone.
