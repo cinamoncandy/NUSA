@@ -14,6 +14,7 @@ const path = require("node:path");
 const { runParameterRobustnessRequest } = require("./lib/parameter-robustness-runner.js");
 const { verifyParameterRobustnessResult } = require("./lib/parameter-robustness-verifier.js");
 const { appendLedgerFileSync } = require("./lib/walk-forward-gauntlet.js");
+const { writeExclusiveOutput } = require("./lib/write-exclusive-output.js");
 
 function parseArgs(argv) {
   const args = {};
@@ -36,6 +37,7 @@ function runCli(options = {}) {
   }
   const repositoryRoot = path.resolve(options.repositoryRoot ?? path.resolve(__dirname, ".."));
   const outputPath = path.resolve(args.output);
+  const writeOutput = options.writeExclusiveOutput ?? writeExclusiveOutput;
   if (fs.existsSync(outputPath)) {
     stderr.write(`refusing to overwrite existing output file: ${outputPath}\n`);
     return { exitCode: 1 };
@@ -100,7 +102,7 @@ function runCli(options = {}) {
     }
 
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(outputPath, JSON.stringify({ result, verification, ...(persistedLedger ? { persistedLedger } : {}) }, null, 2), { flag: "wx" });
+    writeOutput(outputPath, JSON.stringify({ result, verification, ...(persistedLedger ? { persistedLedger } : {}) }, null, 2));
     const exitCode = result.status === "FAIL" || verification.status === "FAIL" ? 1 : 0;
     return { exitCode, result, verification, persistedLedger, outputPath };
   } catch (error) {

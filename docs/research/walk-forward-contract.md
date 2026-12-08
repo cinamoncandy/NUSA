@@ -113,6 +113,14 @@ its candle fields are not read. Market hashes are included in the request and da
 identity. The request and dataset hashes bind the evaluated prefixes, reserve count, and
 boundary, but do not bind the reserved tail's identity or contents. A later terminal
 audit must bind that tail separately; these hashes are not evidence about OOS values.
+The CLI reads and parses the complete request JSON in its parent process before the
+worker sanitizes the reserved tail. Therefore, the CLI is not a sealed-data boundary:
+callers must not put protected or sealed OOS values in a request file. Worker-side
+sanitization prevents the evaluator from receiving those values; it does not undo the
+CLI process having parsed them. The separate terminal-readiness helper checks metadata
+only, always reports `executionAuthorized: false` and `holdoutRead: false`, and does not
+authenticate a custodian or enforce durable single-use claims. No terminal holdout
+evaluation is authorized or performed by this candidate.
 Candidate/look counts remain per strategy parameter and fold; the result also records
 the number of underlying market-level backtest executions.
 
@@ -157,9 +165,17 @@ the pair read-only. Do not delete a lock while a writer may be active, truncate 
 or synthesize a checkpoint. If the pair does not verify, leave the append path blocked
 and obtain owner-controlled recovery. No automatic recovery is provided.
 
-The result CLI creates output with exclusive `wx` semantics and syncs the completed
-file. If another invocation creates the destination first, the operation returns
-`EEXIST` instead of replacing that result.
+The result CLIs write to a unique sibling temporary file, sync its complete contents,
+and publish it with an atomic hard link. The destination is never opened for partial
+writing and an existing destination is never replaced (`EEXIST`). The temporary name
+is removed after publication and on pre-publication failure. On POSIX filesystems that
+support directory sync, the parent directory is synced after publication; Windows and
+filesystems without that support retain atomic no-overwrite publication but cannot
+claim directory-entry crash durability. If hard-link publication is unsupported, the
+operation fails closed instead of falling back to a partial write or replace.
+If a real directory-sync I/O error occurs after the hard link is created, the CLI
+reports failure even though a complete result may already exist; inspect that result
+before retrying rather than assuming a nonzero exit means no output was published.
 
 The work estimate covers every candidate run in training and outer-test folds, the
 three-candidate validation shortlist, and the declared bootstrap passes. It is a

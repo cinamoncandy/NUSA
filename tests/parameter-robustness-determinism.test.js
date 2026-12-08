@@ -5,6 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { runParameterRobustnessRequest } = require("../scripts/lib/parameter-robustness-runner.js");
+const { runCli } = require("../scripts/run-parameter-robustness.js");
+const { writeExclusiveOutput } = require("../scripts/lib/write-exclusive-output.js");
 
 function candle(openTime, close) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
@@ -63,6 +65,55 @@ test("CLI wrapper refuses to overwrite an existing output file", () => {
   assert.equal(second.status, 1);
   assert.match(second.stderr, /refusing to overwrite/);
 
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("parameter-robustness CLI uses the shared exclusive-output publisher", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "robust-cli-atomic-test-"));
+  const requestPath = path.join(dir, "request.json");
+  const outputPath = path.join(dir, "result.json");
+  fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
+
+  let writerCalls = 0;
+  const run = runCli({
+    argv: ["--request", requestPath, "--output", outputPath],
+    stdout: { write() {} },
+    stderr: { write() {} },
+    writeExclusiveOutput(filePath, contents) {
+      writerCalls += 1;
+      assert.equal(filePath, outputPath);
+      writeExclusiveOutput(filePath, contents);
+    }
+  });
+  assert.equal(run.exitCode, 0);
+  assert.equal(writerCalls, 1);
+  const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+  assert.equal(written.verification.status, "PASS");
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["request.json", "result.json"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("parameter-robustness CLI preserves a result published by a racing invocation", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "robust-cli-race-test-"));
+  const requestPath = path.join(dir, "request.json");
+  const outputPath = path.join(dir, "result.json");
+  const racedContents = "published by another invocation\n";
+  fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
+
+  const run = runCli({
+    argv: ["--request", requestPath, "--output", outputPath],
+    stdout: { write() {} },
+    stderr: { write() {} },
+    writeExclusiveOutput(filePath, contents) {
+      assert.equal(filePath, outputPath);
+      fs.writeFileSync(outputPath, racedContents, { flag: "wx" });
+      writeExclusiveOutput(filePath, contents);
+    }
+  });
+
+  assert.equal(run.exitCode, 1);
+  assert.equal(fs.readFileSync(outputPath, "utf8"), racedContents);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["request.json", "result.json"]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
