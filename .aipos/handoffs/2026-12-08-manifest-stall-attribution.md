@@ -17,10 +17,11 @@ The requested cooperative manifest calculation already exists on the base: candl
 
 - `node --test tests/cloud-event-loop-stall-monitor.test.js tests/cloud-runtime-liveness-health.test.js tests/research-experiment-composition.test.js tests/research-manifest-golden.test.js tests/research-experiment-cooperative-liveness.test.js`: **93/93 pass** on Node 24.22.3, including golden identity and bounded async build checks.
 - Resumed validation on 2026-12-08: the same focused command again passed **93/93**.
-- The `pnpm run preflight` wrapper could not initialize its pnpm store because `/home/agent/.local/share/pnpm` is unavailable (`ENOENT`); no dependency installation completed. Each constituent check was then run directly: runtime (Node 24.22.3), repository portability, platform-independent tests, Android release contract, and AIPOS YAML all passed. AIPOS work-order provenance, architecture drift, and cross-AI conformance passed as well.
+- The `pnpm run preflight` wrapper could not initialize its pnpm store because the environment's default pnpm user-data directory was unavailable (`ENOENT`); no dependency installation completed. Each constituent check was then run directly: runtime (Node 24.22.3), repository portability, platform-independent tests, Android release contract, and AIPOS YAML all passed. AIPOS work-order provenance, architecture drift, and cross-AI conformance passed as well.
 - `git diff --check`: pass.
 - Full `tsc -p tsconfig.json` emitted the changed cloud files but exited 2 because the available dependency tree lacks `react` and `@react-native-async-storage/async-storage`; all 11 diagnostics are in `apps/mobile`. The changed `apps/cloud` files have no TypeScript diagnostics.
 - Production `/health` and the runtime stall log were not exercised against a host.
+- The first PR CI on earlier head `0bba605c5bdffd7bfecfc357d725f4f2cadd87fe` failed repository portability because three AIPOS records included an environment-specific Unix home path. The path text was generalized; repository portability, strict AIPOS YAML, provenance, drift, and diff checks passed again locally. Exact-head CI after publishing this correction is pending.
 
 ## Before/after measurement
 
