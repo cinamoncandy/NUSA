@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildLattice, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -32,6 +32,7 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
   readonly testID?: string;
 }) {
   const lattice = useMemo(() => buildLattice(), []);
+  const core = useMemo(() => buildCore(), []);
   const size = Math.max(0, Math.min(width, 360));
   const moving = reducedMotion === false;
   const turning = moving && live && !still;
@@ -96,6 +97,18 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
     const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
+    // Core sphere: sparse, dark, turns the other way; a new decision (not an order) lights a few of its nodes once.
+    const coreP: Vec3[] = core.vertices.map((v) => rotate(v, coreYaw(yaw), LATTICE_CORE_TILT));
+    const coreXY = coreP.map((p) => [cx + p[0] * R * LATTICE_CORE_SCALE, cy - p[1] * R * LATTICE_CORE_SCALE] as const);
+    const coreFront = Skia.Path.Make(), coreBack = Skia.Path.Make();
+    for (const [a, b] of core.edges) {
+      const target = (coreP[a]![2] + coreP[b]![2]) / 2 > 0 ? coreFront : coreBack;
+      target.moveTo(coreXY[a]![0], coreXY[a]![1]); target.lineTo(coreXY[b]![0], coreXY[b]![1]);
+    }
+    const flashAges = moving && live ? shown.filter((p) => !p.order).map((p) => now - p.born).filter((ms) => ms >= 0 && ms <= LATTICE_CORE_MS) : [];
+    const flash = flashAges.length === 0 ? 0 : coreFlash(Math.min(...flashAges));
+    const coreLit = flash > 0 ? coreLitNodes(coreP).map((i) => ({ x: coreXY[i]![0], y: coreXY[i]![1] })) : [];
+    const coreNodes = coreP.map((p, i) => ({ x: coreXY[i]![0], y: coreXY[i]![1], front: p[2] > 0 }));
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
     for (const [a, b] of lattice.edges) {
@@ -117,7 +130,7 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    return { cx, cy, R, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -151,6 +164,14 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
         </Circle>
       </Group>
       <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
+      {/* Core sphere: a small sparse dark wireframe ball inside, turning the other way; it sits behind the main ball's front lines and nodes. */}
+      <Group opacity={live ? 1 : legible ? 0.55 : 0.3}>
+        <Path path={scene.coreBack} style="stroke" strokeWidth={0.5} color={latticePalette.back} opacity={0.14} />
+        <Path path={scene.coreFront} style="stroke" strokeWidth={0.6} color={latticePalette.back} opacity={0.38} />
+        <Points points={scene.coreNodes.filter((n) => n.front)} mode="points" style="stroke" strokeCap="round" strokeWidth={2.2} color={latticePalette.white} opacity={0.5} />
+        <Points points={scene.coreNodes.filter((n) => !n.front)} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={latticePalette.back} opacity={0.2} />
+        {scene.flash > 0 ? scene.coreLit.map((n, i) => <Circle key={`c${i}`} cx={n.x} cy={n.y} r={2.4} color={latticePalette.ice} opacity={scene.flash} />) : null}
+      </Group>
       <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22}>
         {live ? <LinearGradient start={vec(scene.cx - scene.R * Math.cos(scene.tintAngle), scene.cy - scene.R * Math.sin(scene.tintAngle))} end={vec(scene.cx + scene.R * Math.cos(scene.tintAngle), scene.cy + scene.R * Math.sin(scene.tintAngle))} colors={[latticePalette.iris[0]!, latticePalette.iris[1]!, latticePalette.iris[2]!, latticePalette.iris[0]!]} /> : null}
       </Path>
