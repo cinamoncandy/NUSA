@@ -45,8 +45,8 @@ validation:
   build: "pnpm run build PASS; its changed-test fast gate is intentionally skipped outside primary PR CI, and the focused suites were run directly."
   preflight: "pnpm run preflight PASS (Node 24.22.3; portability, platform-independent tests, Android release contract, strict AIPOS YAML)."
   full_validation: "pnpm run validate:full PASS."
-  exact_head_ci: "PENDING; create a Draft PR after local validation."
+  exact_head_ci_code_test_commit: "PASS: 13 success, 2 skipped, 0 failure at 8be11309412fd237084acd2d9157f3da6f17a5db; PR #3475 is Draft."
   non_author_review: "REQUIRED before Ready; no approval, merge or release is authorized by this work order."
-next: "Commit and push the locally validated branch, open one Draft PR, then verify exact-head CI and obtain fresh non-author review."
+next: "Obtain a fresh non-author review of the current PR head. Keep Draft until that review and its exact-head checks are complete; no approval, merge, grant, or deployment."
 out_of_scope:
   - "Any real or PAPER grant, order, host access, release, deployment, merge, or permission change."

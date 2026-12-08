@@ -22,7 +22,8 @@ No production source, controller behavior, permission boundary, grant, order, ho
 - `pnpm run build`: PASS. The changed-test fast gate reports its expected skip outside the primary pull-request CI workflow; the suites above were executed directly.
 - `pnpm run validate:full`: PASS, including architecture, research architecture, AIPOS drift/conformance, safety invariants and authority checks.
 - A first offline install attempt lacked cached registry metadata; the configured repository pnpm cache/store then allowed the normal frozen-lockfile setup and all listed checks completed successfully. No lockfile change resulted.
+- Implementation commit `8be11309412fd237084acd2d9157f3da6f17a5db` on Draft PR #3475: exact-head GitHub checks completed with 13 success, 2 skipped and 0 failed (run 47987354223 and associated required workflows).
 
 ## Gate
 
-Local validation is complete. Exact-head GitHub CI and a fresh non-author review are pending. Keep the PR Draft until review; this work does not authorize approval, Ready transition, merge, any grant/order, host action or deployment.
+PR #3475 remains Draft. A fresh non-author review of its current head is required before Ready. This work does not authorize approval, merge, any grant/order, host action or deployment.

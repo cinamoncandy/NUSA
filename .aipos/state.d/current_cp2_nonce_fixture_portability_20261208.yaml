@@ -24,6 +24,9 @@ current_cp2_nonce_fixture_portability_20261208:
     build: PASS_CHANGED_TEST_GATE_SKIPPED_OUTSIDE_PRIMARY_CI
     preflight: PASS_NODE24_PORTABILITY_PLATFORM_ANDROID_AIPOS_YAML
     validate_full: PASS
-    exact_head_ci: PENDING
+    code_test_commit_ci: PASS_13_SUCCESS_2_SKIPPED_AT_8BE11309
+    current_pr: 3475
+    current_pr_draft: true
+    final_head_ci: REQUIRED_BEFORE_READY
     non_author_review: REQUIRED
-  next: Commit and push this branch, open one Draft PR, then verify exact-head CI and obtain fresh non-author review. Keep Draft; do not approve, merge, grant, or deploy.
+  next: Obtain a fresh non-author review of the current PR head. Keep Draft until that review and exact-head checks are complete; do not approve, merge, grant, or deploy.
