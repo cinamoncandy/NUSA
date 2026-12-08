@@ -21,7 +21,7 @@ test("sparkline: no trace draws nothing and never zeros", () => {
   const s = buildSparklines({ trace: null, now: day0 + 5 * HOUR });
   assert.equal(s.decisions.hours.length, SPARK_HOURS);
   assert.ok(s.decisions.hours.every((h) => h === null));
-  assert.equal(s.decisions.note, "—");
+  assert.equal(s.decisions.note, "기록 없음");
   assert.equal(s.fills.recorded, 0);
 });
 
@@ -44,7 +44,7 @@ test("sparkline: a trace that started mid-day leaves earlier hours empty; fill l
   const s = buildSparklines({ trace: t, now });
   assert.equal(s.decisions.recorded, 2);
   assert.ok(s.fills.hours.every((h) => h === null));
-  assert.equal(s.fills.note, "—");
+  assert.equal(s.fills.note, "기록 없음");
 });
 
 test("sparkline: a trace from another window is ignored", () => {
@@ -59,4 +59,9 @@ test("source pins: glow tone follows the state and sparklines sit under the numb
   const inst = read("instrumentNow.tsx");
   assert.match(inst, /<MiniSpark line=\{sparklines\.decisions\}/);
   assert.ok(inst.indexOf("MiniSpark line={sparklines.decisions}") < inst.indexOf("<LatticeSphere"));
+});
+
+test("source pin: with no record at all no bars or dashes are drawn, only the note", () => {
+  const inst = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/instrumentNow.tsx"), "utf8");
+  assert.match(inst, /line\.recorded === 0 \? null : <View style=\{styles\.sparkBars\}>/);
 });
