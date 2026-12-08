@@ -90,3 +90,18 @@ portability, strict AIPOS YAML (924 files), AIPOS drift, work-order provenance,
 and `git diff --check` now pass. Publication of the repair and a fresh exact-head
 CI run remain pending; verify all workflows on that successor head before
 requesting independent review.
+
+
+## Windows process-interruption test diagnosis (2026-12-08)
+
+The next exact head `5ea4198120cc877ebb26bf17b7cd34560e6eb310` passed the
+repository-portability preflight but CI run `47999184229` failed the new
+Parameter Robustness process-interruption regression on Windows. The child
+process received a module path with backslashes, which the preload hook's
+POSIX-only suffix check did not match; it completed normally and returned 0, so
+the test did not actually simulate interruption. Validation and multiple
+coverage shards reported this same assertion. The Walk-Forward and Parameter
+Robustness test hooks now normalize backslashes before matching the module.
+Production reservation behavior did not change. The seven focused synthetic
+suites pass 44/44 on Node 24.22.3/Linux after the fix. A fresh exact-head CI is
+pending; no approval, Ready, merge, or deployment.
