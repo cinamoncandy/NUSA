@@ -156,6 +156,11 @@ export const aiIslandPalette = Object.freeze({
   aurora: "rgba(143,211,242,0.16)",
   auroraLow: "rgba(162,173,184,0.07)",
   grid: "rgba(191,233,255,0.16)",
+  /** Ambient top glow that follows the system state (mint healthy, amber attention, red halted, grey unknown). */
+  glowMint: "rgba(124,227,176,0.16)",
+  glowAmber: "rgba(255,194,102,0.16)",
+  glowRed: "rgba(255,92,92,0.18)",
+  glowNeutral: "rgba(162,173,184,0.08)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   glassStrong: "rgba(244,248,251,0.06)",
