@@ -36,7 +36,7 @@ Alpha Gauntlet.
 - Full TypeScript compilation remains blocked in this checkout by missing
   React and `@react-native-async-storage/async-storage` modules/types in
   `apps/mobile`; no TypeScript source changed. The `pnpm run preflight` wrapper was attempted and failed before script
-  execution because pnpm could not create `/home/agent/.local/share/pnpm`
+  execution because pnpm could not create `the configured pnpm user-home directory`
   (`ENOENT`); its direct preflight components passed. Repository/AIPOS direct validators are being
   rerun after this handoff and state entry.
 
@@ -75,3 +75,18 @@ Recheck that PR #3456 is still OPEN / Draft and the branch head is still
 as a fast-forward. Verify all required workflows against the resulting exact
 head and leave the PR Draft for independent review. Do not update the PR body
 until exact-head CI is final. Do not merge or deploy.
+
+
+## Published-head CI diagnosis (2026-12-08)
+
+The first published head `63d96b0805e80d109ce773eeeeed761c09a89895` failed
+CI run `47998582353` in Preflight: repository portability rejected the local
+pnpm-home absolute path recorded in the AIPOS text. The failure was in the
+validator step, before source tests; the exact CI job log was checked. No CI
+artifact, Actual PAPER artifact, or protected research data was opened. The
+path reference was replaced with a generic user-home initialization failure
+statement in the handoff, state, and work-order record. Local repository
+portability, strict AIPOS YAML (924 files), AIPOS drift, work-order provenance,
+and `git diff --check` now pass. Publication of the repair and a fresh exact-head
+CI run remain pending; verify all workflows on that successor head before
+requesting independent review.

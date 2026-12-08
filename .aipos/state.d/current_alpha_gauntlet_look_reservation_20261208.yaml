@@ -1,6 +1,6 @@
 current_alpha_gauntlet_look_reservation_20261208:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: LOCAL_REPAIR_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
   branch: codex/wo-research-20261130-alpha-lab-p1-p3
   reviewed_parent: 1e5804026f47ba2d001b5af5f9b8147051687a41
   implementation_commit: 97cdbebc43b4c107bf490623bd78510c1417f724
@@ -16,13 +16,13 @@ current_alpha_gauntlet_look_reservation_20261208:
     scoped_eslint: "PASS: 0 errors; one existing warning at parameter-robustness-runner.js:174."
     diff_check: PASS
     full_typescript: "BLOCKED: missing React and AsyncStorage modules/types in apps/mobile."
-    pnpm_preflight: "BLOCKED before script execution: pnpm could not create /home/agent/.local/share/pnpm (ENOENT); direct preflight validators passed."
-    aipos_direct_validators: "PASS: strict YAML (923 files), drift, conformance, provenance, architecture, research, safety, AI-zero-authority, runtime, portability, platform-independent, Android, safety-input."
-    exact_head_ci: PENDING
+    pnpm_preflight: "BLOCKED before script execution: pnpm could not create the configured pnpm user-home directory (ENOENT); direct preflight validators passed."
+    aipos_direct_validators: "PASS on the initial published tree: strict YAML (923 files), drift, conformance, provenance, architecture, research, safety, AI-zero-authority, runtime, portability, platform-independent, Android, safety-input. After the portability text repair: strict YAML (924 files), drift, work-order provenance, portability, and diff checks PASS."
+    exact_head_ci: "FAILED at 63d96b0805e80d109ce773eeeeed761c09a89895, run 47998582353: repository portability failed at Preflight due to an absolute local pnpm-home path in AIPOS text; no source-test failure recorded."
     independent_review_for_successor: PENDING
   evidence_scope: "Synthetic fixtures only. No market, sealed/blind outcome, order-book, or Actual PAPER artifact/log data accessed."
   profitability_claim: NONE
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Rerun AIPOS validators after handoff/state insertion. Recheck PR is OPEN/Draft and remote branch head remains reviewed_parent; publish only by fast-forward, verify exact-head CI, then obtain successor-head independent review."
+  next: "Local portability and AIPOS validators pass after removing the environment-specific path. Recheck PR is OPEN/Draft and branch head is 63d96b0805e80d109ce773eeeeed761c09a89895; publish the validated repair as a fast-forward, then verify every workflow on the successor exact head. Keep Draft and request independent review only after CI is complete."
   prohibited: "No Ready, approval, merge, release authorization, host action, experiment, or deployment."
   handoff: .aipos/handoffs/2026-12-08-alpha-gauntlet-look-reservation.md
