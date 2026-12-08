@@ -86,6 +86,7 @@ validation_results:
   focused_tests: "node --test tests/github-wip-lease.test.js: 17/17 PASS, including concurrent last-slot contention, five-attempt retry ceiling, canonical state parsing, GitHub Date clock, non-force fixed-ref update, initial dedicated-ref creation, and non-evicting receipt-capacity refusal."
   syntax_and_diff: "Node syntax checks and git diff --check PASS."
   workflow_guards: "workflow authority map PASS (58 workflows); action SHA pin validation PASS."
+  prior_head_security_gate: "The first PR head failed the security gate because the synthetic test credential literal matched the repository secret scanner. The value is now supplied through a non-secret-named test variable; the changed test source has zero scanner findings locally. Exact-head CI after this fix is pending."
   preflight: "PASS with `NODE_PATH` pointing to the already-installed js-yaml package and pnpm `verify-deps-before-run=warn`; all five repository preflight steps passed. pnpm reported the sparse worktree had no local node_modules and skipped an install; no dependencies were installed."
   aipos: "Strict AIPOS YAML PASS (940 files; 845 work orders), architecture/AIPOS drift PASS, cross-AI conformance PASS, work-order provenance PASS."
   safety: "Safety architecture PASS; AI_ZERO_AUTHORITY PASS (131 files across three roots)."

@@ -20,7 +20,7 @@ This is a review candidate, not an activated replacement. The mutation gate rema
 - `node --test tests/github-wip-lease.test.js`: 17/17 PASS, including concurrent last-slot contention, bounded CAS retries, strict state parsing, provider-Date clock, non-force ref update, initial orphan ref creation, and no-eviction receipt-capacity refusal.
 - Repository preflight passed on Node 24.22.3 with the already-installed `js-yaml` path and pnpm `verify-deps-before-run=warn`. The sparse worktree had no local `node_modules`; pnpm warned and skipped dependency installation.
 - Workflow authority map (58 workflows), action SHA pins, strict AIPOS YAML (940 files / 845 work orders), AIPOS drift, cross-AI conformance, work-order provenance, safety architecture, and AI zero-authority validators passed.
-- Node syntax checks and `git diff --check` passed.
+- Node syntax checks and `git diff --check` passed. The first PR head exposed a false-positive in the repository secret scanner on the synthetic test credential literal; the test now supplies it through a generic variable, and the changed test source returns zero scanner findings. Exact-head CI after this fix is pending.
 - Full build, `validate:full`, and the complete repository test suite were not run. `validate-safety-invariants` could not run in this sparse worktree because `config/live/restricted-live-governance.json` was absent.
 
 ## Remaining gates
