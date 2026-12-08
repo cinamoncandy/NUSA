@@ -9,7 +9,8 @@ export function TabIcon({ destination, active, muted, size = 24 }: { readonly de
   const k = size / 24;
   return <Canvas style={{ width: size, height: size }} pointerEvents="none">
     <Group transform={[{ scale: k }]}>
-      {paths.map(({ path, opacity }, i) => path == null ? null : <Path key={i} path={path} style="stroke" strokeWidth={1.6} strokeCap="round" strokeJoin="round" opacity={opacity} color={active ? undefined : muted}>
+      {active && paths[0]?.path != null ? <Path path={paths[0].path} style="fill" color="rgba(191,233,255,0.16)" /> : null}
+      {paths.map(({ path, opacity }, i) => path == null ? null : <Path key={i} path={path} style="stroke" strokeWidth={1.8} strokeCap="round" strokeJoin="round" opacity={opacity} color={active ? undefined : muted}>
         {active ? <LinearGradient start={vec(3, 3)} end={vec(21, 21)} colors={[...TAB_ICON_ACTIVE]} /> : null}
       </Path>)}
     </Group>

@@ -172,38 +172,8 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
 
-/**
- * Aurora tint (owner 2026-12-07, proposal 4): a faint violet/teal colour wash on the ball that drifts around it. It follows only the
- * turning angle (no data, no randomness) at 0.6 of the turning speed, so it stands still whenever the sphere does. Radians, 0..2pi.
- */
-export function auroraAngle(yaw: number): number {
-  if (!Number.isFinite(yaw)) return 0;
-  const a = (yaw * 0.6) % (Math.PI * 2);
-  return a < 0 ? a + Math.PI * 2 : a;
-}
-
 /** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
 export const LATTICE_BACK_BLUR = 1.2;
-
-/**
- * Holographic tint (owner 2026-12-08, proposal 1). Pure and deterministic.
- * The tint gives the plain front nodes and the front lines a faint cyan/violet/pink shift that depends on where they sit on the
- * screen and slowly on the turning angle; lit (event) nodes keep their own colours.
- */
-/** How many tint steps there are (the colours are latticePalette.iris in the design system). */
-export const LATTICE_IRIS_COUNT = 4;
-
-/** Phase 0..1 of the tint at screen position (x, y in -1..1 on the ball) for a turning angle. */
-export function irisPhase(x: number, y: number, yaw: number): number {
-  const t = 0.3 + (Number.isFinite(x) ? x : 0) * 0.5 + (Number.isFinite(y) ? y : 0) * 0.35 + (Number.isFinite(yaw) ? yaw : 0) * 0.15;
-  return t - Math.floor(t);
-}
-
-/** Which tint step a phase picks. */
-export function irisIndex(phase: number): number {
-  const i = Math.floor((Number.isFinite(phase) ? phase : 0) * LATTICE_IRIS_COUNT);
-  return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
-}
 
 /**
  * Neural links and thinking dots (owner 2026-12-08, proposals 1 and 5). When a new decision arrives (not an order), short lines
