@@ -11,7 +11,7 @@ test("on-time samples report no stall", () => {
   const c = clock();
   const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now });
   for (let i = 0; i < 20; i += 1) { c.advance(250); monitor.sample(); }
-  assert.deepEqual(monitor.snapshot(), { eventLoopMaxStallMs: 0, eventLoopStallCount: 0, lastEventLoopStallAt: null });
+  assert.deepEqual(monitor.snapshot(), { eventLoopMaxStallMs: 0, eventLoopStallCount: 0, lastEventLoopStallAt: null, eventLoopCurrentWorkName: "IDLE", lastEventLoopStallWorkName: null });
 });
 
 test("a late sample records the maximum, counts only stalls over the threshold, and remembers when", () => {
@@ -31,7 +31,7 @@ test("a late sample records the maximum, counts only stalls over the threshold, 
   assert.ok(snapshot.lastEventLoopStallAt > at);
 });
 
-test("a backwards clock step is ignored and the snapshot carries numbers only", () => {
+test("a backwards clock step is ignored and the snapshot carries only bounded display values", () => {
   const c = clock();
   const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now });
   c.advance(-5_000); monitor.sample();
@@ -39,7 +39,34 @@ test("a backwards clock step is ignored and the snapshot carries numbers only", 
   const snapshot = monitor.snapshot();
   assert.equal(snapshot.eventLoopMaxStallMs, 0);
   assert.ok(Object.isFrozen(snapshot));
-  for (const value of Object.values(snapshot)) assert.ok(value === null || typeof value === "number");
+  assert.equal(snapshot.eventLoopCurrentWorkName, "IDLE");
+  assert.equal(snapshot.lastEventLoopStallWorkName, null);
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (key.endsWith("WorkName")) assert.ok(value === null || value === "IDLE");
+    else assert.ok(value === null || typeof value === "number");
+  }
+});
+
+test("a threshold stall records the active fixed work name and emits one bounded event", () => {
+  const c = clock();
+  let active = "RESEARCH_MANIFEST_BUILD";
+  const events = [];
+  const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, currentWorkName: () => active, onStall: (event) => events.push(event) });
+  c.advance(250 + 4_500);
+  monitor.sample();
+  assert.deepEqual(monitor.snapshot(), {
+    eventLoopMaxStallMs: 4_500,
+    eventLoopStallCount: 1,
+    lastEventLoopStallAt: c.now(),
+    eventLoopCurrentWorkName: "RESEARCH_MANIFEST_BUILD",
+    lastEventLoopStallWorkName: "RESEARCH_MANIFEST_BUILD",
+  });
+  assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "RESEARCH_MANIFEST_BUILD" }]);
+  active = null;
+  c.advance(250 + 2_000);
+  monitor.sample();
+  assert.equal(monitor.snapshot().lastEventLoopStallWorkName, "UNATTRIBUTED");
+  assert.equal(events[1].workName, "UNATTRIBUTED");
 });
 
 test("start is idempotent, the timer does not keep the process alive, and stop clears it", () => {
