@@ -42,7 +42,7 @@ export interface IntelligenceFieldModel {
 
 const ALL: readonly FieldSubsystem[] = ["governance", "market", "risk", "axiom", "paper"];
 
-const STALE_NOTE = "시세 화면만 지연되었습니다. 서버 판단과는 별개입니다.";
+const STALE_NOTE = "시세 화면만 늦어졌어요. 서버 판단과는 별개예요.";
 
 export function buildIntelligenceField(input: IntelligenceFieldInput): IntelligenceFieldModel {
   const model = buildBase(input);
@@ -54,22 +54,22 @@ export function buildIntelligenceField(input: IntelligenceFieldInput): Intellige
 
 function buildBase(input: IntelligenceFieldInput): IntelligenceFieldModel {
   if (input.checking) {
-    return freeze({ phase: "LAUNCH", statusWord: "STARTING", tone: "dim", headline: "NUSA를 깨우는 중", detail: "로컬 상태를 확인합니다.", lit: [], focus: null, states: {}, coreLevel: 0.25 });
+    return freeze({ phase: "LAUNCH", statusWord: "STARTING", tone: "dim", headline: "NUSA를 깨우는 중", detail: "로컬 상태를 확인하는 중이에요.", lit: [], focus: null, states: {}, coreLevel: 0.25 });
   }
   if (input.disconnected && input.recovering) {
-    return freeze({ phase: "RECOVERING", statusWord: "RECOVERING", tone: "amber", headline: "서버 세션 재연결", detail: "기기 인증은 유지됩니다. 조작 없이 자동으로 복구합니다.", lit: ["governance"], focus: null, states: { governance: "VERIFIED", market: "SYNCING" }, coreLevel: 0.55 });
+    return freeze({ phase: "RECOVERING", statusWord: "RECOVERING", tone: "amber", headline: "서버 세션 재연결", detail: "기기 인증은 그대로예요. 직접 조작하지 않아도 자동으로 복구해요.", lit: ["governance"], focus: null, states: { governance: "VERIFIED", market: "SYNCING" }, coreLevel: 0.55 });
   }
   if (input.disconnected) {
     return freeze({ phase: "AUTHENTICATION", statusWord: "OFFLINE", tone: "amber", headline: "PAPER 서버 연결 필요", detail: "설정에서 서버 연결을 확인해 주세요.", lit: ["governance"], focus: "governance", states: { governance: "REQUIRED" }, coreLevel: 0.35 });
   }
   if (input.haltActive) {
-    return freeze({ phase: "HALTED", statusWord: "HALTED", tone: "red", headline: "안전 정지 중", detail: input.haltCause ? `리스크 경계가 새 판단을 멈췄습니다. 원장은 보존됩니다. 사유: ${input.haltCause}` : "리스크 경계가 새 판단을 멈췄습니다. 원장은 보존됩니다.", lit: ALL, focus: "risk", states: { governance: "ONLINE", market: "ONLINE", risk: "HALT", axiom: "PAUSED", paper: "PAUSED" }, coreLevel: 0.7 });
+    return freeze({ phase: "HALTED", statusWord: "HALTED", tone: "red", headline: "안전 정지 중", detail: input.haltCause ? `리스크 경계가 새 판단을 멈췄어요. 원장은 보존돼요. 사유: ${input.haltCause}` : "리스크 경계가 새 판단을 멈췄어요. 원장은 보존돼요.", lit: ALL, focus: "risk", states: { governance: "ONLINE", market: "ONLINE", risk: "HALT", axiom: "PAUSED", paper: "PAUSED" }, coreLevel: 0.7 });
   }
   if (input.collectOnly === true && !input.degraded) {
-    return freeze({ phase: "CONNECTED", statusWord: "COLLECT ONLY", tone: "blue", headline: "수집 전용\n주문 꺼짐", detail: "주문 없이 시세와 데이터를 관찰합니다. PAPER 주문은 발생하지 않습니다.", lit: ["governance", "market"], focus: "paper", states: { governance: "ONLINE", market: "ONLINE", paper: "ORDERS OFF" }, coreLevel: 0.8 });
+    return freeze({ phase: "CONNECTED", statusWord: "COLLECT ONLY", tone: "blue", headline: "수집 전용\n주문 꺼짐", detail: "주문 없이 시세와 데이터만 지켜봐요. PAPER 주문은 나가지 않아요.", lit: ["governance", "market"], focus: "paper", states: { governance: "ONLINE", market: "ONLINE", paper: "ORDERS OFF" }, coreLevel: 0.8 });
   }
   if (input.degraded) {
-    return freeze({ phase: "DEGRADED", statusWord: "DEGRADED", tone: "amber", headline: "PAPER 상태 확인 필요", detail: "서버 상태가 정상으로 확인되지 않았습니다. 아래 안내를 확인해 주세요.", lit: ["governance"], focus: "governance", states: { governance: "DEGRADED" }, coreLevel: 0.5 });
+    return freeze({ phase: "DEGRADED", statusWord: "DEGRADED", tone: "amber", headline: "PAPER 상태 확인 필요", detail: "서버 상태가 정상으로 확인되지 않았어요. 아래 안내를 확인해 주세요.", lit: ["governance"], focus: "governance", states: { governance: "DEGRADED" }, coreLevel: 0.5 });
   }
   const deciding = (input.decisionCount ?? 0) > 0;
   const noOrders = input.paperOrderCount === 0;
@@ -80,9 +80,9 @@ function buildBase(input: IntelligenceFieldInput): IntelligenceFieldModel {
     // lastError is latched by the runtime until reconnect, so it is shown as a record, not a live warning.
     const error = text(input.lastError);
     const facts = [stage ? `현재 단계: ${stage}` : null, error ? `마지막 기록 오류: ${error}` : null].filter(Boolean).join(" · ");
-    return freeze({ phase: "ATTENTION", statusWord: "ONLINE", tone: "green", headline: "판단은 돌지만\n실행이 없습니다", detail: facts ? `PAPER 주문 0건 · ${facts}` : "판단은 기록되지만 PAPER 주문은 0건입니다. 원인은 PAPER 화면에서 확인하세요.", lit: ALL, focus: "paper", states: { governance: "ONLINE", market: "ONLINE", risk: "MONITORING", axiom: "DECIDING", paper: "NO ORDERS" }, coreLevel: 1 });
+    return freeze({ phase: "ATTENTION", statusWord: "ONLINE", tone: "green", headline: "판단은 돌지만\n실행은 없어요", detail: facts ? `PAPER 주문 0건 · ${facts}` : "판단은 기록되지만 PAPER 주문은 0건이에요. 원인은 PAPER 화면에서 확인하세요.", lit: ALL, focus: "paper", states: { governance: "ONLINE", market: "ONLINE", risk: "MONITORING", axiom: "DECIDING", paper: "NO ORDERS" }, coreLevel: 1 });
   }
-  return freeze({ phase: "CONNECTED", statusWord: "ONLINE", tone: "green", headline: "시스템이 정상 작동 중", detail: "모든 서브시스템이 연결됐습니다.", lit: ALL, focus: null, states: { governance: "ONLINE", market: "ONLINE", risk: "MONITORING", axiom: "ONLINE", paper: input.readyForPaperOperations ? "ACTIVE" : "OBSERVING" }, coreLevel: 1 });
+  return freeze({ phase: "CONNECTED", statusWord: "ONLINE", tone: "green", headline: "시스템이 정상 작동 중", detail: "모든 서브시스템이 연결됐어요.", lit: ALL, focus: null, states: { governance: "ONLINE", market: "ONLINE", risk: "MONITORING", axiom: "ONLINE", paper: input.readyForPaperOperations ? "ACTIVE" : "OBSERVING" }, coreLevel: 1 });
 }
 
 function freeze(model: IntelligenceFieldModel): IntelligenceFieldModel {
