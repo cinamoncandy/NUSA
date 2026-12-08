@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-EVENT-RING
+title: "지금 판단 구: pink/red event ring on a new decision or fill"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-event-ring
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for a pink or red ring that appears when a decision or fill happens, spreads out and fades. Mapping chosen by Claude: decision pink, fill red."
+objective: "One thin ring leaves the edge of the ball per new decision (pink) or real fill (red), grows 15% and fades over 1.6 s. The ball keeps its size."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure eventRing and constants."
+  - "apps/mobile/src/latticeSphere.tsx: rings from decision rises and fill rises, drawn only with motion allowed and live data; the fill count is read again through fillRise."
+  - "tests/mobile-lattice-sphere.test.js: one test."
+not_changed:
+  - "Ball radius, nodes, node colours, existing travelling rings, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word."
+unverified: "No device rendering was inspected. The design system says pink means a PAPER order and red means loss/halt; this ring reuses them for decision and fill at the owner's request."

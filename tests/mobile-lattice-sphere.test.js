@@ -201,3 +201,24 @@ test("owner 2026-12-08: afterglow, scan line, fill wash and film grain were remo
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
 });
+
+test("owner 2026-12-08 (event ring): a new decision (pink) or a real fill (red) sends one thin ring out from the ball's edge that grows a little and fades; nothing otherwise", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Event ring (owner")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /moving && live \? rings\.current\.flatMap/, "only with motion allowed and live data");
+  assert.match(src, /R = size \* 0\.42;/, "the ball keeps its radius");
+  assert.match(src, /filter\(\(p\) => !p\.order\)\.map\(\(p\) => \(\{ born: p\.born, kind: "DECISION"/, "decisions ring, orders do not");
+  assert.match(src, /fillRise\(lastFills\.current, fillCount\)/, "only a real rise of the fill count rings");
+  assert.match(src, /e\.fill \? calmPalette\.loss : wavePalette\.pink/, "fill red, decision pink");
+  assert.equal(m.eventRing(-1), null);
+  assert.equal(m.eventRing(m.LATTICE_EVENT_RING_MS + 1), null);
+  assert.equal(m.eventRing(Number.NaN), null);
+  const start = m.eventRing(0), mid = m.eventRing(m.LATTICE_EVENT_RING_MS / 2), end = m.eventRing(m.LATTICE_EVENT_RING_MS);
+  assert.equal(start.radiusScale, 1, "leaves from the edge");
+  assert.equal(start.alpha, 0);
+  assert.ok(mid.radiusScale > 1 && mid.radiusScale < end.radiusScale, "grows");
+  assert.ok(Math.abs(end.radiusScale - (1 + m.LATTICE_EVENT_RING_GROWTH)) < 1e-12);
+  assert.ok(mid.alpha > 0 && mid.alpha < 1 && end.alpha === 0, "fades out");
+  assert.ok(0.42 * (1 + m.LATTICE_EVENT_RING_GROWTH) + 0.01 < 0.5, "stays inside the canvas");
+  for (let ms = 0; ms <= m.LATTICE_EVENT_RING_MS; ms += 40) { const e = m.eventRing(ms); assert.ok(e.alpha >= 0 && e.alpha <= 1); }
+});

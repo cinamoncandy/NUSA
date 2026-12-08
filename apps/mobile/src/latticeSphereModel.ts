@@ -195,5 +195,23 @@ export function irisIndex(phase: number): number {
   return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
 }
 
+/**
+ * Event ring (owner 2026-12-08): when a new decision or a real fill arrives, one thin ring leaves the edge of the ball, grows a
+ * little (still inside the canvas: 0.42 * 1.15 < 0.5 of the width) and fades out. The ball itself never changes size. Pure: nothing
+ * shows without a ring age, so the ball never rings by itself.
+ */
+export const LATTICE_EVENT_RING_MS = 1600;
+export const LATTICE_EVENT_RING_GROWTH = 0.15;
+
+export interface EventRingState { readonly radiusScale: number; readonly alpha: number }
+
+/** Ring radius (as a multiple of the ball radius) and opacity `ms` after the event, or null outside the window. */
+export function eventRing(ms: number): EventRingState | null {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_EVENT_RING_MS) return null;
+  const k = ms / LATTICE_EVENT_RING_MS;
+  const eased = 1 - (1 - k) * (1 - k);
+  return { radiusScale: 1 + LATTICE_EVENT_RING_GROWTH * eased, alpha: Math.min(1, ms / 80) * Math.pow(1 - k, 1.3) };
+}
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;
