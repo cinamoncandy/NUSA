@@ -9,7 +9,7 @@ base_branch: main
 base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
 implementation_branch: codex/github-wip-lease-replacement-20261208
 pull_request: 3492
-implementation_commit: c558c989fdaccd4946ffd0a0ac6c36ecf8aa9b4b
+implementation_commit: f3267e0883dc506b778033bb78dd9dbd9a451b92
 created: 2026-12-08
 owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
 objective: "Implement a GitHub-native durable WIP/Lease candidate that fails closed and can be reviewed without using Cloudflare or an autonomous scheduler."

@@ -2,7 +2,7 @@
 
 ## Result
 
-Implemented a manual, owner-controlled GitHub Actions candidate on branch `codex/github-wip-lease-replacement-20261208`, based on main commit `54b4631a7bf372d9fc29456703ae90d01796788b`. Implementation commit: `c558c989fdaccd4946ffd0a0ac6c36ecf8aa9b4b`. Draft PR: #3492.
+Implemented a manual, owner-controlled GitHub Actions candidate on branch codex/github-wip-lease-replacement-20261208, based on main commit 54b4631a7bf372d9fc29456703ae90d01796788b. Encrypted follow-up implementation commit: f3267e0883dc506b778033bb78dd9dbd9a451b92. Draft PR: #3492.
 
 This is a review candidate, not an activated replacement. The mutation gate remains disabled by default. The existing Cloudflare coordinator and its callers are unchanged. No live lease/state branch was created and no WIP claim was made.
 
