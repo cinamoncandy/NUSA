@@ -1,0 +1,28 @@
+current_alpha_gauntlet_look_reservation_20261208:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  reviewed_parent: 1e5804026f47ba2d001b5af5f9b8147051687a41
+  implementation_commit: 97cdbebc43b4c107bf490623bd78510c1417f724
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "Reserve each request-derived family-wise search look in the hash-chained ledger after validation and before the first backtest; link completed results without double counting."
+  review_findings:
+    p2_1_look_reservation: ADDRESSED_LOCALLY
+    p2_2_shared_backtest_engine_benchmark: "NOT_ADDRESSED; requires separate work-order disposition"
+    remaining_p3: "Open except invalid-request look inflation, now excluded from counted looks."
+  validation:
+    focused_synthetic_suites: "PASS 44/44 across seven suites; process termination during the first backtest leaves each CLI's reservation counted."
+    javascript_syntax: PASS
+    scoped_eslint: "PASS: 0 errors; one existing warning at parameter-robustness-runner.js:174."
+    diff_check: PASS
+    full_typescript: "BLOCKED: missing React and AsyncStorage modules/types in apps/mobile."
+    pnpm_preflight: "BLOCKED before script execution: pnpm could not create /home/agent/.local/share/pnpm (ENOENT); direct preflight validators passed."
+    aipos_direct_validators: "PASS: strict YAML (923 files), drift, conformance, provenance, architecture, research, safety, AI-zero-authority, runtime, portability, platform-independent, Android, safety-input."
+    exact_head_ci: PENDING
+    independent_review_for_successor: PENDING
+  evidence_scope: "Synthetic fixtures only. No market, sealed/blind outcome, order-book, or Actual PAPER artifact/log data accessed."
+  profitability_claim: NONE
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  next: "Rerun AIPOS validators after handoff/state insertion. Recheck PR is OPEN/Draft and remote branch head remains reviewed_parent; publish only by fast-forward, verify exact-head CI, then obtain successor-head independent review."
+  prohibited: "No Ready, approval, merge, release authorization, host action, experiment, or deployment."
+  handoff: .aipos/handoffs/2026-12-08-alpha-gauntlet-look-reservation.md
