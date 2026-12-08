@@ -105,14 +105,15 @@ const styles = StyleSheet.create({
   // No count yet: a small dash, not a 64 px one that leaves a large empty gap above the sphere (emulator capture).
   empty: { color: calmColors.muted, fontSize: 40, lineHeight: 48 },
   countNote: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
-  ledger: { marginHorizontal: 14, marginTop: 16, paddingVertical: 2 },
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiIslandPalette.glassEdge },
-  firstRow: { borderTopWidth: 0 },
+  // Order and fill sit side by side (one short row instead of two stacked ones), so the account value below comes up into view.
+  ledger: { marginHorizontal: 14, marginTop: 16, paddingVertical: 2, flexDirection: "row" },
+  row: { flex: 1, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: aiIslandPalette.glassEdge },
+  firstRow: { borderLeftWidth: 0 },
   rowLabel: { color: aiIslandPalette.label, fontSize: readableFont(13), fontWeight: "500" },
+  rowValue: { fontSize: readableFont(24), marginTop: 4 },
   sparkWrap: { width: "100%", marginTop: 8 },
   sparkBars: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 18 },
   sparkBar: { width: 8, borderRadius: 2, opacity: 0.85 },
   sparkGap: { width: 8, height: 1, backgroundColor: aiIslandPalette.glassEdge },
   sparkNote: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 4 },
-  rowValue: { fontSize: readableFont(14) },
 });
