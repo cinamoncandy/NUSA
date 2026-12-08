@@ -24,7 +24,7 @@ coordination:
     60f7d93c72c41d05040a5a3f459d89cbca0c2501; both intervening updates changed only
     non-overlapping mobile lattice-sphere UI/tests.
   current_base_sha: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
-  validation_head: cb7aa3fc40a612aeb53b758fc3eaa854699b205e
+  validation_head: 85ef5db96c7ad98ae7b59f63a700051392db32d3
   source_candidate:
     sha: 9e76da78ee638d3a95915e8b79686435009e7eb5
     base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
@@ -78,3 +78,9 @@ acceptance:
   - "Resource ceilings, fail-closed behavior, and NOT_ELIGIBLE state remain unchanged."
   - "All fixtures are synthetic; no protected data or experiment is used."
   - "The branch remains unsubmitted: no PR, Ready, approval, merge, release, or deployment."
+
+status_note: >-
+  Runtime remediation and focused validation are recorded at
+  85ef5db96c7ad98ae7b59f63a700051392db32d3; later branch commits update AIPOS records only.
+  Fresh independent review remains pending. Full pnpm build and validate:full remain
+  unverified. This order does not authorize performance claims.
