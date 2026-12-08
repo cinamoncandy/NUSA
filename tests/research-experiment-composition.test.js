@@ -198,21 +198,26 @@ test("verified base receipts materialize each configured interval manifest on ba
   let now = T_END;
   let fetchCalls = 0;
   let yieldedIntervals = 0;
+  const yieldedWorkNames = [];
   const lines = [];
-  const composition = composeResearchExperiments({
+  let composition;
+  composition = composeResearchExperiments({
     env: env({ NUSA_RESEARCH_MARKETS: "KRW-BTC", NUSA_RESEARCH_TRAIN_DAYS: "1", NUSA_RESEARCH_VALIDATION_DAYS: "1", NUSA_RESEARCH_HOLDOUT_DAYS: "1", NUSA_RESEARCH_INTERVAL_MINUTES: "1,15,60,240" }),
     database: db,
     now: () => now,
     log: (line) => lines.push(line),
     fetchImpl: async () => { fetchCalls += 1; throw new Error("complete verified source must not fetch"); },
-    yieldControl: async () => { yieldedIntervals += 1; await new Promise(setImmediate); },
+    yieldControl: async () => { yieldedIntervals += 1; yieldedWorkNames.push(composition.currentHeavyWorkName()); await new Promise(setImmediate); },
   });
   try {
+    assert.equal(composition.currentHeavyWorkName(), null);
     const [backfill] = await composition.backfill();
     assert.equal(backfill.status, "COMPLETE");
     assert.equal(fetchCalls, 0);
     // One hand-back after each configured interval at least, plus the hand-backs inside each bounded build step (the build no longer holds the thread).
     assert.ok(yieldedIntervals >= 4, `the event loop yields after each configured interval and inside each build (${yieldedIntervals} hand-backs)`);
+    assert.ok(yieldedWorkNames.includes("RESEARCH_MANIFEST_BUILD"), "the fixed active-work label remains visible across manifest yields");
+    assert.equal(composition.currentHeavyWorkName(), null, "the label clears after materialization completes");
     // The 240m window begins inside a 4-hour bar, so its partial leading bar is correctly omitted.
     const expectedCounts = new Map([["1m", count], ["15m", count / 15], ["60m", count / 60], ["240m", count / 240 - 1]]);
     const initial = new Map();

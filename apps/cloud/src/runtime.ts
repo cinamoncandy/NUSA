@@ -146,7 +146,16 @@ export interface CloudRuntimeDashboardHydratorLike { hydrate(provider: CloudDash
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
 export interface CloudRuntimeResearchRuntimeLike { onMarketData(tick: ResearchRuntimeMarketDataTick): void; }
 export interface CloudRuntimeResearchRecoveryLike { recover(): ResearchRecoveryResult; }
-export interface CloudRuntimeResearchAutomationLike { recover?(): ResearchRecoveryResult; gapFill?(): { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastErrorCode?: string } | null; onMarketData(tick: ResearchRuntimeMarketDataTick): void; statusProjection?(): ResearchStatusProjection | null; collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null; experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null; }
+export interface CloudRuntimeResearchAutomationLike {
+  recover?(): ResearchRecoveryResult;
+  gapFill?(): { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastErrorCode?: string } | null;
+  onMarketData(tick: ResearchRuntimeMarketDataTick): void;
+  statusProjection?(): ResearchStatusProjection | null;
+  collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null;
+  experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null;
+  /** Fixed, display-only label for an instrumented expensive operation. */
+  currentHeavyWorkName?(): "RESEARCH_MANIFEST_BUILD" | null;
+}
 export type CloudRuntimeMarketDataClientFactory = (markets: readonly string[], onTicker: (ticker: UpbitTicker) => void, onConnectionState: (state: string) => void, onOrderBook?: (orderBook: UpbitOrderBook) => void, onTrade?: (trade: UpbitTrade) => void) => CloudRuntimeMarketDataClientLike;
 export type CloudRuntimeShadowObservabilityProvider = (principal: DashboardPrincipal) => ShadowObservabilitySnapshot;
 export type CloudRuntimeRealReadOnlyObservabilityProvider = (principal: DashboardPrincipal, events: readonly RealReadOnlyEvent[]) => RealReadOnlyObservabilitySnapshot;
@@ -845,7 +854,13 @@ export function startCloudRuntime(
   futuresCollector?.start();
   const heartbeatTimer = setInterval(() => { heartbeat.lastHeartbeatAt = Date.now(); }, 2_000);
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
-  const stallMonitor = createEventLoopStallMonitor();
+  const stallMonitor = createEventLoopStallMonitor({
+    currentWorkName: () => researchAutomation?.currentHeavyWorkName?.() ?? null,
+    onStall: (stall) => {
+      // The label is a fixed code; never log candle contents, market identifiers or exception details here.
+      console.warn(JSON.stringify({ event: "NUSA_EVENT_LOOP_STALL", ...stall }));
+    },
+  });
   stallMonitor.start();
   // Display only: the same research collection status the app reads, as a code and two counts for /health.
   // Today's losing sells per strategy family, recomputed at most every 30 s so /health stays cheap. Display only.
@@ -1057,5 +1072,21 @@ export function registerGracefulShutdown(handle: CloudDashboardServerHandle, exi
 
   return controller;
 }
-function main(): void { const config = readCloudRuntimeConfig(process.env); const snapshot = createSnapshotRepository(config.cloudStateDbPath); const research = composeResearchExperiments({ env: process.env, database: snapshot.database() }); research?.start(); const handle = startCloudRuntime(process.env, undefined, undefined, undefined, snapshot, undefined, undefined, undefined, undefined, research?.orchestrator, createCloudAiRuntime(process.env)); registerGracefulShutdown(handle); }
+function main(): void {
+  const config = readCloudRuntimeConfig(process.env);
+  const snapshot = createSnapshotRepository(config.cloudStateDbPath);
+  const research = composeResearchExperiments({ env: process.env, database: snapshot.database() });
+  research?.start();
+  const researchAutomation: CloudRuntimeResearchAutomationLike | undefined = research == null ? undefined : {
+    onMarketData: (_tick) => research.orchestrator.onMarketData(),
+    recover: () => research.orchestrator.recover(),
+    gapFill: () => research.orchestrator.gapFill(),
+    statusProjection: () => research.orchestrator.statusProjection(),
+    collectionProgress: () => research.orchestrator.collectionProgress(),
+    experimentTicks: () => research.orchestrator.experimentTicks(),
+    currentHeavyWorkName: () => research.currentHeavyWorkName(),
+  };
+  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, aiRuntime: createCloudAiRuntime(process.env) });
+  registerGracefulShutdown(handle);
+}
 if (require.main === module) main();

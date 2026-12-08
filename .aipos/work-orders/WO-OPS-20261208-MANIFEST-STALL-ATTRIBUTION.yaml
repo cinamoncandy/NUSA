@@ -1,0 +1,40 @@
+id: WO-OPS-20261208-MANIFEST-STALL-ATTRIBUTION
+title: "Attribute event-loop stalls to the active research manifest build"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: codex/wo-ops-20261208-manifest-stall-attribution
+owner_decision: "2026-12-08: owner requests cooperative manifest calculation, recording the active heavy-work name with each event-loop stall, and before/after comparison at the same time of day."
+depends_on:
+  - WO-OPS-20261118-MANIFEST-YIELDING-BUILD
+objective: "Preserve cooperative manifest chunking and make any remaining event-loop stalls attributable to the active manifest build using fixed, non-sensitive labels."
+change:
+  - "Current main already reads and materializes manifests in bounded slices with awaited setImmediate hand-backs; retain that path and its identity/golden coverage."
+  - "Research composition exposes RESEARCH_MANIFEST_BUILD only while reading/building a manifest; Cloud runtime samples this fixed label with each stall."
+  - "Threshold stalls produce a structured NUSA_EVENT_LOOP_STALL record with timestamp, durationMs and fixed workName; /health exposes only the validated current/last work-name codes."
+  - "No candle contents, market identifiers, credentials, strategy values, order state or financial data are added to stall evidence."
+validation:
+  - "node --test tests/cloud-event-loop-stall-monitor.test.js tests/cloud-runtime-liveness-health.test.js tests/research-experiment-composition.test.js tests/research-manifest-golden.test.js tests/research-experiment-cooperative-liveness.test.js"
+  - "TypeScript cloud sources compile without diagnostics; full repository compile remains subject to the mobile dependency gap recorded below."
+  - "AIPOS YAML, work-order provenance, and diff-check validators."
+local_validation:
+  implementation_commit: 891749e84a7d0e0f8f8907a8303532da8f7d4c01
+  base_sha: e30ad0e73f6c7887936f1b74dd541f6b2d802de8
+  main_sync_merge_commit: 1379ed604a9096912bd4eee950e6f8b87f194e9e
+  focused_tests: "2026-12-08: 93/93 PASS on Node 24.22.3 after merging current main."
+  preflight: "Constituent runtime, repository portability, platform-independent-test, Android release contract, and AIPOS YAML validators each PASS directly. The pnpm wrapper failed before script execution because the environment's default pnpm user-data directory could not be created (ENOENT); no dependency installation completed."
+  aipos_validation: "Work-order provenance, architecture drift, cross-AI conformance, strict YAML for 946 files, and diff-check PASS after main sync."
+  typescript: "Prior full tsc run reported no changed Cloud source diagnostics; 11 existing missing mobile dependency diagnostics remain."
+  ci_diagnosis: "Initial PR head 0bba605c5bdffd7bfecfc357d725f4f2cadd87fe failed repository portability because AIPOS records contained an environment-specific home path. The path was generalized; portability, YAML, provenance, drift, cross-AI conformance, and focused tests passed after the fix and main sync."
+  publication: "Draft PR #3500 is open; this main-sync/evidence checkpoint advances its head. Push and verify CI on the new exact head."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+acceptance:
+  - "Exact-head CI and independent review after the implementation is published through the approved branch workflow."
+  - "After an approved release, compare equal-duration before/after windows on the same host at the same KST time of day and under comparable manifest/backfill workload. Record window boundaries and runtime SHA; use eventLoopStallCount start/end snapshots for the window delta, report eventLoopMaxStallMs as the process-lifetime value, and derive the window's largest >=1s stall from timestamped per-stall records."
+  - "Do not present the process-lifetime eventLoopMaxStallMs as a window maximum, or claim the runtime effect from synthetic tests or historical windows at different times of day. Deployment and host measurement remain separately authorized operations."
+unverified: "No host deployment or matched-time production measurement was performed. Historical before/after measurements exist but are not matched by time of day. Full repository tsc exits on missing React and AsyncStorage dependencies in apps/mobile; changed cloud sources had no diagnostics."
