@@ -8,14 +8,14 @@ export interface PerformanceInput {
   readonly winRate: number | null; readonly expectancy: number | null; readonly maxDrawdown: number;
 }
 export interface PerformanceRow { readonly label: string; readonly value: string; readonly tone: "neutral" | "pos" | "neg" }
-export interface PerformanceScreen { readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[] }
+export interface PerformanceScreen { readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[]; /** Daily, weekly and monthly change of the account value; each row is honest about missing history. */ readonly periods: readonly PerformanceRow[] }
 
 const won = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₩${Math.abs(Math.round(v)).toLocaleString("ko-KR")}`;
 const plain = (v: number) => `₩${Math.round(v).toLocaleString("ko-KR")}`;
 const tone = (v: number): PerformanceRow["tone"] => (v > 0 ? "pos" : v < 0 ? "neg" : "neutral");
 
-export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean): PerformanceScreen {
-  if (!serverSourced) return Object.freeze({ available: false, headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]) });
+export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0): PerformanceScreen {
+  if (!serverSourced) return Object.freeze({ available: false, headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]) });
   const total = performance.realizedPnL + performance.unrealizedPnL;
   const rows: PerformanceRow[] = [
     { label: "총 손익", value: won(total), tone: tone(total) },
@@ -29,7 +29,7 @@ export function buildPerformanceScreen(performance: PerformanceInput, serverSour
     { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
   const headline = performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
-  return Object.freeze({ available: true, headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))) });
+  return Object.freeze({ available: true, headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs) });
 }
 
 /** Equity points from server PAPER events that carry an account snapshot, oldest first, last 7 days. */
@@ -45,4 +45,31 @@ export function buildEquitySeries(events: readonly EquityEventInput[], nowMs: nu
   const out: EquityPoint[] = [];
   for (const point of points) if (out.length === 0 || out[out.length - 1].equity !== point.equity) out.push(Object.freeze(point));
   return Object.freeze(out);
+}
+
+/**
+ * Daily, weekly and monthly change of the PAPER account value (equity), from the same server equity points as the chart.
+ * A window is shown only when the history reaches back to its start (a point at or before it exists); otherwise the row says
+ * how much history there is instead of guessing. This is the account-value change, not a per-strategy figure.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const PERIOD_WINDOWS: readonly { readonly label: string; readonly days: number }[] = Object.freeze([
+  Object.freeze({ label: "일간", days: 1 }), Object.freeze({ label: "주간", days: 7 }), Object.freeze({ label: "월간", days: 30 }),
+]);
+export function buildPeriodPerformance(points: readonly EquityPoint[], nowMs: number): readonly PerformanceRow[] {
+  const valid = points.filter((point) => Number.isFinite(point.at) && Number.isFinite(point.equity) && point.at <= nowMs).sort((a, b) => a.at - b.at);
+  return Object.freeze(PERIOD_WINDOWS.map(({ label, days }) => {
+    const name = `${label} (계좌 평가액 변화)`;
+    if (!Number.isFinite(nowMs) || nowMs <= 0 || valid.length === 0) return Object.freeze({ label: name, value: "기록 없음", tone: "neutral" as const });
+    const start = nowMs - days * DAY_MS;
+    let baseline: EquityPoint | null = null;
+    for (const point of valid) if (point.at <= start) baseline = point;
+    if (baseline == null) {
+      const covered = Math.max(0, Math.floor((nowMs - valid[0].at) / DAY_MS));
+      return Object.freeze({ label: name, value: covered < 1 ? "기록 1일 미만" : `기록 ${covered}일치만 있어요`, tone: "neutral" as const });
+    }
+    const delta = valid[valid.length - 1].equity - baseline.equity;
+    const pct = baseline.equity > 0 ? ` (${delta >= 0 ? "+" : "−"}${Math.abs((delta / baseline.equity) * 100).toFixed(2)}%)` : "";
+    return Object.freeze({ label: name, value: `${won(delta)}${pct}`, tone: tone(delta) });
+  }));
 }
