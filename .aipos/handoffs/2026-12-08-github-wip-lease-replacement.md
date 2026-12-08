@@ -2,7 +2,7 @@
 
 ## Result
 
-Implemented a manual, owner-controlled GitHub Actions candidate on branch `codex/github-wip-lease-replacement-20261208`, based on main commit `54b4631a7bf372d9fc29456703ae90d01796788b`.
+Implemented a manual, owner-controlled GitHub Actions candidate on branch `codex/github-wip-lease-replacement-20261208`, based on main commit `54b4631a7bf372d9fc29456703ae90d01796788b`. Implementation commit: `c558c989fdaccd4946ffd0a0ac6c36ecf8aa9b4b`. Draft PR: #3492.
 
 This is a review candidate, not an activated replacement. The mutation gate remains disabled by default. The existing Cloudflare coordinator and its callers are unchanged. No live lease/state branch was created and no WIP claim was made.
 
@@ -25,7 +25,7 @@ This is a review candidate, not an activated replacement. The mutation gate rema
 
 ## Remaining gates
 
-- Exact-head GitHub CI and fresh review are pending.
+- Exact-head GitHub CI and fresh review are pending for the current PR head. PR #3492 remains Draft.
 - No live GitHub API/state-branch rehearsal was run; adapter tests use synthetic responses only.
 - Branch protections for `main`, workflow files, and the dedicated state ref were not verified or changed.
 - Mutation activation, shadow/equivalence rehearsal, caller migration, cutover, merge, release, and deployment all require separate authorization and evidence.

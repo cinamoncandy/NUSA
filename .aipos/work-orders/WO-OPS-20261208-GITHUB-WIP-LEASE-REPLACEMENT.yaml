@@ -8,6 +8,8 @@ repository: cinamoncandy/NUSA
 base_branch: main
 base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
 implementation_branch: codex/github-wip-lease-replacement-20261208
+pull_request: 3492
+implementation_commit: c558c989fdaccd4946ffd0a0ac6c36ecf8aa9b4b
 created: 2026-12-08
 owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
 objective: "Implement a GitHub-native durable WIP/Lease candidate that fails closed and can be reviewed without using Cloudflare or an autonomous scheduler."
@@ -79,7 +81,7 @@ verification:
   - node scripts/validate-workflow-action-pins.js
   - pnpm run preflight
   - git diff --check
-next_action: "Open a draft PR for fresh non-author review and exact-head CI while keeping mutation disabled. Require separate owner verification of branch protections and approval before enabling or switching any live WIP path."
+next_action: "Keep PR #3492 in Draft for fresh review and exact-head CI while mutation stays disabled. Require separate owner verification of protections and approval before enabling or switching any live WIP path."
 validation_results:
   focused_tests: "node --test tests/github-wip-lease.test.js: 17/17 PASS, including concurrent last-slot contention, five-attempt retry ceiling, canonical state parsing, GitHub Date clock, non-force fixed-ref update, initial dedicated-ref creation, and non-evicting receipt-capacity refusal."
   syntax_and_diff: "Node syntax checks and git diff --check PASS."
