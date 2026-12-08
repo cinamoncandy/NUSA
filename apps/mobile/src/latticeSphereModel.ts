@@ -11,7 +11,6 @@ export interface Lattice { readonly vertices: readonly Vec3[]; readonly edges: r
 export interface LatticePulse { readonly born: number; readonly order: boolean; readonly origin: Vec3 }
 
 export const LATTICE_PULSE_MS = 2600;
-export const LATTICE_FILL_MS = 1400;
 export const LATTICE_MAX_PULSES = 8;
 export const LATTICE_NODE_COUNT = 162;
 export const LATTICE_EDGE_COUNT = 480;
@@ -106,36 +105,6 @@ export function nodeLight(vertex: Vec3, pulses: readonly LatticePulse[], now: nu
   return { light, order };
 }
 
-/** Whole-sphere white wash (0..1) `ms` after a real fill. */
-export function fillWash(ms: number): number {
-  if (!(ms >= 0) || ms > LATTICE_FILL_MS) return 0;
-  const k = ms / LATTICE_FILL_MS;
-  return Math.pow(1 - k, 2) * Math.min(1, ms / 100);
-}
-
-/** Afterglow (owner 2026-12-03, proposal W): a node a ring has passed stays a little lit and fades out over LATTICE_AFTERGLOW_MS. It only changes how bright the node is. */
-export const LATTICE_AFTERGLOW_MS = 5000;
-export const LATTICE_AFTERGLOW_PEAK = 0.55;
-
-export interface Afterglow { readonly glow: number; readonly order: boolean }
-
-/**
- * Afterglow (0..LATTICE_AFTERGLOW_PEAK) of a node from the rings still within their afterglow window: zero until the travelling
- * ring has reached the node, then a linear fade. `order` is true when the strongest glow came from an order ring. Pure.
- */
-export function afterglow(vertex: Vec3, pulses: readonly LatticePulse[], now: number): Afterglow {
-  let glow = 0, order = false;
-  for (const p of pulses) {
-    const age = now - p.born;
-    if (!(age > 0) || age > LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS) continue;
-    const passedAt = (angleBetween(vertex, p.origin) / (Math.PI * 1.05)) * LATTICE_PULSE_MS;
-    if (age < passedAt) continue;
-    const g = LATTICE_AFTERGLOW_PEAK * Math.max(0, 1 - (age - passedAt) / LATTICE_AFTERGLOW_MS);
-    if (g > glow) { glow = g; order = p.order; }
-  }
-  return { glow, order };
-}
-
 /** Opacity of a node by depth z (-1 back .. 1 front) and state. No data: grey and dimmer. */
 export function nodeOpacity(z: number, live: boolean): number {
   const base = z > 0 ? 0.5 + 0.5 * z : 0.22;
@@ -207,9 +176,9 @@ export function auroraAngle(yaw: number): number {
 export const LATTICE_BACK_BLUR = 1.2;
 
 /**
- * Holographic tint (owner 2026-12-08, proposal 1) and film grain (proposal 5). Pure and deterministic.
+ * Holographic tint (owner 2026-12-08, proposal 1). Pure and deterministic.
  * The tint gives the plain front nodes and the front lines a faint cyan/violet/pink shift that depends on where they sit on the
- * screen and slowly on the turning angle; lit (event) nodes keep their own colours. The grain is a fixed set of tiny dots.
+ * screen and slowly on the turning angle; lit (event) nodes keep their own colours.
  */
 /** How many tint steps there are (the colours are latticePalette.iris in the design system). */
 export const LATTICE_IRIS_COUNT = 4;
@@ -224,47 +193,6 @@ export function irisPhase(x: number, y: number, yaw: number): number {
 export function irisIndex(phase: number): number {
   const i = Math.floor((Number.isFinite(phase) ? phase : 0) * LATTICE_IRIS_COUNT);
   return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
-}
-
-/** `count` fixed points inside the unit disc (xorshift, seeded): the same dots every time, never random at draw time. */
-export function grainPoints(count: number, seed: number): readonly (readonly [number, number])[] {
-  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(4000, count)) : 0;
-  let state = (Number.isSafeInteger(seed) ? seed : 1) >>> 0 || 0x9e3779b9;
-  const next = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 0x1_0000_0000; };
-  const out: (readonly [number, number])[] = [];
-  while (out.length < n) {
-    const x = next() * 2 - 1, y = next() * 2 - 1;
-    if (x * x + y * y <= 1) out.push([x, y]);
-  }
-  return Object.freeze(out);
-}
-
-/**
- * Scan line (owner 2026-12-08, proposal 1): when a new decision arrives, one thin band of light sweeps down the ball from top to
- * bottom and is gone. It lights nodes and a soft band only (brightness, never size or position). Pure: nothing happens without a
- * scan age, so the ball never scans by itself.
- */
-export const LATTICE_SCAN_MS = 1400;
-export const LATTICE_SCAN_PEAK = 0.85;
-const LATTICE_SCAN_HALF_WIDTH = 0.12;
-
-/** Height of the band on the ball (1 = top, -1 = bottom) `ms` after the scan began, or null outside the scan. */
-export function scanPosition(ms: number): number | null {
-  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_SCAN_MS) return null;
-  return 1 - 2 * (ms / LATTICE_SCAN_MS);
-}
-
-/** Fade of the whole scan: 0 at both ends, 1 in the middle. */
-export function scanEnvelope(ms: number): number {
-  return scanPosition(ms) == null ? 0 : Math.sin(Math.PI * (ms / LATTICE_SCAN_MS));
-}
-
-/** Light (0..LATTICE_SCAN_PEAK) the scan puts on a node at screen height `y` (-1..1), `ms` after it began. */
-export function scanLight(y: number, ms: number): number {
-  const pos = scanPosition(ms);
-  if (pos == null || !Number.isFinite(y)) return 0;
-  const d = (y - pos) / LATTICE_SCAN_HALF_WIDTH;
-  return LATTICE_SCAN_PEAK * scanEnvelope(ms) * Math.exp(-d * d);
 }
 
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */

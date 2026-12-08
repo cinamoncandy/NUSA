@@ -33,7 +33,7 @@ test("the sphere turns only while live and allowed to move; otherwise one fixed 
   assert.ok(m.latticeYaw(10, true, true) > m.LATTICE_REST_YAW);
 });
 
-test("it never lights by itself: no pulse, no light; a pulse is a ring that travels and fades; a fill washes the whole sphere briefly", () => {
+test("it never lights by itself: no pulse, no light; a pulse is a ring that travels and fades", () => {
   const v = [0, 0, 1];
   assert.deepEqual(m.nodeLight(v, [], 1000), { light: 0, order: 0 });
   assert.equal(m.pulseLight(0, -5), 0);
@@ -44,9 +44,6 @@ test("it never lights by itself: no pulse, no light; a pulse is a ring that trav
   const order = { born: 0, order: true, origin: [0, 0, 1] };
   assert.ok(m.nodeLight(v, [order], 10).order > 0.9);
   assert.equal(m.nodeLight(v, [{ ...order, order: false }], 10).order, 0);
-  assert.equal(m.fillWash(-1), 0);
-  assert.ok(m.fillWash(200) > 0.5);
-  assert.equal(m.fillWash(m.LATTICE_FILL_MS + 1), 0);
 });
 
 test("pulses come only from real rises, capped, with the last ones as order pulses", () => {
@@ -161,35 +158,6 @@ test("owner 2026-12-03: the sphere has no event motion; a real rise only changes
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes");
 });
 
-test("owner 2026-12-03 (W): a node a ring has passed stays a little lit and fades over five seconds; nothing before the ring or after the window", () => {
-  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.match(src, /moving && live \? afterglow\(v, trails\.current, now\)/, "only with motion and live data");
-  assert.doesNotMatch(model.slice(model.indexOf("Afterglow (owner")), /Math\.random|Date\.now/, "pure");
-  const o = [0, 0, 1], p = { born: 1000, order: false, origin: o };
-  const v = [Math.sin(0.6), 0, Math.cos(0.6)]; // 0.6 rad from the origin
-  const passedAt = (0.6 / (Math.PI * 1.05)) * m.LATTICE_PULSE_MS;
-  assert.deepEqual(m.afterglow(v, [], 2000), { glow: 0, order: false }, "no ring, no glow");
-  assert.equal(m.afterglow(v, [p], 1000).glow, 0, "not born yet");
-  assert.equal(m.afterglow(v, [p], 1000 + passedAt - 5).glow, 0, "the ring has not reached the node yet");
-  const peak = m.afterglow(v, [p], 1000 + passedAt + 1).glow;
-  assert.ok(peak > 0.5 * m.LATTICE_AFTERGLOW_PEAK && peak <= m.LATTICE_AFTERGLOW_PEAK + 1e-9, `starts near the peak (${peak})`);
-  const mid = m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS / 2).glow;
-  assert.ok(mid > 0 && mid < peak, "fades");
-  assert.ok(Math.abs(mid - m.LATTICE_AFTERGLOW_PEAK * 0.5) < 1e-9, `half the window leaves half the peak (${mid})`);
-  assert.ok(Math.abs(m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS * 0.9).glow - m.LATTICE_AFTERGLOW_PEAK * 0.1) < 1e-9, "linear to the end");
-  assert.equal(m.afterglow(v, [p], 1000 + passedAt + m.LATTICE_AFTERGLOW_MS + 1).glow, 0, "gone after five seconds");
-  assert.equal(m.afterglow(v, [{ ...p, order: true }], 1000 + passedAt + 100).order, true, "an order ring leaves an order glow");
-  assert.equal(m.afterglow(v, [p], 1000 + passedAt + 100).order, false);
-  assert.ok(m.afterglow(v, [p, { ...p, born: 1500 }], 1000 + passedAt + 700).glow <= m.LATTICE_AFTERGLOW_PEAK + 1e-9, "several rings never exceed the peak");
-});
-
-test("owner 2026-12-07: the tick ring was removed; only the afterglow remains", () => {
-  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(src, /tickMarks|liveTicks|tickAngle|tickAlpha|ticks\.current|LatticeTick/, "no tick ring in the component");
-  assert.doesNotMatch(model, /tickAngle|tickAlpha|liveTicks|LATTICE_TICK|LatticeTick/, "no tick ring in the model");
-  assert.equal(typeof m.afterglow, "function", "the afterglow stays");
-});
-
 test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ball keeps its size and nothing new moves except the tint", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
@@ -208,10 +176,9 @@ test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ba
   assert.ok(m.LATTICE_BACK_BLUR > 0 && m.LATTICE_BACK_BLUR <= 2);
 });
 
-test("owner 2026-12-08 (holographic tint and film grain): a faint colour shift on plain front nodes and lines, fixed grain dots; event colours and ball size untouched", () => {
+test("owner 2026-12-08 (holographic tint): a faint colour shift on plain front nodes and lines; event colours and ball size untouched", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
   assert.doesNotMatch(model.slice(model.indexOf("Holographic tint")), /Math\.random|Date\.now/, "pure");
-  assert.doesNotMatch(src, /Math\.random/, "the grain is not random at draw time");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.match(src, /if \(live && b >= 1\) \{ iris\[/, "only with live data, only plain front nodes; lit nodes keep their event colours");
   assert.match(src, /n\.pink \? wavePalette\.pink : latticePalette\.flash/, "event colours are unchanged");
@@ -220,34 +187,17 @@ test("owner 2026-12-08 (holographic tint and film grain): a faint colour shift o
   assert.notEqual(m.irisPhase(-0.8, 0, 0), m.irisPhase(0.8, 0, 0), "it varies across the ball");
   assert.equal(m.irisIndex(Number.NaN), 0);
   assert.equal(m.irisIndex(0.9999999), m.LATTICE_IRIS_COUNT - 1);
-  const g = m.grainPoints(500, 7), g2 = m.grainPoints(500, 7);
-  assert.equal(g.length, 500);
-  assert.deepEqual(g, g2, "the same dots every time");
-  assert.ok(g.every(([x, y]) => x * x + y * y <= 1), "inside the ball");
-  assert.notDeepEqual(g, m.grainPoints(500, 8), "the seed changes the dots");
-  assert.equal(m.grainPoints(-3, 1).length, 0);
-  assert.equal(m.grainPoints(Number.NaN, 1).length, 0);
-  assert.equal(m.grainPoints(10_000_000, 1).length, 4000, "capped");
 });
 
-test("owner 2026-12-08 (scan line): a new decision sends one thin band of light down the ball; nothing without a scan, brightness only", () => {
+
+test("owner 2026-12-08: afterglow, scan line, fill wash and film grain were removed; the rings and the node colours remain", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model.slice(model.indexOf("Scan line (owner")), /Math\.random|Date\.now/, "pure");
-  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order\)/, "only with motion and live data, once per decision, not per order");
+  assert.doesNotMatch(src, /afterglow|trails\.current|scanLight|scanPosition|scanEnvelope|fillWash|fillAt|grainPoints|grain\./i, "none of the four effects is in the component");
+  assert.doesNotMatch(model, /afterglow|LATTICE_AFTERGLOW|fillWash|LATTICE_FILL_MS|scanLight|scanPosition|scanEnvelope|LATTICE_SCAN|grainPoints/i, "none of the four effects is in the model");
+  assert.equal(typeof m.afterglow, "undefined");
+  assert.equal(typeof m.fillWash, "undefined");
+  assert.equal(typeof m.scanLight, "undefined");
+  assert.equal(typeof m.grainPoints, "undefined");
+  assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
-  assert.equal(m.scanPosition(-1), null);
-  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS + 1), null);
-  assert.equal(m.scanPosition(Number.NaN), null);
-  assert.equal(m.scanPosition(0), 1, "starts at the top");
-  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS), -1, "ends at the bottom");
-  assert.equal(m.scanLight(0, -5), 0, "no scan, no light");
-  assert.equal(m.scanLight(0.5, m.LATTICE_SCAN_MS + 5), 0, "gone after the sweep");
-  assert.equal(m.scanLight(Number.NaN, 100), 0);
-  const mid = m.LATTICE_SCAN_MS / 2;
-  assert.ok(Math.abs(m.scanLight(0, mid) - m.LATTICE_SCAN_PEAK) < 1e-9, "full strength where the band is, half way down");
-  assert.ok(m.scanLight(0.9, mid) < 0.01, "far from the band stays dark");
-  assert.equal(m.scanEnvelope(0), 0);
-  assert.ok(Math.abs(m.scanEnvelope(mid) - 1) < 1e-12);
-  assert.ok(m.scanEnvelope(m.LATTICE_SCAN_MS * 0.1) < m.scanEnvelope(mid), "fades in");
-  for (let ms = 0; ms <= m.LATTICE_SCAN_MS; ms += 50) for (const y of [-1, -0.3, 0, 0.7, 1]) { const v = m.scanLight(y, ms); assert.ok(v >= 0 && v <= m.LATTICE_SCAN_PEAK + 1e-9); }
 });

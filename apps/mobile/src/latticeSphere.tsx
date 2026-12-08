@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { fillRise } from "./waveCoreModel";
-import { LATTICE_BACK_BLUR, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_SCAN_MS, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, grainPoints, irisIndex, irisPhase, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, scanEnvelope, scanLight, scanPosition, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildLattice, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -14,14 +13,14 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
  * The lattice sphere, the motion graphic of "지금" (design E; owner chose a sphere instead of the island on 2026-11-25).
  * It reacts only to real rises: a rise in the decision count sends a ring over the sphere from the point facing the viewer; the
  * nodes on the ring change colour only (owner 2026-12-03: no glow, no size change, no ripple, no slip, no sideways pull: the sphere has no event motion);
- * a rise in PAPER orders makes that ring pink; a real fill turns the nodes white. It turns slowly only while live and
+ * a rise in PAPER orders makes that ring pink; a real fill has no effect on the sphere (owner 2026-12-08). It turns slowly only while live and
  * allowed to move; under reduce-motion (or before the OS answers) nothing moves at all: a real rise shows a brief static
  * highlight at the origin instead of a travelling ring. Without data it is grey, dim and still. `still` keeps it from turning
  * (an ornament on a screen that has no health signal). Presentation only: it reads no data of its own and invents nothing.
  */
 /** Below this drawn width a grey (not live) sphere is lifted to stay legible. */
 export const SMALL_SPHERE_PX = 130;
-export function LatticeSphere({ decisionCount, orderCount, fillCount = null, live, width, reducedMotion, still = false, testID = "now-core" }: {
+export function LatticeSphere({ decisionCount, orderCount, live, width, reducedMotion, still = false, testID = "now-core" }: {
   readonly decisionCount: number | null;
   readonly orderCount: number | null;
   readonly fillCount?: number | null;
@@ -45,12 +44,8 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     else if (t.since != null) { t.acc += ((now - t.since) / 1000) * LATTICE_YAW_RATE; t.since = null; }
   }, [turning]);
   const pulses = useRef<readonly LatticePulse[]>([]);
-  const fillAt = useRef<number | null>(null);
-  // Afterglow keeps the rings a few seconds longer than they travel.
-  const trails = useRef<readonly LatticePulse[]>([]);
   const lastDecisions = useRef<number | null>(decisionCount);
   const lastOrders = useRef<number | null>(orderCount);
-  const lastFills = useRef<number | null>(fillCount);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [frame, setFrame] = useState(0);
   // Bumped by every real rise so the frame loop restarts after it has settled.
@@ -70,23 +65,12 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     lastOrders.current = orderCount;
     if (fresh.length === 0) return;
     pulses.current = [...pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_STATIC_MS), ...fresh].slice(-LATTICE_MAX_PULSES);
-    trails.current = [...trails.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS), ...fresh].slice(-LATTICE_MAX_PULSES);
     setFrame((n) => n + 1);
     setKick((n) => n + 1);
     settleLater();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [decisionCount, orderCount, live, moving]);
-  useEffect(() => {
-    const n = fillRise(lastFills.current, fillCount);
-    lastFills.current = fillCount;
-    if (n === 0) return;
-    fillAt.current = Date.now();
-    setFrame((k) => k + 1);
-    setKick((k) => k + 1);
-    settleLater();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fillCount]);
-  // Frames: only while the sphere may move. Turning runs about 30 per second; a fading ring or wash runs frames until it ends. Without motion there is no loop.
+  // Frames: only while the sphere may move. Turning runs about 30 per second; a fading ring runs frames until it ends. Without motion there is no loop.
   useEffect(() => {
     if (!active || !moving) return undefined;
     let alive = true, handle = 0, last = 0;
@@ -94,8 +78,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       if (!alive) return;
       const now = Date.now();
       pulses.current = pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS);
-      trails.current = trails.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS);
-      const animating = pulses.current.length > 0 || trails.current.length > 0 || (fillAt.current != null && now - fillAt.current < LATTICE_FILL_MS);
+      const animating = pulses.current.length > 0;
       if (!turning && !animating) { setFrame((n) => n + 1); return; }
       if (ts - last >= 33) { last = ts; setFrame((n) => n + 1); }
       handle = requestAnimationFrame(loop);
@@ -109,18 +92,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const yaw = yawAt(now);
     // Without motion a pulse is a still highlight at its origin for a short time; with motion it is the travelling ring.
     const shown = pulses.current.map((p) => ({ ...p, born: now - (moving ? now - p.born : staticPulseMs(now - p.born)) })).filter((p) => now - p.born <= LATTICE_PULSE_MS);
-    const washMs = fillAt.current == null ? Infinity : moving ? now - fillAt.current : staticPulseMs(now - fillAt.current);
-    const wash = fillWash(washMs);
     // The ball, its nodes and its lines never move on an event; only the turning below moves them.
     const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
-    // The afterglow shows only with motion allowed and live data; it changes brightness, never positions.
-    const glows = lattice.vertices.map((v) => (moving && live ? afterglow(v, trails.current, now) : { glow: 0, order: false }));
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
-    // Scan line: only with motion allowed and live data, one sweep per new decision (not per order).
-    const scanAges = moving && live ? shown.filter((p) => !p.order).map((p) => now - p.born).filter((ms) => ms >= 0 && ms <= LATTICE_SCAN_MS) : [];
-    const newest = scanAges.length === 0 ? null : Math.min(...scanAges);
-    const band = newest == null ? null : { y: cy - (scanPosition(newest) ?? 0) * R, alpha: scanEnvelope(newest) };
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
     for (const [a, b] of lattice.edges) {
@@ -129,8 +104,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     }
     const nodes = lattice.vertices.map((v, i) => {
       const l = lights[i]!;
-      const g = glows[i]!;
-      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: Math.min(1, Math.max(l.light, live ? wash : 0, g.glow, scanAges.reduce((m, ms) => Math.max(m, scanLight(P[i]![1], ms)), 0))), pink: (l.order > 0.15 && l.order >= l.light * 0.6) || (g.order && g.glow > l.light) };
+      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: l.light, pink: l.order > 0.15 && l.order >= l.light * 0.6 };
     });
     // Plain nodes are drawn as a few point sets by depth; only the lit ones become separate circles.
     const plain = BUCKETS.map(() => [] as { x: number; y: number }[]);
@@ -143,16 +117,9 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, iris, lit, band, clip: Skia.Path.Make().addCircle(cx, cy, R), tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    return { cx, cy, R, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
-
-  // Film grain: a fixed set of tiny dots over the ball (static; the same for every frame).
-  const grain = useMemo(() => {
-    const cx = size / 2, cy = size / 2, R = size * 0.42;
-    const dots = grainPoints(1400, 20261208).map(([x, y]) => ({ x: cx + x * R, y: cy + y * R }));
-    return { light: dots.filter((_, i) => i % 2 === 0), dark: dots.filter((_, i) => i % 2 === 1), clip: Skia.Path.Make().addCircle(cx, cy, R) };
-  }, [size]);
 
   const validCount = decisionCount != null && Number.isSafeInteger(decisionCount);
   const label = `판단 구. ${validCount ? `오늘 판단 ${decisionCount.toLocaleString("en-US")}번` : "판단 수를 받지 못했어요"}${orderCount == null || !Number.isSafeInteger(orderCount) ? "" : `, 모의 주문 ${orderCount.toLocaleString("en-US")}번`}. 구는 새 판단(하늘색), 주문(분홍), 체결(흰색)이 생길 때만 출렁이고 색이 바뀌어요`;
@@ -193,17 +160,6 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
       </Circle>
-      {/* Scan line: one soft band of light sweeping down the ball when a decision arrives (nothing otherwise). */}
-      {scene.band == null ? null : <Group clip={scene.clip}>
-        <Rect x={scene.cx - scene.R} y={scene.band.y - scene.R * 0.12} width={scene.R * 2} height={scene.R * 0.24} opacity={scene.band.alpha}>
-          <LinearGradient start={vec(0, scene.band.y - scene.R * 0.12)} end={vec(0, scene.band.y + scene.R * 0.12)} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0.38)", "rgba(191,233,255,0)"]} />
-        </Rect>
-      </Group>}
-      {/* Film grain: fine static dots over the ball, under the lit event nodes so those stay crisp. */}
-      <Group clip={grain.clip} opacity={live ? 1 : legible ? 0.6 : 0.4}>
-        <Points points={grain.light as { x: number; y: number }[]} mode="points" style="stroke" strokeWidth={1} color="rgba(255,255,255,0.10)" />
-        <Points points={grain.dark as { x: number; y: number }[]} mode="points" style="stroke" strokeWidth={1} color="rgba(0,0,0,0.18)" />
-      </Group>
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
