@@ -10,6 +10,10 @@ import { useTheme } from "./ThemeProvider";
 import { visualSystem } from "./visualSystem";
 import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
 import { TabIcon } from "./tabIcons";
+import { GlassBlur } from "./glassBlur";
+
+/** How far the bar overlaps the bottom of the screen above it (px). */
+export const NAV_OVERLAP = 30;
 
 const DESCRIPTIONS: Readonly<Record<PrimaryDestination, string>> = Object.freeze({
   Home: "현재 NUSA 상태",
@@ -31,7 +35,8 @@ export function PrimaryNavigation({
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <View style={styles.frame} pointerEvents="box-none">
-    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navGlass, borderColor: aiIslandPalette.glassEdge }]}>
+    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, overflow: "hidden", borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
+      <GlassBlur />
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -44,7 +49,7 @@ export function PrimaryNavigation({
             onPress={() => onNavigate(destination)}
             style={({ pressed }) => [
               styles.item,
-              { backgroundColor: active ? theme.colors.primarySoft : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
+              { backgroundColor: active ? aiIslandPalette.navActive : "transparent", borderColor: active ? aiIslandPalette.navEdge : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
             ]}
             testID={`tab-${destination}`}
           >
@@ -62,12 +67,13 @@ export function PrimaryNavigation({
 
 const styles = StyleSheet.create({
   // A floating glass bar in the lattice language (UI v8); the selected tab is a faint lit cell with one ice node above its icon.
-  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", backgroundColor: aiIslandPalette.ground },
+  // Glass (owner 2026-12-08): the frame is transparent and pulled up by NAV_OVERLAP so the last stretch of the screen scrolls under the translucent bar. The bar blurs what is behind it (GlassBlur) and keeps a translucent tint as the fallback.
+  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", marginTop: -NAV_OVERLAP, zIndex: 2 },
   navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
-  item: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16 },
+  item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
   // The selected tab is marked by one lit node (a small ice dot), like a node of the sphere.
   indicator: { height: 5, width: 5, borderRadius: 999 },
-  label: { fontSize: readableFont(10), fontWeight: "600" },
+  label: { fontSize: readableFont(11), fontWeight: "600" },
   activeLabel: { fontWeight: "700" },
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { AiBackdropFrame } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
@@ -29,7 +30,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
   const row = lastRow < 0 ? null : terrain.rows[rowIndex]!;
   const pick = (index: number) => setPickedStart(index >= lastRow ? null : terrain.rows[index]?.startAt ?? null);
   const hourEvents = row == null ? [] : events.filter((e) => e.at >= row.startAt && e.at < row.startAt + 3_600_000);
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
+  return <AiBackdropFrame><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
     <InstrumentHero index="05 / 기록" lines={[{ text: "오늘의" }, { text: "로그" }]} />
     {/* A small lattice sphere in the corner: it never turns (this screen has no health signal, so it must not look like a healthy running system); a fresh heartbeat only keeps it white instead of grey. It lights nothing here. */}
     <View style={styles.corner} pointerEvents="none" testID="records-sphere"><LatticeSphere decisionCount={null} orderCount={null} live={hb != null} still width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
@@ -78,7 +79,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
       </PressScale>)}
     </Reveal>)}
     <Text style={styles.footer}>모의투자 전용 · 실거래 잠김 · AI는 의견만</Text>
-  </ScrollView>;
+  </ScrollView></AiBackdropFrame>;
 }
 
 // One log line: mono time, a tag named by the event kind, the text. The live line ends in a blinking cursor; it stops when the OS
@@ -132,7 +133,8 @@ const styles = StyleSheet.create({
   tag: { color: calmColors.muted, fontSize: readableFont(11), borderWidth: 1, borderColor: calmColors.line, paddingHorizontal: 5 },
   tagAmber: { color: calmColors.attention, borderColor: calmColors.attention },
   cursor: { width: 7, height: 14, backgroundColor: calmColors.attention },
-  screen: { flex: 1, backgroundColor: calmColors.ground },
+  // Transparent: the AiShell backdrop (ground + glow) shows through, like Lab and 선물 (owner screenshot 2026-12-08).
+  screen: { flex: 1, backgroundColor: "transparent" },
   content: { paddingBottom: 40, width: "100%", maxWidth: 720, alignSelf: "center" },
   group: { paddingHorizontal: 20, marginTop: 14 },
   row: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, gap: 12 },
