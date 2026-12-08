@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { fieldFonts } from "./fieldFonts";
 import { glassSurface, labelFont, readableFont } from "./designSystem";
-import { GlassSheen } from "./aiKit";
+import { GlassEdge } from "./aiKit";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 
 /** One status sentence with a single dot. Replaces banners, chips and status cards. */
@@ -44,7 +44,7 @@ export function CalmRow({ label, hint, value, tone = "NORMAL" }: Readonly<{ labe
 export function CalmTiles({ rows, testID }: Readonly<{ rows: readonly { label: string; hint?: string; value: string; tone?: CalmTone }[]; testID?: string }>) {
   return <View style={styles.tiles} testID={testID}>
     {rows.map((row, i) => <View key={`${i}-${row.label}`} style={[styles.tileCell, rows.length % 2 === 1 && i === rows.length - 1 && styles.tileFull]}>
-      <View style={styles.tile} accessible accessibilityLabel={`${row.label}. ${row.value}.${row.hint ? ` ${row.hint}` : ""}`}><GlassSheen />
+      <View style={styles.tile} accessible accessibilityLabel={`${row.label}. ${row.value}.${row.hint ? ` ${row.hint}` : ""}`}><GlassEdge radius={glassSurface.radius} />
         <Text style={styles.tileLabel}>{row.label}</Text>
         <Text style={[styles.tileValue, fieldFonts.display, { color: calmToneColor(row.tone ?? "NORMAL") }]}>{row.value}</Text>
         {row.hint ? <Text style={styles.tileHint}>{row.hint}</Text> : null}

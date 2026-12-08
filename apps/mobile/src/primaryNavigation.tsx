@@ -11,6 +11,7 @@ import { visualSystem } from "./visualSystem";
 import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
 import { TabIcon } from "./tabIcons";
 import { GlassBlur } from "./glassBlur";
+import { GlassEdge } from "./aiKit";
 
 /** How far the bar overlaps the bottom of the screen above it (px). */
 export const NAV_OVERLAP = 30;
@@ -37,6 +38,7 @@ export function PrimaryNavigation({
   return <View style={styles.frame} pointerEvents="box-none">
     <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, overflow: "hidden", borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
       <GlassBlur />
+      <GlassEdge radius={22} />
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;

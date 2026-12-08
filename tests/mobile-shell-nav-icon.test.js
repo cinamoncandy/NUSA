@@ -42,7 +42,7 @@ test("glass menu (option B): translucent bar pulled up over the end of the scree
   assert.match(nav, /marginTop: -NAV_OVERLAP, zIndex: 2/);
   assert.doesNotMatch(nav, /frame: \{[^}]*backgroundColor/, "the frame no longer paints an opaque ground");
   assert.match(nav, /overflow: "hidden"/, "the blur is clipped to the rounded bar");
-  assert.match(nav, /<GlassBlur \/>\n\s*<View accessibilityRole="tablist"/, "the blur sits behind the tabs");
+  assert.match(nav, /<GlassBlur \/>\n\s*<GlassEdge radius=\{22\} \/>\n\s*<View accessibilityRole="tablist"/, "the blur sits behind the tabs");
   const ds = read("apps/mobile/src/designSystem.ts");
   const m = /navFrost: "rgba\(\d+,\d+,\d+,([0-9.]+)\)"/.exec(ds);
   assert.ok(m && Number(m[1]) >= 0.4 && Number(m[1]) <= 0.8, "translucent but still readable");
