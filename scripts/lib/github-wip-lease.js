@@ -11,6 +11,7 @@ const MAX_STATE_BYTES = 4 * 1024 * 1024;
 const MAX_ENCRYPTED_TEXT_BYTES = Math.ceil(MAX_STATE_BYTES * 4 / 3) + 4_096;
 const MAX_REQUEST_ENVELOPE_BYTES = 16 * 1024;
 const MAX_RECEIPTS = 8_192;
+const RECEIPT_WARNING_THRESHOLD = 7_500;
 const CANONICAL_OWNER = "cinamoncandy";
 const ENCRYPTION_SECRET_NAME = "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY";
 const ENVELOPE_VERSION = 1;
@@ -259,6 +260,9 @@ function stateView(state, now) {
     generation: state.generation,
     activeCount: activeLeases.length,
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
+    receiptCount: state.receipts.length,
+    receiptCapacity: MAX_RECEIPTS,
+    receiptCapacityWarning: state.receipts.length >= RECEIPT_WARNING_THRESHOLD,
     leases: activeLeases.map((lease) => ({ ...lease, conflictKeys: [...lease.conflictKeys] })),
     observedAt: now,
   };
@@ -396,10 +400,10 @@ function applyOperation(state, input, now, expectedOwner) {
   return { changed: true, state: next, receipt, replayed: false };
 }
 
-async function mutateWithCompareAndSwap(store, input, expectedOwner) {
+async function mutateWithCompareAndSwap(store, input, expectedOwner, { allowUninitialized = false } = {}) {
   const request = strictRequest(input);
   for (let attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt += 1) {
-    const snapshot = await store.read();
+    const snapshot = await store.read({ allowUninitialized });
     if (!snapshot || (snapshot.sha !== null && !SHA.test(snapshot.sha))) fail("STATE_REF_INVALID");
     const transition = applyOperation(snapshot.state, request, snapshot.serverNow, expectedOwner);
     if (!transition.changed) return { ...transition, attempts: attempt, serverNow: snapshot.serverNow };
@@ -417,6 +421,7 @@ module.exports = {
   MAX_ACTIVE_CLAIMS,
   MAX_CAS_ATTEMPTS,
   MAX_RECEIPTS,
+  RECEIPT_WARNING_THRESHOLD,
   MAX_STATE_BYTES,
   STATE_BRANCH,
   STATE_PATH,

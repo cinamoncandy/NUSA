@@ -10,6 +10,8 @@ const {
   LEASE_TTL_MS,
   MAX_ACTIVE_CLAIMS,
   MAX_ENCRYPTED_TEXT_BYTES,
+  MAX_RECEIPTS,
+  RECEIPT_WARNING_THRESHOLD,
   STATE_BRANCH,
   STATE_PATH,
   applyOperation,
@@ -104,7 +106,7 @@ test("request preparation encrypts work details and binds the owner only at exec
   assert.deepEqual(status, { operation: "status" });
 });
 
-test("claim is idempotent for the same workflow run and never extends its lease", () => {
+test("claim is idempotent for the same request ID and never extends its lease", () => {
   const first = applyOperation(emptyState(), claim(1001, "WO-OPS-1", "codex/one"), BASE_TIME, OWNER);
   const replay = applyOperation(first.state, claim(1001, "WO-OPS-1", "codex/one"), BASE_TIME + 120_000, OWNER);
   assert.equal(first.receipt.result, "CLAIMED");
@@ -211,10 +213,20 @@ test("state schema rejects extra fields, invalid timestamps, and more than the c
   assert.throws(() => validateState(wrongOwner, BASE_TIME), /STATE_LEASE_INVALID/);
 });
 
-test("receipt capacity fails closed without evicting prior idempotency records", () => {
+test("receipt capacity refuses claims, renewals, and releases without evicting idempotency records", () => {
   const state = emptyState();
   state.updatedAt = BASE_TIME;
-  state.receipts = Array.from({ length: 8_192 }, (_, index) => ({
+  state.activeLeases = [{
+    leaseId: "90000",
+    workItem: "WO-OPS-CAPACITY",
+    branch: "codex/capacity",
+    conflictKeys: ["task:capacity"],
+    owner: OWNER,
+    acquiredAt: BASE_TIME,
+    lastTouchedAt: BASE_TIME,
+    expiresAt: BASE_TIME + LEASE_TTL_MS,
+  }];
+  state.receipts = Array.from({ length: MAX_RECEIPTS }, (_, index) => ({
     requestId: String(index + 1),
     requestHash: "a".repeat(64),
     operation: "release",
@@ -222,11 +234,49 @@ test("receipt capacity fails closed without evicting prior idempotency records",
     result: "REFUSED_EXPIRED_OR_UNKNOWN",
     recordedAt: BASE_TIME,
   }));
-  assert.throws(() => applyOperation(state, {
-    operation: "release", requestId: "90000", actor: OWNER, leaseId: "90000",
-  }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
-  assert.equal(state.receipts.length, 8_192);
+  const operations = [
+    { operation: "claim", requestId: "90001", actor: OWNER, workItem: "WO-OPS-NEW", branch: "codex/new", conflictKeys: ["task:new"] },
+    { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" },
+    { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" },
+  ];
+  for (const request of operations) {
+    assert.throws(() => applyOperation(state, request, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+  }
+  assert.equal(state.receipts.length, MAX_RECEIPTS);
   assert.equal(state.receipts[0].requestId, "1");
+  assert.equal(state.activeLeases.length, 1);
+});
+
+test("status warns before receipt capacity and reports the exact count", () => {
+  const state = emptyState();
+  state.updatedAt = BASE_TIME;
+  state.receipts = Array.from({ length: RECEIPT_WARNING_THRESHOLD - 1 }, (_, index) => ({
+    requestId: String(index + 1),
+    requestHash: "a".repeat(64),
+    operation: "release",
+    leaseId: String(index + 1),
+    result: "REFUSED_EXPIRED_OR_UNKNOWN",
+    recordedAt: BASE_TIME,
+  }));
+  assert.deepEqual(stateView(state, BASE_TIME), {
+    generation: 0,
+    activeCount: 0,
+    maximumActiveClaims: MAX_ACTIVE_CLAIMS,
+    receiptCount: RECEIPT_WARNING_THRESHOLD - 1,
+    receiptCapacity: MAX_RECEIPTS,
+    receiptCapacityWarning: false,
+    leases: [],
+    observedAt: BASE_TIME,
+  });
+  state.receipts.push({
+    requestId: String(RECEIPT_WARNING_THRESHOLD),
+    requestHash: "a".repeat(64),
+    operation: "release",
+    leaseId: String(RECEIPT_WARNING_THRESHOLD),
+    result: "REFUSED_EXPIRED_OR_UNKNOWN",
+    recordedAt: BASE_TIME,
+  });
+  assert.equal(stateView(state, BASE_TIME).receiptCapacityWarning, true);
 });
 
 test("invalid owner, branch, request ID, and conflict data fail before admission", () => {
@@ -280,9 +330,93 @@ test("workflow status returns only an encrypted receipt", async () => {
     generation: 0,
     activeCount: 0,
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
+    receiptCount: 0,
+    receiptCapacity: MAX_RECEIPTS,
+    receiptCapacityWarning: false,
     leases: [],
     observedAt: BASE_TIME,
   });
+});
+
+test("missing state ref refuses mutation unless the owner explicitly bootstraps a first claim", async () => {
+  const valid = {
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1610",
+    NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  };
+  const claimEnvelope = prepareRequest({
+    operation: "claim", workItem: "WO-OPS-BOOTSTRAP", branch: "codex/bootstrap", conflictKeys: ["task:bootstrap"],
+  }, TEST_ENCRYPTION_KEY, "1611");
+  const missingRef = async () => new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  const calls = [];
+  await assert.rejects(run({ ...valid, INPUT_REQUEST_ENVELOPE: claimEnvelope }, async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    return missingRef();
+  }), /STATE_REF_MISSING/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.method, "GET");
+
+  const releaseEnvelope = prepareRequest({ operation: "release", leaseId: "1612" }, TEST_ENCRYPTION_KEY, "1613");
+  await assert.rejects(run({
+    ...valid,
+    INPUT_REQUEST_ENVELOPE: releaseEnvelope,
+    NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
+  }, missingRef), /STATE_REF_MISSING/);
+});
+
+test("explicit bootstrap creates only the initial state for a first claim", async () => {
+  const requestEnvelope = prepareRequest({
+    operation: "claim", workItem: "WO-OPS-BOOTSTRAP-INIT", branch: "codex/bootstrap-init", conflictKeys: ["task:bootstrap-init"],
+  }, TEST_ENCRYPTION_KEY, "1620");
+  const calls = [];
+  const env = {
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1621",
+    INPUT_REQUEST_ENVELOPE: requestEnvelope,
+    NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  };
+  const result = await run(env, async (url, init) => {
+    const parsed = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    const key = `${init.method} ${parsed.pathname}`;
+    calls.push({ key, body });
+    const value = key.endsWith("/git/blobs") ? { sha: "d".repeat(40) }
+      : key.endsWith("/git/trees") ? { sha: "e".repeat(40) }
+        : key.endsWith("/git/commits") ? { sha: "f".repeat(40) }
+          : key.endsWith("/git/refs") ? { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "f".repeat(40) } }
+            : {};
+    const status = key.endsWith(`/git/ref/heads/${STATE_BRANCH}`) ? 404
+      : (init.method === "POST" ? 201 : 200);
+    return new Response(JSON.stringify(value), { status, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  });
+  const receipt = decryptJson(result.envelope, TEST_ENCRYPTION_KEY, "receipt");
+  assert.equal(result.success, true);
+  assert.equal(receipt.result, "CLAIMED");
+  assert.equal(receipt.stateBranchInitialized, true);
+  assert.equal(receipt.state.generation, 1);
+  assert.equal(receipt.state.activeCount, 1);
+  assert.equal(calls.filter(({ key }) => key === "POST /repos/cinamoncandy/NUSA/git/refs").length, 1);
+
+  const replayCalls = [];
+  await assert.rejects(run({ ...env, NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: undefined }, async (url, init) => {
+    replayCalls.push({ url: new URL(url), init });
+    return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  }), /STATE_REF_MISSING/);
+  assert.equal(replayCalls.length, 1);
+  assert.equal(replayCalls[0].init.method, "GET");
 });
 
 test("workflow exposes only an encrypted request input and an environment-scoped key", () => {
@@ -291,6 +425,7 @@ test("workflow exposes only an encrypted request input and an environment-scoped
   assert.match(workflow, /environment: nusa-wip-lease-state/);
   assert.ok(workflow.includes("github.triggering_actor == github.repository_owner"));
   assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: \$\{\{ secrets\.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY \}\}/);
+  assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: \$\{\{ vars\.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP \}\}/);
   assert.doesNotMatch(workflow, /inputs\.(?:operation|work_item|branch|lease_id|conflict_keys)/);
   assert.match(workflow, /run: node scripts\/github-wip-lease\.js/);
 });

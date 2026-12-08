@@ -71,10 +71,13 @@ function makeGithubStore({ token, repository, encryptionKey, fetchImpl = fetch }
   }
 
   return {
-    async read() {
+    async read({ allowUninitialized = false } = {}) {
       const { response, value } = await call(`/git/ref/heads/${STATE_BRANCH}`);
       const serverNow = parseServerTime(response);
-      if (response.status === 404) return { sha: null, treeSha: null, state: emptyState(), serverNow };
+      if (response.status === 404) {
+        if (!allowUninitialized) fail("STATE_REF_MISSING");
+        return { sha: null, treeSha: null, state: emptyState(), serverNow };
+      }
       if (!response.ok || !value?.object?.sha || !/^[a-f0-9]{40}$/.test(value.object.sha)) fail(`STATE_REF_READ_FAILED_${response.status}`);
       if (value.ref !== `refs/heads/${STATE_BRANCH}`) fail("STATE_REF_IDENTITY_INVALID");
       const sha = value.object.sha;
@@ -145,12 +148,16 @@ async function run(env = process.env, fetchImpl = fetch) {
   if (request.operation !== "status" && env.NUSA_GITHUB_WIP_LEASE_ENABLED !== "true") fail("MUTATION_DISABLED");
   const store = makeGithubStore({ token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, encryptionKey, fetchImpl });
   if (request.operation === "status") {
-    const snapshot = await store.read();
+    const snapshot = await store.read({ allowUninitialized: true });
     const result = { operation: "status", stateBranchInitialized: snapshot.sha !== null, ...stateView(snapshot.state, snapshot.serverNow) };
     return { envelope: encryptJson(result, encryptionKey, "receipt"), success: true };
   }
 
-  const result = await mutateWithCompareAndSwap(store, request, env.GITHUB_REPOSITORY_OWNER);
+  const allowInitialStateCreation = request.operation === "claim"
+    && env.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP === "true";
+  const result = await mutateWithCompareAndSwap(store, request, env.GITHUB_REPOSITORY_OWNER, {
+    allowUninitialized: allowInitialStateCreation,
+  });
   const view = stateView(result.state, result.serverNow);
   const active = view.leases.some((lease) => lease.leaseId === result.receipt.leaseId);
   const resultCode = ["CLAIMED", "RENEWED"].includes(result.receipt.result) && !active

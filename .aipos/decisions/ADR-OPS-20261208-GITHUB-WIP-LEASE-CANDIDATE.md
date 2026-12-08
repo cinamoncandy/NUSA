@@ -18,9 +18,16 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 - A fixed maximum of two active repository-work claims.
 - One-hour lease TTL, derived from GitHub's REST `Date` response; an absent or invalid clock refuses mutation.
 - A random request ID is encrypted with the request; reusing the same envelope is idempotent across workflow reruns and repeat dispatches.
+- A missing state ref is not treated as empty state for mutation. `status` may report an uninitialized ref, but mutations fail with `STATE_REF_MISSING` unless this is the initial `claim` and the owner has temporarily set `NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true`. After the first ref is created and verified, the owner removes that variable. State-ref protection must prevent deletion and force-push so a missing ref cannot silently reopen bootstrap.
 - Duplicate work item, branch, conflict key, or capacity exhaustion refuses admission.
 - Read, claim, renew, and release require the repository owner and the default `main` ref. Mutations also require an explicit repository variable.
 - No scheduler, automatic task selection, code execution, PR creation, merge, release, deployment, or trading permission.
+
+## Receipt capacity and recovery
+
+- Status exposes the receipt count and an early warning beginning at 7,500 of 8,192 records. At 8,192, every new mutation, including renew and release, fails closed; prior receipts are never evicted.
+- At the warning, stop starting new work and arrange the separately reviewed owner-controlled recovery migration before the hard cap. If the cap is reached, active claims expire within one hour but no new mutation can be recorded.
+- Recovery must not delete or reset the state ref. A separately reviewed migration must disable mutation, capture the exact ref SHA, decrypt and validate state with the old key, retain still-active leases, create a new key, clear old receipts only as part of that key rotation, increment state generation, re-encrypt state, and update by non-force compare-and-swap. Verify the new state before replacing the environment secret; retire the old key so old request envelopes cannot be replayed. This candidate does not include or authorize that migration tool.
 
 ## Key lifecycle and confidentiality
 
