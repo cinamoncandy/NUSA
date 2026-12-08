@@ -206,6 +206,24 @@ export function irisIndex(phase: number): number {
 }
 
 /**
+ * Event ring (owner 2026-12-08): when a new decision or a real fill arrives, one thin ring leaves the edge of the ball, grows a
+ * little (still inside the canvas: 0.42 * 1.15 < 0.5 of the width) and fades out. The ball itself never changes size. Pure: nothing
+ * shows without a ring age, so the ball never rings by itself.
+ */
+export const LATTICE_EVENT_RING_MS = 1600;
+export const LATTICE_EVENT_RING_GROWTH = 0.15;
+
+export interface EventRingState { readonly radiusScale: number; readonly alpha: number }
+
+/** Ring radius (as a multiple of the ball radius) and opacity `ms` after the event, or null outside the window. */
+export function eventRing(ms: number): EventRingState | null {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_EVENT_RING_MS) return null;
+  const k = ms / LATTICE_EVENT_RING_MS;
+  const eased = 1 - (1 - k) * (1 - k);
+  return { radiusScale: 1 + LATTICE_EVENT_RING_GROWTH * eased, alpha: Math.min(1, ms / 80) * Math.pow(1 - k, 1.3) };
+}
+
+/**
  * Core sphere (owner 2026-12-08): a small, sparse, dark wireframe ball inside the main ball. It turns the other way at
  * LATTICE_CORE_TURN of the main speed, so it follows the turning angle only (still when the main ball is still), and a new decision
  * lights a few of its nodes for LATTICE_CORE_MS. Pure: no randomness, no clock. The main ball's size and nodes never change.
