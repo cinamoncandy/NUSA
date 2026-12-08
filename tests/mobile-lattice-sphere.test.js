@@ -224,58 +224,6 @@ test("owner 2026-12-08 (neural links and thinking dots): event-bound only; short
   assert.ok(b2 > b0 && b2 > b1, "the third dot leads at two steps");
 });
 
-test("owner 2026-12-08 (event ring): a new decision (pink) or a real fill (red) sends one thin ring out from the ball's edge that grows a little and fades; nothing otherwise", () => {
-  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model.slice(model.indexOf("Event ring (owner")), /Math\.random|Date\.now/, "pure");
-  assert.match(src, /moving && live \? rings\.current\.flatMap/, "only with motion allowed and live data");
-  assert.match(src, /R = size \* 0\.42;/, "the ball keeps its radius");
-  assert.match(src, /filter\(\(p\) => !p\.order\)\.map\(\(p\) => \(\{ born: p\.born, kind: "DECISION"/, "decisions ring, orders do not");
-  assert.match(src, /fillRise\(lastFills\.current, fillCount\)/, "only a real rise of the fill count rings");
-  assert.match(src, /e\.fill \? latticePalette\.fill : latticePalette\.ice/, "colour-meaning rule: fill mint, decision ice");
-  assert.equal(m.eventRing(-1), null);
-  assert.equal(m.eventRing(m.LATTICE_EVENT_RING_MS + 1), null);
-  assert.equal(m.eventRing(Number.NaN), null);
-  const start = m.eventRing(0), mid = m.eventRing(m.LATTICE_EVENT_RING_MS / 2), end = m.eventRing(m.LATTICE_EVENT_RING_MS);
-  assert.equal(start.radiusScale, 1, "leaves from the edge");
-  assert.equal(start.alpha, 0);
-  assert.ok(mid.radiusScale > 1 && mid.radiusScale < end.radiusScale, "grows");
-  assert.ok(Math.abs(end.radiusScale - (1 + m.LATTICE_EVENT_RING_GROWTH)) < 1e-12);
-  assert.ok(mid.alpha > 0 && mid.alpha < 1 && end.alpha === 0, "fades out");
-  assert.ok(0.42 * (1 + m.LATTICE_EVENT_RING_GROWTH) + 0.01 < 0.5, "stays inside the canvas");
-  for (let ms = 0; ms <= m.LATTICE_EVENT_RING_MS; ms += 40) { const e = m.eventRing(ms); assert.ok(e.alpha >= 0 && e.alpha <= 1); }
-});
-
-test("owner 2026-12-08 (core sphere): a small sparse dark ball inside, turning the other way; a new decision lights a few of its nodes; the main ball is untouched", () => {
-  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model.slice(model.indexOf("Core sphere (owner")), /Math\.random|Date\.now/, "pure");
-  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius for the main ball");
-  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order\)\.map\(\(p\) => now - p\.born\)\.filter\(\(ms\) => ms >= 0 && ms <= LATTICE_CORE_MS\)/, "the flash needs motion and live data, decisions only");
-  const lat = m.buildLattice(), core = m.buildCore();
-  assert.equal(lat.vertices.length, m.LATTICE_NODE_COUNT, "the main lattice is unchanged");
-  assert.equal(lat.edges.length, m.LATTICE_EDGE_COUNT);
-  assert.equal(core.vertices.length, 42);
-  assert.equal(core.edges.length, 120);
-  assert.equal(m.buildCore(), core, "built once");
-  for (const v of core.vertices) assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-9);
-  assert.ok(m.LATTICE_CORE_SCALE > 0.25 && m.LATTICE_CORE_SCALE < 0.45, "a small core");
-  assert.equal(m.coreYaw(m.LATTICE_REST_YAW), m.LATTICE_REST_YAW, "same rest pose, still when the ball is still");
-  assert.equal(m.coreYaw(Number.NaN), m.LATTICE_REST_YAW);
-  const a = m.coreYaw(m.LATTICE_REST_YAW + 1) - m.LATTICE_REST_YAW;
-  assert.ok(a < 0 && Math.abs(a) < 1, "the other way, slower");
-  assert.equal(m.coreFlash(-1), 0);
-  assert.equal(m.coreFlash(m.LATTICE_CORE_MS + 1), 0);
-  assert.equal(m.coreFlash(Number.NaN), 0);
-  assert.equal(m.coreFlash(0), 0);
-  assert.ok(m.coreFlash(150) > m.coreFlash(1200), "quick in, slow out");
-  const projected = core.vertices.map((v) => m.rotate(v, m.coreYaw(m.LATTICE_REST_YAW), m.LATTICE_CORE_TILT));
-  const lit = m.coreLitNodes(projected);
-  assert.equal(lit.length, m.LATTICE_CORE_LIT_NODES);
-  assert.ok(lit.every((i) => projected[i][2] > 0.15), "only front-facing nodes");
-  assert.deepEqual(m.coreLitNodes(projected), lit, "deterministic");
-  assert.equal(m.coreLitNodes(projected, Number.NaN).length, 0);
-  assert.equal(m.coreLitNodes(projected, 1000).length <= 16, true, "capped");
-});
-
 test("owner 2026-12-08 (neural firing): a new decision's signal runs along the lattice edges hop by hop, on some branches, fading behind the wavefront; brightness only", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
   assert.doesNotMatch(model.slice(model.indexOf("Neural firing (owner")), /Math\.random|Date\.now/, "pure");
@@ -313,7 +261,7 @@ test("owner 2026-12-08 (neural firing): a new decision's signal runs along the l
   for (let ms = 0; ms <= m.LATTICE_NEURAL_MS; ms += 50) for (let hop = 0; hop < 12; hop += 1) { const v = m.nodeFire(ms, hop), e = m.edgeFire(ms, hop, hop + 1); assert.ok(v >= 0 && v <= 1 && e >= 0 && e <= 1); }
 });
 
-test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention; mint exists in the lattice palette and the rings use it", () => {
+test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention; mint exists in the lattice palette", () => {
   const ds = read("designSystem.ts");
   assert.match(ds, /fill: "#7CE3B0"/);
   assert.match(ds, /auroraLow: "rgba\(162,173,184,0\.07\)"/, "the background's low wash is neutral grey, not blue-violet");
@@ -326,4 +274,15 @@ test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot 
   assert.doesNotMatch(kit, /p\.moveTo\(x, 0\)/, "the line grid is gone");
   assert.match(icons, /active && paths\[0\]\?\.path != null \? <Path path=\{paths\[0\]\.path\} style="fill"/, "the selected icon has a soft fill");
   assert.match(icons, /strokeWidth=\{1\.8\}/);
+});
+
+test("owner 2026-12-08: the edge ring and the core sphere were removed; the neural firing, the thinking dots and the node colours remain", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(src, /eventRing|rings\.current|LATTICE_EVENT_RING|fillRise|buildCore|coreYaw|coreFlash|coreLit|scene\.core/, "no edge ring and no core in the component");
+  assert.doesNotMatch(model, /eventRing|LATTICE_EVENT_RING|buildCore|LATTICE_CORE|coreYaw|coreFlash|coreLitNodes/, "none of their helpers remain");
+  assert.equal(m.buildLattice().vertices.length, m.LATTICE_NODE_COUNT, "the main lattice is unchanged");
+  assert.equal(typeof m.hopDistances, "function", "the neural firing stays");
+  assert.equal(typeof m.thinkingDots, "function", "the thinking dots stay");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
 });
