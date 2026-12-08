@@ -1,0 +1,29 @@
+current_cp2_nonce_fixture_portability_20261208:
+  work_order: WO-TEST-20261208-CP2-NONCE-FIXTURE-PORTABILITY
+  status: IN_PROGRESS
+  phase: LOCAL_VALIDATED_PENDING_CI
+  branch: codex/wo-test-20261208-cp2-nonce-fixture-portability
+  base_sha: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
+  scope: test_only_nonce_fixture_write_permission_before_synthetic_byte_tampering
+  production_changes: none
+  paper_runtime: untouched
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    realOrderAuthority: false
+    aiAuthority: ZERO_AUTHORITY
+    fail_closed: true
+  reproduction:
+    pre_fix: FAIL_EACCES_ON_MODE_0444_TEMP_NONCE_FILE
+    tested_as: unprivileged_linux_agent
+    post_fix: PASS_FOCUSED_TEST_1_OF_1
+  verification:
+    focused_test_after_fix: PASS_1_OF_1_GRANT_INTEGRITY_ASSERTION_PRESERVED
+    commissioning_authority_boundary_permit_suites: PASS_175_OF_175_ACROSS_10_FILES
+    build: PASS_CHANGED_TEST_GATE_SKIPPED_OUTSIDE_PRIMARY_CI
+    preflight: PASS_NODE24_PORTABILITY_PLATFORM_ANDROID_AIPOS_YAML
+    validate_full: PASS
+    exact_head_ci: PENDING
+    non_author_review: REQUIRED
+  next: Commit and push this branch, open one Draft PR, then verify exact-head CI and obtain fresh non-author review. Keep Draft; do not approve, merge, grant, or deploy.
