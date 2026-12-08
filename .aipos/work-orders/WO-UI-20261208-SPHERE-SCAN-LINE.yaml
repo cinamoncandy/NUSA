@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-SCAN-LINE
+title: "지금 판단 구: scan line on a new decision"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-scan-line
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner chose proposal 1, the scan line."
+objective: "When a new decision arrives, one thin band of light sweeps down the ball once (1.4 s); node brightness and a soft band only."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure scanPosition, scanEnvelope, scanLight, LATTICE_SCAN_MS."
+  - "apps/mobile/src/latticeSphere.tsx: scan age from decision pulses (not orders), gated moving && live; band clipped to the ball."
+  - "tests/mobile-lattice-sphere.test.js: one test."
+not_changed:
+  - "Ball radius, node positions, pulses, afterglow, glass, blur, aurora, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word."
+unverified: "No device rendering was inspected; the clip and band strength may need tuning."

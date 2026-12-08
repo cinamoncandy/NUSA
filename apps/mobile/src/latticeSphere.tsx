@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_BACK_BLUR, LATTICE_IRIS_COLORS, LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, grainPoints, irisIndex, irisPhase, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_SCAN_MS, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, grainPoints, irisIndex, irisPhase, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, scanEnvelope, scanLight, scanPosition, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -117,6 +117,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     // The afterglow shows only with motion allowed and live data; it changes brightness, never positions.
     const glows = lattice.vertices.map((v) => (moving && live ? afterglow(v, trails.current, now) : { glow: 0, order: false }));
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
+    // Scan line: only with motion allowed and live data, one sweep per new decision (not per order).
+    const scanAges = moving && live ? shown.filter((p) => !p.order).map((p) => now - p.born).filter((ms) => ms >= 0 && ms <= LATTICE_SCAN_MS) : [];
+    const newest = scanAges.length === 0 ? null : Math.min(...scanAges);
+    const band = newest == null ? null : { y: cy - (scanPosition(newest) ?? 0) * R, alpha: scanEnvelope(newest) };
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
     for (const [a, b] of lattice.edges) {
@@ -126,12 +130,12 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const nodes = lattice.vertices.map((v, i) => {
       const l = lights[i]!;
       const g = glows[i]!;
-      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: Math.min(1, Math.max(l.light, live ? wash : 0, g.glow)), pink: (l.order > 0.15 && l.order >= l.light * 0.6) || (g.order && g.glow > l.light) };
+      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: Math.min(1, Math.max(l.light, live ? wash : 0, g.glow, scanAges.reduce((m, ms) => Math.max(m, scanLight(P[i]![1], ms)), 0))), pink: (l.order > 0.15 && l.order >= l.light * 0.6) || (g.order && g.glow > l.light) };
     });
     // Plain nodes are drawn as a few point sets by depth; only the lit ones become separate circles.
     const plain = BUCKETS.map(() => [] as { x: number; y: number }[]);
     // Holographic tint: with live data, plain front nodes are grouped by tint colour and depth; the rest stay in `plain`.
-    const iris = LATTICE_IRIS_COLORS.map(() => BUCKETS.map(() => [] as { x: number; y: number }[]));
+    const iris = Array.from({ length: LATTICE_IRIS_COUNT }, () => BUCKETS.map(() => [] as { x: number; y: number }[]));
     const lit: typeof nodes = [];
     for (const n of nodes) {
       if (n.l > 0.05 && n.z > -0.2) { lit.push(n); continue; }
@@ -139,7 +143,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    return { cx, cy, R, front, back, plain, iris, lit, band, clip: Skia.Path.Make().addCircle(cx, cy, R), tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -181,14 +185,20 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       </Group>
       <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
       <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22}>
-        {live ? <LinearGradient start={vec(scene.cx - scene.R * Math.cos(scene.tintAngle), scene.cy - scene.R * Math.sin(scene.tintAngle))} end={vec(scene.cx + scene.R * Math.cos(scene.tintAngle), scene.cy + scene.R * Math.sin(scene.tintAngle))} colors={["#BFEFF7", "#D2D0FF", "#F1D2F0", "#BFEFF7"]} /> : null}
+        {live ? <LinearGradient start={vec(scene.cx - scene.R * Math.cos(scene.tintAngle), scene.cy - scene.R * Math.sin(scene.tintAngle))} end={vec(scene.cx + scene.R * Math.cos(scene.tintAngle), scene.cy + scene.R * Math.sin(scene.tintAngle))} colors={[latticePalette.iris[0]!, latticePalette.iris[1]!, latticePalette.iris[2]!, latticePalette.iris[0]!]} /> : null}
       </Path>
       {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
-      {scene.iris.map((buckets, h) => buckets.map((pts, b) => pts.length === 0 ? null : <Points key={`i${h}-${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={LATTICE_IRIS_COLORS[h]!} opacity={nodeOpacity(BUCKETS[b]!.z, live)} />))}
+      {scene.iris.map((buckets, h) => buckets.map((pts, b) => pts.length === 0 ? null : <Points key={`i${h}-${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={latticePalette.iris[h]!} opacity={nodeOpacity(BUCKETS[b]!.z, live)} />))}
       {/* Glass shell: a faint translucent skin (no highlight spot: owner 2026-12-08), so the front nodes read as in front of it. */}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
       </Circle>
+      {/* Scan line: one soft band of light sweeping down the ball when a decision arrives (nothing otherwise). */}
+      {scene.band == null ? null : <Group clip={scene.clip}>
+        <Rect x={scene.cx - scene.R} y={scene.band.y - scene.R * 0.12} width={scene.R * 2} height={scene.R * 0.24} opacity={scene.band.alpha}>
+          <LinearGradient start={vec(0, scene.band.y - scene.R * 0.12)} end={vec(0, scene.band.y + scene.R * 0.12)} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0.38)", "rgba(191,233,255,0)"]} />
+        </Rect>
+      </Group>}
       {/* Film grain: fine static dots over the ball, under the lit event nodes so those stay crisp. */}
       <Group clip={grain.clip} opacity={live ? 1 : legible ? 0.6 : 0.4}>
         <Points points={grain.light as { x: number; y: number }[]} mode="points" style="stroke" strokeWidth={1} color="rgba(255,255,255,0.10)" />

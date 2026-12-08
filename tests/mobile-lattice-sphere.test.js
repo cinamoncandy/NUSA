@@ -215,11 +215,11 @@ test("owner 2026-12-08 (holographic tint and film grain): a faint colour shift o
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.match(src, /if \(live && b >= 1\) \{ iris\[/, "only with live data, only plain front nodes; lit nodes keep their event colours");
   assert.match(src, /n\.pink \? wavePalette\.pink : latticePalette\.flash/, "event colours are unchanged");
-  for (const [x, y, yaw] of [[0, 0, 0], [-1, 1, 5], [1, -1, -5], [0.3, 0.2, 100]]) { const p = m.irisPhase(x, y, yaw); assert.ok(p >= 0 && p < 1); const i = m.irisIndex(p); assert.ok(i >= 0 && i < m.LATTICE_IRIS_COLORS.length); }
+  for (const [x, y, yaw] of [[0, 0, 0], [-1, 1, 5], [1, -1, -5], [0.3, 0.2, 100]]) { const p = m.irisPhase(x, y, yaw); assert.ok(p >= 0 && p < 1); const i = m.irisIndex(p); assert.ok(i >= 0 && i < m.LATTICE_IRIS_COUNT); }
   assert.equal(m.irisPhase(Number.NaN, Number.NaN, Number.NaN), m.irisPhase(0, 0, 0), "bad input is the neutral phase");
   assert.notEqual(m.irisPhase(-0.8, 0, 0), m.irisPhase(0.8, 0, 0), "it varies across the ball");
   assert.equal(m.irisIndex(Number.NaN), 0);
-  assert.equal(m.irisIndex(0.9999999), m.LATTICE_IRIS_COLORS.length - 1);
+  assert.equal(m.irisIndex(0.9999999), m.LATTICE_IRIS_COUNT - 1);
   const g = m.grainPoints(500, 7), g2 = m.grainPoints(500, 7);
   assert.equal(g.length, 500);
   assert.deepEqual(g, g2, "the same dots every time");
@@ -228,4 +228,26 @@ test("owner 2026-12-08 (holographic tint and film grain): a faint colour shift o
   assert.equal(m.grainPoints(-3, 1).length, 0);
   assert.equal(m.grainPoints(Number.NaN, 1).length, 0);
   assert.equal(m.grainPoints(10_000_000, 1).length, 4000, "capped");
+});
+
+test("owner 2026-12-08 (scan line): a new decision sends one thin band of light down the ball; nothing without a scan, brightness only", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Scan line (owner")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order\)/, "only with motion and live data, once per decision, not per order");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.equal(m.scanPosition(-1), null);
+  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS + 1), null);
+  assert.equal(m.scanPosition(Number.NaN), null);
+  assert.equal(m.scanPosition(0), 1, "starts at the top");
+  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS), -1, "ends at the bottom");
+  assert.equal(m.scanLight(0, -5), 0, "no scan, no light");
+  assert.equal(m.scanLight(0.5, m.LATTICE_SCAN_MS + 5), 0, "gone after the sweep");
+  assert.equal(m.scanLight(Number.NaN, 100), 0);
+  const mid = m.LATTICE_SCAN_MS / 2;
+  assert.ok(Math.abs(m.scanLight(0, mid) - m.LATTICE_SCAN_PEAK) < 1e-9, "full strength where the band is, half way down");
+  assert.ok(m.scanLight(0.9, mid) < 0.01, "far from the band stays dark");
+  assert.equal(m.scanEnvelope(0), 0);
+  assert.ok(Math.abs(m.scanEnvelope(mid) - 1) < 1e-12);
+  assert.ok(m.scanEnvelope(m.LATTICE_SCAN_MS * 0.1) < m.scanEnvelope(mid), "fades in");
+  for (let ms = 0; ms <= m.LATTICE_SCAN_MS; ms += 50) for (const y of [-1, -0.3, 0, 0.7, 1]) { const v = m.scanLight(y, ms); assert.ok(v >= 0 && v <= m.LATTICE_SCAN_PEAK + 1e-9); }
 });

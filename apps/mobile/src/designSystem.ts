@@ -112,6 +112,8 @@ export const latticePalette = Object.freeze({
   ice: "#BFE9FF",
   flash: "#FFFFFF",
   markerFill: "#0B0D10",
+  /** Holographic tint steps (owner 2026-12-08): cyan, violet, pink, mint. Only the plain front nodes and lines use them. */
+  iris: Object.freeze(["#BFEFF7", "#D2D0FF", "#F1D2F0", "#C9F2E8"]),
 });
 
 export const wavePalette = Object.freeze({
