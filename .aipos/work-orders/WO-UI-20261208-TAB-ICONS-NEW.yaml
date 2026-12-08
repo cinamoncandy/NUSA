@@ -1,0 +1,27 @@
+id: WO-UI-20261208-TAB-ICONS-NEW
+title: "Menu: a new, more refined tab icon set"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-tab-icons
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked to improve the menu icons, then to make the icons new and refined."
+objective: "The tab icons drew small glyphs inside a shared sphere outline, so the lock, arrows and chart were hard to read at 24 px. New set: sphere with a lit node (지금), flask (Lab), padlock with keyhole (실거래), two-way arrows (선물), node list (기록); bright main stroke, fainter secondary strokes, no outline behind."
+change:
+  - "apps/mobile/src/tabIconsModel.ts: new TAB_ICON_PATHS (drawing code, colours and the selected fill are unchanged)."
+  - "tests/mobile-tab-icons.test.js: new-set pins."
+not_changed:
+  - "Data, PAPER paths, Risk, permissions, capital, limits, host or deployment; no new dependency."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering inspected; the preview was a web SVG mock-up, not the Skia result."
