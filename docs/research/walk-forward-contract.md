@@ -266,7 +266,8 @@ selected candidate test run, and one fixed 5/20 benchmark run per window. The ve
 recomputes the declared upper bound and observed run counts from the request and result.
 This records model backtest runs; cash and buy-and-hold are reference baselines, not
 searched parameter candidates. The search-adjustment record includes a one-sided exact
-sign-test statistic and a lifetime alpha-spending threshold per declared candidate.
+sign-test statistic and a caller-selected-snapshot Bonferroni threshold per declared candidate;
+this is exploratory and does not establish lifetime family-wise accounting.
 That statistic is conditional on independent OOS window signs, an assumption that is
 not verified here; any would-be statistical signal is therefore blocked. A circular
 moving-block bootstrap reports a maximum tail fraction across predeclared block lengths
