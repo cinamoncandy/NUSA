@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AmbientTone } from "./sparklineModel";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { Canvas, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
+import { Canvas, Group, LinearGradient, Path, Points, RadialGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
 import { aiIslandMotion, aiIslandPalette, readableFont } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
 import { calmColors } from "./uiKitModel";
@@ -42,6 +42,13 @@ export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width
     <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(0, height * 0.9)} r={width * 0.9} colors={[aiIslandPalette.auroraLow, "transparent"]} />
     </Rect>
+    {/* Two soft ice lights behind the cards (middle left, lower right): glass picks up their light. */}
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width * 0.1, height * 0.55)} r={width * 0.75} colors={[aiIslandPalette.orbMid, "transparent"]} />
+    </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width * 0.95, height * 0.82)} r={width * 0.85} colors={[aiIslandPalette.orbLow, "transparent"]} />
+    </Rect>
     {/* layer: the dstIn mask must apply to the grid alone, not to the ground and glow drawn before it. */}
     <Group layer>
       <Points points={dots} mode="points" style="stroke" strokeCap="round" strokeWidth={1.6} color={aiIslandPalette.grid} />
@@ -67,12 +74,25 @@ export function AiRise({ index = 0, reducedMotion, style, children, testID }: { 
 
 /** A frosted glass panel: a faint fill, a hairline edge, rounded corners. */
 export function GlassPanel({ children, style, strong = false, testID }: { readonly children: React.ReactNode; readonly style?: StyleProp<ViewStyle>; readonly strong?: boolean; readonly testID?: string }) {
-  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}><GlassSheen />{children}</View>;
+  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}><GlassEdge radius={18} />{children}</View>;
 }
 
-/** The faint light over the upper part of a glass card (a sheen, not a highlight spot). Never takes touches. */
-export function GlassSheen() {
-  return <View pointerEvents="none" style={styles.sheen} />;
+/**
+ * The AI-glass finish of a card: a diagonal sheen over the body and a one-pixel gradient edge (bright top left, fading, a cool glow at the
+ * far corner). Drawn once per card as a small Skia canvas; never takes touches. Presentation only.
+ */
+export function GlassEdge({ radius }: { readonly radius: number }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
+    {size.width < 8 || size.height < 8 ? null : <Canvas style={{ width: size.width, height: size.height }}>
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
+        <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
+      </RoundedRect>
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
+        <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
+      </RoundedRect>
+    </Canvas>}
+  </View>;
 }
 
 /** The small mono label inside a panel, with an optional right-hand value. */
@@ -146,7 +166,6 @@ const styles = StyleSheet.create({
   shellBody: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
   glass: { backgroundColor: aiIslandPalette.glass, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.glassTopEdge, overflow: "hidden", paddingHorizontal: 16, paddingVertical: 14 },
-  sheen: { position: "absolute", top: 0, left: 0, right: 0, height: "46%", backgroundColor: aiIslandPalette.glassSheen },
   glassStrong: { backgroundColor: aiIslandPalette.glassStrong },
   panelLabel: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   panelLabelText: { color: aiIslandPalette.label, fontSize: readableFont(11), letterSpacing: 1 },
