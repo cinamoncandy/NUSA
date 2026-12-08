@@ -166,6 +166,17 @@ export const aiIslandPalette = Object.freeze({
   /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
   glassTopEdge: "rgba(255,255,255,0.26)",
   glassSheen: "rgba(255,255,255,0.04)",
+  /** AI glass (owner 2026-12-08): a gradient edge that is bright where light hits (top left), fades through the middle and picks up a cool ice glow at the far corner. White and ice only. */
+  glassEdgeLit: "rgba(255,255,255,0.58)",
+  glassEdgeMid: "rgba(191,233,255,0.08)",
+  glassEdgeFar: "rgba(191,233,255,0.30)",
+  /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
+  glassBodyLit: "rgba(255,255,255,0.10)",
+  glassBodyMid: "rgba(255,255,255,0.015)",
+  glassBodyFar: "rgba(143,211,242,0.06)",
+  /** Two large soft ice lights behind the cards, so translucent glass has something luminous to pick up. */
+  orbMid: "rgba(143,211,242,0.075)",
+  orbLow: "rgba(191,233,255,0.06)",
   glassStrong: "rgba(244,248,251,0.06)",
   navGlass: "rgba(5,8,13,0.92)",
   /** Frosted menu bar (owner 2026-12-08): translucent, so the screen content shows through where it scrolls under the bar. */

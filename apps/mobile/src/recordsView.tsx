@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AiBackdropFrame, GlassSheen } from "./aiKit";
+import { AiBackdropFrame, GlassEdge } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
@@ -56,7 +56,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
           onPress={() => onOpen(item.destination)}
           style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
           testID={`more-${item.destination}`}
-        ><GlassSheen />
+        ><GlassEdge radius={glassSurface.radius} />
           <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
           <View>
             <Text style={styles.tileTitle}>{item.title}</Text>
