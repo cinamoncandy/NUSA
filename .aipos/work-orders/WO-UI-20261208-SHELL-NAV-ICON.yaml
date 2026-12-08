@@ -1,5 +1,5 @@
 id: WO-UI-20261208-SHELL-NAV-ICON
-title: "Tab backdrop unified; glass menu bar and app icon upgraded"
+title: "Tab backdrop unified; glass menu bar (real blur) and app icon upgraded"
 status: IN_PROGRESS
 created: 2026-12-08
 implementation_branch: claude/ux-shell-nav-icon
@@ -12,6 +12,8 @@ change:
   - "primaryNavigation.tsx and designSystem.ts navEdge: lit selected cell and top edge, 11 px labels, 56 px cells."
   - "scripts/generate-lattice-icon.js and the 6 generated icon drawables: depth bands and a radial glow (notification and monochrome icons unchanged)."
   - "Glass menu (owner 2026-12-08): translucent navFrost bar (62%), frame transparent and pulled up by NAV_OVERLAP 30 px so the end of each screen scrolls under it; no blur library, so content shows through but is not blurred."
+  - "Glass menu (owner 2026-12-08, option B): translucent navFrost bar (62%), frame transparent and pulled up by NAV_OVERLAP 30 px so the end of each screen scrolls under it, plus a real blur layer (glassBlur.tsx, radius 16)."
+  - "New native dependency, owner-approved (\"B로\", 2026-12-08): @react-native-community/blur 4.4.1 pinned exactly (apps/mobile/package.json, pnpm-lock.yaml). Its Android build pulls Dimezis BlurView from jitpack.io (declared by the library itself). Last library release 2024-08; RN 0.86 compatibility is unproven until the Android CI build passes."
   - "tests: mobile-shell-nav-icon.test.js, mobile-home-master-shell.test.js pin updated."
 not_changed:
   - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
@@ -27,4 +29,4 @@ validation:
   - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
 acceptance:
   - "UI PR: Draft until the owner says Ready."
-unverified: "No device rendering of the screens, menu or icon was inspected. The legacy raster mipmap PNGs (below Android 8) are not regenerated; minSdk 24 uses the vectors."
+unverified: "The Android build with the new blur library has not been run locally (CI is the proof). No device rendering of the screens, menu or icon was inspected. The legacy raster mipmap PNGs (below Android 8) are not regenerated; minSdk 24 uses the vectors."

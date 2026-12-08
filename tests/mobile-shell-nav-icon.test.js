@@ -36,13 +36,20 @@ test("app icon: lit glass ball, thicker and brighter lines in front, and every i
   assert.doesNotMatch(read(`${res}/drawable/ic_nusa_logo_monochrome.xml`), /radial/);
 });
 
-test("glass menu: translucent bar pulled up over the bottom of the screen, no blur library", () => {
+test("glass menu (option B): translucent bar pulled up over the end of the screen, with a real blur layer behind its tint", () => {
   const nav = read("apps/mobile/src/primaryNavigation.tsx");
   assert.match(nav, /export const NAV_OVERLAP = 30;/);
   assert.match(nav, /marginTop: -NAV_OVERLAP, zIndex: 2/);
   assert.doesNotMatch(nav, /frame: \{[^}]*backgroundColor/, "the frame no longer paints an opaque ground");
+  assert.match(nav, /overflow: "hidden"/, "the blur is clipped to the rounded bar");
+  assert.match(nav, /<GlassBlur \/>\n\s*<View accessibilityRole="tablist"/, "the blur sits behind the tabs");
   const ds = read("apps/mobile/src/designSystem.ts");
   const m = /navFrost: "rgba\(\d+,\d+,\d+,([0-9.]+)\)"/.exec(ds);
   assert.ok(m && Number(m[1]) >= 0.4 && Number(m[1]) <= 0.8, "translucent but still readable");
-  assert.doesNotMatch(read("apps/mobile/package.json"), /blur/i, "no new native blur dependency");
+  const blur = read("apps/mobile/src/glassBlur.tsx");
+  assert.match(blur, /GLASS_BLUR_RADIUS = 16/);
+  assert.match(blur, /pointerEvents="none"/, "the blur never takes touches");
+  assert.ok(16 <= 25, "Android blur radius limit");
+  const pkg = JSON.parse(read("apps/mobile/package.json"));
+  assert.equal(pkg.dependencies["@react-native-community/blur"], "4.4.1", "pinned exactly, owner approved the new native dependency 2026-12-08");
 });

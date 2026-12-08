@@ -10,6 +10,7 @@ import { useTheme } from "./ThemeProvider";
 import { visualSystem } from "./visualSystem";
 import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
 import { TabIcon } from "./tabIcons";
+import { GlassBlur } from "./glassBlur";
 
 /** How far the bar overlaps the bottom of the screen above it (px). */
 export const NAV_OVERLAP = 30;
@@ -34,7 +35,8 @@ export function PrimaryNavigation({
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <View style={styles.frame} pointerEvents="box-none">
-    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
+    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, overflow: "hidden", borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
+      <GlassBlur />
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -65,7 +67,7 @@ export function PrimaryNavigation({
 
 const styles = StyleSheet.create({
   // A floating glass bar in the lattice language (UI v8); the selected tab is a faint lit cell with one ice node above its icon.
-  // Glass (owner 2026-12-08): the frame is transparent and pulled up by NAV_OVERLAP so the last stretch of the screen scrolls under the translucent bar. No blur library: the content shows through, not blurred.
+  // Glass (owner 2026-12-08): the frame is transparent and pulled up by NAV_OVERLAP so the last stretch of the screen scrolls under the translucent bar. The bar blurs what is behind it (GlassBlur) and keeps a translucent tint as the fallback.
   frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", marginTop: -NAV_OVERLAP, zIndex: 2 },
   navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
