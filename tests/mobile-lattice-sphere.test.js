@@ -195,6 +195,7 @@ test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ba
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.doesNotMatch(src, /Rim glow|scene\.R \* 1\.12/, "owner 2026-12-07: the rim glow was removed");
   assert.match(src, /Glass shell/, "glass shell");
+  assert.doesNotMatch(src, /rgba\(255,255,255,0\.30\)|scene\.R \* 0\.42, cy|scene\.cx - scene\.R \* 0\.42/, "owner 2026-12-08: the highlight spot was removed");
   assert.match(src, /BUCKETS\[b\]!\.z < 0 \? <BlurMask blur=\{LATTICE_BACK_BLUR\}/, "only the back nodes are blurred");
   assert.match(src, /rotate: scene\.aurora/, "the tint follows the turning angle");
   assert.doesNotMatch(src, /scene\.R \* 1\.19/, "nothing outside the canvas");
