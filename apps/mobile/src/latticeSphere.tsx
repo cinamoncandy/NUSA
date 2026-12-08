@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_SCAN_MS, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, scanEnvelope, scanLight, scanPosition, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -117,6 +117,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     // The afterglow shows only with motion allowed and live data; it changes brightness, never positions.
     const glows = lattice.vertices.map((v) => (moving && live ? afterglow(v, trails.current, now) : { glow: 0, order: false }));
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
+    // Scan line: only with motion allowed and live data, one sweep per new decision (not per order).
+    const scanAges = moving && live ? shown.filter((p) => !p.order).map((p) => now - p.born).filter((ms) => ms >= 0 && ms <= LATTICE_SCAN_MS) : [];
+    const newest = scanAges.length === 0 ? null : Math.min(...scanAges);
+    const band = newest == null ? null : { y: cy - (scanPosition(newest) ?? 0) * R, alpha: scanEnvelope(newest) };
     const xy = P.map((p) => [cx + p[0] * R, cy - p[1] * R] as const);
     const front = Skia.Path.Make(), back = Skia.Path.Make();
     for (const [a, b] of lattice.edges) {
@@ -126,7 +130,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const nodes = lattice.vertices.map((v, i) => {
       const l = lights[i]!;
       const g = glows[i]!;
-      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: Math.min(1, Math.max(l.light, live ? wash : 0, g.glow)), pink: (l.order > 0.15 && l.order >= l.light * 0.6) || (g.order && g.glow > l.light) };
+      return { x: xy[i]![0], y: xy[i]![1], z: P[i]![2], l: Math.min(1, Math.max(l.light, live ? wash : 0, g.glow, scanAges.reduce((m, ms) => Math.max(m, scanLight(P[i]![1], ms)), 0))), pink: (l.order > 0.15 && l.order >= l.light * 0.6) || (g.order && g.glow > l.light) };
     });
     // Plain nodes are drawn as a few point sets by depth; only the lit ones become separate circles.
     const plain = BUCKETS.map(() => [] as { x: number; y: number }[]);
@@ -136,7 +140,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, lit, aurora: auroraAngle(yaw) };
+    return { cx, cy, R, front, back, plain, lit, band, clip: Skia.Path.Make().addCircle(cx, cy, R), aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -179,6 +183,12 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx - scene.R * 0.42} cy={scene.cy - scene.R * 0.46} r={scene.R * 0.2} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.42, scene.cy - scene.R * 0.46)} r={scene.R * 0.2} colors={["rgba(255,255,255,0.30)", "rgba(255,255,255,0)"]} />
       </Circle>
+      {/* Scan line: one soft band of light sweeping down the ball when a decision arrives (nothing otherwise). */}
+      {scene.band == null ? null : <Group clip={scene.clip}>
+        <Rect x={scene.cx - scene.R} y={scene.band.y - scene.R * 0.12} width={scene.R * 2} height={scene.R * 0.24} opacity={scene.band.alpha}>
+          <LinearGradient start={vec(0, scene.band.y - scene.R * 0.12)} end={vec(0, scene.band.y + scene.R * 0.12)} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0.38)", "rgba(191,233,255,0)"]} />
+        </Rect>
+      </Group>}
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}

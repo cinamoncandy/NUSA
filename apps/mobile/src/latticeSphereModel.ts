@@ -206,5 +206,33 @@ export function auroraAngle(yaw: number): number {
 /** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
 export const LATTICE_BACK_BLUR = 1.2;
 
+/**
+ * Scan line (owner 2026-12-08, proposal 1): when a new decision arrives, one thin band of light sweeps down the ball from top to
+ * bottom and is gone. It lights nodes and a soft band only (brightness, never size or position). Pure: nothing happens without a
+ * scan age, so the ball never scans by itself.
+ */
+export const LATTICE_SCAN_MS = 1400;
+export const LATTICE_SCAN_PEAK = 0.85;
+const LATTICE_SCAN_HALF_WIDTH = 0.12;
+
+/** Height of the band on the ball (1 = top, -1 = bottom) `ms` after the scan began, or null outside the scan. */
+export function scanPosition(ms: number): number | null {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_SCAN_MS) return null;
+  return 1 - 2 * (ms / LATTICE_SCAN_MS);
+}
+
+/** Fade of the whole scan: 0 at both ends, 1 in the middle. */
+export function scanEnvelope(ms: number): number {
+  return scanPosition(ms) == null ? 0 : Math.sin(Math.PI * (ms / LATTICE_SCAN_MS));
+}
+
+/** Light (0..LATTICE_SCAN_PEAK) the scan puts on a node at screen height `y` (-1..1), `ms` after it began. */
+export function scanLight(y: number, ms: number): number {
+  const pos = scanPosition(ms);
+  if (pos == null || !Number.isFinite(y)) return 0;
+  const d = (y - pos) / LATTICE_SCAN_HALF_WIDTH;
+  return LATTICE_SCAN_PEAK * scanEnvelope(ms) * Math.exp(-d * d);
+}
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;

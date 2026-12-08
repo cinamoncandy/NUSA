@@ -206,3 +206,25 @@ test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ba
   assert.equal(m.auroraAngle(m.LATTICE_REST_YAW), m.auroraAngle(m.LATTICE_REST_YAW), "still when the yaw is still");
   assert.ok(m.LATTICE_BACK_BLUR > 0 && m.LATTICE_BACK_BLUR <= 2);
 });
+
+test("owner 2026-12-08 (scan line): a new decision sends one thin band of light down the ball; nothing without a scan, brightness only", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Scan line (owner")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order\)/, "only with motion and live data, once per decision, not per order");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.equal(m.scanPosition(-1), null);
+  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS + 1), null);
+  assert.equal(m.scanPosition(Number.NaN), null);
+  assert.equal(m.scanPosition(0), 1, "starts at the top");
+  assert.equal(m.scanPosition(m.LATTICE_SCAN_MS), -1, "ends at the bottom");
+  assert.equal(m.scanLight(0, -5), 0, "no scan, no light");
+  assert.equal(m.scanLight(0.5, m.LATTICE_SCAN_MS + 5), 0, "gone after the sweep");
+  assert.equal(m.scanLight(Number.NaN, 100), 0);
+  const mid = m.LATTICE_SCAN_MS / 2;
+  assert.ok(Math.abs(m.scanLight(0, mid) - m.LATTICE_SCAN_PEAK) < 1e-9, "full strength where the band is, half way down");
+  assert.ok(m.scanLight(0.9, mid) < 0.01, "far from the band stays dark");
+  assert.equal(m.scanEnvelope(0), 0);
+  assert.ok(Math.abs(m.scanEnvelope(mid) - 1) < 1e-12);
+  assert.ok(m.scanEnvelope(m.LATTICE_SCAN_MS * 0.1) < m.scanEnvelope(mid), "fades in");
+  for (let ms = 0; ms <= m.LATTICE_SCAN_MS; ms += 50) for (const y of [-1, -0.3, 0, 0.7, 1]) { const v = m.scanLight(y, ms); assert.ok(v >= 0 && v <= m.LATTICE_SCAN_PEAK + 1e-9); }
+});
