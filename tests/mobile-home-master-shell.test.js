@@ -30,7 +30,7 @@ test("bottom navigation is restrained and does not restore the legacy neon pill 
   assert.doesNotMatch(app, /borderColor: active \? appTheme\.colors\.neonBlue/);
   assert.doesNotMatch(app, /shadowColor: active \? appTheme\.colors\.neonBlue/);
   assert.doesNotMatch(app, /color: active \? appTheme\.colors\.neonTeal/);
-  assert.match(navigation, /backgroundColor: active \? theme\.colors\.primarySoft : "transparent"/);
+  assert.match(navigation, /backgroundColor: active \? aiIslandPalette\.navActive : "transparent", borderColor: active \? aiIslandPalette\.navEdge : "transparent"/, "menu upgrade 2026-12-08: the selected cell is a lit ice cell with a lit edge (still no neon)");
   assert.match(navigation, /backgroundColor: active \? latticePalette\.ice : ui\.color\.border/);
   assert.match(navigation, /color: active \? ui\.color\.text : ui\.color\.textMuted/);
   assert.match(navigation, /navigation/);

@@ -110,6 +110,15 @@ export function StageTrace({ steps, testID = "stage-trace" }: { readonly steps: 
   </View>;
 }
 
+/** The same backdrop (ground + state glow) behind a screen that has no AiShell of its own (기록, 실거래), so every tab looks alike. */
+export function AiBackdropFrame({ glow = "neutral", children }: { readonly glow?: AmbientTone; readonly children: React.ReactNode }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  return <View style={styles.shell} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
+    <AiBackdrop width={size.width} height={size.height} glow={glow} />
+    {children}
+  </View>;
+}
+
 /**
  * The common frame of every tab screen: the navy backdrop, a fixed top bar with the status chip, and the screen below it. The NUSA
  * name and island mark live in the app header (and on 지금), so the shell does not draw them again.
