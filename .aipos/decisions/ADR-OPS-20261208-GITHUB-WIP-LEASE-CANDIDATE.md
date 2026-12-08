@@ -10,12 +10,24 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 
 ## Contract
 
+- Workflow dispatch accepts one AES-256-GCM encrypted request envelope; state and workflow receipts are encrypted before being sent to or stored by GitHub. The 32-byte key is supplied only as the nusa-wip-lease-state GitHub Environment secret NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY and is never stored in the repository.
+- Authenticated encryption binds each envelope to its purpose and the fixed repository/ref/path context. Missing keys, malformed envelopes, wrong keys, wrong purposes, or authentication failures stop the operation.
+- Public repository metadata remains visible: workflow actor and timing, state-ref update timing, commit count, and approximate ciphertext size. The encrypted payload does not hide that metadata.
+- Both the original workflow actor and the actor who triggers or reruns a workflow must be the repository owner.
+
 - A fixed maximum of two active repository-work claims.
 - One-hour lease TTL, derived from GitHub's REST `Date` response; an absent or invalid clock refuses mutation.
-- Stable GitHub workflow run ID for idempotent retries.
+- A random request ID is encrypted with the request; reusing the same envelope is idempotent across workflow reruns and repeat dispatches.
 - Duplicate work item, branch, conflict key, or capacity exhaustion refuses admission.
 - Read, claim, renew, and release require the repository owner and the default `main` ref. Mutations also require an explicit repository variable.
 - No scheduler, automatic task selection, code execution, PR creation, merge, release, deployment, or trading permission.
+
+## Key lifecycle and confidentiality
+
+- Before any later rehearsal or activation, the owner must generate a random 32-byte key locally, keep a protected backup, create the nusa-wip-lease-state environment, restrict its deployment branch to main, configure the environment secret, and verify its protection rules. None of these setup actions occur in this implementation candidate.
+- Never put the key or plaintext lease details in source control, PR text, issues, workflow inputs, or public logs. Prepare and decrypt envelopes locally with the CLI helper; only the ciphertext crosses the GitHub Actions interface.
+- Key loss makes existing state unreadable. Key rotation requires a separately reviewed owner-controlled decrypt/re-encrypt migration; replacing the secret in place is not a recovery procedure.
+- Encryption protects confidentiality and integrity of stored/request/response contents, but does not provide availability against a repository writer or conceal public activity metadata.
 
 ## Boundaries
 

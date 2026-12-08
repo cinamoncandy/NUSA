@@ -1,25 +1,38 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { test } = require("node:test");
 const {
+  ENCRYPTION_SECRET_NAME,
   LEASE_TTL_MS,
   MAX_ACTIVE_CLAIMS,
+  MAX_ENCRYPTED_TEXT_BYTES,
   STATE_BRANCH,
   STATE_PATH,
   applyOperation,
+  decryptJson,
+  encryptJson,
   emptyState,
   mutateWithCompareAndSwap,
+  openRequest,
+  parseEncryptedState,
+  parseEncryptionKey,
   parseState,
+  prepareRequest,
+  serializeEncryptedState,
   serializeState,
   stateView,
   validateState,
 } = require("../scripts/lib/github-wip-lease");
-const { assertInvocation, makeGithubStore, parseServerTime } = require("../scripts/github-wip-lease");
+const { assertInvocation, makeGithubStore, parseServerTime, run } = require("../scripts/github-wip-lease");
 
 const OWNER = "cinamoncandy";
 const BASE_TIME = Date.UTC(2026, 11, 8, 12, 0, 0);
 const fakeAuthValue = "fake-token-for-test-only-123456";
+const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
 function claim(requestId, workItem, branch, conflictKeys = [`task:${workItem}`]) {
   return { operation: "claim", requestId: String(requestId), actor: OWNER, workItem, branch, conflictKeys };
@@ -47,6 +60,48 @@ function memoryStore(initial = emptyState(), now = BASE_TIME) {
 test("fixed policy is two active claims with a one-hour lease", () => {
   assert.equal(MAX_ACTIVE_CLAIMS, 2);
   assert.equal(LEASE_TTL_MS, 3_600_000);
+});
+
+test("AES-256-GCM envelope authenticates purpose, key, and ciphertext", () => {
+  const privateValue = { workItem: "WO-PRIVATE-SENTINEL", conflictKeys: ["path:private-sentinel"] };
+  const envelope = encryptJson(privateValue, TEST_ENCRYPTION_KEY, "request");
+  assert.equal(decryptJson(envelope, TEST_ENCRYPTION_KEY, "request").workItem, privateValue.workItem);
+  assert.doesNotMatch(envelope, /WO-PRIVATE-SENTINEL|private-sentinel/);
+  assert.throws(() => decryptJson(envelope, Buffer.alloc(32, 8).toString("base64"), "request"), /ENCRYPTED_PAYLOAD_INVALID/);
+  assert.throws(() => decryptJson(envelope, TEST_ENCRYPTION_KEY, "receipt"), /ENCRYPTED_PAYLOAD_INVALID/);
+  const parsed = JSON.parse(envelope);
+  parsed.tag = Buffer.alloc(16, 0).toString("base64");
+  assert.throws(() => decryptJson(`${JSON.stringify(parsed)}\n`, TEST_ENCRYPTION_KEY, "request"), /ENCRYPTED_PAYLOAD_INVALID/);
+  assert.throws(() => parseEncryptionKey("not-a-key"), /ENCRYPTION_KEY_INVALID/);
+});
+
+test("encrypted state round-trips while plaintext WIP details stay absent", () => {
+  const state = applyOperation(emptyState(), claim(98101, "WO-PRIVATE-STATE-SENTINEL", "codex/private-sentinel", ["path:private-state"]), BASE_TIME, OWNER).state;
+  const encrypted = serializeEncryptedState(state, TEST_ENCRYPTION_KEY);
+  assert.ok(Buffer.byteLength(encrypted, "utf8") <= MAX_ENCRYPTED_TEXT_BYTES);
+  assert.doesNotMatch(encrypted, /WO-PRIVATE-STATE-SENTINEL|codex\/private-sentinel|path:private-state|CLAIMED/);
+  assert.deepEqual(parseEncryptedState(encrypted, BASE_TIME, TEST_ENCRYPTION_KEY), state);
+  assert.throws(() => parseEncryptedState(encrypted, BASE_TIME, Buffer.alloc(32, 8).toString("base64")), /ENCRYPTED_PAYLOAD_INVALID/);
+});
+
+test("request preparation encrypts work details and binds the owner only at execution", () => {
+  const envelope = prepareRequest({
+    operation: "claim",
+    workItem: "WO-PRIVATE-REQUEST-SENTINEL",
+    branch: "codex/private-request",
+    conflictKeys: ["path:private-request"],
+  }, TEST_ENCRYPTION_KEY);
+  assert.doesNotMatch(envelope, /WO-PRIVATE-REQUEST-SENTINEL|codex\/private-request|path:private-request/);
+  const request = openRequest(envelope, TEST_ENCRYPTION_KEY, OWNER);
+  assert.equal(request.actor, OWNER);
+  assert.match(request.requestId, /^[1-9][0-9]{0,19}$/);
+  assert.equal(request.workItem, "WO-PRIVATE-REQUEST-SENTINEL");
+  assert.throws(() => prepareRequest({ operation: "claim", actor: "spoofed", workItem: "WO-OPS-SPOOF", branch: "codex/spoof", conflictKeys: ["path:spoof"] }, TEST_ENCRYPTION_KEY), /REQUEST_INVALID/);
+  assert.throws(() => prepareRequest({ operation: "claim", requestId: "123", workItem: "WO-OPS-SPOOF", branch: "codex/spoof", conflictKeys: ["path:spoof"] }, TEST_ENCRYPTION_KEY), /REQUEST_INVALID/);
+  assert.throws(() => openRequest(envelope, Buffer.alloc(32, 8).toString("base64"), OWNER), /ENCRYPTED_PAYLOAD_INVALID/);
+  assert.throws(() => openRequest(`${envelope}x`, TEST_ENCRYPTION_KEY, OWNER), /ENCRYPTED_PAYLOAD_INVALID|REQUEST_ENVELOPE_INVALID/);
+  const status = openRequest(prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY), TEST_ENCRYPTION_KEY, OWNER);
+  assert.deepEqual(status, { operation: "status" });
 });
 
 test("claim is idempotent for the same workflow run and never extends its lease", () => {
@@ -181,20 +236,80 @@ test("invalid owner, branch, request ID, and conflict data fail before admission
   assert.throws(() => applyOperation(emptyState(), claim(1503, "WO-OPS-54", "codex/fifty-four", ["bad key"]), BASE_TIME, OWNER), /CONFLICT_KEYS_INVALID/);
 });
 
-test("workflow invocation fails closed outside the owner, repository, or main ref", () => {
+test("workflow invocation and mutation gate fail closed outside the owner, repository, or main ref", async () => {
   const valid = {
     GITHUB_REPOSITORY: "cinamoncandy/NUSA",
     GITHUB_REPOSITORY_OWNER: OWNER,
     GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
     GITHUB_REF: "refs/heads/main",
     GITHUB_RUN_ID: "1601",
-    INPUT_OPERATION: "status",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY),
+    [ENCRYPTION_SECRET_NAME]: TEST_ENCRYPTION_KEY,
   };
   assert.doesNotThrow(() => assertInvocation(valid));
   assert.throws(() => assertInvocation({ ...valid, GITHUB_ACTOR: "other" }), /OWNER_ONLY/);
+  assert.throws(() => assertInvocation({ ...valid, GITHUB_TRIGGERING_ACTOR: "other" }), /OWNER_ONLY/);
   assert.throws(() => assertInvocation({ ...valid, GITHUB_REPOSITORY: "other/NUSA" }), /REPOSITORY_NOT_ALLOWED/);
   assert.throws(() => assertInvocation({ ...valid, GITHUB_REF: "refs/heads/topic" }), /MAIN_REF_REQUIRED/);
-  assert.throws(() => assertInvocation({ ...valid, INPUT_OPERATION: "claim", NUSA_GITHUB_WIP_LEASE_ENABLED: "false" }), /MUTATION_DISABLED/);
+  assert.throws(() => assertInvocation({ ...valid, INPUT_REQUEST_ENVELOPE: "" }), /REQUEST_ENVELOPE_REQUIRED/);
+  assert.throws(() => assertInvocation({ ...valid, [ENCRYPTION_SECRET_NAME]: "" }), /ENCRYPTION_KEY_INVALID/);
+  const privateClaim = prepareRequest({ operation: "claim", workItem: "WO-OPS-PRIVATE", branch: "codex/private", conflictKeys: ["path:private"] }, TEST_ENCRYPTION_KEY);
+  await assert.rejects(run({ ...valid, GITHUB_TOKEN: fakeAuthValue, INPUT_REQUEST_ENVELOPE: privateClaim, NUSA_GITHUB_WIP_LEASE_ENABLED: "false" }, async () => {
+    throw new Error("network must not be called when mutations are disabled");
+  }), /MUTATION_DISABLED/);
+});
+
+test("workflow status returns only an encrypted receipt", async () => {
+  const result = await run({
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1602",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY),
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  }, async () => new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } }));
+  assert.equal(result.success, true);
+  assert.doesNotMatch(result.envelope, /status|stateBranchInitialized|activeCount/);
+  assert.deepEqual(decryptJson(result.envelope, TEST_ENCRYPTION_KEY, "receipt"), {
+    operation: "status",
+    stateBranchInitialized: false,
+    generation: 0,
+    activeCount: 0,
+    maximumActiveClaims: MAX_ACTIVE_CLAIMS,
+    leases: [],
+    observedAt: BASE_TIME,
+  });
+});
+
+test("workflow exposes only an encrypted request input and an environment-scoped key", () => {
+  const workflow = readFileSync(path.join(__dirname, "../.github/workflows/github-wip-lease.yml"), "utf8");
+  assert.match(workflow, /request_envelope:/);
+  assert.match(workflow, /environment: nusa-wip-lease-state/);
+  assert.ok(workflow.includes("github.triggering_actor == github.repository_owner"));
+  assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: \$\{\{ secrets\.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY \}\}/);
+  assert.doesNotMatch(workflow, /inputs\.(?:operation|work_item|branch|lease_id|conflict_keys)/);
+  assert.match(workflow, /run: node scripts\/github-wip-lease\.js/);
+});
+
+test("local CLI prepares requests and decrypts receipts without involving workflow logs", () => {
+  const script = path.join(__dirname, "../scripts/github-wip-lease.js");
+  const env = { [ENCRYPTION_SECRET_NAME]: TEST_ENCRYPTION_KEY };
+  const input = JSON.stringify({
+    operation: "claim",
+    workItem: "WO-LOCAL-CLI-SENTINEL",
+    branch: "codex/local-cli",
+    conflictKeys: ["path:local-cli"],
+  });
+  const encryptedRequest = execFileSync(process.execPath, [script, "prepare-request"], { input, encoding: "utf8", env });
+  assert.doesNotMatch(encryptedRequest, /WO-LOCAL-CLI-SENTINEL|codex\/local-cli|path:local-cli/);
+  assert.equal(openRequest(encryptedRequest, TEST_ENCRYPTION_KEY, OWNER).workItem, "WO-LOCAL-CLI-SENTINEL");
+  const encryptedReceipt = encryptJson({ operation: "claim", leaseId: "LOCAL-RECEIPT-SENTINEL" }, TEST_ENCRYPTION_KEY, "receipt");
+  const decryptedReceipt = execFileSync(process.execPath, [script, "decrypt-response"], { input: encryptedReceipt, encoding: "utf8", env });
+  assert.match(decryptedReceipt, /LOCAL-RECEIPT-SENTINEL/);
 });
 
 test("missing or malformed GitHub Date response refuses the trusted clock", () => {
@@ -204,8 +319,8 @@ test("missing or malformed GitHub Date response refuses the trusted clock", () =
   assert.throws(() => parseServerTime({ headers: { get: () => "invalid" } }), /TRUSTED_CLOCK_UNAVAILABLE/);
 });
 
-test("GitHub adapter reads the exact state branch using the provider Date header", async () => {
-  const empty = serializeState(emptyState());
+test("GitHub adapter reads only encrypted state from the exact state branch", async () => {
+  const empty = serializeEncryptedState(emptyState(), TEST_ENCRYPTION_KEY);
   const routes = new Map([
     [`GET /repos/cinamoncandy/NUSA/git/ref/heads/${STATE_BRANCH}`, { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "a".repeat(40) } }],
     [`GET /repos/cinamoncandy/NUSA/git/commits/${"a".repeat(40)}`, { sha: "a".repeat(40), tree: { sha: "b".repeat(40) } }],
@@ -216,6 +331,7 @@ test("GitHub adapter reads the exact state branch using the provider Date header
   const store = makeGithubStore({
     token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
+    encryptionKey: TEST_ENCRYPTION_KEY,
     fetchImpl: async (url, init) => {
       calls.push({ url: new URL(url), init });
       const path = `${init.method} ${new URL(url).pathname}${new URL(url).search}`;
@@ -242,6 +358,7 @@ test("GitHub adapter updates only the fixed state ref without force", async () =
   const store = makeGithubStore({
     token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
+    encryptionKey: TEST_ENCRYPTION_KEY,
     fetchImpl: async (url, init) => {
       const parsed = new URL(url);
       const key = `${init.method} ${parsed.pathname}`;
@@ -256,6 +373,10 @@ test("GitHub adapter updates only the fixed state ref without force", async () =
   const refUpdate = calls.find((call) => call.key.startsWith("PATCH "));
   assert.deepEqual(refUpdate.body, { sha: "f".repeat(40), force: false });
   assert.equal(refUpdate.key, `PATCH /repos/cinamoncandy/NUSA/git/refs/heads/${STATE_BRANCH}`);
+  const blobBody = calls.find((call) => call.key === "POST /repos/cinamoncandy/NUSA/git/blobs").body;
+  assert.equal(blobBody.encoding, "utf-8");
+  assert.doesNotMatch(blobBody.content, /WO-OPS-71|codex\/seventy-one|CLAIMED/);
+  assert.deepEqual(parseEncryptedState(blobBody.content, BASE_TIME, TEST_ENCRYPTION_KEY), nextState);
 });
 
 test("initial state creates only an orphaned dedicated branch, never a main commit", async () => {
@@ -269,6 +390,7 @@ test("initial state creates only an orphaned dedicated branch, never a main comm
   const store = makeGithubStore({
     token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
+    encryptionKey: TEST_ENCRYPTION_KEY,
     fetchImpl: async (url, init) => {
       const parsed = new URL(url);
       const key = `${init.method} ${parsed.pathname}`;
@@ -291,6 +413,7 @@ test("a non-fast-forward GitHub ref response is a CAS miss, not a successful cla
   const store = makeGithubStore({
     token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
+    encryptionKey: TEST_ENCRYPTION_KEY,
     fetchImpl: async (url, init) => {
       const path = new URL(url).pathname;
       const values = path.endsWith("/git/blobs") ? { sha: "d".repeat(40) }

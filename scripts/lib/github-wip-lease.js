@@ -1,6 +1,6 @@
 "use strict";
 
-const { createHash } = require("node:crypto");
+const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("node:crypto");
 
 const STATE_BRANCH = "nusa-wip-lease-state";
 const STATE_PATH = "state.json";
@@ -8,8 +8,15 @@ const LEASE_TTL_MS = 60 * 60 * 1000;
 const MAX_ACTIVE_CLAIMS = 2;
 const MAX_CAS_ATTEMPTS = 5;
 const MAX_STATE_BYTES = 4 * 1024 * 1024;
+const MAX_ENCRYPTED_TEXT_BYTES = Math.ceil(MAX_STATE_BYTES * 4 / 3) + 4_096;
+const MAX_REQUEST_ENVELOPE_BYTES = 16 * 1024;
 const MAX_RECEIPTS = 8_192;
 const CANONICAL_OWNER = "cinamoncandy";
+const ENCRYPTION_SECRET_NAME = "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY";
+const ENVELOPE_VERSION = 1;
+const ENVELOPE_ALGORITHM = "AES-256-GCM";
+const ENVELOPE_PURPOSES = new Set(["state", "request", "receipt"]);
+const ENCRYPTION_CONTEXT = `NUSA GitHub WIP Lease v${ENVELOPE_VERSION}:${CANONICAL_OWNER}/NUSA:${STATE_BRANCH}:${STATE_PATH}`;
 const SHA = /^[a-f0-9]{40}$/;
 const REQUEST_ID = /^[1-9][0-9]{0,19}$/;
 const WORK_ITEM = /^[A-Za-z0-9][A-Za-z0-9._#/-]{0,127}$/;
@@ -49,6 +56,115 @@ function emptyState() {
 
 function serializeState(state) {
   return `${JSON.stringify(state, null, 2)}\n`;
+}
+
+function parseEncryptionKey(raw) {
+  if (typeof raw !== "string" || raw.trim() !== raw || !/^[A-Za-z0-9+/]{43}=$/.test(raw)) fail("ENCRYPTION_KEY_INVALID");
+  const key = Buffer.from(raw, "base64");
+  if (key.byteLength !== 32 || key.toString("base64") !== raw) fail("ENCRYPTION_KEY_INVALID");
+  return key;
+}
+
+function decodeBase64(value, expectedLength) {
+  if (typeof value !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) fail("ENCRYPTED_PAYLOAD_INVALID");
+  const decoded = Buffer.from(value, "base64");
+  if (decoded.toString("base64") !== value || (expectedLength !== undefined && decoded.byteLength !== expectedLength)) fail("ENCRYPTED_PAYLOAD_INVALID");
+  return decoded;
+}
+
+function validateEnvelope(value, expectedPurpose) {
+  if (!hasExactKeys(value, ["schemaVersion", "algorithm", "purpose", "nonce", "ciphertext", "tag"])
+    || value.schemaVersion !== ENVELOPE_VERSION
+    || value.algorithm !== ENVELOPE_ALGORITHM
+    || !ENVELOPE_PURPOSES.has(value.purpose)
+    || (expectedPurpose !== undefined && value.purpose !== expectedPurpose)) fail("ENCRYPTED_PAYLOAD_INVALID");
+  decodeBase64(value.nonce, 12);
+  const ciphertext = decodeBase64(value.ciphertext);
+  decodeBase64(value.tag, 16);
+  if (ciphertext.byteLength > MAX_STATE_BYTES) fail("ENCRYPTED_PAYLOAD_INVALID");
+  return value;
+}
+
+function serializeEnvelope(envelope) {
+  validateEnvelope(envelope);
+  return `${JSON.stringify(envelope)}\n`;
+}
+
+function parseEnvelope(text, expectedPurpose) {
+  if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_ENCRYPTED_TEXT_BYTES) fail("ENCRYPTED_PAYLOAD_INVALID");
+  const canonicalText = text.endsWith("\n") ? text.slice(0, -1) : text;
+  if (canonicalText.includes("\n")) fail("ENCRYPTED_PAYLOAD_INVALID");
+  let value;
+  try {
+    value = JSON.parse(canonicalText);
+  } catch {
+    fail("ENCRYPTED_PAYLOAD_INVALID");
+  }
+  validateEnvelope(value, expectedPurpose);
+  if (JSON.stringify(value) !== canonicalText) fail("ENCRYPTED_PAYLOAD_INVALID");
+  return value;
+}
+
+function encryptText(plaintext, rawKey, purpose) {
+  if (typeof plaintext !== "string" || Buffer.byteLength(plaintext, "utf8") > MAX_STATE_BYTES || !ENVELOPE_PURPOSES.has(purpose)) fail("ENCRYPTED_PAYLOAD_INVALID");
+  const key = parseEncryptionKey(rawKey);
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, nonce, { authTagLength: 16 });
+  cipher.setAAD(Buffer.from(`${ENCRYPTION_CONTEXT}:${purpose}`, "utf8"));
+  const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return {
+    schemaVersion: ENVELOPE_VERSION,
+    algorithm: ENVELOPE_ALGORITHM,
+    purpose,
+    nonce: nonce.toString("base64"),
+    ciphertext: ciphertext.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+  };
+}
+
+function decryptText(text, rawKey, purpose) {
+  const envelope = parseEnvelope(text, purpose);
+  const key = parseEncryptionKey(rawKey);
+  const decipher = createDecipheriv("aes-256-gcm", key, decodeBase64(envelope.nonce, 12), { authTagLength: 16 });
+  decipher.setAAD(Buffer.from(`${ENCRYPTION_CONTEXT}:${purpose}`, "utf8"));
+  decipher.setAuthTag(decodeBase64(envelope.tag, 16));
+  try {
+    const plaintext = Buffer.concat([decipher.update(decodeBase64(envelope.ciphertext)), decipher.final()]);
+    if (plaintext.byteLength > MAX_STATE_BYTES) fail("ENCRYPTED_PAYLOAD_INVALID");
+    return plaintext.toString("utf8");
+  } catch {
+    fail("ENCRYPTED_PAYLOAD_INVALID");
+  }
+}
+
+function encryptJson(value, rawKey, purpose) {
+  let text;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    fail("ENCRYPTED_PAYLOAD_INVALID");
+  }
+  if (typeof text !== "string") fail("ENCRYPTED_PAYLOAD_INVALID");
+  return serializeEnvelope(encryptText(text, rawKey, purpose));
+}
+
+function decryptJson(text, rawKey, purpose) {
+  let value;
+  try {
+    value = JSON.parse(decryptText(text, rawKey, purpose));
+  } catch {
+    fail("ENCRYPTED_PAYLOAD_INVALID");
+  }
+  return value;
+}
+
+function serializeEncryptedState(state, rawKey) {
+  validateState(state, Number.MAX_SAFE_INTEGER);
+  return serializeEnvelope(encryptText(serializeState(state), rawKey, "state"));
+}
+
+function parseEncryptedState(text, now, rawKey) {
+  return parseState(decryptText(text, rawKey, "state"), now);
 }
 
 function validBranch(value) {
@@ -166,6 +282,35 @@ function strictRequest(request) {
   return request;
 }
 
+function newRequestId() {
+  return (randomBytes(8).readBigUInt64BE(0) + 1n).toString();
+}
+
+function prepareRequest(input, rawKey, requestId = newRequestId()) {
+  if (!isRecord(input) || typeof input.operation !== "string") fail("REQUEST_INVALID");
+  if (input.operation === "status") {
+    if (!hasExactKeys(input, ["operation"])) fail("REQUEST_INVALID");
+    return encryptJson({ operation: "status" }, rawKey, "request");
+  }
+  if (Object.hasOwn(input, "actor") || Object.hasOwn(input, "requestId")) fail("REQUEST_INVALID");
+  const request = { ...input, requestId, actor: CANONICAL_OWNER };
+  strictRequest(request);
+  const { actor, ...privateRequest } = request;
+  return encryptJson(privateRequest, rawKey, "request");
+}
+
+function openRequest(encryptedRequest, rawKey, actor) {
+  if (typeof encryptedRequest !== "string" || Buffer.byteLength(encryptedRequest, "utf8") > MAX_REQUEST_ENVELOPE_BYTES) fail("REQUEST_ENVELOPE_INVALID");
+  const payload = decryptJson(encryptedRequest, rawKey, "request");
+  if (!isRecord(payload) || typeof payload.operation !== "string") fail("REQUEST_INVALID");
+  if (payload.operation === "status") {
+    if (!hasExactKeys(payload, ["operation"])) fail("REQUEST_INVALID");
+    return payload;
+  }
+  const request = { ...payload, actor };
+  return strictRequest(request);
+}
+
 function addReceipt(receipts, receipt) {
   return [...receipts, receipt];
 }
@@ -265,6 +410,9 @@ async function mutateWithCompareAndSwap(store, input, expectedOwner) {
 }
 
 module.exports = {
+  ENCRYPTION_SECRET_NAME,
+  MAX_ENCRYPTED_TEXT_BYTES,
+  MAX_REQUEST_ENVELOPE_BYTES,
   LEASE_TTL_MS,
   MAX_ACTIVE_CLAIMS,
   MAX_CAS_ATTEMPTS,
@@ -273,9 +421,16 @@ module.exports = {
   STATE_BRANCH,
   STATE_PATH,
   applyOperation,
+  decryptJson,
+  encryptJson,
   emptyState,
   mutateWithCompareAndSwap,
+  openRequest,
+  parseEncryptedState,
+  parseEncryptionKey,
   parseState,
+  prepareRequest,
+  serializeEncryptedState,
   serializeState,
   stateView,
   validateState,

@@ -376,8 +376,8 @@
       "write": [
         "contents"
       ],
-      "secrets": false,
-      "environment": null
+      "secrets": true,
+      "environment": "nusa-wip-lease-state"
     }
   },
   "acknowledgedDebt": {}

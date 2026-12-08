@@ -3,29 +3,14 @@ name: GitHub WIP Lease
 # Manual owner-controlled coordination only. This is not a scheduler and does not dispatch work.
 # Mutation stays disabled until the owner has verified repository protections and explicitly sets
 # NUSA_GITHUB_WIP_LEASE_ENABLED=true. It does not replace or disable the existing Worker path.
+# The environment encryption key is configured separately by the owner. Inputs, state, and receipts
+# are ciphertext only; timing, actor, ref activity, commit count, and approximate payload size remain public.
 on:
   workflow_dispatch:
     inputs:
-      operation:
-        description: "Read current leases, or explicitly claim, renew, or release a repository work slot."
+      request_envelope:
+        description: "Owner-generated encrypted request. Never put lease details here as plaintext."
         required: true
-        type: choice
-        options: [status, claim, renew, release]
-      work_item:
-        description: "Work-order ID or issue key for claim."
-        required: false
-        type: string
-      branch:
-        description: "Feature branch for claim."
-        required: false
-        type: string
-      conflict_keys:
-        description: "Comma-separated file/task conflict keys for claim."
-        required: false
-        type: string
-      lease_id:
-        description: "Lease ID returned by claim, for renew or release."
-        required: false
         type: string
 
 permissions:
@@ -34,19 +19,18 @@ permissions:
 jobs:
   wip-lease:
     name: Owner-controlled WIP/Lease state
+    if: github.repository == 'cinamoncandy/NUSA' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: nusa-wip-lease-state
     env:
       GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
       GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
       GITHUB_REF: ${{ github.ref }}
       GITHUB_RUN_ID: ${{ github.run_id }}
-      INPUT_OPERATION: ${{ inputs.operation }}
-      INPUT_WORK_ITEM: ${{ inputs.work_item }}
-      INPUT_BRANCH: ${{ inputs.branch }}
-      INPUT_CONFLICT_KEYS: ${{ inputs.conflict_keys }}
-      INPUT_LEASE_ID: ${{ inputs.lease_id }}
+      INPUT_REQUEST_ENVELOPE: ${{ inputs.request_envelope }}
       NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
     steps:
       - name: Require owner, canonical repository, and main ref
@@ -55,12 +39,9 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = "cinamoncandy/NUSA" || { echo "::error::repository is not allowlisted"; exit 1; }
           test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may run this workflow"; exit 1; }
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may trigger or rerun this workflow"; exit 1; }
           test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::dispatch this workflow from main only"; exit 1; }
-          case "$INPUT_OPERATION" in status|claim|renew|release) ;; *) echo "::error::invalid operation"; exit 1 ;; esac
-          if [ "$INPUT_OPERATION" != "status" ] && [ "$NUSA_GITHUB_WIP_LEASE_ENABLED" != "true" ]; then
-            echo "::error::WIP/Lease mutations remain disabled until protections and shadow/equivalence gates are reviewed and the owner explicitly enables the repository variable."
-            exit 1
-          fi
+          test -n "$INPUT_REQUEST_ENVELOPE" || { echo "::error::encrypted request is required"; exit 1; }
 
       - name: Set up Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -76,4 +57,5 @@ jobs:
       - name: Apply the requested WIP/Lease operation
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: ${{ secrets.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY }}
         run: node scripts/github-wip-lease.js
