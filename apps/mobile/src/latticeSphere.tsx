@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { fillRise } from "./waveCoreModel";
-import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_SCAN_MS, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, scanEnvelope, scanLight, scanPosition, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_SCAN_MS, LATTICE_FILL_MS, LATTICE_AFTERGLOW_MS, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, afterglow, auroraAngle, buildLattice, grainPoints, irisIndex, irisPhase, studyMarkers, fillWash, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, scanEnvelope, scanLight, scanPosition, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -134,15 +134,25 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     });
     // Plain nodes are drawn as a few point sets by depth; only the lit ones become separate circles.
     const plain = BUCKETS.map(() => [] as { x: number; y: number }[]);
+    // Holographic tint: with live data, plain front nodes are grouped by tint colour and depth; the rest stay in `plain`.
+    const iris = Array.from({ length: LATTICE_IRIS_COUNT }, () => BUCKETS.map(() => [] as { x: number; y: number }[]));
     const lit: typeof nodes = [];
     for (const n of nodes) {
       if (n.l > 0.05 && n.z > -0.2) { lit.push(n); continue; }
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
+      if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
-    return { cx, cy, R, front, back, plain, lit, band, clip: Skia.Path.Make().addCircle(cx, cy, R), aurora: auroraAngle(yaw) };
+    return { cx, cy, R, front, back, plain, iris, lit, band, clip: Skia.Path.Make().addCircle(cx, cy, R), tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
+
+  // Film grain: a fixed set of tiny dots over the ball (static; the same for every frame).
+  const grain = useMemo(() => {
+    const cx = size / 2, cy = size / 2, R = size * 0.42;
+    const dots = grainPoints(1400, 20261208).map(([x, y]) => ({ x: cx + x * R, y: cy + y * R }));
+    return { light: dots.filter((_, i) => i % 2 === 0), dark: dots.filter((_, i) => i % 2 === 1), clip: Skia.Path.Make().addCircle(cx, cy, R) };
+  }, [size]);
 
   const validCount = decisionCount != null && Number.isSafeInteger(decisionCount);
   const label = `판단 구. ${validCount ? `오늘 판단 ${decisionCount.toLocaleString("en-US")}번` : "판단 수를 받지 못했어요"}${orderCount == null || !Number.isSafeInteger(orderCount) ? "" : `, 모의 주문 ${orderCount.toLocaleString("en-US")}번`}. 구는 새 판단(하늘색), 주문(분홍), 체결(흰색)이 생길 때만 출렁이고 색이 바뀌어요`;
@@ -174,8 +184,11 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
         </Circle>
       </Group>
       <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
-      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
+      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22}>
+        {live ? <LinearGradient start={vec(scene.cx - scene.R * Math.cos(scene.tintAngle), scene.cy - scene.R * Math.sin(scene.tintAngle))} end={vec(scene.cx + scene.R * Math.cos(scene.tintAngle), scene.cy + scene.R * Math.sin(scene.tintAngle))} colors={[latticePalette.iris[0]!, latticePalette.iris[1]!, latticePalette.iris[2]!, latticePalette.iris[0]!]} /> : null}
+      </Path>
       {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
+      {scene.iris.map((buckets, h) => buckets.map((pts, b) => pts.length === 0 ? null : <Points key={`i${h}-${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={latticePalette.iris[h]!} opacity={nodeOpacity(BUCKETS[b]!.z, live)} />))}
       {/* Glass shell: a faint translucent skin (no highlight spot: owner 2026-12-08), so the front nodes read as in front of it. */}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
@@ -186,6 +199,11 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
           <LinearGradient start={vec(0, scene.band.y - scene.R * 0.12)} end={vec(0, scene.band.y + scene.R * 0.12)} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0.38)", "rgba(191,233,255,0)"]} />
         </Rect>
       </Group>}
+      {/* Film grain: fine static dots over the ball, under the lit event nodes so those stay crisp. */}
+      <Group clip={grain.clip} opacity={live ? 1 : legible ? 0.6 : 0.4}>
+        <Points points={grain.light as { x: number; y: number }[]} mode="points" style="stroke" strokeWidth={1} color="rgba(255,255,255,0.10)" />
+        <Points points={grain.dark as { x: number; y: number }[]} mode="points" style="stroke" strokeWidth={1} color="rgba(0,0,0,0.18)" />
+      </Group>
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}

@@ -207,6 +207,39 @@ export function auroraAngle(yaw: number): number {
 export const LATTICE_BACK_BLUR = 1.2;
 
 /**
+ * Holographic tint (owner 2026-12-08, proposal 1) and film grain (proposal 5). Pure and deterministic.
+ * The tint gives the plain front nodes and the front lines a faint cyan/violet/pink shift that depends on where they sit on the
+ * screen and slowly on the turning angle; lit (event) nodes keep their own colours. The grain is a fixed set of tiny dots.
+ */
+/** How many tint steps there are (the colours are latticePalette.iris in the design system). */
+export const LATTICE_IRIS_COUNT = 4;
+
+/** Phase 0..1 of the tint at screen position (x, y in -1..1 on the ball) for a turning angle. */
+export function irisPhase(x: number, y: number, yaw: number): number {
+  const t = 0.3 + (Number.isFinite(x) ? x : 0) * 0.5 + (Number.isFinite(y) ? y : 0) * 0.35 + (Number.isFinite(yaw) ? yaw : 0) * 0.15;
+  return t - Math.floor(t);
+}
+
+/** Which tint step a phase picks. */
+export function irisIndex(phase: number): number {
+  const i = Math.floor((Number.isFinite(phase) ? phase : 0) * LATTICE_IRIS_COUNT);
+  return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
+}
+
+/** `count` fixed points inside the unit disc (xorshift, seeded): the same dots every time, never random at draw time. */
+export function grainPoints(count: number, seed: number): readonly (readonly [number, number])[] {
+  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(4000, count)) : 0;
+  let state = (Number.isSafeInteger(seed) ? seed : 1) >>> 0 || 0x9e3779b9;
+  const next = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 0x1_0000_0000; };
+  const out: (readonly [number, number])[] = [];
+  while (out.length < n) {
+    const x = next() * 2 - 1, y = next() * 2 - 1;
+    if (x * x + y * y <= 1) out.push([x, y]);
+  }
+  return Object.freeze(out);
+}
+
+/**
  * Scan line (owner 2026-12-08, proposal 1): when a new decision arrives, one thin band of light sweeps down the ball from top to
  * bottom and is gone. It lights nodes and a soft band only (brightness, never size or position). Pure: nothing happens without a
  * scan age, so the ball never scans by itself.
