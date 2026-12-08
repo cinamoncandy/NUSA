@@ -19,6 +19,7 @@ const { assertInvocation, makeGithubStore, parseServerTime } = require("../scrip
 
 const OWNER = "cinamoncandy";
 const BASE_TIME = Date.UTC(2026, 11, 8, 12, 0, 0);
+const fakeAuthValue = "fake-token-for-test-only-123456";
 
 function claim(requestId, workItem, branch, conflictKeys = [`task:${workItem}`]) {
   return { operation: "claim", requestId: String(requestId), actor: OWNER, workItem, branch, conflictKeys };
@@ -213,7 +214,7 @@ test("GitHub adapter reads the exact state branch using the provider Date header
   ]);
   const calls = [];
   const store = makeGithubStore({
-    token: "fake-token-for-test-only-123456",
+    token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
     fetchImpl: async (url, init) => {
       calls.push({ url: new URL(url), init });
@@ -239,7 +240,7 @@ test("GitHub adapter updates only the fixed state ref without force", async () =
   ]);
   const calls = [];
   const store = makeGithubStore({
-    token: "fake-token-for-test-only-123456",
+    token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
     fetchImpl: async (url, init) => {
       const parsed = new URL(url);
@@ -266,7 +267,7 @@ test("initial state creates only an orphaned dedicated branch, never a main comm
   ]);
   const calls = [];
   const store = makeGithubStore({
-    token: "fake-token-for-test-only-123456",
+    token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
     fetchImpl: async (url, init) => {
       const parsed = new URL(url);
@@ -288,7 +289,7 @@ test("initial state creates only an orphaned dedicated branch, never a main comm
 
 test("a non-fast-forward GitHub ref response is a CAS miss, not a successful claim", async () => {
   const store = makeGithubStore({
-    token: "fake-token-for-test-only-123456",
+    token: fakeAuthValue,
     repository: "cinamoncandy/NUSA",
     fetchImpl: async (url, init) => {
       const path = new URL(url).pathname;
