@@ -158,35 +158,24 @@ test("owner 2026-12-03: the sphere has no event motion; a real rise only changes
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes");
 });
 
-test("owner 2026-12-07: rim glow, glass shell, back blur and aurora tint; the ball keeps its size and nothing new moves except the tint", () => {
+test("owner 2026-12-07: glass shell and back blur; the ball keeps its size", () => {
   const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.doesNotMatch(src, /Rim glow|scene\.R \* 1\.12/, "owner 2026-12-07: the rim glow was removed");
   assert.match(src, /Glass shell/, "glass shell");
   assert.doesNotMatch(src, /rgba\(255,255,255,0\.30\)|scene\.R \* 0\.42, cy|scene\.cx - scene\.R \* 0\.42/, "owner 2026-12-08: the highlight spot was removed");
   assert.match(src, /BUCKETS\[b\]!\.z < 0 \? <BlurMask blur=\{LATTICE_BACK_BLUR\}/, "only the back nodes are blurred");
-  assert.match(src, /rotate: scene\.aurora/, "the tint follows the turning angle");
   assert.doesNotMatch(src, /scene\.R \* 1\.19/, "nothing outside the canvas");
-  assert.doesNotMatch(model.slice(model.indexOf("Aurora tint")), /Math\.random|Date\.now/, "pure");
-  assert.equal(m.auroraAngle(0), 0);
-  assert.equal(m.auroraAngle(Number.NaN), 0);
-  assert.ok(Math.abs(m.auroraAngle(1) - 0.6) < 1e-12, "0.6 of the turning angle");
-  for (const y of [-50, -0.5, 3, 200]) { const a = m.auroraAngle(y); assert.ok(a >= 0 && a < Math.PI * 2); }
-  assert.equal(m.auroraAngle(m.LATTICE_REST_YAW), m.auroraAngle(m.LATTICE_REST_YAW), "still when the yaw is still");
   assert.ok(m.LATTICE_BACK_BLUR > 0 && m.LATTICE_BACK_BLUR <= 2);
 });
 
-test("owner 2026-12-08 (holographic tint): a faint colour shift on plain front nodes and lines; event colours and ball size untouched", () => {
-  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
-  assert.doesNotMatch(model.slice(model.indexOf("Holographic tint")), /Math\.random|Date\.now/, "pure");
+test("owner 2026-12-08: the teal/violet tints (aurora wash and holographic shift) were removed from the ball; event colours are unchanged", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts"), ds = read("designSystem.ts");
+  assert.doesNotMatch(src, /aurora|SweepGradient colors=\{\["rgba\(150,120,255|iris|tintAngle|110,150,255/, "no teal or violet wash on the ball");
+  assert.doesNotMatch(model, /auroraAngle|irisPhase|irisIndex|LATTICE_IRIS_COUNT/, "their helpers are gone");
+  assert.doesNotMatch(ds, /iris: Object\.freeze/, "and their palette");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
-  assert.match(src, /if \(live && b >= 1\) \{ iris\[/, "only with live data, only plain front nodes; lit nodes keep their event colours");
   assert.match(src, /n\.pink \? wavePalette\.pink : latticePalette\.flash/, "event colours are unchanged");
-  for (const [x, y, yaw] of [[0, 0, 0], [-1, 1, 5], [1, -1, -5], [0.3, 0.2, 100]]) { const p = m.irisPhase(x, y, yaw); assert.ok(p >= 0 && p < 1); const i = m.irisIndex(p); assert.ok(i >= 0 && i < m.LATTICE_IRIS_COUNT); }
-  assert.equal(m.irisPhase(Number.NaN, Number.NaN, Number.NaN), m.irisPhase(0, 0, 0), "bad input is the neutral phase");
-  assert.notEqual(m.irisPhase(-0.8, 0, 0), m.irisPhase(0.8, 0, 0), "it varies across the ball");
-  assert.equal(m.irisIndex(Number.NaN), 0);
-  assert.equal(m.irisIndex(0.9999999), m.LATTICE_IRIS_COUNT - 1);
 });
 
 
@@ -242,7 +231,7 @@ test("owner 2026-12-08 (event ring): a new decision (pink) or a real fill (red) 
   assert.match(src, /R = size \* 0\.42;/, "the ball keeps its radius");
   assert.match(src, /filter\(\(p\) => !p\.order\)\.map\(\(p\) => \(\{ born: p\.born, kind: "DECISION"/, "decisions ring, orders do not");
   assert.match(src, /fillRise\(lastFills\.current, fillCount\)/, "only a real rise of the fill count rings");
-  assert.match(src, /e\.fill \? calmPalette\.loss : wavePalette\.pink/, "fill red, decision pink");
+  assert.match(src, /e\.fill \? latticePalette\.fill : latticePalette\.ice/, "colour-meaning rule: fill mint, decision ice");
   assert.equal(m.eventRing(-1), null);
   assert.equal(m.eventRing(m.LATTICE_EVENT_RING_MS + 1), null);
   assert.equal(m.eventRing(Number.NaN), null);
@@ -322,4 +311,19 @@ test("owner 2026-12-08 (neural firing): a new decision's signal runs along the l
   assert.ok(m.nodeFire(m.LATTICE_FIRE_HOP_MS * 2, 2) > m.nodeFire(m.LATTICE_FIRE_HOP_MS * 2, 6));
   assert.equal(m.nodeFire(100, -1), 0);
   for (let ms = 0; ms <= m.LATTICE_NEURAL_MS; ms += 50) for (let hop = 0; hop < 12; hop += 1) { const v = m.nodeFire(ms, hop), e = m.edgeFire(ms, hop, hop + 1); assert.ok(v >= 0 && v <= 1 && e >= 0 && e <= 1); }
+});
+
+test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention; mint exists in the lattice palette and the rings use it", () => {
+  const ds = read("designSystem.ts");
+  assert.match(ds, /fill: "#7CE3B0"/);
+  assert.match(ds, /auroraLow: "rgba\(162,173,184,0\.07\)"/, "the background's low wash is neutral grey, not blue-violet");
+  assert.doesNotMatch(read("latticeSphere.tsx"), /calmPalette\.loss/, "red is no longer used for a fill ring");
+});
+
+test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is filled softly", () => {
+  const kit = read("aiKit.tsx"), icons = read("tabIcons.tsx");
+  assert.match(kit, /<Points points=\{dots\} mode="points" style="stroke" strokeCap="round" strokeWidth=\{1\.6\}/, "dots, not lines");
+  assert.doesNotMatch(kit, /p\.moveTo\(x, 0\)/, "the line grid is gone");
+  assert.match(icons, /active && paths\[0\]\?\.path != null \? <Path path=\{paths\[0\]\.path\} style="fill"/, "the selected icon has a soft fill");
+  assert.match(icons, /strokeWidth=\{1\.8\}/);
 });

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_EVENT_RING_MS, eventRing, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_EVENT_RING_MS, eventRing, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
 import { fillRise } from "./waveCoreModel";
-import { calmPalette, latticePalette, wavePalette } from "./designSystem";
+import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
 const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z: number }[] = [
@@ -141,13 +141,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     });
     // Plain nodes are drawn as a few point sets by depth; only the lit ones become separate circles.
     const plain = BUCKETS.map(() => [] as { x: number; y: number }[]);
-    // Holographic tint: with live data, plain front nodes are grouped by tint colour and depth; the rest stay in `plain`.
-    const iris = Array.from({ length: LATTICE_IRIS_COUNT }, () => BUCKETS.map(() => [] as { x: number; y: number }[]));
     const lit: typeof nodes = [];
     for (const n of nodes) {
       if (n.l > 0.05 && n.z > -0.2) { lit.push(n); continue; }
       const b = BUCKETS.findIndex((k) => n.z > k.min && n.z <= k.max);
-      if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
     // Neural firing: the decision's signal spreads along the edges hop by hop from the node nearest its origin, on some branches only.
@@ -172,7 +169,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const think = born == null ? null : thinkingDots(age).map((a, i) => ({ x: cx + (i - 1) * size * 0.035, y: cy + R + size * 0.045, a }));
     // Event rings: only with motion allowed and live data.
     const eventRings = moving && live ? rings.current.flatMap((r) => { const e = eventRing(now - r.born); return e == null ? [] : [{ r: R * e.radiusScale, alpha: e.alpha, fill: r.kind === "FILL" }]; }) : [];
-    return { eventRings, cx, cy, R, fire, fireAlpha: neuralAlpha(age), think, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    return { eventRings, cx, cy, R, fire, fireAlpha: neuralAlpha(age), think, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, lit };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -186,19 +183,13 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       {/* UI v11 floor light: one flat pool of light under the ball, as if it floats above a surface. Static: nothing round expands, pulses or turns behind the sphere. Its half-width is inside the canvas (0.4 * size) and its bottom is above the canvas edge. */}
       <Group origin={vec(scene.cx, scene.cy + scene.R * 0.97)} transform={[{ scaleY: 0.14 }]}>
         <Circle cx={scene.cx} cy={scene.cy + scene.R * 0.97} r={size * 0.4} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
-          <RadialGradient c={vec(scene.cx, scene.cy + scene.R * 0.97)} r={size * 0.4} colors={["rgba(143,211,242,0.40)", "rgba(110,150,255,0.14)", "rgba(110,150,255,0)"]} positions={[0, 0.55, 1]} />
+          <RadialGradient c={vec(scene.cx, scene.cy + scene.R * 0.97)} r={size * 0.4} colors={["rgba(143,211,242,0.40)", "rgba(143,211,242,0.12)", "rgba(143,211,242,0)"]} positions={[0, 0.55, 1]} />
         </Circle>
       </Group>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>
-        <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(110,150,255,0.08)", "transparent"]} positions={[0, 0.5, 1]} />
+        <RadialGradient c={vec(scene.cx - scene.R * 0.3, scene.cy - scene.R * 0.32)} r={scene.R * 1.1} colors={["rgba(191,233,255,0.22)", "rgba(162,173,184,0.07)", "transparent"]} positions={[0, 0.5, 1]} />
       </Circle>
-      {/* Aurora tint: a faint violet/teal wash drifting with the turning angle (still when the ball is still). */}
-      <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.aurora }]} opacity={live ? 0.16 : legible ? 0.08 : 0.04}>
-        <Circle cx={scene.cx} cy={scene.cy} r={scene.R}>
-          <SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(150,120,255,0.9)", "rgba(110,220,230,0.9)", "rgba(150,120,255,0.0)", "rgba(150,120,255,0.9)"]} positions={[0, 0.3, 0.65, 1]} />
-        </Circle>
-      </Group>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={1} color={tone} opacity={live ? 0.35 : legible ? 0.5 : 0.2} />
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: LATTICE_RIM_REST }]} opacity={live ? 0.95 : legible ? 0.6 : 0.3}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.R} style="stroke" strokeWidth={2.4} strokeCap="round">
@@ -214,11 +205,8 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
         <Points points={scene.coreNodes.filter((n) => !n.front)} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={latticePalette.back} opacity={0.2} />
         {scene.flash > 0 ? scene.coreLit.map((n, i) => <Circle key={`c${i}`} cx={n.x} cy={n.y} r={2.4} color={latticePalette.ice} opacity={scene.flash} />) : null}
       </Group>
-      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22}>
-        {live ? <LinearGradient start={vec(scene.cx - scene.R * Math.cos(scene.tintAngle), scene.cy - scene.R * Math.sin(scene.tintAngle))} end={vec(scene.cx + scene.R * Math.cos(scene.tintAngle), scene.cy + scene.R * Math.sin(scene.tintAngle))} colors={[latticePalette.iris[0]!, latticePalette.iris[1]!, latticePalette.iris[2]!, latticePalette.iris[0]!]} /> : null}
-      </Path>
+      <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
       {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
-      {scene.iris.map((buckets, h) => buckets.map((pts, b) => pts.length === 0 ? null : <Points key={`i${h}-${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={latticePalette.iris[h]!} opacity={nodeOpacity(BUCKETS[b]!.z, live)} />))}
       {/* Glass shell: a faint translucent skin (no highlight spot: owner 2026-12-08), so the front nodes read as in front of it. */}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
@@ -231,7 +219,7 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       {/* Thinking dots: three small dots blink in turn under the ball after a new decision (event-bound, not a loading indicator). */}
       {scene.think == null ? null : scene.think.map((d, i) => d.a <= 0 ? null : <Circle key={`t${i}`} cx={d.x} cy={d.y} r={size * 0.011} color={latticePalette.ice} opacity={d.a} />)}
       {/* Event ring: one thin ring leaves the edge of the ball per new decision (pink) or real fill (red), grows a little and fades. */}
-      {scene.eventRings.map((e, i) => <Circle key={`e${i}`} cx={scene.cx} cy={scene.cy} r={e.r} style="stroke" strokeWidth={2} color={e.fill ? calmPalette.loss : wavePalette.pink} opacity={0.9 * e.alpha} />)}
+      {scene.eventRings.map((e, i) => <Circle key={`e${i}`} cx={scene.cx} cy={scene.cy} r={e.r} style="stroke" strokeWidth={2} color={e.fill ? latticePalette.fill : latticePalette.ice} opacity={0.9 * e.alpha} />)}
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
