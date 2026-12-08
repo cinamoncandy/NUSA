@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-REFLECTION
+title: "지금 판단 구: floor reflection under the ball"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-sphere-reflection
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for UI/UX design improvement (NUSA CLAUDE master instruction, section 6)."
+objective: "Owner chose the floor reflection: the front lines mirrored under the ball, squashed to 9% and faded downwards, inside the existing canvas. Static; no layout change. The tilt-parallax idea needs a new native sensor library and is not part of this change."
+change:
+  - "latticeSphereModel.ts: LATTICE_REFLECT_SQUASH and LATTICE_REFLECT_FADE."
+  - "latticeSphere.tsx: mirrored front path with a dstIn fade layer."
+  - "tests/mobile-lattice-sphere.test.js: bounds and source pins."
+not_changed:
+  - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected; the web mock-up is not proof of the Skia result."

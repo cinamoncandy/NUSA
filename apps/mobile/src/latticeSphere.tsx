@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_REFLECT_SQUASH, LATTICE_REFLECT_FADE, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -153,6 +153,15 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
         <Circle cx={scene.cx} cy={scene.cy + scene.R * 0.97} r={size * 0.4} opacity={live ? 0.9 : legible ? 0.5 : 0.25}>
           <RadialGradient c={vec(scene.cx, scene.cy + scene.R * 0.97)} r={size * 0.4} colors={["rgba(143,211,242,0.40)", "rgba(143,211,242,0.12)", "rgba(143,211,242,0)"]} positions={[0, 0.55, 1]} />
         </Circle>
+      </Group>
+      {/* Floor reflection: the front lines mirrored under the ball, squashed and faded downwards (static, drawn from the same turning pose). */}
+      <Group layer opacity={live ? 0.5 : legible ? 0.3 : 0.15}>
+        <Group origin={vec(scene.cx, scene.cy + scene.R)} transform={[{ scaleY: -LATTICE_REFLECT_SQUASH }]}>
+          <Path path={scene.front} style="stroke" strokeWidth={0.9} color={latticePalette.ice} />
+        </Group>
+        <Rect x={0} y={scene.cy + scene.R} width={size} height={size * LATTICE_REFLECT_FADE} blendMode="dstIn">
+          <LinearGradient start={vec(0, scene.cy + scene.R)} end={vec(0, scene.cy + scene.R + size * LATTICE_REFLECT_FADE)} colors={["rgba(0,0,0,0.9)", "rgba(0,0,0,0)"]} />
+        </Rect>
       </Group>
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.7 : 0.4}>

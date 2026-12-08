@@ -286,3 +286,13 @@ test("owner 2026-12-08: the edge ring and the core sphere were removed; the neur
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
 });
+
+test("floor reflection: squashed mirror of the front lines that fits under the ball and fades out", () => {
+  assert.ok(m.LATTICE_REFLECT_SQUASH > 0 && m.LATTICE_REFLECT_SQUASH <= 0.12);
+  // The ball ends at 0.92 * size; the squashed mirror (2R * squash) must stay inside the canvas below it.
+  assert.ok(2 * 0.42 * m.LATTICE_REFLECT_SQUASH <= 0.08 + 1e-9 + 0.0, "mirror height fits in the free space below the ball");
+  assert.ok(m.LATTICE_REFLECT_FADE <= 0.08 + 1e-9);
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /scaleY: -LATTICE_REFLECT_SQUASH/);
+  assert.match(src, /blendMode="dstIn"/);
+});

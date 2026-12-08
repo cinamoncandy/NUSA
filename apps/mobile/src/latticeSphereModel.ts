@@ -167,6 +167,9 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
 
 /** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
 export const LATTICE_BACK_BLUR = 1.2;
+/** Floor reflection (owner 2026-12-08): the front lines mirrored under the ball, squashed to this fraction of their height and faded out downwards. It must fit in the canvas below the ball (0.08 * size). */
+export const LATTICE_REFLECT_SQUASH = 0.09;
+export const LATTICE_REFLECT_FADE = 0.08;
 
 /**
  * Neural links and thinking dots (owner 2026-12-08, proposals 1 and 5). When a new decision arrives (not an order), short lines
