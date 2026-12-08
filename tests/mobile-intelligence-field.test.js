@@ -48,7 +48,7 @@ test("a stale phone quote feed is described as local display lag, not a server d
   assert.equal(model.headline, field({}).headline);
   assert.equal(model.phase, "CONNECTED");
   const noExec = field({ feedStale: true, decisionCount: 10, paperOrderCount: 0 });
-  assert.match(noExec.headline, /실행이 없습니다/);
+  assert.match(noExec.headline, /실행은 없어요/);
   assert.match(noExec.detail, /서버 판단과는 별개/);
 });
 
