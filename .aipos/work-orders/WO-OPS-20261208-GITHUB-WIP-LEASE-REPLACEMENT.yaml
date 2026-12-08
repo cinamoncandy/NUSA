@@ -1,0 +1,97 @@
+id: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
+title: "Owner-controlled GitHub-native WIP/Lease candidate"
+status: READY_FOR_REVIEW
+priority: P1
+owner: codex
+reviewer: fresh non-author reviewer
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
+implementation_branch: codex/github-wip-lease-replacement-20261208
+created: 2026-12-08
+owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
+objective: "Implement a GitHub-native durable WIP/Lease candidate that fails closed and can be reviewed without using Cloudflare or an autonomous scheduler."
+architecture_impact:
+  acknowledged: true
+  analysis: "This is a candidate state/control path for repository work coordination only. Existing Cloudflare coordinator and callers remain untouched until a separate shadow/equivalence and cutover authorization. No autonomous coding, issue selection, dispatch, merge, release, or trading authority is added."
+  references:
+    - docs/PROPOSAL_SIMPLIFICATION_2026-11-14.md
+    - docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md
+    - apps/autopilot/src/executionCoordinator.ts
+scope:
+  allowed_paths:
+    - scripts/lib/github-wip-lease.js
+    - scripts/github-wip-lease.js
+    - tests/github-wip-lease.test.js
+    - .github/workflows/github-wip-lease.yml
+    - .github/workflow-authority-map.json
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+    - .aipos/work-orders/WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT.yaml
+    - .aipos/state.d/current_github_wip_lease_replacement_20261208.yaml
+    - .aipos/handoffs/2026-12-08-github-wip-lease-replacement.md
+  includes:
+    - manual owner-only read, claim, renew, and release operations
+    - Git ref compare-and-swap persistence with bounded conflict retries
+    - canonical schema-validated state, idempotent operation receipts, duplicate/conflict refusal, fixed two-slot global cap, and one-hour TTL
+    - synthetic tests for expiration, invalid state, idempotency, capacity, and competing final-slot claims
+    - disabled-by-default mutation gate requiring a separate owner configuration step
+prohibited:
+  - cloudflare_api_or_worker_use
+  - cloudflare_configuration_or_deployment
+  - scheduler_or_automatic_task_selection
+  - automatic_coding_dispatch
+  - automatic_pull_request_creation_or_merge
+  - paper_or_live_trading_authority
+  - branch_protection_or_ruleset_changes
+  - main_branch_mutation
+  - creation_of_a_live_wip_claim_during_implementation
+  - claim_that_candidate_is_equivalent_or_active_before_rehearsal
+state_contract:
+  state_branch: nusa-wip-lease-state
+  maximum_active_claims: 2
+  lease_ttl_ms: 3600000
+  trusted_clock: GitHub REST Date response header; missing or invalid clock fails closed
+  idempotency_key: GitHub Actions run ID, stable across a run retry
+  idempotency_receipts: "Retain up to 8192 operation receipts without eviction; refuse new mutations at capacity so an old run ID can never become reusable. Serialized state is also limited to 4 MiB."
+  transaction: "Build from the observed state-branch commit and update its ref without force; concurrent sibling commits must lose the compare-and-swap and retry against the latest state, with a fixed maximum of five attempts."
+  default_mutation_state: disabled
+  enablement_prerequisites:
+    - "Owner verifies main and workflow paths are protected against unreviewed changes."
+    - "Owner verifies the dedicated state branch cannot be directly changed by an untrusted actor and the workflow is the only intended writer."
+    - "A fresh non-author review and synthetic concurrency tests pass."
+    - "A separate owner approval authorizes enabling the repository variable and any shadow/cutover step."
+acceptance_criteria:
+  - only the repository owner can read or mutate through the manual workflow, and mutation also requires explicit repository-variable enablement
+  - calls from a non-main ref, another repository, or a non-owner fail before state access
+  - state parsing rejects unknown schema, malformed entries, excessive active claims, invalid timestamps, and invalid operation inputs
+  - the cap is enforced by the versioned state transition, not by workflow concurrency alone
+  - retries with the same workflow run ID never create an additional claim or extend a lease twice
+  - duplicate work order, duplicate branch, conflicting key, full capacity, expired renew, and expired release are refused
+  - concurrent synthetic requests for the last slot cannot both win
+  - REST errors, malformed responses, missing trusted Date header, and five unresolved compare-and-swap conflicts fail closed without claiming success
+  - no existing Cloudflare coordinator, release gate, workflow caller, trading permission, risk limit, or host path changes
+  - exact focused tests, YAML validation, workflow authority/pinning checks, repository preflight, and diff checks pass where the available environment permits
+  - the work order and handoff state explicitly say that equivalence rehearsal, protection review, activation, and cutover remain pending
+verification:
+  - node --test tests/github-wip-lease.test.js
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-workflow-authority-map.js
+  - node scripts/validate-workflow-action-pins.js
+  - pnpm run preflight
+  - git diff --check
+next_action: "Open a draft PR for fresh non-author review and exact-head CI while keeping mutation disabled. Require separate owner verification of branch protections and approval before enabling or switching any live WIP path."
+validation_results:
+  focused_tests: "node --test tests/github-wip-lease.test.js: 17/17 PASS, including concurrent last-slot contention, five-attempt retry ceiling, canonical state parsing, GitHub Date clock, non-force fixed-ref update, initial dedicated-ref creation, and non-evicting receipt-capacity refusal."
+  syntax_and_diff: "Node syntax checks and git diff --check PASS."
+  workflow_guards: "workflow authority map PASS (58 workflows); action SHA pin validation PASS."
+  preflight: "PASS with `NODE_PATH` pointing to the already-installed js-yaml package and pnpm `verify-deps-before-run=warn`; all five repository preflight steps passed. pnpm reported the sparse worktree had no local node_modules and skipped an install; no dependencies were installed."
+  aipos: "Strict AIPOS YAML PASS (940 files; 845 work orders), architecture/AIPOS drift PASS, cross-AI conformance PASS, work-order provenance PASS."
+  safety: "Safety architecture PASS; AI_ZERO_AUTHORITY PASS (131 files across three roots)."
+  not_run: "Full validate:full/build and the full repository test suite were not run. `validate-safety-invariants` was not completed because the sparse checkout omitted config/live/restricted-live-governance.json; no affected trading source is part of this change."
+review_status: "Fresh independent review and exact-head GitHub CI are pending."
+activation_status: "DISABLED; no state branch or claim was created. No protection settings were verified or changed."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY

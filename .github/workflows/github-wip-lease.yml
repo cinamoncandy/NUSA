@@ -1,0 +1,79 @@
+name: GitHub WIP Lease
+
+# Manual owner-controlled coordination only. This is not a scheduler and does not dispatch work.
+# Mutation stays disabled until the owner has verified repository protections and explicitly sets
+# NUSA_GITHUB_WIP_LEASE_ENABLED=true. It does not replace or disable the existing Worker path.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Read current leases, or explicitly claim, renew, or release a repository work slot."
+        required: true
+        type: choice
+        options: [status, claim, renew, release]
+      work_item:
+        description: "Work-order ID or issue key for claim."
+        required: false
+        type: string
+      branch:
+        description: "Feature branch for claim."
+        required: false
+        type: string
+      conflict_keys:
+        description: "Comma-separated file/task conflict keys for claim."
+        required: false
+        type: string
+      lease_id:
+        description: "Lease ID returned by claim, for renew or release."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  wip-lease:
+    name: Owner-controlled WIP/Lease state
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_REF: ${{ github.ref }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+      INPUT_OPERATION: ${{ inputs.operation }}
+      INPUT_WORK_ITEM: ${{ inputs.work_item }}
+      INPUT_BRANCH: ${{ inputs.branch }}
+      INPUT_CONFLICT_KEYS: ${{ inputs.conflict_keys }}
+      INPUT_LEASE_ID: ${{ inputs.lease_id }}
+      NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
+    steps:
+      - name: Require owner, canonical repository, and main ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "cinamoncandy/NUSA" || { echo "::error::repository is not allowlisted"; exit 1; }
+          test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may run this workflow"; exit 1; }
+          test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::dispatch this workflow from main only"; exit 1; }
+          case "$INPUT_OPERATION" in status|claim|renew|release) ;; *) echo "::error::invalid operation"; exit 1 ;; esac
+          if [ "$INPUT_OPERATION" != "status" ] && [ "$NUSA_GITHUB_WIP_LEASE_ENABLED" != "true" ]; then
+            echo "::error::WIP/Lease mutations remain disabled until protections and shadow/equivalence gates are reviewed and the owner explicitly enables the repository variable."
+            exit 1
+          fi
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Check out the dispatched main commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Apply the requested WIP/Lease operation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/github-wip-lease.js
