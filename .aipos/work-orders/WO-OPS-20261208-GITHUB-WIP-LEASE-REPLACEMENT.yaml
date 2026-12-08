@@ -6,10 +6,10 @@ owner: codex
 reviewer: fresh non-author reviewer
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
+base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
 implementation_branch: codex/github-wip-lease-replacement-20261208
 pull_request: 3492
-implementation_commit: f3267e0883dc506b778033bb78dd9dbd9a451b92
+implementation_commit: 621efa434b5713ea507f6614af8ab259ee501003
 created: 2026-12-08
 owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
 objective: "Implement a GitHub-native durable WIP/Lease candidate that fails closed and can be reviewed without using Cloudflare or an autonomous scheduler."
@@ -111,7 +111,8 @@ validation_results:
   safety: "No PAPER, risk, TradePermission, order, capital, host, Cloudflare, or live state-ref paths changed. Mutation remains disabled."
   not_run: "pnpm run validate:full, full repository build/test, and live GitHub state-ref rehearsal were not run."
   independent_review: "Fresh Claude read-only review at HEAD d84444075f0db45ea5ec35916202525f6db23734 identified two P2 findings: missing state ref could reset idempotency, and receipt capacity could block renew/release. Both are addressed by the current local remediation; fresh review is required after the new commit."
-review_status: "Claude advisory review was supplied for HEAD d84444075f0db45ea5ec35916202525f6db23734; it is stale after remediation. Obtain fresh review and exact-head CI on the new commit."
+  exact_head_ci: "Pending on the updated PR head after push; prior d84444075f0db45ea5ec35916202525f6db23734 checks are historical only."
+review_status: "Claude advisory review was supplied for prior HEAD d84444075f0db45ea5ec35916202525f6db23734; it is stale after remediation. Obtain fresh review and exact-head CI on the new PR head."
 activation_status: "DISABLED; no state branch or claim was created. No protection settings were verified or changed."
 safety:
   paper_only: true

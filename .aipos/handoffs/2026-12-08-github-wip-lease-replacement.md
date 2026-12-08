@@ -4,6 +4,8 @@
 
 Implemented a manual, owner-controlled GitHub Actions candidate on branch codex/github-wip-lease-replacement-20261208. PR #3492 is Draft. The branch was updated to current main `0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf`; remote review head before the current remediation was `d84444075f0db45ea5ec35916202525f6db23734`.
 
+The local remediation code commit is `621efa434b5713ea507f6614af8ab259ee501003`. The following AIPOS evidence update is documentation-only; after pushing, resolve the actual PR head and its exact-head checks directly from GitHub.
+
 This is a review candidate, not an activated replacement. The mutation gate remains disabled by default. The existing Cloudflare coordinator and its callers are unchanged. No live lease/state branch was created and no WIP claim was made.
 
 ## Contract implemented

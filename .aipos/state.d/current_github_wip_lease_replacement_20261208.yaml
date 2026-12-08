@@ -3,12 +3,13 @@ current_github_wip_lease_replacement_20261208:
   status: READY_FOR_REVIEW_CANDIDATE_DISABLED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
-  implementation_commit: f3267e0883dc506b778033bb78dd9dbd9a451b92
-  base_commit: 54b4631a7bf372d9fc29456703ae90d01796788b
+  implementation_commit: 621efa434b5713ea507f6614af8ab259ee501003
+  base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
   owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
-  scope: "Manual GitHub Actions status/claim/renew/release with a fixed 2-slot cap, 1-hour TTL, encrypted request-ID idempotency, non-force Git-ref compare-and-swap, and AES-256-GCM encrypted request/state/receipt payloads. Existing Cloudflare coordinator and callers remain unchanged."
-  validation: "Encrypted code HEAD 29eb7b29410d2707d8f6a5b38ab50eea7cca4fc2: 23/23 focused synthetic tests PASS, all 12 required exact-head GitHub checks PASS, 2 optional SKIP; candidate authority map/action pins/AIPOS YAML/syntax/diff checks PASS. A later documentation-only revision requires fresh exact-head checks; full preflight/build/validate:full not run in sparse checkout."
+  scope: "Manual GitHub Actions status/claim/renew/release with explicit first-claim bootstrap, fixed 2-slot cap, 1-hour TTL, encrypted request-ID idempotency, non-force Git-ref compare-and-swap, AES-256-GCM payloads, and a 7500/8192 receipt warning/cap. Existing Cloudflare coordinator and callers remain unchanged."
+  validation: "Implementation commit 621efa434b5713ea507f6614af8ab259ee501003: focused tests 26/26 PASS on Node 24.22.3; all five preflight constituent scripts PASS directly; AIPOS strict YAML 942 files, workflow authority map (58), action pins, syntax, and diff checks PASS. pnpm wrapper was stopped before full 911-package install at 181 MiB free; temporary artifacts removed and 1.3 GiB restored. Exact-head GitHub CI is pending; validate:full/build/full tests not run."
+  independent_review: "Claude review of prior HEAD d84444075f0db45ea5ec35916202525f6db23734 found missing-ref reinitialization and receipt-capacity recovery P2s. The implementation commit addresses missing-ref initialization with explicit bootstrap and documents/warns on capacity recovery. Fresh review required on the new PR head."
   mutation_enabled: false
   live_claim_created: false
-  next: "Keep PR #3492 Draft for independent review and exact-head checks of any new commit. Mutation stays disabled; owner environment/secret setup, protection verification, enablement, shadow/equivalence, and cutover require separate owner decisions."
+  next: "Push the validated remediation to existing PR #3492, then confirm its exact-head CI and obtain fresh Claude review. Keep PR Draft and mutation disabled. Owner must verify protections and prepare the separately reviewed key-rotation recovery migration before any coordination use. Enablement, shadow/equivalence, and cutover require separate owner decisions."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
