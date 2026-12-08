@@ -123,6 +123,33 @@ test("equal-weight basket charges both sides of the declared per-market round tr
   assert.ok(Math.abs(result.windows[0].test.summary.benchmarkReturn - expectedRoundTripReturn) < 1e-12);
 });
 
+test("schema v2 reports net R-multiple as unavailable without a declared initial risk unit", () => {
+  const request = multiMarketRequest();
+  const result = runWalkForwardRequest(request);
+  const unavailable = { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.deepEqual(result.aggregate.tradeMetrics.netRMultiple, unavailable);
+  for (const window of result.windows) {
+    assert.deepEqual(window.test.summary.tradeMetrics.netRMultiple, unavailable);
+  }
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const alteredAggregate = structuredClone(result);
+  alteredAggregate.aggregate.tradeMetrics.netRMultiple = { status: "AVAILABLE", value: 1, reason: null };
+  alteredAggregate.hashes.aggregateResultSha256 = canonicalHash(alteredAggregate.aggregate);
+  const aggregateCheck = verifyWalkForwardResult(request, alteredAggregate);
+  assert.equal(aggregateCheck.status, "FAIL");
+  assert.ok(aggregateCheck.errors.some((message) => message.includes("portfolio aggregate metrics do not match independent recomputation")));
+
+  const alteredWindow = structuredClone(result);
+  alteredWindow.windows[0].test.summary.tradeMetrics.netRMultiple.value = 1;
+  alteredWindow.windows[0].hashes.testSummarySha256 = canonicalHash(alteredWindow.windows[0].test.summary);
+  const windowCheck = verifyWalkForwardResult(request, alteredWindow);
+  assert.equal(windowCheck.status, "FAIL");
+  assert.ok(windowCheck.errors.some((message) => message.includes("portfolio window 0 test summary mismatch")));
+});
+
 test("schema v2 verifier detects altered equal-weight results and portfolio curves", () => {
   const request = multiMarketRequest();
   const original = runWalkForwardRequest(request);

@@ -13,6 +13,10 @@ const LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CAND
 const SEARCH_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
 const RISK_CONTRACT = "ALPHA_GAUNTLET_WINDOW_RISK_METRICS_V1";
 
+function unavailableNetRMultiple() {
+  return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+}
+
 function verificationResult(errors, extra = {}) {
   return { ...extra, status: errors.length === 0 ? "PASS" : "FAIL", errors, verificationScope: SEARCH_SCOPE };
 }
@@ -116,6 +120,7 @@ function recomputePortfolioWindow(request, marketWindows, errors, index) {
     expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
     profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
     closedTradeNetProfit,
+    netRMultiple: unavailableNetRMultiple(),
     netWinningProfit,
     netLosingLoss,
     averageWinNet,
@@ -253,6 +258,7 @@ function recomputeAggregate(request, windows, marketResults, errors) {
         lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
         expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
         closedTradeNetProfit,
+        netRMultiple: unavailableNetRMultiple(),
         netWinningProfit,
         netLosingLoss,
         profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,

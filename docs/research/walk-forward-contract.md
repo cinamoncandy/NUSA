@@ -72,6 +72,12 @@ of individual drawdowns. Sharpe, Sortino, and the HAC interval use the same fixe
 portfolio-window returns described below. This schema remains research-only and does
 not create a new execution engine or promotion path.
 
+Net R-multiple is reported at each portfolio-window and aggregate level as
+`{status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED"}`.
+Schema v2 has no approved per-trade initial risk-unit input, so the evaluator does not
+infer one from drawdown, order size, or realized loss. A future version must bind a
+validated initial-risk amount to each trade before this metric can become available.
+
 ## Window definitions
 
 `windows.labelHorizonCandles` declares the maximum number of forward candles used

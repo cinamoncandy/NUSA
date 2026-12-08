@@ -11,6 +11,10 @@ const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-l
 const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1";
 const MULTI_MARKET_LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
 
+function unavailableNetRMultiple() {
+  return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+}
+
 function failed(request, failures, marketResults = []) {
   return {
     schemaVersion: 2,
@@ -117,6 +121,7 @@ function combineTradeMetrics(summaries, marketCount) {
     expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
     profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
     closedTradeNetProfit,
+    netRMultiple: unavailableNetRMultiple(),
     netWinningProfit,
     netLosingLoss,
     averageWinNet,
@@ -223,6 +228,7 @@ function buildPortfolioAggregate(windows, initialCash, testWindowCandles, candle
     lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
     expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
     closedTradeNetProfit,
+    netRMultiple: unavailableNetRMultiple(),
     netWinningProfit,
     netLosingLoss,
     profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
