@@ -8,9 +8,12 @@ import { GlassPanel } from "./aiKit";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 import { fieldFonts } from "./fieldFonts";
-import { readableFont } from "./designSystem";
+import { readableFont, latticePalette, calmPalette } from "./designSystem";
+import type { Sparkline, SparklineSet } from "./sparklineModel";
 
 interface Props {
+  /** Last-12-hour mini lines for 판단 / 주문 / 체결. Null draws none. */
+  readonly sparklines?: SparklineSet | null;
   readonly tone: CalmTone;
   readonly headline: string;
   readonly sub: string | null;
@@ -28,7 +31,7 @@ interface Props {
 }
 
 /** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the lattice sphere, ledger. Presentation only. */
-export function InstrumentNow({ tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null }: Props) {
+export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
@@ -39,6 +42,7 @@ export function InstrumentNow({ tone, headline, sub, dim, decisionCount, orderCo
       <SectionLabel left="판단 · 오늘" right={live ? "서버 집계" : "—"} live={live} />
       {decisionCount == null ? <Text style={[fieldFonts.mono, styles.empty]}>—</Text> : <Odometer value={decisionCount} size={64} reducedMotion={reduced} />}
       {countNote ? <Text style={styles.countNote} testID="now-count-note">{countNote}</Text> : null}
+      {sparklines == null ? null : <MiniSpark line={sparklines.decisions} color={latticePalette.ice} label="판단" />}
     </Reveal>
     <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       {width > 0 ? <LatticeSphere decisionCount={live ? decisionCount : null} orderCount={live ? orderCount : null} fillCount={live ? fillCount : null} live={live && tone === "NORMAL"} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
@@ -48,6 +52,7 @@ export function InstrumentNow({ tone, headline, sub, dim, decisionCount, orderCo
       {stats.filter((s) => s.label !== "판단").map((s, i) => <Reveal key={s.label} index={3 + i} reducedMotion={reduced} style={[styles.row, i === 0 && styles.firstRow]}>
         <Text style={styles.rowLabel}>{s.label}</Text>
         <Text style={[fieldFonts.mono, styles.rowValue, { color: calmToneColor(s.tone) }]}>{s.value}</Text>
+        {sparklines == null || sparkFor(sparklines, s.label) == null ? null : <MiniSpark line={sparkFor(sparklines, s.label)!} color={s.label === "체결" ? latticePalette.fill : calmPalette.order} label={s.label} />}
       </Reveal>)}
     </GlassPanel>
   </View>;
@@ -63,6 +68,22 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
       <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header">{value}</Text>
       {caption ? <Text style={[styles.equityCaption, { color: calmToneColor(tone) }]}>{caption}</Text> : null}
     </Reveal>
+  </View>;
+}
+
+function sparkFor(set: SparklineSet, label: string): Sparkline | null {
+  return label === "주문" ? set.orders : label === "체결" ? set.fills : null;
+}
+
+/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar. */
+export function MiniSpark({ line, color, label }: { readonly line: Sparkline; readonly color: string; readonly label: string }) {
+  return <View style={styles.sparkWrap} accessible accessibilityLabel={`${label} 최근 12시간, ${line.note}`} testID={`spark-${label}`}>
+    <View style={styles.sparkBars}>
+      {line.heights.map((h, i) => h == null
+        ? <View key={i} style={styles.sparkGap} />
+        : <View key={i} style={[styles.sparkBar, { height: Math.max(2, Math.round(h * 18)), backgroundColor: color }]} />)}
+    </View>
+    <Text style={styles.sparkNote}>{line.note}</Text>
   </View>;
 }
 
@@ -83,8 +104,13 @@ const styles = StyleSheet.create({
   empty: { color: calmColors.muted, fontSize: 40, lineHeight: 48 },
   countNote: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
   ledger: { marginHorizontal: 14, marginTop: 16, paddingVertical: 2 },
-  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiIslandPalette.glassEdge },
+  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiIslandPalette.glassEdge },
   firstRow: { borderTopWidth: 0 },
   rowLabel: { color: aiIslandPalette.label, fontSize: readableFont(13), fontWeight: "500" },
+  sparkWrap: { width: "100%", marginTop: 8 },
+  sparkBars: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 18 },
+  sparkBar: { width: 8, borderRadius: 2, opacity: 0.85 },
+  sparkGap: { width: 8, height: 1, backgroundColor: aiIslandPalette.glassEdge },
+  sparkNote: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 4 },
   rowValue: { fontSize: readableFont(14) },
 });
