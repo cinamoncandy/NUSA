@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_REFLECT_SQUASH, LATTICE_REFLECT_FADE, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_REFLECT_SQUASH, LATTICE_REFLECT_FADE, LATTICE_REFRACT_SCALE, LATTICE_REFRACT_SHIFT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, buildLattice, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, hopDistances, fireBranch, edgeFire, nodeFire, thinkingDots } from "./latticeSphereModel";
 import { latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
@@ -173,12 +173,19 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
           <SweepGradient c={vec(scene.cx, scene.cy)} colors={["transparent", "rgba(191,233,255,0.95)", "transparent", "transparent"]} positions={[0, 0.16, 0.34, 1]} />
         </Circle>
       </Group>
-      <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
+      {/* Refraction: the back lines are seen through the glass, so they sit a little larger and shifted. */}
+      <Group origin={vec(scene.cx, scene.cy)} transform={[{ translateX: scene.R * LATTICE_REFRACT_SHIFT.x }, { translateY: scene.R * LATTICE_REFRACT_SHIFT.y }, { scale: LATTICE_REFRACT_SCALE }]}>
+        <Path path={scene.back} style="stroke" strokeWidth={0.6} color={live || legible ? latticePalette.back : wavePalette.idle} opacity={live ? 0.13 : legible ? 0.2 : 0.1}><BlurMask blur={LATTICE_BACK_BLUR} style="normal" /></Path>
+      </Group>
       <Path path={scene.front} style="stroke" strokeWidth={0.7} color={tone} opacity={live ? 0.5 : legible ? 0.7 : 0.22} />
       {scene.plain.map((pts, b) => pts.length === 0 ? null : <Points key={`b${b}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2 * nodeRadius(BUCKETS[b]!.z, 1)} color={live || legible ? (BUCKETS[b]!.z > 0 ? latticePalette.white : latticePalette.back) : wavePalette.idle} opacity={legible ? Math.max(0.75, nodeOpacity(BUCKETS[b]!.z, live)) : nodeOpacity(BUCKETS[b]!.z, live)}>{BUCKETS[b]!.z < 0 ? <BlurMask blur={LATTICE_BACK_BLUR} style="normal" /> : null}</Points>)}
       {/* Glass shell: a faint translucent skin (no highlight spot: owner 2026-12-08), so the front nodes read as in front of it. */}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
+      </Circle>
+      {/* Glass edge: the skin is a little brighter towards the rim (no highlight spot), so the ball reads as glass. */}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
+        <RadialGradient c={vec(scene.cx, scene.cy)} r={scene.R} colors={["rgba(191,233,255,0)", "rgba(191,233,255,0)", "rgba(191,233,255,0.16)"]} positions={[0, 0.78, 1]} />
       </Circle>
       {/* Neural firing: the new decision's signal runs along the edges from its node, on some branches only, and fades behind the wavefront. */}
       {scene.fire == null ? null : <Group opacity={scene.fireAlpha}>

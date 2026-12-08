@@ -296,3 +296,11 @@ test("floor reflection: squashed mirror of the front lines that fits under the b
   assert.match(src, /scaleY: -LATTICE_REFLECT_SQUASH/);
   assert.match(src, /blendMode="dstIn"/);
 });
+
+test("glass refraction: back lines are a little larger and shifted, the glass edge is brighter, and there is still no highlight spot", () => {
+  assert.ok(m.LATTICE_REFRACT_SCALE > 1 && m.LATTICE_REFRACT_SCALE <= 1.08, "subtle: no more than 8% larger");
+  assert.ok(Math.abs(m.LATTICE_REFRACT_SHIFT.x) <= 0.04 && Math.abs(m.LATTICE_REFRACT_SHIFT.y) <= 0.04);
+  const src = read("latticeSphere.tsx");
+  assert.match(src, /scale: LATTICE_REFRACT_SCALE/);
+  assert.match(src, /Glass edge: the skin is a little brighter towards the rim/);
+});
