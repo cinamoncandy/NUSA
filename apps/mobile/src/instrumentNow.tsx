@@ -75,14 +75,14 @@ function sparkFor(set: SparklineSet, label: string): Sparkline | null {
   return label === "주문" ? set.orders : label === "체결" ? set.fills : null;
 }
 
-/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar. */
+/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar; with no record at all only the note is drawn. */
 export function MiniSpark({ line, color, label }: { readonly line: Sparkline; readonly color: string; readonly label: string }) {
   return <View style={styles.sparkWrap} accessible accessibilityLabel={`${label} 최근 12시간, ${line.note}`} testID={`spark-${label}`}>
-    <View style={styles.sparkBars}>
+    {line.recorded === 0 ? null : <View style={styles.sparkBars}>
       {line.heights.map((h, i) => h == null
         ? <View key={i} style={styles.sparkGap} />
         : <View key={i} style={[styles.sparkBar, { height: Math.max(2, Math.round(h * 18)), backgroundColor: color }]} />)}
-    </View>
+    </View>}
     <Text style={styles.sparkNote}>{line.note}</Text>
   </View>;
 }
