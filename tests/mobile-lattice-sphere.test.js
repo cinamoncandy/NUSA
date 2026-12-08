@@ -201,3 +201,36 @@ test("owner 2026-12-08: afterglow, scan line, fill wash and film grain were remo
   assert.match(src, /nodeLight\(v, shown, now\)/, "events still colour the nodes with the travelling ring");
   assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
 });
+
+test("owner 2026-12-08 (neural links and thinking dots): event-bound only; short lines from the decision's node, three dots under the ball; no loading claim", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Neural links and thinking dots")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order/, "only with motion and live data, once per decision, never per order");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.match(src, /size \* 0\.045/, "the dots stay inside the canvas under the ball");
+  const lat = m.buildLattice();
+  const from = m.neuralOriginIndex(lat.vertices, [0, 0, 1]);
+  assert.ok(lat.vertices[from][2] > 0.97, "the node facing the viewer");
+  assert.equal(m.neuralOriginIndex(lat.vertices, [0, 0, 1]), from, "deterministic");
+  const t = m.neuralTargets(lat.vertices, from);
+  assert.equal(t.length, m.LATTICE_NEURAL_LINKS);
+  assert.ok(!t.includes(from) && new Set(t).size === t.length);
+  const d = t.map((i) => m.angleBetween(lat.vertices[from], lat.vertices[i]));
+  assert.deepEqual([...d].sort((a, b) => a - b), d, "nearest first");
+  assert.deepEqual(m.neuralTargets(lat.vertices, from), t, "fixed for the lattice");
+  assert.equal(m.neuralTargets(lat.vertices, 99999).length, 0);
+  assert.equal(m.neuralTargets(lat.vertices, from, Number.NaN).length, 0);
+  assert.equal(m.neuralTargets(lat.vertices, from, 1000).length, 32, "capped");
+  assert.equal(m.neuralAlpha(-1), 0);
+  assert.equal(m.neuralAlpha(m.LATTICE_NEURAL_MS + 1), 0);
+  assert.equal(m.neuralAlpha(Number.NaN), 0);
+  assert.equal(m.neuralAlpha(0), 0);
+  assert.ok(m.neuralAlpha(200) > m.neuralAlpha(1200), "quick in, slow out");
+  assert.deepEqual(m.thinkingDots(-5), [0, 0, 0], "no decision, no dots");
+  assert.deepEqual(m.thinkingDots(m.LATTICE_THINK_MS + 1), [0, 0, 0]);
+  assert.deepEqual(m.thinkingDots(Number.NaN), [0, 0, 0]);
+  for (let ms = 0; ms <= m.LATTICE_THINK_MS; ms += 25) for (const a of m.thinkingDots(ms)) assert.ok(a >= 0 && a <= 1);
+  const [a0, a1, a2] = m.thinkingDots(300 * 1 + 0), [b0, b1, b2] = m.thinkingDots(300 * 2);
+  assert.ok(a1 > a0 && a1 > a2, "the second dot leads at one step");
+  assert.ok(b2 > b0 && b2 > b1, "the third dot leads at two steps");
+});

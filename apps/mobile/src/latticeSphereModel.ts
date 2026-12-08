@@ -195,5 +195,55 @@ export function irisIndex(phase: number): number {
   return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
 }
 
+/**
+ * Neural links and thinking dots (owner 2026-12-08, proposals 1 and 5). When a new decision arrives (not an order), short lines
+ * spread from the node nearest the decision's origin to its nearest neighbours for LATTICE_NEURAL_MS, and three small dots under
+ * the ball blink in turn for LATTICE_THINK_MS. Event-bound only: the dots are NOT a loading indicator and say nothing about the
+ * server; nothing shows without a real new decision. Pure: no randomness, no clock.
+ */
+export const LATTICE_NEURAL_MS = 1500;
+export const LATTICE_NEURAL_LINKS = 9;
+export const LATTICE_THINK_MS = 1500;
+const LATTICE_THINK_STEP_MS = 300;
+
+/** The vertex nearest to a model-space origin (ties: the lower index). */
+export function neuralOriginIndex(vertices: readonly Vec3[], origin: Vec3): number {
+  let best = 0, bestDot = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < vertices.length; i += 1) {
+    const v = vertices[i]!;
+    const dot = v[0] * origin[0] + v[1] * origin[1] + v[2] * origin[2];
+    if (dot > bestDot + 1e-12) { bestDot = dot; best = i; }
+  }
+  return best;
+}
+
+/** The `count` vertices nearest to vertex `from` (not itself), nearest first; ties by index. Fixed for a given lattice. */
+export function neuralTargets(vertices: readonly Vec3[], from: number, count: number = LATTICE_NEURAL_LINKS): readonly number[] {
+  const origin = vertices[from];
+  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(32, count)) : 0;
+  if (origin == null || n === 0) return Object.freeze([]);
+  const ranked = vertices.map((v, i) => ({ i, d: angleBetween(origin, v) })).filter((e) => e.i !== from)
+    .sort((a, b) => a.d - b.d || a.i - b.i);
+  return Object.freeze(ranked.slice(0, n).map((e) => e.i));
+}
+
+/** Opacity (0..1) of the links `ms` after the decision: quick in, slow out; 0 outside the window. */
+export function neuralAlpha(ms: number): number {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_NEURAL_MS) return 0;
+  return Math.min(1, ms / 120) * (1 - ms / LATTICE_NEURAL_MS);
+}
+
+/** Brightness (0..1) of the three dots `ms` after the decision: one bright dot chasing round, 0 outside the window. */
+export function thinkingDots(ms: number): readonly [number, number, number] {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_THINK_MS) return [0, 0, 0];
+  const phase = (ms / LATTICE_THINK_STEP_MS) % 3;
+  const envelope = Math.min(1, ms / 150, (LATTICE_THINK_MS - ms) / 250);
+  const dot = (i: number): number => {
+    const d = Math.abs(phase - i);
+    return envelope * (0.25 + 0.75 * Math.max(0, 1 - Math.min(d, 3 - d)));
+  };
+  return [dot(0), dot(1), dot(2)];
+}
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;
