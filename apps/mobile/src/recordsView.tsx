@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AiBackdropFrame } from "./aiKit";
+import { AiBackdropFrame, GlassSheen } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
@@ -56,7 +56,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
           onPress={() => onOpen(item.destination)}
           style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
           testID={`more-${item.destination}`}
-        >
+        ><GlassSheen />
           <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
           <View>
             <Text style={styles.tileTitle}>{item.title}</Text>
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   // PressScale wraps its Pressable in an Animated.View, so the equal-width rule sits on this cell, not on the tile.
   tileCell: { width: "48%", flexGrow: 1 },
-  tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius },
+  tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius, overflow: "hidden" },
   // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
   tileHint: { minHeight: 34 },
   tileNo: { color: calmColors.muted, fontSize: readableFont(12) },

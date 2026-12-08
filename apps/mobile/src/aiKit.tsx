@@ -67,7 +67,12 @@ export function AiRise({ index = 0, reducedMotion, style, children, testID }: { 
 
 /** A frosted glass panel: a faint fill, a hairline edge, rounded corners. */
 export function GlassPanel({ children, style, strong = false, testID }: { readonly children: React.ReactNode; readonly style?: StyleProp<ViewStyle>; readonly strong?: boolean; readonly testID?: string }) {
-  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}>{children}</View>;
+  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}><GlassSheen />{children}</View>;
+}
+
+/** The faint light over the upper part of a glass card (a sheen, not a highlight spot). Never takes touches. */
+export function GlassSheen() {
+  return <View pointerEvents="none" style={styles.sheen} />;
 }
 
 /** The small mono label inside a panel, with an optional right-hand value. */
@@ -140,7 +145,8 @@ const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   shellBody: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
-  glass: { backgroundColor: aiIslandPalette.glass, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: aiIslandPalette.glassEdge, paddingHorizontal: 16, paddingVertical: 14 },
+  glass: { backgroundColor: aiIslandPalette.glass, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.glassTopEdge, overflow: "hidden", paddingHorizontal: 16, paddingVertical: 14 },
+  sheen: { position: "absolute", top: 0, left: 0, right: 0, height: "46%", backgroundColor: aiIslandPalette.glassSheen },
   glassStrong: { backgroundColor: aiIslandPalette.glassStrong },
   panelLabel: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   panelLabelText: { color: aiIslandPalette.label, fontSize: readableFont(11), letterSpacing: 1 },

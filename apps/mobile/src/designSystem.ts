@@ -163,6 +163,9 @@ export const aiIslandPalette = Object.freeze({
   glowNeutral: "rgba(162,173,184,0.08)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
+  /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
+  glassTopEdge: "rgba(255,255,255,0.26)",
+  glassSheen: "rgba(255,255,255,0.04)",
   glassStrong: "rgba(244,248,251,0.06)",
   navGlass: "rgba(5,8,13,0.92)",
   /** Frosted menu bar (owner 2026-12-08): translucent, so the screen content shows through where it scrolls under the bar. */
