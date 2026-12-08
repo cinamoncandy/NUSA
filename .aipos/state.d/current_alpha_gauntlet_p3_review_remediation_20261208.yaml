@@ -3,7 +3,8 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
   status: IN_PROGRESS
   branch: codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation
   initial_base_sha: 94553ac686e5afd20909f5683b97729290e9ffd2
-  base_sha: bf48fd86681ee803d0e5985ac7ed367f74c2ad84
+  base_sha: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
+  validation_head: cb7aa3fc40a612aeb53b758fc3eaa854699b205e
   source_candidate_sha: 9e76da78ee638d3a95915e8b79686435009e7eb5
   source_candidate_base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
   scope: >-
@@ -23,9 +24,10 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
       - WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
       - WO-RESEARCH-20261206-ALPHA-GAUNTLET-RESOURCE-BUDGET
     lease: >-
-      Initially claimed from 94553ac686e5afd20909f5683b97729290e9ffd2 and refreshed before
-      commit to current origin/main bf48fd86681ee803d0e5985ac7ed367f74c2ad84. The
-      intervening mobile lattice-sphere changes did not overlap this work.
+      Initially claimed from 94553ac686e5afd20909f5683b97729290e9ffd2 and refreshed to
+      bf48fd86681ee803d0e5985ac7ed367f74c2ad84, then merged the latest origin/main
+      60f7d93c72c41d05040a5a3f459d89cbca0c2501. Both updates contained non-overlapping mobile
+      lattice-sphere UI/test changes.
   objective: >-
     Preserve the candidate's fixed resource ceilings, fail-closed behavior, untouched-OOS
     handling, and NOT_ELIGIBLE result while resolving the review's P3 test and contract gaps.

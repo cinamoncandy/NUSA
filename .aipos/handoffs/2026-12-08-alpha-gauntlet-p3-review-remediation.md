@@ -12,12 +12,12 @@ The owner supplied a review report for candidate
 not establish the report author's GitHub identity or an official GitHub review record.
 
 Per the owner's separate authorization, the candidate patch was applied on branch
-`codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation`. Before commit, main
-advanced from `94553ac686e5afd20909f5683b97729290e9ffd2` to
-`bf48fd86681ee803d0e5985ac7ed367f74c2ad84`; the intervening changes were limited to mobile
-lattice-sphere UI/tests and did not overlap. The branch was refreshed to that current main
-and the focused 70-test suite rerun successfully. PR #3456 remains a separate Draft and its
-lifetime look ledger is not duplicated here.
+`codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation`. Main advanced from
+`94553ac686e5afd20909f5683b97729290e9ffd2` to `bf48fd86681ee803d0e5985ac7ed367f74c2ad84`
+and then to `60f7d93c72c41d05040a5a3f459d89cbca0c2501`; both updates were limited to
+non-overlapping mobile lattice-sphere UI/tests. The branch includes current main `60f7d93c`,
+and the focused 70-test suite was rerun at validation head `cb7aa3fc40a612aeb53b758fc3eaa854699b205e`.
+PR #3456 remains a separate Draft and its lifetime look ledger is not duplicated here.
 
 ## Implemented remediation
 
@@ -44,6 +44,8 @@ Risk, TradePermission, order/capital path, workflow, or release authority was ch
 ## Validation
 
 - Supported runtime: Node `v24.22.3`.
+- Validation head: `cb7aa3fc40a612aeb53b758fc3eaa854699b205e`, including current main
+  `60f7d93c72c41d05040a5a3f459d89cbca0c2501`.
 - Seven affected synthetic suites: **70/70 PASS**, including heap exhaustion, no-overwrite
   output, malformed work-estimate inputs, and frozen risk-resolver snapshots.
 - Targeted strict TypeScript compilation of
@@ -69,8 +71,11 @@ profitability claim is made. `PAPER_ONLY`, `ZERO_AUTHORITY`, and `FAIL_CLOSED` r
 
 The implementation and its test suite were committed as
 `1fa8eebfaa1f689765b3e6b58fe49f7f173f73b5`, based on current main
-`bf48fd86681ee803d0e5985ac7ed367f74c2ad84`. The implementation commit is the exact
-source tree covered by the 70/70 focused test run. This handoff/state-only commit records
-that SHA; it does not change runtime code. Independent exact-head review remains pending.
+`bf48fd86681ee803d0e5985ac7ed367f74c2ad84`. The exact validation tree
+`cb7aa3fc40a612aeb53b758fc3eaa854699b205e` merges later current main
+`60f7d93c72c41d05040a5a3f459d89cbca0c2501`; changes since the implementation commit were
+non-overlapping mobile UI/tests and a merge commit. The focused suite passed at the
+validation tree. This handoff/state-only update does not change runtime code. Independent
+exact-head review remains pending.
 No PR, review submission, approval, Ready transition, merge, release, or deployment is
 authorized by this work order.

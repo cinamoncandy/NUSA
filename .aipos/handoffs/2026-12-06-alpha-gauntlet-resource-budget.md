@@ -60,10 +60,12 @@ The owner separately authorized applying that exact candidate, addressing the re
 P3 observations on branch `codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation`,
 and pushing that branch. The branch was initially claimed from main
 `94553ac686e5afd20909f5683b97729290e9ffd2`; main later advanced to
-`bf48fd86681ee803d0e5985ac7ed367f74c2ad84` with non-overlapping mobile lattice-sphere
-UI/test commits, and the worktree was refreshed to that base before final validation. The
-authorization does not permit a PR, Ready transition, review submission, approval, merge,
-release, deployment, experiment, protected-data access, or trading authority. See
+`bf48fd86681ee803d0e5985ac7ed367f74c2ad84` and then to
+`60f7d93c72c41d05040a5a3f459d89cbca0c2501`, with non-overlapping mobile lattice-sphere
+UI/test commits. The work branch includes the latest main, and the focused 70-test suite
+passed at validation head `cb7aa3fc40a612aeb53b758fc3eaa854699b205e`. The authorization
+does not permit a PR, Ready transition, review submission, approval, merge, release,
+deployment, experiment, protected-data access, or trading authority. See
 `WO-RESEARCH-20261208-ALPHA-GAUNTLET-P3-REVIEW-REMEDIATION` for scope and safety gates.
 
 ## 2026-12-07 local review-fix follow-up

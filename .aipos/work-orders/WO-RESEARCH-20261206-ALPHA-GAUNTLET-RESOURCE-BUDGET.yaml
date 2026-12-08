@@ -127,5 +127,6 @@ owner_authorized_p3_followup:
     protected-data access, or trading authority.
   branch: codex/wo-research-20261208-alpha-gauntlet-p3-review-remediation
   initial_base_sha: 94553ac686e5afd20909f5683b97729290e9ffd2
-  base_sha: bf48fd86681ee803d0e5985ac7ed367f74c2ad84
+  base_sha: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
+  validation_head: cb7aa3fc40a612aeb53b758fc3eaa854699b205e
   scope: "Synthetic tests and contract documentation for the reported P3s; no new Alpha selection, data, or execution authority."
