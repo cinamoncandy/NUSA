@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, neuralTargets, thinkingDots } from "./latticeSphereModel";
-import { latticePalette, wavePalette } from "./designSystem";
+import { LATTICE_BACK_BLUR, LATTICE_EVENT_RING_MS, eventRing, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, neuralTargets, thinkingDots } from "./latticeSphereModel";
+import { fillRise } from "./waveCoreModel";
+import { calmPalette, latticePalette, wavePalette } from "./designSystem";
 
 // Depth buckets for the plain (unlit) nodes: one Points draw per bucket instead of one Circle per node.
 const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z: number }[] = [
@@ -20,7 +21,7 @@ const BUCKETS: readonly { readonly min: number; readonly max: number; readonly z
  */
 /** Below this drawn width a grey (not live) sphere is lifted to stay legible. */
 export const SMALL_SPHERE_PX = 130;
-export function LatticeSphere({ decisionCount, orderCount, live, width, reducedMotion, still = false, testID = "now-core" }: {
+export function LatticeSphere({ decisionCount, orderCount, fillCount = null, live, width, reducedMotion, still = false, testID = "now-core" }: {
   readonly decisionCount: number | null;
   readonly orderCount: number | null;
   readonly fillCount?: number | null;
@@ -47,6 +48,9 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
   const pulses = useRef<readonly LatticePulse[]>([]);
   const lastDecisions = useRef<number | null>(decisionCount);
   const lastOrders = useRef<number | null>(orderCount);
+  const lastFills = useRef<number | null>(fillCount);
+  // Event rings: a decision (pink) or a real fill (red) sends one ring out from the edge of the ball.
+  const rings = useRef<readonly { readonly born: number; readonly kind: "DECISION" | "FILL" }[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [frame, setFrame] = useState(0);
   // Bumped by every real rise so the frame loop restarts after it has settled.
@@ -65,12 +69,24 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
     lastDecisions.current = decisionCount;
     lastOrders.current = orderCount;
     if (fresh.length === 0) return;
+    const decisionRings = fresh.filter((p) => !p.order).map((p) => ({ born: p.born, kind: "DECISION" as const }));
+    if (decisionRings.length > 0) rings.current = [...rings.current.filter((r) => now - r.born < LATTICE_EVENT_RING_MS), ...decisionRings].slice(-LATTICE_MAX_PULSES);
     pulses.current = [...pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS + LATTICE_STATIC_MS), ...fresh].slice(-LATTICE_MAX_PULSES);
     setFrame((n) => n + 1);
     setKick((n) => n + 1);
     settleLater();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [decisionCount, orderCount, live, moving]);
+  useEffect(() => {
+    const n = fillRise(lastFills.current, fillCount);
+    lastFills.current = fillCount;
+    if (n === 0) return;
+    const now = Date.now();
+    rings.current = [...rings.current.filter((r) => now - r.born < LATTICE_EVENT_RING_MS), { born: now, kind: "FILL" as const }].slice(-LATTICE_MAX_PULSES);
+    setFrame((k) => k + 1);
+    setKick((k) => k + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fillCount]);
   // Frames: only while the sphere may move. Turning runs about 30 per second; a fading ring runs frames until it ends. Without motion there is no loop.
   useEffect(() => {
     if (!active || !moving) return undefined;
@@ -79,7 +95,8 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       if (!alive) return;
       const now = Date.now();
       pulses.current = pulses.current.filter((p) => now - p.born < LATTICE_PULSE_MS);
-      const animating = pulses.current.length > 0;
+      rings.current = rings.current.filter((r) => now - r.born < LATTICE_EVENT_RING_MS);
+      const animating = pulses.current.length > 0 || rings.current.length > 0;
       if (!turning && !animating) { setFrame((n) => n + 1); return; }
       if (ts - last >= 33) { last = ts; setFrame((n) => n + 1); }
       handle = requestAnimationFrame(loop);
@@ -143,7 +160,9 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       }
     }
     const think = born == null ? null : thinkingDots(age).map((a, i) => ({ x: cx + (i - 1) * size * 0.035, y: cy + R + size * 0.045, a }));
-    return { cx, cy, R, links, linkAlpha: neuralAlpha(age), think, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    // Event rings: only with motion allowed and live data.
+    const eventRings = moving && live ? rings.current.flatMap((r) => { const e = eventRing(now - r.born); return e == null ? [] : [{ r: R * e.radiusScale, alpha: e.alpha, fill: r.kind === "FILL" }]; }) : [];
+    return { eventRings, cx, cy, R, links, linkAlpha: neuralAlpha(age), think, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -198,6 +217,8 @@ export function LatticeSphere({ decisionCount, orderCount, live, width, reducedM
       {scene.links == null ? null : <Path path={scene.links} style="stroke" strokeWidth={1.2} strokeCap="round" color={latticePalette.ice} opacity={0.85 * scene.linkAlpha} />}
       {/* Thinking dots: three small dots blink in turn under the ball after a new decision (event-bound, not a loading indicator). */}
       {scene.think == null ? null : scene.think.map((d, i) => d.a <= 0 ? null : <Circle key={`t${i}`} cx={d.x} cy={d.y} r={size * 0.011} color={latticePalette.ice} opacity={d.a} />)}
+      {/* Event ring: one thin ring leaves the edge of the ball per new decision (pink) or real fill (red), grows a little and fades. */}
+      {scene.eventRings.map((e, i) => <Circle key={`e${i}`} cx={scene.cx} cy={scene.cy} r={e.r} style="stroke" strokeWidth={2} color={e.fill ? calmPalette.loss : wavePalette.pink} opacity={0.9 * e.alpha} />)}
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
         <Circle cx={n.x} cy={n.y} r={nodeRadius(n.z, 1) + 1.2 * n.l} color={n.pink ? wavePalette.pink : latticePalette.flash} opacity={Math.min(1, 0.4 + n.l)} />
       </Group>)}
