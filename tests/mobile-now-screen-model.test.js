@@ -126,3 +126,15 @@ test("source pin (UI/UX 2026-12-08): the order and fill counts sit side by side 
   assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<LatticeSphere "), "number first (owner's earlier choice) is kept");
   assert.ok(inst.indexOf("<LatticeSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"), "sphere before the ledger is kept");
 });
+
+test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only it asks for a smaller hero (80%); other screens keep the full title size", () => {
+  const kit = fs.readFileSync(path.join(SRC, "instrumentKit.tsx"), "utf8");
+  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
+  assert.match(kit, /scale = 1 \}/, "the default changes nothing");
+  assert.match(kit, /const size = scale >= 0\.6 && scale < 1 \? Math\.round\(fitted \* scale\) : fitted;/, "only a scale between 0.6 and 1 shrinks, never grows");
+  assert.match(inst, /const HERO_SCALE_NOW = 0\.8;/);
+  assert.match(inst, /<InstrumentHero index="01 \/ 지금" topGap=\{20\} scale=\{HERO_SCALE_NOW\}/);
+  for (const file of ["recordsView.tsx", "learningView.tsx", "safetyView.tsx", "screenFrame.tsx"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(SRC, file), "utf8"), /scale=\{/, `${file} keeps the full hero size`);
+  }
+});

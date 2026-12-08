@@ -33,7 +33,7 @@ export function InstrumentNow({ tone, headline, sub, dim, decisionCount, orderCo
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
   return <View style={dim ? styles.dim : undefined} testID="now-hero">
-    <InstrumentHero index="01 / 지금" topGap={20} lines={splitHeroLines(headline).map((text) => ({ text, color: calmToneColor(tone) }))} label={headline} />
+    <InstrumentHero index="01 / 지금" topGap={20} scale={HERO_SCALE_NOW} lines={splitHeroLines(headline).map((text) => ({ text, color: calmToneColor(tone) }))} label={headline} />
     {sub ? <Reveal index={1} reducedMotion={reduced}><Text style={[instrumentSub, styles.sub]}>{sub}</Text></Reveal> : null}
     <Reveal index={2} reducedMotion={reduced} style={styles.countWrap}>
       <SectionLabel left="판단 · 오늘" right={live ? "서버 집계" : "—"} live={live} />
@@ -68,6 +68,8 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
 
 // The sphere is capped so it fits above the tab bar on a normal phone (an emulator capture showed the full 350 px sphere cut off by the bar).
 const SPHERE_MAX = 300;
+/** The headline here is a sentence, not a screen name: 80% of the usual title size keeps it to two calm lines and lets the decision number lead. */
+const HERO_SCALE_NOW = 0.8;
 
 const instrumentSub = { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21 } as const;
 
