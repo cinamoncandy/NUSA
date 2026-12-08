@@ -304,5 +304,55 @@ export function thinkingDots(ms: number): readonly [number, number, number] {
   return [dot(0), dot(1), dot(2)];
 }
 
+/**
+ * Neural firing (owner 2026-12-08): the signal of a new decision spreads along the lattice edges hop by hop from the node nearest
+ * its origin, like a neuron firing: only some branches carry it (a fixed pattern from the edge ends and the decision's second),
+ * and each lit edge and node fades behind the wavefront. Brightness only; nothing moves. Pure: no randomness, no clock.
+ */
+export const LATTICE_FIRE_HOP_MS = 85;
+export const LATTICE_FIRE_BRANCH_PERCENT = 55;
+
+/** Hop distance of every vertex from `from` along the edges (breadth first); a vertex that cannot be reached gets -1. */
+export function hopDistances(lattice: Lattice, from: number): readonly number[] {
+  const count = lattice.vertices.length;
+  const hops = new Array<number>(count).fill(-1);
+  if (!Number.isSafeInteger(from) || from < 0 || from >= count) return Object.freeze(hops);
+  const next: number[][] = Array.from({ length: count }, () => []);
+  for (const [a, b] of lattice.edges) { next[a]!.push(b); next[b]!.push(a); }
+  hops[from] = 0;
+  const queue = [from];
+  for (let head = 0; head < queue.length; head += 1) {
+    const at = queue[head]!;
+    for (const to of next[at]!) if (hops[to] === -1) { hops[to] = hops[at]! + 1; queue.push(to); }
+  }
+  return Object.freeze(hops);
+}
+
+/** Whether the edge (a, b) carries this decision's signal: always next to the origin, otherwise a fixed share by a hash of the ends and the seed. */
+export function fireBranch(a: number, b: number, seed: number, hopLow: number): boolean {
+  if (hopLow === 0) return true;
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const h = (Math.imul(lo + 1, 73856093) ^ Math.imul(hi + 1, 19349663) ^ Math.imul((seed | 0) + 1, 83492791)) >>> 0;
+  return h % 100 < LATTICE_FIRE_BRANCH_PERCENT;
+}
+
+/** Brightness (0..1) of an edge whose ends are `hopLow` and `hopHigh` hops from the origin, `ms` after the decision: a bump riding the wavefront. */
+export function edgeFire(ms: number, hopLow: number, hopHigh: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(hopLow) || !Number.isFinite(hopHigh) || hopLow < 0 || hopHigh < hopLow) return 0;
+  const alpha = neuralAlpha(ms);
+  if (alpha <= 0) return 0;
+  const d = (ms / LATTICE_FIRE_HOP_MS - (hopLow + hopHigh + 1) / 2) / 1.1;
+  return alpha * Math.exp(-d * d);
+}
+
+/** Brightness (0..1) of a node `hop` hops from the origin, `ms` after the decision. */
+export function nodeFire(ms: number, hop: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(hop) || hop < 0) return 0;
+  const alpha = neuralAlpha(ms);
+  if (alpha <= 0) return 0;
+  const d = (ms / LATTICE_FIRE_HOP_MS - hop) / 0.9;
+  return alpha * Math.exp(-d * d);
+}
+
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */
 export const LATTICE_RIM_REST = -0.9;

@@ -286,3 +286,40 @@ test("owner 2026-12-08 (core sphere): a small sparse dark ball inside, turning t
   assert.equal(m.coreLitNodes(projected, Number.NaN).length, 0);
   assert.equal(m.coreLitNodes(projected, 1000).length <= 16, true, "capped");
 });
+
+test("owner 2026-12-08 (neural firing): a new decision's signal runs along the lattice edges hop by hop, on some branches, fading behind the wavefront; brightness only", () => {
+  const src = read("latticeSphere.tsx"), model = read("latticeSphereModel.ts");
+  assert.doesNotMatch(model.slice(model.indexOf("Neural firing (owner")), /Math\.random|Date\.now/, "pure");
+  assert.match(src, /moving && live \? shown\.filter\(\(p\) => !p\.order/, "only with motion and live data, decisions only");
+  assert.match(src, /R = size \* 0\.42;/, "a fixed ball radius");
+  assert.doesNotMatch(src, /neuralTargets/, "the straight links to the nearest nodes are gone");
+  const lat = m.buildLattice();
+  const from = m.neuralOriginIndex(lat.vertices, [0, 0, 1]);
+  const hops = m.hopDistances(lat, from);
+  assert.equal(hops.length, lat.vertices.length);
+  assert.equal(hops[from], 0);
+  assert.ok(hops.every((h) => h >= 0), "every node is reachable");
+  for (const [a, b] of lat.edges) assert.ok(Math.abs(hops[a] - hops[b]) <= 1, "neighbours differ by at most one hop");
+  assert.equal(Math.max(...hops) * m.LATTICE_FIRE_HOP_MS < m.LATTICE_NEURAL_MS, true, "the wave reaches everywhere inside the window");
+  assert.deepEqual(m.hopDistances(lat, 99999).every((h) => h === -1), true);
+  assert.deepEqual(m.hopDistances(lat, Number.NaN).every((h) => h === -1), true);
+  // branches: always next to the origin, otherwise a fixed share
+  assert.equal(m.fireBranch(1, 2, 7, 0), true);
+  assert.equal(m.fireBranch(1, 2, 7, 3), m.fireBranch(2, 1, 7, 3), "order of the ends does not matter");
+  let on = 0, total = 0;
+  for (const [a, b] of lat.edges) { total += 1; if (m.fireBranch(a, b, 12345, 2)) on += 1; }
+  assert.ok(on / total > 0.4 && on / total < 0.7, `about ${m.LATTICE_FIRE_BRANCH_PERCENT}% of the branches carry the signal (${on / total})`);
+  assert.notDeepEqual(lat.edges.map(([a, b]) => m.fireBranch(a, b, 1, 2)), lat.edges.map(([a, b]) => m.fireBranch(a, b, 2, 2)), "another decision takes other branches");
+  // brightness rides the wavefront
+  assert.equal(m.edgeFire(-1, 0, 1), 0);
+  assert.equal(m.edgeFire(m.LATTICE_NEURAL_MS + 1, 0, 1), 0);
+  assert.equal(m.edgeFire(Number.NaN, 0, 1), 0);
+  assert.equal(m.edgeFire(300, 2, 1), 0, "high before low is invalid");
+  const at = (hop) => m.edgeFire(m.LATTICE_FIRE_HOP_MS * (hop + 1), hop, hop + 1);
+  assert.ok(at(3) > 0.2 && at(3) <= 1, "bright when the front is on the edge");
+  assert.ok(m.edgeFire(m.LATTICE_FIRE_HOP_MS * 4, 8, 9) < 0.05, "dark before the front arrives");
+  assert.ok(m.edgeFire(m.LATTICE_FIRE_HOP_MS * 12, 1, 2) < 0.05, "dark behind the front");
+  assert.ok(m.nodeFire(m.LATTICE_FIRE_HOP_MS * 2, 2) > m.nodeFire(m.LATTICE_FIRE_HOP_MS * 2, 6));
+  assert.equal(m.nodeFire(100, -1), 0);
+  for (let ms = 0; ms <= m.LATTICE_NEURAL_MS; ms += 50) for (let hop = 0; hop < 12; hop += 1) { const v = m.nodeFire(ms, hop), e = m.edgeFire(ms, hop, hop + 1); assert.ok(v >= 0 && v <= 1 && e >= 0 && e <= 1); }
+});
