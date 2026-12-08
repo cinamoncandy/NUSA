@@ -8,14 +8,14 @@ export interface PerformanceInput {
   readonly winRate: number | null; readonly expectancy: number | null; readonly maxDrawdown: number;
 }
 export interface PerformanceRow { readonly label: string; readonly value: string; readonly tone: "neutral" | "pos" | "neg" }
-export interface PerformanceScreen { readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[]; /** Daily, weekly and monthly change of the account value; each row is honest about missing history. */ readonly periods: readonly PerformanceRow[] }
+export interface PerformanceScreen { readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[]; /** Daily, weekly and monthly change of the account value; each row is honest about missing history. */ readonly periods: readonly PerformanceRow[]; /** One row per strategy that appears in the server events; empty only when there are no events. */ readonly strategies: readonly PerformanceRow[] }
 
 const won = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₩${Math.abs(Math.round(v)).toLocaleString("ko-KR")}`;
 const plain = (v: number) => `₩${Math.round(v).toLocaleString("ko-KR")}`;
 const tone = (v: number): PerformanceRow["tone"] => (v > 0 ? "pos" : v < 0 ? "neg" : "neutral");
 
-export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0): PerformanceScreen {
-  if (!serverSourced) return Object.freeze({ available: false, headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]) });
+export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0, events: readonly StrategyEventInput[] = []): PerformanceScreen {
+  if (!serverSourced) return Object.freeze({ available: false, headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]), strategies: Object.freeze([]) });
   const total = performance.realizedPnL + performance.unrealizedPnL;
   const rows: PerformanceRow[] = [
     { label: "총 손익", value: won(total), tone: tone(total) },
@@ -29,7 +29,7 @@ export function buildPerformanceScreen(performance: PerformanceInput, serverSour
     { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
   const headline = performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
-  return Object.freeze({ available: true, headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs) });
+  return Object.freeze({ available: true, headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
 }
 
 /** Equity points from server PAPER events that carry an account snapshot, oldest first, last 7 days. */
@@ -72,4 +72,32 @@ export function buildPeriodPerformance(points: readonly EquityPoint[], nowMs: nu
     const pct = baseline.equity > 0 ? ` (${delta >= 0 ? "+" : "−"}${Math.abs((delta / baseline.equity) * 100).toFixed(2)}%)` : "";
     return Object.freeze({ label: name, value: `${won(delta)}${pct}`, tone: tone(delta) });
   }));
+}
+
+/**
+ * Per-strategy figures from the same server events: realized change between consecutive observed cycles is credited to the
+ * strategy of the later cycle, fills and fees come from the fill events. The first observed cycle is only the baseline (its
+ * earlier history is not in the events), so it adds no realized change. Events without a strategy id are grouped as "미지정".
+ */
+export interface StrategyEventInput {
+  readonly cycleId: string; readonly occurredAt: number; readonly strategyId?: string;
+  readonly fill?: { readonly fee: number }; readonly account?: { readonly realizedPnL: number };
+}
+export function buildStrategyPerformance(events: readonly StrategyEventInput[]): readonly PerformanceRow[] {
+  const cycles = new Map<string, { strategy: string | null; fills: number; fees: number; realized: number | null; realizedAt: number }>();
+  for (const event of events) {
+    if (typeof event.cycleId !== "string" || !Number.isFinite(event.occurredAt)) continue;
+    const cycle = cycles.get(event.cycleId) ?? { strategy: null, fills: 0, fees: 0, realized: null, realizedAt: -1 };
+    if (cycle.strategy == null && typeof event.strategyId === "string" && event.strategyId.length > 0) cycle.strategy = event.strategyId;
+    if (event.fill != null && Number.isFinite(event.fill.fee)) { cycle.fills += 1; cycle.fees += event.fill.fee; }
+    if (event.account != null && Number.isFinite(event.account.realizedPnL) && event.occurredAt >= cycle.realizedAt) { cycle.realized = event.account.realizedPnL; cycle.realizedAt = event.occurredAt; }
+    cycles.set(event.cycleId, cycle);
+  }
+  const ordered = [...cycles.values()].filter((cycle) => cycle.realized != null).sort((a, b) => a.realizedAt - b.realizedAt);
+  const byStrategy = new Map<string, { cycles: number; fills: number; fees: number; realized: number }>();
+  const entry = (name: string) => { const e = byStrategy.get(name) ?? { cycles: 0, fills: 0, fees: 0, realized: 0 }; byStrategy.set(name, e); return e; };
+  for (const cycle of cycles.values()) { const e = entry(cycle.strategy ?? "미지정"); e.cycles += 1; e.fills += cycle.fills; e.fees += cycle.fees; }
+  for (let i = 1; i < ordered.length; i += 1) entry(ordered[i].strategy ?? "미지정").realized += (ordered[i].realized as number) - (ordered[i - 1].realized as number);
+  return Object.freeze([...byStrategy.entries()].sort((a, b) => b[1].cycles - a[1].cycles || a[0].localeCompare(b[0])).slice(0, 6).map(([name, e]) =>
+    Object.freeze({ label: `전략 ${name}`, value: `실현 ${won(e.realized)} · 체결 ${e.fills.toLocaleString("ko-KR")}회 · 수수료 ${plain(e.fees)}`, tone: tone(e.realized) })));
 }

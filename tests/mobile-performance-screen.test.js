@@ -46,7 +46,7 @@ test("the headline explains the two windows only when there is a result but no f
 
 test("More → 성과 routes to the real screen; Risk/System/Help stay honest placeholders", () => {
   const app = fs.readFileSync(path.join(root, "apps/mobile/App.tsx"), "utf8");
-  assert.match(app, /detailSurface === "Performance" \? <PerformanceView screen=\{buildPerformanceScreen\(paperLearningState\.performance, paperLearningState\.dataSource === "SERVER_STREAM", buildEquitySeries\(paperLearningState\.timeline, Date\.now\(\), 31\), Date\.now\(\)\)\}/);
+  assert.match(app, /detailSurface === "Performance" \? <PerformanceView screen=\{buildPerformanceScreen\(paperLearningState\.performance, paperLearningState\.dataSource === "SERVER_STREAM", buildEquitySeries\(paperLearningState\.timeline, Date\.now\(\), 31\), Date\.now\(\), paperLearningState\.timeline\)\}/);
   assert.match(app, /detailSurface === "Risk" \|\| detailSurface === "SystemStatus" \|\| detailSurface === "Help" \?/);
 });
 
@@ -108,4 +108,33 @@ test("periods: bad input is ignored, a zero baseline shows no percentage, the sc
   assert.equal(on.periods.length, 3);
   assert.equal(on.periods[0].value, "+₩100 (+0.01%)");
   assert.equal(buildPerformanceScreen(perf(), true).periods.length, 3, "no equity points: three honest empty rows");
+});
+
+const { buildStrategyPerformance } = shim.exports;
+test("strategies: realized change is credited to the strategy of the later cycle; the first observed cycle is only the baseline", () => {
+  const ev = (cycleId, at, strategyId, extra = {}) => ({ cycleId, occurredAt: at, ...(strategyId ? { strategyId } : {}), ...extra });
+  const events = [
+    ev("c1", 1, "SMA", { account: { realizedPnL: 100 } }),
+    ev("c2", 2, "SMA", { account: { realizedPnL: 130 } }), ev("c2", 2, "SMA", { fill: { fee: 5 } }),
+    ev("c3", 3, "RSI", { account: { realizedPnL: 110 } }), ev("c3", 3, "RSI", { fill: { fee: 7 } }), ev("c3", 3, "RSI", { fill: { fee: 3 } }),
+    ev("c4", 4, undefined, { account: { realizedPnL: 110 } }),
+  ];
+  const rows = buildStrategyPerformance(events);
+  const byLabel = Object.fromEntries(rows.map((r) => [r.label, r]));
+  assert.equal(byLabel["전략 SMA"].value, "실현 +₩30 · 체결 1회 · 수수료 ₩5", "c2 adds +30; c1 is the baseline");
+  assert.equal(byLabel["전략 SMA"].tone, "pos");
+  assert.equal(byLabel["전략 RSI"].value, "실현 −₩20 · 체결 2회 · 수수료 ₩10");
+  assert.equal(byLabel["전략 RSI"].tone, "neg");
+  assert.equal(byLabel["전략 미지정"].value, "실현 ₩0 · 체결 0회 · 수수료 ₩0");
+  assert.equal(byLabel["전략 미지정"].tone, "neutral");
+});
+
+test("strategies: no events, bad rows and more than six strategies stay honest and bounded", () => {
+  assert.deepEqual(buildStrategyPerformance([]), []);
+  assert.deepEqual(buildStrategyPerformance([{ cycleId: 5, occurredAt: 1 }, { cycleId: "x", occurredAt: Number.NaN }]), []);
+  const many = Array.from({ length: 9 }, (_, i) => ({ cycleId: `c${i}`, occurredAt: i + 1, strategyId: `S${i}`, account: { realizedPnL: i } }));
+  assert.equal(buildStrategyPerformance(many).length, 6, "capped");
+  const off = buildPerformanceScreen(perf(), false, [], 0, many);
+  assert.equal(off.strategies.length, 0, "only for a server-sourced projection");
+  assert.equal(buildPerformanceScreen(perf(), true, [], 0, many).strategies.length, 6);
 });
