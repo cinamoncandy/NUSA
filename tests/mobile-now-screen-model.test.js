@@ -117,3 +117,12 @@ test("source pin: on 지금 the decision number comes before the sphere, and the
   assert.match(inst, /const SPHERE_MAX = 300;/);
   assert.match(inst, /empty: \{ color: calmColors\.muted, fontSize: 40, lineHeight: 48 \}/, "the no-count dash is small");
 });
+
+test("source pin (UI/UX 2026-12-08): the order and fill counts sit side by side in one short row, so the account value below comes up into view; the order of the sections is unchanged", () => {
+  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
+  assert.match(inst, /ledger: \{ marginHorizontal: 14, marginTop: 16, paddingVertical: 2, flexDirection: "row" \}/, "the ledger is one row");
+  assert.match(inst, /row: \{ flex: 1, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: StyleSheet\.hairlineWidth/, "each count is a cell with a divider");
+  assert.match(inst, /rowValue: \{ fontSize: readableFont\(24\), marginTop: 4 \}/, "the value sits under its label and is easier to read");
+  assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<LatticeSphere "), "number first (owner's earlier choice) is kept");
+  assert.ok(inst.indexOf("<LatticeSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"), "sphere before the ledger is kept");
+});
