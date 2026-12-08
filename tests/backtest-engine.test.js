@@ -87,7 +87,7 @@ test("spread and slippage apply to the actual next-observation execution price",
   assert.ok(result.metrics.totalReturn < -0.01725);
 });
 
-test("buy-and-hold benchmark charges fee, spread, and slippage at entry and liquidation", () => {
+test("buy-and-hold benchmark marks open holdings at the final close without an unexecuted terminal sale", () => {
   const initialCash = 1_000;
   const feeRate = 0.01;
   const spreadBps = 20;
@@ -95,9 +95,8 @@ test("buy-and-hold benchmark charges fee, spread, and slippage at entry and liqu
   const oneSideAdverseRate = spreadBps / 20_000 + slippageBps / 10_000;
   const entryPrice = 100 * (1 + oneSideAdverseRate);
   const quantity = initialCash / (entryPrice * (1 + feeRate));
-  const liquidationPrice = 100 * (1 - oneSideAdverseRate);
-  const finalCash = quantity * liquidationPrice * (1 - feeRate);
-  const expectedReturn = finalCash / initialCash - 1;
+  const markedEquity = quantity * 100;
+  const expectedReturn = markedEquity / initialCash - 1;
 
   const result = runBacktest(
     [{ timestamp: 1_000, close: 100 }, { timestamp: 2_000, close: 100 }],
@@ -106,7 +105,12 @@ test("buy-and-hold benchmark charges fee, spread, and slippage at entry and liqu
   );
 
   assert.ok(Math.abs(result.benchmark.buyAndHoldReturn - expectedReturn) < 1e-12);
-  assert.ok(result.benchmark.buyAndHoldReturn < 0, "flat prices must lose money after round-trip costs");
+  assert.ok(result.benchmark.buyAndHoldReturn < 0, "flat prices must reflect the charged entry cost");
+  assert.equal(result.finalPaperState.position.quantity, 1);
+  assert.equal(result.finalPaperState.orders.length, 1, "an open strategy position must not acquire a synthetic terminal sell");
+  assert.ok(Math.abs(result.metrics.finalEquity - 998.596) < 1e-9);
+  assert.ok(Math.abs(result.metrics.feesPaid - 1.004) < 1e-12);
+  assert.equal(result.benchmark.strategyReturn, result.metrics.totalReturn);
 });
 
 test("a signal caused by close(t) cannot fill at close(t) or timestamp(t)", () => {
@@ -187,6 +191,17 @@ test("partial fill caps are passed to PaperBroker and canceled remainders are re
   assert.equal(result.metrics.partialFillCount, 1);
   assert.equal(result.finalPaperState.position.quantity, 0.5);
   assert.equal(result.decisions[1].outcome, "UNFILLED", "a later signal cannot retry this canceled remainder");
+});
+
+test("unsupported fill-model costs fail closed instead of bypassing execution cost accounting", () => {
+  assert.throws(
+    () => runBacktest(
+      [{ timestamp: 1, close: 100 }, { timestamp: 2, close: 101 }],
+      () => new AlwaysBuyStrategy(),
+      { initialCash: 1_000, feeRate: 0, orderQuantity: 1, fillModel: { maxFillRatio: 0.5, spreadBps: 20 } }
+    ),
+    /fillModel only supports maxFillRatio/
+  );
 });
 
 test("minimum order notional is enforced on the actual capped fill", () => {

@@ -146,6 +146,22 @@ function validateExecutionCosts(costs: BacktestExecutionCosts): Required<Backtes
   return Object.freeze({ spreadBps, slippageBps });
 }
 
+function validateFillModel(fillModel: BacktestFillModel | undefined): BacktestFillModel {
+  if (fillModel === undefined) return Object.freeze({});
+  if (fillModel === null || typeof fillModel !== "object" || Array.isArray(fillModel)) {
+    throw new Error("backtest fillModel must be an object when supplied");
+  }
+  const unsupportedFields = Object.keys(fillModel).filter((key) => key !== "maxFillRatio");
+  if (unsupportedFields.length > 0) {
+    throw new Error(`backtest fillModel only supports maxFillRatio; put execution costs in executionCosts (${unsupportedFields.join(", ")})`);
+  }
+  if (fillModel.maxFillRatio !== undefined
+    && (!Number.isFinite(fillModel.maxFillRatio) || fillModel.maxFillRatio <= 0 || fillModel.maxFillRatio > 1)) {
+    throw new Error("backtest fillModel.maxFillRatio must be in (0, 1]");
+  }
+  return Object.freeze(fillModel.maxFillRatio === undefined ? {} : { maxFillRatio: fillModel.maxFillRatio });
+}
+
 function executionPrice(side: PaperSide, marketPrice: number, costs: Required<BacktestExecutionCosts>): number {
   const halfSpreadRate = costs.spreadBps / 20_000;
   const slippageRate = costs.slippageBps / 10_000;
@@ -175,12 +191,10 @@ function computeBenchmarkReturn(
   // by contrast, execute no earlier than the next eligible observation below.
   const entryPrice = executionPrice("BUY", firstPrice, costs);
   const quantity = initialCash / (entryPrice * (1 + feeRate));
-  // The buy-and-hold baseline is liquidated at the final observation. Charge the
-  // same adverse sell-side spread/slippage and fee used by PaperBroker; otherwise
-  // this benchmark silently omits half of its round-trip execution costs.
-  const liquidationPrice = executionPrice("SELL", finalPrice, costs);
-  const liquidationNotional = quantity * liquidationPrice;
-  const finalEquity = liquidationNotional * (1 - feeRate);
+  // The strategy and buy-and-hold baseline are both marked to the final close.
+  // No terminal sell is executed, so charging liquidation costs to only the
+  // benchmark would make their return bases asymmetric.
+  const finalEquity = quantity * finalPrice;
   return finalEquity / initialCash - 1;
 }
 
@@ -202,12 +216,13 @@ export function runBacktest(
   const feeRate = config.feeRate ?? DEFAULT_FEE_RATE;
   const orderQuantity = config.orderQuantity ?? DEFAULT_ORDER_QUANTITY;
   const costs = validateExecutionCosts(config.executionCosts ?? {});
+  const fillModel = validateFillModel(config.fillModel);
   if (!market) throw new Error("backtest market is required");
   if (!Number.isFinite(initialCash) || initialCash <= 0) throw new Error("backtest initialCash must be positive");
   if (!Number.isFinite(feeRate) || feeRate < 0) throw new Error("backtest feeRate must be non-negative");
   if (!Number.isFinite(orderQuantity) || orderQuantity <= 0) throw new Error("backtest orderQuantity must be positive");
 
-  const broker = new PaperBroker(initialCash, market, feeRate, config.riskPolicy ?? {}, undefined, config.fillModel ?? {});
+  const broker = new PaperBroker(initialCash, market, feeRate, config.riskPolicy ?? {}, undefined, fillModel);
   const engine = new StrategyEngine(strategyFactory());
   engine.start();
 

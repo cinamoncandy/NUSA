@@ -8,7 +8,7 @@ const { canonicalHash } = require("./canonical-hash.js");
 const { buildCandidateOosReturnMatrix, buildSearchAdjustment } = require("./alpha-gauntlet-search-adjustment.js");
 const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
-const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1";
+const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2";
 const MULTI_MARKET_LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
 const FIXED_SMA_5_20_CANDIDATE_MODE = "FIXED_SMA_5_20";
 const FIXED_CANDIDATE_LOOK_POLICY = "PER_MARKET_FIXED_SINGLE_CANDIDATE_TRAINING_VALIDATION_AND_OOS_WITHOUT_EXTRA_BENCHMARK_V1";
@@ -474,9 +474,9 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
       equalWeightBuyAndHold: {
         contractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT,
         allocationPolicy: "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START",
-        holdingPolicy: "BUY_AT_FIRST_TEST_OBSERVATION_AND_LIQUIDATE_AT_FINAL_TEST_OBSERVATION",
+        holdingPolicy: "BUY_AT_FIRST_TEST_OBSERVATION_AND_MARK_TO_MARKET_AT_FINAL_TEST_OBSERVATION",
         rebalancing: "REBALANCE_TO_EQUAL_INITIAL_CAPITAL_AT_EACH_NON_OVERLAPPING_OOS_WINDOW_START",
-        costPolicy: "EXISTING_BACKTEST_ENGINE_BUY_AND_HOLD_ENTRY_AND_EXIT_COSTS_PER_MARKET",
+        costPolicy: "BACKTEST_ENGINE_ENTRY_COSTS_ONLY; NO_TERMINAL_SELL_IS_EXECUTED",
         compoundedReturn: equalWeightCompounded,
         vsSelected: aggregate.compoundedOosReturn - equalWeightCompounded
       }

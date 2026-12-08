@@ -57,7 +57,7 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
   assert.equal(result.schemaVersion, 2);
   assert.equal(result.dataset.marketCount, 2);
   assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
-  assert.equal(result.benchmarks.equalWeightBuyAndHold.contractId, "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1");
+  assert.equal(result.benchmarks.equalWeightBuyAndHold.contractId, "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2");
   assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, request.parameterGrid.length * request.markets.length);
   assert.deepEqual(replay.hashes, result.hashes);
   assert.equal(Number.isFinite(result.aggregate.riskMetrics.sharpeRatio) || result.aggregate.riskMetrics.sharpeRatio === null, true);
@@ -232,7 +232,7 @@ test("runner returns a named failure when a child omits an OOS candidate return"
   assert.ok(result.failures.some((failure) => failure.includes(`missing OOS candidate return for ${request.markets[0].market}::${candidateId}`)));
 });
 
-test("equal-weight basket charges both sides of the declared per-market round trip", () => {
+test("equal-weight basket marks to market with the same terminal convention as each strategy", () => {
   const request = multiMarketRequest();
   for (const entry of request.markets) {
     entry.candles = entry.candles.map((point) => ({ ...point, open: 100, high: 101, low: 99, close: 100 }));
@@ -242,9 +242,10 @@ test("equal-weight basket charges both sides of the declared per-market round tr
   const initialCashPerMarket = request.execution.initialCash / request.markets.length;
   const buyPrice = 100 * (1 + 10 / 10_000);
   const quantity = initialCashPerMarket / (buyPrice * (1 + request.execution.feeRate));
-  const liquidationPrice = 100 * (1 - 10 / 10_000);
-  const expectedRoundTripReturn = quantity * liquidationPrice * (1 - request.execution.feeRate) / initialCashPerMarket - 1;
-  assert.ok(Math.abs(result.windows[0].test.summary.benchmarkReturn - expectedRoundTripReturn) < 1e-12);
+  const expectedMarkToMarketReturn = quantity * 100 / initialCashPerMarket - 1;
+  assert.ok(Math.abs(result.windows[0].test.summary.benchmarkReturn - expectedMarkToMarketReturn) < 1e-12);
+  assert.equal(result.benchmarks.equalWeightBuyAndHold.holdingPolicy, "BUY_AT_FIRST_TEST_OBSERVATION_AND_MARK_TO_MARKET_AT_FINAL_TEST_OBSERVATION");
+  assert.equal(result.benchmarks.equalWeightBuyAndHold.costPolicy, "BACKTEST_ENGINE_ENTRY_COSTS_ONLY; NO_TERMINAL_SELL_IS_EXECUTED");
 });
 
 test("schema v2 reports net R-multiple as unavailable without a declared initial risk unit", () => {

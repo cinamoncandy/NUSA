@@ -71,11 +71,12 @@ its own order quantities. Cross-market returns are aggregated only after the cal
 declared a common quote currency, and the result documents that quantity normalization
 is not performed.
 
-The `EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1` baseline allocates equal initial cash to
-each market at the first OOS observation, holds through that window, and liquidates at
-its final observation. The existing BacktestEngine applies each market's entry and
-exit fees, half-spread, and slippage. Each next non-overlapping OOS window restarts at
-equal weights. Portfolio return is the equal-initial-capital average; portfolio
+The `EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2` baseline allocates equal initial cash to
+each market at the first OOS observation and marks the open holdings to the final
+observation, matching the strategy's terminal mark-to-market convention. Entry fees,
+half-spread, and slippage are charged; no terminal sell is modeled or charged. Each
+next non-overlapping OOS window restarts at equal weights. Portfolio return is the
+equal-initial-capital average; portfolio
 drawdown uses the timestamp-aligned sum of per-market equity curves, not an average
 of individual drawdowns. Sharpe, Sortino, and the HAC interval use the same fixed-length
 portfolio-window returns described below. This schema remains research-only and does

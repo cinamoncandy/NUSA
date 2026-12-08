@@ -59,7 +59,56 @@ function filesUnder(relativeRoot) {
 }
 
 function stripSourceComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^\S\r\n])\/\/.*$/gm, "$1");
+  let output = "";
+  let state = "code";
+  for (let index = 0; index < source.length; index += 1) {
+    const current = source[index];
+    const next = source[index + 1];
+    if (state === "line-comment") {
+      if (current === "\n" || current === "\r") {
+        output += current;
+        state = "code";
+      } else output += " ";
+      continue;
+    }
+    if (state === "block-comment") {
+      if (current === "*" && next === "/") {
+        output += "  ";
+        index += 1;
+        state = "code";
+      } else output += current === "\n" || current === "\r" ? current : " ";
+      continue;
+    }
+    if (state === "single-string" || state === "double-string" || state === "template-string") {
+      output += current;
+      if (current === "\\") {
+        if (next !== undefined) {
+          output += next;
+          index += 1;
+        }
+      } else if ((state === "single-string" && current === "'")
+        || (state === "double-string" && current === '"')
+        || (state === "template-string" && current === "`")) state = "code";
+      continue;
+    }
+    if (current === "/" && next === "/") {
+      output += "  ";
+      index += 1;
+      state = "line-comment";
+      continue;
+    }
+    if (current === "/" && next === "*") {
+      output += "  ";
+      index += 1;
+      state = "block-comment";
+      continue;
+    }
+    if (current === "'") state = "single-string";
+    else if (current === '"') state = "double-string";
+    else if (current === "`") state = "template-string";
+    output += current;
+  }
+  return output;
 }
 
 function extractImportSpecifiers(source) {
@@ -123,6 +172,10 @@ test("boundary guard resolves extensionless and explicit relative research impor
     '// require("../../../scripts/lib/walk-forward-runner");\nconst note = "scripts/lib/walk-forward-runner.js";',
     importerPath
   ), []);
+  assert.deepEqual(findResearchOnlyImports(
+    'const note = "quoted text // marker"; const runner = require("../../../scripts/lib/walk-forward-runner");',
+    importerPath
+  ), ["apps/desktop/src/candidate.js -> scripts/lib/walk-forward-runner.js"]);
 });
 
 test("Alpha Gauntlet research runners stay outside product and release import surfaces", () => {
