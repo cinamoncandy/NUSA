@@ -297,6 +297,20 @@ test("floor reflection: squashed mirror of the front lines that fits under the b
   assert.match(src, /blendMode="dstIn"/);
 });
 
+test("anamorphic streak: sweeps once per decision, peaks mid-way, absent outside its window and for orders", () => {
+  const m = require("../dist/apps/mobile/src/latticeSphereModel.js");
+  assert.equal(m.streakAt(-1), null);
+  assert.equal(m.streakAt(m.LATTICE_STREAK_MS + 1), null);
+  assert.equal(m.streakAt(NaN), null);
+  assert.equal(m.streakAt(0).x, 0);
+  assert.equal(m.streakAt(m.LATTICE_STREAK_MS).x, 1);
+  assert.ok(Math.abs(m.streakAt(m.LATTICE_STREAK_MS / 2).alpha - 1) < 1e-9);
+  let prev = -1;
+  for (let t = 0; t <= m.LATTICE_STREAK_MS; t += 50) { const x = m.streakAt(t).x; assert.ok(x >= prev); prev = x; }
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps/mobile/src/latticeSphere.tsx"), "utf8");
+  assert.match(src, /const streak = born == null \? null : streakAt\(age\);/, "tied to the decision's `born` (orders and static mode excluded)");
+});
+
 test("glass refraction: back lines are a little larger and shifted, the glass edge is brighter, and there is still no highlight spot", () => {
   assert.ok(m.LATTICE_REFRACT_SCALE > 1 && m.LATTICE_REFRACT_SCALE <= 1.08, "subtle: no more than 8% larger");
   assert.ok(Math.abs(m.LATTICE_REFRACT_SHIFT.x) <= 0.04 && Math.abs(m.LATTICE_REFRACT_SHIFT.y) <= 0.04);

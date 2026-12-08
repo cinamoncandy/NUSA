@@ -212,6 +212,17 @@ export function neuralAlpha(ms: number): number {
   return Math.min(1, ms / 120) * (1 - ms / LATTICE_NEURAL_MS);
 }
 
+/**
+ * Anamorphic streak (owner 2026-12-08): one thin horizontal ice-white line sweeps across the sphere once per new decision.
+ * `x` runs 0 (left of the ball) to 1 (right of it), eased out; `alpha` peaks mid-sweep. Null outside the window.
+ */
+export const LATTICE_STREAK_MS = 900;
+export function streakAt(ms: number): { readonly x: number; readonly alpha: number } | null {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_STREAK_MS) return null;
+  const t = ms / LATTICE_STREAK_MS;
+  return Object.freeze({ x: 1 - (1 - t) * (1 - t), alpha: Math.sin(Math.PI * t) });
+}
+
 /** Brightness (0..1) of the three dots `ms` after the decision: one bright dot chasing round, 0 outside the window. */
 export function thinkingDots(ms: number): readonly [number, number, number] {
   if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_THINK_MS) return [0, 0, 0];
