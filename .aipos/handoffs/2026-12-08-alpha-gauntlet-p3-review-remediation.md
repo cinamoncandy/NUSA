@@ -54,10 +54,9 @@ Risk, TradePermission, order/capital path, workflow, or release authority was ch
 - Full `tsc -p tsconfig.json`: BLOCKED by absent `react` and
   `@react-native-async-storage/async-storage` declarations in the mobile project; related
   implicit-any diagnostics follow from those absent types.
-- `pnpm run validate:full`: BLOCKED before validators run because pnpm refused to remove
-  the worktree's preexisting `node_modules` symlink, whose target is outside this project
-  root. The symlink was not followed or replaced by pnpm. Full build/validate:full is not
-  claimed as passing.
+- `pnpm run validate:full`: stopped before validators because pnpm refused to operate on
+  this worktree's `node_modules` symlink to another worktree. No package install occurred;
+  the symlink was then removed. Full build/validate:full is not claimed as passing.
 - The owner-reported earlier `66/67` on Node 22 was not used as this branch's result;
   focused suites were run on supported Node 24.
 
@@ -68,6 +67,10 @@ protected evidence was opened; no research experiment or parameter/strategy sele
 was run. The evaluator remains `P1_CORE_INCOMPLETE` / `NOT_ELIGIBLE`. No performance or
 profitability claim is made. `PAPER_ONLY`, `ZERO_AUTHORITY`, and `FAIL_CLOSED` remain.
 
-Implementation commit: to be recorded after commit creation. Independent exact-head
-review remains pending. No PR, review submission, approval, Ready transition, merge,
-release, or deployment is authorized by this work order.
+The implementation and its test suite were committed as
+`1fa8eebfaa1f689765b3e6b58fe49f7f173f73b5`, based on current main
+`bf48fd86681ee803d0e5985ac7ed367f74c2ad84`. The implementation commit is the exact
+source tree covered by the 70/70 focused test run. This handoff/state-only commit records
+that SHA; it does not change runtime code. Independent exact-head review remains pending.
+No PR, review submission, approval, Ready transition, merge, release, or deployment is
+authorized by this work order.

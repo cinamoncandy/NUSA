@@ -30,14 +30,15 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
     Preserve the candidate's fixed resource ceilings, fail-closed behavior, untouched-OOS
     handling, and NOT_ELIGIBLE result while resolving the review's P3 test and contract gaps.
   owner_supplied_review: "ACCEPT WITH P3 for the exact source candidate; reviewer identity and official GitHub review record not independently verified in this session."
-  implementation_commit: PENDING_COMMIT
+  implementation_commit: 1fa8eebfaa1f689765b3e6b58fe49f7f173f73b5
   focused_tests: "70/70 PASS on Node 24.22.3 across seven affected synthetic suites."
   typecheck: "Changed backtestEngine.ts strict compile PASS; full tsc blocked by missing mobile react and @react-native-async-storage/async-storage declarations."
   validation: >-
     Runtime, portability, platform-independent tests, research architecture, safety architecture,
     AI zero-authority, architecture surfaces, AIPOS drift, strict AIPOS YAML, and git diff check
     passed. pnpm run validate:full stopped before validation because pnpm refused the preexisting
-    node_modules symlink whose target is outside this worktree.
+    node_modules symlink to another worktree; the link was removed afterward and no package
+    installation occurred.
   blockers:
     - "Full repository build and validate:full are not verified in this environment."
     - "Exact-head independent review is pending."
@@ -52,6 +53,7 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
     - "scripts/lib/walk-forward-*.js"
     - "scripts/lib/parameter-robustness-*.js"
     - "scripts/lib/run-bounded-worker.js"
+    - "scripts/lib/write-exclusive-output.js"
     - "scripts/run-walk-forward.js"
     - "scripts/run-parameter-robustness.js"
     - "apps/desktop/src/strategy/backtestEngine.ts"
@@ -71,7 +73,7 @@ current_alpha_gauntlet_p3_review_remediation_20261208:
     - "Changing alpha budget, correction method, trading behavior, Risk, TradePermission, orders, capital, production, cloud/mobile deployment, workflow, or release authority."
     - "Weakening CPU, wall-time, heap, request/result, work-unit, OOS, validation, or FAIL_CLOSED guarantees."
     - "Opening a PR, submitting reviews, transitioning Ready, approving, merging, releasing, or deploying."
-  validation:
+  validation_requirements:
     - "Run only synthetic focused tests for affected suites under supported Node 24."
     - "Run pnpm run build and pnpm run validate:full if the candidate checkout has the declared dependency set; record unsupported-runtime limitations rather than changing runtime policy."
     - "Run git diff --check and AIPOS validators; record exact HEAD and test counts."

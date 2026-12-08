@@ -43,7 +43,6 @@ allowed_paths:
   - "scripts/lib/walk-forward-*.js"
   - "scripts/lib/parameter-robustness-*.js"
   - "scripts/lib/run-bounded-worker.js"
-    - "scripts/lib/write-exclusive-output.js"
   - "scripts/lib/write-exclusive-output.js"
   - "scripts/run-walk-forward.js"
   - "scripts/run-parameter-robustness.js"
