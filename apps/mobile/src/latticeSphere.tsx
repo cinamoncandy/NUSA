@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Points, RadialGradient, Rect, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { LATTICE_BACK_BLUR, LATTICE_EVENT_RING_MS, eventRing, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3 } from "./latticeSphereModel";
+import { LATTICE_BACK_BLUR, LATTICE_EVENT_RING_MS, eventRing, LATTICE_CORE_MS, LATTICE_CORE_SCALE, LATTICE_CORE_TILT, LATTICE_IRIS_COUNT, LATTICE_RIM_REST, LATTICE_MAX_PULSES, LATTICE_PULSE_MS, LATTICE_REST_YAW, LATTICE_STATIC_MS, LATTICE_TILT, LATTICE_YAW_RATE, auroraAngle, buildCore, buildLattice, coreFlash, coreLitNodes, coreYaw, irisIndex, irisPhase, studyMarkers, nodeLight, nodeOpacity, nodeRadius, pulsesForCounts, rotate, staticPulseMs, unrotate, type LatticePulse, type Vec3, LATTICE_NEURAL_MS, LATTICE_THINK_MS, neuralAlpha, neuralOriginIndex, neuralTargets, thinkingDots } from "./latticeSphereModel";
 import { fillRise } from "./waveCoreModel";
 import { calmPalette, latticePalette, wavePalette } from "./designSystem";
 
@@ -114,6 +114,9 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
     const cx = size / 2, cy = size / 2, R = size * 0.42;
     const lights = lattice.vertices.map((v) => (live ? nodeLight(v, shown, now) : { light: 0, order: 0 }));
     const P: Vec3[] = lattice.vertices.map((v) => rotate(v, yaw, LATTICE_TILT));
+    // Neural links and thinking dots: only with motion allowed and live data, once per new decision (not per order).
+    const born = moving && live ? shown.filter((p) => !p.order && now - p.born >= 0 && now - p.born <= Math.max(LATTICE_NEURAL_MS, LATTICE_THINK_MS)).reduce<(typeof shown)[number] | null>((a, p) => (a == null || p.born > a.born ? p : a), null) : null;
+    const age = born == null ? -1 : now - born.born;
     // Core sphere: sparse, dark, turns the other way; a new decision (not an order) lights a few of its nodes once.
     const coreP: Vec3[] = core.vertices.map((v) => rotate(v, coreYaw(yaw), LATTICE_CORE_TILT));
     const coreXY = coreP.map((p) => [cx + p[0] * R * LATTICE_CORE_SCALE, cy - p[1] * R * LATTICE_CORE_SCALE] as const);
@@ -147,9 +150,19 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       if (live && b >= 1) { iris[irisIndex(irisPhase((n.x - cx) / R, (cy - n.y) / R, yaw))]![b]!.push({ x: n.x, y: n.y }); continue; }
       plain[b < 0 ? 0 : b]!.push({ x: n.x, y: n.y });
     }
+    let links: ReturnType<typeof Skia.Path.Make> | null = null;
+    if (born != null && neuralAlpha(age) > 0) {
+      const from = neuralOriginIndex(lattice.vertices, born.origin);
+      links = Skia.Path.Make();
+      if (P[from]![2] > -0.1) for (const t of neuralTargets(lattice.vertices, from)) {
+        if (P[t]![2] <= -0.1) continue;
+        links.moveTo(xy[from]![0], xy[from]![1]); links.lineTo(xy[t]![0], xy[t]![1]);
+      }
+    }
+    const think = born == null ? null : thinkingDots(age).map((a, i) => ({ x: cx + (i - 1) * size * 0.035, y: cy + R + size * 0.045, a }));
     // Event rings: only with motion allowed and live data.
     const eventRings = moving && live ? rings.current.flatMap((r) => { const e = eventRing(now - r.born); return e == null ? [] : [{ r: R * e.radiusScale, alpha: e.alpha, fill: r.kind === "FILL" }]; }) : [];
-    return { eventRings, cx, cy, R, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
+    return { eventRings, cx, cy, R, links, linkAlpha: neuralAlpha(age), think, coreFront, coreBack, coreNodes, coreLit, flash, front, back, plain, iris, lit, tintAngle: yaw * 0.15 * Math.PI * 2, aurora: auroraAngle(yaw) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, lattice]);
 
@@ -200,6 +213,10 @@ export function LatticeSphere({ decisionCount, orderCount, fillCount = null, liv
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} opacity={live ? 1 : legible ? 0.6 : 0.3}>
         <RadialGradient c={vec(scene.cx - scene.R * 0.35, scene.cy - scene.R * 0.4)} r={scene.R * 1.5} colors={["rgba(235,245,255,0.07)", "rgba(120,150,200,0.05)", "rgba(10,14,22,0.10)"]} positions={[0, 0.55, 1]} />
       </Circle>
+      {/* Neural links: short lines from the decision's node to its nearest neighbours, once per new decision. */}
+      {scene.links == null ? null : <Path path={scene.links} style="stroke" strokeWidth={1.2} strokeCap="round" color={latticePalette.ice} opacity={0.85 * scene.linkAlpha} />}
+      {/* Thinking dots: three small dots blink in turn under the ball after a new decision (event-bound, not a loading indicator). */}
+      {scene.think == null ? null : scene.think.map((d, i) => d.a <= 0 ? null : <Circle key={`t${i}`} cx={d.x} cy={d.y} r={size * 0.011} color={latticePalette.ice} opacity={d.a} />)}
       {/* Event ring: one thin ring leaves the edge of the ball per new decision (pink) or real fill (red), grows a little and fades. */}
       {scene.eventRings.map((e, i) => <Circle key={`e${i}`} cx={scene.cx} cy={scene.cy} r={e.r} style="stroke" strokeWidth={2} color={e.fill ? calmPalette.loss : wavePalette.pink} opacity={0.9 * e.alpha} />)}
       {scene.lit.map((n, i) => <Group key={`l${i}`}>
