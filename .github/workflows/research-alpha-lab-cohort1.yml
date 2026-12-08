@@ -43,7 +43,19 @@ jobs:
           DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
         run: |
           set -euo pipefail
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&status=success&per_page=100")"
+          # Read-only GitHub reads are retried a bounded number of times: one transient 5xx (run 3 on 2026-12-04 died on
+          # an HTTP 502) must not break the continuity chain. The same request is repeated, nothing else is relaxed, and a
+          # persistent failure still fails the step.
+          gh_read() {
+            local attempt output
+            for attempt in 1 2 3; do
+              if output="$("$@" 2>"$RUNNER_TEMP/gh-read.err")"; then printf '%s' "$output"; return 0; fi
+              cat "$RUNNER_TEMP/gh-read.err" >&2
+              if [ "$attempt" -lt 3 ]; then sleep 10; fi
+            done
+            return 1
+          }
+          runs="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&status=success&per_page=100")"
           previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"
           if [ -z "$previous" ]; then
             if [ "$(date -u +%s)" -ge 1796688000 ]; then
@@ -58,13 +70,13 @@ jobs:
             exit 1
           fi
           run_id="$(jq -r '.id' <<< "$previous")"
-          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
+          artifacts="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
           artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"
           if [ -z "$artifact" ]; then
             echo "Latest successful main run $run_id has no unexpired recorder checkpoint; refusing to reset history."
             exit 1
           fi
-          logs="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --attempt "$(jq -r '.run_attempt' <<< "$previous")" --log)"
+          logs="$(gh_read gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --attempt "$(jq -r '.run_attempt' <<< "$previous")" --log)"
           anchor="$(sed -nE 's/.*[[:space:]]COHORT1_CHECKPOINT ([a-f0-9]{64})$/\1/p' <<< "$logs")"
           [[ "$anchor" =~ ^[a-f0-9]{64}$ ]]
           echo "anchor=$anchor" >> "$GITHUB_OUTPUT"

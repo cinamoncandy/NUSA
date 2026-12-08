@@ -1,0 +1,27 @@
+id: WO-UI-20261208-SPHERE-NO-HIGHLIGHT
+title: "지금 판단 구: remove the glass highlight spot"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-no-highlight
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked to delete the white highlight spot at the upper left of the sphere after PR #3468."
+objective: "No highlight spot on the decision sphere; glass skin, back blur and aurora tint stay."
+change:
+  - "apps/mobile/src/latticeSphere.tsx: remove the small highlight circle."
+  - "tests/mobile-lattice-sphere.test.js: pin that it is gone."
+not_changed:
+  - "Ball size, node positions, pulses, afterglow, glass skin, blur, aurora, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, AIPOS, portability."
+acceptance:
+  - "Owner asked directly; Ready right away."
+unverified: "No device rendering was inspected."

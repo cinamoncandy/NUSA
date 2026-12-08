@@ -31,7 +31,7 @@ export function buildPaperFieldHeader(paper: PaperLearningScreenState): FieldHea
     return Object.freeze({ ...base, statusWord: "OFFLINE", tone: "amber", headline: "PAPER 기록을\n불러오지 못했습니다", detail: "서버 연결이 확인되면 실행 기록이 표시됩니다.", subsystem: "governance" });
   }
   if (paper.status === "HALTED") {
-    return Object.freeze({ ...base, statusWord: "HALTED", tone: "red", headline: "PAPER 정지", detail: "리스크 경계가 실행을 멈췄습니다. 원장은 보존됩니다.", subsystem: "risk" });
+    return Object.freeze({ ...base, statusWord: "HALTED", tone: "red", headline: "PAPER 정지", detail: "리스크 경계가 실행을 멈췄어요. 원장은 보존돼요.", subsystem: "risk" });
   }
   if (paper.status === "ERROR") {
     return Object.freeze({ ...base, statusWord: "ERROR", tone: "amber", headline: "PAPER 상태 확인 필요", detail: "최근 사이클에서 오류가 기록되었습니다.", subsystem: "governance" });

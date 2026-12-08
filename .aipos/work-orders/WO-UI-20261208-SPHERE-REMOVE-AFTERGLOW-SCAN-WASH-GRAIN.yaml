@@ -1,0 +1,27 @@
+id: WO-UI-20261208-SPHERE-REMOVE-AFTERGLOW-SCAN-WASH-GRAIN
+title: "지금 판단 구: remove afterglow, scan line, fill wash and film grain"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-remove-4
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked to delete the afterglow (잔광), scan line, fill white wash (체결 흰 물결) and noise grain."
+objective: "None of the four effects remain on the decision sphere; the event ring, node colours, glass, back blur, aurora and holographic tint stay."
+change:
+  - "apps/mobile/src/latticeSphere.tsx and latticeSphereModel.ts: remove the four effects and their helpers; the fillCount prop is accepted but no longer drawn."
+  - "tests/mobile-lattice-sphere.test.js: remove their tests, add one absence pin."
+not_changed:
+  - "Ball size, node positions, event rings, node colours, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Owner asked directly; Ready right away."
+unverified: "No device rendering was inspected."

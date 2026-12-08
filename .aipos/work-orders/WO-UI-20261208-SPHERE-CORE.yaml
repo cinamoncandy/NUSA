@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-CORE
+title: "지금 판단 구: sparse dark core sphere inside the ball"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-core
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner chose the refined core sphere (sparse, dark lines) from the example image."
+objective: "A small sparse dark wireframe ball inside the main ball, turning the other way at 0.6 of the speed; a new decision lights five of its front nodes for 1.4 s."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: buildCore (frequency-2 icosphere, 42 nodes), coreYaw, coreFlash, coreLitNodes and constants; buildLattice is unchanged."
+  - "apps/mobile/src/latticeSphere.tsx: draw the core behind the main front lines, gated moving && live for the flash."
+  - "tests/mobile-lattice-sphere.test.js: one test."
+not_changed:
+  - "Main ball radius, its 162 nodes and 480 edges, event rings, node colours, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word."
+unverified: "No device rendering was inspected; core size, line darkness and the lit nodes may need tuning."
