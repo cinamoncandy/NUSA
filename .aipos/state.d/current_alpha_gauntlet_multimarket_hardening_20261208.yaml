@@ -1,0 +1,51 @@
+work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+status: LOCAL_VALIDATED_PENDING_GUARDED_PUBLICATION_AND_EXACT_HEAD_CI
+branch: codex/wo-research-20261130-alpha-lab-p1-p3
+base_main: 95f19d5edf7855e915cfe6d60c162d71b4f9c21b
+pr_base: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+reviewed_parent: 4fd03142a988af161aa3362d151d47694a07e930
+implementation_commit: 487d04047fc553751f2153580ce1f4c46e57bddd
+draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+change: >-
+  Hardened schema-v2 multi-market evaluation: require and hash one common
+  caller-declared quote currency with no FX conversion, explicitly disclose that
+  equal initial cash does not normalize strategy order quantity or exposure, fail
+  closed on child windows not all PASS, and reject missing/non-finite OOS candidate
+  returns with a named failure. Added both multi-market modules to the research-only
+  import guard and documented the static guard's limits.
+review_findings:
+  mismatched_or_missing_quote_unit: ADDRESSED_LOCALLY
+  child_window_failure_hidden_by_parent_pass: ADDRESSED_LOCALLY
+  missing_oos_candidate_return: ADDRESSED_LOCALLY
+  product_boundary_registration: ADDRESSED_LOCALLY
+validation:
+  focused_synthetic_suites: >-
+    PASS 70/70: multi-market 10, research boundary 2, walk-forward verifier 23,
+    request 19, determinism 4, result ledger 12.
+  direct_preflight: >-
+    PASS runtime, repository portability, platform-independent tests, Android
+    release contract, research architecture, architecture surfaces, AI zero
+    authority, safety architecture, JavaScript syntax, and diff check.
+  strict_aipos_yaml: "PASS 924 tracked AIPOS YAML files before this new state record; rerun after recording."
+  desktop_packages_typescript: "PASS on the isolated candidate using a packages+desktop scoped config before the final documentation-only record."
+  repository_wide_typescript: "BLOCKED by missing React and React Native dependencies/types under apps/mobile; no TypeScript source changed."
+  full_pnpm_build: "BLOCKED before project build by shared pnpm store initialization failure; no dependencies installed."
+  current_pr_exact_head: >-
+    Existing remote PR HEAD 4fd03142a988af161aa3362d151d47694a07e930 has 6/6 required
+    workflows PASS: CI 48000123467, Actual PAPER 48000123537, Activation 48000123304,
+    Transport 48000123639, Capability 48000123283, Broker 48000123498. This does
+    not validate local candidate 487d040.
+  candidate_exact_head_ci: PENDING
+  independent_non_author_review: PENDING; GitHub formal reviews list was empty at inspection.
+  shared_work_order_file: "LEFT_UNCHANGED because the root worktree has concurrent uncommitted edits to that same file; this candidate records status in its dedicated state/handoff files."
+evidence_scope: "Synthetic fixtures only. No market, sealed/blind evaluation, Actual PAPER artifact, or workflow log data accessed."
+profitability_claim: NONE
+safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED; liveAuthority=NONE; productionMutationAllowed=false
+next: >-
+  After final local checks, publish only as a guarded fast-forward from exact PR
+  parent 4fd03142a988af161aa3362d151d47694a07e930. If the branch has moved, stop and
+  recheck. The shared Work Order YAML has concurrent root-worktree edits and was left
+  untouched. Obtain exact-head CI for the published candidate, keep the PR Draft, and
+  obtain independent non-author review before any readiness or release decision.
+prohibited: "No Ready transition, approval, merge, deployment, production mutation, or sealed-data access."
+handoff: .aipos/handoffs/2026-12-08-alpha-gauntlet-multimarket-hardening.md

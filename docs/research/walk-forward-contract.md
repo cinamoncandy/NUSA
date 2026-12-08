@@ -62,6 +62,15 @@ selection remains independent per market; the result's top-level search adjustme
 the authoritative adjustment over all `marketCount × parameterGrid.length` candidates,
 while nested market-level adjustments are diagnostics only.
 
+Every market request must declare the same uppercase `quoteCurrency`. This is caller-
+supplied metadata and is recorded in the request and result hashes; the evaluator does
+not independently authenticate the market's quote currency and performs no FX
+conversion. Equal initial capital means equal starting cash per market, not equal
+position quantity, notional exposure, or risk exposure: each market's strategy retains
+its own order quantities. Cross-market returns are aggregated only after the caller has
+declared a common quote currency, and the result documents that quantity normalization
+is not performed.
+
 The `EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1` baseline allocates equal initial cash to
 each market at the first OOS observation, holds through that window, and liquidates at
 its final observation. The existing BacktestEngine applies each market's entry and
@@ -295,10 +304,15 @@ cumulative accounting pending reconciliation; rows missing either status use
 declaredLookCount; rows with both statuses PASS retain the recorded family-wise count
 (or declaredLookCount if that field is absent), because those rows were independently
 verified. For Walk-Forward, declaredLookCount may overcount model evaluations as
-candidate looks. The search-adjustment output
-labels a prior count as `VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER` only when the persisted
-CLI has verified the supplied current ledger anchor. Direct library calls identify the
-count as `CALLER_SUPPLIED_PRIOR_LOOK_COUNT`.
+candidate looks. The search-adjustment output labels a prior count as
+`VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER` only when the caller passes an opaque context
+returned by `countVerifiedFamilywiseLooks()` after that function verifies the supplied
+ledger path and `{ trials, tip }` anchor. This proves that the selected file matched
+the selected anchor at verification time; it does not authenticate a canonical ledger
+path or ledger identity, identify the operator, or establish that the CLI was the only
+caller. Direct library calls without that context identify the count as
+`CALLER_SUPPLIED_PRIOR_LOOK_COUNT`. The label describes hash-chain verification of the
+caller-selected ledger snapshot, not independent provenance of the file or anchor.
 
 The CLIs append the reservation and completed result to the ledger before writing
 the result file. If reservation append fails, no search runs. If writing the

@@ -27,6 +27,8 @@ const RESEARCH_ONLY_MODULES = [
   "scripts/lib/walk-forward-result-ledger.js",
   "scripts/lib/walk-forward-runner.js",
   "scripts/lib/walk-forward-verifier.js",
+  "scripts/lib/walk-forward-multi-market-runner.js",
+  "scripts/lib/walk-forward-multi-market-verifier.js",
   "scripts/lib/parameter-robustness-runner.js",
   "scripts/lib/parameter-robustness-verifier.js"
 ];
@@ -96,17 +98,25 @@ function findResearchOnlyImports(source, importerPath) {
   return violations;
 }
 
+// This static guard checks literal import specifiers only. It is not a runtime
+// module-loading sandbox and does not resolve computed require(), aliases,
+// module.createRequire(), or custom loaders.
+
 test("boundary guard resolves extensionless and explicit relative research imports", () => {
   const importerPath = path.join(ROOT, "apps", "desktop", "src", "candidate.js");
   const mutatedSource = [
     'const runner = require("../../../scripts/lib/walk-forward-runner");',
     'const verifier = require.resolve("../../../scripts/lib/parameter-robustness-verifier", { paths: [] });',
-    'import { verifyWalkForwardResult } from "../../../scripts/lib/walk-forward-verifier.js";'
+    'import { verifyWalkForwardResult } from "../../../scripts/lib/walk-forward-verifier.js";',
+    'const portfolioRunner = require("../../../scripts/lib/walk-forward-multi-market-runner");',
+    'const portfolioVerifier = require.resolve("../../../scripts/lib/walk-forward-multi-market-verifier.js", { paths: [] });'
   ].join("\n");
 
   assert.deepEqual(findResearchOnlyImports(mutatedSource, importerPath), [
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-runner.js",
     "apps/desktop/src/candidate.js -> scripts/lib/parameter-robustness-verifier.js",
+    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-runner.js",
+    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-verifier.js",
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-verifier.js"
   ]);
   assert.deepEqual(findResearchOnlyImports(

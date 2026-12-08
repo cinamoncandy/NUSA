@@ -5,7 +5,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
 const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { runMultiMarketWalkForwardRequest } = require("../scripts/lib/walk-forward-multi-market-runner.js");
 const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { verifyMultiMarketWalkForwardResult } = require("../scripts/lib/walk-forward-multi-market-verifier.js");
 const { ZERO_HASH, appendWalkForwardResult, buildWalkForwardLedgerTrial, countVerifiedFamilywiseLooks, verifyWalkForwardResultLedger } = require("../scripts/lib/walk-forward-result-ledger.js");
 
 function marketCandles(market, count, phase = 0) {
@@ -30,8 +32,8 @@ function multiMarketRequest() {
     schemaVersion: 2,
     id: "WF-MULTI-TEST-001",
     markets: [
-      { market: "KRW-BTC", candles: marketCandles("KRW-BTC", 300, 0) },
-      { market: "KRW-ETH", candles: marketCandles("KRW-ETH", 300, 0.7) }
+      { market: "KRW-BTC", quoteCurrency: "KRW", candles: marketCandles("KRW-BTC", 300, 0) },
+      { market: "KRW-ETH", quoteCurrency: "KRW", candles: marketCandles("KRW-ETH", 300, 0.7) }
     ],
     windows: { trainingCandles: 100, validationCandles: 20, testCandles: 40, stepCandles: 40 },
     parameterGrid: [
@@ -112,6 +114,92 @@ test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
   const missing = multiMarketRequest();
   missing.markets[1].candles.pop();
   assert.ok(runWalkForwardRequest(missing).failures.some((failure) => failure.includes("same candle count")));
+
+  const mismatchedQuote = multiMarketRequest();
+  mismatchedQuote.markets[1].quoteCurrency = "USDT";
+  assert.ok(runWalkForwardRequest(mismatchedQuote).failures.some((failure) => failure.includes("same quote currency")));
+
+  const missingQuote = multiMarketRequest();
+  delete missingQuote.markets[0].quoteCurrency;
+  assert.ok(runWalkForwardRequest(missingQuote).failures.some((failure) => failure.includes("quoteCurrency")));
+});
+
+test("schema v2 records the common quote unit and discloses unequal strategy exposure", () => {
+  const request = multiMarketRequest();
+  const result = runWalkForwardRequest(request);
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.dataset.quoteCurrency, "KRW");
+  assert.equal(result.windowPlan.quoteCurrency, "KRW");
+  assert.equal(result.dataset.currencyPolicy, "SAME_CALLER_DECLARED_QUOTE_CURRENCY; NO_FX_CONVERSION");
+  assert.equal(result.windowPlan.positionSizingPolicy, "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_NOT_NORMALIZED_BY_MARKET");
+
+  const altered = structuredClone(result);
+  altered.dataset.quoteCurrency = "USD";
+  altered.hashes.datasetContentSha256 = canonicalHash(altered.dataset.markets);
+  assert.equal(verifyWalkForwardResult(request, altered).status, "FAIL");
+});
+
+test("independent verifier rejects mixed quote currencies in the request", () => {
+  const request = multiMarketRequest();
+  const result = runWalkForwardRequest(request);
+  const mixedCurrencyRequest = structuredClone(request);
+  mixedCurrencyRequest.markets[1].quoteCurrency = "USDT";
+
+  const verification = verifyMultiMarketWalkForwardResult(
+    mixedCurrencyRequest,
+    result,
+    { repositoryRoot: path.resolve(__dirname, "..") },
+    () => ({ status: "PASS", errors: [] })
+  );
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("same quote currency")));
+});
+
+test("runner fails closed when a child reports PASS with a non-PASS window", () => {
+  const request = multiMarketRequest();
+  const repositoryRoot = path.resolve(__dirname, "..");
+  const result = runMultiMarketWalkForwardRequest(request, { repositoryRoot }, (childRequest, options) => {
+    const child = runWalkForwardRequest(childRequest, options);
+    child.windows[0].status = "FAIL";
+    return child;
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.failures.some((failure) => failure.includes("child window 0 status is not PASS")));
+});
+
+test("multi-market verifier rejects a non-PASS child window after its result hash is resealed", () => {
+  const request = multiMarketRequest();
+  const result = runWalkForwardRequest(request);
+  const altered = structuredClone(result);
+  altered.markets[0].result.windows[0].status = "FAIL";
+  altered.hashes.marketResultsSha256 = canonicalHash(altered.markets);
+
+  const verification = verifyMultiMarketWalkForwardResult(
+    request,
+    altered,
+    { repositoryRoot: path.resolve(__dirname, "..") },
+    () => ({ status: "PASS", errors: [] })
+  );
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("child windows must all be PASS")));
+});
+
+test("runner returns a named failure when a child omits an OOS candidate return", () => {
+  const request = multiMarketRequest();
+  const repositoryRoot = path.resolve(__dirname, "..");
+  const missingCandidate = request.parameterGrid[0];
+  const candidateId = `${missingCandidate.shortWindow}/${missingCandidate.longWindow}`;
+  const result = runMultiMarketWalkForwardRequest(request, { repositoryRoot }, (childRequest, options) => {
+    const child = runWalkForwardRequest(childRequest, options);
+    child.windows[0].oosCandidateEvaluations = child.windows[0].oosCandidateEvaluations
+      .filter((row) => row.candidateId !== candidateId);
+    return child;
+  });
+
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.failures.some((failure) => failure.includes(`missing OOS candidate return for ${request.markets[0].market}::${candidateId}`)));
 });
 
 test("equal-weight basket charges both sides of the declared per-market round trip", () => {

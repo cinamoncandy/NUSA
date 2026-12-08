@@ -10,6 +10,8 @@ const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-l
 
 const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1";
 const MULTI_MARKET_LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
+const QUOTE_CURRENCY_POLICY = "SAME_CALLER_DECLARED_QUOTE_CURRENCY; NO_FX_CONVERSION";
+const POSITION_SIZING_POLICY = "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_NOT_NORMALIZED_BY_MARKET";
 
 function unavailableNetRMultiple() {
   return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
@@ -46,6 +48,7 @@ function validateEnvelope(request) {
   if (Array.isArray(request.markets)) {
     let priorMarket = null;
     let referenceCandles = null;
+    let referenceQuoteCurrency = null;
     for (let index = 0; index < request.markets.length; index += 1) {
       const entry = request.markets[index];
       if (entry == null || typeof entry !== "object" || Array.isArray(entry)) {
@@ -57,6 +60,13 @@ function validateEnvelope(request) {
         errors.push("markets must be uniquely sorted by market identifier");
       }
       if (typeof entry.market === "string") priorMarket = entry.market;
+      if (typeof entry.quoteCurrency !== "string" || !/^[A-Z0-9]{2,12}$/.test(entry.quoteCurrency)) {
+        errors.push(`markets[${index}].quoteCurrency must be an uppercase currency code`);
+      } else if (referenceQuoteCurrency == null) {
+        referenceQuoteCurrency = entry.quoteCurrency;
+      } else if (entry.quoteCurrency !== referenceQuoteCurrency) {
+        errors.push("all markets must declare the same quote currency; FX conversion is not performed");
+      }
       if (!Array.isArray(entry.candles) || entry.candles.length === 0) {
         errors.push(`markets[${index}].candles must be a non-empty array`);
         continue;
@@ -322,9 +332,17 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
     });
     return { market: childRequest.market, requestSha256: canonicalHash(childRequest), result };
   });
-  const childFailures = marketResults.flatMap((entry) => entry.result.status === "PASS"
-    ? []
-    : (entry.result.failures ?? [`${entry.market}: single-market run failed`]).map((failure) => `${entry.market}: ${failure}`));
+  const childFailures = marketResults.flatMap((entry) => {
+    if (entry.result?.status !== "PASS") {
+      return (entry.result?.failures ?? [`${entry.market}: single-market run failed`]).map((failure) => `${entry.market}: ${failure}`);
+    }
+    if (!Array.isArray(entry.result.windows) || entry.result.windows.length === 0) {
+      return [`${entry.market}: single-market result must contain at least one window`];
+    }
+    return entry.result.windows.flatMap((window, windowIndex) => window?.status === "PASS"
+      ? []
+      : [`${entry.market} child window ${windowIndex} status is not PASS`]);
+  });
   if (childFailures.length) return failed(request, childFailures, marketResults);
 
   const firstChild = marketResults[0].result;
@@ -375,8 +393,13 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
   const equalWeightCompounded = equalWeightReturns.reduce((multiplier, value) => multiplier * (1 + value), 1) - 1;
   const fixedMarketCandidateRows = marketResults.flatMap((entry) => grid.map((candidate) => ({
     candidateId: `${entry.market}::${candidate.shortWindow}/${candidate.longWindow}`,
-    returns: windows.map((window) => window.oosCandidateEvaluations.find((row) => row.candidateId === `${entry.market}::${candidate.shortWindow}/${candidate.longWindow}`).netReturn)
+    returns: windows.map((window) => window.oosCandidateEvaluations.find((row) => row.candidateId === `${entry.market}::${candidate.shortWindow}/${candidate.longWindow}`)?.netReturn)
   })));
+  for (const row of fixedMarketCandidateRows) {
+    if (row.returns.some((value) => !Number.isFinite(value))) {
+      return failed(request, [`missing OOS candidate return for ${row.candidateId}`], marketResults);
+    }
+  }
   const matrix = buildCandidateOosReturnMatrix(fixedMarketCandidateRows, windows.map((window) => window.index), fixedMarketCandidateRows.length);
   const searchAdjustedEvidence = require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
   const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
@@ -392,6 +415,7 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
   const candleAlignment = request.markets[0].candles.map(({ openTime, closeTime }) => ({ openTime, closeTime }));
   const datasetMarkets = marketResults.map((entry) => ({
     market: entry.market,
+    quoteCurrency: request.markets.find((market) => market.market === entry.market).quoteCurrency,
     candleCount: entry.result.dataset.candleCount,
     datasetContentSha256: entry.result.dataset.datasetContentSha256
   }));
@@ -404,6 +428,8 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
     promotionEligible: false,
     dataset: {
       marketCount: datasetMarkets.length,
+      quoteCurrency: request.markets[0].quoteCurrency,
+      currencyPolicy: QUOTE_CURRENCY_POLICY,
       candleCount: datasetMarkets[0].candleCount,
       interval: request.markets[0].candles[0].interval,
       markets: datasetMarkets,
@@ -418,6 +444,9 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
       marketSelectionPolicy: "INDEPENDENT_WALK_FORWARD_SELECTION_PER_MARKET",
       marketSearchAdjustmentScope: "MARKET_SCOPED_CHILD_DIAGNOSTIC; TOP_LEVEL_PORTFOLIO_SEARCH_ADJUSTMENT_IS_AUTHORITATIVE",
       capitalAllocationPolicy: "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START",
+      quoteCurrency: request.markets[0].quoteCurrency,
+      quoteCurrencyPolicy: QUOTE_CURRENCY_POLICY,
+      positionSizingPolicy: POSITION_SIZING_POLICY,
       benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT,
       lookAccountingPolicy: MULTI_MARKET_LOOK_POLICY,
       declaredLookCount: lookAccounting.declaredLookCount
@@ -445,7 +474,7 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
     requestSha256: canonicalHash(request),
     datasetContentSha256: result.dataset.datasetContentSha256,
     alignmentSha256: result.dataset.alignmentSha256,
-    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: marketResults.length, marketSelectionPolicy: result.windowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: result.windowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: result.windowPlan.capitalAllocationPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
+    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: marketResults.length, marketSelectionPolicy: result.windowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: result.windowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: result.windowPlan.capitalAllocationPolicy, quoteCurrency: result.windowPlan.quoteCurrency, quoteCurrencyPolicy: result.windowPlan.quoteCurrencyPolicy, positionSizingPolicy: result.windowPlan.positionSizingPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
     marketResultsSha256: canonicalHash(marketResults),
     aggregateResultSha256: canonicalHash(aggregate),
     searchAdjustmentSha256: canonicalHash(searchAdjustment),
@@ -454,4 +483,4 @@ function runMultiMarketWalkForwardRequest(request, options = {}, runSingleMarket
   return result;
 }
 
-module.exports = { EQUAL_WEIGHT_BENCHMARK_CONTRACT, MULTI_MARKET_LOOK_POLICY, runMultiMarketWalkForwardRequest };
+module.exports = { EQUAL_WEIGHT_BENCHMARK_CONTRACT, MULTI_MARKET_LOOK_POLICY, POSITION_SIZING_POLICY, QUOTE_CURRENCY_POLICY, runMultiMarketWalkForwardRequest };

@@ -12,6 +12,8 @@ const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1";
 const LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
 const SEARCH_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
 const RISK_CONTRACT = "ALPHA_GAUNTLET_WINDOW_RISK_METRICS_V1";
+const QUOTE_CURRENCY_POLICY = "SAME_CALLER_DECLARED_QUOTE_CURRENCY; NO_FX_CONVERSION";
+const POSITION_SIZING_POLICY = "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_NOT_NORMALIZED_BY_MARKET";
 
 function unavailableNetRMultiple() {
   return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
@@ -324,6 +326,7 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
   const perMarketCash = totalCash / inputMarkets.length;
   let priorMarket = null;
   let referenceCandles = null;
+  let referenceQuoteCurrency = null;
   for (let marketIndex = 0; marketIndex < inputMarkets.length; marketIndex += 1) {
     const entry = inputMarkets[marketIndex];
     if (!entry || typeof entry.market !== "string" || !entry.market.trim() || !Array.isArray(entry.candles) || entry.candles.length === 0) {
@@ -332,6 +335,13 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     }
     if (priorMarket != null && priorMarket >= entry.market) errors.push("request markets must be uniquely sorted by identifier");
     priorMarket = entry.market;
+    if (typeof entry.quoteCurrency !== "string" || !/^[A-Z0-9]{2,12}$/.test(entry.quoteCurrency)) {
+      errors.push(`request market ${marketIndex} quoteCurrency must be an uppercase currency code`);
+    } else if (referenceQuoteCurrency == null) {
+      referenceQuoteCurrency = entry.quoteCurrency;
+    } else if (entry.quoteCurrency !== referenceQuoteCurrency) {
+      errors.push("request markets must use the same quote currency; FX conversion is not performed");
+    }
     if (entry.candles.some((candle) => candle?.market !== entry.market)) errors.push(`request market ${entry.market} candle metadata is inconsistent`);
     if (referenceCandles == null) referenceCandles = entry.candles;
     else if (entry.candles.length !== referenceCandles.length) errors.push("request market candle counts are not aligned");
@@ -361,6 +371,11 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
       errors.push(`market result ${entry.market} is missing a passing single-market result`);
       continue;
     }
+    if (!Array.isArray(child.result.windows) || child.result.windows.length === 0
+      || child.result.windows.some((window) => window?.status !== "PASS")) {
+      errors.push(`market ${entry.market} child windows must all be PASS`);
+      continue;
+    }
     const childVerification = verifySingleMarket(childRequest, child.result, { repositoryRoot });
     if (childVerification.status !== "PASS") errors.push(...childVerification.errors.map((message) => `${entry.market}: ${message}`));
     expectedMarketResults.push({ market: entry.market, requestSha256, result: child.result });
@@ -369,10 +384,12 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
 
   const firstChild = expectedMarketResults[0].result;
   if (!(totalCash > 0) || !Number.isFinite(totalCash)) errors.push("request initialCash must be positive and finite");
-  const datasetMarkets = expectedMarketResults.map((entry) => ({ market: entry.market, candleCount: entry.result.dataset.candleCount, datasetContentSha256: entry.result.dataset.datasetContentSha256 }));
+  const datasetMarkets = expectedMarketResults.map((entry, index) => ({ market: entry.market, quoteCurrency: inputMarkets[index].quoteCurrency, candleCount: entry.result.dataset.candleCount, datasetContentSha256: entry.result.dataset.datasetContentSha256 }));
   const alignment = inputMarkets[0].candles.map(({ openTime, closeTime }) => ({ openTime, closeTime }));
   const expectedDataset = {
     marketCount: datasetMarkets.length,
+    quoteCurrency: inputMarkets[0].quoteCurrency,
+    currencyPolicy: QUOTE_CURRENCY_POLICY,
     candleCount: datasetMarkets[0].candleCount,
     interval: inputMarkets[0].candles[0].interval,
     markets: datasetMarkets,
@@ -450,6 +467,10 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     candidateId: `${entry.market}::${candidate.shortWindow}/${candidate.longWindow}`,
     returns: expectedWindows.map((window) => window.oosCandidateEvaluations.find((row) => row.candidateId === `${entry.market}::${candidate.shortWindow}/${candidate.longWindow}`)?.netReturn)
   })));
+  for (const row of candidateRows) {
+    if (row.returns.some((value) => !Number.isFinite(value))) errors.push(`missing OOS candidate return for ${row.candidateId}`);
+  }
+  if (errors.length) return verificationResult(errors);
   const matrix = makeMatrix(candidateRows, expectedWindows.map((window) => window.index), candidateRows.length);
   const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
   const priorDeclaredLookCount = verifiedFamilywiseLookCounts?.priorDeclaredLookCount ?? options.priorDeclaredLookCount ?? 0;
@@ -473,6 +494,9 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     marketSelectionPolicy: "INDEPENDENT_WALK_FORWARD_SELECTION_PER_MARKET",
     marketSearchAdjustmentScope: "MARKET_SCOPED_CHILD_DIAGNOSTIC; TOP_LEVEL_PORTFOLIO_SEARCH_ADJUSTMENT_IS_AUTHORITATIVE",
     capitalAllocationPolicy: "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START",
+    quoteCurrency: inputMarkets[0].quoteCurrency,
+    quoteCurrencyPolicy: QUOTE_CURRENCY_POLICY,
+    positionSizingPolicy: POSITION_SIZING_POLICY,
     benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT,
     lookAccountingPolicy: LOOK_POLICY,
     declaredLookCount: lookAccounting.declaredLookCount
@@ -487,7 +511,7 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     requestSha256: canonicalHash(request),
     datasetContentSha256: expectedDataset.datasetContentSha256,
     alignmentSha256: expectedDataset.alignmentSha256,
-    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: expectedMarketResults.length, marketSelectionPolicy: expectedWindowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: expectedWindowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: expectedWindowPlan.capitalAllocationPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
+    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: expectedMarketResults.length, marketSelectionPolicy: expectedWindowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: expectedWindowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: expectedWindowPlan.capitalAllocationPolicy, quoteCurrency: expectedWindowPlan.quoteCurrency, quoteCurrencyPolicy: expectedWindowPlan.quoteCurrencyPolicy, positionSizingPolicy: expectedWindowPlan.positionSizingPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
     marketResultsSha256: canonicalHash(expectedMarketResults),
     aggregateResultSha256: canonicalHash(result.aggregate),
     searchAdjustmentSha256: canonicalHash(result.searchAdjustment),
