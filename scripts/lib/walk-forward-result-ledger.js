@@ -77,11 +77,17 @@ function buildLedgerTrial(request, record, metadataFor) {
 function buildWalkForwardLedgerTrial(request, record) {
   return buildLedgerTrial(request, record, (input, result) => {
     const candidateGrid = Array.isArray(input.parameterGrid) ? input.parameterGrid : [];
+    const marketCount = input.schemaVersion === 2 && Array.isArray(input.markets) ? input.markets.length : 1;
+    const candidateFamily = input.schemaVersion === 2
+      ? { marketIds: Array.isArray(input.markets) ? input.markets.map((market) => market?.market ?? null) : [], parameterGrid: candidateGrid }
+      : candidateGrid;
+    const familywiseLookCount = candidateGrid.length * marketCount;
+    if (!Number.isSafeInteger(familywiseLookCount)) throw new Error("WALK_FORWARD_LEDGER_FAMILYWISE_LOOK_COUNT_INVALID");
     return {
-      candidateGridSha256: canonicalHash(candidateGrid),
+      candidateGridSha256: canonicalHash(candidateFamily),
       declaredLookCount: result.aggregate?.lookAccounting?.declaredLookCount ?? 0,
       observedLookCount: result.aggregate?.lookAccounting?.observedLookCount ?? 0,
-      familywiseLookCount: candidateGrid.length,
+      familywiseLookCount,
       familywiseLookCountSource: FAMILYWISE_LOOK_COUNT_SOURCE,
       experimentKind: "WALK_FORWARD",
       windowPlanSha256: result.hashes?.windowPlanSha256 ?? canonicalHash(result.windowPlan ?? null)

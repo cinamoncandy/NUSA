@@ -51,6 +51,27 @@ Consequences of that reuse, disclosed rather than hidden:
   tail is removed before points or warm-up history are built, and the policy is recorded
   and included in the independently verified window-plan hash.
 
+## Multi-market portfolio request (schemaVersion 2)
+
+Schema version 2 accepts at least two market datasets sorted by unique market ID.
+Every dataset must have the same candle count, interval, open times, and close times;
+each candle's market metadata must match its declared market. The runner invokes the
+existing schema-version-1 Walk-Forward path independently for each market, allocating
+`execution.initialCash / marketCount` to each at the start of every OOS window. Market
+selection remains independent per market; the result's top-level search adjustment is
+the authoritative adjustment over all `marketCount × parameterGrid.length` candidates,
+while nested market-level adjustments are diagnostics only.
+
+The `EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1` baseline allocates equal initial cash to
+each market at the first OOS observation, holds through that window, and liquidates at
+its final observation. The existing BacktestEngine applies each market's entry and
+exit fees, half-spread, and slippage. Each next non-overlapping OOS window restarts at
+equal weights. Portfolio return is the equal-initial-capital average; portfolio
+drawdown uses the timestamp-aligned sum of per-market equity curves, not an average
+of individual drawdowns. Sharpe, Sortino, and the HAC interval use the same fixed-length
+portfolio-window returns described below. This schema remains research-only and does
+not create a new execution engine or promotion path.
+
 ## Window definitions
 
 `windows.labelHorizonCandles` declares the maximum number of forward candles used

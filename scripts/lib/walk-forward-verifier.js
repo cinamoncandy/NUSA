@@ -709,6 +709,10 @@ function verifySearchAdjustment(request, result, options, errors) {
 }
 
 function verifyWalkForwardResult(request, result, options = {}) {
+  if (request?.schemaVersion === 2) {
+    const { verifyMultiMarketWalkForwardResult } = require("./walk-forward-multi-market-verifier.js");
+    return verifyMultiMarketWalkForwardResult(request, result, options, verifyWalkForwardResult);
+  }
   const errors = [];
 
   if (!result || result.status === undefined) { errors.push("result is missing a status field"); return verificationResult(errors); }

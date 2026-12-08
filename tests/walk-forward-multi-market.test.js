@@ -1,0 +1,142 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { canonicalHash } = require("../scripts/lib/canonical-hash.js");
+const { runWalkForwardRequest } = require("../scripts/lib/walk-forward-runner.js");
+const { verifyWalkForwardResult } = require("../scripts/lib/walk-forward-verifier.js");
+const { ZERO_HASH, appendWalkForwardResult, buildWalkForwardLedgerTrial, countVerifiedFamilywiseLooks, verifyWalkForwardResultLedger } = require("../scripts/lib/walk-forward-result-ledger.js");
+
+function marketCandles(market, count, phase = 0) {
+  return Array.from({ length: count }, (_, index) => {
+    const close = 100 + index * 0.03 + Math.sin(index / 5 + phase) * 8;
+    return {
+      market,
+      interval: "1m",
+      openTime: index * 60_000,
+      closeTime: (index + 1) * 60_000,
+      open: close,
+      high: close * 1.01,
+      low: close * 0.99,
+      close,
+      volume: 1 + (index % 7)
+    };
+  });
+}
+
+function multiMarketRequest() {
+  return {
+    schemaVersion: 2,
+    id: "WF-MULTI-TEST-001",
+    markets: [
+      { market: "KRW-BTC", candles: marketCandles("KRW-BTC", 300, 0) },
+      { market: "KRW-ETH", candles: marketCandles("KRW-ETH", 300, 0.7) }
+    ],
+    windows: { trainingCandles: 100, validationCandles: 20, testCandles: 40, stepCandles: 40 },
+    parameterGrid: [
+      { shortWindow: 2, longWindow: 8 }, { shortWindow: 3, longWindow: 12 },
+      { shortWindow: 4, longWindow: 16 }, { shortWindow: 5, longWindow: 20 }
+    ],
+    selectionMetric: "RETURN_OVER_DRAWDOWN",
+    minimumTrades: 0,
+    execution: { initialCash: 10_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
+  };
+}
+
+test("schema v2 uses equal per-market cash and independently verifiable costed basket baseline", () => {
+  const request = multiMarketRequest();
+  const result = runWalkForwardRequest(request);
+  const replay = runWalkForwardRequest(request);
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(result.schemaVersion, 2);
+  assert.equal(result.dataset.marketCount, 2);
+  assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
+  assert.equal(result.benchmarks.equalWeightBuyAndHold.contractId, "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V1");
+  assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, request.parameterGrid.length * request.markets.length);
+  assert.deepEqual(replay.hashes, result.hashes);
+  assert.equal(Number.isFinite(result.aggregate.riskMetrics.sharpeRatio) || result.aggregate.riskMetrics.sharpeRatio === null, true);
+  assert.equal(Number.isFinite(result.aggregate.aggregateMaxDrawdown), true);
+  assert.equal(Number.isFinite(result.aggregate.tradeMetrics.totalTradingCost), true);
+  assert.ok(Math.abs(result.benchmarks.equalWeightBuyAndHold.vsSelected
+    - (result.aggregate.compoundedOosReturn - result.benchmarks.equalWeightBuyAndHold.compoundedReturn)) < 1e-12);
+
+  for (const window of result.windows) {
+    const marketWindows = result.markets.map((entry) => entry.result.windows[window.index]);
+    assert.ok(marketWindows.every((marketWindow) => marketWindow.test.summary.initialEquity === 5_000));
+    const expectedStrategyReturn = marketWindows.reduce((sum, marketWindow) => sum + marketWindow.test.summary.totalReturn, 0) / 2;
+    const expectedBenchmarkReturn = marketWindows.reduce((sum, marketWindow) => sum + marketWindow.test.summary.benchmarkReturn, 0) / 2;
+    assert.ok(Math.abs(window.test.summary.totalReturn - expectedStrategyReturn) < 1e-12);
+    assert.ok(Math.abs(window.test.summary.benchmarkReturn - expectedBenchmarkReturn) < 1e-12);
+  }
+  const verification = verifyWalkForwardResult(request, result);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+
+  const ledgerTrial = buildWalkForwardLedgerTrial(request, { result, verification: { status: "PASS", errors: [] } });
+  assert.equal(ledgerTrial.parameters.familywiseLookCount, request.parameterGrid.length * request.markets.length);
+  assert.equal(ledgerTrial.parameters.candidateGridSha256, canonicalHash({ marketIds: request.markets.map((entry) => entry.market), parameterGrid: request.parameterGrid }));
+
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "walk-forward-multi-ledger-"));
+  const ledger = path.join(directory, "results.jsonl");
+  try {
+    const row = appendWalkForwardResult(ledger, request, { result, verification }, "2026-12-08T12:00:00Z", { trials: 0, tip: ZERO_HASH });
+    assert.equal(row.parameters.familywiseLookCount, request.parameterGrid.length * request.markets.length);
+    assert.equal(verifyWalkForwardResultLedger(ledger, { trials: 1, tip: row.hash }).valid, true);
+    const verifiedCounts = countVerifiedFamilywiseLooks(ledger, { trials: 1, tip: row.hash });
+    assert.equal(verifiedCounts.priorDeclaredLookCount, request.parameterGrid.length * request.markets.length);
+    const nextResult = runWalkForwardRequest(request, verifiedCounts);
+    assert.equal(nextResult.searchAdjustment.priorLookCountSource, "VERIFIED_HASH_CHAINED_ALPHA_LAB_LEDGER");
+    assert.equal(nextResult.searchAdjustment.familywise.cumulativeDeclaredLookCount, request.parameterGrid.length * request.markets.length * 2);
+    assert.equal(verifyWalkForwardResult(request, nextResult, verifiedCounts).status, "PASS");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
+  const unsorted = multiMarketRequest();
+  unsorted.markets.reverse();
+  assert.equal(runWalkForwardRequest(unsorted).status, "FAIL");
+
+  const misaligned = multiMarketRequest();
+  misaligned.markets[1].candles[12].openTime += 60_000;
+  assert.ok(runWalkForwardRequest(misaligned).failures.some((failure) => failure.includes("timestamp-aligned")));
+
+  const missing = multiMarketRequest();
+  missing.markets[1].candles.pop();
+  assert.ok(runWalkForwardRequest(missing).failures.some((failure) => failure.includes("same candle count")));
+});
+
+test("equal-weight basket charges both sides of the declared per-market round trip", () => {
+  const request = multiMarketRequest();
+  for (const entry of request.markets) {
+    entry.candles = entry.candles.map((point) => ({ ...point, open: 100, high: 101, low: 99, close: 100 }));
+  }
+  const result = runWalkForwardRequest(request);
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  const initialCashPerMarket = request.execution.initialCash / request.markets.length;
+  const buyPrice = 100 * (1 + 10 / 10_000);
+  const quantity = initialCashPerMarket / (buyPrice * (1 + request.execution.feeRate));
+  const liquidationPrice = 100 * (1 - 10 / 10_000);
+  const expectedRoundTripReturn = quantity * liquidationPrice * (1 - request.execution.feeRate) / initialCashPerMarket - 1;
+  assert.ok(Math.abs(result.windows[0].test.summary.benchmarkReturn - expectedRoundTripReturn) < 1e-12);
+});
+
+test("schema v2 verifier detects altered equal-weight results and portfolio curves", () => {
+  const request = multiMarketRequest();
+  const original = runWalkForwardRequest(request);
+  const verification = verifyWalkForwardResult(request, original);
+  assert.equal(verification.status, "PASS", JSON.stringify(verification.errors));
+
+  const alteredBaseline = structuredClone(original);
+  alteredBaseline.benchmarks.equalWeightBuyAndHold.compoundedReturn += 0.01;
+  alteredBaseline.hashes.benchmarksSha256 = canonicalHash(alteredBaseline.benchmarks);
+  assert.equal(verifyWalkForwardResult(request, alteredBaseline).status, "FAIL");
+
+  const alteredCurve = structuredClone(original);
+  alteredCurve.windows[0].test.equityCurve[4].equity += 5;
+  alteredCurve.windows[0].hashes.testEquityCurveSha256 = canonicalHash(alteredCurve.windows[0].test.equityCurve);
+  alteredCurve.hashes.marketResultsSha256 = canonicalHash(alteredCurve.markets);
+  assert.equal(verifyWalkForwardResult(request, alteredCurve).status, "FAIL");
+});

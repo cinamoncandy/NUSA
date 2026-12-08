@@ -742,6 +742,10 @@ function buildWarnings(aggregate, _windowResults) {
 }
 
 function runWalkForwardRequest(request, options = {}) {
+  if (request?.schemaVersion === 2) {
+    const { runMultiMarketWalkForwardRequest } = require("./walk-forward-multi-market-runner.js");
+    return runMultiMarketWalkForwardRequest(request, options, runWalkForwardRequest);
+  }
   const repositoryRoot = options.repositoryRoot || path.resolve(__dirname, "..", "..");
   const modules = loadProductionModules(repositoryRoot, request?.regimeSplit?.classifierConfig != null);
 
@@ -960,4 +964,4 @@ function runWalkForwardRequest(request, options = {}) {
   return result;
 }
 
-module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, resolveBoundarySeparation, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve };
+module.exports = { runWalkForwardRequest, validateRequest, buildWindowPlan, sortedGrid, resolveBoundarySeparation, computeScore, compareTieBreak, compoundedSequence, computeMaxDrawdownFromCurve, summarizeOosWindowRiskMetrics };
