@@ -1,0 +1,27 @@
+id: WO-UI-20261208-NOW-LEDGER-ROW
+title: "지금 화면: order and fill counts side by side in one row"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-now-stat-row
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for overall design improvement (NUSA CLAUDE master instruction, section 6)."
+objective: "The 주문 and 체결 counts were two stacked rows. They are now two cells in one row with the number under its label (24 px), so the account value below comes up into view. The section order (number, sphere, ledger) chosen earlier is unchanged."
+change:
+  - "apps/mobile/src/instrumentNow.tsx: ledger styles only (row direction, cell padding, value size)."
+  - "tests/mobile-now-screen-model.test.js: one source pin."
+not_changed:
+  - "Section order, the decision odometer, the sphere, wording, data, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile now/decision/island/risk/lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected; cell widths and value size may need tuning."
