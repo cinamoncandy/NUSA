@@ -1,0 +1,15 @@
+current_manifest_stall_attribution_20261208:
+  work_order: WO-OPS-20261208-MANIFEST-STALL-ATTRIBUTION
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION
+  branch: codex/wo-ops-20261208-manifest-stall-attribution
+  base_sha: cab2849af06df8aaeb4f71dacff9eb57a66fff30
+  implementation_commit: 891749e84a7d0e0f8f8907a8303532da8f7d4c01
+  existing_chunked_manifest_path: PRESENT_ON_BASE
+  focused_tests: "2026-12-08 resumed run: 93/93 PASS on Node 24.22.3 across event-loop monitor, public health allowlist, manifest composition/golden, and cooperative liveness suites."
+  preflight: "All five constituent scripts passed individually. The pnpm run preflight wrapper stopped before them because /home/agent/.local/share/pnpm could not be created (ENOENT); no dependency install completed."
+  aipos_validation: "AIPOS YAML (943 files), work-order provenance, architecture drift, and cross-AI conformance PASS; git diff --check PASS."
+  typescript: "Previous full tsc run had no diagnostics in changed apps/cloud files and exited 2 on 11 apps/mobile errors from missing react and @react-native-async-storage/async-storage. No new TypeScript run was possible without project dependencies."
+  runtime_effect: "PENDING_APPROVED_RELEASE_AND_MATCHED_TIME_OF_DAY_HOST_MEASUREMENT"
+  prior_runtime_measurement: "Historical before/after values are not matched by time of day; not accepted as completion evidence."
+  next: "Publish commit 891749e84a through a Draft PR, obtain exact-head CI and fresh independent review, then use a separately approved release for matched KST windows with eventLoopStallCount deltas and timestamped stall-duration records."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY
