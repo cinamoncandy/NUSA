@@ -112,6 +112,8 @@ export const latticePalette = Object.freeze({
   ice: "#BFE9FF",
   flash: "#FFFFFF",
   markerFill: "#0B0D10",
+  /** Mint: a PAPER fill / healthy state (colour meaning: ice decision, pink order, mint fill, red loss/halt, amber attention). */
+  fill: "#7CE3B0",
   /** Holographic tint steps (owner 2026-12-08): cyan, violet, pink, mint. Only the plain front nodes and lines use them. */
   iris: Object.freeze(["#BFEFF7", "#D2D0FF", "#F1D2F0", "#C9F2E8"]),
 });
@@ -156,6 +158,11 @@ export const aiIslandPalette = Object.freeze({
   aurora: "rgba(143,211,242,0.20)",
   auroraLow: "rgba(110,150,255,0.10)",
   grid: "rgba(191,233,255,0.05)",
+  /** Ambient top glow that follows the system state (mint healthy, amber attention, red halted, grey unknown). */
+  glowMint: "rgba(124,227,176,0.16)",
+  glowAmber: "rgba(255,194,102,0.16)",
+  glowRed: "rgba(255,92,92,0.18)",
+  glowNeutral: "rgba(162,173,184,0.08)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   glassStrong: "rgba(244,248,251,0.06)",
