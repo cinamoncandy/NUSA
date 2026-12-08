@@ -10,11 +10,15 @@
         "lastVerdictCode": null
       },
       "recording": {
-        "status": "NOT_STARTED",
+        "status": "INTERRUPTED",
         "lastGoodObservationDay": null,
         "okDays": 0,
         "noDataDays": 0,
-        "interruption": null
+        "interruption": {
+          "sinceDay": "2026-12-08",
+          "reasonCode": "RUN_FAILED",
+          "runId": 48047537208
+        }
       },
       "evaluation": {
         "status": "WITHHELD",
@@ -32,11 +36,15 @@
         "lastVerdictCode": null
       },
       "recording": {
-        "status": "NOT_STARTED",
+        "status": "INTERRUPTED",
         "lastGoodObservationDay": null,
         "okDays": 0,
         "noDataDays": 0,
-        "interruption": null
+        "interruption": {
+          "sinceDay": "2026-12-08",
+          "reasonCode": "RUN_FAILED",
+          "runId": 48047537208
+        }
       },
       "evaluation": {
         "status": "WITHHELD",
@@ -54,11 +62,15 @@
         "lastVerdictCode": null
       },
       "recording": {
-        "status": "NOT_STARTED",
+        "status": "INTERRUPTED",
         "lastGoodObservationDay": null,
         "okDays": 0,
         "noDataDays": 0,
-        "interruption": null
+        "interruption": {
+          "sinceDay": "2026-12-08",
+          "reasonCode": "RUN_FAILED",
+          "runId": 48047537208
+        }
       },
       "evaluation": {
         "status": "WITHHELD",
