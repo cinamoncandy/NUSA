@@ -136,3 +136,91 @@ test("generic-family OOS uses the same purged plan and excludes the reserved tai
   assert.notEqual(changed.dataset.datasetContentSha256, result.dataset.datasetContentSha256);
   assert.deepEqual(changed.candidates, result.candidates);
 });
+
+test("generic OOS rejects candidate lookback beyond training before reserving looks", () => {
+  const input = request();
+  input.id = "DONCHIAN-LOOKBACK-EXCEEDS-TRAINING";
+  input.candles = candles(10);
+  input.strategyFamily = "donchian-breakout";
+  input.candidateGrid = [{ key: "donchian-10", parameters: { channelPeriod: 10 }, neighbors: [] }];
+  input.referenceParameters = [{ source: "MANUAL_RESEARCH_REFERENCE", candidateKey: "donchian-10", parameters: { channelPeriod: 10 } }];
+  input.minimumTrades = 0;
+  input.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: { trainingCandles: 6, testCandles: 4, stepCandles: 4 } };
+
+  let searchStarted = false;
+  const result = runParameterRobustnessRequest(input, { onSearchStart: () => { searchStarted = true; } });
+  const expectedFailure = "candidateGrid donchian-10 requires 11 training observations for its lookback; evaluation.oosWindows.trainingCandles is 6";
+
+  assert.equal(result.status, "FAIL");
+  assert.equal(searchStarted, false, "an invalid lookback must be rejected before reserving a search look");
+  assert.ok(result.failures.includes(expectedFailure));
+  assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS", "the independent verifier should accept the fail-closed result");
+
+  const forgedPass = { ...result, status: "PASS", failures: [] };
+  const verification = verifyParameterRobustnessResult(input, forgedPass);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((error) => error.includes(expectedFailure)));
+});
+
+test("generic OOS accepts the exact minimum training history for each supported family", () => {
+  const cases = [
+    ["sma-crossover", { shortWindow: 2, longWindow: 6 }],
+    ["rsi-mean-reversion", { period: 5, oversold: 30, overbought: 70 }],
+    ["donchian-breakout", { channelPeriod: 5 }],
+  ];
+  for (const [index, [strategyFamily, parameters]] of cases.entries()) {
+    const input = request();
+    const candidateKey = `minimum-history-${index}`;
+    input.id = `MINIMUM-HISTORY-${strategyFamily}`;
+    input.candles = candles(10);
+    input.strategyFamily = strategyFamily;
+    input.candidateGrid = [{ key: candidateKey, parameters, neighbors: [] }];
+    input.referenceParameters = [{ source: "MANUAL_RESEARCH_REFERENCE", candidateKey, parameters }];
+    input.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: { trainingCandles: 6, testCandles: 4, stepCandles: 4 } };
+
+    const result = runParameterRobustnessRequest(input);
+    assert.equal(result.status, "PASS", `${strategyFamily}: ${result.failures.join(",")}`);
+    assert.equal(result.candidates[0].status, "EVALUATED");
+    assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+  }
+});
+
+test("generic OOS rejects one-observation-short histories for every supported family", () => {
+  const cases = [
+    ["sma-crossover", { shortWindow: 2, longWindow: 7 }],
+    ["rsi-mean-reversion", { period: 6, oversold: 30, overbought: 70 }],
+    ["donchian-breakout", { channelPeriod: 6 }],
+  ];
+  for (const [index, [strategyFamily, parameters]] of cases.entries()) {
+    const input = request();
+    const candidateKey = `overlong-history-${index}`;
+    input.id = `OVERLONG-HISTORY-${strategyFamily}`;
+    input.candles = candles(10);
+    input.strategyFamily = strategyFamily;
+    input.candidateGrid = [{ key: candidateKey, parameters, neighbors: [] }];
+    input.referenceParameters = [{ source: "MANUAL_RESEARCH_REFERENCE", candidateKey, parameters }];
+    input.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: { trainingCandles: 6, testCandles: 4, stepCandles: 4 } };
+
+    let searchStarted = false;
+    const result = runParameterRobustnessRequest(input, { onSearchStart: () => { searchStarted = true; } });
+    assert.equal(result.status, "FAIL", strategyFamily);
+    assert.equal(searchStarted, false, `${strategyFamily} must fail before reserving a look`);
+    assert.ok(result.failures.some((failure) => failure.includes(`candidateGrid ${candidateKey} requires 7 training observations`)));
+    assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS", `${strategyFamily} fail-closed result should verify`);
+  }
+});
+
+test("generic OOS rejects unrepresentable lookback sizes", () => {
+  const input = request();
+  input.id = "UNSAFE-LOOKBACK-SIZE";
+  input.candles = candles(10);
+  input.strategyFamily = "rsi-mean-reversion";
+  input.candidateGrid = [{ key: "rsi-unbounded", parameters: { period: 1e20, oversold: 30, overbought: 70 }, neighbors: [] }];
+  input.referenceParameters = [{ source: "MANUAL_RESEARCH_REFERENCE", candidateKey: "rsi-unbounded", parameters: input.candidateGrid[0].parameters }];
+  input.evaluation = { mode: "WALK_FORWARD_OOS_WINDOWS", oosWindows: { trainingCandles: 6, testCandles: 4, stepCandles: 4 } };
+
+  const result = runParameterRobustnessRequest(input);
+  assert.equal(result.status, "FAIL");
+  assert.ok(result.failures.includes("candidateGrid rsi-unbounded lookback requirement must be a positive safe integer"));
+  assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+});
