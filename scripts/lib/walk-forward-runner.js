@@ -776,7 +776,7 @@ function runWalkForwardRequest(request, options = {}) {
 
   const requestErrors = validateRequest(request, modules);
   if (requestErrors.length > 0) {
-    return { schemaVersion: 1, requestId: request && request.id, ...(request.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }), status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
+    return { schemaVersion: 1, requestId: request && request.id, ...(request?.candidateMode === undefined ? {} : { candidateMode: request.candidateMode }), status: "FAIL", researchConclusion: "EXPLORATION_ONLY", promotionEligible: false, windows: [], aggregate: null, benchmarks: null, warnings: [], failures: requestErrors, hashes: null };
   }
 
   const candles = request.candles;

@@ -164,6 +164,15 @@ test("fewer than 4 parameterGrid candidates is rejected", () => {
   assert.ok(result.failures.some((m) => m.includes("parameterGrid must contain")));
 });
 
+test("missing request objects fail closed without throwing", () => {
+  for (const request of [null, undefined]) {
+    const result = runWalkForwardRequest(request);
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.promotionEligible, false);
+    assert.ok(Array.isArray(result.failures) && result.failures.length > 0);
+  }
+});
+
 test("fixed SMA 5/20 runs as one declared candidate without grid search or a duplicate fixed benchmark", () => {
   const request = baseRequest(300);
   request.candidateMode = "FIXED_SMA_5_20";
