@@ -87,5 +87,6 @@ latest_review_followup_2026_12_09:
     preflight: "Runtime, repository portability, platform-independent tests, Android release contract, AIPOS provenance/drift, safety architecture, AI-zero-authority, and git diff --check passed. Strict AIPOS YAML is pending re-run with the existing js-yaml dependency path."
     exact_head_ci: "Not run for d3d07d072; previous run 48217932355 is bound to old PR HEAD 7c7154cd and is historical for this successor."
     independent_review: "Owner-supplied read-only review is REQUEST_CHANGES at old PR HEAD 7c7154cd; no fresh review exists for d3d07d072."
-  state: "Implementation is locally committed but unpublished. PR #3501 remains OPEN/DRAFT at old HEAD 7c7154cd. No Ready transition, merge, deployment, artifact access, or production action."
-  next: "Finish AIPOS validation, publish this successor non-force to the existing PR branch, then obtain exact-head CI and fresh independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
+  publication_commit: 033c1cc7337e9e039cf816da6178ce5f2a8c747e
+  state: "Implementation commit d3d07d072 and AIPOS review reconciliation 033c1cc73 were published non-force to existing PR #3501. At the next checkpoint PR HEAD was 033c1cc73, OPEN/DRAFT and mergeable; exact-head CI run 48232670537 and companion checks were in progress. These runs are historical after this state-only reconciliation commit. No Ready transition, merge, deployment, artifact access, or production action."
+  next: "Verify the exact current PR HEAD after the state-only reconciliation, wait for its CI, then obtain a fresh independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
