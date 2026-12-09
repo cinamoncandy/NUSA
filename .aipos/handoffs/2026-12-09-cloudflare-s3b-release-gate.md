@@ -2,7 +2,7 @@
 
 ## Result
 
-The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`. Test portability fix commits `ef53d496702c294111c5bf1c152738d285ec287e` and `73f5c65e37b7059e66ced7f7f0302ad0d6e3b352` are included; the PR remains Draft. Exact-head GitHub CI and independent non-author review remain required.
+The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`. Test portability and contract-fix commits `ef53d496702c294111c5bf1c152738d285ec287e`, `73f5c65e37b7059e66ced7f7f0302ad0d6e3b352`, and `7f95a00e25b97c909639f7a2be10d003c876fb3a` are included; the PR remains Draft. Exact-head GitHub CI and independent non-author review remain required.
 
 ## Behavior
 
@@ -13,7 +13,7 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 
 ## Local evidence
 
-- Focused synthetic/workflow contract suite: 62/62 passed.
+- Focused synthetic/workflow contract suite: 77/77 passed.
 - Workflow action input and pin validation: passed.
 - Workflow authority map: passed (57 workflows).
 - Embedded Bash syntax: passed (17 steps); workflow YAML and `git diff --check` passed.
@@ -34,6 +34,13 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 
 - Exact PR head `c2b49402a1fe6cedfc56f199395311f24b941d64`, CI run `48304428161`: Preflight passed (including Node 24 and AIPOS YAML validation over 954 files), as did Typecheck. `coverage-core-0..3` and `coverage-ui-e2e` failed in `Build` because `tests/release-control-authority-workflow.test.js` also assumed LF delimiters when extracting workflow steps. The dependent `validation` and aggregate `test` jobs consequently failed. No artifacts were opened.
 - The second test-only fix normalizes CRLF in that workflow fixture before extracting run blocks. The full focused suite passed 62/62; a synthetic CRLF fixture passed both workflow contract tests 8/8. The final-head CI result is pending.
+
+### Full coverage regression follow-up
+
+- Exact PR head `835e3c7bcc473f1af303eae87aa8fe0699e00385`, CI run `48305636759`: validation passed; `coverage-core-0/1` and `coverage-ui-e2e` passed; exact-head Actual PAPER Public-Market Runtime Evidence run `48305636724` passed. `coverage-core-2/3` found stale tests after S3b changed the canonical Release workflow contract.
+- `tests/audit-authorization-reread-retry.test.js` sliced its expected step through a removed legacy step name, then scanned unrelated merge-step `|| true` commands. It now ends the slice at the next workflow step.
+- `tests/release-authority-single-engine.test.js` treated the dedicated App token's `permission-contents: write` as job-level `GITHUB_TOKEN` authority and expected legacy authorization step names. It now checks the job-level permissions block and current invalidation, authorization, and revocation sequence. The release workflow and authority code were not changed.
+- Reproduction before fix: the two files yielded 4 failures / 15 tests on Node 24. After the fix, the focused ten-file suite passed 77/77 and a synthetic CRLF fixture passed the four affected contract files 23/23. Final exact-head CI is pending; no artifacts were opened.
 
 ## Remaining gates
 

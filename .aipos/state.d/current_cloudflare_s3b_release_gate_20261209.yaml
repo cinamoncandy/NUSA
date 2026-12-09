@@ -3,23 +3,26 @@ current_cloudflare_s3b_release_gate_20261209:
   status: LOCAL_FIX_VALIDATED_DRAFT_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
   base_sha: ac8e78e05a53e2e68689840126015e4edfef955b
-  implementation_commit: 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352
+  implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
+  latest_test_fix_commit: 7f95a00e25b97c909639f7a2be10d003c876fb3a
   initial_implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
-  test_portability_fix_commits:
+  test_fix_commits:
     - ef53d496702c294111c5bf1c152738d285ec287e
     - 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352
-  previous_pr_head: c2b49402a1fe6cedfc56f199395311f24b941d64
-  earlier_pr_head: 191ed7343a77818c41591a0c72d7960efd8df897
+    - 7f95a00e25b97c909639f7a2be10d003c876fb3a
+  previous_pr_head: 835e3c7bcc473f1af303eae87aa8fe0699e00385
+  earlier_pr_head: c2b49402a1fe6cedfc56f199395311f24b941d64
+  oldest_pr_head: 191ed7343a77818c41591a0c72d7960efd8df897
   main_sha_at_last_check: 5fa9df410425da9d46b28b1bdc35c625befa6660
   draft_pr: 3504
   draft_pr_head_at_open: 6f2557955b5df9ab5b33ebd01869f765d1be8e64
   scope: "Make the audited Git release-control file authoritative twice before merge; Worker retained only as a validated explicit-block shadow."
   owner_start: "S3b 시작 (2026-12-09)"
   rehearsal: RELEASE_CONTROL_REHEARSAL_PASS_CASES_32_RUN_46138334043
-  focused_tests: PASS_62_OF_62_SYNTHETIC_AND_WORKFLOW_CONTRACT; CRLF_FIXTURES_8_OF_8
-  workflow_validation: PASS_BASH_ACTIONS_AUTHORITY_AIPOS_CI_PREFLIGHT_PORTABILITY_PLATFORM_TESTS; LOCAL_AIPOS_YAML_VALIDATOR_UNAVAILABLE_JS_YAML_MISSING
-  previous_pr_head_ci: "HEAD c2b49402a1fe6cedfc56f199395311f24b941d64 CI run 48304428161 failed in coverage-core-0..3 and coverage-ui-e2e because release-control-authority-workflow.test.js searched LF-only run-block delimiters in Windows CRLF input; Preflight and Typecheck passed."
-  earlier_pr_head_ci: "HEAD 191ed7343a77818c41591a0c72d7960efd8df897 had a separate CRLF-sensitive assertion in canonical-release-authorization-contract.test.js; normalized in ef53d496702c294111c5bf1c152738d285ec287e."
+  focused_tests: PASS_77_OF_77_SYNTHETIC_AND_WORKFLOW_CONTRACT; CRLF_FIXTURES_23_OF_23
+  workflow_validation: PASS_BASH_ACTIONS_AUTHORITY_AIPOS_PREFLIGHT_ON_PRIOR_HEAD_PORTABILITY_PLATFORM_TESTS; LOCAL_AIPOS_YAML_VALIDATOR_UNAVAILABLE_JS_YAML_MISSING; EXACT_HEAD_CI_PENDING_AFTER_LATEST_FIX
+  previous_pr_head_ci: "HEAD 835e3c7bcc473f1af303eae87aa8fe0699e00385 CI run 48305636759 passed validation, coverage-core-0/1, coverage-ui-e2e, and exact-head Actual PAPER. coverage-core-2/3 failed because two older regression tests were stale against S3b's workflow step names and dedicated-App/job-token permission split; aligned in 7f95a00e25b97c909639f7a2be10d003c876fb3a. No workflow or authority code changed."
+  earlier_pr_head_ci: "HEAD c2b49402a1fe6cedfc56f199395311f24b941d64 CI run 48304428161 exposed a CRLF-sensitive workflow-step parser; normalized in 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352. HEAD 191ed7343a77818c41591a0c72d7960efd8df897 had the earlier CRLF-sensitive permission assertion; normalized in ef53d496702c294111c5bf1c152738d285ec287e."
   exact_head_ci_after_fixes: PENDING
   cloudflare_deploy_or_promotion: NONE
   first_hosted_s3b_run: PENDING_OWNER_HAND_MERGE
@@ -30,4 +33,4 @@ current_cloudflare_s3b_release_gate_20261209:
     realOrderAuthority: false
     aiAuthority: ZERO_AUTHORITY
     fail_closed: true
-  next: "Push the validated Windows CRLF test fixes to Draft PR #3504 and wait for exact-head GitHub checks and independent non-author review. Owner hand-merges protected paths; no Cloudflare deploy or promotion."
+  next: "Push the validated release contract-test fixes to Draft PR #3504 and wait for exact-head GitHub checks and independent non-author review. Owner hand-merges protected paths; no Cloudflare deploy or promotion."
