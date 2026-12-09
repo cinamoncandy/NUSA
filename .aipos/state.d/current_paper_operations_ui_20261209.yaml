@@ -1,0 +1,11 @@
+current_paper_operations_ui_20261209:
+  work_order: WO-UI-20261209-PAPER-OPERATIONS-SCREENS
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_REVIEW
+  branch: codex/wo-ui-20261209-paper-operations-screens
+  base_sha: 0aec999d972e410d055005a5706e482bcebbb192
+  parent_server_pr: 3501
+  parent_server_code_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
+  validation: "Root/mobile TypeScript, mobile lint, 964/964 mobile tests, pnpm validate, portability, platform-independent tests, Android contract, repository truth, safety/AI architecture, strict AIPOS YAML, and diff check pass. Device rendering and exact-head app CI are pending."
+  scope: "Read-only app display of optional authenticated PAPER positions, closed trades, and the supported Risk observation; no new request, write action, or server/authority change."
+  next: "Open and keep a Draft PR stacked on the current #3501 branch; obtain exact-head CI and fresh independent review; do not mark Ready until owner says 레디."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

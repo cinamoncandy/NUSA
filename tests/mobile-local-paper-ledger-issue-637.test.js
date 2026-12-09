@@ -72,10 +72,11 @@ test("#637: Portfolio renders shared LOCAL PAPER only when Cloud PAPER is absent
   assert.match(portfolio, /import \{ useLocalPaperMarkPrice, useLocalPaperSnapshot \} from "\.\/localPaperLedgerHooks"/);
   assert.match(portfolio, /const localPaperActive = snapshot === null && isLocalPaperActive\(\)/);
   assert.match(portfolio, /const localPortfolio = localPaperActive \? buildLocalPortfolio\(localTradingSnapshot, localMarkPrice\) : null/);
-  assert.match(portfolio, /const effectiveSnapshot = snapshot \?\? localPortfolio/);
-  assert.match(portfolio, /const usingLocalPaper = snapshot === null && localPortfolio !== null/);
-  assert.match(portfolio, /status=\{model \? \(usingLocalPaper \? "이 기기 모의투자" : "서버 연결됨"\)/);
+  assert.match(portfolio, /const localModel = buildLocalModel\(localPortfolio\)/);
+  assert.match(portfolio, /const usingLocalPaper = localModel !== null/);
+  assert.match(portfolio, /status=\{usingLocalPaper \? "이 기기 모의투자" : accountAvailable/);
   assert.match(portfolio, /testID="portfolio-supervisor-summary"/);
+  assert.match(portfolio, /testID="portfolio-server-positions"/);
 });
 
 test("#637: Trade, Home, and Portfolio all derive LOCAL-vs-Cloud from the one shared isLocalPaperActive expression", () => {
