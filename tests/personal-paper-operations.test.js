@@ -284,14 +284,51 @@ test("rejects a stale dashboard even when a later Risk observation refreshes the
 
   assert.equal(staleDashboardValue.generatedAt, now, "the latest canonical Risk observation may timestamp the overall snapshot");
   assert.throws(() => validatePersonalPaperOperationsSnapshot(staleDashboardValue, now, 15_000), /dashboard.*stale/);
+});
 
-  const staleRiskValue = buildPersonalPaperOperationsSnapshot({
-    dashboard: dashboard({ generatedAt: now }),
+test("drops a stale optional Risk summary without rejecting a fresh snapshot", () => {
+  const now = 2_000_000;
+  const cases = [
+    { name: "20-second-old live observation", observedAt: now - 20_000, generatedAt: now - 500, validationNow: now },
+    { name: "10-minute-old live observation", observedAt: now - 10 * 60_000, generatedAt: now, validationNow: now },
+    { name: "cached observation older than generatedAt", observedAt: now - 20_000, generatedAt: now, validationNow: now }
+  ];
+
+  for (const staleCase of cases) {
+    const source = buildPersonalPaperOperationsSnapshot({
+      dashboard: dashboard({ generatedAt: staleCase.generatedAt }),
+      research: null,
+      operations: operations(),
+      riskSummary: { evaluatedAt: staleCase.observedAt, consecutiveLosses: 1 }
+    }, staleCase.generatedAt);
+    const validated = validatePersonalPaperOperationsSnapshot(source, staleCase.validationNow, 15_000);
+
+    assert.equal(validated.generatedAt, source.generatedAt, staleCase.name);
+    assert.equal(validated.dashboard.generatedAt, source.dashboard.generatedAt, staleCase.name);
+    assert.equal(Object.hasOwn(validated, "riskSummary"), false, `${staleCase.name}: stale Risk values are omitted`);
+    assert.deepEqual(source.riskSummary, { evaluatedAt: staleCase.observedAt, consecutiveLosses: 1 }, `${staleCase.name}: input remains unchanged`);
+  }
+});
+
+test("drops stale Risk from a cached desktop envelope while keeping the envelope fresh", () => {
+  const generatedAt = 100_000;
+  const source = buildPersonalPaperOperationsSnapshot({
+    dashboard: dashboard({ generatedAt }),
     research: null,
     operations: operations(),
-    riskSummary: { evaluatedAt: now - 60_000, consecutiveLosses: 1 }
-  }, now);
-  assert.throws(() => validatePersonalPaperOperationsSnapshot(staleRiskValue, now, 15_000), /Risk summary is stale/);
+    riskSummary: { evaluatedAt: generatedAt - 20_000, consecutiveLosses: 1 }
+  }, generatedAt);
+  const envelope = buildPersonalPaperOperationsEnvelope(source, 15_000, generatedAt);
+  assert.equal(Object.hasOwn(envelope.snapshot, "riskSummary"), false);
+
+  const cachedSource = {
+    ...source,
+    riskSummary: { evaluatedAt: generatedAt - 20_000, consecutiveLosses: 1 }
+  };
+  const cachedEnvelope = { ...envelope, snapshot: cachedSource };
+  const validated = validatePersonalPaperOperationsEnvelope(cachedEnvelope, generatedAt);
+  assert.equal(validated.snapshot.generatedAt, generatedAt);
+  assert.equal(Object.hasOwn(validated.snapshot, "riskSummary"), false);
 });
 
 test("authenticated endpoint is GET-only, scope-bound, and read-only", () => {

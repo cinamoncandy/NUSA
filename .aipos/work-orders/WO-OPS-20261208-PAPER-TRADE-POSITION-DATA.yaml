@@ -134,3 +134,26 @@ latest_exact_head_review_2026_12_09:
   focused_tests: "37/37 PASS across five files."
   current_state: "PR #3501 OPEN/DRAFT; body and existing review-request comment updated; no Ready, merge, deployment, official review, or production action."
   next: "Await the separate Coordinator/Audit/Release decision while preserving PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
+
+risk_summary_freshness_comment_followup_2026_12_09:
+  source_comment: "PR #3501 comment 7543175217, at HEAD 0aec999d972e410d055005a5706e482bcebbb192"
+  finding: "A stale optional canonical riskSummary.evaluatedAt rejected the entire otherwise-fresh snapshot; Risk evaluation is event-driven rather than a heartbeat."
+  change:
+    - "Keep envelope, overall snapshot, and dashboard freshness checks unchanged."
+    - "Validate Risk summary shape and values as before, but omit a structurally valid optional Risk summary when its evaluatedAt exceeds maximumAgeMs."
+    - "The desktop cached-envelope validator now returns the sanitized snapshot so stale Risk data is not restored from the original envelope."
+    - "Malformed Risk values and invalid structural projections still fail closed; PAPER_ONLY, ZERO_AUTHORITY, and GET-only behavior remain unchanged."
+  regression_coverage:
+    - "Fresh snapshot with a 20-second-old Risk observation: snapshot accepted and Risk summary omitted."
+    - "Fresh snapshot with a 10-minute-old Risk observation: snapshot accepted and Risk summary omitted."
+    - "Cached path where now equals generatedAt and Risk is 20 seconds older: snapshot/envelope accepted and Risk summary omitted."
+    - "Stale dashboard still rejected even when the overall generatedAt is fresh."
+  local_validation:
+    focused_tests: "39/39 PASS across the five PAPER operations/privacy/scheduler files recorded above."
+    root_typescript: "tsc -p tsconfig.json PASS using already-installed workspace dependencies linked into the isolated worktree."
+    strict_targeted_typescript: "Strict standalone check of personalPaperOperations.ts and personalPaperOperationsAdapter.ts PASS."
+    mobile_typescript: "Separate apps/mobile check remains blocked by missing @react-native-community/blur in the available linked node_modules; no mobile source changed."
+  publication_commit: pending
+  exact_head_ci: pending
+  independent_review: "Pending review of the new exact PR head; prior PASS_WITH_NOTES applies only to f44cfb6f."
+  state: "Implementation is being prepared on the existing PR #3501 branch. PR remains OPEN/DRAFT; no Ready transition, merge, deployment, account access, or artifact access."
