@@ -153,7 +153,8 @@ risk_summary_freshness_comment_followup_2026_12_09:
     root_typescript: "tsc -p tsconfig.json PASS using already-installed workspace dependencies linked into the isolated worktree."
     strict_targeted_typescript: "Strict standalone check of personalPaperOperations.ts and personalPaperOperationsAdapter.ts PASS."
     mobile_typescript: "Separate apps/mobile check remains blocked by missing @react-native-community/blur in the available linked node_modules; no mobile source changed."
+  implementation_commit: d331d17b29
   publication_commit: pending
   exact_head_ci: pending
   independent_review: "Pending review of the new exact PR head; prior PASS_WITH_NOTES applies only to f44cfb6f."
-  state: "Implementation is being prepared on the existing PR #3501 branch. PR remains OPEN/DRAFT; no Ready transition, merge, deployment, account access, or artifact access."
+  state: "Implementation is committed as d331d17b29 for publication on the existing PR #3501 branch. PR remains OPEN/DRAFT; no Ready transition, merge, deployment, account access, or artifact access."
