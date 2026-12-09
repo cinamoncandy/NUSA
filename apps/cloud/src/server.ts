@@ -98,6 +98,9 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopMaxStallMs?: number;
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
+  /** Fixed work-code attribution; only these exact labels may leave the unauthenticated health route. */
+  readonly eventLoopCurrentWorkName?: "IDLE" | "RESEARCH_MANIFEST_BUILD";
+  readonly lastEventLoopStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -349,10 +352,16 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const maxStall = optionalNumber("eventLoopMaxStallMs");
   const stallCount = optionalNumber("eventLoopStallCount");
   const lastStallAt = source.lastEventLoopStallAt === null ? null : optionalNumber("lastEventLoopStallAt");
+  const rawCurrentWorkName = source.eventLoopCurrentWorkName;
+  const currentWorkName = rawCurrentWorkName === "IDLE" || rawCurrentWorkName === "RESEARCH_MANIFEST_BUILD" ? rawCurrentWorkName : undefined;
+  const rawLastStallWorkName = source.lastEventLoopStallWorkName;
+  const lastStallWorkName = rawLastStallWorkName === null || rawLastStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawLastStallWorkName === "UNATTRIBUTED" ? rawLastStallWorkName : undefined;
   const stall = {
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
+    ...(currentWorkName === undefined ? {} : { eventLoopCurrentWorkName: currentWorkName }),
+    ...(lastStallWorkName === undefined ? {} : { lastEventLoopStallWorkName: lastStallWorkName }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.
