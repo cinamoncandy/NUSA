@@ -54,3 +54,11 @@ No safe 5-minute discovery manifest was available in the included inputs, so 5m 
 No blind-window prices, holdback outcomes, order-book data, or network data source was accessed. No profitability, strategy result, or execution claim is made.
 
 The PR remains Draft pending exact-head CI and non-author review. No promotion, order authority, Ready transition, merge, or deployment is requested.
+
+## Review P3 follow-up — 2026-12-09
+
+- Fixed the advisory finding that `limitations` contained 5m wording that could be false for a different manifest input. The summary now derives the 5m note from computed full/partial/absent coverage and cutoff-excluded segments; generic notes describe report outputs rather than claiming manifest contents.
+- Added synthetic cases for full, absent, partial, and cutoff-excluded 5m coverage, plus a Markdown trailing-whitespace regression. The generated report and JSON were refreshed from the existing allowed 60-minute discovery manifest metadata only.
+- Local validation on the branch candidate: X1 tests 6/6 PASS under Node 24.22.3, source/test syntax PASS, and `git diff --check` PASS. Exact-head CI for the published branch head must be read live; this local result does not replace CI.
+- No candle CSV, holdback value, protected price, order-book data, or network data was accessed. No profitability or execution improvement is claimed. PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED remain unchanged.
+- Next: verify exact-head checks and obtain a fresh non-author review. Keep Draft; no Ready, merge, or deployment.

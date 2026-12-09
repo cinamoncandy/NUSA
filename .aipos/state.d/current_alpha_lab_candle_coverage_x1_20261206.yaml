@@ -27,6 +27,14 @@ current_alpha_lab_candle_coverage_x1_20261206:
     exact_head_ci_at_last_validated_head: "13 successful checks, 2 optional causal checks skipped, 0 failed; this is historical evidence only"
     current_head_ci: "Always read live GitHub checks for the current PR HEAD; this state records no result for a later head"
     independent_review: PENDING
+  review_followup_20261209:
+    finding: "P3 fixed: 5m limitation text is derived from computed interval coverage and cutoff-excluded segments; fixed wording no longer claims that no 5m manifest exists when one is supplied."
+    parent_pr_head: 8a67d36804bf7a9c7ca9b4f5c80d00c90d7c3cce
+    local_validation: "X1 suite 6/6 PASS; Node syntax and git diff --check PASS; report regenerated from the existing allowed manifest metadata only."
+    current_head_ci: "Read live after branch update; no older-head CI is reused."
+    independent_review: PENDING
+    data_boundary: "No candle CSV, holdback values, protected prices, order-book data, or network data source accessed."
+    safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   limitations:
     - "Manifest-reported counts were reconciled arithmetically; underlying candle CSV files were not opened or hash-verified."
     - "The available historical 1h segment ends in 2023 and does not establish current freshness or cover all KRW markets."

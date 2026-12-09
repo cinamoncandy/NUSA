@@ -146,6 +146,25 @@ function summarizeCoverageManifests(manifests, options = {}) {
     };
   }
 
+  const excluded5mSegments = excludedCrossingCutoff.filter((entry) => entry.interval === "5m");
+  const fiveMinuteMarkets = intervalResults["5m"].markets;
+  const uncoveredFiveMinuteMarkets = fiveMinuteMarkets.filter((entry) => entry.status === "NO_MANIFEST");
+  const limitations = [
+    "Manifest counts are reconciled arithmetically; underlying candle CSV contents are not opened or hash-verified.",
+    "This report includes aggregate missing counts only; it does not list individual gap timestamps.",
+    "Manifest-reported ranges do not establish current data freshness or coverage outside the supplied market set."
+  ];
+  if (intervalResults["5m"].status === "NO_MANIFEST") {
+    limitations.push(excluded5mSegments.length > 0
+      ? "No 5m coverage remains after cutoff filtering; excluded segments are not reported as observed coverage, and missing coverage is unknown, not zero."
+      : "No safe 5m discovery coverage was present in the supplied manifest inputs; 5m coverage is unknown, not zero.");
+  } else if (uncoveredFiveMinuteMarkets.length > 0) {
+    limitations.push(`5m coverage is unavailable for ${uncoveredFiveMinuteMarkets.length} of ${fiveMinuteMarkets.length} discovered markets; NO_MANIFEST means unknown, not zero.`);
+    if (excluded5mSegments.length > 0) {
+      limitations.push(`${excluded5mSegments.length} 5m segment(s) were excluded by the protected cutoff; see excludedSegmentsCrossingCutoff.`);
+    }
+  }
+
   return {
     schemaVersion: 1,
     reportDateUtc: options.reportDateUtc ?? REPORT_DATE,
@@ -155,12 +174,7 @@ function summarizeCoverageManifests(manifests, options = {}) {
     intervals: intervalResults,
     sources: sourceManifests.sort((a, b) => a.path.localeCompare(b.path)),
     excludedSegmentsCrossingCutoff: excludedCrossingCutoff.sort((a, b) => `${a.market}|${a.interval}`.localeCompare(`${b.market}|${b.interval}`)),
-    limitations: [
-      "Manifest-reported counts were reconciled arithmetically; underlying candle files were not opened or hash-verified.",
-      "Missing-candle counts do not identify contiguous gap locations because the manifest has no gap timestamp list.",
-      "No 5m discovery segment was present in the safe manifest inputs used for this report; NO_MANIFEST means unknown coverage, not zero candles.",
-      "The available 1h discovery segment is historical and does not establish current data freshness or represent every KRW market."
-    ]
+    limitations
   };
 }
 
@@ -178,8 +192,10 @@ function renderMarkdown(summary) {
   const lines = [
     "# Alpha Lab X1 — KRW candle coverage and gaps",
     "",
-    `Report date: ${summary.reportDateUtc} UTC  `,
-    `Protected cutoff: candles ending at or after ${summary.cutoffExclusiveUtc} are excluded.  `,
+    `Report date: ${summary.reportDateUtc} UTC`,
+    "",
+    `Protected cutoff: candles ending at or after ${summary.cutoffExclusiveUtc} are excluded.`,
+    "",
     "Inputs: tracked manifest metadata only; discovery segments only. No candle CSVs, holdout/hold-back segments, order-book data, or network fetches were used.",
     "",
     "## Results",

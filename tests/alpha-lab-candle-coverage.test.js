@@ -47,9 +47,50 @@ test("coverage summarizes discovery metadata, excludes holdback, and treats abse
   assert.equal(report.intervals["1h"].markets[2].status, "NO_MANIFEST");
   assert.equal(report.intervals["5m"].markets[0].status, "NO_MANIFEST");
   assert.equal(report.intervals["5m"].markets[1].observedCandleCount, 4);
+  assert.ok(report.limitations.some((item) => item === "5m coverage is unavailable for 2 of 3 discovered markets; NO_MANIFEST means unknown, not zero."));
+  assert.equal(report.limitations.some((item) => item.includes("No safe 5m discovery coverage was present")), false);
+  assert.ok(report.limitations.includes("This report includes aggregate missing counts only; it does not list individual gap timestamps."));
   assert.equal(report.excludedSegmentsCrossingCutoff.length, 1);
   assert.equal(report.intervals["1h"].markets.some((entry) => entry.observedCandleCount === 999), false);
-  assert.match(renderMarkdown(report), /NO_MANIFEST/);
+  const markdown = renderMarkdown(report);
+  assert.match(markdown, /NO_MANIFEST/);
+  assert.doesNotMatch(markdown, /[ \t]+$/m);
+});
+
+test("5m limitations reflect full, absent, and cutoff-excluded manifest coverage", () => {
+  const oneHour = {
+    rows: 1, firstStartMs: stamp("2026-11-04T20:00:00Z"), lastStartMs: stamp("2026-11-04T20:00:00Z"),
+    listedHours: 1, missingHours: 0, missingShare: 0
+  };
+  const fiveMinute = {
+    rows: 1, firstStartMs: stamp("2026-11-04T20:00:00Z"), lastStartMs: stamp("2026-11-04T20:00:00Z"),
+    listedBars: 1, missingBars: 0, missingShare: 0
+  };
+
+  const full = summarizeCoverageManifests([sourceWith({
+    "KRW-BTC_discovery_60m.csv": oneHour,
+    "KRW-BTC_discovery_5m.csv": fiveMinute
+  })]);
+  assert.equal(full.intervals["5m"].status, "MANIFESTS_REPORTED");
+  assert.equal(full.limitations.some((item) => item.includes("5m coverage is unknown")), false);
+  assert.equal(full.limitations.some((item) => item.includes("No safe 5m discovery coverage was present")), false);
+
+  const absent = summarizeCoverageManifests([sourceWith({
+    "KRW-BTC_discovery_60m.csv": oneHour
+  })]);
+  assert.equal(absent.intervals["5m"].status, "NO_MANIFEST");
+  assert.ok(absent.limitations.includes("No safe 5m discovery coverage was present in the supplied manifest inputs; 5m coverage is unknown, not zero."));
+
+  const cutoffExcluded = summarizeCoverageManifests([sourceWith({
+    "KRW-BTC_discovery_60m.csv": oneHour,
+    "KRW-BTC_discovery_5m.csv": {
+      rows: 1, firstStartMs: stamp("2026-11-04T23:55:00Z"), lastStartMs: stamp("2026-11-04T23:55:00Z"),
+      listedBars: 1, missingBars: 0, missingShare: 0
+    }
+  })], { cutoffExclusiveUtc: "2026-11-05T00:00:00Z" });
+  assert.equal(cutoffExcluded.intervals["5m"].status, "NO_MANIFEST");
+  assert.ok(cutoffExcluded.limitations.includes("No 5m coverage remains after cutoff filtering; excluded segments are not reported as observed coverage, and missing coverage is unknown, not zero."));
+  assert.ok(cutoffExcluded.excludedSegmentsCrossingCutoff.some((entry) => entry.interval === "5m"));
 });
 
 test("manifest count disagreement fails closed", () => {

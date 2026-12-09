@@ -1,7 +1,9 @@
 # Alpha Lab X1 — KRW candle coverage and gaps
 
 Report date: 2026-12-06 UTC
+
 Protected cutoff: candles ending at or after 2026-11-05T00:00:00.000Z are excluded.
+
 Inputs: tracked manifest metadata only; discovery segments only. No candle CSVs, holdout/hold-back segments, order-book data, or network fetches were used.
 
 ## Results
@@ -21,7 +23,7 @@ Inputs: tracked manifest metadata only; discovery segments only. No candle CSVs,
 
 ## Limits
 
-- Manifest-reported counts were reconciled arithmetically; underlying candle files were not opened or hash-verified.
-- Missing-candle counts do not identify contiguous gap locations because the manifest has no gap timestamp list.
-- No 5m discovery segment was present in the safe manifest inputs used for this report; NO_MANIFEST means unknown coverage, not zero candles.
-- The available 1h discovery segment is historical and does not establish current data freshness or represent every KRW market.
+- Manifest counts are reconciled arithmetically; underlying candle CSV contents are not opened or hash-verified.
+- This report includes aggregate missing counts only; it does not list individual gap timestamps.
+- Manifest-reported ranges do not establish current data freshness or coverage outside the supplied market set.
+- No safe 5m discovery coverage was present in the supplied manifest inputs; 5m coverage is unknown, not zero.
