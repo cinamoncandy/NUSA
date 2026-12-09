@@ -880,14 +880,17 @@ export function validatePersonalPaperOperationsSnapshot(snapshot: PersonalPaperO
     validatePaperLearningReadOnlySnapshot(snapshot.paperLearning);
   }
   validateReadOnlyProjections(snapshot, snapshot.generatedAt);
-  if (snapshot.riskSummary !== undefined) {
-    validateFreshTimestamp(snapshot.riskSummary.evaluatedAt, now, maximumAgeMs, "personal PAPER Risk summary");
-  }
-  validatePayloadSize(snapshot);
   const expectedHealth = deriveHealth(snapshot);
   if (snapshot.health !== expectedHealth) throw new Error("personal PAPER operations health mismatch");
   if (snapshot.mode !== snapshot.dashboard.mode) throw new Error("personal PAPER operations mode mismatch");
-  const validated = cloneJsonProjection(snapshot);
+  let validated = cloneJsonProjection(snapshot);
+  if (validated.riskSummary !== undefined && now - validated.riskSummary.evaluatedAt > maximumAgeMs) {
+    // Risk is an optional point-in-time projection, not the snapshot heartbeat. Keep a fresh
+    // dashboard usable while refusing to present an old Risk observation as current.
+    const { riskSummary: _staleRiskSummary, ...withoutStaleRiskSummary } = validated;
+    validated = withoutStaleRiskSummary;
+  }
+  validatePayloadSize(validated);
   dropMalformedDisplayCounters(validated.operations.heartbeat);
   return deepFreeze(validated);
 }

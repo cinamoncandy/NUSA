@@ -31,14 +31,19 @@ const values = Object.fromEntries(env.split(/\r?\n/).filter(Boolean).map((line) 
   const index = line.indexOf("=");
   return index < 1 ? [line, ""] : [line.slice(0, index), line.slice(index + 1)];
 }));
-for (const key of ["NUSA_CLOUD_DASHBOARD_PORT", "NUSA_CLOUD_DASHBOARD_TOKEN", "NUSA_CLOUD_STATE_DB_PATH", "NUSA_AUTOPILOT_RUNTIME_ENDPOINT", "NUSA_AUTOPILOT_RUNTIME_TOKEN"]) {
+// Autopilot is being retired (#2905, owner 2026-11-14): a release that ships no Autopilot unit validates without it. When the unit is
+// present, everything about it (endpoint, token, unit hardening) is still required.
+const autopilotPresent = fs.existsSync(autopilotServicePath);
+for (const key of ["NUSA_CLOUD_DASHBOARD_PORT", "NUSA_CLOUD_DASHBOARD_TOKEN", "NUSA_CLOUD_STATE_DB_PATH", ...(autopilotPresent ? ["NUSA_AUTOPILOT_RUNTIME_ENDPOINT", "NUSA_AUTOPILOT_RUNTIME_TOKEN"] : [])]) {
   if (!values[key]) fail(`missing ${key}`);
 }
 if (Buffer.byteLength(values.NUSA_CLOUD_DASHBOARD_TOKEN, "utf8") < 32) fail("dashboard token must be at least 32 bytes");
-if (Buffer.byteLength(values.NUSA_AUTOPILOT_RUNTIME_TOKEN, "utf8") < 32) fail("autopilot runtime token must be at least 32 bytes");
-let autopilotEndpoint;
-try { autopilotEndpoint = new URL(values.NUSA_AUTOPILOT_RUNTIME_ENDPOINT); } catch { fail("autopilot runtime endpoint must be a valid HTTPS URL"); }
-if (autopilotEndpoint.protocol !== "https:" || autopilotEndpoint.username || autopilotEndpoint.password) fail("autopilot runtime endpoint must be HTTPS without embedded credentials");
+let autopilotEndpoint = null;
+if (autopilotPresent) {
+  if (Buffer.byteLength(values.NUSA_AUTOPILOT_RUNTIME_TOKEN, "utf8") < 32) fail("autopilot runtime token must be at least 32 bytes");
+  try { autopilotEndpoint = new URL(values.NUSA_AUTOPILOT_RUNTIME_ENDPOINT); } catch { fail("autopilot runtime endpoint must be a valid HTTPS URL"); }
+  if (autopilotEndpoint.protocol !== "https:" || autopilotEndpoint.username || autopilotEndpoint.password) fail("autopilot runtime endpoint must be HTTPS without embedded credentials");
+}
 const host = values.NUSA_CLOUD_DASHBOARD_HOST || "127.0.0.1";
 if (host !== "127.0.0.1" && host.toLowerCase() !== "localhost") fail("dashboard host must be localhost");
 const sourceCommit = String(values.NUSA_SOURCE_COMMIT_SHA || values.NUSA_SOURCE_COMMIT || "").trim().toLowerCase();
@@ -56,7 +61,7 @@ if (!snapshotAbsolute.startsWith("/var/lib/nusa/")) {
   fail("Research replay snapshot must be inside /var/lib/nusa for the hardened systemd unit");
 }
 if (!fs.existsSync(backupPath)) fail(`missing backup directory: ${backupPath}`);
-for (const requiredPath of [servicePath, researchServicePath, researchTimerPath, autopilotServicePath]) {
+for (const requiredPath of [servicePath, researchServicePath, researchTimerPath]) {
   if (!fs.existsSync(requiredPath)) fail(`missing systemd unit: ${requiredPath}`);
 }
 if (candidateRelease !== null) {
@@ -96,10 +101,12 @@ for (const required of ["OnBootSec=2min", "OnCalendar=*-*-* 09:15:00 Asia/Seoul"
   if (!timer.includes(required)) fail(`Research timer missing ${required}`);
 }
 
-const autopilotUnit = fs.readFileSync(autopilotServicePath, "utf8");
-for (const required of ["Type=simple", "User=nusa", "Group=nusa", "NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=strict", "ProtectHome=true", "Restart=always", "WorkingDirectory=/opt/nusa/current", "EnvironmentFile=/etc/nusa/cloud-runtime.env", "Environment=HOME=/var/lib/nusa", "ExecStart=/usr/bin/node /opt/nusa/current/scripts/autopilot-runtime.js", "ReadWritePaths=/var/lib/nusa", "UMask=0077"]) {
-  if (!autopilotUnit.includes(required)) fail(`Autopilot unit missing ${required}`);
+if (autopilotPresent) {
+  const autopilotUnit = fs.readFileSync(autopilotServicePath, "utf8");
+  for (const required of ["Type=simple", "User=nusa", "Group=nusa", "NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=strict", "ProtectHome=true", "Restart=always", "WorkingDirectory=/opt/nusa/current", "EnvironmentFile=/etc/nusa/cloud-runtime.env", "Environment=HOME=/var/lib/nusa", "ExecStart=/usr/bin/node /opt/nusa/current/scripts/autopilot-runtime.js", "ReadWritePaths=/var/lib/nusa", "UMask=0077"]) {
+    if (!autopilotUnit.includes(required)) fail(`Autopilot unit missing ${required}`);
+  }
+  if (/User=root|Group=root/.test(autopilotUnit)) fail("Autopilot unit must not execute as root");
 }
-if (/User=root|Group=root/.test(autopilotUnit)) fail("Autopilot unit must not execute as root");
 
-console.log(JSON.stringify({ status: "PASS", envPath, dbPath: dbAbsolute, snapshotPath: snapshotAbsolute, sourceCommit, activeReleaseCommit, backupPath, servicePath, researchServicePath, researchTimerPath, autopilotServicePath, autopilotEndpoint: autopilotEndpoint.origin, candidateRelease, host }));
+console.log(JSON.stringify({ status: "PASS", envPath, dbPath: dbAbsolute, snapshotPath: snapshotAbsolute, sourceCommit, activeReleaseCommit, backupPath, servicePath, researchServicePath, researchTimerPath, autopilotServicePath, autopilotEndpoint: autopilotEndpoint === null ? null : autopilotEndpoint.origin, autopilotPresent, candidateRelease, host }));
