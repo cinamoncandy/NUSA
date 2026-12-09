@@ -172,7 +172,7 @@ test("bounds new PAPER projection arrays and rejects malformed financial values"
 });
 
 test("rejects unapproved fields in optional PAPER projections", () => {
-  assert.throws(() => snapshot({ closedTrades: [{ id: "trade-1", timestamp: 900, symbol: "KRW-BTC", strategy: null, direction: "LONG", entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 100, pnl: 18, fees: 2, status: "FILLED", apiKey: "closed-trade-secret-sentinel" }] }), /unsupported field/);
+  assert.throws(() => snapshot({ closedTrades: [{ id: "trade-1", timestamp: 900, symbol: "KRW-BTC", strategy: null, direction: "LONG", entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 100, pnl: 18, fees: 2, status: "FILLED", unexpectedField: "unapproved-value-sentinel" }] }), /unsupported field/);
   assert.throws(() => snapshot({ positions: [{ symbol: "KRW-BTC", quantity: 1, averagePrice: 100, markPrice: 110, unrealizedPnl: 10, accountId: "position-account-secret-sentinel" }] }), /unsupported field/);
   assert.throws(() => snapshot({ riskSummary: { evaluatedAt: 900, consecutiveLosses: 2, credential: "risk-secret-sentinel" } }), /unsupported field/);
   assert.throws(() => snapshot({ strategyStats: [{ strategyId: "trend-v1", closedTrades: 1, winRate: 1, netPnl: 10, maxDrawdown: 0, rawResponse: "strategy-secret-sentinel" }] }), /unsupported field/);
