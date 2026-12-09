@@ -13,7 +13,7 @@ prerequisite: "S3a path rule is merged; rehearsal workflow #3289 plus fix #3356 
 change:
   - "Run the pure release-control gate twice: each run fetches config/release-control.json twice from AUDITED_BASE, fetches the checker and gate helper from the same immutable base, then reads current main after the second file read. Any API, size, parse, identity, safety, or stale-base doubt fails closed."
   - "Replace authoritative Worker checks with bounded read-only Worker shadow observations. Only a valid exact-identity explicit freeze/HOLD refusal blocks; clear, unreachable, malformed, unauthorized, and mismatched responses never grant authority and are recorded as UNAVAILABLE when not trusted."
-  - "Before the gate, publish and read back a failure status on the exact head using a dedicated App token scoped only to statuses:write, so a previous same-head success cannot carry through a later gate attempt. Publish success only after gate 1 passes; gate 2 re-runs before merge."
+  - "Before the gates, publish and read back a failure status on the exact head using a dedicated App token scoped only to statuses:write, so a previous same-head success cannot carry through a later gate attempt. Publish success only after both gates and the final PR/head/base/label recheck pass."
   - "Arm cleanup before attempting the success-status write. If authorization publication was attempted but the exact audited-head merge is not verified, always publish and read back failure on that same head, including publication, gate, preflight, failure, and cancellation paths. Do not revoke after a verified merge."
   - "Protect scripts/release-control-gate.js and scripts/release-control-worker-shadow.js in the S3a path rule; update synthetic tests for worker classification, wiring, gate order, and authorization invalidation."
   - "Update the S3 design and AIPOS handoff with exact validation evidence and clearly mark the first live S3b workflow run as pending until an owner-approved hand merge."
@@ -33,7 +33,7 @@ acceptance:
   - "Both authoritative gate evaluations read exactly twice from AUDITED_BASE and bind the post-second-read main SHA, exact PR identity, safety facts, and the immutable audited base; no PR-head file or artifact is read."
   - "Worker BLOCK is accepted only for exact identity, status 409, recognized explicit active-freeze/HOLD code, and matching safety facts; every other invalid/unreachable result is UNAVAILABLE and cannot override the Git file decision."
   - "A prior same-head success is first superseded by a failure status from nusa-release-authority[bot], and the same failure status id is read back with positive integer id, exact context, URL, target, state, and creator."
-  - "The replacement success status is published only after gate 1; gate 2 runs after the second Worker observation and before merge; every attempted but unverified authorization is revoked by an always() cleanup armed before the status POST."
+  - "The replacement success status is published only after gates 1 and 2 and the final exact-head/base/label recheck; every attempted but unverified authorization triggers an always() cleanup armed before the status POST, which must post and read back failure."
   - "The protected path rule includes the gate and Worker-shadow helper; no workflow other than the canonical Release workflow and dispatch-only rehearsal wires the gate."
   - "The 32-case rehearsal remains green; focused gate, Worker-shadow, path-rule, Release-workflow, canonical-authorization, sticky-HOLD, and rehearsal tests pass; action pins/inputs, workflow authority map, AIPOS, YAML, embedded Bash syntax, and diff checks pass."
   - "Exact-head GitHub CI completes with no required failures and an independent non-author read-only review accepts the exact PR head. Keep Draft until then; the owner performs the protected-path manual merge and restores branch protection."
@@ -50,7 +50,8 @@ verification:
     - "At PR head 76cd7d77cd7546453a17377199d9ece56913efd4, CI 48307965866, Actual PAPER 48307965789, Activation 48307965916, Transport 48307965891, Capability 48307965854, and Broker 48307965872 all passed; optional causal checks were skipped. The evidence-only successor requires its own exact-head CI."
 unverified:
   - "No actual workflow_dispatch/repository_dispatch, GitHub commit-status mutation, audit/release run, Cloudflare deploy or promotion, or production/host action is run by the implementation agent."
-  - "Concurrent-run and cancellation semantics are covered by workflow ordering/concurrency tests locally; GitHub-hosted execution remains pending until the owner-controlled release path."
+  - "GitHub commit statuses have no native expiration, and branch protection does not bind a required context to its target_url or workflow run. The same-job cleanup cannot guarantee revocation if GitHub rejects the failure status or the runner is forcibly terminated. The supplied review identifies this as a P1 merge blocker; owner-controlled merge restrictions or an authorization-model change is required before merge."
+  - "The review memo's non-author identity was not verified and no official PR review is recorded; exact-head independent review remains pending."
 architecture_impact:
   acknowledged: true
   analysis: "This changes only the canonical GitHub release-authorization workflow and its pure gate/shadow helpers. It adds no runtime, trading, host, or Cloudflare deployment architecture and leaves all safety authority invariants unchanged."

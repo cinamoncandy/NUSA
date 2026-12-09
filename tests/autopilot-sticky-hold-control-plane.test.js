@@ -73,14 +73,14 @@ test('Release checks the same durable exact-bound HOLD before authorization and 
   assert.match(workerShadow, /headSha: env\.EXPECTED_HEAD/);
   assert.match(workerShadow, /baseSha: env\.AUDITED_BASE/);
   const firstCheck = release.indexOf('- name: Enforce authoritative release-control gate 1 from audited base');
+  const secondCheck = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
   const publish = release.indexOf('- name: Publish exact-head release authorization');
-  const secondCheck = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const merge = release.indexOf('- name: Canonical expected-head merge');
   const invalidate = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
   assert.ok(invalidate >= 0 && invalidate < firstCheck, 'stale same-head authorization is revoked before any new gate check');
-  assert.ok(firstCheck >= 0 && firstCheck < mint && mint < publish && publish < secondCheck && secondCheck < merge && merge < revoke);
+  assert.ok(firstCheck >= 0 && firstCheck < secondCheck && secondCheck < mint && mint < publish && publish < merge && merge < revoke);
   assert.match(release, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
   assert.match(release, /permission-statuses: write/);
   assert.match(workerShadow, /UNAVAILABLE/);

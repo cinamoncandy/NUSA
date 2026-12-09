@@ -8,7 +8,7 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 
 - The audited Git release-control file is evaluated twice from the immutable audited base before merge. Each evaluation fetches its checker and gate helper from that same base, reads the control file twice, then compares `main` after the second file read. Any mismatch or read/parse doubt fails closed.
 - The Cloudflare Worker is now a temporary, read-only reversed shadow. Only a validated explicit freeze/HOLD refusal can add a block. Worker clear, unavailable, malformed, unauthorized, or mismatched responses never grant authority.
-- A dedicated status-only App token first writes and reads back a failure status on the exact head, invalidating any older same-head authorization. Success is published only after gate 1. Cleanup is armed before the success POST and always writes/read-backs failure unless the exact audited-head merge is verified.
+- A dedicated status-only App token first writes and reads back a failure status on the exact head, invalidating any older same-head authorization. The successor candidate publishes success only after gates 1 and 2 and the final PR/head/base/label recheck. Cleanup is armed before the success POST and attempts to write/read back failure unless the exact audited-head merge is verified.
 - Protected-path handling covers the new gate and Worker-shadow helpers. The existing S3a rule keeps this path owner-merged after exact-head CI and independent review.
 
 ## Local evidence
@@ -58,3 +58,18 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 5. Owner reviews the first normal post-switch audit run and confirms no Cloudflare deployment or promotion ran.
 
 S4 remains separate: do not delete Cloudflare workflows, code, or secrets until the reversed-shadow period has at least 20 additional decisions and the owner confirms the Worker is no longer used.
+
+## Read-only review follow-up (2026-12-09)
+
+- The supplied review memo identified P1-1: success authorization appeared before the second Worker observation and gate. The successor candidate moves the dedicated token mint and success-status publication after gate 2, so a second-gate HOLD or failure cannot occur while the required context is green.
+- P1-2 remains a merge blocker. GitHub commit statuses have no native expiration, and branch protection checks the context/state rather than binding it to the workflow run's `target_url`. The existing same-job cleanup is best-effort if GitHub rejects the failure-status write or the runner is forcibly terminated. Resolving this needs an owner-controlled merge restriction or a different authorization model; this work has not changed branch protection or broadened authority.
+- The supplied memo did not result in an official PR review, and the reviewer identity was not verified as a non-author account. The exact-head non-author review gate therefore remains open.
+- The successor still requires exact-head CI and independent review. No release dispatch, status write, Worker request, Ready transition, merge, deploy, or promotion was performed.
+
+## Successor candidate validation
+
+- Against predecessor HEAD `80130c6706b306d68ca76414409e95546c66fb3f`, the canonical Release workflow now mints the merge-capable App token and publishes success only after Worker observation 2, authoritative gate 2, and the final PR/head/base/label recheck. Focused contract tests assert this order.
+- Local verification: the ten focused S3b suites passed 77/77; workflow action pin/input checks, authority-map validation (57 workflows), platform-independent test validation, repository portability, safety architecture/invariants, work-order provenance, cross-AI conformance, AIPOS drift, architecture-surface governance, PyYAML parsing, and `git diff --check` passed.
+- `validate:full` remains unrun. Frozen-lockfile installation failed with `ERR_PNPM_ENOSPC` at 98% disk usage; the partial `node_modules` and temporary pnpm store were removed. No source-tree residue remains.
+- P1-2 remains open: commit statuses have no native TTL and branch protection does not bind the required context to a workflow run. The existing cleanup cannot guarantee revocation after a rejected API write or forced runner termination. The GitHub App cannot read the branch-protection endpoint (403), and no settings were changed. Owner decision on merge-actor restriction or a different authorization model is needed before merge.
+- Exact-head CI and an independently verified non-author review are pending for the successor. The supplied memo did not create an official review; the active account is the PR author.

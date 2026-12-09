@@ -278,10 +278,12 @@ test("S3b reads the audited base twice at each gate and compares main after the 
   const publish = releaseJob.indexOf("Publish exact-head release authorization");
   const worker2 = releaseJob.indexOf("Read reversed Worker release-control shadow 2");
   const gate2 = releaseJob.indexOf("Enforce authoritative release-control gate 2");
+  const mint = releaseJob.indexOf("Mint dedicated release authority token");
+  const reverifyAuthorization = releaseJob.indexOf("Re-verify authorization is still current before merge");
   const merge = releaseJob.indexOf("Canonical expected-head merge");
-  const authorizeStep = releaseJob.slice(publish, worker2);
+  const authorizeStep = releaseJob.slice(publish, reverifyAuthorization);
   assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
-  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < publish && publish < worker2 && worker2 < gate2 && gate2 < merge);
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < worker2 && worker2 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge);
 });
 
 test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {

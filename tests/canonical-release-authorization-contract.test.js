@@ -30,7 +30,7 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   const firstReverify = position("pre-authorization recheck", "- name: Re-verify expected head and audited base");
   const appToken = position("dedicated App token", "- name: Mint dedicated release authority token");
   const authorize = position("authorization publisher", "- name: Publish exact-head release authorization");
-  const publishEnd = workflow.indexOf("\n      - name: Read reversed Worker release-control shadow 2", authorize);
+  const publishEnd = workflow.indexOf("\n      - name: Re-verify authorization is still current before merge", authorize);
   const publishBlock = workflow.slice(authorize, publishEnd);
   const statusTarget = publishBlock.indexOf('statuses/$EXPECTED_HEAD');
   const secondReverify = position("post-authorization recheck", "- name: Re-verify authorization is still current before merge");
