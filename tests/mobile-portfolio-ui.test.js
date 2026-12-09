@@ -51,21 +51,27 @@ test("Portfolio UI model fails closed for unavailable or inconsistent data", () 
   assert.throws(() => buildPortfolioViewModel(response({ account: { equity: 900 } })), /reconcile/);
 });
 
-test("Portfolio screen exposes truthful verified totals without unavailable return UI", () => {
+test("Portfolio screen exposes server-backed values and does not derive account or position metrics", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "apps", "mobile", "src", "portfolioView.tsx"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "..", "apps", "mobile", "App.tsx"), "utf8");
-  assert.match(source, /모의투자 자산 정보 없음/);
-  assert.match(source, /모르는 값은 0으로 표시하지 않습니다/);
+  assert.match(source, /PAPER 서버 값 확인 불가/);
+  assert.match(source, /모르는 값은 0으로 채우지 않습니다/);
   assert.match(source, /보유 종목 없음/);
   assert.match(source, /RefreshControl/);
   assert.match(source, /testID="portfolio-supervisor-summary"/);
-  assert.match(source, /label: "PAPER 자산", value: money\(model\?\.totalEquity\)/);
-  assert.match(source, /kicker="자본"/);
-  assert.match(source, /label="실현 손익" value=\{signedMoney\(position\.realizedPnl\)\}/);
-  assert.match(source, /label="평가 손익" value=\{signedMoney\(position\.unrealizedPnl\)\}/);
+  assert.match(source, /money\(account\?\.equity\)/);
+  assert.match(source, /signedMoney\(account\?\.realizedPnl\)/);
+  assert.match(source, /signedMoney\(account\?\.unrealizedPnl\)/);
+  assert.match(source, /portfolio-server-positions/);
+  assert.match(source, /position\.markPrice/);
+  assert.match(source, /position\.openedAt === undefined/);
+  assert.match(source, /portfolio-server-risk-summary/);
+  assert.match(source, /formatRiskEvaluationAge\(riskSummary\?\.evaluatedAt\)/);
+  assert.match(source, /label="현재 낙폭" value="알 수 없음"/);
+  assert.match(source, /const localModel = buildLocalModel\(localPortfolio\)/);
+  assert.doesNotMatch(source, /buildLocalModel\(snapshot\)|snapshot\.account\.position\.quantity \*/);
   assert.match(source, /testID="portfolio-upbit-read-only"/);
   assert.match(source, /실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다\./);
-  assert.match(source, /PAPER 결과/);
   assert.doesNotMatch(source, /대표 포지션|대표 열린 포지션/);
   assert.doesNotMatch(source, /수익률/);
   assert.doesNotMatch(source, /testID="portfolio-summary"/);

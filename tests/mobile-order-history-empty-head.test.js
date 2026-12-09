@@ -10,11 +10,10 @@ test("the order-history error and empty states keep the head with the corner sph
   assert.match(src, /const emptyHead = <ScreenHeader sphere \{\.\.\.HEAD_TEXT\} \/>;/);
   assert.match(src, /<ScreenHeader sphere \{\.\.\.HEAD_TEXT\} statusLabel/);
   const lines = src.split("\n");
-  for (const id of ["order-history-error", "order-history-empty"]) {
-    const rows = lines.filter((l) => l.includes(`testID="${id}"`) && l.includes("stateTop"));
-    assert.ok(rows.length >= 1, id);
-    for (const row of rows) assert.match(row, /\{emptyHead\}/);
-  }
+  const errorRows = lines.filter((l) => l.includes('testID="order-history-error"') && l.includes("stateTop"));
+  assert.ok(errorRows.length >= 1, "order-history-error");
+  for (const row of errorRows) assert.match(row, /\{emptyHead\}/);
+  assert.ok(lines.some((l) => l.includes('testID="order-history-empty"')), "empty order state remains explicit inside the headed history screen");
   assert.match(src, /stateTop: \{/);
   const loading = lines.find((l) => l.includes('testID="order-history-loading"'));
   assert.match(loading, /styles\.state\b/);

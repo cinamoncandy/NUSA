@@ -53,8 +53,8 @@ test("sphere header copy sizes to its text so a long description never runs unde
 
 test("notices carry their tone in one slim left bar, with a quiet hairline border instead of a bright outline", () => {
   for (const [file, bar, quiet] of [
-    ["uxPrimitives.tsx", /styles\.noticeBar, \{ backgroundColor: accent \}/, /backgroundColor: theme\.colors\.surfaceSunken, borderColor: theme\.colors\.border/],
-    ["intelligenceOs.tsx", /styles\.noticeBar, \{ backgroundColor: color \}/, /borderColor: theme\.colors\.border, backgroundColor: theme\.colors\.surfaceSunken/],
+    ["uxPrimitives.tsx", /styles\.noticeBar, \{ backgroundColor: accent \}/, /backgroundColor: "transparent", borderColor: theme\.colors\.border/],
+    ["intelligenceOs.tsx", /styles\.noticeBar, \{ backgroundColor: color \}/, /borderColor: theme\.colors\.border, backgroundColor: "transparent"/],
   ]) {
     const source = src(file);
     assert.match(source, bar);

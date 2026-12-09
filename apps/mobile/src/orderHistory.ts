@@ -5,6 +5,17 @@ export type OrderHistoryPeriod = "ALL" | "TODAY" | "7D" | "30D";
 
 /** Shown wherever a commissioning order, fill or P&L appears (design section 5/6 C6): a machinery check, never evidence about a strategy. */
 export const COMMISSIONING_LABEL = "시운전 · 전략 증거 아님";
+export const ORDER_HISTORY_TRUNCATION_FALLBACK_LIMIT = 750;
+
+/**
+ * Prefer an explicit server truncation marker. The count fallback is only a warning heuristic;
+ * a byte-bounded server response can be shorter than this threshold without a marker.
+ */
+export function shouldWarnAboutOrderHistoryTruncation(rawOrders: readonly unknown[], serverTruncated?: unknown): boolean {
+  if (serverTruncated === true) return true;
+  if (serverTruncated === false) return false;
+  return rawOrders.length >= ORDER_HISTORY_TRUNCATION_FALLBACK_LIMIT;
+}
 
 /**
  * True for a row that carries any commissioning marker: any permitClass other than the statistical PERMIT, a grantId, an account id that is not a strategy PAPER account, or a commissioning

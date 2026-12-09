@@ -45,7 +45,7 @@ export function MoreView({ rawOrders, error, refreshing, onRefresh, settingsRepo
       <Text style={[styles.build, { color: freshness === "STALE" ? theme.colors.danger : theme.colors.textMuted }]} testID="mobile-build-source">빌드 {buildLabel}{freshness === "STALE" ? " · 업데이트 필요" : freshness === "CURRENT" ? " · 최신" : ""}</Text>
       {freshness === "STALE" ? <NusaButton label="업데이트" tone="primary" onPress={() => { void Linking.openURL(stableApkUrl); }} testID="mobile-update-action" /> : null}
     </View>
-    {panel === "HISTORY" ? <OrderHistoryView error={error} onRefresh={onRefresh} rawOrders={rawOrders} refreshing={refreshing} /> : panel === "NOTIFICATIONS" ? <NotificationView repository={settingsRepository} /> : <SettingsView repository={settingsRepository} />}
+    {panel === "HISTORY" ? <OrderHistoryView closedTrades={undefined} error={error} onRefresh={onRefresh} orderHistoryTruncationPossible={false} rawOrders={rawOrders} refreshing={refreshing} /> : panel === "NOTIFICATIONS" ? <NotificationView repository={settingsRepository} /> : <SettingsView repository={settingsRepository} />}
   </View>;
 }
 
