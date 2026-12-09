@@ -2,7 +2,7 @@
 
 ## Result
 
-The S3b implementation is committed on `codex/wo-ops-20261209-cloudflare-s3b-release-gate` as `192dc65619c612c8d45e8e02f7c6adf7c31d1fca`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`; exact-head GitHub CI and independent non-author review remain required. PR remains Draft.
+The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`. Test portability fix commit `ef53d496702c294111c5bf1c152738d285ec287e` is included; the PR remains Draft. Exact-head GitHub CI and independent non-author review remain required.
 
 ## Behavior
 
@@ -21,6 +21,14 @@ The S3b implementation is committed on `codex/wo-ops-20261209-cloudflare-s3b-rel
 - Safety architecture, safety invariant coherence, architecture graph, surface governance, research architecture, repository portability, and platform-independent test validators: passed.
 - The dispatch-only rehearsal evidence remains the earlier GitHub run `46138334043`, `PASS cases=32`; it did not exercise canonical workflow glue or status writes.
 - A full dependency install and `validate:full` were not run in this environment. No actual release workflow, GitHub status mutation, Worker request, Cloudflare deployment/promotion, host action, or artifact access was performed.
+
+## Windows CI portability fix
+
+- Before the fix, exact PR head `191ed7343a77818c41591a0c72d7960efd8df897` had 7 failed checks (`test`, four `coverage-core` shards, `coverage-ui-e2e`, and `validation`). The common failure was `tests/canonical-release-authorization-contract.test.js`: its workflow-block regex assumed LF, while Windows CI read the YAML with CRLF. The workflow itself still contains explicit release-job permissions; no permissions or production workflow code were changed.
+- `tests/canonical-release-authorization-contract.test.js` now normalizes CRLF to LF before applying its existing contract assertions.
+- The focused suite passed 62/62 on Node 24.22.3. A separate synthetic CRLF-workflow fixture passed the contract test 3/3.
+- Workflow authority map, action inputs, action pins, AIPOS provenance, AIPOS drift, cross-AI conformance, repository portability, platform-independent test checks, and `git diff --check` passed. AIPOS YAML validation could not start because `js-yaml` is absent; no dependencies were installed because the work environment had only about 226 MB free. Exact-head CI after the fix is pending.
+- The current main SHA was `5fa9df410425da9d46b28b1bdc35c625befa6660`; this branch's merge base remains `ac8e78e05a53e2e68689840126015e4edfef955b`. The test-only fix does not alter the release workflow or its protected behavior.
 
 ## Remaining gates
 

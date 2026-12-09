@@ -41,7 +41,7 @@ acceptance:
 owner_merge_path: "This PR changes protected release-control paths, so deterministic Audit returns NO_ACTION. After exact-head checks and independent review, the owner temporarily relaxes the accepted main branch-protection requirement, hand-merges this PR, and immediately restores the exact prior protection settings. The agent does not Ready, approve, merge, or deploy."
 verification:
   focused:
-    - "node --test tests/release-control-gate.test.js tests/release-control-worker-shadow.test.js tests/release-control-authority-workflow.test.js tests/release-control-path-rule.test.js tests/autopilot-deterministic-audit-release.test.js tests/autopilot-sticky-hold-control-plane.test.js tests/release-control-rehearsal.test.js"
+    - "node --test tests/release-control-gate.test.js tests/release-control-worker-shadow.test.js tests/release-control-authority-workflow.test.js tests/release-control-path-rule.test.js tests/canonical-release-authorization-contract.test.js tests/autopilot-deterministic-audit-release.test.js tests/autopilot-sticky-hold-control-plane.test.js tests/release-control-rehearsal.test.js"
     - "Run the dispatch-only rehearsal; it must emit RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32 without secrets, status writes, merges, or Worker calls."
   repository:
     - "Run Node 24 runtime/preflight components, workflow action input and pin validators, workflow authority-map validator, AIPOS YAML/provenance/drift/conformance/index validators, safety validators, embedded Bash syntax, and git diff --check."
