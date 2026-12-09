@@ -435,11 +435,17 @@ jobs:
             fi
           done
           jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
+          echo "authorization_status_id=$status_id" >> "$GITHUB_OUTPUT"
           echo "Dedicated release authority published and re-read $AUTH_CONTEXT on exact head $EXPECTED_HEAD after gates 1 and 2 for audited base $AUDITED_BASE"
 
       - name: Re-verify authorization is still current before merge
+        env:
+          AUTH_GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
+          AUTH_CONTEXT: nusa/release-authorized
+          AUTH_STATUS_ID: ${{ steps.authorize.outputs.authorization_status_id }}
         run: |
           set -euo pipefail
+          [[ "$AUTH_STATUS_ID" =~ ^[1-9][0-9]*$ ]]
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
@@ -451,13 +457,25 @@ jobs:
           test "$(jq -r '.base.repo.full_name' <<<"$pr")" = "$GITHUB_REPOSITORY"
           test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
           test "$main" = "$AUDITED_BASE"
+          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+          expected_creator='nusa-release-authority[bot]'
+          statuses="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100")"
+          current_status="$(jq -c --arg context "$AUTH_CONTEXT" '[.[] | select(.context == $context)] | sort_by(.id) | last // empty' <<<"$statuses")"
+          jq -e --argjson id "$AUTH_STATUS_ID" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$current_status" >/dev/null
+          echo "Current authorization is the latest exact status id $AUTH_STATUS_ID for workflow run $GITHUB_RUN_ID."
 
       - name: Wait for protected-branch authorization propagation
         env:
           GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
           AUTH_CONTEXT: nusa/release-authorized
+          AUTH_STATUS_ID: ${{ steps.authorize.outputs.authorization_status_id }}
         run: |
           set -euo pipefail
+          [[ "$AUTH_STATUS_ID" =~ ^[1-9][0-9]*$ ]]
+          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+          expected_creator='nusa-release-authority[bot]'
           # GitHub can accept and expose an App-bound commit status before branch
           # protection has indexed it. Wait a bounded interval; each poll keeps the
           # immutable PR/head/base binding fail-closed.
@@ -470,13 +488,14 @@ jobs:
             test "$(jq -r '.base.ref' <<<"$pr")" = "main"
             test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
             test "$main" = "$AUDITED_BASE"
-            status="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses" --jq '[.[] | select(.context == "nusa/release-authorized") | select(.state == "success")] | sort_by(.id) | last // empty')"
-            if [ -n "$status" ]; then
-              echo "Waiting for protected-branch evaluation to observe $AUTH_CONTEXT (poll $poll/10)."
+            statuses="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100")"
+            status="$(jq -c --arg context "$AUTH_CONTEXT" '[.[] | select(.context == $context)] | sort_by(.id) | last // empty' <<<"$statuses")"
+            if jq -e --argjson id "$AUTH_STATUS_ID" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null; then
+              echo "Waiting for protected-branch evaluation to observe this run's $AUTH_CONTEXT status id $AUTH_STATUS_ID (poll $poll/10)."
               sleep 3
               continue
             fi
-            echo "::error::Exact-head release authorization disappeared before protected-branch evaluation."
+            echo "::error::This run's exact-head release authorization is no longer the latest valid status before protected-branch evaluation."
             exit 1
           done
 
@@ -504,12 +523,25 @@ jobs:
         id: merge
         env:
           GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
+          AUTH_CONTEXT: nusa/release-authorized
+          AUTH_STATUS_ID: ${{ steps.authorize.outputs.authorization_status_id }}
         run: |
           set -euo pipefail
+          [[ "$AUTH_STATUS_ID" =~ ^[1-9][0-9]*$ ]]
+          assert_current_release_authorization() {
+            local expected_target_url expected_status_url expected_creator statuses current_status
+            expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+            expected_creator='nusa-release-authority[bot]'
+            statuses="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100")"
+            current_status="$(jq -c --arg context "$AUTH_CONTEXT" '[.[] | select(.context == $context)] | sort_by(.id) | last // empty' <<<"$statuses")"
+            jq -e --argjson id "$AUTH_STATUS_ID" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$current_status" >/dev/null
+          }
           merge_api_ok=false
           # A transient GitHub API failure (e.g. an empty 5xx body) must not end the release path: the exact-head
           # merge is attempted up to three times, and the fail-closed read-back below tolerates a failed read.
           for merge_attempt in 1 2 3; do
+            assert_current_release_authorization
             if result="$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" -f sha="$EXPECTED_HEAD" -f merge_method=merge)"; then
               if jq -e '.merged == true' <<<"$result" >/dev/null 2>&1; then merge_api_ok=true; break; fi
               echo "Merge API returned without merged=true (attempt $merge_attempt/3)."

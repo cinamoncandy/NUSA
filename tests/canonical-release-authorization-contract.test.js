@@ -32,6 +32,15 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   const authorize = position("authorization publisher", "- name: Publish exact-head release authorization");
   const publishEnd = workflow.indexOf("\n      - name: Re-verify authorization is still current before merge", authorize);
   const publishBlock = workflow.slice(authorize, publishEnd);
+  const reverifyBlock = workflow.slice(publishEnd, workflow.indexOf("\n      - name: Wait for protected-branch authorization propagation", publishEnd));
+  const propagationBlock = workflow.slice(
+    workflow.indexOf("\n      - name: Wait for protected-branch authorization propagation", publishEnd),
+    workflow.indexOf("\n      - name: Preflight protected-branch mergeability", publishEnd),
+  );
+  const mergeBlock = workflow.slice(
+    workflow.indexOf("\n      - name: Canonical expected-head merge", publishEnd),
+    workflow.indexOf("\n      - name: Revoke authorization unless exact-head merge is verified", publishEnd),
+  );
   const statusTarget = publishBlock.indexOf('statuses/$EXPECTED_HEAD');
   const secondReverify = position("post-authorization recheck", "- name: Re-verify authorization is still current before merge");
   const merge = position("canonical exact-head merge", "- name: Canonical expected-head merge");
@@ -56,6 +65,22 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   assert.match(workflow, /always\(\).*steps\.authorize\.outputs\.authorization_attempted == 'true'.*steps\.merge\.outputs\.merged_main == ''/s);
   assert.match(workflow, /authorization_attempted=true/);
   assert.match(publishBlock, /authorization_attempted=true[\s\S]*gh api --method POST/);
+  assert.match(publishBlock, /authorization_status_id=\$status_id/,
+    "the successful status id must be exported only after its readback validation");
+  assert.ok(publishBlock.indexOf("authorization_status_id=$status_id") > publishBlock.indexOf("<<<\"$observed_status\""),
+    "the status id must not be exposed before exact-id readback succeeds");
+  for (const [name, block] of [["pre-merge recheck", reverifyBlock], ["propagation wait", propagationBlock], ["merge step", mergeBlock]]) {
+    assert.match(block, /AUTH_STATUS_ID:\s*\$\{\{ steps\.authorize\.outputs\.authorization_status_id \}\}/,
+      `${name} must receive this run's published status id`);
+    assert.match(block, /sort_by\(\.id\) \| last/,
+      `${name} must require this run's authorization to remain latest for the context`);
+    assert.match(block, /\.id == \$id and \.state == "success" and \.context == \$context and \.target_url == \$target and \.url == \$status_url and \.creator\.login == \$creator/,
+      `${name} must bind the current status id, context, target URL, status URL, and creator`);
+  }
+  const mergeAttempts = mergeBlock.slice(mergeBlock.indexOf("for merge_attempt"), mergeBlock.indexOf("\n          done", mergeBlock.indexOf("for merge_attempt")));
+  assert.ok(mergeAttempts.indexOf("assert_current_release_authorization") >= 0
+    && mergeAttempts.indexOf("assert_current_release_authorization") < mergeAttempts.indexOf("pulls/$PR_NUMBER/merge"),
+    "each merge attempt must recheck its exact run-bound authorization immediately before the merge API call");
   assert.match(workflow, /-f state=failure/);
 });
 

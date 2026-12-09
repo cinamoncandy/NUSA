@@ -35,3 +35,11 @@ current_cloudflare_s3b_release_gate_20261209:
     aiAuthority: ZERO_AUTHORITY
     fail_closed: true
   next: "Exact-head checks passed at latest_validated_head. Obtain independent non-author review of the final PR head; keep Draft. Owner hand-merges protected paths only after review. No Cloudflare deploy or promotion."
+  follow_up_source_head: 9ef01a0130e37c01f1db17fa906e58b3b56992bc
+  follow_up_scope: "Defense in depth: bind pre-merge checks and every canonical merge attempt to the latest exact release status id, context, same-run target URL, status URL, and App creator."
+  follow_up_validation: "Focused S3b synthetic/workflow suite 77/77 PASS; changed Release workflow YAML parses and bash -n passes for all 16 run steps; workflow action pins/inputs, authority map, portability, platform-independent tests, safety architecture/invariants, architecture surfaces, AIPOS provenance/cross-AI/drift, PyYAML parsing, and git diff --check PASS. validate-aipos-yaml.js could not start because js-yaml is unavailable locally; no dependency install attempted."
+  p1_authorization_blocker: "REMAINS_OPEN: GitHub status has no TTL; run-id binding does not restrict separate manual mergers. Branch-protection endpoint is inaccessible (403), rulesets list empty. Owner must select/enforce a merge-actor restriction or a different authorization model."
+  follow_up_exact_head_ci: PENDING_AFTER_PUSH
+  follow_up_independent_non_author_review: PENDING
+  follow_up_pr_state: OPEN_DRAFT
+  follow_up_side_effects: "No Ready, merge, deployment, Cloudflare action, workflow dispatch, or commit-status mutation."
