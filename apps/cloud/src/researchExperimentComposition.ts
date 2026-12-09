@@ -173,6 +173,8 @@ export interface ResearchExperimentComposition {
   readonly prepareRecovery: () => void;
   readonly finishPreparedRecovery: () => void;
   readonly orchestrator: ResearchExperimentOrchestrator;
+  /** Display only: the fixed label for an active expensive operation, when one is instrumented. */
+  readonly currentHeavyWorkName: () => "RESEARCH_MANIFEST_BUILD" | null;
   /** One orchestrator per configured bar length, in settings order; `orchestrator` is the first. */
   readonly orchestrators: readonly ResearchExperimentOrchestrator[];
   /** Display only: each bar length's experiment tick summary, keyed "1m", "15m", ... */
@@ -356,6 +358,7 @@ export function composeResearchExperiments(input: {
   let backfillTimer: ReturnType<typeof setTimeout> | undefined;
   let backfilling = false;
   let researchTickActive = false;
+  let activeHeavyWorkName: "RESEARCH_MANIFEST_BUILD" | null = null;
   const targetSpanMs = researchTargetSpanMs(settings);
   // Deeper only for the historical backfill walk; manifests, gap-fill and experiments keep targetSpanMs.
   const backfillSpanMs = researchBackfillSpanMs(settings);
@@ -382,22 +385,27 @@ export function composeResearchExperiments(input: {
           // A materialization of another interval may have occupied the event loop long enough
           // for the PAPER writer heartbeat to become due. Yield even when this interval is a no-op.
         } else {
-          manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose);
-          // Read and build in bounded steps with a hand-back to the event loop between them (the same rows and the same manifest as one synchronous read
-          // and build): the PAPER writer heartbeat, the health endpoint and the market feed keep running while a long history is processed.
-          const candles = await readResearchBarsInSlices(bars, market, intervalMs, M, fromBaseClose, lastClose, buildStepYield);
-          if (candles.length === 0) {
-            log(`[research-manifest] ${market}/${intervalName} blocked: no complete interval candles`);
-          } else {
-            const source = minutes === 1
-              ? `upbit-1m-closed:${market}:${M}`
-              : `upbit-1m-aggregated:${market}:${intervalMs}`;
-            const manifestBuildStarted = performance.now();
-            const phases: string[] = [];
-            await materializeResearchDatasetManifestAsync({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha, yieldControl: buildStepYield, onPhase: (phase, durationMs) => { phases.push(`${phase}=${Math.round(durationMs)}`); } });
-            log(`[research-manifest] ${market}/${intervalName} materialized dataset manifest`);
-            log(`[research-manifest] ${market}/${intervalName} build durationMs=${Math.max(0, Math.round(performance.now() - manifestBuildStarted))}`);
-            log(`[research-manifest] ${market}/${intervalName} build phasesMs candles=${candles.length} ${phases.join(" ")}`);
+          activeHeavyWorkName = "RESEARCH_MANIFEST_BUILD";
+          try {
+            manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose);
+            // Read and build in bounded steps with a hand-back to the event loop between them (the same rows and the same manifest as one synchronous read
+            // and build): the PAPER writer heartbeat, the health endpoint and the market feed keep running while a long history is processed.
+            const candles = await readResearchBarsInSlices(bars, market, intervalMs, M, fromBaseClose, lastClose, buildStepYield);
+            if (candles.length === 0) {
+              log(`[research-manifest] ${market}/${intervalName} blocked: no complete interval candles`);
+            } else {
+              const source = minutes === 1
+                ? `upbit-1m-closed:${market}:${M}`
+                : `upbit-1m-aggregated:${market}:${intervalMs}`;
+              const manifestBuildStarted = performance.now();
+              const phases: string[] = [];
+              await materializeResearchDatasetManifestAsync({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha, yieldControl: buildStepYield, onPhase: (phase, durationMs) => { phases.push(`${phase}=${Math.round(durationMs)}`); } });
+              log(`[research-manifest] ${market}/${intervalName} materialized dataset manifest`);
+              log(`[research-manifest] ${market}/${intervalName} build durationMs=${Math.max(0, Math.round(performance.now() - manifestBuildStarted))}`);
+              log(`[research-manifest] ${market}/${intervalName} build phasesMs candles=${candles.length} ${phases.join(" ")}`);
+            }
+          } finally {
+            activeHeavyWorkName = null;
           }
         }
       } catch (error) {
@@ -598,6 +606,7 @@ export function composeResearchExperiments(input: {
   };
   return Object.freeze({
     datasetManifests,
+    currentHeavyWorkName: () => activeHeavyWorkName,
     prepareRecovery,
     finishPreparedRecovery: () => { preparationActive = false; clearPreparedRecovery(); },
     orchestrator,

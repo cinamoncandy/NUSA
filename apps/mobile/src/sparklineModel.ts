@@ -17,7 +17,7 @@ export interface Sparkline {
   readonly recorded: number;
   /** 0..1 bar heights (null stays null); the largest hour is 1. */
   readonly heights: readonly (number | null)[];
-  /** Short note under the line, e.g. "기록 3시간치", or "—" when nothing is recorded. */
+  /** Short note under the line, e.g. "기록 3시간치", or "기록 없음" when nothing is recorded (the view then draws no bars). */
   readonly note: string;
 }
 export interface SparklineSet { readonly decisions: Sparkline; readonly orders: Sparkline; readonly fills: Sparkline }
@@ -26,7 +26,7 @@ function build(hours: readonly (number | null)[]): Sparkline {
   const recorded = hours.filter((h) => h != null).length;
   const max = Math.max(1, ...hours.map((h) => h ?? 0));
   const heights = hours.map((h) => (h == null ? null : h / max));
-  const note = recorded === 0 ? "—" : recorded >= SPARK_HOURS ? "최근 12시간" : `기록 ${recorded}시간치`;
+  const note = recorded === 0 ? "기록 없음" : recorded >= SPARK_HOURS ? "최근 12시간" : `기록 ${recorded}시간치`;
   return Object.freeze({ hours: Object.freeze(hours.slice()), recorded, heights: Object.freeze(heights), note });
 }
 

@@ -65,7 +65,7 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
   return <View style={dim ? styles.dim : undefined}>
     <Reveal index={6} reducedMotion={reduced} style={styles.equity}>
       <SectionLabel left="평가금액" right="모의투자" />
-      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header">{value}</Text>
+      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {caption ? <Text style={[styles.equityCaption, { color: calmToneColor(tone) }]}>{caption}</Text> : null}
     </Reveal>
   </View>;
@@ -75,14 +75,14 @@ function sparkFor(set: SparklineSet, label: string): Sparkline | null {
   return label === "주문" ? set.orders : label === "체결" ? set.fills : null;
 }
 
-/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar. */
+/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar; with no record at all only the note is drawn. */
 export function MiniSpark({ line, color, label }: { readonly line: Sparkline; readonly color: string; readonly label: string }) {
   return <View style={styles.sparkWrap} accessible accessibilityLabel={`${label} 최근 12시간, ${line.note}`} testID={`spark-${label}`}>
-    <View style={styles.sparkBars}>
+    {line.recorded === 0 ? null : <View style={styles.sparkBars}>
       {line.heights.map((h, i) => h == null
         ? <View key={i} style={styles.sparkGap} />
         : <View key={i} style={[styles.sparkBar, { height: Math.max(2, Math.round(h * 18)), backgroundColor: color }]} />)}
-    </View>
+    </View>}
     <Text style={styles.sparkNote}>{line.note}</Text>
   </View>;
 }

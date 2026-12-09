@@ -83,7 +83,7 @@ export function buildNowScreen(input: NowScreenInput): NowScreenModel {
     headline,
     sub,
     dim: unverified,
-    equity: krwText(input.equity),
+    equity: input.equity == null || !Number.isFinite(input.equity) ? "알 수 없음" : krwText(input.equity),
     delta: deltaText(input.totalPnl, input.startingEquity),
     deltaTone: calmDeltaTone(input.totalPnl),
     why,
