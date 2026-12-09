@@ -51,6 +51,13 @@ Consequences of that reuse, disclosed rather than hidden:
   tail is removed before points or warm-up history are built, and the policy is recorded
   and included in the independently verified window-plan hash.
 
+For schema version 1, each training, validation, and test `tradeMetrics` summary,
+and the pooled aggregate, reports `netRMultiple` as
+`{status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED"}`.
+The evaluator has no approved per-trade initial-risk input and does not infer one
+from drawdown, order size, or realized loss. The independent verifier enforces this
+status at both window and aggregate levels.
+
 ## Multi-market portfolio request (schemaVersion 2)
 
 Schema version 2 accepts at least two market datasets sorted by unique market ID.

@@ -43,6 +43,35 @@ test("the verifier PASSes on an untouched result", () => {
   assert.ok(result.searchAdjustment.candidateOosReturnMatrixSha256);
 });
 
+test("schema v1 reports net R-multiple unavailable and the verifier rejects forged availability", () => {
+  const request = baseRequest();
+  const result = runWalkForwardRequest(request);
+  const unavailable = { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+
+  assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.deepEqual(result.aggregate.tradeMetrics.netRMultiple, unavailable);
+  for (const window of result.windows) {
+    assert.deepEqual(window.training.summary.tradeMetrics.netRMultiple, unavailable);
+    if (window.validation) assert.deepEqual(window.validation.summary.tradeMetrics.netRMultiple, unavailable);
+    assert.deepEqual(window.test.summary.tradeMetrics.netRMultiple, unavailable);
+  }
+  assert.equal(verifyWalkForwardResult(request, result).status, "PASS");
+
+  const alteredWindow = structuredClone(result);
+  alteredWindow.windows[0].test.summary.tradeMetrics.netRMultiple = { status: "AVAILABLE", value: 1, reason: null };
+  alteredWindow.windows[0].hashes.testResultSha256 = canonicalHash(alteredWindow.windows[0].test.summary);
+  const windowCheck = verifyWalkForwardResult(request, alteredWindow);
+  assert.equal(windowCheck.status, "FAIL");
+  assert.ok(windowCheck.errors.some((message) => message.includes("tradeMetrics.netRMultiple")));
+
+  const alteredAggregate = structuredClone(result);
+  alteredAggregate.aggregate.tradeMetrics.netRMultiple = { status: "AVAILABLE", value: 1, reason: null };
+  alteredAggregate.hashes.aggregateResultSha256 = canonicalHash(alteredAggregate.aggregate);
+  const aggregateCheck = verifyWalkForwardResult(request, alteredAggregate);
+  assert.equal(aggregateCheck.status, "FAIL");
+  assert.ok(aggregateCheck.errors.some((message) => message.includes("aggregate tradeMetrics.netRMultiple mismatch")));
+});
+
 test("the verifier rejects fractional top-level rejection counts within metric tolerance", () => {
   const request = baseRequest();
   const result = runWalkForwardRequest(request);

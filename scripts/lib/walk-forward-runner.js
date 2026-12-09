@@ -376,6 +376,10 @@ function buildEvaluationLookAccounting(windowResults, gridCount, plannedWindowCo
   };
 }
 
+function unavailableNetRMultiple() {
+  return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+}
+
 function summarize(result) {
   const trades = result.trades ?? [];
   const winningTradeCount = trades.filter((trade) => trade.netPnL > 0).length;
@@ -408,6 +412,7 @@ function summarize(result) {
       expectancyNetPerClosedTrade: result.performance.expectancy ?? null,
       profitFactor: result.performance.profitFactor ?? null,
       closedTradeNetProfit: result.performance.netProfit,
+      netRMultiple: unavailableNetRMultiple(),
       netWinningProfit: result.performance.netWinningProfit,
       netLosingLoss: result.performance.netLosingLoss,
       grossProfit: result.performance.grossProfit,
@@ -634,6 +639,7 @@ function buildAggregate(windowResults, initialCash, testWindowCandles, candleInt
     lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
     expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
     closedTradeNetProfit,
+    netRMultiple: unavailableNetRMultiple(),
     netWinningProfit,
     netLosingLoss,
     profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,

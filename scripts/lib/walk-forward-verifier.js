@@ -33,6 +33,14 @@ function verificationResult(errors, extra = {}) {
   return { ...extra, status: errors.length === 0 ? "PASS" : "FAIL", errors, verificationScope: VERIFICATION_SCOPE };
 }
 
+function isUnavailableNetRMultiple(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && value.status === "UNAVAILABLE"
+    && value.value === null
+    && value.reason === "INITIAL_RISK_UNIT_NOT_DECLARED"
+    && Object.keys(value).length === 3;
+}
+
 function loadSearchAdjustedEvidence(repositoryRoot = path.resolve(__dirname, "..", "..")) {
   return require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
 }
@@ -131,6 +139,9 @@ function sameMetric(actual, expected) {
 function verifyTradeMetrics(summary, errors, label) {
   const metrics = summary?.tradeMetrics;
   if (metrics == null) { errors.push(`${label}: tradeMetrics is missing`); return; }
+  if (!isUnavailableNetRMultiple(metrics.netRMultiple)) {
+    errors.push(`${label}: tradeMetrics.netRMultiple must be UNAVAILABLE because no initial risk unit is declared`);
+  }
 
   const countFields = ["closedTradeCount", "winningTradeCount", "losingTradeCount", "breakEvenTradeCount", "fillCount", "partialFillCount", "rejectionCount"];
   for (const field of countFields) {
@@ -218,6 +229,7 @@ function recomputePooledTradeMetrics(passedWindows) {
     lossRate: closedTradeCount ? losingTradeCount / closedTradeCount : null,
     expectancyNetPerClosedTrade: closedTradeCount ? closedTradeNetProfit / closedTradeCount : null,
     closedTradeNetProfit,
+    netRMultiple: { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" },
     netWinningProfit,
     netLosingLoss,
     profitFactor: netLosingLoss > 0 ? netWinningProfit / netLosingLoss : null,
@@ -887,7 +899,11 @@ function verifyWalkForwardResult(request, result, options = {}) {
     errors.push("aggregate tradeMetrics is missing");
   } else {
     for (const [field, expected] of Object.entries(recomputedTradeMetrics)) {
-      if (!sameMetric(reportedTradeMetrics[field], expected)) errors.push(`aggregate tradeMetrics.${field} mismatch`);
+      const actual = reportedTradeMetrics[field];
+      const matches = field === "netRMultiple"
+        ? isUnavailableNetRMultiple(actual)
+        : sameMetric(actual, expected);
+      if (!matches) errors.push(`aggregate tradeMetrics.${field} mismatch`);
     }
   }
 

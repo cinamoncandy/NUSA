@@ -120,3 +120,21 @@ progress_2026_12_08_windows_crash_test_portability: >-
 
 progress_2026_12_08_fixed_sma_mode_local: >-
   Implemented and published the research-only FIXED_SMA_5_20 candidate mode in existing Draft PR #3456 at 5c02002014b7dba18624f0110da7782569e3ac7e. The mode accepts only SMA 5/20, keeps GRID_SEARCH at 4-12, reports no parameter tuning, avoids a duplicate fixed-baseline run, independently verifies single/multi-market outputs, and records candidateMode in the existing hash-chained ledger. After publication, a synthetic direct call with null or undefined request reproduced a TypeError in the failure response. Added a regression, confirmed RED before the fix, and corrected it with optional request access; the result remains FAIL and promotionEligible=false. The complete focused synthetic suite passes 76/76 under local process permission, including CLI reservation cases. Direct preflight passes runtime, portability, platform-independent tests, Android contract, AIPOS status (819 WOs), strict YAML (926 files), and state-dir (1/1); syntax/diff checks pass. The pnpm wrapper refuses the candidate's symlink to shared node_modules, so direct equivalent scripts were used. A follow-up to exact parent 5c02002 is pending guarded publication; workflows on 5c02002 are not final validation for the successor. PR remains OPEN/Draft/mergeable and behind main; no formal review. No market study, ledger reservation, sealed data, or profitability claim. Keep Draft and do not run the study before preregistration, Alpha admission, audited checkpoint, and data/alignment gates.
+
+progress_2026_12_09_single_market_net_r_multiple: >-
+  On exact PR parent cd50bca3ef3db22703b7aa906313e56882ea064d, addressed the
+  review P3 in schema-v1 single-market Walk-Forward: training, validation, test,
+  and pooled aggregate trade metrics now explicitly report
+  netRMultiple={status:UNAVAILABLE,value:null,reason:INITIAL_RISK_UNIT_NOT_DECLARED}.
+  The independent verifier enforces the unavailable shape and rejects forged
+  availability after summary and aggregate hashes are resealed. The initial risk
+  denominator remains unavailable and is not inferred. The new synthetic test
+  failed before the fix because the field was undefined. After the fix, focused
+  tests pass 69/69 across verifier (24), aggregate (11), multi-market (11), and
+  request (23); scoped packages+desktop TypeScript, scoped ESLint, JS syntax,
+  and diff check pass. Full repository TypeScript is blocked by absent React and
+  React Native AsyncStorage types in apps/mobile; no TS source changed. No exact
+  successor-head CI or eligible non-author review exists yet. Synthetic fixtures
+  only; no market, blind, sealed, Actual PAPER artifact, or profitability
+  outcome data accessed. No profitability improvement claimed. Keep PR #3456
+  OPEN/Draft and preserve all safety restrictions.
