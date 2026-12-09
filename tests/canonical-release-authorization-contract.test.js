@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const workflowPath = join(process.cwd(), ".github", "workflows", "autopilot-deterministic-audit-release.yml");
-const workflow = readFileSync(workflowPath, "utf8");
+const workflow = readFileSync(workflowPath, "utf8").replace(/\r\n/g, "\n");
 
 function position(label, needle) {
   const index = workflow.indexOf(needle);
