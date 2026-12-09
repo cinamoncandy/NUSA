@@ -510,6 +510,11 @@ function validateDashboard(dashboard: MobileDashboardResponse): void {
   if (dashboard.overallHealth !== "HEALTHY" && dashboard.overallHealth !== "DEGRADED" && dashboard.overallHealth !== "DOWN") throw new Error("invalid dashboard health");
 }
 
+function validateFreshTimestamp(timestamp: number, now: number, maximumAgeMs: number, label: string): void {
+  if (timestamp - now > maximumAgeMs) throw new Error(`${label} is from the future`);
+  if (now - timestamp > maximumAgeMs) throw new Error(`${label} is stale`);
+}
+
 function validateResearch(research: ResearchStatusProjection | null): void {
   if (research == null) return;
   if (research.liveAuthority !== "NONE" || research.productionMutationAllowed !== false) throw new Error("research authority invariant violated");
@@ -865,9 +870,9 @@ export function validatePersonalPaperOperationsSnapshot(snapshot: PersonalPaperO
   finite(snapshot.generatedAt, "generatedAt");
   finite(now, "now");
   if (!Number.isFinite(maximumAgeMs) || maximumAgeMs < 0) throw new Error("maximumAgeMs must be non-negative");
-  if (snapshot.generatedAt - now > maximumAgeMs) throw new Error("personal PAPER operations snapshot is from the future");
-  if (now - snapshot.generatedAt > maximumAgeMs) throw new Error("personal PAPER operations snapshot is stale");
+  validateFreshTimestamp(snapshot.generatedAt, now, maximumAgeMs, "personal PAPER operations snapshot");
   validateDashboard(snapshot.dashboard);
+  validateFreshTimestamp(snapshot.dashboard.generatedAt, now, maximumAgeMs, "personal PAPER dashboard");
   validateResearch(snapshot.research);
   validateAi(snapshot.ai);
   validateOperations(snapshot.operations);
@@ -875,6 +880,9 @@ export function validatePersonalPaperOperationsSnapshot(snapshot: PersonalPaperO
     validatePaperLearningReadOnlySnapshot(snapshot.paperLearning);
   }
   validateReadOnlyProjections(snapshot, snapshot.generatedAt);
+  if (snapshot.riskSummary !== undefined) {
+    validateFreshTimestamp(snapshot.riskSummary.evaluatedAt, now, maximumAgeMs, "personal PAPER Risk summary");
+  }
   validatePayloadSize(snapshot);
   const expectedHealth = deriveHealth(snapshot);
   if (snapshot.health !== expectedHealth) throw new Error("personal PAPER operations health mismatch");

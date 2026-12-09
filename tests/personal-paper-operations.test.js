@@ -273,6 +273,27 @@ test("validates freshness and rejects authority tampering", () => {
   assert.throws(() => validatePersonalPaperOperationsSnapshot({ ...result, liveAuthority: "LIVE" }, 1_100, 500), /authority/);
 });
 
+test("rejects a stale dashboard even when a later Risk observation refreshes the snapshot", () => {
+  const now = 100_000;
+  const staleDashboardValue = buildPersonalPaperOperationsSnapshot({
+    dashboard: dashboard({ generatedAt: now - 60_000 }),
+    research: null,
+    operations: operations(),
+    riskSummary: { evaluatedAt: now, consecutiveLosses: 1 }
+  }, now);
+
+  assert.equal(staleDashboardValue.generatedAt, now, "the latest canonical Risk observation may timestamp the overall snapshot");
+  assert.throws(() => validatePersonalPaperOperationsSnapshot(staleDashboardValue, now, 15_000), /dashboard.*stale/);
+
+  const staleRiskValue = buildPersonalPaperOperationsSnapshot({
+    dashboard: dashboard({ generatedAt: now }),
+    research: null,
+    operations: operations(),
+    riskSummary: { evaluatedAt: now - 60_000, consecutiveLosses: 1 }
+  }, now);
+  assert.throws(() => validatePersonalPaperOperationsSnapshot(staleRiskValue, now, 15_000), /Risk summary is stale/);
+});
+
 test("authenticated endpoint is GET-only, scope-bound, and read-only", () => {
   const value = snapshot();
   const verifier = { verify: token => token === "ok" ? { userId: "owner", scopes: ["dashboard:read"] } : undefined };
@@ -312,7 +333,8 @@ test("mobile performs no request without a secure credential provider", async ()
 });
 
 test("mobile reads only the authenticated PAPER operations route after exact endpoint verification", async () => {
-  const value = { ...snapshot(), generatedAt: Date.now() };
+  const generatedAt = Date.now();
+  const value = { ...snapshot({ dashboard: { generatedAt } }), generatedAt };
   setConfiguredPaperEndpoint(LOOPBACK_ENDPOINT);
   markPaperConnectionVerified(LOOPBACK_ENDPOINT);
   let observedUrl = "";
