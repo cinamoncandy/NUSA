@@ -2,7 +2,7 @@
 
 ## Result
 
-The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`. Test portability and contract-fix commits `ef53d496702c294111c5bf1c152738d285ec287e`, `73f5c65e37b7059e66ced7f7f0302ad0d6e3b352`, and `7f95a00e25b97c909639f7a2be10d003c876fb3a` are included; the PR remains Draft. Exact-head GitHub CI and independent non-author review remain required.
+The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) is at `76cd7d77cd7546453a17377199d9ece56913efd4`; test portability and contract-fix commits `ef53d496702c294111c5bf1c152738d285ec287e`, `73f5c65e37b7059e66ced7f7f0302ad0d6e3b352`, and `7f95a00e25b97c909639f7a2be10d003c876fb3a` are included. Exact-head CI passed; independent non-author review remains required. The PR remains Draft.
 
 ## Behavior
 
@@ -42,10 +42,17 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 - `tests/release-authority-single-engine.test.js` treated the dedicated App token's `permission-contents: write` as job-level `GITHUB_TOKEN` authority and expected legacy authorization step names. It now checks the job-level permissions block and current invalidation, authorization, and revocation sequence. The release workflow and authority code were not changed.
 - Reproduction before fix: the two files yielded 4 failures / 15 tests on Node 24. After the fix, the focused ten-file suite passed 77/77 and a synthetic CRLF fixture passed the four affected contract files 23/23. Final exact-head CI is pending; no artifacts were opened.
 
+### Final exact-head CI
+
+- Exact PR head `76cd7d77cd7546453a17377199d9ece56913efd4`: all six workflows completed successfully — CI `48307965866`, Actual PAPER Public-Market Runtime Evidence `48307965789`, Activation `48307965916`, Transport `48307965891`, Capability `48307965854`, and Broker `48307965872`.
+- CI validation, UI/E2E, all four core coverage shards, aggregate coverage, and final test passed. The optional causal regression contract and attestation jobs were skipped.
+- The exact-head Actual PAPER workflow passed. Its artifacts and logs were not opened.
+- Independent non-author review remains pending. No workflow was manually re-run; no status mutation, Worker request, deployment, promotion, host action, or artifact access occurred.
+
 ## Remaining gates
 
 1. Open and keep the PR Draft.
-2. Wait for all exact-head GitHub checks to complete.
+2. Exact-head GitHub checks passed at `76cd7d77cd7546453a17377199d9ece56913efd4`; this documentation update creates a successor head, whose automatically triggered checks must also complete.
 3. Obtain independent non-author review of the exact final PR head.
 4. Owner performs the protected-path hand merge and restores the previous branch protection settings.
 5. Owner reviews the first normal post-switch audit run and confirms no Cloudflare deployment or promotion ran.

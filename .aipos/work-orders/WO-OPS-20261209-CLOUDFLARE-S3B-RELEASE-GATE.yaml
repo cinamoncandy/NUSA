@@ -47,6 +47,7 @@ verification:
     - "Run Node 24 runtime/preflight components, workflow action input and pin validators, workflow authority-map validator, AIPOS YAML/provenance/drift/conformance/index validators, safety validators, embedded Bash syntax, and git diff --check."
   exact_head:
     - "Require exact-head CI and independent non-author review after the final PR update. The first real workflow execution is a separate owner-triggered verification after merge."
+    - "At PR head 76cd7d77cd7546453a17377199d9ece56913efd4, CI 48307965866, Actual PAPER 48307965789, Activation 48307965916, Transport 48307965891, Capability 48307965854, and Broker 48307965872 all passed; optional causal checks were skipped. The evidence-only successor requires its own exact-head CI."
 unverified:
   - "No actual workflow_dispatch/repository_dispatch, GitHub commit-status mutation, audit/release run, Cloudflare deploy or promotion, or production/host action is run by the implementation agent."
   - "Concurrent-run and cancellation semantics are covered by workflow ordering/concurrency tests locally; GitHub-hosted execution remains pending until the owner-controlled release path."
