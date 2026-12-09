@@ -1,0 +1,28 @@
+id: WO-OPS-20261208-ORACLE-VALIDATE-AUTOPILOT-OPTIONAL
+title: "Oracle preflight: a release without the Autopilot unit validates without Autopilot settings (#2905 D1, step 1)"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/oracle-validate-autopilot-optional
+assignee: claude
+reviewer: owner
+owner_decision: "2026-11-14 scope update on #2905 (retire Autopilot, remove Cloudflare dependence where unneeded); 2026-12-08 owner priority directive lists the approved #2905 residual cleanup under P0."
+objective: "scripts/oracle-validate.js hard-required the Autopilot endpoint, token and unit, so a release that omits Autopilot failed preflight. The Autopilot checks now apply only when the release ships the unit; when it does, every earlier check still applies."
+change:
+  - "scripts/oracle-validate.js: autopilotPresent gate on the env keys, endpoint/token checks and unit hardening checks; output reports autopilotPresent."
+  - "scripts/oracle-validate.test.js: missing unit now passes without Autopilot settings; present unit with missing token or weakened hardening still fails closed."
+not_changed:
+  - "deploy/oracle/nusa-release-step.sh (activation, rollback and readiness still mention the Autopilot service; that is step 2), workflows, the host, systemd units, secrets, PAPER and Risk paths."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "node --test scripts/oracle-validate.test.js; tests matching oracle and release; AIPOS, portability and platform-independent validators."
+acceptance:
+  - "Code/workflow-adjacent PR: Draft until a non-author /grill-me review and the owner say Ready."
+  - "Residual risk: an Autopilot unit that is accidentally deleted from an active host now passes this check; release-step readiness checks still cover it until step 2."
+unverified: "Not run on the host. Release-step script changes (step 2) are not part of this order."
