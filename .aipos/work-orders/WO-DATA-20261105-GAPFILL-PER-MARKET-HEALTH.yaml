@@ -6,23 +6,33 @@ owner: nusa-development
 repository: cinamoncandy/NUSA
 issue: 2815
 base_branch: main
-implementation_branch: WO-DATA-20261105-GAPFILL-PER-MARKET-HEALTH
+implementation_branch: WO-DATA-20261105-GAPFILL-PER-MARKET-HEALTH-20261209
 authority_impact: none
 trigger: "Issue #2815 comment 6460727724 identified that fillRecentGaps results are logged per market but /health only exposes aggregate status counts, preventing read-only diagnosis of RATE_LIMITED, ERROR, or skipped/deferred gap fills. Fresh main 185c52c22691a5a35b13fe024cb39d810719a833 still has only aggregate ResearchGapFillSummary and aggregate /health sanitation."
 objective: "Expose only the most recent actual gap-fill result for each bounded Research market through the existing /health researchGapFill projection so operators can see per-market fixed status, counters, and safe error code."
 scope:
   - "researchExperimentOrchestrator.ts: retain a bounded latest-result map per market, with an explicit lastAttemptAt; each actual result updates only its market, a malformed/ambiguous latest result withdraws that market's stale row, and a deferred attempt preserves prior actual observations."
-  - "server.ts: independently sanitize at most 20 market entries, strict KRW market identifiers, fixed GapFillResult status codes, non-negative safe integer counters, and optional fixed uppercase error code. Exclude malformed entries and all raw text/unknown fields."
-  - "tests/research-gap-fill-health.test.js: cover current per-market outcomes and malformed, duplicate, unsafe, and secret-bearing input rejection at the public /health boundary."
+  - "runtime.ts: preserve a typed, read-only per-market projection including optional confirmedAbsent and historyComplete values from the existing GapFillResult."
+  - "server.ts: independently sanitize at most 20 market entries, strict KRW market identifiers, fixed GapFillResult status codes, non-negative safe integer counters, optional confirmedAbsent as a non-negative safe integer (including 0), optional historyComplete as a boolean (including false), and optional fixed uppercase error code. Exclude malformed optional fields, malformed rows, and all raw text/unknown fields."
+  - "tests/research-gap-fill-health.test.js: cover the internal record -> runtime -> public /health path, zero/false preservation, absent-field compatibility, invalid optional value rejection, market count/key bounds, and secret-bearing input rejection."
 acceptance:
   - "The existing single gap-fill scheduler, cadence, fetch/page bounds, candle writes, source receipts, manifest eligibility, experiment inputs, retries, and persistence semantics do not change."
   - "Each market shows its latest valid actual attempt and timestamp; markets not attempted in a later partial run keep their own older timestamped result, while deferred attempts do not overwrite actual results."
   - "Unknown status, invalid market, duplicate market in one result set, invalid counters, or malformed data do not produce a trusted per-market health row."
+  - "confirmedAbsent is exposed only when it is a non-negative safe integer, with zero retained; historyComplete is exposed only when it is boolean, with false retained. Invalid optional values are omitted without dropping otherwise valid rows."
+  - "Older results without the new optional fields remain unchanged, and valid fields flow from the internal gap-fill result through runtime into /health."
+  - "The existing 20-market and 32-character market-key bounds remain in force after the optional fields are added."
   - "The public health response contains no raw exception/message/request or candle data."
   - "The global research validity and sealed-dataset gates are unchanged; display data is not promoted to runtime acceptance or learning evidence."
 exclusions:
   - "No database or host mutation, release, restart, deployment, data rewrite, synthetic candle, manifest/provenance change, readiness/risk/security/lease change, or authority change."
+  - "No gap-fill/backfill algorithm, absence record, cursor, API call, schedule, or execution-timing changes; do not close Issue #2815."
   - "No modification to PR #3000 or the separate freshness-cadence PR #2975."
+owner_extension_2026_12_09:
+  request: "Expose optional confirmedAbsent and historyComplete from the existing GapFillResult in lastByMarket while preserving fail-closed public health sanitization."
+  prior_delivery: "The base per-market health feature is already on main via PR #3107 (merge commit 324768cd4837fd62a50a1975eeb989f5f489ef0f); PR #3001 was closed as superseded and must not be reopened. Issue #2815 stays open."
+  implementation_boundary: "Display-only pass-through and validation only; no producer, algorithm, cursor, absence, timing, authority, or operational behavior changes."
+  wip_lease_check: "The GitHub-native WIP/Lease candidate PR #3492 is still Draft and disabled by default, and is not present on main. No active lease was available; this isolated follow-up uses a separately claimed branch and does not enable or change the lease system."
 safety:
   paper_only: true
   liveAuthority: NONE
@@ -33,6 +43,8 @@ safety:
   fail_closed: true
 verification_commands:
   - "node --test tests/research-gap-fill-health.test.js"
+  - "node --test tests/research-gap-fill-health.test.js tests/cloud-runtime-liveness-health.test.js tests/research-experiment-composition.test.js"
+  - "pnpm exec tsc -p tsconfig.json --noEmit"
   - "pnpm run preflight"
   - "pnpm run build"
   - "pnpm run typecheck"
@@ -41,7 +53,7 @@ verification_commands:
   - "pnpm run lint:scripts"
   - "pnpm run test (full isolated repository suite)"
   - "git diff --check"
-validation: "Focused per-market gap-fill health tests 6/6 PASS; pnpm install --frozen-lockfile left lockfile unchanged; preflight/AIPOS PASS (529 work orders, 569 YAML files); build PASS; typecheck PASS; validate:full PASS; security:gate PASS (0 high/critical findings, 0 secrets); lint:scripts PASS (0 errors, 47 baseline warnings); full pnpm test PASS (1327 isolated test files); generated isolated-test-failure.txt deletion restored; git diff --check PASS. Exact-head CI and independent Research/Data review remain pending."
-unverified: "Production /health values remain unverified until a governed release and read-only host observation; this PR only adds the bounded display path."
-next: "Open one Draft PR linked to #2815, then verify exact-head CI and obtain independent Research/Data review. Production /health values remain unverified until a governed release and read-only host observation."
+validation: "Owner-requested increment: targeted health/composition/runtime tests PASS (89/89) on the implementation tree; changed-scope TypeScript PASS; AIPOS YAML, repository portability, and platform-independent test validators PASS; git diff --check PASS. These are local results, not exact-head CI or independent review."
+unverified: "Full preflight/build/typecheck/validate:full/security/full repository suite were not run. Exact-head CI and independent Research/Data review remain pending. Production /health values remain unverified until a separately approved Release and read-only health_only observation; this change only adds a bounded display path."
+next: "Prepare a Draft review package on this branch with the exact tested HEAD and the Claude handoff. Keep #2815 open. Exact-head CI and independent Research/Data review remain pending; production health_only diagnostics are only after a separately approved Release."
 rollback: "Revert this isolated display-only change."

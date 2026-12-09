@@ -1,35 +1,42 @@
 current_research_gapfill_per_market_health_20261105:
   work_order: WO-DATA-20261105-GAPFILL-PER-MARKET-HEALTH
   issue: 2815
-  observed_at_utc: "2026-11-05T12:49:22Z"
-  protected_main: 185c52c22691a5a35b13fe024cb39d810719a833
-  branch: WO-DATA-20261105-GAPFILL-PER-MARKET-HEALTH
+  observed_at_utc: "2026-12-09T14:45:02Z"
+  protected_main: 445589444298fd37ae98998bc5e143d69966029d
+  branch: WO-DATA-20261105-GAPFILL-PER-MARKET-HEALTH-20261209
   status: IN_PROGRESS
   canonical_scope: DISPLAY_ONLY_RESEARCH_GAP_FILL_DIAGNOSTIC
   prior_issue_finding: 6460727724
   prior_aggregate_implementation: PR_2918_MERGED
-  overlap_check:
-    PR_2975: "separate freshness cadence and bounded fetch page; no changed-file overlap"
-    PR_3000: "Oracle convergence; separate worktree and branch"
-    exact_per_market_work: "no open branch or implementation PR found"
-  implementation:
-    per_market_summary: PASS
-    /health_strict_sanitizer: PASS
-    raw_error_text_excluded: PASS
+  prior_per_market_delivery:
+    pull_request: 3107
+    merge_commit: 324768cd4837fd62a50a1975eeb989f5f489ef0f
+    status: MERGED
+  superseded_pull_request:
+    number: 3001
+    status: CLOSED_AS_SUPERSEDED
+    replacement: 3107
+  wip_lease:
+    implementation: PR_3492_DRAFT_DISABLED_NOT_ON_MAIN
+    active_lease: NOT_AVAILABLE
+    branch_claim: "A new isolated branch was created from exact protected main SHA 445589444298fd37ae98998bc5e143d69966029d."
+  current_increment:
+    scope: "Optional GapFillResult.confirmedAbsent and GapFillResult.historyComplete pass-through in lastByMarket."
+    confirmed_absent_zero: "PASS (0 is preserved through orchestrator and /health sanitization)"
+    history_complete_false: "PASS (false is preserved through orchestrator and /health sanitization)"
+    invalid_optional_values: "PASS (negative, fractional, unsafe integer, string, null, object, and wrong boolean types omitted)"
+    internal_to_health_path: "PASS (orchestrator -> runtime -> HTTP /health synthetic integration)"
+    existing_market_bounds: RETAINED_IN_IMPLEMENTATION
   validation:
-    focused: PASS_6_OF_6
-    preflight: PASS
-    build: PASS
-    typecheck: PASS
-    validate_full: PASS
-    security: PASS_ZERO_HIGH_CRITICAL_ZERO_SECRETS
-    lint: PASS_ZERO_ERRORS_47_BASELINE_WARNINGS
-    full_tests: PASS_1327_ISOLATED_TEST_FILES
-    diff_check: PASS
-    exact_head_ci: PENDING
-    independent_review: PENDING
+    historical_base_delivery: "PR #3107 merged; its results are not evidence for this increment."
+    focused_tests: "PASS (89/89: research-gap-fill-health, cloud-runtime-liveness-health, research-experiment-composition)"
+    changed_scope_typescript: "PASS (researchExperimentOrchestrator.ts, runtime.ts, server.ts)"
+    preflight: "NOT_RUN (full preflight/build validation is outside the changed-scope check performed)"
+    diff_check: "PASS"
+    exact_head_ci: "PENDING (draft PR/CI not yet created)"
+    independent_research_data_review: "PENDING (handoff prepared; review not yet performed)"
   production_runtime_values: UNVERIFIED
   learning_loop_verified: false
   performance_improvement: UNPROVEN
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY
-  next: "Open one Draft PR against main, verify exact-head CI, and obtain independent Research/Data review; production host values remain unverified."
+  next: "Prepare a Draft review package and handoff to Claude with the exact branch/HEAD. Keep issue #2815 open and do not run health_only diagnostics until a separately approved Release."
