@@ -89,4 +89,30 @@ latest_review_followup_2026_12_09:
     independent_review: "Owner-supplied read-only review is REQUEST_CHANGES at old PR HEAD 7c7154cd; no fresh review exists for d3d07d072."
   publication_commit: 033c1cc7337e9e039cf816da6178ce5f2a8c747e
   state: "Implementation commit d3d07d072 and AIPOS review reconciliation 033c1cc73 were published non-force to existing PR #3501. At the next checkpoint PR HEAD was 033c1cc73, OPEN/DRAFT and mergeable; exact-head CI run 48232670537 and companion checks were in progress. These runs are historical after this state-only reconciliation commit. No Ready transition, merge, deployment, artifact access, or production action."
-  next: "Verify the exact current PR HEAD after the state-only reconciliation, wait for its CI, then obtain a fresh independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
+  next: "Superseded by independent_review_followup_2026_12_09 below."
+
+independent_review_followup_2026_12_09:
+  reviewed_head: 38830011f8f943801299c6c6321848ca54db42c4
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: REQUEST_CHANGES
+  reviewer: "Read-only non-author review in this task; advisory only, not GitHub approval, Audit, or Release."
+  finding:
+    severity: P2
+    summary: "A current canonical Risk evaluatedAt could advance top-level generatedAt while dashboard.generatedAt remained stale; the shared validator age-checked only the top-level time."
+    reproduction: "Build a snapshot with dashboard.generatedAt = now - 60_000 and riskSummary.evaluatedAt = now; before the fix the combined snapshot looked current and the validator accepted it."
+  addressed_in_commit: 48ad2afe3
+  changes:
+    - "The shared contract validator now checks overall snapshot, nested dashboard, and optional canonical Risk summary freshness independently against the same caller-supplied now and maximumAgeMs."
+    - "Regression coverage confirms a fresh Risk observation cannot mask a stale dashboard, and a fresh dashboard cannot mask a stale Risk summary."
+    - "A mobile client fixture now supplies matching dashboard and overall snapshot timestamps so it models a valid current response."
+  validation:
+    focused_tests: "37/37 PASS across tests/personal-paper-operations.test.js, tests/p8-open-representative-position.test.js, tests/anonymous-paper-observation-wiring.test.js, tests/cloud-anonymous-observation-no-credential-downgrade.test.js, and tests/paper-auto-runtime-contract.test.js."
+    focused_command: "NODE_PATH=/workspace/NUSA/node_modules node --test tests/personal-paper-operations.test.js tests/p8-open-representative-position.test.js tests/anonymous-paper-observation-wiring.test.js tests/cloud-anonymous-observation-no-credential-downgrade.test.js tests/paper-auto-runtime-contract.test.js"
+    changed_source_typecheck: "Targeted strict TypeScript check of packages/contracts/src/personalPaperOperations.ts PASS."
+    direct_preflight: "Runtime, repository portability, platform-independent tests, Android release contract, repository truth, architecture, safety architecture, AI zero authority, safety invariants, safety inputs, AIPOS drift, AIPOS provenance, strict YAML (951 files, no duplicate keys), 852 work-order statuses, and git diff --check PASS."
+    workspace_typecheck: "BLOCKED: full workspace tsc exits 2 because this isolated worktree has no node_modules and cannot resolve existing Node/workspace module typings; targeted changed-source check passes."
+    pnpm_preflight: "BLOCKED before script execution because pnpm cannot open its store SQLite database and cannot fetch the registry in this environment; constituent scripts listed above passed directly."
+    prior_head_ci: "7/7 successful at 38830011f; historical after 48ad2afe3."
+    current_head_ci: "PENDING publication of code and AIPOS reconciliation to the existing PR branch."
+  state: "Code commit 48ad2afe3 is local on the existing branch. PR #3501 remains OPEN/DRAFT at its prior remote head; no review submission, Ready transition, merge, deployment, or production action occurred."
+  next: "Reconcile AIPOS state, publish the local correction non-force to existing PR #3501, verify exact-head CI, then request a fresh non-author review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."

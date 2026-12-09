@@ -1,0 +1,22 @@
+current_paper_trade_position_source_freshness_20261209:
+  work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  prior_pr_head: 38830011f8f943801299c6c6321848ca54db42c4
+  independent_review_verdict: REQUEST_CHANGES
+  independent_review_finding: "P2: a fresh canonical Risk evaluatedAt could advance the envelope generatedAt while dashboard.generatedAt was stale; the validator only checked the envelope timestamp."
+  code_commit: 48ad2afe3
+  code_change: "The shared contract validator checks overall snapshot, nested dashboard, and optional Risk summary timestamps independently against the same freshness window."
+  regression_tests: "Reproduced old behavior before the fix; now verifies stale dashboard with fresh Risk and stale Risk with fresh dashboard are both rejected."
+  local_validation:
+    focused_tests: "37/37 PASS across the five PAPER operations/privacy/scheduler files recorded in the work order."
+    targeted_typescript: "Strict standalone typecheck of packages/contracts/src/personalPaperOperations.ts PASS."
+    direct_preflight: "Runtime, portability, platform-independent tests, Android contract, repository truth, architecture, safety architecture, AI zero authority, safety invariants, safety inputs, AIPOS drift/provenance, and diff check PASS."
+    strict_aipos_yaml: "951 AIPOS YAML files parse without duplicate keys; 852 work-order statuses valid."
+    workspace_typecheck: "BLOCKED: isolated worktree lacks node_modules; full tsc cannot resolve existing Node and workspace module typings."
+    pnpm_preflight: "BLOCKED before project scripts by pnpm store SQLite and registry setup failure."
+  prior_head_ci: "7/7 passed at 38830011f; historical for 48ad2afe3."
+  current_exact_head_ci: PENDING
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_liveAuthority_NONE_productionMutationAllowed_false
+  next: "Complete AIPOS reconciliation, publish non-force to the existing PR branch, verify exact-head CI, and request a fresh independent review. Keep PR Draft; no Ready, merge, deployment, or production mutation."
