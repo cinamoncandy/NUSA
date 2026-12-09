@@ -2,7 +2,7 @@
 
 ## Result
 
-The S3b implementation is committed on `codex/wo-ops-20261209-cloudflare-s3b-release-gate` as `192dc65619c612c8d45e8e02f7c6adf7c31d1fca`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. This is a local implementation result; exact-head GitHub CI and independent non-author review remain required. The Draft PR is being opened as the next step.
+The S3b implementation is committed on `codex/wo-ops-20261209-cloudflare-s3b-release-gate` as `192dc65619c612c8d45e8e02f7c6adf7c31d1fca`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was opened at `6f2557955b5df9ab5b33ebd01869f765d1be8e64`; exact-head GitHub CI and independent non-author review remain required. PR remains Draft.
 
 ## Behavior
 
