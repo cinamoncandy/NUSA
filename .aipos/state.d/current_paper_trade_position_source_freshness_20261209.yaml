@@ -25,11 +25,12 @@ current_paper_trade_position_source_freshness_20261209:
     source_head: 0aec999d972e410d055005a5706e482bcebbb192
     finding: "A stale optional Risk observation must not make the whole fresh PAPER snapshot unavailable."
     code_commit: d331d17b29
-    publication_commit: pending
+    publication_commit: 626414079e044cc800211c624ab35a41adfee7b1
     focused_tests: "39/39 PASS; stale 20-second, 10-minute, and cached-envelope Risk cases omit Risk while preserving the fresh snapshot."
     root_typescript: PASS
     mobile_typescript: "BLOCKED by missing @react-native-community/blur in linked dependencies; no mobile file changed."
-    exact_head_ci: PENDING
+    exact_head_ci_at_publication_checkpoint: "4/7 pass, 3 running, 0 failed; this checkpoint is historical after an AIPOS-only follow-up commit."
+    exact_head_ci_after_state_update: PENDING
     independent_review: PENDING
   current_pr_state: "OPEN/DRAFT, mergeable; PR description and existing review-request comment updated with exact-head CI evidence and current review result. Actual PAPER status was checked only; artifact not opened."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_liveAuthority_NONE_productionMutationAllowed_false

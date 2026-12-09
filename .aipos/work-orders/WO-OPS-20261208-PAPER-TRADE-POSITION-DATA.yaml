@@ -154,7 +154,7 @@ risk_summary_freshness_comment_followup_2026_12_09:
     strict_targeted_typescript: "Strict standalone check of personalPaperOperations.ts and personalPaperOperationsAdapter.ts PASS."
     mobile_typescript: "Separate apps/mobile check remains blocked by missing @react-native-community/blur in the available linked node_modules; no mobile source changed."
   implementation_commit: d331d17b29
-  publication_commit: pending
-  exact_head_ci: pending
+  publication_commit: 626414079e044cc800211c624ab35a41adfee7b1
+  exact_head_ci_at_publication_checkpoint: "4/7 successful; 3 in progress; 0 failed when checked. A documentation-only follow-up advances the PR head, so those results are historical for the next head."
   independent_review: "Pending review of the new exact PR head; prior PASS_WITH_NOTES applies only to f44cfb6f."
   state: "Implementation is committed as d331d17b29 for publication on the existing PR #3501 branch. PR remains OPEN/DRAFT; no Ready transition, merge, deployment, account access, or artifact access."
