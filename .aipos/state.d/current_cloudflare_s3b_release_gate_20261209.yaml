@@ -3,18 +3,24 @@ current_cloudflare_s3b_release_gate_20261209:
   status: LOCAL_FIX_VALIDATED_DRAFT_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
   branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
   base_sha: ac8e78e05a53e2e68689840126015e4edfef955b
-  implementation_commit: ef53d496702c294111c5bf1c152738d285ec287e
-  previous_pr_head: 191ed7343a77818c41591a0c72d7960efd8df897
+  implementation_commit: 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352
+  initial_implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
+  test_portability_fix_commits:
+    - ef53d496702c294111c5bf1c152738d285ec287e
+    - 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352
+  previous_pr_head: c2b49402a1fe6cedfc56f199395311f24b941d64
+  earlier_pr_head: 191ed7343a77818c41591a0c72d7960efd8df897
   main_sha_at_last_check: 5fa9df410425da9d46b28b1bdc35c625befa6660
   draft_pr: 3504
   draft_pr_head_at_open: 6f2557955b5df9ab5b33ebd01869f765d1be8e64
   scope: "Make the audited Git release-control file authoritative twice before merge; Worker retained only as a validated explicit-block shadow."
   owner_start: "S3b 시작 (2026-12-09)"
   rehearsal: RELEASE_CONTROL_REHEARSAL_PASS_CASES_32_RUN_46138334043
-  focused_tests: PASS_62_OF_62_SYNTHETIC_AND_WORKFLOW_CONTRACT; CRLF_FIXTURE_3_OF_3
-  workflow_validation: PASS_BASH_ACTION_INPUTS_ACTION_PINS_AUTHORITY_MAP_AIPOS_PROVENANCE_DRIFT_CROSS_AI_PORTABILITY_PLATFORM_TESTS; AIPOS_YAML_BLOCKED_MISSING_JS_YAML
-  prior_exact_head_ci: "HEAD 191ed7343a77818c41591a0c72d7960efd8df897 had 7 failures (test, coverage-core-0..3, coverage-ui-e2e, validation), all caused by an LF-only regex in the release contract test on Windows CRLF input."
-  exact_head_ci_after_fix: PENDING
+  focused_tests: PASS_62_OF_62_SYNTHETIC_AND_WORKFLOW_CONTRACT; CRLF_FIXTURES_8_OF_8
+  workflow_validation: PASS_BASH_ACTIONS_AUTHORITY_AIPOS_CI_PREFLIGHT_PORTABILITY_PLATFORM_TESTS; LOCAL_AIPOS_YAML_VALIDATOR_UNAVAILABLE_JS_YAML_MISSING
+  previous_pr_head_ci: "HEAD c2b49402a1fe6cedfc56f199395311f24b941d64 CI run 48304428161 failed in coverage-core-0..3 and coverage-ui-e2e because release-control-authority-workflow.test.js searched LF-only run-block delimiters in Windows CRLF input; Preflight and Typecheck passed."
+  earlier_pr_head_ci: "HEAD 191ed7343a77818c41591a0c72d7960efd8df897 had a separate CRLF-sensitive assertion in canonical-release-authorization-contract.test.js; normalized in ef53d496702c294111c5bf1c152738d285ec287e."
+  exact_head_ci_after_fixes: PENDING
   cloudflare_deploy_or_promotion: NONE
   first_hosted_s3b_run: PENDING_OWNER_HAND_MERGE
   safety:
@@ -24,4 +30,4 @@ current_cloudflare_s3b_release_gate_20261209:
     realOrderAuthority: false
     aiAuthority: ZERO_AUTHORITY
     fail_closed: true
-  next: "Push the validated test-only fix to Draft PR #3504, then wait for exact-head GitHub checks and independent non-author review. Owner hand-merges protected paths; no Cloudflare deploy or promotion."
+  next: "Push the validated Windows CRLF test fixes to Draft PR #3504 and wait for exact-head GitHub checks and independent non-author review. Owner hand-merges protected paths; no Cloudflare deploy or promotion."
