@@ -24,14 +24,16 @@ current_paper_trade_position_data_20261208:
     branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
     implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
     pull_request: 3501
+    pr_head_before_state_reconciliation: e404256472857d579eccfca009ab0808a5ff6c25
     pull_request_state: OPEN_DRAFT
     state: "EXACT_BASE_REMEDIATION_VALIDATED_PENDING_COORDINATOR_RELEASE_PATH"
     attached_patch_sha256: 5b0a37cfe0476a87443524ab5ff378ceb221481f5e2dbdba3d29637fac08ac72
-    remote_branch: NOT_FOUND
-    matching_pr: NOT_FOUND
+    remote_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+    matching_pr: 3501
     review_findings_fixed: [P2_GENERATED_AT_FRESHNESS, P2_BOUNDED_RESPONSE, P3_POSITION_OVERFLOW, P3_RISK_SUMMARY_MAPPING]
     focused_tests: "2026-12-09: 36/36 PASS at implementation HEAD 949aa0f6; scheduler source-contract 3/3 PASS."
-    exact_head_ci: "GitHub CI run 48215482305 PASS at 949aa0f6; required core shards, coverage floors, validation, and test jobs passed."
+    implementation_head_ci: "GitHub CI run 48215482305 PASS at implementation commit 949aa0f6; required core shards, coverage floors, validation, and test jobs passed."
+    pr_head_ci_at_state_reconciliation: "Run 48217447025 was IN_PROGRESS at PR head e4042564, an AIPOS-only descendant of implementation commit 949aa0f6."
     independent_review: "PASS_WITH_NOTES at 949aa0f6; no new finding. Read-only advisory review; no official GitHub review."
     diff_check: PASS
     provenance: PASS
