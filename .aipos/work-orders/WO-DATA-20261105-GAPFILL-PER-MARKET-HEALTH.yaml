@@ -12,6 +12,7 @@ trigger: "Issue #2815 comment 6460727724 identified that fillRecentGaps results 
 objective: "Expose only the most recent actual gap-fill result for each bounded Research market through the existing /health researchGapFill projection so operators can see per-market fixed status, counters, and safe error code."
 scope:
   - "researchExperimentOrchestrator.ts: retain a bounded latest-result map per market, with an explicit lastAttemptAt; each actual result updates only its market, a malformed/ambiguous latest result withdraws that market's stale row, and a deferred attempt preserves prior actual observations."
+  - "researchCandleBackfill.ts: emit the already-computed confirmedAbsent count (including zero) and historyComplete boolean for attempted scans; keep no-gap short circuits unassessed and fieldless."
   - "runtime.ts: preserve a typed, read-only per-market projection including optional confirmedAbsent and historyComplete values from the existing GapFillResult."
   - "server.ts: independently sanitize at most 20 market entries, strict KRW market identifiers, fixed GapFillResult status codes, non-negative safe integer counters, optional confirmedAbsent as a non-negative safe integer (including 0), optional historyComplete as a boolean (including false), and optional fixed uppercase error code. Exclude malformed optional fields, malformed rows, and all raw text/unknown fields."
   - "tests/research-gap-fill-health.test.js: cover the internal record -> runtime -> public /health path, zero/false preservation, absent-field compatibility, invalid optional value rejection, market count/key bounds, and secret-bearing input rejection."
@@ -31,7 +32,7 @@ exclusions:
 owner_extension_2026_12_09:
   request: "Expose optional confirmedAbsent and historyComplete from the existing GapFillResult in lastByMarket while preserving fail-closed public health sanitization."
   prior_delivery: "The base per-market health feature is already on main via PR #3107 (merge commit 324768cd4837fd62a50a1975eeb989f5f489ef0f); PR #3001 was closed as superseded and must not be reopened. Issue #2815 stays open."
-  implementation_boundary: "Display-only pass-through and validation only; no producer, algorithm, cursor, absence, timing, authority, or operational behavior changes."
+  implementation_boundary: "Expose the existing per-attempt confirmedAbsent and historyComplete accumulator values in GapFillResult; no computation, algorithm, cursor, absence-recording, timing, authority, or operational behavior changes. NO_GAPS short circuits still omit scan-result fields."
   wip_lease_check: "The GitHub-native WIP/Lease candidate PR #3492 is still Draft and disabled by default, and is not present on main. No active lease was available; this isolated follow-up uses a separately claimed branch and does not enable or change the lease system."
 safety:
   paper_only: true
@@ -53,7 +54,7 @@ verification_commands:
   - "pnpm run lint:scripts"
   - "pnpm run test (full isolated repository suite)"
   - "git diff --check"
-validation: "Owner-requested increment: targeted health/composition/runtime tests PASS (89/89) on the implementation tree; changed-scope TypeScript PASS; AIPOS YAML, repository portability, and platform-independent test validators PASS; git diff --check PASS. These are local results, not exact-head CI or independent review."
-unverified: "Full preflight/build/typecheck/validate:full/security/full repository suite were not run. Exact-head CI and independent Research/Data review remain pending. Production /health values remain unverified until a separately approved Release and read-only health_only observation; this change only adds a bounded display path."
-next: "Prepare a Draft review package on this branch with the exact tested HEAD and the Claude handoff. Keep #2815 open. Exact-head CI and independent Research/Data review remain pending; production health_only diagnostics are only after a separately approved Release."
+validation: "Owner-requested increment plus producer-output follow-up: gap-fill, health, liveness, and composition tests PASS (109/109); changed-scope TypeScript PASS for researchCandleBackfill.ts, researchExperimentOrchestrator.ts, runtime.ts, and server.ts. AIPOS YAML, repository portability, platform-independent tests, and git diff --check are revalidated before push. These are local results, not new exact-head CI or independent review."
+unverified: "Full preflight/build/typecheck/validate:full/security/full repository suite were not run. Exact-head CI and independent Research/Data review of the updated HEAD remain pending. Production /health values remain unverified until a separately approved Release and read-only health_only observation; this change only adds a bounded display path."
+next: "Update the Draft PR with this producer-output-only contract fix, then request a fresh exact-head Claude review. Keep #2815 open. Exact-head CI and independent Research/Data review remain pending; production health_only diagnostics are only after a separately approved Release."
 rollback: "Revert this isolated display-only change."
