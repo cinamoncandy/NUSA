@@ -41,3 +41,4 @@ current_paper_trade_position_data_20261208:
     strict_aipos_yaml: "BLOCKED: validator's git ls-files subprocess returned EPERM under the sandbox; work-order status check passed."
     publication: "Published as open Draft PR #3501. No Ready transition, merge, deployment, or production change. Actual PAPER artifact/account data not accessed."
   next: "Keep Draft until the separate Coordinator/Release approval path. Preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
+  superseded_by: "current_paper_trade_position_review_followup_20261209.yaml; owner-supplied review at PR HEAD 7c7154cd returned REQUEST_CHANGES and is recorded in the follow-up entry and handoff."

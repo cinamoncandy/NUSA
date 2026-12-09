@@ -70,3 +70,22 @@ codex_review_remediation:
     independent_review: "PASS_WITH_NOTES at exact implementation HEAD 949aa0f6; no new findings. Read-only, no official review submission."
   state: "PR #3501 OPEN/DRAFT. No official review, Ready transition, merge, deployment, or production change. Actual PAPER workflow artifact and account data were not accessed."
   next: "Keep Draft pending the repository's separate Coordinator/Release approval path; preserve PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED."
+latest_review_followup_2026_12_09:
+  reviewed_head: 7c7154cd404e83b63f6b310303ec3858b44b775d
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: REQUEST_CHANGES
+  findings_addressed_in_code_commit: d3d07d072
+  changes:
+    - "P2: generatedAt excludes the process heartbeat, so a stalled dashboard/PAPER projection remains stale even while the process heartbeat advances."
+    - "P3: newest source orders are selected before presentation sorting; ties remain newest-first, including when the response fitter trims history."
+    - "P4: anonymous operations responses use an explicit public-field allowlist; unknown future fields are withheld."
+    - "Review provenance distinguishes the pre-publication historical note from current PR state."
+    - "The five-file focused test command and total are recorded as 36/36, including the 3 scheduler source-contract cases."
+  validation:
+    focused_tests: "36/36 PASS at code commit d3d07d072 using NODE_PATH=/workspace/NUSA/node_modules and the five-file node --test command in the handoff."
+    changed_source_typecheck: "Full TypeScript emit exits 2 for 11 existing apps/mobile React/AsyncStorage and dependent implicit-any diagnostics; no diagnostics in apps/cloud/src/runtime.ts, apps/cloud/src/server.ts, or packages/contracts/src/personalPaperOperations.ts."
+    preflight: "Runtime, repository portability, platform-independent tests, Android release contract, AIPOS provenance/drift, safety architecture, AI-zero-authority, and git diff --check passed. Strict AIPOS YAML is pending re-run with the existing js-yaml dependency path."
+    exact_head_ci: "Not run for d3d07d072; previous run 48217932355 is bound to old PR HEAD 7c7154cd and is historical for this successor."
+    independent_review: "Owner-supplied read-only review is REQUEST_CHANGES at old PR HEAD 7c7154cd; no fresh review exists for d3d07d072."
+  state: "Implementation is locally committed but unpublished. PR #3501 remains OPEN/DRAFT at old HEAD 7c7154cd. No Ready transition, merge, deployment, artifact access, or production action."
+  next: "Finish AIPOS validation, publish this successor non-force to the existing PR branch, then obtain exact-head CI and fresh independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
