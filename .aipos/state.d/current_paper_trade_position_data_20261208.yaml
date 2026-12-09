@@ -1,9 +1,9 @@
 current_paper_trade_position_data_20261208:
   work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
   status: IN_PROGRESS
-  branch: codex/wo-ops-20261208-paper-trade-position-data
+  branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
   base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
-  implementation_commit: 8095f2be8f0d1c3ea86fd5d4b7888d43de987150
+  implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
   source_commit_before_reconstruction: 0a515f185775fd543e311879d0526cc55f665691
   source_patch_sha256: e0943bf9f704dc8e371177123ed881ef96014e4d11547f20257417750116a1dc
   source_request: OWNER_FORWARDED_CLAUDE_READ_ONLY_DATA_CONTRACT
@@ -14,24 +14,28 @@ current_paper_trade_position_data_20261208:
     closed_trades: "EMPTY_ONLY_FOR_PRISTINE_ACCOUNT; OTHERWISE_OMITTED_WITHOUT_TRADE_UNIT_LEDGER"
     strategy_stats: OMITTED_WITHOUT_CANONICAL_CLOSED_TRADE_ATTRIBUTION
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY
-  validation: "Prior environment: 25/25 focused tests, targeted helper type check, server.ts transpile diagnostics 0, preflight and validate:full constituent validators passed at source commit 0a515f18. This isolated task environment reconstructed that source patch as code commit 8095f2be; the 25 tests and full checks have not been rerun on the reconstructed commit. Patch applies to base e393bd50. Full frozen install/typecheck remains pending after prior ENOSPC."
-  review_finding: "A read-only advisory follow-up on source commit 0a515f18 confirmed anonymous requests omit closedTrades, positions, riskSummary, and strategyStats while authenticated dashboard:read responses retain them; it also confirmed ReadonlySet<string> resolves the helper key typing concern. The reviewer ran no tests/typecheck and made no official GitHub review. The original commit object is unavailable here; the source patch was reconstructed locally as 8095f2be, so exact-head review for that SHA remains pending."
-  prior_reconstruction_next: "Run the focused tests and full locked-dependency typecheck/build against reconstructed commit 8095f2be when the dependency environment has enough space; obtain exact-head independent review and CI before any PR publication. Keep local: no PR/publish/Ready/merge/deploy. Let the existing app-owned WO-UI-20261208-SHELL-NAV-ICON verify its locked blur dependency."
+  validation: "At implementation HEAD 949aa0f6: focused tests 36/36 PASS; scheduler source-contract 3/3 PASS; exact-head GitHub CI run 48215482305 PASS; companion safety/broker/Linux host-control/Actual PAPER workflow statuses PASS. Full tsc exits 2 only for existing missing React/AsyncStorage types and downstream mobile diagnostics; changed Cloud/contracts sources have no diagnostics."
+  review_finding: "The read-only independent reviewer returned PASS_WITH_NOTES on implementation HEAD 949aa0f6 with no new findings. No official GitHub review was submitted."
+  prior_reconstruction_next: "Superseded by the current exact-base remediation PR #3501. Keep the separate app-owned WO-UI-20261208-SHELL-NAV-ICON responsible for its locked blur dependency."
   current_exact_base_attempt:
     base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
     main_sha: e393bd50504b9e8eaddac03c4ec301581e967363
     worktree: LOCAL_EXACT_BASE_REMEDIATION
     branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
-    implementation_commit: 601742c60362cff2852ab0e6de08161b2a44dfa6
-    state: "LOCAL_EXACT_BASE_PATCH_WITH_REVIEW_REMEDIATION"
+    implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
+    pull_request: 3501
+    pull_request_state: OPEN_DRAFT
+    state: "EXACT_BASE_REMEDIATION_VALIDATED_PENDING_COORDINATOR_RELEASE_PATH"
     attached_patch_sha256: 5b0a37cfe0476a87443524ab5ff378ceb221481f5e2dbdba3d29637fac08ac72
     remote_branch: NOT_FOUND
     matching_pr: NOT_FOUND
     review_findings_fixed: [P2_GENERATED_AT_FRESHNESS, P2_BOUNDED_RESPONSE, P3_POSITION_OVERFLOW, P3_RISK_SUMMARY_MAPPING]
-    focused_tests: "2026-12-09: 30/30 PASS on exact base plus attached patch and remediation (contract 20, runtime/HTTP 6, anonymous wiring 2, anonymous credential 2)."
+    focused_tests: "2026-12-09: 36/36 PASS at implementation HEAD 949aa0f6; scheduler source-contract 3/3 PASS."
+    exact_head_ci: "GitHub CI run 48215482305 PASS at 949aa0f6; required core shards, coverage floors, validation, and test jobs passed."
+    independent_review: "PASS_WITH_NOTES at 949aa0f6; no new finding. Read-only advisory review; no official GitHub review."
     diff_check: PASS
     provenance: PASS
     full_typescript: "EXIT 2 only on existing apps/mobile missing react/AsyncStorage types and downstream implicit-any diagnostics; changed cloud/contracts sources had no diagnostics."
     strict_aipos_yaml: "BLOCKED: validator's git ls-files subprocess returned EPERM under the sandbox; work-order status check passed."
-    publication: "No remote PR, exact-head CI, independent approval, Ready transition, merge, or deployment."
-  next: "Obtain exact-head CI and fresh independent review of the exact-base remediation before publication or promotion. Keep local and preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
+    publication: "Published as open Draft PR #3501. No Ready transition, merge, deployment, or production change. Actual PAPER artifact/account data not accessed."
+  next: "Keep Draft until the separate Coordinator/Release approval path. Preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."

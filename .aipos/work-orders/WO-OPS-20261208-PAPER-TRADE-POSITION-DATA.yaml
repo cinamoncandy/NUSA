@@ -44,15 +44,15 @@ acceptance:
   - "Closed history and all new arrays are bounded; serialized contract response is at most 512 KiB."
   - "The opt-in anonymous observation route omits new personal trade, position, Risk, and strategy projections; authenticated dashboard:read calls retain them."
   - "Exact-head independent review is requested before any PR Ready transition."
-unverified: "No production account, market feed, host, or runtime data was accessed. No device UI verification was performed. A read-only advisory follow-up on source commit 0a515f18 confirmed the anonymous projection redaction and ReadonlySet typing fixes; the reviewer ran no tests or typecheck and submitted no official GitHub review. The original commit object was unavailable in this task environment, so the exported patch (SHA-256 above) was applied to base e393bd50 and reconstructed as local code commit 8095f2be. Exact-head review and CI for reconstructed commit 8095f2be remain pending. Full workspace typecheck/build remains pending because the prior frozen install exhausted disk space; this task environment has not retried it. The app-owned blur dependency is declared and locked but absent from the available local linked install, so its build proof remains with its existing app work order. No publication, Ready, merge, or deployment is authorized by this record."
+unverified: "No production account, live host, or real order was accessed, and no device UI verification was performed. The original source commit object was unavailable, so the supplied patch was reconstructed on exact base e393bd50. The current candidate is PR #3501 at implementation HEAD 949aa0f6ad0449c8b6db708a18f606028725da31: focused tests 36/36 PASS, exact-head CI run 48215482305 PASS, and read-only independent review PASS_WITH_NOTES with no new findings. Full TypeScript compilation exits 2 only for existing missing React/AsyncStorage declarations and downstream mobile diagnostics; changed Cloud/contracts files have no diagnostics. PR remains OPEN/DRAFT; no official GitHub review was posted, and no Ready transition, merge, or deployment occurred. Actual PAPER workflow status was read only; its artifact was not opened. The mobile blur dependency remains owned by its separate work order."
 codex_review_remediation:
   date: 2026-12-09
   exact_base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
   current_main_sha: e393bd50504b9e8eaddac03c4ec301581e967363
   local_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
-  local_implementation_commit: 601742c60362cff2852ab0e6de08161b2a44dfa6
-  remote_branch: NOT_FOUND
-  matching_remote_pr: NOT_FOUND
+  local_implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
+  remote_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  matching_remote_pr: 3501
   attached_patch_sha256: 5b0a37cfe0476a87443524ab5ff378ceb221481f5e2dbdba3d29637fac08ac72
   changes:
     - "P2: generatedAt now uses only source event timestamps; response time cannot refresh a stale heartbeat."
@@ -60,11 +60,13 @@ codex_review_remediation:
     - "P3: more than 50 open positions omit the optional positions field instead of failing the whole endpoint."
     - "P3: test coverage exercises the runtime mapping from canonical loss-limit evidence to riskSummary."
     - "Order projection limits its source view to the newest 1,000 orders."
+    - "The existing scheduler source-text assertion accepts harmless whitespace between the two projection fields."
   validation:
-    focused_tests: "30/30 PASS: contract 20, runtime/HTTP 6, anonymous wiring 2, anonymous credential 2."
+    focused_tests: "36/36 PASS at implementation HEAD 949aa0f6: personal PAPER operations, runtime HTTP, anonymous wiring and credential boundaries. The scheduler source-contract suite passes 3/3."
     diff_check: PASS
     work_order_provenance: PASS
     full_typescript: "EXIT 2 due existing missing react and AsyncStorage declarations plus downstream implicit-any diagnostics in apps/mobile; no diagnostics in changed cloud/contracts sources."
-    strict_aipos_yaml: "Blocked because git ls-files subprocess returned EPERM under the sandbox."
-  state: "Local exact-base branch candidate. No exact-head CI, fresh independent review, PR publication, Ready, merge, or deployment."
-  next: "Obtain exact-head CI and fresh independent review before any publication or promotion."
+    exact_head_ci: "PASS: GitHub CI run 48215482305 at 949aa0f6; all core shards, coverage floors, validation and test jobs passed. Companion safety, broker, Linux host-control and Actual PAPER workflow statuses also passed."
+    independent_review: "PASS_WITH_NOTES at exact implementation HEAD 949aa0f6; no new findings. Read-only, no official review submission."
+  state: "PR #3501 OPEN/DRAFT. No official review, Ready transition, merge, deployment, or production change. Actual PAPER workflow artifact and account data were not accessed."
+  next: "Keep Draft pending the repository's separate Coordinator/Release approval path; preserve PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED."
