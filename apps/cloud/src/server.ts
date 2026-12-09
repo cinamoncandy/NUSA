@@ -287,6 +287,32 @@ const auditHttpResponse = (
   });
 };
 
+type PrivatePaperOperationField = "closedTrades" | "positions" | "riskSummary" | "strategyStats";
+
+const ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS: ReadonlySet<string> = new Set([
+  "schemaVersion",
+  "generatedAt",
+  "mode",
+  "health",
+  "readyForPaperOperations",
+  "dashboard",
+  "research",
+  "ai",
+  "operations",
+  "portfolio",
+  "orders",
+  "markets",
+  "paperLearning",
+  "liveAuthority",
+  "productionMutationAllowed"
+]);
+
+function projectAnonymousPaperOperations<T extends object>(snapshot: T): Omit<T, PrivatePaperOperationField> {
+  return Object.freeze(Object.fromEntries(
+    Object.entries(snapshot).filter(([key]) => ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS.has(key))
+  )) as Omit<T, PrivatePaperOperationField>;
+}
+
 const PUBLIC_LIVENESS_TIMESTAMPS = ["startedAt", "lastHeartbeatAt", "lastMarketEventAt", "lastPaperDecisionAt", "lastPaperOrderAt", "lastPaperFillAt"] as const;
 const PUBLIC_LIVENESS_COUNTERS = ["eventCount", "decisionCount", "paperOrderCount", "paperFillCount"] as const;
 const PUBLIC_LIVENESS_ERROR_CODE = /^[A-Z0-9_.:-]{1,160}$/;
@@ -1032,7 +1058,18 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
         }));
         return;
       }
-      if (req.url === "/api/paper-operations") { respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); }) })); return; }
+      if (req.url === "/api/paper-operations") {
+        const loadSnapshot = options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); });
+        respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, {
+          tokenVerifier: observationTokenVerifier,
+          loadSnapshot: principal => {
+            const snapshot = loadSnapshot(principal);
+            // Unknown and future fields stay private unless they are explicitly approved here.
+            return servedAnonymously ? projectAnonymousPaperOperations(snapshot) : snapshot;
+          }
+        }));
+        return;
+      }
       if (req.url === "/api/shadow-operations") { respond("shadow_operations", handleShadowOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadShadowOperations ?? (() => { throw new Error("SHADOW operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/real-readonly-operations") { respond("real_readonly_operations", handleRealReadOnlyOperationsHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadRealReadOnlyOperations ?? (() => { throw new Error("REAL_READ_ONLY operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/live-readiness") { respond("live_readiness", handleLiveReadinessHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadLiveReadiness ?? (() => { throw new Error("LIVE readiness source not configured"); }) })); return; }

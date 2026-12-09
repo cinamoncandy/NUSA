@@ -40,13 +40,17 @@ import type { ResearchRecoveryResult } from "../../../packages/contracts/src/res
 import type { ResearchStatusProjection } from "../../../packages/contracts/src/researchAutomation";
 import {
   buildPersonalPaperOperationsSnapshot,
+  MAX_PERSONAL_PAPER_POSITIONS,
   type PersonalPaperMarketProjection,
+  type PersonalPaperClosedTradeProjection,
   type PersonalPaperOperationsSnapshot,
   type PersonalPaperOrderProjection,
   type PersonalPaperPortfolioProjection,
+  type PersonalPaperSpotPositionProjection,
   type PersonalPaperRuntimeHaltReason,
   type PersonalPaperRuntimeHeartbeat,
   type PersonalPaperLossLimit,
+  type PersonalPaperRiskSummaryProjection,
   type PersonalPaperLearningFunnel,
   type PersonalPaperLearningLoopVerdict,
   type PersonalPaperLearningLoop,
@@ -203,9 +207,62 @@ function buildReadOnlyPortfolio(paperSnapshot: ReturnType<PaperTradingExecutionL
   return { observedAt: new Date(paperSnapshot.updatedAt).toISOString(), mode: "PAPER", account: { available: true, cash: paperSnapshot.cash, equity: paperSnapshot.equity, unrealizedPnl: paperSnapshot.unrealizedPnL, assetValue, realizedPnl: paperSnapshot.realizedPnL, markPrice, position: position == null ? { market, quantity: 0, averagePrice: 0, realizedPnl: paperSnapshot.realizedPnL, unrealizedPnl: 0 } : { market: position.market, quantity: position.quantity, averagePrice: position.averageEntryPrice, realizedPnl: position.realizedPnL, unrealizedPnl: position.unrealizedPnL } }, openOrderCount: 0 };
 }
 
-function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperOrderProjection[] {
+const MAX_READ_ONLY_PAPER_OPERATION_ORDERS = 1_000;
+
+export function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperOrderProjection[] {
   if (paperSnapshot == null) return [];
-  return paperSnapshot.orders.map((order) => ({ id: order.id, market: order.market, side: order.side, quantity: order.quantity, price: order.price, fee: order.fee, filledAt: new Date(order.filledAt).toISOString(), status: "FILLED" as const, fills: paperSnapshot.fills.filter((fill) => fill.orderId === order.id).map((fill) => ({ id: fill.id, quantity: fill.quantity, price: fill.price, filledAt: new Date(fill.filledAt).toISOString() })) }));
+  // Paper account state is newest-first. Select the newest rows before sorting for
+  // presentation so equal fill timestamps cannot let an ID reorder discard newer orders.
+  const recentOrders = paperSnapshot.orders
+    .slice(0, MAX_READ_ONLY_PAPER_OPERATION_ORDERS)
+    .map((order, sequence) => ({ order, sequence }))
+    .sort((left, right) => left.order.filledAt - right.order.filledAt || left.sequence - right.sequence)
+    .map(({ order }) => order);
+  const recentOrderIds = new Set(recentOrders.map((order) => order.id));
+  const fillsByOrder = new Map<string, typeof paperSnapshot.fills[number][]>();
+  for (const fill of paperSnapshot.fills) {
+    if (!recentOrderIds.has(fill.orderId)) continue;
+    const fills = fillsByOrder.get(fill.orderId) ?? [];
+    fills.push(fill);
+    fillsByOrder.set(fill.orderId, fills);
+  }
+  return recentOrders.map((order) => ({
+    id: order.id,
+    market: order.market,
+    side: order.side,
+    quantity: order.quantity,
+    price: order.price,
+    fee: order.fee,
+    filledAt: new Date(order.filledAt).toISOString(),
+    status: "FILLED" as const,
+    fills: (fillsByOrder.get(order.id) ?? []).map((fill) => ({ id: fill.id, quantity: fill.quantity, price: fill.price, filledAt: new Date(fill.filledAt).toISOString() }))
+  }));
+}
+
+export function derivePersonalPaperOperationsGeneratedAt(dashboardGeneratedAt: number, riskEvaluatedAt?: number): number {
+  // Process liveness is not evidence that the PAPER/dashboard projection is current.
+  return Math.max(dashboardGeneratedAt, riskEvaluatedAt ?? 0);
+}
+
+export function buildReadOnlyRiskSummary(lossLimit: PersonalPaperLossLimit | undefined): PersonalPaperRiskSummaryProjection | undefined {
+  return lossLimit == null ? undefined : Object.freeze({ evaluatedAt: lossLimit.evaluatedAt, consecutiveLosses: lossLimit.consecutiveLossCount });
+}
+
+function buildReadOnlySpotPositions(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperSpotPositionProjection[] | undefined {
+  if (paperSnapshot == null) return undefined;
+  const openPositions = paperSnapshot.positions.filter((position) => position.quantity > 0);
+  if (openPositions.length > MAX_PERSONAL_PAPER_POSITIONS) return undefined;
+  return openPositions
+    .sort((left, right) => left.market.localeCompare(right.market))
+    .map((position) => ({ symbol: position.market, quantity: position.quantity, averagePrice: position.averageEntryPrice, markPrice: position.markPrice, unrealizedPnl: position.unrealizedPnL }));
+}
+
+function buildReadOnlyClosedTrades(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperClosedTradeProjection[] | undefined {
+  if (paperSnapshot == null) return undefined;
+  const hasExecutionHistory = paperSnapshot.orders.length > 0 || paperSnapshot.fills.length > 0 || paperSnapshot.realizedPnL !== 0 || paperSnapshot.positions.some((position) => position.quantity > 0);
+  // An empty list is truthful only for a pristine account. Once executions exist, the current
+  // account snapshot does not retain canonical trade-unit records, so report the field as absent.
+  return hasExecutionHistory ? undefined : [];
 }
 
 function buildCloudRuntimeReadiness(durableRepository: CloudDashboardSnapshotRepository | undefined, effectiveProvider: CloudDashboardStateProvider): CloudReadinessSnapshot {
@@ -920,9 +977,39 @@ export function startCloudRuntime(
     const runtimeState = runtimeHaltReasons.length > 0 ? "HALTED" as const : dashboard.mode === "STOPPED" ? "STOPPED" as const : !autoRunning ? "STOPPED" as const : transport === "ONLINE" ? "RUNNING" as const : "DEGRADED" as const;
     const learningRuntimeStatus = classifyPaperLearningRuntimeStatus({ hasRuntimeHaltReason: runtimeHaltReasons.length > 0, lastError: heartbeat.lastError, autoRunning, transport });
     const primaryMarket = latestTickers.get(config.upbitMarkets[0] ?? "");
-    const generatedAt = Math.max(dashboard.generatedAt, heartbeat.lastHeartbeatAt);
+    const runtimeHeartbeat = readHeartbeat();
+    const generatedAt = derivePersonalPaperOperationsGeneratedAt(dashboard.generatedAt, runtimeHeartbeat.lossLimit?.evaluatedAt);
     const paperLearning = { schemaVersion: 1 as const, mode: "PAPER" as const, readOnly: true as const, liveAuthority: "NONE" as const, productionMutationAllowed: false as const, runtimeStatus: learningRuntimeStatus, generatedAt, events: buildPaperLearningReadOnlyProjection(paperLearningRecorder.replay(), 250) };
-    return buildPersonalPaperOperationsSnapshot({ dashboard, research: researchAutomation?.statusProjection?.() ?? null, ai: aiRuntime == null ? null : projectAiReadOnly(aiRuntime.latest(Date.now())), paperLearning, operations: { runtimeState, schedulerRunning: autoRunning, schedulerMode: autoRunning ? "ACTIVE" : "OFF", pipelineStage: effectivePaperLoop == null ? "READ_ONLY_DASHBOARD" : "PAPER_EXECUTION_LOOP", transport, killSwitchActive: dashboard.killSwitchActive, accountHalted: dashboard.mode === "FAULTED" || p0Halted, ...(runtimeHaltReasons.length > 0 ? { runtimeHaltReasons: Object.freeze([...runtimeHaltReasons]) } : {}), pendingWrites: 0, ...(paperSnapshot != null && paperSnapshot.updatedAt > 0 ? { lastEventAt: paperSnapshot.updatedAt } : {}), updatedAt: generatedAt, heartbeat: readHeartbeat(), ...(paperSupervisor == null ? {} : { supervisor: paperSupervisor }) }, portfolio: buildReadOnlyPortfolio(paperSnapshot, primaryMarket), orders: buildReadOnlyOrders(paperSnapshot), markets: [...latestTickers.values()].sort((left, right) => left.market.localeCompare(right.market)) }, generatedAt);
+    const riskSummary = buildReadOnlyRiskSummary(runtimeHeartbeat.lossLimit);
+    const closedTrades = buildReadOnlyClosedTrades(paperSnapshot);
+    const positions = buildReadOnlySpotPositions(paperSnapshot);
+    return buildPersonalPaperOperationsSnapshot({
+      dashboard,
+      research: researchAutomation?.statusProjection?.() ?? null,
+      ai: aiRuntime == null ? null : projectAiReadOnly(aiRuntime.latest(Date.now())),
+      paperLearning,
+      operations: {
+        runtimeState,
+        schedulerRunning: autoRunning,
+        schedulerMode: autoRunning ? "ACTIVE" : "OFF",
+        pipelineStage: effectivePaperLoop == null ? "READ_ONLY_DASHBOARD" : "PAPER_EXECUTION_LOOP",
+        transport,
+        killSwitchActive: dashboard.killSwitchActive,
+        accountHalted: dashboard.mode === "FAULTED" || p0Halted,
+        ...(runtimeHaltReasons.length > 0 ? { runtimeHaltReasons: Object.freeze([...runtimeHaltReasons]) } : {}),
+        pendingWrites: 0,
+        ...(paperSnapshot != null && paperSnapshot.updatedAt > 0 ? { lastEventAt: paperSnapshot.updatedAt } : {}),
+        updatedAt: generatedAt,
+        heartbeat: runtimeHeartbeat,
+        ...(paperSupervisor == null ? {} : { supervisor: paperSupervisor })
+      },
+      portfolio: buildReadOnlyPortfolio(paperSnapshot, primaryMarket),
+      orders: buildReadOnlyOrders(paperSnapshot),
+      markets: [...latestTickers.values()].sort((left, right) => left.market.localeCompare(right.market)),
+      ...(closedTrades === undefined ? {} : { closedTrades }),
+      ...(positions === undefined ? {} : { positions }),
+      ...(riskSummary === undefined ? {} : { riskSummary })
+    }, generatedAt);
   };
 
   const submitPaperOrder = (principal: DashboardPrincipal, command: PersonalPaperOrderCommand): PersonalPaperOrderCommandResult => {
