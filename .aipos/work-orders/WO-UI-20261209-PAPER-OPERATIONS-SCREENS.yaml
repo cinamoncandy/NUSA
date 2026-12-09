@@ -3,11 +3,16 @@ title: "Connect server-backed PAPER positions, closed trades, risk summary, and 
 status: IN_PROGRESS
 created: 2026-12-09
 implementation_branch: codex/wo-ui-20261209-paper-operations-screens
-base_sha: 0aec999d972e410d055005a5706e482bcebbb192
-pr_base_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+base_sha: 445589444298fd37ae98998bc5e143d69966029d
+original_implementation_base_sha: 0aec999d972e410d055005a5706e482bcebbb192
+pr_base_branch: main
 parent_server_pr: 3501
-parent_server_head: 0aec999d972e410d055005a5706e482bcebbb192
-parent_server_code_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
+parent_server_pr_status: MERGED
+parent_server_head: 4f1f7debcf122db080b66ab5b626b55bacdb0832
+parent_server_merge_commit: 5fa9df410425da9d46b28b1bdc35c625befa6660
+parent_server_code_head: d331d17b29
+last_synced_main_sha: 445589444298fd37ae98998bc5e143d69966029d
+last_sync_merge_commit: 4159cc461d1c6b3ec9b3eeea69b97bcc24441349
 source_request: "Owner-provided Claude app implementation work order in this session"
 owner_authorization: "Owner provided the scoped read-only app work order after the server PR's advisory review and exact-head CI completed."
 objective: "Display optional server-owned PAPER positions, closed trades, and the supported Risk summary in the mobile app without client-side financial calculations or write actions."
@@ -44,6 +49,9 @@ validation:
   - "Run repository portability, platform-independent tests, and AIPOS YAML validators."
   - "Run synthetic old-server and new-server response tests; do not access account, host, market, or protected data."
 validation_result:
+  prior_validated_head: eb2357ead3972ec566ad5bad6abeeadf4827e8a0
+  prior_head_results_are_current_for_synced_head: false
+  post_sync_validated_code_tree: 4159cc461d1c6b3ec9b3eeea69b97bcc24441349
   root_typescript: PASS
   mobile_typescript: PASS
   mobile_lint: PASS
@@ -54,11 +62,11 @@ validation_result:
   android_release_contract: PASS
   safety_architecture: PASS
   ai_zero_authority: PASS
-  aipos_yaml: "PASS; 951 files parsed, 853 work-order statuses valid"
-  pnpm_validate_wrapper: "PASS: preflight, repository-truth, safety-architecture, and AI-zero-authority scripts passed with the package.json-pinned pnpm 11.7.0 and dependency pre-run check disabled for this isolated worktree."
+  aipos_yaml: "PASS; 971 files parsed, 854 work-order statuses valid"
+  pnpm_validate_wrapper: "Could not initialize: the default local-share directory is absent in this environment. Underlying runtime/preflight validators and repository-truth, safety-architecture, and AI-zero-authority scripts were run directly and passed."
   device_rendering: HUMAN_ENVIRONMENT_ONLY
-  exact_head_ci: PENDING_PUBLICATION
-  independent_review: PENDING_FRESH_EXACT_HEAD_REVIEW
+  exact_head_ci: PENDING_AFTER_PUSH
+  independent_review: PENDING_FRESH_EXACT_HEAD_REVIEW_AFTER_MAIN_SYNC
 acceptance_process:
   pr_state: DRAFT
   ready_transition: "Only after explicit owner instruction '레디'."

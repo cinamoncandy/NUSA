@@ -3,17 +3,24 @@
 ## Scope and parent contract
 
 This handoff tracks `WO-UI-20261209-PAPER-OPERATIONS-SCREENS` on branch
-`codex/wo-ui-20261209-paper-operations-screens`. The app work is stacked on
-the current server-contract PR branch for #3501, whose current head is
-`0aec999d972e410d055005a5706e482bcebbb192`; its product-code implementation
-tree is `f44cfb6f90b7c6c942b9d25af3580e212e325ee4`. The current server PR head
-adds AIPOS reconciliation only after that reviewed code tree. PR #3501 is
-OPEN/DRAFT and based on main `e393bd50504b9e8eaddac03c4ec301581e967363`.
+`codex/wo-ui-20261209-paper-operations-screens`. The UI branch originally
+started from server PR #3501 head `0aec999d972e410d055005a5706e482bcebbb192`.
+PR #3501 is now merged: final PR head `4f1f7debcf122db080b66ab5b626b55bacdb0832`,
+server code commit `d331d17b29`, merge commit
+`5fa9df410425da9d46b28b1bdc35c625befa6660`.
 
-The supplied read-only review of the server implementation returned
-`PASS_WITH_NOTES`; the exact-head parent CI recorded by its PR is 7/7 PASS.
-The server contract is not merged, so the app change remains a Draft PR based
-on the server PR branch. No server deployment is required by this app work.
+On 2026-12-10, the #3502 branch was synchronized with `main` at
+`445589444298fd37ae98998bc5e143d69966029d` by merge commit
+`4159cc461d1c6b3ec9b3eeea69b97bcc24441349`. The 83 main-side changed paths
+since the original base did not overlap the UI PR's 18 changed paths. Main did
+update the shared `packages/contracts/src/personalPaperOperations.ts` Risk
+freshness behavior, so the app contract path needs post-sync validation.
+
+The prior local validation and Claude `ACCEPT_WITH_NOTES` review were on head
+`eb2357ead3972ec566ad5bad6abeeadf4827e8a0`; neither is evidence for the
+main-synced head. PR #3502 remains Draft pending post-sync checks, exact-head CI,
+and a fresh independent review. No server deployment is required by this app
+work.
 
 ## Implementation
 
@@ -36,6 +43,10 @@ on the server PR branch. No server deployment is required by this app work.
   rebalance, risk-policy, or authority controls were connected.
 
 ## Local validation
+
+The results in this section were recorded on the pre-sync head
+`eb2357ead3972ec566ad5bad6abeeadf4827e8a0`; they are historical after the
+2026-12-10 main sync and must not be used as current-head evidence.
 
 - Root TypeScript: PASS (`npx tsc -p tsconfig.json`, with an isolated build-info
   path to avoid reusing another checkout's incremental cache).
@@ -61,13 +72,35 @@ on the server PR branch. No server deployment is required by this app work.
 - Synthetic old-response, new-response, malformed-optional-field, absent-vs-
   empty-history, and truncation-boundary cases are covered.
 
+## Post-sync local validation
+
+Validated the main-synced code tree `4159cc461d1c6b3ec9b3eeea69b97bcc24441349`:
+
+- Root TypeScript emit: PASS (incremental mode disabled to avoid a shared stale
+  build cache).
+- Mobile TypeScript: PASS with the lockfile-pinned
+  `@react-native-community/blur@4.4.1`; the downloaded package integrity matched
+  `pnpm-lock.yaml`.
+- Mobile lint: PASS (267 files).
+- Mobile suites: 964/964 PASS using `tests/register-dist.cjs`.
+- Repository portability, platform-independent tests, Android release contract,
+  repository truth, safety architecture, AI zero-authority, and strict AIPOS
+  YAML: PASS.
+- The `pnpm` wrapper could not initialize because its configured default
+  local-share directory is absent; the underlying validation scripts were run
+  directly and passed.
+
+This validation covers the synced code tree. Exact-head GitHub CI and a fresh
+independent review remain pending.
+
 ## Limits and next gate
 
 No phone/device rendering or real PAPER account display was exercised. The
 current collection-only account has no execution evidence, so data-populated
 screens are verified synthetically. Exact-head GitHub CI and a fresh independent
-review of the app PR remain pending. Keep the PR Draft until those gates pass;
-only the owner can say “레디”. This handoff is not an audit or release approval.
+review of the updated app PR remain pending.
+Keep the PR Draft until those gates pass; only the owner can say “레디”. This
+handoff is not an audit or release approval.
 
 PAPER_ONLY, `liveAuthority=NONE`,
 `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain in
