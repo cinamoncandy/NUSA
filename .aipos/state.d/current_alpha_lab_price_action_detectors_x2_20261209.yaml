@@ -1,0 +1,28 @@
+current_alpha_lab_price_action_detectors_x2_20261209:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: IMPLEMENTED_LOCAL_VALIDATED_RESEARCH_ONLY
+  branch: codex/wo-research-20261130-alpha-lab-x2-candle-detectors
+  base_sha: 183049648e14957c61b04236a444924a44e45dd4
+  change: >-
+    Added pure candle-pattern and CRT observation helpers under scripts/alpha-lab.
+    Rule values are required caller input and marked unverified; there are no
+    default numerical thresholds, preregistrations, strategy wiring or execution.
+  validation:
+    pattern_and_crt_synthetic_tests: PASS_16_OF_16
+    research_boundary_tests: PASS_2_OF_2
+    syntax_and_diff_check: PASS
+  evidence_scope: >-
+    Synthetic fixtures only. No market, blind, sealed, order-book, PAPER, account
+    or outcome data accessed. Theoretical candle-close timing only; actual feed
+    availability, fills and profitability are not established.
+  independent_review: PENDING_NON_AUTHOR
+  exact_head_ci: CHECK_LIVE_GITHUB_BEFORE_GATE_TRANSITION
+  safety:
+    mode: PAPER_ONLY
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    failClosed: true
+  next: >-
+    Inspect the current branch and any PR from GitHub, verify required checks on
+    the exact current head, obtain a fresh non-author review, and keep Draft.
