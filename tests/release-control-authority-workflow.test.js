@@ -8,7 +8,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const ROOT = path.join(__dirname, "..");
-const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/autopilot-deterministic-audit-release.yml"), "utf8");
+const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/autopilot-deterministic-audit-release.yml"), "utf8").replace(/\r\n/g, "\n");
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
 
