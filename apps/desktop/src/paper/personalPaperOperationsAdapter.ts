@@ -46,6 +46,6 @@ export function validatePersonalPaperOperationsEnvelope(
   }
   if (now > envelope.expiresAt) throw new Error("personal PAPER operations envelope is stale");
   const maximumAgeMs = envelope.expiresAt - envelope.snapshot.generatedAt;
-  validatePersonalPaperOperationsSnapshot(envelope.snapshot, now, maximumAgeMs);
-  return deepFreeze(structuredClone(envelope));
+  const snapshot = validatePersonalPaperOperationsSnapshot(envelope.snapshot, now, maximumAgeMs);
+  return deepFreeze({ ...structuredClone(envelope), snapshot });
 }

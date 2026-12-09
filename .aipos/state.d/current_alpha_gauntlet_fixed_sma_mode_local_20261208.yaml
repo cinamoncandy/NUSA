@@ -1,0 +1,27 @@
+current_alpha_gauntlet_fixed_sma_mode_local_20261208:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  observed_at: '2026-12-08T11:38:34Z'
+  status: LOCAL_FIX_VALIDATED_PENDING_GUARDED_PR_UPDATE
+  isolated_candidate:
+    parent_pr_head: 5c02002014b7dba18624f0110da7782569e3ac7e
+    scope: Explicit FIXED_SMA_5_20 mode only; default GRID_SEARCH remains 4-12 candidates; no tuning path added.
+    regression_found: Missing request objects threw from candidateMode error-response construction.
+    correction: Use optional access for the failure response and preserve FAIL / promotionEligible=false for null and undefined requests.
+  verification:
+    red_green: 'New null/undefined request regression failed before fix; passes after fix.'
+    focused_synthetic_suites: '76/76 PASS across request, selection, verifier, multi-market, and result-ledger suites, including CLI reservation cases.'
+    direct_preflight: 'Runtime, repository portability, platform-independent tests, Android contract, AIPOS status (819 WOs), strict YAML (926 files), and state-dir test 1/1 PASS.'
+    syntax_and_diff_checks: PASS
+    pnpm_preflight_wrapper: 'BLOCKED: pnpm refuses the candidate worktree node_modules symlink to the shared root; direct preflight scripts pass.'
+    actual_data_experiment: NOT_RUN; no ledger reservation or profitability claim.
+  remote_state:
+    pull_request: 3456
+    parent_pr_head: 5c02002014b7dba18624f0110da7782569e3ac7e
+    pr: OPEN_DRAFT_UNMERGED_MERGEABLE_BEHIND
+    previous_head_runs: 'Six required workflows were queued or in progress before this regression repair; they are not final validation for the successor.'
+    formal_reviews: NONE
+  blockers:
+    - Exact-head CI and independent non-author review for the successor are pending.
+    - The study requires preregistration, Alpha admission, audited checkpoint, and usable aligned-data gates.
+  next: 'Append the null-request fail-closed fix to the same Draft PR with expected-head protection; verify all required workflows on the successor SHA. Do not run the study until its gates are evidenced.'
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_LIVE_AUTHORITY_NONE_PRODUCTION_MUTATION_FALSE

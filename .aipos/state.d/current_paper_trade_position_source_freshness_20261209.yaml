@@ -1,0 +1,37 @@
+current_paper_trade_position_source_freshness_20261209:
+  work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
+  status: RISK_SUMMARY_FRESHNESS_FOLLOWUP_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  reviewed_pr_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
+  prior_pr_head: 38830011f8f943801299c6c6321848ca54db42c4
+  independent_review_verdict: PASS_WITH_NOTES
+  independent_review_finding: "Prior P2 is resolved: envelope, dashboard, and optional Risk timestamps are checked independently; reviewer confirmed earlier order-recency and anonymous-field protections remain present."
+  independent_review_scope: "Read-only non-author review of exact implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4; reviewer did not run tests/CI, submit a GitHub review, or access artifacts/accounts."
+  code_commit: 48ad2afe3
+  code_change: "The shared contract validator checks overall snapshot, nested dashboard, and optional Risk summary timestamps independently against the same freshness window."
+  regression_tests: "Reproduced old behavior before the fix; now verifies stale dashboard with fresh Risk and stale Risk with fresh dashboard are both rejected."
+  local_validation:
+    focused_tests: "37/37 PASS across the five PAPER operations/privacy/scheduler files recorded in the work order."
+    targeted_typescript: "Strict standalone typecheck of packages/contracts/src/personalPaperOperations.ts PASS."
+    direct_preflight: "Runtime, portability, platform-independent tests, Android contract, repository truth, architecture, safety architecture, AI zero authority, safety invariants, safety inputs, AIPOS drift/provenance, and diff check PASS."
+    strict_aipos_yaml: "951 AIPOS YAML files parse without duplicate keys; 852 work-order statuses valid."
+    workspace_typecheck: "BLOCKED: isolated worktree lacks node_modules; full tsc cannot resolve existing Node and workspace module typings."
+    pnpm_preflight: "BLOCKED before project scripts by pnpm store SQLite and registry setup failure."
+  exact_head_ci: "7/7 PASS at implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4: CI 48238879528; Actual PAPER 48238879534; Linux Host Control 48238879662; Read-only Broker 48238879596; LIVE Capability 48238879618; LIVE Activation 48238879668; Transport 48238879560."
+  focused_local_suite: "37/37 PASS across five PAPER operations/privacy/scheduler files."
+  latest_comment_followup:
+    source_comment_id: 7543175217
+    source_head: 0aec999d972e410d055005a5706e482bcebbb192
+    finding: "A stale optional Risk observation must not make the whole fresh PAPER snapshot unavailable."
+    code_commit: d331d17b29
+    publication_commit: 626414079e044cc800211c624ab35a41adfee7b1
+    focused_tests: "39/39 PASS; stale 20-second, 10-minute, and cached-envelope Risk cases omit Risk while preserving the fresh snapshot."
+    root_typescript: PASS
+    mobile_typescript: "BLOCKED by missing @react-native-community/blur in linked dependencies; no mobile file changed."
+    exact_head_ci_at_publication_checkpoint: "4/7 pass, 3 running, 0 failed; this checkpoint is historical after an AIPOS-only follow-up commit."
+    exact_head_ci_after_state_update: PENDING
+    independent_review: PENDING
+  current_pr_state: "OPEN/DRAFT, mergeable; PR description and existing review-request comment updated with exact-head CI evidence and current review result. Actual PAPER status was checked only; artifact not opened."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_liveAuthority_NONE_productionMutationAllowed_false
+  next: "Wait for current exact-head CI and independent review on PR #3501. Keep Draft; no merge, deployment, or production mutation."
