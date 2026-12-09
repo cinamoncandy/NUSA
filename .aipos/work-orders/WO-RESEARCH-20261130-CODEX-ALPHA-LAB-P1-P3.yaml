@@ -138,3 +138,21 @@ progress_2026_12_09_single_market_net_r_multiple: >-
   only; no market, blind, sealed, Actual PAPER artifact, or profitability
   outcome data accessed. No profitability improvement claimed. Keep PR #3456
   OPEN/Draft and preserve all safety restrictions.
+progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
+  Published the single-market schema-v1 netRMultiple availability contract to
+  existing Draft PR #3456 at exact code HEAD a173d036add0461b489bcdd33c996f813b366105.
+  Exact-head workflows all passed: CI 48265613984, Actual PAPER
+  48265613929, Activation 48265614086, Transport 48265613925, Capability
+  48265613934, and Broker 48265613968. CI validation, typecheck, build,
+  UI/E2E, all four core coverage shards, coverage aggregation, and final test
+  passed; two optional causal checks were skipped. The Actual PAPER artifact
+  and logs were not opened. Formal GitHub reviews are still empty. Latest main
+  is ac8e78e05a53e2e68689840126015e4edfef955b; its 32-path delta from the PR
+  base has no overlap with the PR's 70 changed paths, and GitHub reports the
+  PR mergeable. Do not refresh solely for main movement. The change reports
+  unavailable net R-multiple rather than inferring an initial risk denominator.
+  Remaining P1 gaps include caller-declared label horizon and unsupported
+  same-bar stop/target handling. No profitability improvement claimed; keep
+  OPEN/Draft and obtain eligible independent non-author review before any
+  Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
+  liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
