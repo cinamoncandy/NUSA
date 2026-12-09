@@ -44,7 +44,7 @@ acceptance:
   - "Closed history and all new arrays are bounded; serialized contract response is at most 512 KiB."
   - "The opt-in anonymous observation route omits new personal trade, position, Risk, and strategy projections; authenticated dashboard:read calls retain them."
   - "Exact-head independent review is requested before any PR Ready transition."
-unverified: "No production account, live host, or real order was accessed, and no device UI verification was performed. The original source commit object was unavailable, so the supplied patch was reconstructed on exact base e393bd50. The current candidate is PR #3501 at implementation HEAD 949aa0f6ad0449c8b6db708a18f606028725da31: focused tests 36/36 PASS, exact-head CI run 48215482305 PASS, and read-only independent review PASS_WITH_NOTES with no new findings. Full TypeScript compilation exits 2 only for existing missing React/AsyncStorage declarations and downstream mobile diagnostics; changed Cloud/contracts files have no diagnostics. PR remains OPEN/DRAFT; no official GitHub review was posted, and no Ready transition, merge, or deployment occurred. Actual PAPER workflow status was read only; its artifact was not opened. The mobile blur dependency remains owned by its separate work order."
+unverified: "No production account, live host, market feed, real order, or PAPER artifact was accessed; no device UI verification was performed. The original source commit object was unavailable, so the supplied patch was reconstructed on exact base e393bd50. PR #3501 implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4 has focused tests 37/37 PASS, targeted changed-contract TypeScript PASS, and exact-head GitHub Actions 7/7 PASS. A read-only non-author review of that exact HEAD returned PASS_WITH_NOTES and confirmed the prior freshness finding is fixed and order-recency/anonymous-field protections remain. Full workspace TypeScript and pnpm preflight remain environment-blocked as documented in the latest follow-up. PR remains OPEN/DRAFT; no official GitHub review was posted, and no Ready transition, merge, or deployment occurred. Actual PAPER workflow status was read only; its artifact was not opened. The mobile blur dependency remains owned by its separate work order."
 codex_review_remediation:
   date: 2026-12-09
   exact_base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
@@ -113,6 +113,24 @@ independent_review_followup_2026_12_09:
     workspace_typecheck: "BLOCKED: full workspace tsc exits 2 because this isolated worktree has no node_modules and cannot resolve existing Node/workspace module typings; targeted changed-source check passes."
     pnpm_preflight: "BLOCKED before script execution because pnpm cannot open its store SQLite database and cannot fetch the registry in this environment; constituent scripts listed above passed directly."
     prior_head_ci: "7/7 successful at 38830011f; historical after 48ad2afe3."
-    current_head_ci: "PENDING publication of code and AIPOS reconciliation to the existing PR branch."
-  state: "Code commit 48ad2afe3 is local on the existing branch. PR #3501 remains OPEN/DRAFT at its prior remote head; no review submission, Ready transition, merge, deployment, or production action occurred."
-  next: "Reconcile AIPOS state, publish the local correction non-force to existing PR #3501, verify exact-head CI, then request a fresh non-author review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
+    current_head_ci: "7/7 PASS at implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4; see latest_exact_head_review_2026_12_09 for run IDs."
+  state: "This follow-up was superseded after code commit 48ad2afe3 was published on PR #3501, exact-head CI passed, and the fresh non-author review returned PASS_WITH_NOTES. PR remains OPEN/DRAFT; no official review, Ready transition, merge, deployment, or production action occurred."
+  next: "Superseded by latest_exact_head_review_2026_12_09 below."
+
+
+latest_exact_head_review_2026_12_09:
+  reviewed_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: PASS_WITH_NOTES
+  reviewer: "Read-only non-author review in this task; advisory only, not GitHub approval, Audit, or Release."
+  confirmed:
+    - "The validator checks envelope, dashboard, and optional Risk evaluation timestamps independently; the stale-source masking P2 is resolved."
+    - "Recent-order selection, payload trimming, and anonymous public-field allowlist protections remain present."
+  reviewer_limits: "Reviewer did not run tests or CI, submit GitHub review, or access PAPER artifacts/accounts."
+  exact_head_ci:
+    conclusion: PASS
+    workflows: 7
+    run_ids: [48238879528, 48238879534, 48238879662, 48238879596, 48238879618, 48238879668, 48238879560]
+  focused_tests: "37/37 PASS across five files."
+  current_state: "PR #3501 OPEN/DRAFT; body and existing review-request comment updated; no Ready, merge, deployment, official review, or production action."
+  next: "Await the separate Coordinator/Audit/Release decision while preserving PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."

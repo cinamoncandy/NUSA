@@ -1,11 +1,13 @@
 current_paper_trade_position_source_freshness_20261209:
   work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
-  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  status: PUBLISHED_EXACT_HEAD_CI_PASS_INDEPENDENT_REVIEW_PASS_WITH_NOTES
   branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
   base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  reviewed_pr_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
   prior_pr_head: 38830011f8f943801299c6c6321848ca54db42c4
-  independent_review_verdict: REQUEST_CHANGES
-  independent_review_finding: "P2: a fresh canonical Risk evaluatedAt could advance the envelope generatedAt while dashboard.generatedAt was stale; the validator only checked the envelope timestamp."
+  independent_review_verdict: PASS_WITH_NOTES
+  independent_review_finding: "Prior P2 is resolved: envelope, dashboard, and optional Risk timestamps are checked independently; reviewer confirmed earlier order-recency and anonymous-field protections remain present."
+  independent_review_scope: "Read-only non-author review of exact implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4; reviewer did not run tests/CI, submit a GitHub review, or access artifacts/accounts."
   code_commit: 48ad2afe3
   code_change: "The shared contract validator checks overall snapshot, nested dashboard, and optional Risk summary timestamps independently against the same freshness window."
   regression_tests: "Reproduced old behavior before the fix; now verifies stale dashboard with fresh Risk and stale Risk with fresh dashboard are both rejected."
@@ -16,7 +18,8 @@ current_paper_trade_position_source_freshness_20261209:
     strict_aipos_yaml: "951 AIPOS YAML files parse without duplicate keys; 852 work-order statuses valid."
     workspace_typecheck: "BLOCKED: isolated worktree lacks node_modules; full tsc cannot resolve existing Node and workspace module typings."
     pnpm_preflight: "BLOCKED before project scripts by pnpm store SQLite and registry setup failure."
-  prior_head_ci: "7/7 passed at 38830011f; historical for 48ad2afe3."
-  current_exact_head_ci: PENDING
+  exact_head_ci: "7/7 PASS at implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4: CI 48238879528; Actual PAPER 48238879534; Linux Host Control 48238879662; Read-only Broker 48238879596; LIVE Capability 48238879618; LIVE Activation 48238879668; Transport 48238879560."
+  focused_local_suite: "37/37 PASS across five PAPER operations/privacy/scheduler files."
+  current_pr_state: "OPEN/DRAFT, mergeable; PR description and existing review-request comment updated with exact-head CI evidence and current review result. Actual PAPER status was checked only; artifact not opened."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_liveAuthority_NONE_productionMutationAllowed_false
-  next: "Complete AIPOS reconciliation, publish non-force to the existing PR branch, verify exact-head CI, and request a fresh independent review. Keep PR Draft; no Ready, merge, deployment, or production mutation."
+  next: "Keep PR #3501 Draft pending the separate Coordinator/Audit/Release approval path. No Ready, merge, deployment, or production mutation."
