@@ -38,6 +38,7 @@ import type { ResearchRuntimeMarketDataTick } from "./researchRuntimeCoordinator
 import { retainObservation } from "./observationRetention";
 import type { ResearchRecoveryResult } from "../../../packages/contracts/src/researchRecovery";
 import type { ResearchStatusProjection } from "../../../packages/contracts/src/researchAutomation";
+import type { ResearchGapFillSummary } from "./researchExperimentOrchestrator";
 import {
   buildPersonalPaperOperationsSnapshot,
   MAX_PERSONAL_PAPER_POSITIONS,
@@ -150,9 +151,10 @@ export interface CloudRuntimeDashboardHydratorLike { hydrate(provider: CloudDash
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
 export interface CloudRuntimeResearchRuntimeLike { onMarketData(tick: ResearchRuntimeMarketDataTick): void; }
 export interface CloudRuntimeResearchRecoveryLike { recover(): ResearchRecoveryResult; }
+type CloudRuntimeGapFillSummary = Pick<ResearchGapFillSummary, "runs" | "deferred" | "counts"> & Partial<Omit<ResearchGapFillSummary, "runs" | "deferred" | "counts">>;
 export interface CloudRuntimeResearchAutomationLike {
   recover?(): ResearchRecoveryResult;
-  gapFill?(): { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastErrorCode?: string } | null;
+  gapFill?(): CloudRuntimeGapFillSummary | null;
   onMarketData(tick: ResearchRuntimeMarketDataTick): void;
   statusProjection?(): ResearchStatusProjection | null;
   collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null;
