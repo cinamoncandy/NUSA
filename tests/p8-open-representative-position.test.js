@@ -2,6 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { PaperTradingExecutionLoop } = require("../dist/apps/cloud/src/paperTradingExecutionLoop.js");
 const { buildReadOnlyOrders, buildReadOnlyRiskSummary, derivePersonalPaperOperationsGeneratedAt, startCloudRuntime } = require("../dist/apps/cloud/src/runtime.js");
+const { InMemoryCloudDashboardStateProvider } = require("../dist/apps/cloud/src/cloudDashboardStateProvider.js");
+const { CloudRuntimeDashboardHydrator } = require("../dist/apps/cloud/src/cloudRuntimeDashboardHydrator.js");
+const { validatePersonalPaperOperationsSnapshot } = require("../dist/packages/contracts/src/personalPaperOperations.js");
 
 function testEnv(token, port) {
   return {
@@ -14,11 +17,11 @@ function testEnv(token, port) {
   };
 }
 
-test("PAPER operations freshness comes only from source timestamps and preserves stale heartbeats", () => {
-  const staleHeartbeat = Date.now() - 60_000;
-  const generatedAt = derivePersonalPaperOperationsGeneratedAt(staleHeartbeat - 1_000, staleHeartbeat);
-  assert.equal(generatedAt, staleHeartbeat);
-  assert.ok(Date.now() - generatedAt > 15_000, "a stopped heartbeat remains stale instead of being refreshed by response time");
+test("PAPER operations freshness comes from dashboard and canonical Risk source timestamps only", () => {
+  const staleDashboard = Date.now() - 60_000;
+  assert.equal(derivePersonalPaperOperationsGeneratedAt(staleDashboard), staleDashboard);
+  assert.equal(derivePersonalPaperOperationsGeneratedAt(staleDashboard, staleDashboard + 500), staleDashboard + 500);
+  assert.ok(Date.now() - derivePersonalPaperOperationsGeneratedAt(staleDashboard) > 15_000);
 });
 
 test("read-only Risk summary copies only the canonical loss observation and its evaluation time", () => {
@@ -29,13 +32,25 @@ test("read-only Risk summary copies only the canonical loss observation and its 
 test("bounds the server order projection to the newest 1,000 orders", () => {
   const orders = Array.from({ length: 1_500 }, (_, index) => ({
     id: `order-${index}`, market: "KRW-BTC", side: "BUY", quantity: 1, price: 100, fee: 1,
-    status: "FILLED", createdAt: index, filledAt: index
+    status: "FILLED", createdAt: 1_499 - index, filledAt: 1_499 - index
   }));
-  const fills = orders.map((order, index) => ({ id: `fill-${index}`, orderId: order.id, quantity: 1, price: 100, fee: 1, filledAt: index }));
+  const fills = orders.map((order, index) => ({ id: `fill-${index}`, orderId: order.id, quantity: 1, price: 100, fee: 1, filledAt: order.filledAt }));
   const projection = buildReadOnlyOrders({ orders, fills });
   assert.equal(projection.length, 1_000);
-  assert.equal(projection[0].id, "order-500");
-  assert.equal(projection.at(-1).id, "order-1499");
+  assert.equal(projection[0].id, "order-999", "presentation remains chronological among the retained source prefix");
+  assert.equal(projection.at(-1).id, "order-0", "the newest source order remains in the projection");
+  assert.equal(projection.some((order) => order.id === "order-1000"), false, "older source rows are excluded");
+});
+
+test("equal fill timestamps do not replace newest source orders with ID-sorted older rows", () => {
+  const orders = Array.from({ length: 1_500 }, (_, index) => ({
+    id: `order-${String(index).padStart(4, "0")}`, market: "KRW-BTC", side: "BUY", quantity: 1, price: 100, fee: 1,
+    status: "FILLED", createdAt: index, filledAt: 10_000
+  }));
+  const projection = buildReadOnlyOrders({ orders, fills: [] });
+  assert.equal(projection.length, 1_000);
+  assert.equal(projection[0].id, "order-0000");
+  assert.equal(projection.at(-1).id, "order-0999");
 });
 
 async function loadOperations(handle, token) {
@@ -45,6 +60,35 @@ async function loadOperations(handle, token) {
   assert.equal(response.status, 200);
   return response.json();
 }
+
+test("runtime heartbeat cannot make a stalled PAPER dashboard pass the client freshness gate", async () => {
+  const token = ["p8", "stale", "paper", "projection", "fixture"].join("-");
+  const port = 41948;
+  const staleAt = Date.now() - 60_000;
+  const seed = new InMemoryCloudDashboardStateProvider();
+  new CloudRuntimeDashboardHydrator({ now: () => staleAt }).hydrate(seed);
+  const staleState = seed.read({ userId: "operator", scopes: ["dashboard:read"] });
+  assert.ok(staleState);
+  const fixedProvider = Object.freeze({ read: () => staleState, set() {}, clear() {} });
+  const restoredState = Object.freeze({
+    version: 1, initialCapital: 1_000_000, cash: 1_000_000, equity: 1_000_000, realizedPnL: 0, unrealizedPnL: 0,
+    positions: Object.freeze([]), orders: Object.freeze([]), fills: Object.freeze([]), processedIdempotencyKeys: Object.freeze([]), updatedAt: staleAt
+  });
+  const paperLoop = new PaperTradingExecutionLoop({ initialCapital: 1_000_000, restoredState });
+  const env = testEnv(token, port);
+  delete env.NUSA_CLOUD_STATE_DB_PATH;
+  const handle = startCloudRuntime(env, fixedProvider, { hydrate() {} }, undefined, undefined, undefined, paperLoop);
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 2_100));
+    const body = await loadOperations(handle, token);
+    assert.ok(body.operations.heartbeat.lastHeartbeatAt > staleAt + 15_000, "the process heartbeat is current");
+    assert.equal(body.portfolio.observedAt, new Date(staleAt).toISOString(), "the PAPER account projection remains stale");
+    assert.equal(body.generatedAt, staleAt, "snapshot freshness follows the stalled source projection");
+    assert.throws(() => validatePersonalPaperOperationsSnapshot(body, Date.now(), 15_000), /stale/);
+  } finally {
+    await handle.stop();
+  }
+});
 
 test("read-only portfolio representative skips a closed position sorted before an open position", async () => {
   const token = ["p8", "open", "representative", "position", "fixture"].join("-");

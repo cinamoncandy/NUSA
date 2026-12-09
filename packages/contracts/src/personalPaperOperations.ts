@@ -455,11 +455,16 @@ const OPTIONAL_PAPER_PROJECTION_FIELDS = ["closedTrades", "positions", "riskSumm
 function retainMostRecentOrders(orders: readonly PersonalPaperOrderProjection[], count: number): readonly PersonalPaperOrderProjection[] {
   if (count <= 0) return [];
   if (count >= orders.length) return orders;
-  return orders
-    .map((order, index) => ({ order, index, filledAt: Date.parse(order.filledAt) }))
-    .sort((left, right) => left.filledAt - right.filledAt || left.index - right.index)
+  const indexed = orders.map((order, index) => ({ order, index, filledAt: Date.parse(order.filledAt) }));
+  // The server keeps source recency order among equal timestamps (newest first).
+  // For selection, put older source rows first so the newest tied rows are in the suffix.
+  const retained = indexed
+    .sort((left, right) => left.filledAt - right.filledAt || right.index - left.index)
     .slice(-count)
+    // Restore the presentation order after choosing the retained rows.
+    .sort((left, right) => left.filledAt - right.filledAt || left.index - right.index)
     .map(({ order }) => order);
+  return retained;
 }
 
 function omitOptionalPaperProjections(snapshot: PersonalPaperOperationsSnapshot): PersonalPaperOperationsSnapshot {

@@ -289,16 +289,27 @@ const auditHttpResponse = (
 
 type PrivatePaperOperationField = "closedTrades" | "positions" | "riskSummary" | "strategyStats";
 
-const ANONYMOUS_PRIVATE_PAPER_OPERATION_FIELDS: ReadonlySet<string> = new Set([
-  "closedTrades",
-  "positions",
-  "riskSummary",
-  "strategyStats"
+const ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS: ReadonlySet<string> = new Set([
+  "schemaVersion",
+  "generatedAt",
+  "mode",
+  "health",
+  "readyForPaperOperations",
+  "dashboard",
+  "research",
+  "ai",
+  "operations",
+  "portfolio",
+  "orders",
+  "markets",
+  "paperLearning",
+  "liveAuthority",
+  "productionMutationAllowed"
 ]);
 
-function omitPrivatePaperOperationFields<T extends object>(snapshot: T): Omit<T, PrivatePaperOperationField> {
+function projectAnonymousPaperOperations<T extends object>(snapshot: T): Omit<T, PrivatePaperOperationField> {
   return Object.freeze(Object.fromEntries(
-    Object.entries(snapshot).filter(([key]) => !ANONYMOUS_PRIVATE_PAPER_OPERATION_FIELDS.has(key))
+    Object.entries(snapshot).filter(([key]) => ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS.has(key))
   )) as Omit<T, PrivatePaperOperationField>;
 }
 
@@ -1053,9 +1064,8 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
           tokenVerifier: observationTokenVerifier,
           loadSnapshot: principal => {
             const snapshot = loadSnapshot(principal);
-            // Anonymous observation preserves the existing public operations projection, but the
-            // new account-level trade, position, Risk and strategy fields are authentication-only.
-            return servedAnonymously ? omitPrivatePaperOperationFields(snapshot) : snapshot;
+            // Unknown and future fields stay private unless they are explicitly approved here.
+            return servedAnonymously ? projectAnonymousPaperOperations(snapshot) : snapshot;
           }
         }));
         return;

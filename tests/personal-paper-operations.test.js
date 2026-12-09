@@ -206,6 +206,19 @@ test("omits optional projections and trims only the oldest orders when history e
   assert.ok(Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES);
 });
 
+test("payload trimming preserves newest source order when equal fill timestamps collide", () => {
+  const tiedAt = "2026-12-08T12:00:00.000Z";
+  const orders = Array.from({ length: 1_500 }, (_, index) => ({
+    id: `tie-${String(index).padStart(4, "0")}-${"x".repeat(70)}`, market: "KRW-BTC", side: "BUY", quantity: 0.00123456, price: 95_000_000, fee: 58.52,
+    filledAt: tiedAt, status: "FILLED",
+    fills: [0, 1].map((fillIndex) => ({ id: `tie-fill-${String(index * 2 + fillIndex).padStart(4, "0")}-${"y".repeat(70)}`, quantity: 0.00061728, price: 95_000_000, filledAt: tiedAt }))
+  }));
+  const value = snapshot({ orders });
+  assert.ok(value.orders.length < orders.length, "the oversized history is trimmed");
+  assert.equal(value.orders[0].id, orders[0].id, "the earliest source row is newest when fill times tie");
+  assert.equal(value.orders.at(-1).id, orders[value.orders.length - 1].id, "the retained window is the newest source prefix");
+});
+
 test("caps the serialized PAPER operations response at 512 KiB", () => {
   assert.throws(() => snapshot({ dashboard: { headline: "x".repeat(MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) } }), /exceeds 512 KiB/);
 });

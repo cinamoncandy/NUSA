@@ -211,9 +211,13 @@ const MAX_READ_ONLY_PAPER_OPERATION_ORDERS = 1_000;
 
 export function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperOrderProjection[] {
   if (paperSnapshot == null) return [];
-  const recentOrders = [...paperSnapshot.orders]
-    .sort((left, right) => left.filledAt - right.filledAt || left.id.localeCompare(right.id))
-    .slice(-MAX_READ_ONLY_PAPER_OPERATION_ORDERS);
+  // Paper account state is newest-first. Select the newest rows before sorting for
+  // presentation so equal fill timestamps cannot let an ID reorder discard newer orders.
+  const recentOrders = paperSnapshot.orders
+    .slice(0, MAX_READ_ONLY_PAPER_OPERATION_ORDERS)
+    .map((order, sequence) => ({ order, sequence }))
+    .sort((left, right) => left.order.filledAt - right.order.filledAt || left.sequence - right.sequence)
+    .map(({ order }) => order);
   const recentOrderIds = new Set(recentOrders.map((order) => order.id));
   const fillsByOrder = new Map<string, typeof paperSnapshot.fills[number][]>();
   for (const fill of paperSnapshot.fills) {
@@ -235,8 +239,9 @@ export function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecut
   }));
 }
 
-export function derivePersonalPaperOperationsGeneratedAt(dashboardGeneratedAt: number, heartbeatLastHeartbeatAt: number, riskEvaluatedAt?: number): number {
-  return Math.max(dashboardGeneratedAt, heartbeatLastHeartbeatAt, riskEvaluatedAt ?? 0);
+export function derivePersonalPaperOperationsGeneratedAt(dashboardGeneratedAt: number, riskEvaluatedAt?: number): number {
+  // Process liveness is not evidence that the PAPER/dashboard projection is current.
+  return Math.max(dashboardGeneratedAt, riskEvaluatedAt ?? 0);
 }
 
 export function buildReadOnlyRiskSummary(lossLimit: PersonalPaperLossLimit | undefined): PersonalPaperRiskSummaryProjection | undefined {
@@ -973,7 +978,7 @@ export function startCloudRuntime(
     const learningRuntimeStatus = classifyPaperLearningRuntimeStatus({ hasRuntimeHaltReason: runtimeHaltReasons.length > 0, lastError: heartbeat.lastError, autoRunning, transport });
     const primaryMarket = latestTickers.get(config.upbitMarkets[0] ?? "");
     const runtimeHeartbeat = readHeartbeat();
-    const generatedAt = derivePersonalPaperOperationsGeneratedAt(dashboard.generatedAt, heartbeat.lastHeartbeatAt, runtimeHeartbeat.lossLimit?.evaluatedAt);
+    const generatedAt = derivePersonalPaperOperationsGeneratedAt(dashboard.generatedAt, runtimeHeartbeat.lossLimit?.evaluatedAt);
     const paperLearning = { schemaVersion: 1 as const, mode: "PAPER" as const, readOnly: true as const, liveAuthority: "NONE" as const, productionMutationAllowed: false as const, runtimeStatus: learningRuntimeStatus, generatedAt, events: buildPaperLearningReadOnlyProjection(paperLearningRecorder.replay(), 250) };
     const riskSummary = buildReadOnlyRiskSummary(runtimeHeartbeat.lossLimit);
     const closedTrades = buildReadOnlyClosedTrades(paperSnapshot);

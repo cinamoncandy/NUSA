@@ -33,7 +33,8 @@ test("a malformed or wrong credential is rejected and never downgraded to anonym
     closedTrades: Object.freeze([]),
     positions: Object.freeze([Object.freeze({ symbol: "KRW-BTC", quantity: 7, averagePrice: 11, markPrice: 12, unrealizedPnl: 7 })]),
     riskSummary: Object.freeze({ evaluatedAt: 123, consecutiveLosses: 4 }),
-    strategyStats: Object.freeze([])
+    strategyStats: Object.freeze([]),
+    futurePrivateField: Object.freeze({ accountSecret: "must-not-be-public" })
   });
   const handle = startCloudDashboardServer({ port: 42331, tokenVerifier: verifier, loadDashboard: () => { throw new Error("not used"); }, loadPaperOperations: () => privateFields });
   try {
@@ -49,6 +50,7 @@ test("a malformed or wrong credential is rejected and never downgraded to anonym
     for (const field of ["closedTrades", "positions", "riskSummary", "strategyStats"]) {
       assert.equal(Object.hasOwn(anonymousBody, field), false, `anonymous response includes ${field}`);
     }
+    assert.equal(Object.hasOwn(anonymousBody, "futurePrivateField"), false, "unknown future fields are private by default");
 
     const authenticated = await get(handle.port ?? 42331, "/api/paper-operations", { authorization: "Bearer owner-token" });
     assert.equal(authenticated.status, 200);
@@ -56,5 +58,6 @@ test("a malformed or wrong credential is rejected and never downgraded to anonym
     for (const field of ["closedTrades", "positions", "riskSummary", "strategyStats"]) {
       assert.deepEqual(authenticatedBody[field], privateFields[field], `authenticated response omits ${field}`);
     }
+    assert.deepEqual(authenticatedBody.futurePrivateField, privateFields.futurePrivateField, "authenticated response retains owner-only future fields");
   } finally { await handle.close?.(); handle.stop?.(); }
 });
