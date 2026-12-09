@@ -227,6 +227,42 @@ jobs:
           test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
           test "$main" = "$AUDITED_BASE"
 
+      - name: Mint status-only token to invalidate prior same-head authorization
+        id: release_status_token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.NUSA_RELEASE_AUTH_APP_ID }}
+          private-key: ${{ secrets.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-statuses: write
+
+      - name: Revoke any prior same-head release authorization before gates
+        id: invalidate_previous_authorization
+        env:
+          AUTH_GH_TOKEN: ${{ steps.release_status_token.outputs.token }}
+          AUTH_CONTEXT: nusa/release-authorized
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-fA-F]{40}$ ]]
+          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+          expected_creator='nusa-release-authority[bot]'
+          status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=failure -f context="$AUTH_CONTEXT" -f description="new deterministic Release attempt invalidates prior authorization" -f target_url="$expected_target_url")"
+          status_id="$(jq -r '.id // empty' <<<"$status")"
+          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
+          observed_status=""
+          for attempt in 1 2 3 4 5; do
+            candidate=""
+            if candidate="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100" --jq ".[] | select(.id == $status_id)")"; then
+              if [ -n "$candidate" ]; then observed_status="$candidate"; break; fi
+            fi
+            echo "prior authorization invalidation $status_id not yet visible (read $attempt of 5)"
+            if [ "$attempt" -lt 5 ]; then sleep 2; fi
+          done
+          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
+          echo "Prior $AUTH_CONTEXT status invalidated and re-read on exact head $EXPECTED_HEAD before gate evaluation."
+
       - name: Enforce canonical P0 Release serialization
         env:
           GH_TOKEN: ${{ github.token }}
@@ -248,61 +284,55 @@ jobs:
           console.log(`Canonical P0 #903 serialization permits PR #${pull.number} to close active repair #${active.number}`);
           NODE
 
-      - name: Verify durable control-plane Release clearance
+      - name: Read reversed Worker release-control shadow 1
         id: worker_check_1
+        continue-on-error: true
+        timeout-minutes: 1
         env:
           NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
         run: |
-          cat > "$RUNNER_TEMP/nusa-release-control-check.mjs" <<'NODE'
-          const fail = (message) => { console.error(message); process.exit(1); };
-          const oidcUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
-          const oidcRequestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-          if (!oidcUrl || !oidcRequestToken) fail('GitHub OIDC environment is unavailable');
-          const tokenUrl = new URL(oidcUrl);
-          tokenUrl.searchParams.set('audience', 'nusa-autopilot');
-          const oidcResponse = await fetch(tokenUrl, { headers: { authorization: `Bearer ${oidcRequestToken}`, accept: 'application/json' } });
-          if (!oidcResponse.ok) fail(`OIDC token request failed: ${oidcResponse.status}`);
-          const oidcBody = await oidcResponse.json();
-          if (typeof oidcBody.value !== 'string' || !oidcBody.value) fail('OIDC token missing');
-          const payload = { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE };
-          const response = await fetch(process.env.NUSA_RELEASE_CONTROL_URL, { method: 'POST', headers: { authorization: `Bearer ${oidcBody.value}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-          const body = await response.json().catch(() => ({}));
-          if (!response.ok) fail(`Durable Release control rejected: ${response.status} ${body.error || 'UNKNOWN'}`);
-          if (body.accepted !== true || body.status !== 'RELEASE_CONTROL_CLEAR' || body.repository !== payload.repository || body.prNumber !== payload.prNumber || String(body.headSha || '').toLowerCase() !== payload.headSha.toLowerCase() || String(body.baseSha || '').toLowerCase() !== payload.baseSha.toLowerCase() || body.globalReleaseFreeze !== false || !['NONE', 'CLEARED'].includes(body.holdState)) fail('Durable Release control proof invalid');
-          if (body.liveAuthority !== 'NONE' || body.productionMutationAllowed !== false || body.aiAuthority !== 'ZERO_AUTHORITY') fail('Durable Release control safety invariant mismatch');
-          console.log(`Durable Release control CLEAR: pr=${payload.prNumber} head=${payload.headSha} base=${payload.baseSha} hold=${body.holdState}`);
-          NODE
-          node "$RUNNER_TEMP/nusa-release-control-check.mjs"
+          set -euo pipefail
+          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
+          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
+          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
 
-      - name: Shadow release-control check 1 (non-gating, never fails the job)
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 2
+      - name: Enforce authoritative release-control gate 1 from audited base
+        id: release_gate_1
         env:
-          WORKER_OUTCOME: ${{ steps.worker_check_1.outcome }}
+          WORKER_DECISION: ${{ steps.worker_check_1.outputs.decision }}
         run: |
-          set +e
-          # S2 shadow (docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md): the Worker stays authoritative. The replacement reads
-          # config/release-control.json and its checker from the AUDITED BASE sha (never the PR head) and only prints a comparison.
-          rm -f "$RUNNER_TEMP/release-control.json" "$RUNNER_TEMP/release-control-check.js"
-          if ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/config/release-control.json?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control.json.tmp" 2>/dev/null \
-            || ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-check.js?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control-check.js.tmp" 2>/dev/null; then
-            echo "RELEASE_CONTROL_SHADOW check=1 match=na reason=base_files_not_readable"
-            exit 0
-          fi
-          mv "$RUNNER_TEMP/release-control.json.tmp" "$RUNNER_TEMP/release-control.json"
-          mv "$RUNNER_TEMP/release-control-check.js.tmp" "$RUNNER_TEMP/release-control-check.js"
-          # The fetched checker is reviewed main code; it still runs with an empty environment so it cannot see the job token.
-          RESULT="$(timeout 20 env -i PATH="$PATH" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$RUNNER_TEMP/release-control-check.js" "$RUNNER_TEMP/release-control.json" 2>/dev/null | tail -1)"
-          case "$RESULT" in decision=CLEAR*) SHADOW=CLEAR;; *) SHADOW=BLOCK;; esac
-          case "$WORKER_OUTCOME" in
-            success) WORKER=CLEAR;;
-            failure) WORKER=BLOCK;;
-            *) echo "RELEASE_CONTROL_SHADOW check=1 match=na worker_outcome=$WORKER_OUTCOME"; exit 0;;
-          esac
-          if [ "$SHADOW" = "$WORKER" ]; then MATCH=true; else MATCH=false; fi
-          echo "RELEASE_CONTROL_SHADOW check=1 match=$MATCH worker=$WORKER shadow=$SHADOW pr=$PR_NUMBER detail=${RESULT:-no_result}"
-          exit 0
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-control-gate-1"
+          mkdir -p "$dir"
+          for pair in \
+            'scripts/release-control-check.js:release-control-check.js' \
+            'scripts/release-control-gate.js:release-control-gate.js' \
+            'config/release-control.json:first.json' \
+            'config/release-control.json:second.json'; do
+            source_path="${pair%%:*}"; target_name="${pair#*:}"
+            if [ "$target_name" = "first.json" ]; then ref_file="$dir/first.json"; elif [ "$target_name" = "second.json" ]; then ref_file="$dir/second.json"; else ref_file="$dir/$target_name"; fi
+            timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$source_path?ref=$AUDITED_BASE" > "$ref_file"
+          done
+          test "$(wc -c < "$dir/first.json")" -le 16384
+          test "$(wc -c < "$dir/second.json")" -le 16384
+          test "$(wc -c < "$dir/release-control-check.js")" -le 65536
+          test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
+          main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
+          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
+          const fs = require('node:fs');
+          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
+          const input = {
+            firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
+            secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
+            auditedBase: process.env.AUDITED_BASE,
+            mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
+            identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
+            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
+          };
+          fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
+          NODE
+          timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
 
       - name: Mint dedicated release authority token
         id: release_authority_token
@@ -312,6 +342,9 @@ jobs:
           private-key: ${{ secrets.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: write
 
       - name: Publish exact-head release authorization
         id: authorize
@@ -334,8 +367,8 @@ jobs:
           expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
           expected_creator='nusa-release-authority[bot]'
+          echo 'authorization_attempted=true' >> "$GITHUB_OUTPUT"
           status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=success -f context="$AUTH_CONTEXT" -f description="canonical Audit PASS; pr=$PR_NUMBER; base=$AUDITED_BASE" -f target_url="$expected_target_url")"
-          echo 'published=true' >> "$GITHUB_OUTPUT"
           status_id="$(jq -r '.id // empty' <<<"$status")"
           jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
           # Read-after-write: the commit status list can lag a moment behind the POST. Discard output from a failed gh command,
@@ -357,41 +390,55 @@ jobs:
           jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
           echo "Dedicated release authority published and re-read $AUTH_CONTEXT on exact head $EXPECTED_HEAD for audited base $AUDITED_BASE"
 
-      - name: Re-verify durable control-plane clearance before merge
+      - name: Read reversed Worker release-control shadow 2
         id: worker_check_2
+        continue-on-error: true
+        timeout-minutes: 1
         env:
           NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
-        run: node "$RUNNER_TEMP/nusa-release-control-check.mjs"
-
-      - name: Shadow release-control check 2 (non-gating, never fails the job)
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          WORKER_OUTCOME: ${{ steps.worker_check_2.outcome }}
         run: |
-          set +e
-          # S2 shadow (docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md): the Worker stays authoritative. The replacement reads
-          # config/release-control.json and its checker from the AUDITED BASE sha (never the PR head) and only prints a comparison.
-          rm -f "$RUNNER_TEMP/release-control.json" "$RUNNER_TEMP/release-control-check.js"
-          if ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/config/release-control.json?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control.json.tmp" 2>/dev/null \
-            || ! timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-check.js?ref=$AUDITED_BASE" > "$RUNNER_TEMP/release-control-check.js.tmp" 2>/dev/null; then
-            echo "RELEASE_CONTROL_SHADOW check=2 match=na reason=base_files_not_readable"
-            exit 0
-          fi
-          mv "$RUNNER_TEMP/release-control.json.tmp" "$RUNNER_TEMP/release-control.json"
-          mv "$RUNNER_TEMP/release-control-check.js.tmp" "$RUNNER_TEMP/release-control-check.js"
-          # The fetched checker is reviewed main code; it still runs with an empty environment so it cannot see the job token.
-          RESULT="$(timeout 20 env -i PATH="$PATH" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$RUNNER_TEMP/release-control-check.js" "$RUNNER_TEMP/release-control.json" 2>/dev/null | tail -1)"
-          case "$RESULT" in decision=CLEAR*) SHADOW=CLEAR;; *) SHADOW=BLOCK;; esac
-          case "$WORKER_OUTCOME" in
-            success) WORKER=CLEAR;;
-            failure) WORKER=BLOCK;;
-            *) echo "RELEASE_CONTROL_SHADOW check=2 match=na worker_outcome=$WORKER_OUTCOME"; exit 0;;
-          esac
-          if [ "$SHADOW" = "$WORKER" ]; then MATCH=true; else MATCH=false; fi
-          echo "RELEASE_CONTROL_SHADOW check=2 match=$MATCH worker=$WORKER shadow=$SHADOW pr=$PR_NUMBER detail=${RESULT:-no_result}"
-          exit 0
+          set -euo pipefail
+          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
+          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
+          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
+
+      - name: Enforce authoritative release-control gate 2 from audited base before merge
+        id: release_gate_2
+        env:
+          WORKER_DECISION: ${{ steps.worker_check_2.outputs.decision }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-control-gate-2"
+          mkdir -p "$dir"
+          for pair in \
+            'scripts/release-control-check.js:release-control-check.js' \
+            'scripts/release-control-gate.js:release-control-gate.js' \
+            'config/release-control.json:first.json' \
+            'config/release-control.json:second.json'; do
+            source_path="${pair%%:*}"; target_name="${pair#*:}"
+            if [ "$target_name" = "first.json" ]; then ref_file="$dir/first.json"; elif [ "$target_name" = "second.json" ]; then ref_file="$dir/second.json"; else ref_file="$dir/$target_name"; fi
+            timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$source_path?ref=$AUDITED_BASE" > "$ref_file"
+          done
+          test "$(wc -c < "$dir/first.json")" -le 16384
+          test "$(wc -c < "$dir/second.json")" -le 16384
+          test "$(wc -c < "$dir/release-control-check.js")" -le 65536
+          test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
+          main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
+          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" node - <<'NODE'
+          const fs = require('node:fs');
+          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
+          const input = {
+            firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
+            secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
+            auditedBase: process.env.AUDITED_BASE,
+            mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
+            identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
+            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
+          };
+          fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
+          NODE
+          timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
 
       - name: Re-verify authorization is still current before merge
         run: |
@@ -519,24 +566,30 @@ jobs:
           echo 'productionMutationAllowed=false'
           echo 'aiAuthority=ZERO_AUTHORITY'
 
-      - name: Revoke authorization if merge preflight blocks activation
-        if: ${{ steps.merge_preflight.outputs.merge_ready == 'false' && steps.authorize.outputs.published == 'true' }}
+      - name: Revoke authorization unless exact-head merge is verified
+        if: ${{ always() && steps.authorize.outputs.authorization_attempted == 'true' && steps.merge.outputs.merged_main == '' }}
         env:
-          AUTH_GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
+          AUTH_GH_TOKEN: ${{ steps.release_status_token.outputs.token }}
           AUTH_CONTEXT: nusa/release-authorized
         run: |
           set -euo pipefail
-          GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=failure -f context="$AUTH_CONTEXT" -f description="canonical Release blocked before merge preflight" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
-
-      - name: Revoke authorization if exact-head merge did not complete
-        if: ${{ failure() && steps.authorize.outputs.published == 'true' }}
-        env:
-          AUTH_GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
-          AUTH_CONTEXT: nusa/release-authorized
-        run: |
-          set -euo pipefail
-          GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=failure -f context="$AUTH_CONTEXT" -f description="canonical Release invalidated before verified merge" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
-          echo "Invalidated $AUTH_CONTEXT on $EXPECTED_HEAD after release-path failure."
+          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+          expected_creator='nusa-release-authority[bot]'
+          status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD" -f state=failure -f context="$AUTH_CONTEXT" -f description="canonical Release invalidated before verified merge" -f target_url="$expected_target_url")"
+          status_id="$(jq -r '.id // empty' <<<"$status")"
+          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
+          observed_status=""
+          for attempt in 1 2 3 4 5; do
+            candidate=""
+            if candidate="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100" --jq ".[] | select(.id == $status_id)")"; then
+              if [ -n "$candidate" ]; then observed_status="$candidate"; break; fi
+            fi
+            echo "authorization revocation $status_id not yet visible (read $attempt of 5)"
+            if [ "$attempt" -lt 5 ]; then sleep 2; fi
+          done
+          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
+          echo "Invalidated $AUTH_CONTEXT on $EXPECTED_HEAD because the audited exact-head merge did not verify."
 
       - name: Start canonical post-merge main CI
         if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' && steps.merge.outcome == 'success' }}

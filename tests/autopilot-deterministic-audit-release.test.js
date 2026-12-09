@@ -217,7 +217,8 @@ test("Release preflights expected review blocks before merge API and keeps them 
   const preflightIndex = workflow.indexOf("Preflight protected-branch mergeability");
   const mergeIndex = workflow.indexOf("Canonical expected-head merge");
   assert.ok(preflightIndex >= 0 && mergeIndex > preflightIndex);
-  assert.match(workflow, /Revoke authorization if merge preflight blocks activation/);
+  assert.match(workflow, /Revoke authorization unless exact-head merge is verified/);
+  assert.match(workflow, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
 });
 
 test("a transient GitHub API failure in the merge step retries instead of ending the release path", () => {
@@ -230,38 +231,57 @@ test("a transient GitHub API failure in the merge step retries instead of ending
   assert.match(merge, /\[ "\$base" = "\$AUDITED_BASE" \]/, "the read-back still requires the audited base");
 });
 
-test("S2 shadow release-control steps never gate the merge and read from the audited base", () => {
+test("S3b Worker checks are read-only shadow observations and never fail the release job", () => {
   const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
-  const shadowSteps = releaseJob.split(/\r?\n      - name: /).filter((step) => step.startsWith("Shadow release-control check"));
+  const shadowSteps = releaseJob.split(/\r?\n      - name: /).filter((step) => step.startsWith("Read reversed Worker release-control shadow"));
   assert.equal(shadowSteps.length, 2);
   for (const step of shadowSteps) {
     assert.match(step, /continue-on-error: true/);
-    assert.match(step, /if: \$\{\{ always\(\) \}\}/);
+    assert.match(step, /timeout-minutes: 1/);
     assert.match(step, /\?ref=\$AUDITED_BASE/);
-    assert.doesNotMatch(step, /\?ref=\$EXPECTED_HEAD|exit 1|curl|workers\.dev/);
+    assert.match(step, /env -i PATH="\$PATH"/);
+    assert.doesNotMatch(step, /exit 1|release_authority_token|secrets\./);
   }
   assert.match(releaseJob, /id: worker_check_1/);
   assert.match(releaseJob, /id: worker_check_2/);
-  // The Worker call stays authoritative: both Worker steps are unchanged except for the added id.
+  assert.match(releaseJob, /Enforce authoritative release-control gate 1 from audited base/);
+  assert.match(releaseJob, /Enforce authoritative release-control gate 2 from audited base before merge/);
+  assert.match(releaseJob, /WORKER_DECISION/);
+  assert.match(fs.readFileSync("scripts/release-control-worker-shadow.js", "utf8"), /decision=\$\{decision\}/);
+  // The existing Worker endpoint is still called only as a reversed shadow.
   assert.equal((releaseJob.match(/nusa-autopilot\.desporin12\.workers\.dev\/control-plane\/release-check/g) || []).length, 2);
 });
 
-test("S2 shadow steps are bounded, run before the release token is minted, and isolate the fetched checker", () => {
+test("S3b reads the audited base twice at each gate and compares main after the second read", () => {
   const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
   const steps = releaseJob.split(/\r?\n      - name: /);
-  const mintIndex = steps.findIndex((step) => step.startsWith("Mint dedicated release authority token"));
-  const shadowIndexes = steps.map((step, index) => (step.startsWith("Shadow release-control check") ? index : -1)).filter((index) => index >= 0);
-  assert.equal(shadowIndexes.length, 2);
-  assert.ok(shadowIndexes[0] < mintIndex && shadowIndexes[1] > mintIndex, "shadow 1 before the mint, shadow 2 after the second Worker call");
-  for (const index of shadowIndexes) {
-    const step = steps[index];
-    assert.match(step, /timeout-minutes: 2/);
-    assert.match(step, /timeout 20 gh api/);
-    assert.match(step, /timeout 20 env -i PATH="\$PATH"/);
-    assert.match(step, /match=na reason=base_files_not_readable/);
-    assert.match(step, /success\) WORKER=CLEAR;;\s+failure\) WORKER=BLOCK;;/);
-    assert.doesNotMatch(step, /RELEASE_AUTH|release_authority_token|secrets\./);
+  const gateSteps = steps.filter((step) => step.startsWith("Enforce authoritative release-control gate"));
+  assert.equal(gateSteps.length, 2);
+  for (const step of gateSteps) {
+    assert.equal((step.match(/config\/release-control\.json\?ref=\$AUDITED_BASE/g) || []).length, 0, "path is formed from the source_path loop");
+    assert.match(step, /config\/release-control\.json:first\.json/);
+    assert.match(step, /config\/release-control\.json:second\.json/);
+    assert.match(step, /scripts\/release-control-check\.js:release-control-check\.js/);
+    assert.match(step, /scripts\/release-control-gate\.js:release-control-gate\.js/);
+    assert.match(step, /branches\/main/);
+    assert.match(step, /main_after_second_read/);
+    assert.match(step, /timeout 20 env -i PATH="\$PATH" node .*release-control-gate\.js/);
+    assert.doesNotMatch(step, /\?ref=\$EXPECTED_HEAD/);
   }
+  assert.match(releaseJob, /Revoke any prior same-head release authorization before gates/);
+  assert.match(releaseJob, /permission-statuses: write/);
+  assert.match(releaseJob, /state=failure/);
+  const revoke = releaseJob.indexOf("Revoke any prior same-head release authorization before gates");
+  const reverify = releaseJob.indexOf("Re-verify expected head and audited base");
+  const worker1 = releaseJob.indexOf("Read reversed Worker release-control shadow 1");
+  const gate1 = releaseJob.indexOf("Enforce authoritative release-control gate 1");
+  const publish = releaseJob.indexOf("Publish exact-head release authorization");
+  const worker2 = releaseJob.indexOf("Read reversed Worker release-control shadow 2");
+  const gate2 = releaseJob.indexOf("Enforce authoritative release-control gate 2");
+  const merge = releaseJob.indexOf("Canonical expected-head merge");
+  const authorizeStep = releaseJob.slice(publish, worker2);
+  assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < publish && publish < worker2 && worker2 < gate2 && gate2 < merge);
 });
 
 test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {

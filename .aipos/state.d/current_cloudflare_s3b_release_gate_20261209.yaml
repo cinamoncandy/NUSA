@@ -1,0 +1,21 @@
+current_cloudflare_s3b_release_gate_20261209:
+  work_order: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+  status: LOCAL_VALIDATED_DRAFT_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+  base_sha: ac8e78e05a53e2e68689840126015e4edfef955b
+  implementation_commit: pending
+  scope: "Make the audited Git release-control file authoritative twice before merge; Worker retained only as a validated explicit-block shadow."
+  owner_start: "S3b 시작 (2026-12-09)"
+  rehearsal: RELEASE_CONTROL_REHEARSAL_PASS_CASES_32_RUN_46138334043
+  focused_tests: PASS_62_OF_62_SYNTHETIC_AND_WORKFLOW_CONTRACT
+  workflow_validation: PASS_YAML_BASH_ACTION_INPUTS_ACTION_PINS_AUTHORITY_MAP
+  cloudflare_deploy_or_promotion: NONE
+  first_hosted_s3b_run: PENDING_OWNER_HAND_MERGE
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    realOrderAuthority: false
+    aiAuthority: ZERO_AUTHORITY
+    fail_closed: true
+  next: "Run AIPOS/repository validators, commit and push, open a Draft PR, then wait for exact-head CI and independent non-author review. Owner hand-merges protected paths; no Cloudflare deploy or promotion."

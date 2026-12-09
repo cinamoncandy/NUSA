@@ -1,6 +1,6 @@
 # Cloudflare removal S3: design of the switch from the Worker's release check to the file in git (2026-11-20)
 
-Status: DESIGN, not an approval; nothing here changes the merge path, the Worker or any workflow. Follows `docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md` (S2 shadow merged as #3204). Phase S3 of `docs/PROPOSAL_SIMPLIFICATION_2026-11-14.md`.
+Status: DESIGN plus the S3b Draft implementation record below. This document does not authorize Ready, merge, deploy, or promotion. Follows `docs/CLOUDFLARE_REMOVAL_S2_DESIGN_2026-11-19.md` (S2 shadow merged as #3204). Phase S3 of `docs/PROPOSAL_SIMPLIFICATION_2026-11-14.md`.
 Safety unchanged: PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`, Release=HOLD, orders OFF.
 
 ## 1. Where S2 stands (read 2026-11-20)
@@ -35,14 +35,14 @@ Run on a throwaway branch or a dispatch-only copy of the workflow, never on a re
 | 11 | two audits of the same PR at once, or a re-run after a new HOLD | each run reads on its own; an old `nusa/release-authorized` status is revoked or expires and cannot carry over (read the revoke steps in the workflow and check them) |
 | 12 | after the switch: the Worker unreachable, or the Worker says HOLD while the replacement says CLEAR | the replacement decides; the disagreement is printed. During the reversed-shadow period a Worker HOLD also refuses (the stricter option), so a disagreement can only block, never release. Decided here so it is not left open |
 
-The rehearsal output (the printed lines, no secrets) is recorded in an evidence PR before S3b is merged. A case that passes is a bug in the replacement and stops S3b.
+The dispatch-only rehearsal output (the printed lines, no secrets) is recorded in `docs/RELEASE_CONTROL_REHEARSAL_EVIDENCE_2026-11-28.md` before S3b is merged. A refusal case that passes is a bug in the replacement and stops S3b. This rehearsal does not exercise the canonical workflow glue or status writes; those require local workflow-contract checks before S3b and observation of the first normal post-switch audit run.
 
 ## 4. Why it is safe to try, and what can go wrong
 
 - The file is read from the **audited base**, so a PR cannot clear its own gate; with the path rule, it cannot edit the gate and merge itself either.
 - Fail closed everywhere: any doubt means the merge stops. The cost of a wrong refusal is a blocked merge that the owner can see and fix; the cost of a wrong clearance would be an unchecked release, so the design accepts false refusals and no false clearances.
 - Residual risk: the Worker's freeze lives in its deployed configuration, which a main merge can currently redeploy, so today's freeze is not owner-only either. The file plus the path rule is stricter, but only as strong as branch protection and merge permissions. The owner and the agents act as the same GitHub account, so a label or comment cannot prove that the owner did something; the control is the path rule plus the owner's own merge under a relaxed protection.
-- The release bot `nusa-release-authority` must keep merging normal PRs. S3b's PR must include a real PR that goes through the new check and merges (a docs-only PR after the switch) as its proof, and the owner reads that run.
+- The release bot `nusa-release-authority` must keep merging normal PRs. The owner reads the first normal post-switch PR that goes through the new check (a docs-only PR is sufficient) and verifies the exact-head decision and absence of any Cloudflare deployment or promotion. That hosted run is post-merge evidence; it is not a prerequisite that can be embedded into the S3b PR before S3b itself is merged.
 
 ## 5. Freeze, rollback and who sets the freeze
 
@@ -62,8 +62,18 @@ The rehearsal output (the printed lines, no secrets) is recorded in an evidence 
 
 ## 6b. Rehearsal status (2026-11-20)
 
-The decisions of the gate itself (cases 1-10 and 12, including the repeated key and the stale base) are implemented as a pure, unwired function `scripts/release-control-gate.js` with 14 tests (`tests/release-control-gate.test.js`), so the rule is fixed before any switch. Case 11 (concurrent audits, a stale `nusa/release-authorized` status) and the workflow glue (reading the file twice from the audited base, comparing the main head, feeding the Worker answer) are workflow behaviour and are checked in S3b by reading the workflow and by the first real run. When S3b wires the gate, `scripts/release-control-gate.js` must be added to the protected paths of `scripts/release-control-path-rule.js` (an owner-merged change under the temporary protection relaxation).
+The decisions of the gate itself (cases 1-10 and 12, including the repeated key and the stale base) are implemented as a pure function `scripts/release-control-gate.js`. The dispatch-only rehearsal ran from main as GitHub run `46138334043` on 2026-11-28 and printed `RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32`; its output is recorded in `docs/RELEASE_CONTROL_REHEARSAL_EVIDENCE_2026-11-28.md`. It made no status write or merge.
+
+## 6c. S3b Draft implementation status (2026-12-09)
+
+Owner start word received: `S3b 시작`. Draft work is tracked by `WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE` on branch `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on main `ac8e78e05a53e2e68689840126015e4edfef955b`.
+
+The candidate wires the Git file as the authoritative gate twice per release attempt. Each evaluation reads `config/release-control.json` twice from the immutable audited base, then compares the current main head. The gate and Worker-shadow helper are fetched from that same audited base. The existing Worker request remains read-only and can only add a validated explicit freeze/HOLD refusal; Worker clearance or unavailability cannot grant authority. A status-only App token writes and reads back a failure on the exact head before gate evaluation, success is published only after the first gate passes, and an always-run failure-status cleanup invalidates an unmerged authorization.
+
+The PR also protects `scripts/release-control-gate.js` and `scripts/release-control-worker-shadow.js` under the S3a owner-only path rule. The PR changes protected release paths, so it is intended for a Draft review and owner hand-merge after exact-head CI and independent non-author review. No PR Ready transition, merge, Cloudflare deploy, Worker update, Cloudflare promotion, or S4 deletion has been performed by this implementation.
+
+Local synthetic tests and static workflow checks cover the new wiring, including same-head authorization invalidation and failure cleanup. They do not replace the first hosted workflow run. After the owner hand-merges and restores branch protection, read that first real run and verify that the S3b workflow reached the Git gate and did not trigger Cloudflare deployment or promotion. S4 remains separate and blocked until the owner confirms the Worker is no longer used and the reversed-shadow period meets the 20-decision bar.
 
 ## 7. Not done
 
-No code of S3b, no rehearsal, no switch. The Worker check is unchanged and still authoritative. S3a is PR #3232 (separate draft). Next step: S3a merged and its first real audit run read; then the rehearsal harness (a dispatch-only copy of the workflow) as its own PR with an independent review.
+Independent review, exact-head CI, Draft PR publication, the first hosted S3b run, owner hand-merge, branch-protection restoration evidence, and all S4 retirement actions remain pending. Do not treat the existing 32-case dispatch-only rehearsal as proof that GitHub status mutation or workflow glue has run.

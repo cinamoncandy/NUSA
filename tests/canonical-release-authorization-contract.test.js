@@ -18,20 +18,26 @@ test("release authorization uses a dedicated protected GitHub App boundary", () 
   assert.match(workflow, /secrets\.NUSA_RELEASE_AUTH_APP_ID/);
   assert.match(workflow, /secrets\.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY/);
   assert.match(workflow, /AUTH_CONTEXT:\s+nusa\/release-authorized/);
-  assert.doesNotMatch(workflow, /statuses:\s*write/,
+  const releasePermissions = workflow.match(/  release:\n[\s\S]*?    permissions:\n((?:      .*\n)+)/)?.[1] || "";
+  assert.ok(releasePermissions, "release job permissions must remain explicit");
+  assert.doesNotMatch(releasePermissions, /statuses:\s*write/,
     "generic GITHUB_TOKEN must not gain status-write authority");
+  assert.match(workflow, /permission-statuses:\s*write/,
+    "the dedicated status App token may write exact-head revocation statuses");
 });
 
 test("authorization is exact-head, exact-base, fail-closed, and immediately rechecked", () => {
   const firstReverify = position("pre-authorization recheck", "- name: Re-verify expected head and audited base");
   const appToken = position("dedicated App token", "- name: Mint dedicated release authority token");
   const authorize = position("authorization publisher", "- name: Publish exact-head release authorization");
-  const statusTarget = position("exact-head status target", 'statuses/$EXPECTED_HEAD');
+  const publishEnd = workflow.indexOf("\n      - name: Read reversed Worker release-control shadow 2", authorize);
+  const publishBlock = workflow.slice(authorize, publishEnd);
+  const statusTarget = publishBlock.indexOf('statuses/$EXPECTED_HEAD');
   const secondReverify = position("post-authorization recheck", "- name: Re-verify authorization is still current before merge");
   const merge = position("canonical exact-head merge", "- name: Canonical expected-head merge");
-  const revoke = position("failed merge revocation", "- name: Revoke authorization if exact-head merge did not complete");
+  const revoke = position("failed merge revocation", "- name: Revoke authorization unless exact-head merge is verified");
 
-  assert.ok(firstReverify < appToken && appToken < authorize && authorize <= statusTarget,
+  assert.ok(firstReverify < appToken && appToken < authorize && statusTarget >= 0,
     "authorization must follow release head/base validation and dedicated App token minting");
   assert.ok(statusTarget < secondReverify && secondReverify < merge && merge < revoke,
     "authorization must be rechecked before merge and revoked on merge-path failure");
@@ -47,7 +53,9 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   }
 
   assert.match(workflow, /-f state=success/);
-  assert.match(workflow, /failure\(\).*steps\.authorize\.outputs\.published == 'true'/s);
+  assert.match(workflow, /always\(\).*steps\.authorize\.outputs\.authorization_attempted == 'true'.*steps\.merge\.outputs\.merged_main == ''/s);
+  assert.match(workflow, /authorization_attempted=true/);
+  assert.match(publishBlock, /authorization_attempted=true[\s\S]*gh api --method POST/);
   assert.match(workflow, /-f state=failure/);
 });
 

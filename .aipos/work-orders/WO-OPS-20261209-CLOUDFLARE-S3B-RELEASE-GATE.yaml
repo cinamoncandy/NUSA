@@ -1,0 +1,60 @@
+id: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+title: "Cloudflare removal S3b: switch deterministic Release to the audited Git control file"
+status: IN_PROGRESS
+created: 2026-12-09
+assignee: codex
+reviewer: "independent non-author review of the exact final PR head"
+owner_decision: "2026-12-09: owner said 'S3b 시작'. S3b may proceed as a Draft implementation. Do not deploy or promote Cloudflare. Worker remains only as a temporary reversed, read-only shadow; S4 remains separate."
+base_branch: main
+base_sha_at_start: ac8e78e05a53e2e68689840126015e4edfef955b
+implementation_branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+objective: "Make config/release-control.json at the immutable audited base the authoritative fail-closed deterministic Release gate while retaining the existing Worker only as a temporary shadow that can add a validated explicit block but can never grant authority."
+prerequisite: "S3a path rule is merged; rehearsal workflow #3289 plus fix #3356 passed run 46138334043 with RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32. Protected-path changes remain owner-hand-merged after exact-head CI and independent non-author review."
+change:
+  - "Run the pure release-control gate twice: each run fetches config/release-control.json twice from AUDITED_BASE, fetches the checker and gate helper from the same immutable base, then reads current main after the second file read. Any API, size, parse, identity, safety, or stale-base doubt fails closed."
+  - "Replace authoritative Worker checks with bounded read-only Worker shadow observations. Only a valid exact-identity explicit freeze/HOLD refusal blocks; clear, unreachable, malformed, unauthorized, and mismatched responses never grant authority and are recorded as UNAVAILABLE when not trusted."
+  - "Before the gate, publish and read back a failure status on the exact head using a dedicated App token scoped only to statuses:write, so a previous same-head success cannot carry through a later gate attempt. Publish success only after gate 1 passes; gate 2 re-runs before merge."
+  - "Arm cleanup before attempting the success-status write. If authorization publication was attempted but the exact audited-head merge is not verified, always publish and read back failure on that same head, including publication, gate, preflight, failure, and cancellation paths. Do not revoke after a verified merge."
+  - "Protect scripts/release-control-gate.js and scripts/release-control-worker-shadow.js in the S3a path rule; update synthetic tests for worker classification, wiring, gate order, and authorization invalidation."
+  - "Update the S3 design and AIPOS handoff with exact validation evidence and clearly mark the first live S3b workflow run as pending until an owner-approved hand merge."
+not_changed:
+  - "No Worker/Cloudflare code, Durable Object, Cloudflare workflow, secret, deployment, promotion, host, order, capital, risk limit, or authority threshold is changed."
+  - "Do not remove any of the five Cloudflare workflows or apps/autopilot code in S3b; that work remains S4 after at least 20 further reversed-shadow decisions and owner confirmation."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, release serialization, exact-head/base checks, required status context, and owner-only protected-path merge remain unchanged."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: release-control
+acceptance:
+  - "Both authoritative gate evaluations read exactly twice from AUDITED_BASE and bind the post-second-read main SHA, exact PR identity, safety facts, and the immutable audited base; no PR-head file or artifact is read."
+  - "Worker BLOCK is accepted only for exact identity, status 409, recognized explicit active-freeze/HOLD code, and matching safety facts; every other invalid/unreachable result is UNAVAILABLE and cannot override the Git file decision."
+  - "A prior same-head success is first superseded by a failure status from nusa-release-authority[bot], and the same failure status id is read back with positive integer id, exact context, URL, target, state, and creator."
+  - "The replacement success status is published only after gate 1; gate 2 runs after the second Worker observation and before merge; every attempted but unverified authorization is revoked by an always() cleanup armed before the status POST."
+  - "The protected path rule includes the gate and Worker-shadow helper; no workflow other than the canonical Release workflow and dispatch-only rehearsal wires the gate."
+  - "The 32-case rehearsal remains green; focused gate, Worker-shadow, path-rule, Release-workflow, canonical-authorization, sticky-HOLD, and rehearsal tests pass; action pins/inputs, workflow authority map, AIPOS, YAML, embedded Bash syntax, and diff checks pass."
+  - "Exact-head GitHub CI completes with no required failures and an independent non-author read-only review accepts the exact PR head. Keep Draft until then; the owner performs the protected-path manual merge and restores branch protection."
+  - "Record the first real post-switch audit run after the owner hand merge and verify that Cloudflare deployment and promotion were not triggered by S3b. No Cloudflare deploy/promotion is run as part of this work order."
+owner_merge_path: "This PR changes protected release-control paths, so deterministic Audit returns NO_ACTION. After exact-head checks and independent review, the owner temporarily relaxes the accepted main branch-protection requirement, hand-merges this PR, and immediately restores the exact prior protection settings. The agent does not Ready, approve, merge, or deploy."
+verification:
+  focused:
+    - "node --test tests/release-control-gate.test.js tests/release-control-worker-shadow.test.js tests/release-control-authority-workflow.test.js tests/release-control-path-rule.test.js tests/autopilot-deterministic-audit-release.test.js tests/autopilot-sticky-hold-control-plane.test.js tests/release-control-rehearsal.test.js"
+    - "Run the dispatch-only rehearsal; it must emit RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32 without secrets, status writes, merges, or Worker calls."
+  repository:
+    - "Run Node 24 runtime/preflight components, workflow action input and pin validators, workflow authority-map validator, AIPOS YAML/provenance/drift/conformance/index validators, safety validators, embedded Bash syntax, and git diff --check."
+  exact_head:
+    - "Require exact-head CI and independent non-author review after the final PR update. The first real workflow execution is a separate owner-triggered verification after merge."
+unverified:
+  - "No actual workflow_dispatch/repository_dispatch, GitHub commit-status mutation, audit/release run, Cloudflare deploy or promotion, or production/host action is run by the implementation agent."
+  - "Concurrent-run and cancellation semantics are covered by workflow ordering/concurrency tests locally; GitHub-hosted execution remains pending until the owner-controlled release path."
+architecture_impact:
+  acknowledged: true
+  analysis: "This changes only the canonical GitHub release-authorization workflow and its pure gate/shadow helpers. It adds no runtime, trading, host, or Cloudflare deployment architecture and leaves all safety authority invariants unchanged."
+  references:
+    - .aipos/architecture.md
+    - .aipos/AI_HANDOFF_CONTRACT.md
+    - docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md
+    - .aipos/work-orders/WO-OPS-20261120-CLOUDFLARE-S3A-PATH-RULE.yaml
