@@ -20,7 +20,7 @@ current_paper_trade_position_data_20261208:
   current_exact_base_attempt:
     base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
     main_sha: e393bd50504b9e8eaddac03c4ec301581e967363
-    worktree: /workspace/NUSA-paper-trade-position-data-exact
+    worktree: LOCAL_EXACT_BASE_REMEDIATION
     branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
     implementation_commit: 601742c60362cff2852ab0e6de08161b2a44dfa6
     state: "LOCAL_EXACT_BASE_PATCH_WITH_REVIEW_REMEDIATION"
