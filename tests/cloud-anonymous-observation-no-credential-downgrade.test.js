@@ -23,8 +23,19 @@ test("any Authorization header counts as a presented credential", () => {
 });
 
 test("a malformed or wrong credential is rejected and never downgraded to anonymous observation", async () => {
-  const verifier = Object.freeze({ verify: () => undefined });
-  const handle = startCloudDashboardServer({ port: 42331, tokenVerifier: verifier, loadDashboard: () => { throw new Error("not used"); }, loadPaperOperations: () => { throw new Error("SNAPSHOT_REACHED"); } });
+  const owner = Object.freeze({ userId: "owner", email: "owner@example.test", scopes: Object.freeze(["dashboard:read"]) });
+  const verifier = Object.freeze({ ownerPrincipal: owner, verify: (token) => token === "owner-token" ? owner : undefined });
+  const privateFields = Object.freeze({
+    schemaVersion: 1,
+    liveAuthority: "NONE",
+    productionMutationAllowed: false,
+    orders: Object.freeze([Object.freeze({ id: "existing-public-order-projection" })]),
+    closedTrades: Object.freeze([]),
+    positions: Object.freeze([Object.freeze({ symbol: "KRW-BTC", quantity: 7, averagePrice: 11, markPrice: 12, unrealizedPnl: 7 })]),
+    riskSummary: Object.freeze({ evaluatedAt: 123, consecutiveLosses: 4 }),
+    strategyStats: Object.freeze([])
+  });
+  const handle = startCloudDashboardServer({ port: 42331, tokenVerifier: verifier, loadDashboard: () => { throw new Error("not used"); }, loadPaperOperations: () => privateFields });
   try {
     await new Promise((r) => setTimeout(r, 50));
     for (const authorization of ["Bearer", "Basic abc", "Bearer a b", "Bearer wrong-token"]) {
@@ -32,6 +43,18 @@ test("a malformed or wrong credential is rejected and never downgraded to anonym
       assert.equal(res.status, 401, `${authorization} -> ${res.status} ${res.body}`);
     }
     const anonymous = await get(handle.port ?? 42331, "/api/paper-operations");
-    assert.notEqual(anonymous.status, 401, "no credential at all is the only anonymous path");
+    assert.equal(anonymous.status, 200, "no credential at all is the anonymous observation path");
+    const anonymousBody = JSON.parse(anonymous.body);
+    assert.deepEqual(anonymousBody.orders, privateFields.orders, "the established public observation projection remains available");
+    for (const field of ["closedTrades", "positions", "riskSummary", "strategyStats"]) {
+      assert.equal(Object.hasOwn(anonymousBody, field), false, `anonymous response includes ${field}`);
+    }
+
+    const authenticated = await get(handle.port ?? 42331, "/api/paper-operations", { authorization: "Bearer owner-token" });
+    assert.equal(authenticated.status, 200);
+    const authenticatedBody = JSON.parse(authenticated.body);
+    for (const field of ["closedTrades", "positions", "riskSummary", "strategyStats"]) {
+      assert.deepEqual(authenticatedBody[field], privateFields[field], `authenticated response omits ${field}`);
+    }
   } finally { await handle.close?.(); handle.stop?.(); }
 });

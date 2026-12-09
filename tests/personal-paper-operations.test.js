@@ -2,7 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   buildPersonalPaperOperationsSnapshot,
-  validatePersonalPaperOperationsSnapshot
+  validatePersonalPaperOperationsSnapshot,
+  MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES
 } = require("../dist/packages/contracts/src/personalPaperOperations.js");
 const { handlePersonalPaperOperationsHttp } = require("../dist/apps/cloud/src/personalPaperOperationsHttp.js");
 const {
@@ -83,12 +84,19 @@ const operations = (overrides = {}) => ({
   ...overrides
 });
 
-const snapshot = (overrides = {}) => buildPersonalPaperOperationsSnapshot({
-  dashboard: dashboard(overrides.dashboard),
-  research: overrides.research === null ? null : research(overrides.research),
-  operations: operations(overrides.operations),
-  paperLearning: overrides.paperLearning ?? null
-}, 1_000);
+const snapshot = (overrides = {}) => {
+  const optionalData = {};
+  for (const key of ["orders", "closedTrades", "positions", "riskSummary", "strategyStats"]) {
+    if (Object.prototype.hasOwnProperty.call(overrides, key)) optionalData[key] = overrides[key];
+  }
+  return buildPersonalPaperOperationsSnapshot({
+    dashboard: dashboard(overrides.dashboard),
+    research: overrides.research === null ? null : research(overrides.research),
+    operations: operations(overrides.operations),
+    paperLearning: overrides.paperLearning ?? null,
+    ...optionalData
+  }, 1_000);
+};
 
 test.beforeEach(() => clearConfiguredPaperEndpoint());
 test.afterEach(() => clearConfiguredPaperEndpoint());
@@ -120,6 +128,86 @@ test("builds one immutable read-only PAPER operations snapshot", () => {
   assert.ok(Object.isFrozen(result));
   assert.ok(Object.isFrozen(result.dashboard));
   assert.ok(Object.isFrozen(result.research));
+});
+
+test("accepts and serves optional source-backed PAPER history, positions, risk and strategy projections", () => {
+  const sample = {
+    closedTrades: [{ id: "trade-1", timestamp: 900, symbol: "KRW-BTC", strategy: null, direction: "LONG", entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 300_000, pnl: 18, fees: 2, status: "FILLED", rMultiple: null, slippage: null, mae: null, mfe: null, exitEfficiency: null, ruleViolations: [] }],
+    positions: [{ symbol: "KRW-ETH", quantity: 1.5, averagePrice: 200, markPrice: 210, unrealizedPnl: 15 }],
+    riskSummary: { evaluatedAt: 950, consecutiveLosses: 2 },
+    strategyStats: [{ strategyId: "trend-v1", closedTrades: 4, winRate: 0.5, netPnl: 120, maxDrawdown: 0.08 }]
+  };
+  const value = snapshot(sample);
+  const parsed = validatePersonalPaperOperationsSnapshot(value, 1_000, 500);
+  assert.deepEqual(parsed.closedTrades, sample.closedTrades);
+  assert.deepEqual(parsed.positions, sample.positions);
+  assert.deepEqual(parsed.riskSummary, sample.riskSummary);
+  assert.deepEqual(parsed.strategyStats, sample.strategyStats);
+  assert.equal(parsed.generatedAt, 1_000);
+  assert.equal(parsed.liveAuthority, "NONE");
+  assert.equal(parsed.productionMutationAllowed, false);
+
+  const verifier = { verify: token => token === "ok" ? { userId: "owner", scopes: ["dashboard:read"] } : undefined };
+  const response = handlePersonalPaperOperationsHttp({ method: "GET", headers: { authorization: "Bearer ok" } }, { tokenVerifier: verifier, loadSnapshot: () => value });
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.body).closedTrades, sample.closedTrades);
+  assert.deepEqual(JSON.parse(response.body).positions, sample.positions);
+  assert.deepEqual(JSON.parse(response.body).riskSummary, sample.riskSummary);
+  assert.deepEqual(JSON.parse(response.body).strategyStats, sample.strategyStats);
+});
+
+test("omits unsupported optional data instead of inventing values", () => {
+  const value = snapshot();
+  for (const key of ["closedTrades", "positions", "riskSummary", "strategyStats"]) assert.equal(Object.hasOwn(value, key), false, key);
+});
+
+test("bounds new PAPER projection arrays and rejects malformed financial values", () => {
+  const trade = { id: "trade-1", timestamp: 900, symbol: "KRW-BTC", strategy: null, direction: "LONG", entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 100, pnl: 18, fees: 2, status: "FILLED" };
+  assert.throws(() => snapshot({ closedTrades: Array.from({ length: 201 }, (_, index) => ({ ...trade, id: `trade-${index}` })) }), /oversized/);
+  assert.throws(() => snapshot({ positions: Array.from({ length: 51 }, (_, index) => ({ symbol: `KRW-${index}`, quantity: 1, averagePrice: 100, markPrice: 100, unrealizedPnl: 0 })) }), /oversized/);
+  assert.throws(() => snapshot({ strategyStats: Array.from({ length: 101 }, (_, index) => ({ strategyId: `strategy-${index}`, closedTrades: 0, winRate: 0, netPnl: 0, maxDrawdown: 0 })) }), /oversized/);
+  assert.throws(() => snapshot({ positions: [{ symbol: "KRW-BTC", quantity: -1, averagePrice: 100, markPrice: 100, unrealizedPnl: 0 }] }), /position value/);
+  assert.throws(() => snapshot({ riskSummary: { evaluatedAt: 900, consecutiveLosses: -1 } }), /non-negative safe integer/);
+  assert.throws(() => snapshot({ strategyStats: [{ strategyId: "trend-v1", closedTrades: 1, winRate: 1.2, netPnl: 1, maxDrawdown: 0 }] }), /ratio/);
+});
+
+test("rejects unapproved fields in optional PAPER projections", () => {
+  assert.throws(() => snapshot({ closedTrades: [{ id: "trade-1", timestamp: 900, symbol: "KRW-BTC", strategy: null, direction: "LONG", entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 100, pnl: 18, fees: 2, status: "FILLED", apiKey: "closed-trade-secret-sentinel" }] }), /unsupported field/);
+  assert.throws(() => snapshot({ positions: [{ symbol: "KRW-BTC", quantity: 1, averagePrice: 100, markPrice: 110, unrealizedPnl: 10, accountId: "position-account-secret-sentinel" }] }), /unsupported field/);
+  assert.throws(() => snapshot({ riskSummary: { evaluatedAt: 900, consecutiveLosses: 2, credential: "risk-secret-sentinel" } }), /unsupported field/);
+  assert.throws(() => snapshot({ strategyStats: [{ strategyId: "trend-v1", closedTrades: 1, winRate: 1, netPnl: 10, maxDrawdown: 0, rawResponse: "strategy-secret-sentinel" }] }), /unsupported field/);
+});
+
+test("keeps the existing 1,000-row order history within the bounded response", () => {
+  const orders = Array.from({ length: 1_000 }, (_, index) => ({
+    id: `order-${index}-${"x".repeat(24)}`, market: "KRW-BTC", side: "BUY", quantity: 1, price: 100_000, fee: 10,
+    filledAt: "1970-01-01T00:00:01.000Z", status: "FILLED",
+    fills: [{ id: `fill-${index}-${"y".repeat(24)}`, quantity: 1, price: 100_000, filledAt: "1970-01-01T00:00:01.000Z" }]
+  }));
+  assert.equal(snapshot({ orders }).orders.length, 1_000);
+});
+
+test("omits optional projections and trims only the oldest orders when history exceeds the response bound", () => {
+  const orders = Array.from({ length: 1_500 }, (_, index) => ({
+    id: `550e8400-e29b-41d4-a716-${String(index).padStart(12, "0")}`, market: "KRW-BTC", side: "BUY", quantity: 0.00123456, price: 95_000_000, fee: 58.52,
+    filledAt: new Date(Date.UTC(2026, 11, 8, 12, 0, index)).toISOString(), status: "FILLED",
+    fills: [0, 1].map((fillIndex) => ({ id: `660e8400-e29b-41d4-a716-${String(index * 2 + fillIndex).padStart(12, "0")}`, quantity: 0.00061728, price: 95_000_000, filledAt: new Date(Date.UTC(2026, 11, 8, 12, 0, index)).toISOString() }))
+  }));
+  const closedTrades = Array.from({ length: 200 }, (_, index) => ({
+    id: `trade-${index}-${"T".repeat(120)}`, timestamp: 900, symbol: `KRW-${"S".repeat(40)}`, strategy: "S".repeat(100), direction: "LONG",
+    entryPrice: 100, exitPrice: 110, quantity: 2, holdingTimeMs: 300_000, pnl: 18, fees: 2, status: "FILLED",
+    ruleViolations: Array.from({ length: 32 }, () => "X".repeat(80))
+  }));
+  const value = snapshot({ orders, closedTrades });
+  assert.equal(value.closedTrades, undefined, "optional new data is removed before the preexisting history is shortened");
+  assert.ok(value.orders.length < orders.length, "old orders are trimmed when the existing projection alone is too large");
+  assert.equal(value.orders.at(-1).id, orders.at(-1).id, "the newest order is retained");
+  assert.equal(value.orders[0].id, orders[orders.length - value.orders.length].id, "the returned window is the recent suffix");
+  assert.ok(Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES);
+});
+
+test("caps the serialized PAPER operations response at 512 KiB", () => {
+  assert.throws(() => snapshot({ dashboard: { headline: "x".repeat(MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) } }), /exceeds 512 KiB/);
 });
 
 test("carries bounded canonical PAPER learning evidence without granting authority", () => {
