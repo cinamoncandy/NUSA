@@ -6,8 +6,291 @@
  * the result's own recorded numbers, using separate arithmetic.
  */
 const { canonicalHash } = require("./canonical-hash.js");
+const path = require("node:path");
+const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-search-adjustment-verifier.js");
+const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
+const MINIMUM_COST_BPS_PER_SIDE = 15;
+const COST_CONTRACT_ID = "ALPHA_GAUNTLET_MIN_15BPS_PER_SIDE_V1";
+const EXECUTION_FILL_CONTRACT_ID = "ALPHA_GAUNTLET_DECLARED_FILL_CONSTRAINTS_V1";
+const VERIFICATION_SCOPE = "RECORDED_SUMMARIES_ONLY; DOES_NOT_RERUN_BACKTEST";
+
+function verificationResult(errors, extra = {}) {
+  return { ...extra, status: errors.length === 0 ? "PASS" : "FAIL", errors, verificationScope: VERIFICATION_SCOPE };
+}
+const PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION = "EXPLORATION_ONLY";
+const PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID = "PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_V1";
+const PARAMETER_ROBUSTNESS_WARMUP_POLICY = "TRAINING_SEGMENT_ONLY_GAPS_EXCLUDED";
+
+function loadSearchAdjustedEvidence(repositoryRoot = path.resolve(__dirname, "..", "..")) {
+  return require(path.join(repositoryRoot, "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"));
+}
+
+function expectedExecutionCostBasis(request) {
+  const conditions = request?.costConditions;
+  if (!Array.isArray(conditions)) return null;
+  const spreadBps = request?.execution?.executionCosts?.spreadBps ?? 0;
+  if (!Number.isFinite(spreadBps) || spreadBps < 0) return null;
+  const normalized = [];
+  for (const cost of conditions) {
+    if (!Number.isFinite(cost?.feeRate) || cost.feeRate < 0 || !Number.isFinite(cost?.slippageBps) || cost.slippageBps < 0) return null;
+    const feeBps = cost.feeRate * 10_000;
+    normalized.push({
+      name: cost.name,
+      feeBps,
+      spreadBps,
+      spreadCostBpsPerSide: spreadBps / 2,
+      slippageBps: cost.slippageBps,
+      totalBpsPerSide: feeBps + spreadBps / 2 + cost.slippageBps
+    });
+  }
+  return {
+    contractId: COST_CONTRACT_ID,
+    minimumBpsPerSide: MINIMUM_COST_BPS_PER_SIDE,
+    spreadConvention: "FULL_QUOTED_SPREAD_HALVED_PER_SIDE",
+    conditions: normalized
+  };
+}
+
+function verifyExecutionCostBasis(request, result, errors) {
+  const expected = expectedExecutionCostBasis(request);
+  if (!expected) return;
+  for (const condition of expected.conditions) {
+    if (condition.totalBpsPerSide + 1e-9 < MINIMUM_COST_BPS_PER_SIDE) {
+      errors.push(`request costConditions.${condition.name} is below ${MINIMUM_COST_BPS_PER_SIDE} bps per side`);
+    }
+  }
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!hasCalculatedResult) return;
+  if (result.executionCostBasis == null || canonicalHash(result.executionCostBasis) !== canonicalHash(expected)) errors.push("executionCostBasis does not match the independently recomputed request costs");
+  if (result.costConditions == null || canonicalHash(result.costConditions) !== canonicalHash(request.costConditions)) errors.push("result.costConditions do not match the request");
+  if (result.hashes?.executionCostBasisSha256 !== canonicalHash(expected)) errors.push("executionCostBasisSha256 mismatch");
+}
+
+function expectedExecutionFillContract(request) {
+  const execution = request?.execution;
+  const minimumOrderNotional = execution?.riskPolicy?.minOrderNotional ?? null;
+  const maxFillRatio = execution?.fillModel?.maxFillRatio ?? 1;
+  if (minimumOrderNotional !== null && (!Number.isFinite(minimumOrderNotional) || minimumOrderNotional < 0)) return null;
+  if (!Number.isFinite(maxFillRatio) || maxFillRatio <= 0 || maxFillRatio > 1) return null;
+  return {
+    contractId: EXECUTION_FILL_CONTRACT_ID,
+    minimumOrderNotional,
+    minimumOrderPolicy: "CHECK_ACTUAL_FILLED_NOTIONAL_PER_ORDER",
+    maxFillRatio,
+    capacityEvidence: "DECLARED_DETERMINISTIC_CAP_NOT_OBSERVED_LIQUIDITY",
+    unfilledRemainderPolicy: "CANCEL_NO_QUEUE_NO_RETRY",
+    spreadSlippageAccounting: "COST_CONDITION_EXECUTION_COSTS_ONLY"
+  };
+}
+
+function verifyExecutionFillContract(request, result, errors) {
+  const expected = expectedExecutionFillContract(request);
+  if (expected == null) return;
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!hasCalculatedResult) return;
+  if (result.executionFillContract == null || canonicalHash(result.executionFillContract) !== canonicalHash(expected)) {
+    errors.push("executionFillContract does not match the independently recomputed request fill constraints");
+  }
+  if (result.hashes?.executionFillContractSha256 !== canonicalHash(expected)) errors.push("executionFillContractSha256 mismatch");
+}
+
+function verifyExecutionSummaries(result, errors) {
+  for (const candidate of result.candidates ?? []) {
+    if (candidate.status !== "EVALUATED") continue;
+    for (const [conditionName, condition] of Object.entries(candidate.costResults ?? {})) {
+      for (const segmentName of ["fullSample", "oos"]) {
+        const summary = condition?.[segmentName];
+        if (summary == null) continue;
+        const prefix = `candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${conditionName} ${segmentName}`;
+        if (!Number.isSafeInteger(summary.fillCount) || summary.fillCount < 0) errors.push(`${prefix} fillCount must be a non-negative integer`);
+        if (!Number.isSafeInteger(summary.partialFillCount) || summary.partialFillCount < 0 || summary.partialFillCount > summary.fillCount) errors.push(`${prefix} partialFillCount must be between zero and fillCount`);
+        if (!Number.isFinite(summary.cancelledRemainderQuantity) || summary.cancelledRemainderQuantity < 0) errors.push(`${prefix} cancelledRemainderQuantity must be finite and non-negative`);
+        if (![summary.fees, summary.spreadCost, summary.slippageCost, summary.totalTradingCost].every((value) => Number.isFinite(value) && value >= 0)) {
+          errors.push(`${prefix} execution costs must be finite and non-negative`);
+        } else if (Math.abs(summary.totalTradingCost - summary.fees - summary.spreadCost - summary.slippageCost) > 1e-6) {
+          errors.push(`${prefix} totalTradingCost does not equal fee, spread, and slippage components`);
+        }
+      }
+    }
+  }
+}
 
 function isGenericFamilyRequest(request) { return typeof request?.strategyFamily === "string" || Array.isArray(request?.candidateGrid); }
+
+function genericCandidateLookbackViolations(request) {
+  const mode = request?.evaluation?.mode;
+  if (mode !== "WALK_FORWARD_OOS_WINDOWS" && mode !== "BOTH") return [];
+  const trainingCandles = request?.evaluation?.oosWindows?.trainingCandles;
+  if (!Number.isSafeInteger(trainingCandles) || trainingCandles <= 0) return [];
+  if (!Array.isArray(request?.candidateGrid)) return [];
+  const requiredFor = (parameters) => {
+    if (request.strategyFamily === "sma-crossover") return parameters.longPeriod ?? parameters.longWindow ?? 20;
+    if (request.strategyFamily === "rsi-mean-reversion") return (parameters.period ?? 14) + 1;
+    if (request.strategyFamily === "donchian-breakout") return (parameters.channelPeriod ?? 20) + 1;
+    return null;
+  };
+  return request.candidateGrid.flatMap((candidate) => {
+    const parameters = candidate?.parameters;
+    if (parameters == null || typeof parameters !== "object" || Array.isArray(parameters)) return [];
+    const required = requiredFor(parameters);
+    const key = typeof candidate.key === "string" ? candidate.key.trim() : String(candidate.key ?? "");
+    if (required == null) return [];
+    if (!Number.isSafeInteger(required) || required <= 0) return [`candidateGrid ${key} lookback requirement must be a positive safe integer`];
+    if (required <= trainingCandles) return [];
+    return [`candidateGrid ${key} requires ${required} training observations for its lookback; evaluation.oosWindows.trainingCandles is ${trainingCandles}`];
+  });
+}
+
+function isSafeNonNegativeInteger(value) { return Number.isSafeInteger(value) && value >= 0; }
+function rebuildParameterRobustnessOosWindowPlan(request) {
+  const mode = request?.evaluation?.mode;
+  if (mode !== "WALK_FORWARD_OOS_WINDOWS" && mode !== "BOTH") return { plan: null, errors: [] };
+  const windows = request?.evaluation?.oosWindows;
+  if (!windows || typeof windows !== "object" || Array.isArray(windows)) return { plan: null, errors: ["evaluation.oosWindows must be an object"] };
+  const errors = [];
+  for (const field of ["trainingCandles", "testCandles", "stepCandles"]) {
+    if (!Number.isSafeInteger(windows[field]) || windows[field] <= 0) errors.push(`evaluation.oosWindows.${field} must be a positive safe integer`);
+  }
+  for (const field of ["labelHorizonCandles", "embargoCandles", "boundaryGapCandles", "untouchedOosTailCandles"]) {
+    if (windows[field] !== undefined && !isSafeNonNegativeInteger(windows[field])) errors.push(`evaluation.oosWindows.${field} must be a non-negative safe integer`);
+  }
+  if (windows.boundaryGapCandles !== undefined && windows.embargoCandles !== undefined && windows.boundaryGapCandles !== windows.embargoCandles) errors.push("evaluation.oosWindows embargo aliases must match");
+  if (windows.requireLabelHorizon !== undefined && typeof windows.requireLabelHorizon !== "boolean") errors.push("evaluation.oosWindows.requireLabelHorizon must be boolean");
+  if (windows.requireLabelHorizon === true && (!Number.isSafeInteger(windows.labelHorizonCandles) || windows.labelHorizonCandles <= 0)) errors.push("evaluation.oosWindows requires a positive labelHorizonCandles");
+  if (windows.requireUntouchedOosTail !== undefined && typeof windows.requireUntouchedOosTail !== "boolean") errors.push("evaluation.oosWindows.requireUntouchedOosTail must be boolean");
+  const tailCount = windows.untouchedOosTailCandles ?? 0;
+  if (windows.requireUntouchedOosTail === true && tailCount <= 0) errors.push("evaluation.oosWindows requires a positive untouchedOosTailCandles");
+  if (tailCount > 0 && mode !== "WALK_FORWARD_OOS_WINDOWS") errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+  const candles = request?.candles;
+  if (!Array.isArray(candles) || candles.length === 0) errors.push("request.candles must be available to rebuild OOS windows");
+  if (!Number.isSafeInteger(tailCount) || tailCount < 0 || (Array.isArray(candles) && tailCount >= candles.length && tailCount > 0)) errors.push("untouched OOS tail count is invalid");
+  const purgeCandles = windows.labelHorizonCandles ?? 0;
+  const embargoCandles = windows.embargoCandles ?? windows.boundaryGapCandles ?? 0;
+  if (Number.isSafeInteger(windows.testCandles) && Number.isSafeInteger(purgeCandles) && Number.isSafeInteger(embargoCandles)
+    && Number.isSafeInteger(windows.stepCandles)) {
+    const minimumStep = windows.testCandles + purgeCandles + embargoCandles;
+    if (!Number.isSafeInteger(minimumStep)) errors.push("evaluation.oosWindows test + purge + embargo must be a safe integer");
+    else if (windows.stepCandles < minimumStep) errors.push("evaluation.oosWindows.stepCandles is shorter than test + purge + embargo");
+  }
+  if (Number.isSafeInteger(windows.trainingCandles) && Number.isSafeInteger(windows.testCandles)
+    && Number.isSafeInteger(purgeCandles) && Number.isSafeInteger(embargoCandles)) {
+    const firstTestEnd = windows.trainingCandles + purgeCandles + embargoCandles + windows.testCandles - 1;
+    if (!Number.isSafeInteger(firstTestEnd)) errors.push("evaluation.oosWindows first test boundary exceeds the safe integer range");
+  }
+  if (errors.length > 0) return { plan: null, errors };
+  const candleCount = candles.length;
+  const evaluationCandleCount = candleCount - tailCount;
+  const planWindows = [];
+  for (let index = 0, base = 0; ; index += 1, base += windows.stepCandles) {
+    const trainingStartIndex = base;
+    const trainingEndIndex = trainingStartIndex + windows.trainingCandles - 1;
+    const testStartIndex = trainingEndIndex + 1 + purgeCandles + embargoCandles;
+    const testEndIndex = testStartIndex + windows.testCandles - 1;
+    if (testEndIndex >= evaluationCandleCount) break;
+    planWindows.push({ index, trainingStartIndex, trainingEndIndex, testStartIndex, testEndIndex });
+    if (base + windows.stepCandles > Number.MAX_SAFE_INTEGER) {
+      errors.push("evaluation.oosWindows.step progression exceeds safe integer range");
+      return { plan: null, errors };
+    }
+  }
+  if (planWindows.length === 0) return { plan: null, errors: ["evaluation.oosWindows does not fit a complete OOS test before the reserved tail"] };
+  return {
+    plan: {
+      contractId: PARAMETER_ROBUSTNESS_OOS_WINDOW_PLAN_ID,
+      mode: "WALK_FORWARD_OOS_WINDOWS",
+      candleCount,
+      evaluationCandleCount,
+      reservedTail: {
+        count: tailCount,
+        startIndex: tailCount > 0 ? evaluationCandleCount : null,
+        endIndex: tailCount > 0 ? candleCount - 1 : null,
+        usedForSelection: false,
+        usedForMetrics: false
+      },
+      labelHorizonCandles: purgeCandles,
+      purgeCandles,
+      embargoCandles,
+      warmupPolicy: PARAMETER_ROBUSTNESS_WARMUP_POLICY,
+      windows: planWindows
+    },
+    errors
+  };
+}
+
+function verifyExplorationOnly(result, errors) {
+  if (result.researchConclusion !== PARAMETER_ROBUSTNESS_EXPLORATION_CONCLUSION) errors.push("researchConclusion must be EXPLORATION_ONLY");
+  if (result.promotionEligible !== false) errors.push("promotionEligible must be false for Parameter Robustness results");
+}
+
+function verifyOosWindowPlan(request, result, errors) {
+  const usesOos = request?.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request?.evaluation?.mode === "BOTH";
+  const hasCalculatedResult = result.status !== "FAIL" || (result.candidates?.length ?? 0) > 0;
+  if (!usesOos) {
+    const declaredWindows = request?.evaluation?.oosWindows ?? {};
+    if (declaredWindows.untouchedOosTailCandles !== undefined
+      && !isSafeNonNegativeInteger(declaredWindows.untouchedOosTailCandles)) errors.push("evaluation.oosWindows.untouchedOosTailCandles must be a non-negative safe integer");
+    if (declaredWindows.requireUntouchedOosTail !== undefined && typeof declaredWindows.requireUntouchedOosTail !== "boolean") errors.push("evaluation.oosWindows.requireUntouchedOosTail must be boolean");
+    if ((declaredWindows.untouchedOosTailCandles ?? 0) > 0 || declaredWindows.requireUntouchedOosTail === true) errors.push("an untouched OOS tail is supported only in WALK_FORWARD_OOS_WINDOWS mode");
+    if (hasCalculatedResult && result.oosWindowPlan !== null) errors.push("non-OOS result must not include an OOS window plan");
+    if (hasCalculatedResult && result.hashes?.oosWindowPlanSha256 !== null) errors.push("non-OOS result must record a null oosWindowPlanSha256");
+    return;
+  }
+  const rebuilt = rebuildParameterRobustnessOosWindowPlan(request);
+  errors.push(...rebuilt.errors);
+  if (!rebuilt.plan || !hasCalculatedResult) return;
+  if (result.oosWindowPlan == null || canonicalHash(result.oosWindowPlan) !== canonicalHash(rebuilt.plan)) errors.push("oosWindowPlan does not match the independently rebuilt request boundaries");
+  if (result.hashes?.oosWindowPlanSha256 !== canonicalHash(rebuilt.plan)) errors.push("oosWindowPlanSha256 mismatch");
+  for (const candidate of result.candidates ?? []) {
+    if (candidate.status !== "EVALUATED") continue;
+    for (const cost of request.costConditions ?? []) {
+      const summary = candidate.costResults?.[cost.name]?.oos;
+      if (summary == null) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} is missing its OOS summary`);
+      else if (summary.windowCount !== rebuilt.plan.windows.length) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} OOS windowCount does not match the verified plan`);
+      else if (!Array.isArray(summary.windowReturns) || summary.windowReturns.length !== rebuilt.plan.windows.length
+        || summary.windowReturns.some((value) => !Number.isFinite(value))) errors.push(`candidate ${candidate.candidateKey ?? `${candidate.shortWindow}/${candidate.longWindow}`} ${cost.name} OOS windowReturns do not match the verified plan`);
+    }
+  }
+}
+
+function verifySearchAdjustment(request, result, options, errors) {
+  const usesOos = request?.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request?.evaluation?.mode === "BOTH";
+  let declaredCount;
+  let candidateRows = [];
+  if (isGenericFamilyRequest(request)) {
+    declaredCount = request.candidateGrid?.length ?? 0;
+    candidateRows = [...(result.candidates ?? [])].sort((left, right) => left.candidateKey.localeCompare(right.candidateKey))
+      .map((candidate) => ({ candidateId: candidate.candidateKey, returns: candidate.costResults?.BASE?.oos?.windowReturns }));
+  } else {
+    declaredCount = rebuildGridKeys(request.referenceParameters ?? [], request.neighborhood ?? {}).size;
+    candidateRows = [...(result.candidates ?? [])].sort((left, right) => left.shortWindow - right.shortWindow || left.longWindow - right.longWindow)
+      .map((candidate) => ({ candidateId: `${candidate.shortWindow}/${candidate.longWindow}`, returns: candidate.costResults?.BASE?.oos?.windowReturns }));
+  }
+  const allCandidatesEvaluated = result.candidates?.length === declaredCount
+    && result.candidates.every((candidate) => candidate.status === "EVALUATED");
+  const windowIndices = usesOos && Array.isArray(result.oosWindowPlan?.windows)
+    ? result.oosWindowPlan.windows.map((window) => window.index)
+    : [];
+  const matrix = usesOos && allCandidatesEvaluated
+    ? makeMatrix(candidateRows, windowIndices, declaredCount)
+    : null;
+  const verifiedFamilywiseLookCounts = getVerifiedFamilywiseLookCounts(options);
+  const priorDeclaredLookCount = verifiedFamilywiseLookCounts?.priorDeclaredLookCount ?? options.priorDeclaredLookCount ?? 0;
+  const priorLookCountFallbackRows = verifiedFamilywiseLookCounts?.priorLookCountFallbackRows ?? options.priorLookCountFallbackRows ?? 0;
+  if (result.searchAdjustment?.familywise?.currentDeclaredLookCount !== declaredCount) {
+    errors.push("searchAdjustment currentDeclaredLookCount does not match the declared candidate family");
+  }
+  errors.push(...compareExpectedAdjustment({
+    actual: result.searchAdjustment,
+    matrix,
+    declaredCount,
+    runStatus: result.status,
+    priorDeclaredLookCount,
+    priorLookCountFallbackRows,
+    verifiedFamilywiseLookCounts,
+    pboModule: loadSearchAdjustedEvidence(options.repositoryRoot)
+  }));
+  if (result.searchAdjustment == null || result.hashes?.searchAdjustmentSha256 !== canonicalHash(result.searchAdjustment)) errors.push("searchAdjustmentSha256 mismatch");
+}
 
 function verifyGenericParameterRobustnessResult(request, result) {
   const errors = [];
@@ -70,11 +353,31 @@ function rebuildGridKeys(referenceParameters, neighborhood) {
   return keys;
 }
 
-function verifyParameterRobustnessResult(request, result) {
+function verifyParameterRobustnessResult(request, result, options = {}) {
   const errors = [];
-  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return { status: "FAIL", errors }; }
-  if (result.status === "FAIL" && result.candidates.length === 0) return { status: "PASS", errors: [], note: "request-level validation failure; nothing further to verify" };
-  if (isGenericFamilyRequest(request)) return verifyGenericParameterRobustnessResult(request, result);
+  if (!result || result.status === undefined) { errors.push("result is missing a status field"); return verificationResult(errors); }
+  verifyExplorationOnly(result, errors);
+  verifyExecutionCostBasis(request, result, errors);
+  verifyExecutionFillContract(request, result, errors);
+  verifyExecutionSummaries(result, errors);
+  verifyOosWindowPlan(request, result, errors);
+  const lookbackViolations = genericCandidateLookbackViolations(request);
+  const requestLevelFailure = result.status === "FAIL" && (result.candidates?.length ?? 0) === 0;
+  for (const violation of lookbackViolations) {
+    if (requestLevelFailure) {
+      if (!(result.failures ?? []).includes(violation)) errors.push(`request-level failure omitted candidate lookback rejection: ${violation}`);
+    } else {
+      errors.push(`request ${violation}`);
+    }
+  }
+  if (result.status === "FAIL" && (result.candidates?.length ?? 0) === 0) {
+    return verificationResult(errors, { note: "request-level validation failure; nothing further to verify" });
+  }
+  verifySearchAdjustment(request, result, options, errors);
+  if (isGenericFamilyRequest(request)) {
+    const generic = verifyGenericParameterRobustnessResult(request, result);
+    return verificationResult([...errors, ...generic.errors]);
+  }
 
   // Grid completeness + tuple uniqueness, rebuilt independently from the raw request.
   const expectedKeys = rebuildGridKeys(request.referenceParameters, request.neighborhood);
@@ -146,7 +449,7 @@ function verifyParameterRobustnessResult(request, result) {
     errors.push("result.hashes is missing");
   }
 
-  return { status: errors.length === 0 ? "PASS" : "FAIL", errors };
+  return verificationResult(errors);
 }
 
 module.exports = { verifyParameterRobustnessResult };

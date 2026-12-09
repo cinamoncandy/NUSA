@@ -1,0 +1,34 @@
+current_alpha_gauntlet_provenance_boundary_20261207:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  local_worktree_branch: codex/wo-alpha-gauntlet-review-hardening
+  base_main: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  reviewed_parent: b359a6df80d5986aa1fe1ead370339973d37cdea
+  implementation_commit: 80ce25dbf6344e10c6dd41f753721dab313193c9
+  draft_pr: https://github.com/cinamoncandy/NUSA/pull/3456
+  change: "Unforgeable-in-process verified ledger provenance for both Alpha Gauntlet paths; relative research import resolution catches extensionless require and require.resolve paths."
+  validation:
+    focused_synthetic_suites: "PASS 61/61 across six suites: search adjustment, Walk-Forward ledger/runner/verifier, Parameter Robustness ledger/runner/verifier, and research boundary."
+    cli_ledger_provenance: "PASS: both persisted CLIs report VERIFIED only after hash-chain and anchor verification."
+    boundary_mutation: "PASS: extensionless require and explicit relative import mutations are rejected; require.resolve options also resolve; comments and unrelated text are ignored."
+    scoped_eslint: "PASS with zero errors; one unchanged warning at parameter-robustness-runner.js:174."
+    javascript_syntax: PASS
+    diff_check: PASS
+    desktop_packages_typescript: PASS
+    repository_wide_typescript: "BLOCKED locally by missing React and React Native dependencies/types in apps/mobile; no TypeScript source changed."
+    direct_preflight: "PASS: runtime, portability, platform-independent tests, Android contract, work-order status, strict AIPOS YAML."
+    pnpm_preflight_wrapper: "Blocked: pnpm refuses the shared node_modules symlink outside this isolated worktree; constituent validators passed directly."
+    exact_head_ci: PENDING
+    independent_review: PENDING
+    profitability_claim: NONE
+    data_access: "Synthetic fixtures only; no market, sealed/blind outcome, order-book, or Actual PAPER artifacts/logs accessed."
+  limitation: "This closes the new P2/P3 review findings only; the Alpha Gauntlet P1 remains incomplete."
+  current_pr_truth:
+    status: OPEN_DRAFT
+    head_at_review: b359a6df80d5986aa1fe1ead370339973d37cdea
+    published_commit: false
+    pr_description_head_mismatch: "PR body still references 8584d69; update only after final publication head and exact-head CI are known."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  next: "Recheck PR #3456 branch head and WIP/Lease; publish only as a fast-forward if it still equals reviewed_parent; obtain exact-head CI; then update the PR body to the final SHA and CI evidence. Keep Draft and request independent non-author review."
+  handoff: .aipos/handoffs/2026-12-07-alpha-gauntlet-provenance-boundary.md

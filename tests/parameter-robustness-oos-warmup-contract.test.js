@@ -8,18 +8,26 @@ const source = fs.readFileSync(
   "utf8"
 );
 
-test("parameter robustness OOS scoring warms strategy state with strictly prior observations", () => {
+test("parameter robustness OOS uses only each window's training segment for warm-up", () => {
+  const helper = source.match(/function runScoredOosBacktest\([\s\S]*?\n\}/)?.[0];
+  assert.ok(helper, "the shared OOS backtest helper must exist");
   assert.match(
-    source,
-    /function runScoredOosBacktest\([\s\S]*warmupPoints:\s*points\.slice\(0,\s*boundary\.testStartIndex\)[\s\S]*?\n\}/
+    helper,
+    /warmupPoints:\s*points\.slice\(boundary\.trainingStartIndex,\s*boundary\.trainingEndIndex \+ 1\)/
+  );
+  assert.doesNotMatch(
+    helper,
+    /warmupPoints:\s*points\.slice\(0,\s*boundary\.testStartIndex\)/,
+    "purge and embargo gaps must not be fed into the warm-up"
   );
 
-  const callSites = source.match(/plan\.map\(\(boundary\) => runScoredOosBacktest\(modules, points, boundary, factory, execConfig\)\)/g) ?? [];
-  assert.equal(callSites.length, 2, "legacy SMA and generic family OOS paths must share the warm-up helper");
-
-  assert.doesNotMatch(
+  const callSites = source.match(
+    /plan\.map\(\(boundary\) => runScoredOosBacktest\(modules,\s*(?:evaluationPoints|points),\s*boundary,\s*factory,\s*execConfig\)\)/g
+  ) ?? [];
+  assert.equal(callSites.length, 2, "legacy SMA and generic family OOS paths must share the planned-window helper");
+  assert.match(
     source,
-    /runBacktest\(points\.slice\(boundary\.testStartIndex,\s*boundary\.testEndIndex \+ 1\),\s*factory,\s*execConfig\)/,
-    "OOS parameter robustness must never cold-start directly at the scored boundary"
+    /const evaluationPoints = oosWindowPlan\s*\?\s*points\.slice\(0,\s*oosWindowPlan\.evaluationCandleCount\)\s*:\s*points/,
+    "the reserved untouched tail must be excluded from all OOS candidate evaluation"
   );
 });
