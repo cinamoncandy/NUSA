@@ -153,12 +153,29 @@ test("fails closed when the autonomous Research timer is missing", () => {
   assert.match(result.stderr, /missing systemd unit/);
 });
 
-test("fails closed when the persistent Autopilot unit is missing", () => {
-  const root = fixture();
+test("a release without the Autopilot unit validates without Autopilot settings (retirement, #2905)", () => {
+  const root = fixture({ NUSA_AUTOPILOT_RUNTIME_ENDPOINT: "", NUSA_AUTOPILOT_RUNTIME_TOKEN: "" });
   fs.rmSync(path.join(root, "etc/systemd/system/nusa-autopilot.service"));
   const result = validate(root);
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout.trim());
+  assert.equal(output.autopilotPresent, false);
+  assert.equal(output.autopilotEndpoint, null);
+});
+
+test("fails closed when the Autopilot unit is present but its settings are missing", () => {
+  const root = fixture({ NUSA_AUTOPILOT_RUNTIME_TOKEN: "" });
+  const result = validate(root);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /missing systemd unit/);
+  assert.match(result.stderr, /missing NUSA_AUTOPILOT_RUNTIME_TOKEN/);
+});
+
+test("fails closed when a present Autopilot unit loses its hardening", () => {
+  const root = fixture();
+  write(root, "/etc/systemd/system/nusa-autopilot.service", "[Service]\nUser=root\n");
+  const result = validate(root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Autopilot unit missing/);
 });
 
 test("fails closed when the Autopilot runtime endpoint is not HTTPS", () => {

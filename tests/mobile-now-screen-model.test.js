@@ -55,7 +55,7 @@ test("halt is red and keeps the runtime's own headline; unverified phases are am
 
 test("unknown money and counts show a dash, never zero or a colour", () => {
   const m = buildNowScreen({ ...base, equity: null, totalPnl: null, startingEquity: null, decisionCount: null, paperOrderCount: null, fillCount: null });
-  assert.equal(m.equity, "—");
+  assert.equal(m.equity, "알 수 없음");
   assert.equal(m.delta, null);
   assert.equal(m.deltaTone, "MUTED");
   assert.deepEqual(m.stats.map((s) => s.value), ["—", "—", "—"]);

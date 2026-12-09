@@ -65,7 +65,7 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
   return <View style={dim ? styles.dim : undefined}>
     <Reveal index={6} reducedMotion={reduced} style={styles.equity}>
       <SectionLabel left="평가금액" right="모의투자" />
-      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header">{value}</Text>
+      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {caption ? <Text style={[styles.equityCaption, { color: calmToneColor(tone) }]}>{caption}</Text> : null}
     </Reveal>
   </View>;
