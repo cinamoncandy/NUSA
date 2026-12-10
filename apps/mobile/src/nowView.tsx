@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { firstBrokenStage } from "./firstBrokenStageModel";
 import { AiBackdrop, AiRise, AiStatusChip, GlassPanel, PanelLabel, StageTrace } from "./aiKit";
 import { buildStageTrace, nowStatusChip, stageTraceIndex } from "./stageTraceModel";
+import { buildStageDetail, STAGE_DETAIL_SOURCE_NOTE } from "./stageDetailModel";
+import { buildDataStamp } from "./dataStampModel";
+import { fieldFonts } from "./fieldFonts";
 import { useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
 import { IslandMark } from "./islandMark";
@@ -91,6 +94,9 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   const brokenStage = blocked || gate != null || lossLimit != null ? null : firstBrokenStage(heartbeat, Date.now());
   const needsSetup = notConfigured != null || readOnlyError != null;
   const trace = buildStageTrace(brokenStage?.stage);
+  const [stageDetailOpen, setStageDetailOpen] = useState(false);
+  const dataStamp = stale || snapshot == null ? null : buildDataStamp(snapshot.generatedAt, Date.now());
+  const stageDetail = brokenStage == null || stale ? null : buildStageDetail(brokenStage.stage, heartbeat);
   const chip = nowStatusChip({ stale, blocked, hasHeartbeat: heartbeat != null, halted: haltCause != null || field.phase === "HALTED", dim: model.dim, hasDecisionCount: dailyCounts.decisionCount != null, collectOnly: fieldInput.collectOnly === true });
   const reduced = useReducedMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -102,12 +108,20 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
-        <View accessible accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}`}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: stageDetailOpen }} accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}. ${stageDetailOpen ? "접기" : "자세히 보기"}`} onPress={() => setStageDetailOpen((open) => !open)} testID="now-stage-detail-toggle">
           <PanelLabel left="막힌 곳" right={stageTraceIndex(brokenStage.stage)} rightColor={aiIslandPalette.accentStart} />
           <Text style={styles.panelValue}>{brokenStage.label} 단계에서 멈췄어요</Text>
           <Text style={styles.panelNote}>{brokenStage.text}</Text>
           {trace == null ? null : <StageTrace steps={trace} />}
-        </View>
+          <Text style={styles.detailHint}>{stageDetailOpen ? "접기 ▴" : "단계별 숫자 보기 ▾"}</Text>
+        </Pressable>
+        {stageDetailOpen && stageDetail != null ? <View style={styles.detailList} testID="now-stage-detail">
+          {stageDetail.map((row) => <View key={row.id} style={styles.detailRow} testID={`now-stage-detail-${row.id}`}>
+            <Text style={[styles.detailLabel, row.state === "BROKEN" ? { color: aiIslandPalette.accentStart } : row.state === "AHEAD" ? { color: calmColors.muted } : null]}>{row.label}</Text>
+            <View style={styles.detailValueBox}><Text style={styles.detailValue}>{row.value}</Text>{row.note == null ? null : <Text style={styles.detailNote}>{row.note}</Text>}</View>
+          </View>)}
+          <Text style={styles.detailSource}>{STAGE_DETAIL_SOURCE_NOTE}</Text>
+        </View> : null}
       </GlassPanel></AiRise>}
       {lossLimit == null || gate ? null : <AiRise index={2} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel testID="now-loss-limit">
         <PanelLabel left="손실 한도" />
@@ -116,7 +130,10 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       {model.why == null ? null : <Pressable accessibilityRole="button" onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
         <Text style={styles.whyText}>{model.why} <Text style={styles.link}>왜요?</Text></Text>
       </Pressable>}
-      <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text>
+      {dataStamp == null ? <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text> : <View style={styles.stampRow} accessible accessibilityLabel={`서버 집계, ${dataStamp.age} 갱신`} testID="now-data-stamp">
+        <View style={[styles.stampDot, { backgroundColor: blocked ? calmColors.muted : calmColors.text }]} />
+        <Text style={[fieldFonts.mono, styles.stampText]} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</Text>
+      </View>}
       {needsSetup ? <Pressable accessibilityRole="button" onPress={onGoSettings} style={styles.setup} testID="now-setup">
         <Text style={styles.setupText}>연결 설정 열기 →</Text>
       </Pressable> : null}
@@ -131,6 +148,17 @@ const styles = StyleSheet.create({
   brandLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
   panelWrap: { marginHorizontal: 14, marginTop: 14 },
   panelValue: { color: calmColors.text, fontSize: readableFont(18), fontWeight: "600", marginTop: 4 },
+  stampRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginTop: 6 },
+  stampDot: { width: 5, height: 5, borderRadius: 3 },
+  stampText: { color: calmColors.muted, fontSize: readableFont(10.5), letterSpacing: 0.8, flexShrink: 1 },
+  detailHint: { color: calmColors.muted, fontSize: readableFont(12), marginTop: 10 },
+  detailList: { marginTop: 10, gap: 8 },
+  detailRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  detailLabel: { color: calmColors.text, fontSize: readableFont(13), fontWeight: "600", minWidth: 40 },
+  detailValueBox: { flex: 1, alignItems: "flex-end" },
+  detailValue: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
+  detailNote: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 1 },
+  detailSource: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 4 },
   panelNote: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19, marginTop: 4 },
   panelText: { marginTop: 4 },
   brand: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 5 },
