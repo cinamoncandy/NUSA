@@ -1,0 +1,45 @@
+current_cloudflare_s3b_release_gate_20261209:
+  work_order: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+  status: EXACT_HEAD_CI_PASS_DRAFT_PENDING_INDEPENDENT_REVIEW
+  branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+  base_sha: ac8e78e05a53e2e68689840126015e4edfef955b
+  implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
+  latest_test_fix_commit: 7f95a00e25b97c909639f7a2be10d003c876fb3a
+  latest_validated_head: 76cd7d77cd7546453a17377199d9ece56913efd4
+  initial_implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
+  test_fix_commits:
+    - ef53d496702c294111c5bf1c152738d285ec287e
+    - 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352
+    - 7f95a00e25b97c909639f7a2be10d003c876fb3a
+  previous_pr_head: 835e3c7bcc473f1af303eae87aa8fe0699e00385
+  earlier_pr_head: c2b49402a1fe6cedfc56f199395311f24b941d64
+  oldest_pr_head: 191ed7343a77818c41591a0c72d7960efd8df897
+  main_sha_at_last_check: 5fa9df410425da9d46b28b1bdc35c625befa6660
+  draft_pr: 3504
+  draft_pr_head_at_open: 6f2557955b5df9ab5b33ebd01869f765d1be8e64
+  scope: "Make the audited Git release-control file authoritative twice before merge; Worker retained only as a validated explicit-block shadow."
+  owner_start: "S3b 시작 (2026-12-09)"
+  rehearsal: RELEASE_CONTROL_REHEARSAL_PASS_CASES_32_RUN_46138334043
+  focused_tests: PASS_77_OF_77_SYNTHETIC_AND_WORKFLOW_CONTRACT; CRLF_FIXTURES_23_OF_23
+  workflow_validation: PASS_77_OF_77_FOCUSED_TESTS_AND_DIRECT_NODE24_VALIDATORS; PYTHON_YAML_PARSE_PASS_FOR_CHANGED_FILES; PNPM_PREFLIGHT_BLOCKED_BY_SANDBOX_STORE_PATH; JS_YAML_UNAVAILABLE_LOCALLY; EXACT_HEAD_CI_PASS_AT_76CD
+  previous_pr_head_ci: "HEAD 835e3c7bcc473f1af303eae87aa8fe0699e00385 CI run 48305636759 passed validation, coverage-core-0/1, coverage-ui-e2e, and exact-head Actual PAPER. coverage-core-2/3 failed because two older regression tests were stale against S3b's workflow step names and dedicated-App/job-token permission split; aligned in 7f95a00e25b97c909639f7a2be10d003c876fb3a. No workflow or authority code changed."
+  earlier_pr_head_ci: "HEAD c2b49402a1fe6cedfc56f199395311f24b941d64 CI run 48304428161 exposed a CRLF-sensitive workflow-step parser; normalized in 73f5c65e37b7059e66ced7f7f0302ad0d6e3b352. HEAD 191ed7343a77818c41591a0c72d7960efd8df897 had the earlier CRLF-sensitive permission assertion; normalized in ef53d496702c294111c5bf1c152738d285ec287e."
+  exact_head_ci_after_fixes: "PASS at 76cd7d77cd7546453a17377199d9ece56913efd4; CI 48307965866, Actual PAPER 48307965789, Activation 48307965916, Transport 48307965891, Capability 48307965854, Broker 48307965872; two optional causal jobs skipped"
+  cloudflare_deploy_or_promotion: NONE
+  first_hosted_s3b_run: PENDING_OWNER_HAND_MERGE
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    realOrderAuthority: false
+    aiAuthority: ZERO_AUTHORITY
+    fail_closed: true
+  next: "Exact-head checks passed at latest_validated_head. Obtain independent non-author review of the final PR head; keep Draft. Owner hand-merges protected paths only after review. No Cloudflare deploy or promotion."
+  follow_up_source_head: 9ef01a0130e37c01f1db17fa906e58b3b56992bc
+  follow_up_scope: "Defense in depth: bind pre-merge checks and every canonical merge attempt to the latest exact release status id, context, same-run target URL, status URL, and App creator."
+  follow_up_validation: "Focused S3b synthetic/workflow suite 77/77 PASS; changed Release workflow YAML parses and bash -n passes for all 16 run steps; workflow action pins/inputs, authority map, portability, platform-independent tests, safety architecture/invariants, architecture surfaces, AIPOS provenance/cross-AI/drift, PyYAML parsing, and git diff --check PASS. validate-aipos-yaml.js could not start because js-yaml is unavailable locally; no dependency install attempted."
+  p1_authorization_blocker: "REMAINS_OPEN: GitHub status has no TTL; run-id binding does not restrict separate manual mergers. Branch-protection endpoint is inaccessible (403), rulesets list empty. Owner must select/enforce a merge-actor restriction or a different authorization model."
+  follow_up_exact_head_ci: PENDING_AFTER_PUSH
+  follow_up_independent_non_author_review: PENDING
+  follow_up_pr_state: OPEN_DRAFT
+  follow_up_side_effects: "No Ready, merge, deployment, Cloudflare action, workflow dispatch, or commit-status mutation."

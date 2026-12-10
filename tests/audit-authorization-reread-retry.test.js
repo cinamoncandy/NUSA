@@ -7,7 +7,10 @@ const path = require("node:path");
 const test = require("node:test");
 
 const text = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "autopilot-deterministic-audit-release.yml"), "utf8").replace(/\r\n/g, "\n");
-const step = text.slice(text.indexOf("- name: Publish exact-head release authorization"), text.indexOf("- name: Re-verify durable control-plane clearance before merge"));
+const stepStart = text.indexOf("      - name: Publish exact-head release authorization");
+const stepEnd = text.indexOf("\n      - name:", stepStart);
+assert.ok(stepStart >= 0 && stepEnd > stepStart, "the exact-head authorization step is present and bounded");
+const step = text.slice(stepStart, stepEnd);
 const loopStart = step.indexOf('          observed_status=""');
 const loopDone = step.indexOf("\n          done", loopStart);
 assert.ok(loopStart >= 0 && loopDone > loopStart, "the authorization readback loop is present");
