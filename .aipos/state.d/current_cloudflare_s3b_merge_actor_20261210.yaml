@@ -1,0 +1,36 @@
+current_cloudflare_s3b_merge_actor_20261210:
+  work_order: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+  status: IN_PROGRESS
+  branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+  pull_request: 3504
+  predecessor_head: 66b3a5a9295e396c10a25e9d684eac241dda9ca3
+  base_sha: 5f6869a733331558b905dc0d4e58147153c552e4
+  main_refresh_commit: 5f6869a733331558b905dc0d4e58147153c552e4
+  merge_commit: 2d9734e2943915156d3bdc5c76cac38e14aedb07
+  owner_instruction: "2026-12-10: OWNER shortcut 'ㅇ' after recommendation of the nusa-release-authority App-only steady-state main update policy."
+  chosen_direction: "Separate main Restrict updates ruleset; only the installed nusa-release-authority App may bypass for pull requests. Existing required PR/status/no-bypass protection stays separate."
+  github_settings:
+    branch_protection_api: HTTP_403_RESOURCE_NOT_ACCESSIBLE
+    visible_rulesets: EMPTY
+    app_only_ruleset: UNAPPLIED_UNVERIFIED
+    settings_changed_by_agent: false
+  bootstrap:
+    pr_3504: "S3a protected-path exception; owner-controlled, exact-head, time-bounded, record start/end, no other merge in flight, restore required protections and App-only rule immediately."
+    future_protected_path_prs: "Each remains a separate owner-approved narrow exception; no blanket manual merge route."
+  validation:
+    node: "24.22.3"
+    focused_s3b_tests: "PASS 77/77"
+    direct_preflight_components: "PASS runtime, repository portability, platform-independent tests, Android contract, AIPOS YAML, work-order provenance, AIPOS drift/conformance, safety architecture/invariants, architecture graph, research architecture/surfaces, workflow action inputs/pins, workflow authority map."
+    pnpm_preflight: "BLOCKED before validators: pnpm attempted workspace install and failed creating /home/agent/.local/share/pnpm (ENOENT); no project dependencies installed."
+    git_diff_check: PASS
+  cloudflare:
+    deployment_or_promotion: NONE
+    worker_request: NONE
+    release_dispatch_or_status_mutation: NONE
+  next: "Verify the published exact PR head and CI, obtain independent non-author review, and require owner readback of the App-only ruleset before normal Release use."
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    fail_closed: true
