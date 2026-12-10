@@ -13,14 +13,14 @@ test("the data stamp is the snapshot age on a whole-unit scale, and nothing for 
 });
 
 test("the home screen shows the stamp only for a live snapshot and keeps the plain footnote otherwise", () => {
-  const src = fs.readFileSync("apps/mobile/src/nowView.tsx", "utf8");
+  const src = fs.readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /const dataStamp = stale \|\| snapshot == null \? null : buildDataStamp\(snapshot\.generatedAt, Date\.now\(\)\);/);
   assert.match(src, /dataStamp == null \? <Text style=\{styles\.footnote\}>숫자는 서버가 시작된 뒤부터 센 값이에요<\/Text>/);
   assert.match(src, /testID="now-data-stamp"/);
 });
 
 test("glass cards carry four corner brackets that stay inside the rounded edge", () => {
-  const src = fs.readFileSync("apps/mobile/src/aiKit.tsx", "utf8");
+  const src = fs.readFileSync("apps/mobile/src/aiKit.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /<Path path=\{cornerTicksPath\(size\.width, size\.height, radius\)\}/);
   const body = src.match(/export function cornerTicksPath[\s\S]*?\n}\n/)[0];
   assert.equal((body.match(/`M /g) || []).length, 4, "one bracket per corner");

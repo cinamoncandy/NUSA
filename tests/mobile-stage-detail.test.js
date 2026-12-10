@@ -47,7 +47,7 @@ test("server-relative times use whole, floored units and reject negatives", () =
 });
 
 test("the broken-stage card toggles the detail and hides it for a stale snapshot", () => {
-  const src = fs.readFileSync("apps/mobile/src/nowView.tsx", "utf8");
+  const src = fs.readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /const \[stageDetailOpen, setStageDetailOpen\] = useState\(false\);/);
   assert.match(src, /brokenStage == null \|\| stale \? null : buildStageDetail\(brokenStage\.stage, heartbeat\)/);
   assert.match(src, /accessibilityState=\{\{ expanded: stageDetailOpen \}\}/);
