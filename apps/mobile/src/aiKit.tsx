@@ -91,8 +91,23 @@ export function GlassEdge({ radius }: { readonly radius: number }) {
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
         <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
       </RoundedRect>
+      <Path path={cornerTicksPath(size.width, size.height, radius)} style="stroke" strokeWidth={1.2} strokeCap="round" color={aiIslandPalette.glassEdgeLit} opacity={0.55} />
     </Canvas>}
   </View>;
+}
+
+/** Four small corner brackets, like the registration marks on an instrument panel. They sit inside the rounded edge. */
+export function cornerTicksPath(width: number, height: number, radius: number): string {
+  const inset = Math.max(7, Math.round(radius * 0.4));
+  const len = 9;
+  const right = width - inset;
+  const bottom = height - inset;
+  return [
+    `M ${inset} ${inset + len} L ${inset} ${inset} L ${inset + len} ${inset}`,
+    `M ${right - len} ${inset} L ${right} ${inset} L ${right} ${inset + len}`,
+    `M ${right} ${bottom - len} L ${right} ${bottom} L ${right - len} ${bottom}`,
+    `M ${inset + len} ${bottom} L ${inset} ${bottom} L ${inset} ${bottom - len}`,
+  ].join(" ");
 }
 
 /** The small mono label inside a panel, with an optional right-hand value. */
