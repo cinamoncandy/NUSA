@@ -170,6 +170,8 @@ test("gap fill writes only the minutes missing inside the stored history and nev
   assert.equal(result.status, "FILLED");
   assert.equal(result.confirmedAbsent, 0, "an attempted fill reports no newly confirmed absences explicitly");
   assert.equal(result.historyComplete, true, "the scan reached the oldest required candle");
+  assert.equal(result.absentConfirmedInWindow, 0, "the stored absence read reports a cumulative zero explicitly");
+  assert.equal(result.fillableMissing, 0, "all missing closes were recorded during this run");
   assert.equal(store.count(MARKET, M), 601, "every minute in the window now exists");
   assert.deepEqual(store.read(MARKET, M, first, ANCHOR).find((c) => c.closeTimeMs === ANCHOR - 100 * M), before, "stored candles are unchanged");
   assert.equal(store.read(MARKET, M, ANCHOR - 390 * M, ANCHOR - 390 * M)[0].close, 1000.5 + ((ANCHOR - 391 * M) / M % 7), "filled from the exchange candle that started one minute earlier");
@@ -185,6 +187,8 @@ test("gap fill does nothing without gaps and leaves exchange-missing minutes mis
   assert.equal(none.status, "NO_GAPS");
   assert.equal(none.confirmedAbsent, undefined, "the no-gap short circuit did not evaluate a gap-fill page");
   assert.equal(none.historyComplete, undefined, "the no-gap short circuit has no history scan completeness result");
+  assert.equal(none.absentConfirmedInWindow, undefined, "the no-gap short circuit does not claim an assessed absence count");
+  assert.equal(none.fillableMissing, undefined, "the no-gap short circuit does not create a new display estimate");
   assert.equal(calls, 0);
 
   const sparse = newStore();
@@ -288,6 +292,8 @@ test("gap fill records an exchange-quiet run as confirmed absent, leaves it unwr
   assert.equal(result.missing, 5);
   assert.equal(result.recorded, 0, "nothing is invented");
   assert.equal(result.confirmedAbsent, 5);
+  assert.equal(result.absentConfirmedInWindow, 5, "the first pass reads its newly persisted absence proof cumulatively");
+  assert.equal(result.fillableMissing, 0, "all remaining missing closes are exchange-confirmed absent");
   assert.equal(result.historyComplete, true);
   const runs = store.listAbsence(MARKET, M, base, ANCHOR);
   assert.equal(runs.length, 1);
@@ -297,6 +303,8 @@ test("gap fill records an exchange-quiet run as confirmed absent, leaves it unwr
   // a second pass proves the same run again: no duplicate, no error
   const again = await fillRecentGaps({ market: MARKET, windowMs: 201 * M, nowMs: NOW + M, store, fetchPage, sleep: async () => undefined });
   assert.equal(again.confirmedAbsent, 0, "the repeated pass adds no new absence records");
+  assert.equal(again.absentConfirmedInWindow, 5, "a later attempt retains the cumulative proof count");
+  assert.equal(again.fillableMissing, 0, "confirmed absences are not misreported as fillable after a repeated pass");
   assert.equal(again.historyComplete, true);
   assert.equal(store.listAbsence(MARKET, M, base, ANCHOR).length, 1);
 
@@ -306,6 +314,47 @@ test("gap fill records an exchange-quiet run as confirmed absent, leaves it unwr
   const broken = async (market, toIso) => { const page = await fetchPage(market, toIso); return [...page, { market: MARKET, candle_date_time_utc: "bad" }]; };
   const lost = await fillRecentGaps({ market: MARKET, windowMs: 201 * M, nowMs: NOW, store: lossy, fetchPage: broken, sleep: async () => undefined });
   assert.equal(lost.confirmedAbsent, 0, "a malformed page records no new confirmed absence");
+  assert.equal(lost.absentConfirmedInWindow, 0, "a malformed page does not fabricate stored absence evidence");
+  assert.equal(lost.fillableMissing, 5, "unproven and unfilled misses remain potentially fillable");
   assert.equal(lost.historyComplete, true, "the scan reached the oldest required candle even though the rejected page proved no absence");
   assert.equal(lossy.listAbsence(MARKET, M, base, ANCHOR).length, 0);
+});
+
+test("gap fill reports one remaining fillable minute after a complete scan with one malformed page item", async () => {
+  const store = newStore();
+  const base = ANCHOR - 10 * M;
+  const missingCloses = new Set([2, 3, 4, 5, 6].map((minute) => base + minute * M));
+  const present = [];
+  for (let minute = 0; minute <= 10; minute += 1) {
+    const close = base + minute * M;
+    if (!missingCloses.has(close)) present.push(stored(close));
+  }
+  store.append(MARKET, M, present);
+  const withheldStart = base + 4 * M;
+  const fetchPage = async () => [
+    ...Array.from({ length: 11 }, (_, index) => ANCHOR - M - index * M)
+      .filter((startMs) => startMs !== withheldStart)
+      .map((startMs) => candle(startMs)),
+    { market: MARKET, candle_date_time_utc: "invalid" },
+  ];
+
+  const result = await fillRecentGaps({ market: MARKET, windowMs: 11 * M, nowMs: NOW, store, fetchPage, sleep: async () => undefined });
+  assert.equal(result.status, "PARTIAL");
+  assert.equal(result.missing, 5);
+  assert.equal(result.recorded, 4);
+  assert.equal(result.historyComplete, true);
+  assert.equal(result.absentConfirmedInWindow, 0);
+  assert.equal(result.fillableMissing, 1, "one gap without stored absence proof remains fillable");
+});
+
+test("failure to read display-only absence evidence leaves the gap-fill outcome intact", async () => {
+  const store = newStore();
+  store.append(MARKET, M, [stored(ANCHOR - 5 * M), stored(ANCHOR)]);
+  store.listAbsence = () => { throw new Error("private storage detail"); };
+  const result = await fillRecentGaps({ market: MARKET, windowMs: 10 * M, nowMs: NOW, store, fetchPage: async () => [], sleep: async () => undefined });
+  assert.equal(result.status, "PARTIAL");
+  assert.equal(result.errorCode, undefined);
+  assert.equal(result.absentConfirmedInWindow, undefined);
+  assert.equal(result.fillableMissing, undefined);
+  assert.doesNotMatch(JSON.stringify(result), /private storage detail/);
 });
