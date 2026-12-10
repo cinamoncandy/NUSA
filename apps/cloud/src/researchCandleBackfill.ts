@@ -306,7 +306,7 @@ export async function fillRecentGaps(input: {
   let historyComplete = false;
   let confirmedAbsent = 0;
   const done = (status: GapFillResult["status"], errorCode?: string): GapFillResult =>
-    Object.freeze({ market, status, missing: missingCloses.length, recorded, rejected, pages, ...(nextCursorStartMs === undefined ? {} : { nextCursorStartMs }), ...(historyComplete ? { historyComplete: true } : {}), ...(confirmedAbsent > 0 ? { confirmedAbsent } : {}), ...(errorCode === undefined ? {} : { errorCode }) });
+    Object.freeze({ market, status, missing: missingCloses.length, recorded, rejected, pages, ...(nextCursorStartMs === undefined ? {} : { nextCursorStartMs }), historyComplete, confirmedAbsent, ...(errorCode === undefined ? {} : { errorCode }) });
   while (pages < maxPages) {
     let raw: unknown;
     try { raw = await input.fetchPage(market, cursor); } catch (error) {
