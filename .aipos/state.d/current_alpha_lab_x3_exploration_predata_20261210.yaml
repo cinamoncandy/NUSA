@@ -11,7 +11,9 @@ current_alpha_lab_x3_exploration_predata_20261210:
     SQLite store open failure and unavailable package-registry fetch.
   repository_snapshot: >-
     main=a1b17042facd66aaacab965a592f37768c6d7472; PR #3456 merged with P1
-    limits still open; PR #3460 and #3507 OPEN/Draft; no X3 PR yet.
+    limits still open; PR #3460 and #3507 OPEN/Draft. Draft PR #3511 is stacked
+    on X2 PR #3507; its initial head ae1073feaefdc7c62211e341a1ac2ccd460e8a81
+    was mergeable, but no workflows or reviews were reported at that head.
   blocker: >-
     Existing X1 coverage records 1h discovery only and no safe 5m manifest.
     The work order prohibits fetching unless an existing collector covers the

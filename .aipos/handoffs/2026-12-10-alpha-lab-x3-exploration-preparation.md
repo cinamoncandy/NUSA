@@ -8,8 +8,14 @@
 - Parent: X2 PR #3507 head `6f996cd4563539815a13a003b7573ef7c2515995`.
 - Fresh GitHub snapshot: main `a1b17042facd66aaacab965a592f37768c6d7472`; PR #3456
   is merged but P1 limits remain. X1 PR #3460 and X2 PR #3507 remain OPEN/Draft;
-  #3507 is mergeable and has no formal review. No X3 PR has been opened.
-- Exact-head CI and independent review for this X3 implementation are pending.
+  #3507 is mergeable and has no formal review.
+- Draft PR #3511 was opened against the X2 branch at initial head
+  `ae1073feaefdc7c62211e341a1ac2ccd460e8a81`; GitHub reported it mergeable.
+  Its initial exact-head query had no workflow runs, combined statuses, or
+  formal reviews. This handoff commit changes the PR head, so re-query current
+  exact-head status before any gate transition.
+- Keep PR #3511 Draft; exact-head CI and independent review for this X3
+  implementation are pending.
 
 ## Implemented
 

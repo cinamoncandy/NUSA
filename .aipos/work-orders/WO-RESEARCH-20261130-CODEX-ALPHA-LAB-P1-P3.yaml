@@ -192,7 +192,11 @@ progress_2026_12_10_x3_predata_evaluator: >-
   merged but its caller-declared label horizon, unavailable net R-multiple, and
   unsupported same-bar execution limits remain. X1 PR #3460 and X2 PR #3507
   remain OPEN/Draft; #3507 is mergeable and has no formal review. There is no
-  X3 PR yet. No real prices,
+  Draft PR #3511 was opened against the X2 branch from initial head
+  ae1073feaefdc7c62211e341a1ac2ccd460e8a81; GitHub reported it mergeable.
+  At the initial PR check there were no workflow runs, combined statuses, or
+  formal reviews. Keep it Draft and recheck the exact head after this AIPOS
+  update. No real prices,
   sealed/blind data, order-book values, or Actual PAPER artifacts were read and
   no study was run. X1's existing coverage report provides 1h discovery data
   only and has no safe 5m manifest; the work order prohibits a new fetch unless
