@@ -143,6 +143,8 @@ export interface ResearchGapFillMarketSummary {
   readonly recorded: number;
   readonly rejected: number;
   readonly pages: number;
+  readonly confirmedAbsent?: number;
+  readonly historyComplete?: boolean;
   readonly errorCode?: string;
 }
 
@@ -308,7 +310,7 @@ export class ResearchExperimentOrchestrator {
    * Display only: the outcome of the hourly REST gap fill, the only writer of the candle series head. Fixed status and
    * error codes with integer counts; per-market fields retain only the latest valid attempt and its bounded counters.
    */
-  public recordGapFill(results: readonly { readonly market: string; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly errorCode?: string }[], at: number, timings?: GapFillTimingsMs): void {
+  public recordGapFill(results: readonly { readonly market: string; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly confirmedAbsent?: number; readonly historyComplete?: boolean; readonly errorCode?: string }[], at: number, timings?: GapFillTimingsMs): void {
     const previous = this.gapFillSummary;
     const counts: Record<string, number> = { ...(previous?.counts ?? {}) };
     let lastErrorCode = previous?.lastErrorCode;
@@ -346,6 +348,8 @@ export class ResearchExperimentOrchestrator {
         recorded: result.recorded,
         rejected: result.rejected,
         pages: result.pages,
+        ...(typeof result.confirmedAbsent === "number" && Number.isSafeInteger(result.confirmedAbsent) && result.confirmedAbsent >= 0 ? { confirmedAbsent: result.confirmedAbsent } : {}),
+        ...(typeof result.historyComplete === "boolean" ? { historyComplete: result.historyComplete } : {}),
         ...(result.errorCode !== undefined && GAP_FILL_CODE.test(result.errorCode) ? { errorCode: result.errorCode } : {}),
       });
     }

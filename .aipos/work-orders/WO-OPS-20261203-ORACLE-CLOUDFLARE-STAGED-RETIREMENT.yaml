@@ -1,12 +1,13 @@
 id: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
 title: "Staged retirement plan: remove the Oracle names and the Cloudflare paths now that the PAPER host is on Datascale"
-status: BLOCKED
+status: IN_PROGRESS
 created: 2026-12-03
 assignee: claude
 reviewer: independent non-author (fresh read-only session)
 authority_impact: none
 owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. This is a plan; each stage needs the owner's start word and its own draft PR with a non-author review."
-blocked_by: "Owner start word per stage. Stage O1 may start at once (read-only inventory, docs only)."
+active_stage: C1
+blocked_by: "C1 owner start word received 2026-12-09. C2 remains blocked until S3b is merged and the owner confirms the Worker is no longer used."
 rules:
   - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host change, no release, no secret value is read, printed or rotated by an agent; deleting a repository secret is the owner's own step."
   - "One stage = one branch = one draft PR. No rename or delete without a rehearsal of everything that looks the name up (deployment-convergence-receipt.yml finds the release run by the name 'Oracle PAPER Release'; watchdogs, tests, the workflow authority map and the release verdict do too)."
@@ -27,6 +28,15 @@ stages:
     what: "Cloudflare: continue the existing S3 track (switch the release check from the Worker to the file in git) after its rehearsal; the agent only drafts and reviews."
   - id: C2
     what: "Cloudflare workflows and secrets: after C1 is merged and the owner confirms the Worker is no longer used, delete the five workflows and apps/autopilot Cloudflare code in separate PRs; the owner deletes CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from the repository secrets AFTER the last workflow that uses them is gone."
+stage_progress:
+  C1:
+    started: 2026-12-09
+    work_order: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+    branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+    implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
+    draft_pr: 3504
+    draft_pr_head_at_open: 6f2557955b5df9ab5b33ebd01869f765d1be8e64
+    action_boundary: "Draft and review only. The Worker remains as a read-only reversed shadow; no Cloudflare deploy, promotion, Worker change, secret access, or C2 deletion."
 acceptance:
   - "Each stage passes the AIPOS validators, validate-workflow-authority-map, validate-workflow-action-pins and the touched tests; the rename PR shows the convergence receipt, watchdog and release verdict still resolve the renamed workflow."
   - "No stage changes a gate threshold, risk limit, capital or authority."

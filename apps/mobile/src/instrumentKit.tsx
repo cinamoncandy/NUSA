@@ -214,11 +214,12 @@ const styles = StyleSheet.create({
 });
 
 /** Screen opener of the instrument design: a mono index ("03 / 안전") over a large two-line statement. */
-export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0 }: { /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
+export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0, scale = 1 }: { /** Multiplies the fitted title size (0.6 to 1). The 지금 head is a sentence, so it asks for a smaller size and lets the decision number lead. Default 1 changes nothing. */ readonly scale?: number; /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
   const reduced = useReducedMotion();
   // Shrink all lines together until the widest fits the screen, so no syllable is left alone on an extra line.
   const { width } = useWindowDimensions();
-  const size = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
+  const fitted = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
+  const size = scale >= 0.6 && scale < 1 ? Math.round(fitted * scale) : fitted;
   const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 44 / HERO_FONT_SIZE), letterSpacing: -1.5 * size / HERO_FONT_SIZE };
   return <View style={[heroStyles.wrap, reserve > 0 ? { paddingRight: 20 + reserve } : null, topGap > 0 ? { paddingTop: 12 + topGap } : null]}>
     <Text style={instrumentType.index}>{index}</Text>

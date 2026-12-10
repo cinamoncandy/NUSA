@@ -1,4 +1,4 @@
-import { PaperBroker, type PaperOrder, type PaperRiskPolicy, type PaperSide } from "../paper/paperBroker";
+import { PaperBroker, type PaperFillModel, type PaperOrder, type PaperRiskPolicy, type PaperSide } from "../paper/paperBroker";
 import { StrategyEngine, type StrategySignal, type TradingStrategy } from "./strategyEngine";
 import { analyzeEquityCurve, calculateExposure, calculatePerformanceMetrics, matchTrades, type EquityAnalytics, type MatchedTrade, type OpenPositionAnalysis, type PerformanceMetrics } from "./backtestAnalytics";
 
@@ -12,6 +12,13 @@ export interface BacktestExecutionCosts {
   readonly slippageBps?: number;
 }
 
+/**
+ * Deterministic per-observation fill cap. This bounds simulated fill quantity;
+ * it is not a measurement of observed volume, queue position, or market depth.
+ * The unfilled remainder is canceled and is never queued or retried.
+ */
+export type BacktestFillModel = Pick<PaperFillModel, "maxFillRatio">;
+
 export interface BacktestConfig {
   readonly market?: string;
   readonly initialCash?: number;
@@ -19,11 +26,12 @@ export interface BacktestConfig {
   readonly orderQuantity?: number;
   readonly riskPolicy?: PaperRiskPolicy;
   readonly executionCosts?: BacktestExecutionCosts;
+  readonly fillModel?: BacktestFillModel;
   /** Historical observations used only to initialize Strategy state before scored points begin. */
   readonly warmupPoints?: readonly BacktestPoint[];
 }
 
-export type BacktestDecisionOutcome = "HOLD" | "FILLED" | "REJECTED" | "UNFILLED";
+export type BacktestDecisionOutcome = "HOLD" | "FILLED" | "PARTIALLY_FILLED" | "REJECTED" | "UNFILLED";
 export type BacktestUnfilledReason = "NO_NEXT_OBSERVATION";
 
 export interface BacktestDecision {
@@ -39,6 +47,7 @@ export interface BacktestDecision {
   readonly equityBefore: number;
   readonly equityAfter: number;
   readonly order?: PaperOrder;
+  readonly cancelledRemainderQuantity?: number;
   readonly rejectionReason?: string;
   readonly unfilledReason?: BacktestUnfilledReason;
 }
@@ -53,6 +62,8 @@ export interface BacktestMetrics {
   readonly maxDrawdown: number;
   readonly turnover: number;
   readonly fillCount: number;
+  readonly partialFillCount: number;
+  readonly cancelledRemainderQuantity: number;
   readonly rejectionCount: number;
   readonly feesPaid: number;
   readonly spreadCost: number;
@@ -91,6 +102,7 @@ interface MutableBacktestDecision {
   equityBefore: number;
   equityAfter: number;
   order?: PaperOrder;
+  cancelledRemainderQuantity?: number;
   rejectionReason?: string;
   unfilledReason?: BacktestUnfilledReason;
 }
@@ -134,6 +146,22 @@ function validateExecutionCosts(costs: BacktestExecutionCosts): Required<Backtes
   return Object.freeze({ spreadBps, slippageBps });
 }
 
+function validateFillModel(fillModel: BacktestFillModel | undefined): BacktestFillModel {
+  if (fillModel === undefined) return Object.freeze({});
+  if (fillModel === null || typeof fillModel !== "object" || Array.isArray(fillModel)) {
+    throw new Error("backtest fillModel must be an object when supplied");
+  }
+  const unsupportedFields = Object.keys(fillModel).filter((key) => key !== "maxFillRatio");
+  if (unsupportedFields.length > 0) {
+    throw new Error(`backtest fillModel only supports maxFillRatio; put execution costs in executionCosts (${unsupportedFields.join(", ")})`);
+  }
+  if (fillModel.maxFillRatio !== undefined
+    && (!Number.isFinite(fillModel.maxFillRatio) || fillModel.maxFillRatio <= 0 || fillModel.maxFillRatio > 1)) {
+    throw new Error("backtest fillModel.maxFillRatio must be in (0, 1]");
+  }
+  return Object.freeze(fillModel.maxFillRatio === undefined ? {} : { maxFillRatio: fillModel.maxFillRatio });
+}
+
 function executionPrice(side: PaperSide, marketPrice: number, costs: Required<BacktestExecutionCosts>): number {
   const halfSpreadRate = costs.spreadBps / 20_000;
   const slippageRate = costs.slippageBps / 10_000;
@@ -163,6 +191,9 @@ function computeBenchmarkReturn(
   // by contrast, execute no earlier than the next eligible observation below.
   const entryPrice = executionPrice("BUY", firstPrice, costs);
   const quantity = initialCash / (entryPrice * (1 + feeRate));
+  // The strategy and buy-and-hold baseline are both marked to the final close.
+  // No terminal sell is executed, so charging liquidation costs to only the
+  // benchmark would make their return bases asymmetric.
   const finalEquity = quantity * finalPrice;
   return finalEquity / initialCash - 1;
 }
@@ -185,12 +216,13 @@ export function runBacktest(
   const feeRate = config.feeRate ?? DEFAULT_FEE_RATE;
   const orderQuantity = config.orderQuantity ?? DEFAULT_ORDER_QUANTITY;
   const costs = validateExecutionCosts(config.executionCosts ?? {});
+  const fillModel = validateFillModel(config.fillModel);
   if (!market) throw new Error("backtest market is required");
   if (!Number.isFinite(initialCash) || initialCash <= 0) throw new Error("backtest initialCash must be positive");
   if (!Number.isFinite(feeRate) || feeRate < 0) throw new Error("backtest feeRate must be non-negative");
   if (!Number.isFinite(orderQuantity) || orderQuantity <= 0) throw new Error("backtest orderQuantity must be positive");
 
-  const broker = new PaperBroker(initialCash, market, feeRate, config.riskPolicy ?? {});
+  const broker = new PaperBroker(initialCash, market, feeRate, config.riskPolicy ?? {}, undefined, fillModel);
   const engine = new StrategyEngine(strategyFactory());
   engine.start();
 
@@ -205,6 +237,8 @@ export function runBacktest(
   let pendingExecution: PendingExecution | undefined;
   let tradedNotional = 0;
   let fillCount = 0;
+  let partialFillCount = 0;
+  let cancelledRemainderQuantity = 0;
   let rejectionCount = 0;
   let feesPaid = 0;
   let spreadCost = 0;
@@ -232,7 +266,15 @@ export function runBacktest(
           new Date(point.timestamp)
         );
         pendingDecision.order = order;
-        pendingDecision.outcome = "FILLED";
+        const remainder = Math.max(0, pendingExecution.quantity - order.quantity);
+        if (remainder > 0) {
+          pendingDecision.outcome = "PARTIALLY_FILLED";
+          pendingDecision.cancelledRemainderQuantity = remainder;
+          partialFillCount += 1;
+          cancelledRemainderQuantity += remainder;
+        } else {
+          pendingDecision.outcome = "FILLED";
+        }
         tradedNotional += order.quantity * order.price;
         feesPaid += order.fee;
         spreadCost += point.close * order.quantity * costs.spreadBps / 20_000;
@@ -318,6 +360,8 @@ export function runBacktest(
     maxDrawdown: computeMaxDrawdown(equityCurve),
     turnover: tradedNotional / initialCash,
     fillCount,
+    partialFillCount,
+    cancelledRemainderQuantity,
     rejectionCount,
     feesPaid,
     spreadCost,

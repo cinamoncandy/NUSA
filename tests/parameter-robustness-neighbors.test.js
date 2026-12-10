@@ -39,7 +39,7 @@ test("a reference with a positive full-sample return whose immediate neighbors m
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "FULL_SAMPLE" },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]
@@ -64,7 +64,7 @@ test("a reference whose own full-sample return is not positive is classified FLA
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode: "FULL_SAMPLE" },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]

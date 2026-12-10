@@ -1,0 +1,30 @@
+id: WO-UI-20261208-COLOR-MEANING-BACKGROUND-ICONS
+title: "Colour meaning, no teal/violet tint on the ball, softer backdrop, tab icons"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-colors-icons
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner approved the colour-meaning proposal, asked to delete the teal/violet design on the ball, and to improve the background and menu icons."
+objective: "One colour, one meaning (ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention). The ball loses the aurora and holographic tints and the blue-violet washes. The backdrop becomes a faint dot matrix with a neutral low wash. The selected tab icon gets a soft fill and a bolder line."
+change:
+  - "apps/mobile/src/latticeSphere.tsx, latticeSphereModel.ts: remove the aurora tint and the holographic tint with their helpers; decision ring ice, fill ring mint; neutral grey where blue-violet was."
+  - "apps/mobile/src/designSystem.ts: latticePalette.fill (mint), drop latticePalette.iris, neutral auroraLow, softer aurora and a stronger dot colour."
+  - "apps/mobile/src/aiKit.tsx: dot matrix instead of line grid."
+  - "apps/mobile/src/tabIcons.tsx: soft fill under the selected icon, stroke 1.8."
+  - "tests: updated pins and four new pins."
+not_changed:
+  - "Event rings logic, neural firing, core sphere, node colours (pink order, white flash), data, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice/depth/tab-icon/design-system/glass/field/now/ambient tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected. Header status dots and other screens still use ice for 'connected'; moving them to mint is a later step."

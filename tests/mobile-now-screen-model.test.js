@@ -55,7 +55,7 @@ test("halt is red and keeps the runtime's own headline; unverified phases are am
 
 test("unknown money and counts show a dash, never zero or a colour", () => {
   const m = buildNowScreen({ ...base, equity: null, totalPnl: null, startingEquity: null, decisionCount: null, paperOrderCount: null, fillCount: null });
-  assert.equal(m.equity, "—");
+  assert.equal(m.equity, "알 수 없음");
   assert.equal(m.delta, null);
   assert.equal(m.deltaTone, "MUTED");
   assert.deepEqual(m.stats.map((s) => s.value), ["—", "—", "—"]);
@@ -116,4 +116,25 @@ test("source pin: on 지금 the decision number comes before the sphere, and the
   assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
   assert.match(inst, /const SPHERE_MAX = 300;/);
   assert.match(inst, /empty: \{ color: calmColors\.muted, fontSize: 40, lineHeight: 48 \}/, "the no-count dash is small");
+});
+
+test("source pin (UI/UX 2026-12-08): the order and fill counts sit side by side in one short row, so the account value below comes up into view; the order of the sections is unchanged", () => {
+  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
+  assert.match(inst, /ledger: \{ marginHorizontal: 14, marginTop: 16, paddingVertical: 2, flexDirection: "row" \}/, "the ledger is one row");
+  assert.match(inst, /row: \{ flex: 1, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: StyleSheet\.hairlineWidth/, "each count is a cell with a divider");
+  assert.match(inst, /rowValue: \{ fontSize: readableFont\(24\), marginTop: 4 \}/, "the value sits under its label and is easier to read");
+  assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<LatticeSphere "), "number first (owner's earlier choice) is kept");
+  assert.ok(inst.indexOf("<LatticeSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"), "sphere before the ledger is kept");
+});
+
+test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only it asks for a smaller hero (80%); other screens keep the full title size", () => {
+  const kit = fs.readFileSync(path.join(SRC, "instrumentKit.tsx"), "utf8");
+  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
+  assert.match(kit, /scale = 1 \}/, "the default changes nothing");
+  assert.match(kit, /const size = scale >= 0\.6 && scale < 1 \? Math\.round\(fitted \* scale\) : fitted;/, "only a scale between 0.6 and 1 shrinks, never grows");
+  assert.match(inst, /const HERO_SCALE_NOW = 0\.8;/);
+  assert.match(inst, /<InstrumentHero index="01 \/ 지금" topGap=\{20\} scale=\{HERO_SCALE_NOW\}/);
+  for (const file of ["recordsView.tsx", "learningView.tsx", "safetyView.tsx", "screenFrame.tsx"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(SRC, file), "utf8"), /scale=\{/, `${file} keeps the full hero size`);
+  }
 });

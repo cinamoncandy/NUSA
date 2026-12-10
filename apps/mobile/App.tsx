@@ -20,12 +20,13 @@ import { clearCachedSnapshot, useCachedSnapshot } from "./src/useCachedSnapshot"
 import { markStartup } from "./src/startupTiming";
 import { registerConnectionWarmup, warmConnection } from "./src/connectionWarmup";
 import { displaySessionState, graceNotConfigured, LAUNCH_GRACE_MS, launchSettling, RESUME_GRACE_MS } from "./src/sessionDisplayModel";
-import { buildPerformanceScreen } from "./src/performanceModel";
+import { buildEquitySeries, buildPerformanceScreen } from "./src/performanceModel";
 import { InMemoryDashboardCredentialSession } from "./src/dashboardCredentialSession";
 import { createCloudInvestmentAllocationClient } from "./src/cloudInvestmentAllocationClient";
 import { beginPaperConnectionRecovery, clearPaperConnectionVerification, getConfiguredPaperEndpoint, getPaperSessionState, armWarmResumeCutoff, isPaperConnectionVerified, isWarmResumeFresh, restoreConfiguredPaperSession, setConfiguredPaperEndpoint, subscribePaperSessionVerified, type PaperSessionState } from "./src/paperConnectionSession";
 import { mobileApprovedSession } from "./src/mobileApprovedSessionBoundary";
 import { loadPersonalPaperOperations, type PersonalPaperOperationsLoadResult } from "./src/personalPaperOperationsClient";
+import { shouldWarnAboutOrderHistoryTruncation } from "./src/orderHistory";
 import { loadAnonymousPaperObservation } from "./src/observation/anonymousObservationClient";
 import { loadShadowOperations, type ShadowOperationsLoadResult } from "./src/shadowOperationsClient";
 import { loadRealReadOnlyOperations, type RealReadOnlyOperationsLoadResult } from "./src/realReadOnlyOperationsClient";
@@ -544,6 +545,8 @@ function AuthenticatedApp() {
   const paperProjectionPending = !initialPaperProjectionResolved;
 
   const snapshot = operations.status === "READY" ? operations.snapshot : null;
+  const serverOrderTruncationFlag = (snapshot as unknown as { readonly ordersTruncated?: unknown } | null)?.ordersTruncated;
+  const orderHistoryTruncationPossible = snapshot != null && shouldWarnAboutOrderHistoryTruncation(snapshot.orders, serverOrderTruncationFlag);
   const readOnlyError = !paperProjectionPending && operations.status === "UNAVAILABLE"
     ? operations.failure == null
       ? operations.reason
@@ -575,9 +578,9 @@ function AuthenticatedApp() {
       : utilityView === "NOTIFICATIONS" ? <NotificationView repository={settingsRepository} />
       : utilityView === "SETTINGS" ? <SettingsView canonicalEndpoint={getConfiguredPaperEndpoint()} credentialSession={credentialSession} exchangeCash={accountCash} onCloudInvestmentPercentSave={investmentAllocationClient.save} onInvestmentPercentChanged={setInvestmentPercent} onSignOut={handleSignOut} repository={settingsRepository} />
       : detailSurface === "Strategies" ? <StrategiesView presentation={{ champion: null, challenger: null, evidenceStatus: "UNAVAILABLE" }} />
-      : detailSurface === "Portfolio" ? <PortfolioView error={readOnlyError} investmentPercent={investmentPercent} onOpenPaperLearning={openPaperLearning} onRefresh={onRefresh} refreshing={refreshing} snapshot={snapshot?.portfolio ?? null} upbitError={upbitState.error} upbitSnapshot={upbitState.snapshot} upbitStatus={upbitState.status} />
-      : detailSurface === "Order" ? <OrderHistoryView error={readOnlyError} onRefresh={onRefresh} rawOrders={snapshot?.orders ?? null} refreshing={refreshing} />
-      : detailSurface === "Performance" ? <PerformanceView screen={buildPerformanceScreen(paperLearningState.performance, paperLearningState.dataSource === "SERVER_STREAM")} onClose={() => setDetailSurface(null)} />
+      : detailSurface === "Portfolio" ? <PortfolioView error={readOnlyError} investmentPercent={investmentPercent} onOpenPaperLearning={openPaperLearning} onRefresh={onRefresh} paperSnapshotAvailable={snapshot != null} positions={snapshot?.positions} refreshing={refreshing} riskSummary={snapshot?.riskSummary} snapshot={snapshot?.portfolio ?? null} upbitError={upbitState.error} upbitSnapshot={upbitState.snapshot} upbitStatus={upbitState.status} />
+      : detailSurface === "Order" ? <OrderHistoryView closedTrades={snapshot?.closedTrades} error={readOnlyError} onRefresh={onRefresh} orderHistoryTruncationPossible={orderHistoryTruncationPossible} rawOrders={snapshot?.orders ?? null} refreshing={refreshing} />
+      : detailSurface === "Performance" ? <PerformanceView screen={buildPerformanceScreen(paperLearningState.performance, paperLearningState.dataSource === "SERVER_STREAM", buildEquitySeries(paperLearningState.timeline, Date.now(), 31), Date.now(), paperLearningState.timeline)} onClose={() => setDetailSurface(null)} />
       : detailSurface === "Risk" || detailSurface === "SystemStatus" || detailSurface === "Help" ? <MoreDetailView destination={detailSurface} onClose={() => setDetailSurface(null)} />
       : activeTab === "Paper" ? <PaperShadowMonitorView paper={paperLearningState} collectOnly={!paperProjectionPending && isCollectOnlyObservation(snapshot)} learningFunnel={snapshot?.operations.heartbeat?.learningFunnel ?? null} learningLoop={snapshot?.operations.heartbeat?.learningLoop ?? null} orderBookStudy={snapshot?.operations.heartbeat?.orderBookStudy ?? null} studySchedule={snapshot?.operations.heartbeat?.studySchedule ?? null} alphaLabBaseUrl={getConfiguredPaperEndpoint() ?? ""} alphaLabCredentialProvider={credentialSession.credentialProvider} shadow={shadowOperations.status === "READY" ? shadowOperations.snapshot : null} shadowReason={shadowOperations.status === "READY" ? undefined : paperProjectionPending ? PENDING_REASON : shadowOperations.reason} real={realReadOnlyOperations.status === "READY" ? realReadOnlyOperations.snapshot : null} realReason={realReadOnlyOperations.status === "READY" ? undefined : paperProjectionPending ? PENDING_REASON : realReadOnlyOperations.reason} refreshing={refreshing} onRefresh={onRefresh} onClose={() => setActiveTab("Home")} />
       : activeTab === "Futures" ? <FuturesView futures={stale ? null : (snapshot?.operations.heartbeat as { readonly futures?: unknown } | null | undefined)?.futures ?? null} />

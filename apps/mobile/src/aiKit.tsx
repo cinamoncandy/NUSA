@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { AmbientTone } from "./sparklineModel";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { Canvas, Group, LinearGradient, Path, RadialGradient, Rect, Skia, vec } from "@shopify/react-native-skia";
+import { Canvas, Group, LinearGradient, Path, Points, RadialGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
 import { aiIslandMotion, aiIslandPalette, readableFont } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
 import { calmColors } from "./uiKitModel";
@@ -16,15 +17,15 @@ import type { AiChip, TraceStep } from "./stageTraceModel";
  */
 export const aiEase = Easing.bezier(...aiIslandMotion.curve);
 
-const GRID_STEP = 34;
+const GRID_STEP = 28;
+const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMint, amber: aiIslandPalette.glowAmber, red: aiIslandPalette.glowRed, neutral: aiIslandPalette.glowNeutral };
 
-/** The deep navy ground with a soft glow at the top and a faint coordinate grid that fades out towards the edges. */
-export function AiBackdrop({ width, height }: { readonly width: number; readonly height: number }) {
-  const grid = useMemo(() => {
-    const p = Skia.Path.Make();
-    for (let x = GRID_STEP; x < width; x += GRID_STEP) { p.moveTo(x, 0); p.lineTo(x, height); }
-    for (let y = GRID_STEP; y < height; y += GRID_STEP) { p.moveTo(0, y); p.lineTo(width, y); }
-    return p;
+/** The deep ground with a soft glow at the top and a faint dot matrix (instead of lines) that fades out towards the edges and the bottom. */
+export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width: number; readonly height: number; readonly glow?: AmbientTone }) {
+  const dots = useMemo(() => {
+    const points: { x: number; y: number }[] = [];
+    for (let x = GRID_STEP; x < width; x += GRID_STEP) for (let y = GRID_STEP; y < height; y += GRID_STEP) points.push({ x, y });
+    return points;
   }, [width, height]);
   if (width <= 0 || height <= 0) return null;
   return <Canvas style={[StyleSheet.absoluteFill, { width, height }]} pointerEvents="none">
@@ -33,14 +34,24 @@ export function AiBackdrop({ width, height }: { readonly width: number; readonly
       <RadialGradient c={vec(width / 2, 0)} r={Math.max(width, height * 0.6)} colors={[aiIslandPalette.groundGlow, "transparent"]} />
     </Rect>
     <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width / 2, 0)} r={width * 0.9} colors={[GLOW_COLORS[glow], "transparent"]} />
+    </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(width * 0.82, height * 0.12)} r={width * 0.75} colors={[aiIslandPalette.aurora, "transparent"]} />
     </Rect>
     <Rect x={0} y={0} width={width} height={height}>
       <RadialGradient c={vec(0, height * 0.9)} r={width * 0.9} colors={[aiIslandPalette.auroraLow, "transparent"]} />
     </Rect>
+    {/* Two soft ice lights behind the cards (middle left, lower right): glass picks up their light. */}
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width * 0.1, height * 0.55)} r={width * 0.75} colors={[aiIslandPalette.orbMid, "transparent"]} />
+    </Rect>
+    <Rect x={0} y={0} width={width} height={height}>
+      <RadialGradient c={vec(width * 0.95, height * 0.82)} r={width * 0.85} colors={[aiIslandPalette.orbLow, "transparent"]} />
+    </Rect>
     {/* layer: the dstIn mask must apply to the grid alone, not to the ground and glow drawn before it. */}
     <Group layer>
-      <Path path={grid} style="stroke" strokeWidth={1} color={aiIslandPalette.grid} />
+      <Points points={dots} mode="points" style="stroke" strokeCap="round" strokeWidth={1.6} color={aiIslandPalette.grid} />
       <Rect x={0} y={0} width={width} height={height} blendMode="dstIn">
         <RadialGradient c={vec(width / 2, height * 0.32)} r={width * 0.8} colors={["black", "transparent"]} />
       </Rect>
@@ -63,7 +74,25 @@ export function AiRise({ index = 0, reducedMotion, style, children, testID }: { 
 
 /** A frosted glass panel: a faint fill, a hairline edge, rounded corners. */
 export function GlassPanel({ children, style, strong = false, testID }: { readonly children: React.ReactNode; readonly style?: StyleProp<ViewStyle>; readonly strong?: boolean; readonly testID?: string }) {
-  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}>{children}</View>;
+  return <View testID={testID} style={[styles.glass, strong && styles.glassStrong, style]}><GlassEdge radius={18} />{children}</View>;
+}
+
+/**
+ * The AI-glass finish of a card: a diagonal sheen over the body and a one-pixel gradient edge (bright top left, fading, a cool glow at the
+ * far corner). Drawn once per card as a small Skia canvas; never takes touches. Presentation only.
+ */
+export function GlassEdge({ radius }: { readonly radius: number }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
+    {size.width < 8 || size.height < 8 ? null : <Canvas style={{ width: size.width, height: size.height }}>
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
+        <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
+      </RoundedRect>
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
+        <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
+      </RoundedRect>
+    </Canvas>}
+  </View>;
 }
 
 /** The small mono label inside a panel, with an optional right-hand value. */
@@ -106,6 +135,15 @@ export function StageTrace({ steps, testID = "stage-trace" }: { readonly steps: 
   </View>;
 }
 
+/** The same backdrop (ground + state glow) behind a screen that has no AiShell of its own (기록, 실거래), so every tab looks alike. */
+export function AiBackdropFrame({ glow = "neutral", children }: { readonly glow?: AmbientTone; readonly children: React.ReactNode }) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  return <View style={styles.shell} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
+    <AiBackdrop width={size.width} height={size.height} glow={glow} />
+    {children}
+  </View>;
+}
+
 /**
  * The common frame of every tab screen: the navy backdrop, a fixed top bar with the status chip, and the screen below it. The NUSA
  * name and island mark live in the app header (and on 지금), so the shell does not draw them again.
@@ -127,7 +165,7 @@ const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   shellBody: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
-  glass: { backgroundColor: aiIslandPalette.glass, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: aiIslandPalette.glassEdge, paddingHorizontal: 16, paddingVertical: 14 },
+  glass: { backgroundColor: aiIslandPalette.glass, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.glassTopEdge, overflow: "hidden", paddingHorizontal: 16, paddingVertical: 14 },
   glassStrong: { backgroundColor: aiIslandPalette.glassStrong },
   panelLabel: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   panelLabelText: { color: aiIslandPalette.label, fontSize: readableFont(11), letterSpacing: 1 },

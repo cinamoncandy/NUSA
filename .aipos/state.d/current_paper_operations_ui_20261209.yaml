@@ -1,0 +1,18 @@
+current_paper_operations_ui_20261209:
+  work_order: WO-UI-20261209-PAPER-OPERATIONS-SCREENS
+  status: MAIN_SYNCED_LOCAL_VALIDATION_COMPLETE_PENDING_CI_AND_REVIEW
+  branch: codex/wo-ui-20261209-paper-operations-screens
+  base_sha: 445589444298fd37ae98998bc5e143d69966029d
+  original_implementation_base_sha: 0aec999d972e410d055005a5706e482bcebbb192
+  last_sync_merge_commit: 4159cc461d1c6b3ec9b3eeea69b97bcc24441349
+  parent_server_pr: 3501
+  parent_server_pr_status: MERGED
+  parent_server_head: 4f1f7debcf122db080b66ab5b626b55bacdb0832
+  parent_server_merge_commit: 5fa9df410425da9d46b28b1bdc35c625befa6660
+  parent_server_code_head: d331d17b29
+  prior_validated_head: eb2357ead3972ec566ad5bad6abeeadf4827e8a0
+  validated_code_tree: 4159cc461d1c6b3ec9b3eeea69b97bcc24441349
+  validation: "Post-sync root/mobile TypeScript, mobile lint, 964/964 mobile tests, repository portability, platform-independent tests, Android release contract, repository truth, safety architecture, AI zero-authority, strict AIPOS YAML, and diff check pass. The pnpm wrapper could not initialize because its default local-share directory is absent; underlying validation scripts were run directly. Exact-head CI and fresh review are pending."
+  scope: "Read-only app display of optional authenticated PAPER positions, closed trades, and the supported Risk observation; no new request, write action, or server/authority change."
+  next: "Push the locally validated Draft branch and obtain exact-head CI plus fresh independent review; do not mark Ready until owner says 레디."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

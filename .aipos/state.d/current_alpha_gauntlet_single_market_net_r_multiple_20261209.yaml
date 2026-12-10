@@ -1,0 +1,26 @@
+current_alpha_gauntlet_single_market_net_r_multiple_20261209:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  pull_request: 3456
+  reviewed_parent: cd50bca3ef3db22703b7aa906313e56882ea064d
+  change: >-
+    Schema-v1 single-market Walk-Forward now records
+    tradeMetrics.netRMultiple as UNAVAILABLE/null with
+    INITIAL_RISK_UNIT_NOT_DECLARED in training, validation, test, and pooled
+    aggregate outputs. The independent verifier enforces the exact status and
+    rejects forged AVAILABLE values after summaries and aggregate hashes are
+    resealed. No risk denominator is inferred.
+  validation:
+    red_before_fix: "PASS: the new synthetic regression failed because schema-v1 aggregate tradeMetrics.netRMultiple was undefined."
+    focused_synthetic_tests: "PASS 69/69 across walk-forward verifier (24), aggregate (11), multi-market (11), and request (23) suites."
+    desktop_packages_typescript: "PASS using a scoped packages+desktop TypeScript config."
+    full_repository_typescript: "BLOCKED by missing React and React Native AsyncStorage modules/types in apps/mobile; no TypeScript source changed."
+    eslint: "PASS on the changed JavaScript files with zero diagnostics."
+    syntax_and_diff_check: "PASS node --check for changed JavaScript files and git diff --check."
+    exact_head_ci: "PENDING; candidate not yet published."
+  independent_review: PENDING
+  evidence_scope: "Synthetic fixtures only. No market, sealed, blind-window, Actual PAPER artifact, workflow log, or profitability outcome data accessed."
+  profitability_claim: NONE
+  safety: "PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED; liveAuthority=NONE; productionMutationAllowed=false"
+  next: "Publish only as a fast-forward to existing Draft PR #3456; verify all required workflows on its exact successor head and obtain an eligible non-author review. Keep Draft."

@@ -70,7 +70,7 @@ test("Actual PAPER runtime evidence is not restricted to a dedicated branch", ()
   assert.doesNotMatch(workflowSource, /if:\s*github\.event_name.*wo-0059/);
   assert.match(runtimeSource, /marketDataClient\.subscribe\(config\.upbitMarkets\); marketDataClient\.start\(\)/);
   assert.match(runtimeSource, /const heartbeatTimer = setInterval\(\(\) =>/);
-  assert.match(runtimeSource, /schedulerRunning: autoRunning, schedulerMode: autoRunning \? "ACTIVE"/);
+  assert.match(runtimeSource, /schedulerRunning: autoRunning,\s*schedulerMode: autoRunning \? "ACTIVE"/);
 });
 
 test("Cloud runtime automatically processes a trusted public ticker without a manual order command", async () => {

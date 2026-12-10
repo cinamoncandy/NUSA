@@ -159,9 +159,77 @@ test("a dataset whose only gap is exchange-confirmed absent runs; the same gap w
     const automation = new ResearchAutomationRuntime({ coordinator, sessions, memory, registerCandidate: (identity) => promotion.registerCandidate(identity), listCandidates: () => candidates.listCandidates(), recovery, now: () => END, maxEvidenceAgeMs: 100 * M * 1000 });
     automation.recover();
     automation.startSession(startInput("research-absence", t.champion, t.challenger));
-    const outcome = runResearchExperiment({ runExperiment: (input) => automation.runExperiment(input), candles: proved.store, holdout, now: () => END, datasetManifest: { read: (id) => proved.manifests.read(id) } }, spec(t, { sessionId: "research-absence", datasetId: manifest.datasetId }));
-    assert.notEqual(outcome.status, "SKIPPED", JSON.stringify(outcome));
-    assert.notEqual(outcome.reason, "WINDOWS_TOO_MANY_GAPS_HOLDOUT");
+    const outcome = runResearchExperiment({ runExperiment: (input) => automation.runExperiment(input), candles: proved.store, holdout, now: () => END, datasetManifest: { read: (id) => proved.manifests.read(id), listAbsence: (...args) => proved.store.listAbsence(...args) } }, spec(t, { sessionId: "research-absence", datasetId: manifest.datasetId }));
+    assert.equal(outcome.status, "COMPLETED", JSON.stringify(outcome));
+    assert.ok(outcome.validation, "genuine absence proof must produce validation evidence");
+    const guarded = (listAbsence) => runResearchExperiment({ runExperiment: () => { throw new Error("must not evaluate"); }, candles: proved.store, holdout, now: () => END, datasetManifest: { read: (id) => proved.manifests.read(id), listAbsence } }, spec(t, { sessionId: "research-absence", datasetId: manifest.datasetId }));
+    assert.equal(guarded(() => []).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+    assert.equal(guarded(() => { throw new Error("unavailable"); }).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+    assert.equal(guarded((...args) => proved.store.listAbsence(...args).map((run) => ({ ...run, evidenceFingerprintSha256: "4".repeat(64) }))).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
+    // More fail-closed scenarios. The checks overlap by design (the config hash is recomputed from the absence runs, and a missing port throws inside the guarded try), so these pin the behaviour, not one single check.
+    assert.equal(guarded(undefined).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED", "no verifier port means refuse, never honour the ALLOW");
+    assert.equal(guarded((...args) => proved.store.listAbsence(...args).map((run) => ({ ...run, firstAbsentCloseMs: run.lastAbsentCloseMs }))).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED", "an absence run that does not cover every missing close is refused even with a genuine fingerprint");
     ledgerDb.close();
   } finally { proved.db.close(); }
+});
+
+test("genuine 1m absence proof authorizes matching 15m and 60m ALLOW manifests", () => {
+  const { SqliteResearchDatasetManifestStore } = require("../dist/packages/storage/src/index.js");
+  const { materializeResearchDatasetManifest } = require("../dist/apps/cloud/src/researchDatasetManifestMaterializer.js");
+  const { AggregatedResearchCandleSource } = require("../dist/apps/cloud/src/researchCandleAggregation.js");
+  const { UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+
+  for (const targetIntervalMs of [15 * M, 60 * M]) {
+    const endCloseMs = Math.floor(END / targetIntervalMs) * targetIntervalMs;
+    const startOpenTime = endCloseMs - 18 * targetIntervalMs;
+    const firstMinuteClose = startOpenTime + M;
+    const gapTargetClose = endCloseMs - targetIntervalMs;
+    const gapFirstClose = gapTargetClose - targetIntervalMs + 3 * M;
+    const gapLastClose = gapFirstClose + 5 * M;
+    const baseRows = wave((endCloseMs - firstMinuteClose) / M + 1, firstMinuteClose / M).map((row) => ({ ...row, volume: 1 })).filter((row) => row.closeTimeMs < gapFirstClose || row.closeTimeMs > gapLastClose);
+    const db = new SqliteDatabase(join(mkdtempSync(join(tmpdir(), "nusa-coarse-absence-")), "p.db"));
+    const store = new SqliteResearchCandleStore(db);
+    const appendPart = (rows, marker) => {
+      if (rows.length === 0) return;
+      store.appendWithMaterial("KRW-BTC", M, rows, { source: "UPBIT_PUBLIC_CANDLES", sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT, evidenceFingerprintSha256: marker.repeat(64), missingBuckets: 0, incompleteBuckets: 0, rejectedObservations: 0 });
+    };
+
+    try {
+      appendPart(baseRows.filter((row) => row.closeTimeMs < gapFirstClose), "1");
+      appendPart(baseRows.filter((row) => row.closeTimeMs > gapLastClose), "2");
+      store.recordAbsence({ market: "KRW-BTC", intervalMs: M, firstAbsentCloseMs: gapFirstClose, lastAbsentCloseMs: gapLastClose, beforeCloseMs: gapFirstClose - M, afterCloseMs: gapLastClose + M, evidenceFingerprintSha256: "3".repeat(64), observedAt: new Date(endCloseMs).toISOString() });
+
+      const aggregated = new AggregatedResearchCandleSource(store, M);
+      const targetCandles = aggregated.read("KRW-BTC", targetIntervalMs, startOpenTime + targetIntervalMs, endCloseMs);
+      const manifests = new SqliteResearchDatasetManifestStore(db);
+      const manifest = materializeResearchDatasetManifest({ store: manifests, candleStore: store, market: "KRW-BTC", intervalMs: targetIntervalMs, candles: targetCandles, source: `upbit-aggregated:${targetIntervalMs}`, createdAt: new Date(endCloseMs).toISOString(), sourceCommitSha: SHA });
+      assert.equal(manifest.missingCandlePolicy, "ALLOW");
+      assert.equal(manifest.missingCandleCount, 1, "the manifest counts missing target bars; provenance carries the six missing 1m source closes");
+
+      const champion = strat(`champion-${targetIntervalMs}`, 3, 8);
+      const challenger = strat(`challenger-${targetIntervalMs}`, 5, 12);
+      let evaluations = 0;
+      const absenceQueries = [];
+      const outcome = runResearchExperiment({
+        runExperiment: () => { evaluations += 1; return { result: "CHAMPION_BETTER" }; },
+        candles: aggregated,
+        holdout: { claim: () => { throw new Error("a non-favourable validation must not claim holdout"); }, overlapsUsedHoldout: () => false },
+        now: () => END,
+        datasetManifest: {
+          read: (datasetId) => manifests.read(datasetId),
+          listAbsence: (market, intervalMs, from, to) => { absenceQueries.push([market, intervalMs, from, to]); return store.listAbsence(market, intervalMs, from, to); },
+        },
+      }, spec({ champion, challenger }, {
+        sessionId: `research-coarse-${targetIntervalMs}`,
+        intervalMs: targetIntervalMs,
+        endCloseMs,
+        datasetId: manifest.datasetId,
+        windows: { intervalMs: targetIntervalMs, trainMs: 6 * targetIntervalMs, validationMs: 6 * targetIntervalMs, holdoutMs: 5 * targetIntervalMs, maxMissingRatio: 0 },
+      }));
+
+      assert.equal(outcome.status, "COMPLETED", JSON.stringify({ targetIntervalMs, outcome }));
+      assert.equal(evaluations, 1, "the genuine proof reaches evaluation with zero tolerated unproven gaps");
+      assert.deepEqual(absenceQueries, [["KRW-BTC", M, gapFirstClose, gapLastClose]], "the runner re-reads the exact source-minute proof range");
+    } finally { db.close(); }
+  }
 });

@@ -38,5 +38,5 @@ test("타일 (UI v9): CalmTiles uses the display face with tabular figures and a
   assert.match(kit, /styles\.tileValue, fieldFonts\.display, \{ color: calmToneColor/);
   assert.match(kit, /tileValue: \{ fontSize: readableFont\(24\), lineHeight: 32, letterSpacing: -0\.4, fontVariant: \["tabular-nums"\] \}/);
   assert.match(kit, /borderTopColor: glassSurface\.topEdge/);
-  assert.match(kit, /borderRadius: glassSurface\.radius \}/);
+  assert.match(kit, /borderRadius: glassSurface\.radius, overflow: "hidden" \}/);
 });
