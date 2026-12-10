@@ -92,6 +92,26 @@ test("orchestrator preserves zero and false proof fields while omitting malforme
   assert.deepEqual(published["KRW-OLD"], { lastAttemptAt: 200, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 }, "older summaries remain compatible when the optional fields are absent");
 });
 
+test("orchestrator preserves valid remaining-gap counts and omits invalid cumulative fields", () => {
+  const o = fresh();
+  const invalid = [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "0", null, {}, true];
+  const results = [
+    { market: "KRW-BTC", status: "PARTIAL", missing: 2, recorded: 1, rejected: 0, pages: 1, absentConfirmedInWindow: 0, fillableMissing: 1 },
+    ...invalid.map((absentConfirmedInWindow, index) => ({ market: `KRW-A${index}`, status: "PARTIAL", missing: 2, recorded: 0, rejected: 0, pages: 1, absentConfirmedInWindow, fillableMissing: 2 })),
+    ...invalid.map((fillableMissing, index) => ({ market: `KRW-F${index}`, status: "PARTIAL", missing: 2, recorded: 0, rejected: 0, pages: 1, absentConfirmedInWindow: 0, fillableMissing })),
+    { market: "KRW-OLD", status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 },
+  ];
+  proto.recordGapFill.call(o, results, 200);
+  const rows = proto.gapFill.call(o).lastByMarket;
+  assert.equal(rows["KRW-BTC"].absentConfirmedInWindow, 0);
+  assert.equal(rows["KRW-BTC"].fillableMissing, 1);
+  for (let index = 0; index < invalid.length; index += 1) {
+    assert.equal(rows[`KRW-A${index}`].absentConfirmedInWindow, undefined);
+    assert.equal(rows[`KRW-F${index}`].fillableMissing, undefined);
+  }
+  assert.deepEqual(rows["KRW-OLD"], { lastAttemptAt: 200, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });
+});
+
 test("the composition records every gap-fill run and every deferral", () => {
   const source = fs.readFileSync("apps/cloud/src/researchExperimentComposition.ts", "utf8");
   assert.match(source, /finally \{\s*gapFilling = false;\s*try \{ orchestrator\.recordGapFill\(results, now\(\)(?:, \{ fillMs, readMs, materializeMs \})?\); \} catch/);
@@ -111,8 +131,8 @@ function get(port) {
 test("/health publishes only codes and integers for the gap fill", async () => {
   const liveness = { startedAt: 1, lastHeartbeatAt: 1, lastMarketEventAt: null, lastPaperDecisionAt: null, lastPaperOrderAt: null, lastPaperFillAt: null, eventCount: 0, decisionCount: 0, paperOrderCount: 0, paperFillCount: 0, lastError: null,
     researchGapFill: { lastRunAt: 5, runs: 3, deferred: 2, counts: { FILLED: 2, "KRW-BTC secret": 9, ERROR: 1 }, lastErrorCode: "REQUEST_FAILED", extra: "private", lastByMarket: {
-      "KRW-BTC": { lastAttemptAt: 4, status: "RATE_LIMITED", missing: 3, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, historyComplete: false, errorCode: "RATE_LIMITED", extra: "private" },
-      "KRW-XRP": { lastAttemptAt: 4, status: "ERROR", missing: 4, recorded: 0, rejected: 1, pages: 2, confirmedAbsent: 5, historyComplete: true, errorCode: "UPSTREAM_FAILED", rawError: "secret text" },
+      "KRW-BTC": { lastAttemptAt: 4, status: "RATE_LIMITED", missing: 3, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, absentConfirmedInWindow: 2, fillableMissing: 1, historyComplete: false, errorCode: "RATE_LIMITED", extra: "private" },
+      "KRW-XRP": { lastAttemptAt: 4, status: "ERROR", missing: 4, recorded: 0, rejected: 1, pages: 2, confirmedAbsent: 5, absentConfirmedInWindow: 4, fillableMissing: 0, historyComplete: true, errorCode: "UPSTREAM_FAILED", rawError: "secret text" },
       "KRW-ETH secret": { status: "ERROR", missing: 1, recorded: 0, rejected: 0, pages: 1 },
       "KRW-DOGE": { status: "COMPLETE", missing: 1, recorded: 1, rejected: 0, pages: 1 },
       "KRW-SOL": { status: "FILLED", missing: -1, recorded: 1, rejected: 0, pages: 1 },
@@ -126,8 +146,8 @@ test("/health publishes only codes and integers for the gap fill", async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     const body = await get(server.port);
     assert.deepEqual(body.runtime.researchGapFill, { runs: 3, deferred: 2, counts: { FILLED: 2, ERROR: 1 }, lastByMarket: {
-      "KRW-BTC": { lastAttemptAt: 4, status: "RATE_LIMITED", missing: 3, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, historyComplete: false, errorCode: "RATE_LIMITED" },
-      "KRW-XRP": { lastAttemptAt: 4, status: "ERROR", missing: 4, recorded: 0, rejected: 1, pages: 2, confirmedAbsent: 5, historyComplete: true, errorCode: "UPSTREAM_FAILED" },
+      "KRW-BTC": { lastAttemptAt: 4, status: "RATE_LIMITED", missing: 3, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, absentConfirmedInWindow: 2, fillableMissing: 1, historyComplete: false, errorCode: "RATE_LIMITED" },
+      "KRW-XRP": { lastAttemptAt: 4, status: "ERROR", missing: 4, recorded: 0, rejected: 1, pages: 2, confirmedAbsent: 5, absentConfirmedInWindow: 4, fillableMissing: 0, historyComplete: true, errorCode: "UPSTREAM_FAILED" },
       "KRW-ADA": { lastAttemptAt: 4, status: "FILLED", missing: 0, recorded: 0, rejected: 0, pages: 0 },
       "KRW-ETC": { lastAttemptAt: 4, status: "FILLED", missing: 0, recorded: 0, rejected: 0, pages: 0 },
       "KRW-AVAX": { lastAttemptAt: 4, status: "FILLED", missing: 0, recorded: 0, rejected: 0, pages: 0 },
@@ -143,7 +163,7 @@ test("/health caps per-market diagnostics and rejects rows with invalid counters
   const lastByMarket = {
     "KRW-BAD": { lastAttemptAt: 1_900, status: "ERROR", missing: 0, recorded: 0, rejected: -1, pages: 1 },
     ...Object.fromEntries(Array.from({ length: 22 }, (_, index) => [`KRW-M${index}`, {
-      lastAttemptAt: 1_900, status: "FILLED", missing: 0, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, historyComplete: false,
+      lastAttemptAt: 1_900, status: "FILLED", missing: 0, recorded: 0, rejected: 0, pages: 1, confirmedAbsent: 0, absentConfirmedInWindow: 0, fillableMissing: 0, historyComplete: false,
     }])),
   };
   const liveness = { startedAt: 1, lastHeartbeatAt: 1, lastMarketEventAt: null, lastPaperDecisionAt: null, lastPaperOrderAt: null, lastPaperFillAt: null, eventCount: 0, decisionCount: 0, paperOrderCount: 0, paperFillCount: 0, lastError: null,
@@ -155,6 +175,8 @@ test("/health caps per-market diagnostics and rejects rows with invalid counters
     assert.equal(Object.keys(published).length, 20);
     assert.equal(published["KRW-M0"].status, "FILLED");
     assert.equal(published["KRW-M0"].confirmedAbsent, 0);
+    assert.equal(published["KRW-M0"].absentConfirmedInWindow, 0);
+    assert.equal(published["KRW-M0"].fillableMissing, 0);
     assert.equal(published["KRW-M0"].historyComplete, false);
     assert.equal(published["KRW-M19"].confirmedAbsent, 0, "optional fields do not reduce the existing 20-market bound");
     assert.equal(published["KRW-M20"], undefined);
@@ -164,10 +186,40 @@ test("/health caps per-market diagnostics and rejects rows with invalid counters
   }
 });
 
+test("/health drops invalid cumulative absence and fillable-gap values without changing valid rows", async () => {
+  const invalid = [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "0", null, {}, true];
+  const lastByMarket = {
+    "KRW-VALID": { lastAttemptAt: 10, status: "PARTIAL", missing: 2, recorded: 1, rejected: 0, pages: 1, absentConfirmedInWindow: 0, fillableMissing: 1 },
+    ...Object.fromEntries(invalid.map((absentConfirmedInWindow, index) => [`KRW-A${index}`, {
+      lastAttemptAt: 10, status: "PARTIAL", missing: 2, recorded: 0, rejected: 0, pages: 1, absentConfirmedInWindow, fillableMissing: 2,
+    }])),
+    ...Object.fromEntries(invalid.map((fillableMissing, index) => [`KRW-F${index}`, {
+      lastAttemptAt: 10, status: "PARTIAL", missing: 2, recorded: 0, rejected: 0, pages: 1, absentConfirmedInWindow: 0, fillableMissing,
+    }])),
+    "KRW-OLD": { lastAttemptAt: 10, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 },
+  };
+  const liveness = { startedAt: 1, lastHeartbeatAt: 1, lastMarketEventAt: null, lastPaperDecisionAt: null, lastPaperOrderAt: null, lastPaperFillAt: null, eventCount: 0, decisionCount: 0, paperOrderCount: 0, paperFillCount: 0, lastError: null,
+    researchGapFill: { runs: 1, deferred: 0, counts: {}, lastByMarket } };
+  const server = startCloudDashboardServer({ tokenVerifier: { verify: () => undefined }, loadDashboard: () => { throw new Error("unused"); }, port: 43000 + Math.floor(Math.random() * 900), runtimeLiveness: () => liveness });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const rows = (await get(server.port)).runtime.researchGapFill.lastByMarket;
+    assert.equal(rows["KRW-VALID"].absentConfirmedInWindow, 0);
+    assert.equal(rows["KRW-VALID"].fillableMissing, 1);
+    for (let index = 0; index < invalid.length; index += 1) {
+      assert.equal(rows[`KRW-A${index}`].absentConfirmedInWindow, undefined);
+      assert.equal(rows[`KRW-F${index}`].fillableMissing, undefined);
+    }
+    assert.deepEqual(rows["KRW-OLD"], { lastAttemptAt: 10, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 }, "older rows without the selected fields remain compatible");
+  } finally {
+    await server.stop();
+  }
+});
+
 test("a recorded GapFillResult reaches /health through the runtime without losing zero or false", async () => {
   const o = fresh();
   proto.recordGapFill.call(o, [
-    { market: "KRW-BTC", status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0, confirmedAbsent: 0, historyComplete: false },
+    { market: "KRW-BTC", status: "PARTIAL", missing: 5, recorded: 4, rejected: 1, pages: 1, confirmedAbsent: 0, absentConfirmedInWindow: 0, fillableMissing: 1, historyComplete: true },
   ], 2_000);
   const port = 43_000 + Math.floor(Math.random() * 800);
   const handle = startCloudRuntimeFromOptions({
@@ -186,13 +238,15 @@ test("a recorded GapFillResult reaches /health through the runtime without losin
     const published = (await get(port)).runtime.researchGapFill.lastByMarket["KRW-BTC"];
     assert.deepEqual(published, {
       lastAttemptAt: 2_000,
-      status: "NO_GAPS",
-      missing: 0,
-      recorded: 0,
-      rejected: 0,
-      pages: 0,
+      status: "PARTIAL",
+      missing: 5,
+      recorded: 4,
+      rejected: 1,
+      pages: 1,
       confirmedAbsent: 0,
-      historyComplete: false,
+      absentConfirmedInWindow: 0,
+      fillableMissing: 1,
+      historyComplete: true,
     });
   } finally {
     await handle.stop();
