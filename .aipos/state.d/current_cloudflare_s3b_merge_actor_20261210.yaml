@@ -21,7 +21,7 @@ current_cloudflare_s3b_merge_actor_20261210:
     node: "24.22.3"
     focused_s3b_tests: "PASS 77/77"
     direct_preflight_components: "PASS runtime, repository portability, platform-independent tests, Android contract, AIPOS YAML, work-order provenance, AIPOS drift/conformance, safety architecture/invariants, architecture graph, research architecture/surfaces, workflow action inputs/pins, workflow authority map."
-    pnpm_preflight: "BLOCKED before validators: pnpm attempted workspace install and failed creating /home/agent/.local/share/pnpm (ENOENT); no project dependencies installed."
+    pnpm_preflight: "BLOCKED before validators: pnpm attempted workspace bootstrap but its default per-user data directory was unavailable (ENOENT); no project dependencies installed."
     git_diff_check: PASS
   cloudflare:
     deployment_or_promotion: NONE
