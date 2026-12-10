@@ -3,6 +3,8 @@ import { firstBrokenStage } from "./firstBrokenStageModel";
 import { AiBackdrop, AiRise, AiStatusChip, GlassPanel, PanelLabel, StageTrace } from "./aiKit";
 import { buildStageTrace, nowStatusChip, stageTraceIndex } from "./stageTraceModel";
 import { buildStageDetail, STAGE_DETAIL_SOURCE_NOTE } from "./stageDetailModel";
+import { buildDataStamp } from "./dataStampModel";
+import { fieldFonts } from "./fieldFonts";
 import { useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
 import { IslandMark } from "./islandMark";
@@ -93,6 +95,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   const needsSetup = notConfigured != null || readOnlyError != null;
   const trace = buildStageTrace(brokenStage?.stage);
   const [stageDetailOpen, setStageDetailOpen] = useState(false);
+  const dataStamp = stale || snapshot == null ? null : buildDataStamp(snapshot.generatedAt, Date.now());
   const stageDetail = brokenStage == null || stale ? null : buildStageDetail(brokenStage.stage, heartbeat);
   const chip = nowStatusChip({ stale, blocked, hasHeartbeat: heartbeat != null, halted: haltCause != null || field.phase === "HALTED", dim: model.dim, hasDecisionCount: dailyCounts.decisionCount != null, collectOnly: fieldInput.collectOnly === true });
   const reduced = useReducedMotion();
@@ -127,7 +130,10 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       {model.why == null ? null : <Pressable accessibilityRole="button" onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
         <Text style={styles.whyText}>{model.why} <Text style={styles.link}>왜요?</Text></Text>
       </Pressable>}
-      <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text>
+      {dataStamp == null ? <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text> : <View style={styles.stampRow} accessible accessibilityLabel={`서버 집계, ${dataStamp.age} 갱신`} testID="now-data-stamp">
+        <View style={[styles.stampDot, { backgroundColor: blocked ? calmColors.muted : calmColors.text }]} />
+        <Text style={[fieldFonts.mono, styles.stampText]} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</Text>
+      </View>}
       {needsSetup ? <Pressable accessibilityRole="button" onPress={onGoSettings} style={styles.setup} testID="now-setup">
         <Text style={styles.setupText}>연결 설정 열기 →</Text>
       </Pressable> : null}
@@ -142,6 +148,9 @@ const styles = StyleSheet.create({
   brandLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
   panelWrap: { marginHorizontal: 14, marginTop: 14 },
   panelValue: { color: calmColors.text, fontSize: readableFont(18), fontWeight: "600", marginTop: 4 },
+  stampRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginTop: 6 },
+  stampDot: { width: 5, height: 5, borderRadius: 3 },
+  stampText: { color: calmColors.muted, fontSize: readableFont(10.5), letterSpacing: 0.8, flexShrink: 1 },
   detailHint: { color: calmColors.muted, fontSize: readableFont(12), marginTop: 10 },
   detailList: { marginTop: 10, gap: 8 },
   detailRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
