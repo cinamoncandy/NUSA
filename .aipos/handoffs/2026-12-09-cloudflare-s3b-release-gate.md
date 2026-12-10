@@ -2,14 +2,14 @@
 
 ## Result
 
-The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`, based on `main` `ac8e78e05a53e2e68689840126015e4edfef955b`. Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) is at `76cd7d77cd7546453a17377199d9ece56913efd4`; test portability and contract-fix commits `ef53d496702c294111c5bf1c152738d285ec287e`, `73f5c65e37b7059e66ced7f7f0302ad0d6e3b352`, and `7f95a00e25b97c909639f7a2be10d003c876fb3a` are included. Exact-head CI passed; independent non-author review remains required. The PR remains Draft.
+Before this review-policy amendment, Draft PR [#3504](https://github.com/cinamoncandy/NUSA/pull/3504) was at `33c6b1eaffb3a92401a11b9a761c5519fba02440` against base `5f6869a733331558b905dc0d4e58147153c552e4`. That exact head had 13 passed checks and two optional causal checks skipped. The first Actual PAPER runtime attempt failed closed on `PAPER_ORDERBOOK_UNRECONCILED`; the failed job's second attempt passed. This documentation-only amendment creates a successor head; its exact-head checks must complete after publication. The owner replaced the work-order non-author GitHub review criterion with a fresh independent AI review report on the final published HEAD plus explicit owner confirmation. Both remain pending. The App-only main update rule is also unapplied/unverified. The PR remains Draft.
 
 ## Behavior
 
 - The audited Git release-control file is evaluated twice from the immutable audited base before merge. Each evaluation fetches its checker and gate helper from that same base, reads the control file twice, then compares `main` after the second file read. Any mismatch or read/parse doubt fails closed.
 - The Cloudflare Worker is now a temporary, read-only reversed shadow. Only a validated explicit freeze/HOLD refusal can add a block. Worker clear, unavailable, malformed, unauthorized, or mismatched responses never grant authority.
 - A dedicated status-only App token first writes and reads back a failure status on the exact head, invalidating any older same-head authorization. The successor candidate publishes success only after gates 1 and 2 and the final PR/head/base/label recheck. Cleanup is armed before the success POST and attempts to write/read back failure unless the exact audited-head merge is verified.
-- Protected-path handling covers the new gate and Worker-shadow helpers. The existing S3a rule keeps this path owner-merged after exact-head CI and independent review.
+- Protected-path handling covers the new gate and Worker-shadow helpers. The existing S3a rule keeps this path owner-merged after exact-head CI and the current independent review evidence gate: a fresh AI report plus explicit owner confirmation.
 
 ## Local evidence
 
@@ -52,10 +52,11 @@ The S3b implementation is on `codex/wo-ops-20261209-cloudflare-s3b-release-gate`
 ## Remaining gates
 
 1. Open and keep the PR Draft.
-2. Exact-head GitHub checks passed at `76cd7d77cd7546453a17377199d9ece56913efd4`; this documentation update creates a successor head, whose automatically triggered checks must also complete.
-3. Obtain independent non-author review of the exact final PR head.
-4. Owner performs the protected-path hand merge and restores the previous branch protection settings.
-5. Owner reviews the first normal post-switch audit run and confirms no Cloudflare deployment or promotion ran.
+2. The pre-amendment head `33c6b1eaffb3a92401a11b9a761c5519fba02440` had 13 passed checks and two optional causal checks skipped; the documentation successor's exact-head checks must complete after publication.
+3. Obtain a fresh read-only AI review report on the exact final PR head from a session not used for implementation; record its SHA, scope, findings/evidence, tests, and limitations.
+4. Owner reads and explicitly confirms the report. This is technical evidence, not an official GitHub review, and does not override any effective GitHub-required review.
+5. Owner performs the protected-path hand merge as a time-bounded exception, verifies there is no stale success status or other merge in flight, and immediately restores the required branch protections and App-only rule.
+6. Before normal Release use, owner reads back the App-only ruleset. Owner reviews the first normal post-switch audit run and confirms no Cloudflare deployment or promotion ran.
 
 S4 remains separate: do not delete Cloudflare workflows, code, or secrets until the reversed-shadow period has at least 20 additional decisions and the owner confirms the Worker is no longer used.
 
@@ -92,3 +93,9 @@ S4 remains separate: do not delete Cloudflare workflows, code, or secrets until 
 - No settings change, Ready transition, review, merge, release dispatch, commit-status mutation, Worker request, Cloudflare action, or deploy was performed.
 - Current verified GitHub state before this documentation follow-up: PR #3504 OPEN / Draft, head `66b3a5a9295e396c10a25e9d684eac241dda9ca3`, base `06432d3e2b900a6510adbd60be90456f9bc49571`. The PR body still describes owner hand-merge and must be synchronized after local validation.
 - Before publication, latest `main` `5f6869a733331558b905dc0d4e58147153c552e4` was fetched. Its nine changed paths do not overlap the four local policy-record paths. The main commit was merged into the existing branch without conflicts as merge commit `2d9734e2943915156d3bdc5c76cac38e14aedb07`; focused regression and exact-head checks must be rerun on the published successor.
+
+## Owner-approved independent AI review fallback (2026-12-10)
+
+The owner approved this amendment after confirming that no separate eligible GitHub reviewer is available. A fresh read-only AI review session that did not implement the changes must review the exact final published PR HEAD. The report must identify the exact SHA, review scope, findings and supporting evidence, tests run or not run, and limitations. The owner must read the report and explicitly confirm it before the owner-controlled bootstrap merge.
+
+This replaces the work order's internal non-author GitHub review criterion for PR #3504. It is not an official GitHub review and cannot override any effective branch-protection requirement. Earlier statements in this handoff that require a non-author official review are historical and are superseded by this section. The report, owner confirmation, exact-head checks for the documentation successor, and App-only ruleset readback are still pending. Re-read the published PR head and checks after pushing this amendment.

@@ -7,13 +7,17 @@ current_cloudflare_s3b_merge_actor_20261210:
   base_sha: 5f6869a733331558b905dc0d4e58147153c552e4
   main_refresh_commit: 5f6869a733331558b905dc0d4e58147153c552e4
   merge_commit: 2d9734e2943915156d3bdc5c76cac38e14aedb07
-  owner_instruction: "2026-12-10: OWNER shortcut 'ㅇ' after recommendation of the nusa-release-authority App-only steady-state main update policy."
+  owner_instruction: "2026-12-10: OWNER shortcut 'ㅇ' selected the nusa-release-authority App-only steady-state main update policy; owner also approved a fresh independent AI review report plus owner confirmation as the review-gate fallback where no separate GitHub reviewer exists."
   chosen_direction: "Separate main Restrict updates ruleset; only the installed nusa-release-authority App may bypass for pull requests. Existing required PR/status/no-bypass protection stays separate."
   github_settings:
     branch_protection_api: HTTP_403_RESOURCE_NOT_ACCESSIBLE
     visible_rulesets: EMPTY
     app_only_ruleset: UNAPPLIED_UNVERIFIED
     settings_changed_by_agent: false
+  review_gate:
+    policy: "Fresh independent read-only AI review report on exact final PR HEAD, followed by explicit owner confirmation. The review session must not have implemented the change. This is not an official GitHub review and does not override any effective branch-protection requirement."
+    report_recorded: false
+    owner_confirmation_recorded: false
   bootstrap:
     pr_3504: "S3a protected-path exception; owner-controlled, exact-head, time-bounded, record start/end, no other merge in flight, restore required protections and App-only rule immediately."
     future_protected_path_prs: "Each remains a separate owner-approved narrow exception; no blanket manual merge route."
@@ -27,7 +31,7 @@ current_cloudflare_s3b_merge_actor_20261210:
     deployment_or_promotion: NONE
     worker_request: NONE
     release_dispatch_or_status_mutation: NONE
-  next: "Verify the published exact PR head and CI, obtain independent non-author review, and require owner readback of the App-only ruleset before normal Release use."
+  next: "Publish the review-policy amendment, confirm exact-head CI, obtain a fresh independent AI review report on that published PR head, record the owner's confirmation, and require owner readback of the App-only ruleset before normal Release use."
   safety:
     paper_only: true
     liveAuthority: NONE
