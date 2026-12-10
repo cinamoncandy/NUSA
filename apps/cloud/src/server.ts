@@ -94,13 +94,15 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly lastError: string | null;
   /** Why the previous runtime process stopped, when a failure record exists. */
   readonly previousStop?: string;
-  /** Display-only event-loop stall measurement (milliseconds, a count and a timestamp), present when the runtime measures it. */
+  /** Display-only event-loop stall measurements (milliseconds, counts and timestamps), present when the runtime measures them. */
   readonly eventLoopMaxStallMs?: number;
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
   /** Fixed work-code attribution; only these exact labels may leave the unauthenticated health route. */
   readonly eventLoopCurrentWorkName?: "IDLE" | "RESEARCH_MANIFEST_BUILD";
   readonly lastEventLoopStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
+  readonly eventLoopMaxStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
+  readonly eventLoopStallCountByWork?: Readonly<Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>>>;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -125,7 +127,7 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly researchExperimentTicks?: { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> };
   /** Display-only outcome of the hourly REST gap fill (the candle series head writer): fixed codes and integers. */
   readonly researchRollingHoldout?: Readonly<Record<string, object>>;
-  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly confirmedAbsent?: number; readonly historyComplete?: boolean; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: { readonly lastFillMs: number; readonly lastReadMs: number; readonly lastMaterializeMs: number; readonly maxFillMs: number; readonly maxReadMs: number; readonly maxMaterializeMs: number } };
+  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly confirmedAbsent?: number; readonly absentConfirmedInWindow?: number; readonly fillableMissing?: number; readonly historyComplete?: boolean; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: { readonly lastFillMs: number; readonly lastReadMs: number; readonly lastMaterializeMs: number; readonly maxFillMs: number; readonly maxReadMs: number; readonly maxMaterializeMs: number } };
   /** The same research experiment summaries keyed by bar length ("1m", "15m", "60m", "240m"). */
   readonly researchExperimentTicksByInterval?: Readonly<Record<string, { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> }>>;
   /** Canonical PAPER ledger identity: a 64-hex fingerprint of ledger truth and integer counts/times only. */
@@ -382,12 +384,24 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const currentWorkName = rawCurrentWorkName === "IDLE" || rawCurrentWorkName === "RESEARCH_MANIFEST_BUILD" ? rawCurrentWorkName : undefined;
   const rawLastStallWorkName = source.lastEventLoopStallWorkName;
   const lastStallWorkName = rawLastStallWorkName === null || rawLastStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawLastStallWorkName === "UNATTRIBUTED" ? rawLastStallWorkName : undefined;
+  const rawMaxStallWorkName = source.eventLoopMaxStallWorkName;
+  const maxStallWorkName = rawMaxStallWorkName === null || rawMaxStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawMaxStallWorkName === "UNATTRIBUTED" ? rawMaxStallWorkName : undefined;
+  const rawStallCountByWork = source.eventLoopStallCountByWork as Record<string, unknown> | null | undefined;
+  const stallCountByWork: Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>> = {};
+  if (rawStallCountByWork != null && typeof rawStallCountByWork === "object" && !Array.isArray(rawStallCountByWork)) {
+    for (const key of ["RESEARCH_MANIFEST_BUILD", "UNATTRIBUTED"] as const) {
+      const count = rawStallCountByWork[key];
+      if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByWork[key] = Number(count);
+    }
+  }
   const stall = {
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
     ...(currentWorkName === undefined ? {} : { eventLoopCurrentWorkName: currentWorkName }),
     ...(lastStallWorkName === undefined ? {} : { lastEventLoopStallWorkName: lastStallWorkName }),
+    ...(maxStallWorkName === undefined ? {} : { eventLoopMaxStallWorkName: maxStallWorkName }),
+    ...(Object.keys(stallCountByWork).length === 0 ? {} : { eventLoopStallCountByWork: stallCountByWork }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.
@@ -458,7 +472,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     const timingKeys = ["lastFillMs", "lastReadMs", "lastMaterializeMs", "maxFillMs", "maxReadMs", "maxMaterializeMs"] as const;
     const timingsMs = rawTimings != null && typeof rawTimings === "object" && !Array.isArray(rawTimings) && timingKeys.every((key) => Number.isSafeInteger(rawTimings[key]) && Number(rawTimings[key]) >= 0)
       ? { timingsMs: Object.fromEntries(timingKeys.map((key) => [key, Number(rawTimings[key])])) } : {};
-    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; confirmedAbsent?: number; historyComplete?: boolean; errorCode?: string }> = {};
+    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; confirmedAbsent?: number; absentConfirmedInWindow?: number; fillableMissing?: number; historyComplete?: boolean; errorCode?: string }> = {};
     const rawByMarket = rawGap.lastByMarket as Record<string, unknown> | null | undefined;
     if (rawByMarket != null && typeof rawByMarket === "object" && !Array.isArray(rawByMarket)) {
       for (const [market, rawResult] of Object.entries(rawByMarket)) {
@@ -476,6 +490,8 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
           rejected: Number(result.rejected),
           pages: Number(result.pages),
           ...(typeof result.confirmedAbsent === "number" && Number.isSafeInteger(result.confirmedAbsent) && result.confirmedAbsent >= 0 ? { confirmedAbsent: result.confirmedAbsent } : {}),
+          ...(typeof result.absentConfirmedInWindow === "number" && Number.isSafeInteger(result.absentConfirmedInWindow) && result.absentConfirmedInWindow >= 0 ? { absentConfirmedInWindow: result.absentConfirmedInWindow } : {}),
+          ...(typeof result.fillableMissing === "number" && Number.isSafeInteger(result.fillableMissing) && result.fillableMissing >= 0 ? { fillableMissing: result.fillableMissing } : {}),
           ...(typeof result.historyComplete === "boolean" ? { historyComplete: result.historyComplete } : {}),
           ...(typeof result.errorCode === "string" && /^[A-Z][A-Z0-9_]{1,47}$/.test(result.errorCode) ? { errorCode: result.errorCode } : {}),
         };
