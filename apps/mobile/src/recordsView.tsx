@@ -5,7 +5,7 @@ import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { HourDial } from "./hourDial";
 import type { MoreDestination } from "./navigationContract";
-import { RECORDS_GROUPS } from "./recordsScreenModel";
+import { RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { fieldFonts } from "./fieldFonts";
 import { LatticeSphere } from "./latticeSphere";
@@ -57,7 +57,10 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
           style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
           testID={`more-${item.destination}`}
         ><GlassEdge radius={glassSurface.radius} />
-          <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
+          <View style={styles.tileTop}>
+            <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
+            {recordsTileCount(item.destination, heartbeat) == null ? null : <Text style={[fieldFonts.mono, styles.tileCount]} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</Text>}
+          </View>
           <View>
             <Text style={styles.tileTitle}>{item.title}</Text>
             <Text style={[styles.hint, styles.tileHint]}>{item.hint}</Text>
@@ -145,6 +148,8 @@ const styles = StyleSheet.create({
   tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius, overflow: "hidden" },
   // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
   tileHint: { minHeight: 34 },
+  tileTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  tileCount: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
   tileNo: { color: calmColors.muted, fontSize: readableFont(12) },
   tileTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginBottom: 2 },
   rowMain: { flex: 1, gap: 2 },
