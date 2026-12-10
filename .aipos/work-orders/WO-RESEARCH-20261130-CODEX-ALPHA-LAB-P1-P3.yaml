@@ -171,3 +171,32 @@ progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
   OPEN/Draft and obtain eligible independent non-author review before any
   Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
+
+progress_2026_12_10_x3_predata_evaluator: >-
+  Implemented a frozen, non-confirmatory X3 H-CRT/H-CANDLE evaluator in the
+  existing Alpha Lab scripts tree at 87f00c98c5769522a327f27de7b08998ff720a24.
+  It declares ten hypothesis-market looks, a strict 2026-11-05 UTC cutoff,
+  15 bps per-side theoretical costs, a 12-contiguous-5m-bar hold, and a
+  timestamp-matched five-market equal-weight baseline; results remain
+  EXPLORATION_ONLY with no pass/fail, p-value, promotion, or trade authority.
+  Outputs include the evaluator source SHA-256 and explicitly state that only
+  theoretical candle timestamps are available; feed-receipt time and decision
+  latency are unverified. Focused synthetic validation passes 26/26 across X3
+  (8), X2 detectors (16), and the research-boundary suite (2); scoped ESLint,
+  syntax, and diff checks pass. Runtime, repository-portability,
+  platform-independent-test, and Android-release preflight components pass;
+  AIPOS state-directory tests pass 1/1 and all 973 AIPOS YAML files parse.
+  `pnpm run preflight` could not start because pnpm failed opening its SQLite
+  store and the sandbox could not fetch the package registry. A fresh GitHub
+  check shows main at a1b17042facd66aaacab965a592f37768c6d7472; PR #3456 is
+  merged but its caller-declared label horizon, unavailable net R-multiple, and
+  unsupported same-bar execution limits remain. X1 PR #3460 and X2 PR #3507
+  remain OPEN/Draft; #3507 is mergeable and has no formal review. There is no
+  X3 PR yet. No real prices,
+  sealed/blind data, order-book values, or Actual PAPER artifacts were read and
+  no study was run. X1's existing coverage report provides 1h discovery data
+  only and has no safe 5m manifest; the work order prohibits a new fetch unless
+  an existing collector covers it. X3 market evaluation therefore remains
+  blocked. P1 and X1/X2 independent gates also remain incomplete. No
+  profitability or strategy-validity improvement is claimed. Exact-head CI
+  and independent review for this X3 implementation are not present.
