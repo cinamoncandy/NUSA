@@ -1,0 +1,20 @@
+current_release_direct_authorization_redesign_20261211:
+  work_order: WO-OPS-20261211-RELEASE-MERGE-QUEUE-AUTHORIZATION
+  status: IN_PROGRESS
+  branch: codex/wo-ops-20261211-release-direct-redesign
+  remote_pr_branch: codex/wo-ops-20261211-release-merge-queue
+  pull_request: 3517
+  base_sha_at_start: f771fb1b6d345051809f1aa60b3380401cf7836f
+  owner_instruction: "2026-12-11: replace the merge-queue design with queue-free direct exact-head Release App authorization. Implementation and validation only; no settings, Ready, merge, status write, dispatch, or deployment."
+  implementation: "Only the canonical Release App may merge. Require repository allow_auto_merge=false and PR auto_merge=null; run complete active-P0 GraphQL closure and review-thread preflight before success status; rebind all inputs immediately before each SHA-pinned direct merge; App token has pull-requests:write and statuses:write, no contents:write."
+  local_focused_tests: "PASS: 99/99 release/workflow tests and 15/15 Autopilot TypeScript tests; focused AIPOS, authority-map, YAML, and safety checks also pass."
+  repository_preflight: "All five preflight and all validate:full component scripts pass when invoked directly. The pnpm wrappers try to install the entire 912-package workspace and hit ENOSPC before running; GitHub compare confirmed the missing shallow-history commit is an ancestor of the recorded PR base. Build/full typecheck were not run."
+  exact_head_ci: "PENDING: redesign is local and uncommitted; prior queue-head CI is not reused."
+  owner_settings:
+    active_ruleset: "main-app-only-updates; sole bypass actor is Release App in pull_request mode; current_user_can_bypass=never"
+    allow_auto_merge: true
+    merge_queue: "not used by redesigned path"
+  blockers:
+    - "Owner must disable Auto-merge and read back allow_auto_merge=false; no setting was changed."
+    - "The immutable-base path rule classifies this PR's workflow/path-rule changes as owner-controlled bootstrap work; current user is not a listed bypass actor."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

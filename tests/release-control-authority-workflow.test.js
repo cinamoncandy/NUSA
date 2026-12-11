@@ -149,10 +149,7 @@ test("the exact workflow status invalidation and cleanup blocks read back their 
   }
 });
 
-test("release runs are serialized by dispatch identity or merge-group SHA and unverified admission is revoked", () => {
-  assert.match(workflow, /group: deterministic-audit-release-\$\{\{ github\.event\.merge_group\.head_sha \|\| github\.event\.client_payload\.dedupe_key \|\| github\.run_id \}\}\s+cancel-in-progress: false/);
+test("same-head release runs are serialized and every unverified authorization attempt is unconditionally revoked", () => {
   assert.match(workflow, /group: deterministic-release-main\s+cancel-in-progress: false/);
   assert.match(workflow, /if: \$\{\{ always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == '' \}\}/);
-  assert.match(workflow, /Enqueue audited PR into GitHub merge queue/);
-  assert.match(workflow, /merge_group_authorization:/);
 });

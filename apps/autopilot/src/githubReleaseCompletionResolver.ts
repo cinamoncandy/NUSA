@@ -9,8 +9,7 @@ const CONVERGENCE_WORKFLOW = "Deployment Convergence Receipt";
 const CONVERGENCE_WORKFLOW_PATH = ".github/workflows/deployment-convergence-receipt.yml";
 const CI_WORKFLOW = "CI";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
-const QUEUE_MERGE_RESULT_STEP = "Wait for exact audited merge-queue result";
-const LEGACY_CANONICAL_MERGE_STEP = "Canonical expected-head merge";
+const CANONICAL_MERGE_STEP = "Canonical expected-head merge";
 const SHA40 = /^[0-9a-f]{40}$/i;
 
 export interface GithubReleaseCompletionConfig {
@@ -228,8 +227,7 @@ export async function resolveGithubReleaseCompletion(
     const parents = array(mergeCommit?.parents).map((value) => text(object(value)?.sha)?.toLowerCase()).filter((value): value is string => value !== null);
     const parentsVerified = parents.length === 2 && parents[0] === expectedBase && parents[1] === expectedHead;
     const mergeAuthor = text(object(mergeCommit?.author)?.login);
-    const mergeCompletionStepSucceeded = jobStepSucceeded(jobsValue, "release", QUEUE_MERGE_RESULT_STEP)
-      || jobStepSucceeded(jobsValue, "release", LEGACY_CANONICAL_MERGE_STEP);
+    const canonicalMergeStepSucceeded = jobStepSucceeded(jobsValue, "release", CANONICAL_MERGE_STEP);
     const canonicalPullBinding = pullBaseSha === expectedBase && pullBaseRef === "main" && pullBaseRepo === repo;
     const ciPassed = workflowSuccess(mergedRunsValue, CI_WORKFLOW, CI_WORKFLOW_PATH, mergedSha);
     const convergenceComplete = workflowSuccess(mergedRunsValue, CONVERGENCE_WORKFLOW, CONVERGENCE_WORKFLOW_PATH, mergedSha, "workflow_dispatch");
@@ -245,7 +243,7 @@ export async function resolveGithubReleaseCompletion(
       merge: {
         succeeded: bool(pull.merged)
           && releaseConclusion === "success"
-          && mergeCompletionStepSucceeded
+          && canonicalMergeStepSucceeded
           && canonicalPullBinding
           && mergeAuthor === RELEASE_CREATOR,
         headSha: expectedHead,

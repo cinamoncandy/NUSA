@@ -56,6 +56,6 @@ test("fail closed: malformed, empty-name, truncated or unreadable input exits 2"
 });
 
 test("the rule and the protected list cover the gate files themselves", () => {
-  for (const required of ["config/release-control.json", "scripts/release-control-check.js", "scripts/release-control-gate.js", "scripts/release-control-worker-shadow.js", "scripts/release-merge-group-binding.js", "scripts/release-control-path-rule.js", ".github/workflows/autopilot-deterministic-audit-release.yml"]) assert.ok(PROTECTED_PATHS.includes(required), required);
+  for (const required of ["config/release-control.json", "scripts/release-control-check.js", "scripts/release-control-gate.js", "scripts/release-control-worker-shadow.js", "scripts/release-control-path-rule.js", ".github/workflows/autopilot-deterministic-audit-release.yml"]) assert.ok(PROTECTED_PATHS.includes(required), required);
   assert.ok(fs.existsSync(path.join(__dirname, "..", "config/release-control.json")));
 });

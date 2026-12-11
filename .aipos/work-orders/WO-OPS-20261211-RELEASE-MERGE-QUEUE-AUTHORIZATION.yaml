@@ -1,36 +1,31 @@
 id: WO-OPS-20261211-RELEASE-MERGE-QUEUE-AUTHORIZATION
-title: "Close stale release-status authorization with an exact merge-group gate"
+title: "Remove stale status as standalone merge authority with exact direct Release App merge"
 status: IN_PROGRESS
 created: 2026-12-11
 assignee: codex
-reviewer: "The latest owner-supplied master requires independent Validator/Audit/Release criteria. Keep the PR Draft until independent validation is satisfied; do not self-approve or mark Ready."
+reviewer: "The owner directed a queue-free redesign and asked to proceed without a separate reviewer. Keep the code PR Draft; do not self-approve or mark Ready."
 owner_decision: >-
-  2026-12-11: owner approved the merge-queue authorization design and implementation on an isolated candidate. This does not authorize repository settings changes, enabling the queue, setting repository variables, marking Ready, merging, dispatching a release, or deployment.
+  2026-12-11: supersede the merge-queue implementation because the personal repository's current setup does not provide a usable queue. Implement the narrow direct Release App path on an isolated candidate. This authorizes code and documentation changes only; it does not authorize repository settings, branch protection, App permissions, Ready, merge, Release dispatch, or deployment changes.
 base_branch: main
 base_sha_at_start: f771fb1b6d345051809f1aa60b3380401cf7836f
-implementation_branch: codex/wo-ops-20261211-release-merge-queue
-pull_request: 3517
+implementation_branch: codex/wo-ops-20261211-release-direct-redesign
+existing_pull_request: 3517
+remote_pr_branch: codex/wo-ops-20261211-release-merge-queue
 pr_state: OPEN_DRAFT
-pr_head_at_creation: 32847709abec41529c5c53f63f812d4944549a77
 objective: >-
-  Ensure a durable successful commit status on a PR head cannot authorize a merge by itself. The canonical Release workflow may admit the exact audited PR to GitHub's merge queue, while a distinct required merge_group job binds one exact PR, head, base, latest admission status, and current release-control gates before publishing the required status on the synthetic merge-group SHA.
+  A successful nusa/release-authorized status must not be a standalone merge capability. Only the canonical Release job, using the dedicated App actor allowed by the active main ruleset, may merge an exact audited PR after both deterministic gates and immediate final checks. The status remains a required evidence signal; stale success cannot authorize a separate merge path.
 prerequisite: >-
-  Keep PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY, the main-targeted App-only update restriction, no-bypass protections, and all existing required checks. The owner must configure and read back GitHub merge queue settings and the exact required merge_group job check before setting NUSA_RELEASE_MERGE_QUEUE_READY=true. This implementation does not change settings or variables.
+  Preserve PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY, the main-targeted App-only update ruleset, exact-head CI checks, HOLD and review-thread guards, protected-path bootstrap ownership, and fail-closed behavior. Repository Auto-merge must be disabled and read back as false before Audit can proceed; the currently observed repository setting is true. No repository setting is changed by this work order.
 change:
-  - "Add the merge_group checks_requested trigger, unique run names/concurrency by merge-group SHA, and a fail-closed owner configuration guard."
-  - "Remove direct pull request merge API calls. The dedicated Release App token has pull-requests:write and statuses:write but no contents:write; it compare-and-enqueues the exact audited head and waits boundedly for the exact merge result."
-  - "Add scripts/release-merge-group-binding.js, fetched from the immutable merge-group base. It accepts only the documented single-PR queue ref, exact current main/base/head and two-parent merge-group commit, the latest exact nusa/release-authorized status, a matching canonical Release run, no active canonical P0 #903 blocker, no HOLD, and zero unresolved review threads."
-  - "Determine P0 closure only from the fully fetched GraphQL PullRequest.closingIssuesReferences connection; fail closed on incomplete or malformed references, and require every matching active P0 blocker to be canonically referenced. PR body prose cannot waive blockers."
-  - "Add the merge-group job check Autopilot Deterministic Audit Release / merge-group-authorization. It first replaces any old group-SHA authorization with failure, reruns both existing deterministic release-control gates, rereads and rebinds the exact group after the gates, and writes/readbacks success as its final step. The canonical Release run is allowed to be in_progress because it waits for this queue result; cancelled or failed runs are rejected."
-  - "Add synthetic tests for exact queue identity, stale or cancelled status/run states, batched or changed heads, HOLD, P0 #903, negated closure prose, multiple P0 blockers, incomplete/malformed canonical closing references, unresolved reviews, gate ordering, cancellation protection via the required job check, and absence of direct merge calls."
-  - "Add the new binder to the protected release-control path list. The first PR carrying these protected changes remains owner-controlled bootstrap work."
-  - "Declare merge_group_authorization's id-token write, protected environment, and secret use in the workflow authority map, with a regression test."
-  - "Normalize CRLF in the canonical workflow fixture before source-contract assertions, fixing Windows CI's two false failures caused by LF-only job-boundary regexes."
-  - "Update audit-release authority tests for exact-head queue admission and bind release-completion resolution to the new queue-result step while retaining recognition of historical canonical-merge runs."
+  - "Remove merge_group triggers, jobs, queue readiness variables, and queue-only completion resolution. Keep the existing repository-dispatch Release flow serialized by the deterministic-release-main job concurrency group."
+  - "Invalidate the previous exact-head status before gates. Publish success only after both authoritative gates and a fresh exact PR/base/main check, repository Auto-merge disabled check, complete canonical P0 closure check, and complete zero-unresolved review-thread check."
+  - "Add scripts/release-p0-blocker-closure.js. It fails closed on malformed or incomplete GitHub issue/reference data and requires every active canonical P0 issue to appear in the complete PullRequest.closingIssuesReferences connection; PR body wording is not evidence. Fetch the helper from the immutable audited base."
+  - "Give the dedicated App token only pull-requests:write and statuses:write, with no contents:write. Use its direct PR merge API only after the final attempt rechecks the exact PR/head/base/main, disabled repository Auto-merge, no PR Auto-merge, no HOLD, current exact status, complete P0 references, and complete resolved review threads."
+  - "Keep the direct merge SHA-pinned to EXPECTED_HEAD and verify the resulting two-parent merge commit against AUDITED_BASE and EXPECTED_HEAD. Cleanup status revocation remains best effort; safety relies on the App-only update actor, disabled Auto-merge, and same-run final checks, not cleanup success."
+  - "Protect the new P0 closure helper with the existing owner-controlled release-control path rule. Do not weaken the path rule to make this bootstrap PR self-authorizing."
 not_changed:
-  - "No GitHub ruleset, classic branch-protection setting, App bypass actor, merge-queue option, environment, repository variable, secret, or permission setting is changed."
-  - "No main branch merge, Release dispatch, merge-group enqueue, commit-status write, Cloudflare action/deployment/promotion, host action, trading order, account action, capital, risk, or authority change is performed by this work."
-  - "No trading, market-data, backfill, absence, cursor, scheduling, algorithm, or strategy behavior changes."
+  - "No repository/ruleset/classic branch protection setting, App permission, Auto-merge setting, secret, environment, workflow variable, status, branch update, or review state is changed remotely."
+  - "No Release dispatch, merge, deployment, Cloudflare action, Worker call, host access, trading operation, authority, risk, capital, or order behavior is changed."
 safety:
   paper_only: true
   liveAuthority: NONE
@@ -40,32 +35,31 @@ safety:
   fail_closed: true
 authority_impact: release-control
 acceptance:
-  - "The canonical workflow contains no direct pull request merge API call; its App token cannot write contents and compare-and-enqueues the exact audited head."
-  - "The required merge_group job refuses unknown or batched refs, stale main/base/head, HOLD, malformed status, stale/non-success Release runs, every active canonical P0 blocker not in a complete GraphQL closingIssuesReferences result, incomplete review-thread data, or any gate/revalidation/readback failure. PR body wording is not evidence of issue closure."
-  - "The merge_group job invalidates prior status on its synthetic SHA before gates, keeps its independently required Actions job check pending until the final step, and publishes success only after both gates and final exact binding readback. A failed/cancelled job remains non-success even if a status API write partially succeeded."
-  - "The queue result wait is bounded and binds the merged PR head, merge commit parents, and main ancestry to the audited base. The queue configuration must use merge commits and at most one PR per merge group."
-  - "Local focused release-authority and merge-group tests pass. Full preflight, workflow validation, and exact-head GitHub CI results are recorded accurately."
-  - "Keep the candidate Draft until independent Validator/Audit/Release criteria are satisfied. No self-approval, Ready transition, merge, queue configuration, variable update, release, or deployment is performed."
+  - "No merge_group/queue path or queue readiness variable remains in the canonical Release workflow."
+  - "The Audit and Release paths refuse to proceed while repository Auto-merge is enabled; an active PR auto_merge request also blocks."
+  - "Success status publication occurs after both gates, exact PR/base/main revalidation, complete canonical blocker/reference validation, and complete review-thread preflight. No success is published when preflight is blocked."
+  - "Only the canonical Release workflow holds the dedicated App merge token. It has pull-requests:write and statuses:write, no contents:write, and immediately rechecks all merge inputs before the SHA-pinned direct merge API call."
+  - "Post-merge verification binds the exact PR head and audited base to the merge commit's two parents and main ancestry. Failed or cancelled runs do not gain an alternate merge capability from status cleanup behavior."
+  - "Synthetic tests cover all active blockers, partial closure references, negated PR prose, incomplete/malformed GraphQL references, malformed issue pages, Auto-merge gates, status ordering, final rereads, and exact-parent verification."
+  - "Run focused release-control tests, repository preflight, and the applicable work-order validators. Record exact results. Keep the PR Draft; no self-approval, Ready transition, merge, dispatch, or deployment."
 owner_bootstrap: >-
-  This PR changes paths protected by the S3a rule, including the canonical workflow and the new binder. Its own binder cannot be loaded from the old main base before the PR merges, so the owner-controlled one-time bootstrap must not require the new merge_group check until the protected candidate has been reviewed through the owner-selected process and merged. Immediately after bootstrap, configure and read back a main-targeted merge queue with maximum PRs per group = 1, merge method = merge commit, required status context nusa/release-authorized from App ID 4935691, and required check Autopilot Deterministic Audit Release / merge-group-authorization. Retain the App-only Restrict updates rule and existing no-bypass/PR protections. Set NUSA_RELEASE_MERGE_QUEUE_READY=true only after readback. If any setting cannot be verified, leave the variable unset so canonical Release fails closed.
+  This PR modifies the canonical Release workflow and release-control path rule, so the immutable-base path rule classifies it as protected and returns NO_ACTION before status publication. The currently read main ruleset has the Release App as its sole pull_request bypass actor and reports current_user_can_bypass=never; repository ownership alone therefore does not authorize this PR to merge. Owner-controlled bootstrap access is still required, and the path rule must remain intact. Separately, repository Auto-merge is currently enabled; the new workflow will refuse to publish success until the owner disables it and reads back allow_auto_merge=false. No such setting changes were made.
 verification:
   focused:
-    - "node --test tests/release-merge-queue-authorization.test.js tests/release-control-path-rule.test.js tests/canonical-release-authorization-contract.test.js tests/autopilot-deterministic-audit-release.test.js tests/release-control-authority-workflow.test.js tests/release-authority-single-engine.test.js tests/autopilot-sticky-hold-control-plane.test.js tests/audit-authorization-reread-retry.test.js tests/release-control-rehearsal.test.js tests/release-control-gate.test.js tests/release-control-worker-shadow.test.js"
-    - "git diff --check and Node syntax checks for the new binder and changed test files."
-    - "Follow-up isolated-source regression fixture: node --test tests/release-merge-queue-authorization.test.js (8/8 on the P0 closure-reference change); exact-head GitHub CI remains authoritative for the published commit."
+    - "PASS: node --check scripts/release-p0-blocker-closure.js."
+    - "PASS: 99/99 release, workflow-authority-map, stale-HOLD, P0 closure, path-rule, and gate regression tests via node --test."
+    - "PASS: 15/15 Autopilot authorization and GitHub Release resolver TypeScript tests via temporary tsx with the locked TypeScript 5.9.3."
+    - "PASS: git diff --check; workflow YAML parses; P0 helper CLI stdout is one JSON value and diagnostics go to stderr."
   repository:
-    - "PASS: pnpm run validate:full (includes preflight, architecture truth, safety architecture, AI-zero-authority, architecture checks, AIPOS drift/conformance, safety invariants, and safety inputs)."
-    - "PASS: workflow action pin and action input validators; authority map over 57 workflows. The first authority-map run found the undeclared merge_group_authorization id-token write; the baseline and regression test now declare only id-token, protected environment nusa-release-authority, and secret use."
-    - "PASS: AIPOS YAML (977 files), work-order provenance, drift, cross-AI conformance, and work-order index checks."
-    - "PASS: all 28 embedded workflow Bash blocks parse; workflow and new AIPOS YAML parse; action SHA pin scan passes."
-    - "PASS: git diff --check; workflow authority-map tests 17/17; focused release-control and merge-group tests 83/83."
+    - "PASS: all five pnpm preflight component scripts invoked directly, including strict AIPOS YAML parsing; AIPOS work-order index and provenance checks; safety architecture, AI zero-authority, architecture graph, research architecture, architecture surface, AIPOS drift/conformance, safety invariant/input, and GitHub workflow YAML checks."
+    - "ENVIRONMENT LIMIT: pnpm run preflight/validate:full wrappers attempted the full 912-package workspace install and stopped with ENOSPC before starting; component scripts were run directly."
+    - "PASS: all validate:full component scripts passed directly. The shallow checkout lacked historical commit f875980e4ff9111ab576f1e93294fae510d07167; GitHub compare confirmed it is an ancestor of the recorded base (ahead_by=8115, behind_by=0), and repository-truth passed with that verified ancestry supplied. TypeScript architecture validation used temporary TypeScript 5.9.3. Build and full typecheck were not run."
+    - "PASS: focused release regression suite 99/99 and Autopilot TypeScript tests 15/15; no prior merge-queue-head CI evidence reused."
   exact_head:
-    - "PASS: exact code-bearing head 6ff2766d99b260235bbc0520ad5d925589b26146, CI run 48816347405; validation, test, guard, verify, UI E2E coverage, all four core coverage shards and coverage aggregation succeeded. Optional causal-regression-contract and attest-causal-regression jobs were skipped."
-    - "PASS: companion workflow runs 48816347285 (Actual PAPER Public-Market Runtime Evidence), 48816347201 (Restricted LIVE Capability Surface Guard), 48816347322 (Restricted LIVE Transport Credential Readiness), 48816347221 (Restricted LIVE Activation Rehearsal), and 48816347284 (Read-only Broker Credential Integration). No artifacts or logs were opened."
-    - "The shared filesystem had 1.8 MB free, so local pnpm preflight/validate:full was unavailable. Exact-head CI validation passed."
+    - "PENDING: redesigned candidate remains local and uncommitted; no exact-head CI has run. Earlier merge-queue-head CI evidence is not reused."
 unverified:
-  - "No remaining code validation blocker is known on code-bearing head 6ff2766d99b260235bbc0520ad5d925589b26146: isolated-source Node tests passed 8/8 and exact-head CI/companion workflows passed. The branch remains Draft while independent review and owner-controlled bootstrap/configuration remain pending."
-  - "Earlier candidate heads exposed and fixed Windows CRLF workflow assertions and legacy direct-merge completion assertions. The P0 closing-reference code is present on exact code head 6ff2766d99b260235bbc0520ad5d925589b26146; its exact-head CI run 48816347405 and companion workflows passed. Earlier-head evidence was not reused."
-  - "Local full-tree validation was unavailable because the shared execution filesystem had 1.8 MB free. Exact-head CI run 48816347405 completed successfully, including its validation and test/coverage jobs; do not describe local pnpm preflight or validate:full as run."
-  - "No merge_group event was executed locally or remotely; GitHub's generated group-ref and commit-parent response still need a post-configuration read-only exact-head CI validation. The helper fails closed if the hosted shape differs."
-  - "No ruleset or repository variable was changed or verified. The new queue check is not active on main, and canonical Release remains disabled when NUSA_RELEASE_MERGE_QUEUE_READY is unset."
+  - "The redesigned code has no exact-head CI result yet."
+  - "The repository setting allow_auto_merge is currently true. The code fails closed until an owner disables it."
+  - "The PR changes protected release-control paths; the owner-controlled bootstrap decision remains unresolved under the current App-only ruleset."
+  - "A separate review was not run per owner instruction. PR #3517 remains Draft; no self-approval or Ready transition is made."
+  - "No status, release dispatch, merge, queue entry, deployment, host, or trading action was performed."

@@ -45,7 +45,7 @@ test('Audit fails closed under global freeze or active exact HOLD', () => {
   assert.match(source, /CONTROL_PLANE_HOLD_ACTIVE/);
 });
 
-test('Release checks the same durable exact-bound HOLD before authorization and queue admission', () => {
+test('Release checks the same durable exact-bound HOLD before authorization and merge', () => {
   const worker = read('apps/autopilot/src/worker.ts');
   const release = read('.github/workflows/autopilot-deterministic-audit-release.yml');
   const workerShadow = read('scripts/release-control-worker-shadow.js');
@@ -76,7 +76,7 @@ test('Release checks the same durable exact-bound HOLD before authorization and 
   const secondCheck = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
   const publish = release.indexOf('- name: Publish exact-head release authorization');
-  const merge = release.indexOf('- name: Enqueue audited PR into GitHub merge queue');
+  const merge = release.indexOf('- name: Canonical expected-head merge');
   const invalidate = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
   assert.ok(invalidate >= 0 && invalidate < firstCheck, 'stale same-head authorization is revoked before any new gate check');

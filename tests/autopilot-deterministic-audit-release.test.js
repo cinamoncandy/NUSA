@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-const workflow = fs.readFileSync(".github/workflows/autopilot-deterministic-audit-release.yml", "utf8").replace(/\r\n/g, "\n");
+const workflow = fs.readFileSync(".github/workflows/autopilot-deterministic-audit-release.yml", "utf8");
 const auditWorkflow = workflow.split(/\r?\n  release:\r?\n/, 1)[0];
 
 test("Audit workflow exposes immutable dispatch identity as the GitHub run name", () => {
-  assert.match(workflow, /run-name:\s*\$\{\{ github\.event\.merge_group\.head_sha \|\| github\.event\.client_payload\.dedupe_key/);
+  assert.match(workflow, /run-name:\s*\$\{\{ github\.event\.client_payload\.dedupe_key/);
 });
 
 test("deterministic Audit has no Cloudflare or AI merge dependency", () => {
@@ -65,9 +65,8 @@ test("Release re-verifies exact expected head and audited base before merge", ()
   assert.match(workflow, /test "\$release_hold" = "false"/);
   assert.ok((workflow.match(/test "\$release_hold" = "false"/g) || []).length >= 3,
     "Release must re-check HOLD before each authority-sensitive transition");
-  assert.match(workflow, /test "\$head" = "\$EXPECTED_HEAD"/);
-  assert.match(workflow, /merged="\$\(jq -r '\.merged \/\/ false'/);
-  assert.match(workflow, /expectedHeadOid:\$expectedHeadOid/);
+  assert.match(workflow, /-f sha="\$EXPECTED_HEAD"/);
+  assert.match(workflow, /\.merged == true/);
 });
 
 test("Release reuses an exact-main CI run before dispatching a duplicate", () => {
@@ -197,11 +196,11 @@ test("already-merged convergence is non-applicable for an open PR, accepts exist
 test("Release serialization is classified as NO_ACTION before deterministic Audit work", () => {
   assert.match(auditWorkflow, /issues:\s*read/);
   assert.match(auditWorkflow, /open-issues-pages\.json/);
-  assert.match(auditWorkflow, /\^P0\(\?:\\s\|:\)/);
-  assert.match(auditWorkflow, /Refs\\s\+\#903/);
-  assert.match(auditWorkflow, /release-serialization-block\.json/);
+  assert.match(auditWorkflow, /release-p0-blocker-closure\.js\?ref=\$current_main/);
+  assert.match(auditWorkflow, /closingIssuesReferences\(first:100\)/);
+  assert.match(auditWorkflow, /\.blocked/);
   assert.match(auditWorkflow, /NO_ACTION Release serialized before Audit/);
-  assert.match(auditWorkflow, /blocked_by=P0#/);
+  assert.match(auditWorkflow, /unclosed_canonical_P0=/);
   const serializationIndex = auditWorkflow.indexOf("NO_ACTION Release serialized before Audit");
   const ciFetchIndex = auditWorkflow.indexOf('actions/runs/$WORKFLOW_RUN_ID');
   assert.ok(serializationIndex >= 0 && ciFetchIndex > serializationIndex,
@@ -209,37 +208,35 @@ test("Release serialization is classified as NO_ACTION before deterministic Audi
 });
 
 
-test("Release preflights expected review blocks before merge-queue admission and keeps them non-terminal", () => {
-  assert.match(workflow, /Preflight merge-queue admission/);
+test("Release preflights exact PR, Auto-merge, canonical blockers, and review threads before publishing success", () => {
+  assert.match(workflow, /Preflight exact PR, Auto-merge, blockers, and review threads before publishing success/);
   assert.match(workflow, /reviewThreads\(first:100\)/);
+  assert.match(workflow, /closingIssuesReferences\(first:100\)/);
+  assert.match(workflow, /allow_auto_merge/);
+  assert.match(workflow, /\.auto_merge == null/);
   assert.match(workflow, /BLOCKED Release preflight: unresolved_review_threads=/);
   assert.match(workflow, /merge_ready=false/);
   assert.match(workflow, /steps\.merge_preflight\.outputs\.merge_ready == 'true'/);
-  const preflightIndex = workflow.indexOf("Preflight merge-queue admission");
-  const enqueueIndex = workflow.indexOf("Enqueue audited PR into GitHub merge queue");
-  const mergeIndex = workflow.indexOf("Wait for exact audited merge-queue result");
-  assert.ok(preflightIndex >= 0 && enqueueIndex > preflightIndex && mergeIndex > enqueueIndex);
-  assert.match(workflow, /NUSA_RELEASE_MERGE_QUEUE_READY/);
-  assert.match(workflow, /enqueuePullRequest/);
-  assert.doesNotMatch(workflow, /pulls\/\$PR_NUMBER\/merge/);
+  const preflightIndex = workflow.indexOf("Preflight exact PR, Auto-merge, blockers, and review threads before publishing success");
+  const authorizeIndex = workflow.indexOf("Publish exact-head release authorization");
+  const mergeIndex = workflow.indexOf("Canonical expected-head merge");
+  assert.ok(preflightIndex >= 0 && authorizeIndex > preflightIndex && mergeIndex > authorizeIndex);
   assert.match(workflow, /Revoke authorization unless exact-head merge is verified/);
   assert.match(workflow, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
 });
 
-test("merge waits for a bounded, exact-head merge-group result and never calls the direct merge API", () => {
-  const enqueue = workflow.slice(workflow.indexOf("- name: Enqueue audited PR into GitHub merge queue"), workflow.indexOf("- name: Wait for exact audited merge-queue result"));
-  const wait = workflow.slice(workflow.indexOf("- name: Wait for exact audited merge-queue result"), workflow.indexOf("- name: Revoke authorization unless exact-head merge is verified"));
-  assert.match(enqueue, /expectedHeadOid:\$expectedHeadOid/);
-  assert.match(enqueue, /AUTH_STATUS_ID/);
-  assert.match(wait, /for poll in \$\(seq 1 60\)/);
-  assert.match(wait, /parent_base.*AUDITED_BASE/s);
-  assert.match(wait, /parent_head.*EXPECTED_HEAD/s);
-  assert.match(wait, /branches\/main/);
-  assert.doesNotMatch(workflow, /pulls\/\$PR_NUMBER\/merge/);
+test("a transient GitHub API failure in the merge step retries instead of ending the release path", () => {
+  const merge = workflow.slice(workflow.indexOf("- name: Canonical expected-head merge"), workflow.indexOf('echo "merged_main=$verified_merge_sha"'));
+  assert.match(merge, /for merge_attempt in 1 2 3; do/, "the exact-head merge is attempted up to three times");
+  assert.match(merge, /"false \$EXPECTED_HEAD"\) ;;/, "an unchanged unmerged head retries");
+  assert.match(merge, /"false "\*\) echo "PR head moved; not retrying the merge\."; break ;;/, "a moved head stops the retry");
+  assert.match(merge, /if ! pr="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/pulls\/\$PR_NUMBER" 2>\/dev\/null\)" \|\| ! jq -e \. /, "a failed read-back retries instead of exiting");
+  assert.match(merge, /sha="\$EXPECTED_HEAD"/, "the merge stays bound to the exact audited head");
+  assert.match(merge, /\[ "\$base" = "\$AUDITED_BASE" \]/, "the read-back still requires the audited base");
 });
 
 test("S3b Worker checks are read-only shadow observations and never fail the release job", () => {
-  const releaseJob = workflow.match(/\n  release:\n([\s\S]*?)(?=\n  merge_group_authorization:\n|$)/)?.[1] || "";
+  const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
   const shadowSteps = releaseJob.split(/\r?\n      - name: /).filter((step) => step.startsWith("Read reversed Worker release-control shadow"));
   assert.equal(shadowSteps.length, 2);
   for (const step of shadowSteps) {
@@ -260,7 +257,7 @@ test("S3b Worker checks are read-only shadow observations and never fail the rel
 });
 
 test("S3b reads the audited base twice at each gate and compares main after the second read", () => {
-  const releaseJob = workflow.match(/\n  release:\n([\s\S]*?)(?=\n  merge_group_authorization:\n|$)/)?.[1] || "";
+  const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
   const steps = releaseJob.split(/\r?\n      - name: /);
   const gateSteps = steps.filter((step) => step.startsWith("Enforce authoritative release-control gate"));
   assert.equal(gateSteps.length, 2);
@@ -287,11 +284,10 @@ test("S3b reads the audited base twice at each gate and compares main after the 
   const gate2 = releaseJob.indexOf("Enforce authoritative release-control gate 2");
   const mint = releaseJob.indexOf("Mint dedicated release authority token");
   const reverifyAuthorization = releaseJob.indexOf("Re-verify authorization is still current before merge");
-  const merge = releaseJob.indexOf("Enqueue audited PR into GitHub merge queue");
-  const waitForMerge = releaseJob.indexOf("Wait for exact audited merge-queue result");
+  const merge = releaseJob.indexOf("Canonical expected-head merge");
   const authorizeStep = releaseJob.slice(publish, reverifyAuthorization);
   assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
-  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < worker2 && worker2 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge && merge < waitForMerge);
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < worker2 && worker2 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge);
 });
 
 test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {

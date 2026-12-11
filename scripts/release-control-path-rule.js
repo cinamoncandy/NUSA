@@ -20,8 +20,8 @@ const PROTECTED_PATHS = Object.freeze([
   "scripts/release-control-check.js",
   "scripts/release-control-gate.js",
   "scripts/release-control-worker-shadow.js",
-  "scripts/release-merge-group-binding.js",
   "scripts/release-control-path-rule.js",
+  "scripts/release-p0-blocker-closure.js",
   ".github/workflows/autopilot-deterministic-audit-release.yml",
   ".github/CODEOWNERS",
   "CODEOWNERS"

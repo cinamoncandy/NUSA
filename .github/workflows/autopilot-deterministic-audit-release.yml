@@ -1,16 +1,14 @@
 name: Autopilot Deterministic Audit Release
-run-name: ${{ github.event.merge_group.head_sha || github.event.client_payload.dedupe_key || 'invalid-audit-identity' }}
+run-name: ${{ github.event.client_payload.dedupe_key || 'invalid-audit-identity' }}
 
 on:
   repository_dispatch:
     types: [nusa_autopilot_audit]
-  merge_group:
-    types: [checks_requested]
 
 permissions: {}
 
 concurrency:
-  group: deterministic-audit-release-${{ github.event.merge_group.head_sha || github.event.client_payload.dedupe_key || github.run_id }}
+  group: deterministic-audit-release-${{ github.event.client_payload.dedupe_key || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -56,6 +54,7 @@ jobs:
 
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/nusa-deterministic-audit/pr.json"
           gh api "repos/$GITHUB_REPOSITORY/branches/main" > "$RUNNER_TEMP/nusa-deterministic-audit/main.json"
+          auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
 
           current_state="$(jq -r '.state' "$RUNNER_TEMP/nusa-deterministic-audit/pr.json")"
           current_draft="$(jq -r '.draft // false' "$RUNNER_TEMP/nusa-deterministic-audit/pr.json")"
@@ -80,6 +79,14 @@ jobs:
             exit 0
           fi
 
+          if [ "$auto_merge_allowed" != "false" ]; then
+            echo 'applicable=false' >> "$GITHUB_OUTPUT"
+            echo 'authority=NONE' >> "$GITHUB_OUTPUT"
+            echo "audited_base=$current_main" >> "$GITHUB_OUTPUT"
+            echo "NO_ACTION repository Auto-merge must be disabled before Release can publish status: allow_auto_merge=$auto_merge_allowed"
+            exit 0
+          fi
+
           # S3a path rule (docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md): a PR that touches the release-control gate files is never
           # auto-merged; the owner merges it by hand. The rule script is read from the AUDITED BASE (never the PR head), so a PR cannot
           # change the rule that judges it. Any read or parse failure fails this job closed.
@@ -96,27 +103,16 @@ jobs:
           fi
 
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$RUNNER_TEMP/nusa-deterministic-audit/open-issues-pages.json"
-          PR_JSON="$(cat "$RUNNER_TEMP/nusa-deterministic-audit/pr.json")" node - <<'NODE'
-          const fs = require('fs');
-          const pages = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/nusa-deterministic-audit/open-issues-pages.json`, 'utf8'));
-          const pull = JSON.parse(process.env.PR_JSON);
-          const openIssues = Array.isArray(pages) ? pages.flat() : [];
-          const critical = openIssues
-            .filter((issue) => !issue?.pull_request && issue?.state === 'open' && /^P0(?:\s|:)/i.test(String(issue?.title || '')) && /\bRefs\s+#903\b/i.test(String(issue?.body || '')))
-            .sort((a, b) => String(a?.created_at || '').localeCompare(String(b?.created_at || '')) || Number(a?.number || 0) - Number(b?.number || 0));
-          if (critical.length === 0) process.exit(0);
-          const active = critical[0];
-          const closesActive = new RegExp(`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#${active.number}\\b`, 'i').test(String(pull.body || ''));
-          if (closesActive) process.exit(0);
-          fs.writeFileSync(`${process.env.RUNNER_TEMP}/nusa-deterministic-audit/release-serialization-block.json`, JSON.stringify({ issueNumber: Number(active.number) }));
-          NODE
-
-          if [ -f "$RUNNER_TEMP/nusa-deterministic-audit/release-serialization-block.json" ]; then
-            blocked_issue="$(jq -r '.issueNumber' "$RUNNER_TEMP/nusa-deterministic-audit/release-serialization-block.json")"
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-p0-blocker-closure.js?ref=$current_main" > "$RUNNER_TEMP/nusa-deterministic-audit/release-p0-blocker-closure.js"
+          test "$(wc -c < "$RUNNER_TEMP/nusa-deterministic-audit/release-p0-blocker-closure.js")" -le 65536
+          gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:100){nodes{number} pageInfo{hasNextPage}}}}}' -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" > "$RUNNER_TEMP/nusa-deterministic-audit/closing-issue-references.json"
+          p0_result="$(node "$RUNNER_TEMP/nusa-deterministic-audit/release-p0-blocker-closure.js" "$RUNNER_TEMP/nusa-deterministic-audit/open-issues-pages.json" "$RUNNER_TEMP/nusa-deterministic-audit/closing-issue-references.json")"
+          if [ "$(jq -r '.blocked' <<<"$p0_result")" = "true" ]; then
+            blocked_issues="$(jq -r '.unclosedBlockerNumbers | map("#" + tostring) | join(",")' <<<"$p0_result")"
             echo 'applicable=false' >> "$GITHUB_OUTPUT"
             echo 'authority=NONE' >> "$GITHUB_OUTPUT"
             echo "audited_base=$current_main" >> "$GITHUB_OUTPUT"
-            echo "NO_ACTION Release serialized before Audit: blocked_by=P0#$blocked_issue pr=$PR_NUMBER head=$REQUESTED_HEAD"
+            echo "NO_ACTION Release serialized before Audit: unclosed_canonical_P0=$blocked_issues pr=$PR_NUMBER head=$REQUESTED_HEAD"
             exit 0
           fi
 
@@ -215,22 +211,13 @@ jobs:
       EXPECTED_HEAD: ${{ github.event.client_payload.head_sha }}
       AUDITED_BASE: ${{ needs.audit.outputs.audited_base }}
     steps:
-      - name: Require owner-configured merge-queue gate
-        env:
-          MERGE_QUEUE_READY: ${{ vars.NUSA_RELEASE_MERGE_QUEUE_READY }}
-        run: |
-          set -euo pipefail
-          if [ "$MERGE_QUEUE_READY" != "true" ]; then
-            echo "::error::Release is disabled until the owner enables and verifies the required merge-queue ruleset and merge-group check."
-            exit 1
-          fi
-
       - name: Re-verify expected head and audited base
         run: |
           set -euo pipefail
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
+          auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
           test "$(jq -r '.state' <<<"$pr")" = "open"
           test "$(jq -r '.draft // false' <<<"$pr")" = "false"
           test "$release_hold" = "false"
@@ -238,6 +225,8 @@ jobs:
           test "$(jq -r '.base.ref' <<<"$pr")" = "main"
           test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
           test "$main" = "$AUDITED_BASE"
+          test "$auto_merge_allowed" = "false"
+          jq -e '.auto_merge == null' <<<"$pr" >/dev/null
 
       - name: Mint status-only token to invalidate prior same-head authorization
         id: release_status_token
@@ -280,21 +269,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$RUNNER_TEMP/nusa-release-open-issues-pages.json"
-          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
-          PR_JSON="$pr" node - <<'NODE'
-          const fs = require('fs');
-          const fail = (message) => { console.error(message); process.exit(1); };
-          const pages = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/nusa-release-open-issues-pages.json`, 'utf8'));
-          const pull = JSON.parse(process.env.PR_JSON);
-          const openIssues = Array.isArray(pages) ? pages.flat() : [];
-          const critical = openIssues.filter((issue) => !issue?.pull_request && issue?.state === 'open' && /^P0(?:\s|:)/i.test(String(issue?.title || '')) && /\bRefs\s+#903\b/i.test(String(issue?.body || ''))).sort((a, b) => String(a?.created_at || '').localeCompare(String(b?.created_at || '')) || Number(a?.number || 0) - Number(b?.number || 0));
-          if (critical.length === 0) process.exit(0);
-          const active = critical[0];
-          const closesActive = new RegExp(`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#${active.number}\\b`, 'i').test(String(pull.body || ''));
-          if (!closesActive) fail(`Release serialized behind canonical P0 #903 repair #${active.number}`);
-          console.log(`Canonical P0 #903 serialization permits PR #${pull.number} to close active repair #${active.number}`);
-          NODE
+          dir="$RUNNER_TEMP/nusa-release-p0-serialization"
+          mkdir -p "$dir"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$dir/open-issues-pages.json"
+          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-p0-blocker-closure.js?ref=$AUDITED_BASE" > "$dir/release-p0-blocker-closure.js"
+          test "$(wc -c < "$dir/release-p0-blocker-closure.js")" -le 65536
+          gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){closingIssuesReferences(first:100){nodes{number} pageInfo{hasNextPage}}}}}' -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" > "$dir/closing-issue-references.json"
+          p0_result="$(node "$dir/release-p0-blocker-closure.js" "$dir/open-issues-pages.json" "$dir/closing-issue-references.json")"
+          jq -e '.blocked == false' <<<"$p0_result" >/dev/null
 
       - name: Read reversed Worker release-control shadow 1
         id: worker_check_1
@@ -396,7 +378,48 @@ jobs:
           NODE
           timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
 
+      - name: Preflight exact PR, Auto-merge, blockers, and review threads before publishing success
+        id: merge_preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
+          release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
+          if [ "$(jq -r '.state' <<<"$pr")" != "open" ] || [ "$(jq -r '.draft // false' <<<"$pr")" != "false" ] || [ "$release_hold" != "false" ] || [ "$(jq -r '.head.sha' <<<"$pr")" != "$EXPECTED_HEAD" ] || [ "$(jq -r '.base.ref' <<<"$pr")" != "main" ] || [ "$(jq -r '.base.repo.full_name' <<<"$pr")" != "$GITHUB_REPOSITORY" ] || [ "$(jq -r '.base.sha' <<<"$pr")" != "$AUDITED_BASE" ] || [ "$main" != "$AUDITED_BASE" ] || [ "$auto_merge_allowed" != "false" ] || ! jq -e '.auto_merge == null' <<<"$pr" >/dev/null; then
+            echo 'merge_ready=false' >> "$GITHUB_OUTPUT"
+            echo "BLOCKED Release preflight: exact PR/base or Auto-merge state changed (pr=$PR_NUMBER head=$EXPECTED_HEAD base=$AUDITED_BASE)"
+            exit 0
+          fi
+
+          dir="$RUNNER_TEMP/nusa-release-preflight"
+          mkdir -p "$dir"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$dir/open-issues-pages.json"
+          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-p0-blocker-closure.js?ref=$AUDITED_BASE" > "$dir/release-p0-blocker-closure.js"
+          test "$(wc -c < "$dir/release-p0-blocker-closure.js")" -le 65536
+          gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} closingIssuesReferences(first:100){nodes{number} pageInfo{hasNextPage}}}}}' -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" > "$dir/pr-release-preflight.json"
+          p0_result="$(node "$dir/release-p0-blocker-closure.js" "$dir/open-issues-pages.json" "$dir/pr-release-preflight.json")"
+          if [ "$(jq -r '.blocked' <<<"$p0_result")" = "true" ]; then
+            blocked_issues="$(jq -r '.unclosedBlockerNumbers | map("#" + tostring) | join(",")' <<<"$p0_result")"
+            echo 'merge_ready=false' >> "$GITHUB_OUTPUT"
+            echo "BLOCKED Release preflight: unclosed_canonical_P0=$blocked_issues pr=$PR_NUMBER head=$EXPECTED_HEAD"
+            exit 0
+          fi
+          review_threads="$(jq -c '.data.repository.pullRequest.reviewThreads' "$dir/pr-release-preflight.json")"
+          jq -e 'type == "object" and .pageInfo.hasNextPage == false and (.nodes | type == "array") and all(.nodes[]; .isResolved | type == "boolean")' <<<"$review_threads" >/dev/null
+          unresolved="$(jq '[.nodes[] | select(.isResolved == false)] | length' <<<"$review_threads")"
+          if [ "$unresolved" -gt 0 ]; then
+            echo 'merge_ready=false' >> "$GITHUB_OUTPUT"
+            echo "BLOCKED Release preflight: unresolved_review_threads=$unresolved pr=$PR_NUMBER head=$EXPECTED_HEAD"
+            exit 0
+          fi
+          echo 'merge_ready=true' >> "$GITHUB_OUTPUT"
+          echo "Release preflight CLEAR: pr=$PR_NUMBER head=$EXPECTED_HEAD unresolved_review_threads=0 canonical_p0=0 auto_merge=false"
+
       - name: Mint dedicated release authority token
+        if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' }}
         id: release_authority_token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
@@ -408,6 +431,7 @@ jobs:
           permission-statuses: write
 
       - name: Publish exact-head release authorization after both gates
+        if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' }}
         id: authorize
         env:
           AUTH_GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
@@ -416,6 +440,7 @@ jobs:
           set -euo pipefail
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
           release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
           test "$(jq -r '.state' <<<"$pr")" = "open"
           test "$(jq -r '.draft // false' <<<"$pr")" = "false"
@@ -425,6 +450,8 @@ jobs:
           test "$(jq -r '.base.repo.full_name' <<<"$pr")" = "$GITHUB_REPOSITORY"
           test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
           test "$main" = "$AUDITED_BASE"
+          test "$auto_merge_allowed" = "false"
+          jq -e '.auto_merge == null' <<<"$pr" >/dev/null
           expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
           expected_creator='nusa-release-authority[bot]'
@@ -450,6 +477,7 @@ jobs:
           echo "Dedicated release authority published and re-read $AUTH_CONTEXT on exact head $EXPECTED_HEAD after gates 1 and 2 for audited base $AUDITED_BASE"
 
       - name: Re-verify authorization is still current before merge
+        if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' }}
         env:
           AUTH_GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
           AUTH_CONTEXT: nusa/release-authorized
@@ -459,6 +487,7 @@ jobs:
           [[ "$AUTH_STATUS_ID" =~ ^[1-9][0-9]*$ ]]
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
           release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
           test "$(jq -r '.state' <<<"$pr")" = "open"
           test "$(jq -r '.draft // false' <<<"$pr")" = "false"
@@ -468,6 +497,8 @@ jobs:
           test "$(jq -r '.base.repo.full_name' <<<"$pr")" = "$GITHUB_REPOSITORY"
           test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
           test "$main" = "$AUDITED_BASE"
+          test "$auto_merge_allowed" = "false"
+          jq -e '.auto_merge == null' <<<"$pr" >/dev/null
           expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
           expected_creator='nusa-release-authority[bot]'
@@ -477,6 +508,7 @@ jobs:
           echo "Current authorization is the latest exact status id $AUTH_STATUS_ID for workflow run $GITHUB_RUN_ID."
 
       - name: Wait for protected-branch authorization propagation
+        if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' }}
         env:
           GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
           AUTH_CONTEXT: nusa/release-authorized
@@ -493,6 +525,11 @@ jobs:
           for poll in $(seq 1 10); do
             pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
             main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+            auto_merge_allowed="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
+            release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
+            test "$release_hold" = "false"
+            test "$auto_merge_allowed" = "false"
+            jq -e '.auto_merge == null' <<<"$pr" >/dev/null
             test "$(jq -r '.state' <<<"$pr")" = "open"
             test "$(jq -r '.draft // false' <<<"$pr")" = "false"
             test "$(jq -r '.head.sha' <<<"$pr")" = "$EXPECTED_HEAD"
@@ -510,103 +547,115 @@ jobs:
             exit 1
           done
 
-      - name: Preflight merge-queue admission
-        id: merge_preflight
-        env:
-          GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
-        run: |
-          set -euo pipefail
-          unresolved="$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}}}}}' -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length')"
-          if ! [[ "$unresolved" =~ ^[0-9]+$ ]]; then
-            echo "::error::Release preflight could not establish review-thread state."
-            exit 1
-          fi
-          if [ "$unresolved" -gt 0 ]; then
-            echo "merge_ready=false" >> "$GITHUB_OUTPUT"
-            echo "BLOCKED Release preflight: unresolved_review_threads=$unresolved pr=$PR_NUMBER head=$EXPECTED_HEAD"
-            exit 0
-          fi
-          echo "merge_ready=true" >> "$GITHUB_OUTPUT"
-          echo "Release queue preflight CLEAR: pr=$PR_NUMBER head=$EXPECTED_HEAD unresolved_review_threads=0"
-
-      - name: Enqueue audited PR into GitHub merge queue
+      - name: Canonical expected-head merge
         if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' }}
-        id: enqueue
+        id: merge
         env:
           GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
+          GH_READ_TOKEN: ${{ github.token }}
           AUTH_CONTEXT: nusa/release-authorized
           AUTH_STATUS_ID: ${{ steps.authorize.outputs.authorization_status_id }}
         run: |
           set -euo pipefail
           [[ "$AUTH_STATUS_ID" =~ ^[1-9][0-9]*$ ]]
-          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
-          main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          test "$(jq -r '.state' <<<"$pr")" = "open"
-          test "$(jq -r '.draft // false' <<<"$pr")" = "false"
-          test "$(jq -r '.head.sha' <<<"$pr")" = "$EXPECTED_HEAD"
-          test "$(jq -r '.base.ref' <<<"$pr")" = "main"
-          test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
-          test "$main" = "$AUDITED_BASE"
-          statuses="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100")"
-          status="$(jq -c --arg context "$AUTH_CONTEXT" '[.[] | select(.context == $context)] | sort_by(.id) | last // empty' <<<"$statuses")"
-          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
-          expected_creator='nusa-release-authority[bot]'
-          jq -e --argjson id "$AUTH_STATUS_ID" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
-          pr_node_id="$(jq -r '.node_id // empty' <<<"$pr")"
-          test -n "$pr_node_id"
-          result="$(gh api graphql -f query='mutation($pullRequestId:ID!,$expectedHeadOid:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$pullRequestId,expectedHeadOid:$expectedHeadOid}){mergeQueueEntry{id state position}}}' -f pullRequestId="$pr_node_id" -f expectedHeadOid="$EXPECTED_HEAD")"
-          queue_entry="$(jq -c '.data.enqueuePullRequest.mergeQueueEntry // empty' <<<"$result")"
-          jq -e 'type == "object" and (.id | type == "string" and length > 0) and (.state | type == "string" and length > 0)' <<<"$queue_entry" >/dev/null
-          echo "queue_entry_id=$(jq -r '.id' <<<"$queue_entry")" >> "$GITHUB_OUTPUT"
-          echo "Audited PR #$PR_NUMBER was enqueued with compare-and-enqueue head $EXPECTED_HEAD."
-
-      - name: Wait for exact audited merge-queue result
-        if: ${{ steps.merge_preflight.outputs.merge_ready == 'true' && steps.enqueue.outcome == 'success' }}
-        id: merge
-        env:
-          GH_TOKEN: ${{ steps.release_authority_token.outputs.token }}
-        run: |
-          set -euo pipefail
+          p0_dir="$RUNNER_TEMP/nusa-release-final-preflight"
+          mkdir -p "$p0_dir"
+          timeout 20 env GH_TOKEN="$GH_READ_TOKEN" gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-p0-blocker-closure.js?ref=$AUDITED_BASE" > "$p0_dir/release-p0-blocker-closure.js"
+          test "$(wc -c < "$p0_dir/release-p0-blocker-closure.js")" -le 65536
+          assert_current_release_authorization() {
+            local expected_target_url expected_status_url expected_creator statuses current_status
+            expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$EXPECTED_HEAD"
+            expected_creator='nusa-release-authority[bot]'
+            statuses="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD/statuses?per_page=100")"
+            current_status="$(jq -c --arg context "$AUTH_CONTEXT" '[.[] | select(.context == $context)] | sort_by(.id) | last // empty' <<<"$statuses")"
+            jq -e --argjson id "$AUTH_STATUS_ID" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$current_status" >/dev/null
+          }
+          assert_current_pr_binding() {
+            local pr main auto_merge_allowed release_hold
+            pr="$(GH_TOKEN="$GH_READ_TOKEN" gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+            main="$(GH_TOKEN="$GH_READ_TOKEN" gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+            auto_merge_allowed="$(GH_TOKEN="$GH_READ_TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')"
+            release_hold="$(jq -r 'if (.labels | type) != "array" then "invalid" elif any(.labels[]; (.name | type) != "string") then "invalid" elif any(.labels[]; (.name | ascii_downcase) == "hold") then "true" else "false" end' <<<"$pr")"
+            test "$(jq -r '.state' <<<"$pr")" = "open"
+            test "$(jq -r '.draft // false' <<<"$pr")" = "false"
+            test "$release_hold" = "false"
+            test "$(jq -r '.head.sha' <<<"$pr")" = "$EXPECTED_HEAD"
+            test "$(jq -r '.base.ref' <<<"$pr")" = "main"
+            test "$(jq -r '.base.repo.full_name' <<<"$pr")" = "$GITHUB_REPOSITORY"
+            test "$(jq -r '.base.sha' <<<"$pr")" = "$AUDITED_BASE"
+            test "$main" = "$AUDITED_BASE"
+            test "$auto_merge_allowed" = "false"
+            jq -e '.auto_merge == null' <<<"$pr" >/dev/null
+          }
+          assert_no_new_p0_or_unresolved_reviews() {
+            local p0_result threads
+            GH_TOKEN="$GH_READ_TOKEN" gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" > "$p0_dir/open-issues-pages.json"
+            GH_TOKEN="$GH_READ_TOKEN" gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} closingIssuesReferences(first:100){nodes{number} pageInfo{hasNextPage}}}}}' -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" > "$p0_dir/pr-release-preflight.json"
+            p0_result="$(node "$p0_dir/release-p0-blocker-closure.js" "$p0_dir/open-issues-pages.json" "$p0_dir/pr-release-preflight.json")"
+            jq -e '.blocked == false' <<<"$p0_result" >/dev/null
+            threads="$(jq -c '.data.repository.pullRequest.reviewThreads' "$p0_dir/pr-release-preflight.json")"
+            jq -e 'type == "object" and .pageInfo.hasNextPage == false and (.nodes | type == "array") and all(.nodes[]; .isResolved == true)' <<<"$threads" >/dev/null
+          }
+          assert_all_release_inputs() {
+            assert_current_pr_binding
+            assert_no_new_p0_or_unresolved_reviews
+            assert_current_release_authorization
+          }
+          merge_api_ok=false
+          # A transient GitHub API failure (e.g. an empty 5xx body) must not end the release path: the exact-head
+          # merge is attempted up to three times, and the fail-closed read-back below tolerates a failed read.
+          for merge_attempt in 1 2 3; do
+            assert_all_release_inputs
+            if result="$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" -f sha="$EXPECTED_HEAD" -f merge_method=merge)"; then
+              if jq -e '.merged == true' <<<"$result" >/dev/null 2>&1; then merge_api_ok=true; break; fi
+              echo "Merge API returned without merged=true (attempt $merge_attempt/3)."
+            else
+              echo "Merge API failed (attempt $merge_attempt/3)."
+            fi
+            pr_state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '"\(.merged) \(.head.sha)"' 2>/dev/null || true)"
+            # Stop retrying once the PR is merged or its head moved; an unreadable state retries.
+            case "$pr_state" in
+              "true "*) break ;;
+              "false $EXPECTED_HEAD") ;;
+              "false "*) echo "PR head moved; not retrying the merge."; break ;;
+            esac
+            sleep $((merge_attempt * 5))
+          done
+          echo "Verifying fail-closed that the exact-head merge is bound to the audited base."
           verified_merge_sha=''
-          for poll in $(seq 1 60); do
-            pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          for poll in $(seq 1 8); do
+            if ! pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" 2>/dev/null)" || ! jq -e . >/dev/null 2>&1 <<<"$pr"; then
+              echo "PR read-back failed (poll $poll/8); retrying."
+              sleep 3
+              continue
+            fi
             merged="$(jq -r '.merged // false' <<<"$pr")"
             head="$(jq -r '.head.sha // empty' <<<"$pr")"
             base_ref="$(jq -r '.base.ref // empty' <<<"$pr")"
             base="$(jq -r '.base.sha // empty' <<<"$pr")"
             merge_sha="$(jq -r '.merge_commit_sha // empty' <<<"$pr")"
-            test "$head" = "$EXPECTED_HEAD"
-            test "$base_ref" = "main"
-            if [ "$merged" = "true" ]; then
-              [[ "$merge_sha" =~ ^[0-9a-fA-F]{40}$ ]]
-              merge_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$merge_sha")"
+            if [ "$merged" = "true" ] && [ "$head" = "$EXPECTED_HEAD" ] && [ "$base_ref" = "main" ] && [ "$base" = "$AUDITED_BASE" ] && [[ "$merge_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              merge_commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$merge_sha" 2>/dev/null || echo '{}')"
               parent_count="$(jq -r '.parents | length' <<<"$merge_commit")"
               parent_base="$(jq -r '.parents[0].sha // empty' <<<"$merge_commit")"
               parent_head="$(jq -r '.parents[1].sha // empty' <<<"$merge_commit")"
-              test "$parent_count" = "2"
-              test "$parent_base" = "$AUDITED_BASE"
-              test "$parent_head" = "$EXPECTED_HEAD"
-              current_main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-              if [ "$current_main" = "$merge_sha" ]; then verified_merge_sha="$merge_sha"; else
-                ancestry="$(gh api "repos/$GITHUB_REPOSITORY/compare/$merge_sha...$current_main" --jq '.status')"
-                test "$ancestry" = "ahead"
-                verified_merge_sha="$merge_sha"
+              if [ "$parent_count" = "2" ] && [ "$parent_base" = "$AUDITED_BASE" ] && [ "$parent_head" = "$EXPECTED_HEAD" ]; then
+                current_main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha' 2>/dev/null || true)"
+                if [ "$current_main" = "$merge_sha" ]; then verified_merge_sha="$merge_sha"; break; fi
+                ancestry="$(gh api "repos/$GITHUB_REPOSITORY/compare/$merge_sha...$current_main" --jq '.status' 2>/dev/null || true)"
+                if [ "$ancestry" = "ahead" ]; then verified_merge_sha="$merge_sha"; break; fi
               fi
-              break
             fi
-            test "$base" = "$AUDITED_BASE"
-            current_main="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-            test "$current_main" = "$AUDITED_BASE"
-            echo "Waiting for the exact merge-group check and merge (poll $poll/60)."
-            sleep 20
+            echo "Waiting for exact-head merge race to settle (poll $poll/8)..."
+            sleep 2
           done
           if [ -z "$verified_merge_sha" ]; then
-            echo "::error::The queue did not produce a merge bound to base $AUDITED_BASE and exact head $EXPECTED_HEAD within the bounded wait."
+            if [ "$merge_api_ok" = "true" ]; then echo "::error::Merge API reported success, but the resulting merge could not be bound to audited base $AUDITED_BASE and exact head $EXPECTED_HEAD."; else echo "::error::Merge API failed and no equivalent audited exact-head merge could be proven."; fi
             exit 1
           fi
           echo "merged_main=$verified_merge_sha" >> "$GITHUB_OUTPUT"
-          echo "Merge queue result verified: PR #$PR_NUMBER merge=$verified_merge_sha head=$EXPECTED_HEAD base=$AUDITED_BASE"
+          echo "Canonical deterministic Release bound PR #$PR_NUMBER to merge $verified_merge_sha at exact head $EXPECTED_HEAD and audited base $AUDITED_BASE"
           echo 'liveAuthority=NONE'
           echo 'productionMutationAllowed=false'
           echo 'aiAuthority=ZERO_AUTHORITY'
@@ -842,212 +891,3 @@ jobs:
           dispatch_exact_main_downstream autopilot-cloudflare-promote.yml false "Promote exact CI-verified Worker revision" -f "inputs[head_sha]=$MERGED_MAIN"
           dispatch_exact_main_downstream android-stable-release-trigger.yml true dispatch
           dispatch_exact_main_downstream windows-desktop-stable-release.yml false "Build and publish exact-main Windows installer"
-
-  merge_group_authorization:
-    name: merge-group-authorization
-    if: github.event_name == 'merge_group' && github.event.action == 'checks_requested'
-    runs-on: ubuntu-latest
-    environment: nusa-release-authority
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-      issues: read
-      pull-requests: read
-      statuses: read
-      id-token: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
-    steps:
-      - name: Fetch merge-group binder from immutable base
-        id: bind_source
-        run: |
-          set -euo pipefail
-          [[ "$MERGE_GROUP_BASE" =~ ^[0-9a-fA-F]{40}$ ]]
-          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-merge-group-binding.js?ref=$MERGE_GROUP_BASE" > "$RUNNER_TEMP/release-merge-group-binding.js"
-          test "$(wc -c < "$RUNNER_TEMP/release-merge-group-binding.js")" -le 65536
-
-      - name: Resolve and bind exact merge-group PR
-        id: group_binding
-        run: |
-          set -euo pipefail
-          timeout 30 node "$RUNNER_TEMP/release-merge-group-binding.js"
-
-      - name: Mint merge-group status-only token
-        id: group_status_token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ secrets.NUSA_RELEASE_AUTH_APP_ID }}
-          private-key: ${{ secrets.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-statuses: write
-
-      - name: Invalidate prior status on this merge-group SHA
-        env:
-          AUTH_GH_TOKEN: ${{ steps.group_status_token.outputs.token }}
-          AUTH_CONTEXT: nusa/release-authorized
-          GROUP_SHA: ${{ steps.group_binding.outputs.group_sha }}
-        run: |
-          set -euo pipefail
-          [[ "$GROUP_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
-          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$GROUP_SHA"
-          expected_creator='nusa-release-authority[bot]'
-          status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GROUP_SHA" -f state=failure -f context="$AUTH_CONTEXT" -f description="merge-group authorization pending" -f target_url="$expected_target_url")"
-          status_id="$(jq -r '.id // empty' <<<"$status")"
-          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
-          observed_status=""
-          for attempt in 1 2 3 4 5; do
-            candidate=""
-            if candidate="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$GROUP_SHA/statuses?per_page=100" --jq ".[] | select(.id == $status_id)")"; then
-              if [ -n "$candidate" ]; then observed_status="$candidate"; break; fi
-            fi
-            if [ "$attempt" -lt 5 ]; then sleep 2; fi
-          done
-          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "failure" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
-
-      - name: Read merge-group Worker release-control shadow 1
-        id: group_worker_1
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
-          PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          EXPECTED_HEAD: ${{ steps.group_binding.outputs.pr_head_sha }}
-          AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
-          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
-          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
-
-      - name: Enforce authoritative merge-group gate 1
-        env:
-          WORKER_DECISION: ${{ steps.group_worker_1.outputs.decision }}
-          PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          EXPECTED_HEAD: ${{ steps.group_binding.outputs.pr_head_sha }}
-          AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/merge-group-gate-1"
-          mkdir -p "$dir"
-          for pair in 'scripts/release-control-check.js:release-control-check.js' 'scripts/release-control-gate.js:release-control-gate.js' 'config/release-control.json:first.json' 'config/release-control.json:second.json'; do
-            source_path="${pair%%:*}"; target_name="${pair#*:}"
-            if [ "$target_name" = "first.json" ]; then ref_file="$dir/first.json"; elif [ "$target_name" = "second.json" ]; then ref_file="$dir/second.json"; else ref_file="$dir/$target_name"; fi
-            timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$source_path?ref=$AUDITED_BASE" > "$ref_file"
-          done
-          test "$(wc -c < "$dir/first.json")" -le 16384
-          test "$(wc -c < "$dir/second.json")" -le 16384
-          test "$(wc -c < "$dir/release-control-check.js")" -le 65536
-          test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
-          main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
-          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node - <<'NODE'
-          const fs = require('node:fs');
-          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
-          const input = {
-            firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
-            secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
-            auditedBase: process.env.AUDITED_BASE,
-            mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
-            identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
-            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
-          };
-          fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
-          NODE
-          timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
-
-      - name: Read merge-group Worker release-control shadow 2
-        id: group_worker_2
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          NUSA_RELEASE_CONTROL_URL: https://nusa-autopilot.desporin12.workers.dev/control-plane/release-check
-          PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          EXPECTED_HEAD: ${{ steps.group_binding.outputs.pr_head_sha }}
-          AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          shadow="$RUNNER_TEMP/release-control-worker-shadow.js"
-          timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/scripts/release-control-worker-shadow.js?ref=$AUDITED_BASE" > "$shadow"
-          timeout 20 env -i PATH="$PATH" GITHUB_OUTPUT="$GITHUB_OUTPUT" ACTIONS_ID_TOKEN_REQUEST_URL="${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ACTIONS_ID_TOKEN_REQUEST_TOKEN="${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" NUSA_RELEASE_CONTROL_URL="$NUSA_RELEASE_CONTROL_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node "$shadow"
-
-      - name: Enforce authoritative merge-group gate 2
-        env:
-          WORKER_DECISION: ${{ steps.group_worker_2.outputs.decision }}
-          PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          EXPECTED_HEAD: ${{ steps.group_binding.outputs.pr_head_sha }}
-          AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/merge-group-gate-2"
-          mkdir -p "$dir"
-          for pair in 'scripts/release-control-check.js:release-control-check.js' 'scripts/release-control-gate.js:release-control-gate.js' 'config/release-control.json:first.json' 'config/release-control.json:second.json'; do
-            source_path="${pair%%:*}"; target_name="${pair#*:}"
-            if [ "$target_name" = "first.json" ]; then ref_file="$dir/first.json"; elif [ "$target_name" = "second.json" ]; then ref_file="$dir/second.json"; else ref_file="$dir/$target_name"; fi
-            timeout 20 gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$source_path?ref=$AUDITED_BASE" > "$ref_file"
-          done
-          test "$(wc -c < "$dir/first.json")" -le 16384
-          test "$(wc -c < "$dir/second.json")" -le 16384
-          test "$(wc -c < "$dir/release-control-check.js")" -le 65536
-          test "$(wc -c < "$dir/release-control-gate.js")" -le 65536
-          main_after_second_read="$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          [[ "$main_after_second_read" =~ ^[0-9a-fA-F]{40}$ ]]
-          FIRST_FILE="$dir/first.json" SECOND_FILE="$dir/second.json" GATE_INPUT="$dir/input.json" WORKER_DECISION="${WORKER_DECISION:-UNAVAILABLE}" MAIN_AFTER_SECOND_READ="$main_after_second_read" PR_NUMBER="$PR_NUMBER" EXPECTED_HEAD="$EXPECTED_HEAD" AUDITED_BASE="$AUDITED_BASE" node - <<'NODE'
-          const fs = require('node:fs');
-          const cleanWorker = ['CLEAR', 'BLOCK'].includes(process.env.WORKER_DECISION) ? process.env.WORKER_DECISION : 'UNAVAILABLE';
-          const input = {
-            firstReadText: fs.readFileSync(process.env.FIRST_FILE, 'utf8'),
-            secondReadText: fs.readFileSync(process.env.SECOND_FILE, 'utf8'),
-            auditedBase: process.env.AUDITED_BASE,
-            mainHeadAtSecondRead: process.env.MAIN_AFTER_SECOND_READ,
-            identity: { repository: process.env.GITHUB_REPOSITORY, prNumber: Number(process.env.PR_NUMBER), headSha: process.env.EXPECTED_HEAD, baseSha: process.env.AUDITED_BASE },
-            worker: { reachable: cleanWorker !== 'UNAVAILABLE', decision: cleanWorker }
-          };
-          fs.writeFileSync(process.env.GATE_INPUT, JSON.stringify(input), { mode: 0o600 });
-          NODE
-          timeout 20 env -i PATH="$PATH" node "$dir/release-control-gate.js" "$dir/input.json"
-
-      - name: Revalidate exact merge-group binding after gates
-        id: group_binding_final
-        env:
-          EXPECTED_PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          EXPECTED_PR_HEAD: ${{ steps.group_binding.outputs.pr_head_sha }}
-          EXPECTED_GROUP_SHA: ${{ steps.group_binding.outputs.group_sha }}
-          EXPECTED_AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          timeout 30 node "$RUNNER_TEMP/release-merge-group-binding.js"
-          test "$(sed -n 's/^pr_number=//p' "$GITHUB_OUTPUT" | tail -1)" = "$EXPECTED_PR_NUMBER"
-          test "$(sed -n 's/^pr_head_sha=//p' "$GITHUB_OUTPUT" | tail -1)" = "$EXPECTED_PR_HEAD"
-          test "$(sed -n 's/^group_sha=//p' "$GITHUB_OUTPUT" | tail -1)" = "$EXPECTED_GROUP_SHA"
-          test "$(sed -n 's/^audited_base=//p' "$GITHUB_OUTPUT" | tail -1)" = "$EXPECTED_AUDITED_BASE"
-
-      - name: Publish exact merge-group status after gates
-        env:
-          AUTH_GH_TOKEN: ${{ steps.group_status_token.outputs.token }}
-          AUTH_CONTEXT: nusa/release-authorized
-          GROUP_SHA: ${{ steps.group_binding.outputs.group_sha }}
-          PR_NUMBER: ${{ steps.group_binding.outputs.pr_number }}
-          AUDITED_BASE: ${{ steps.group_binding.outputs.audited_base }}
-        run: |
-          set -euo pipefail
-          [[ "$GROUP_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
-          expected_target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          expected_status_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$GROUP_SHA"
-          expected_creator='nusa-release-authority[bot]'
-          status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GROUP_SHA" -f state=success -f context="$AUTH_CONTEXT" -f description="merge-group gates PASS; pr=$PR_NUMBER; base=$AUDITED_BASE" -f target_url="$expected_target_url")"
-          status_id="$(jq -r '.id // empty' <<<"$status")"
-          jq -e --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$status" >/dev/null
-          observed_status=""
-          for attempt in 1 2 3 4 5; do
-            candidate=""
-            if candidate="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/$GROUP_SHA/statuses?per_page=100" --jq ".[] | select(.id == $status_id)")"; then
-              if [ -n "$candidate" ]; then observed_status="$candidate"; break; fi
-            fi
-            if [ "$attempt" -lt 5 ]; then sleep 2; fi
-          done
-          jq -e --argjson id "$status_id" --arg context "$AUTH_CONTEXT" --arg target "$expected_target_url" --arg status_url "$expected_status_url" --arg creator "$expected_creator" '.id == $id and .state == "success" and .context == $context and .target_url == $target and .url == $status_url and .creator.login == $creator and (.id | type == "number" and . > 0 and floor == .)' <<<"$observed_status" >/dev/null
-          echo "Exact merge-group authorization published after both gates, current binding, and status readback."
