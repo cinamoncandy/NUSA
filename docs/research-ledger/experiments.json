@@ -281,6 +281,25 @@
    "holdoutGapPerTrade": -0.0025,
    "preRegistered": true,
    "lesson": "Order flow did not transfer: validation (1 day) +0.026% per trade vs universe -0.082%, but holdout (2 days, 144 trades) -0.532% vs universe -0.279%, win 33.3%, p 0.998. Fifth ML model in a row to pick worse-than-average markets on unseen data. Only 7 days of ticks exist publicly, so splits are tiny; the universe was re-selected after a transient HTTP 503 during the first fetch (same rule, fetch-time ticker)."
+  },
+  {
+   "id": "ML_ORDERBOOK_60M_20261126",
+   "date": "2026-12-11",
+   "source": "BACKTEST",
+   "evidence": "Pre-registration: docs/RESEARCH_PREREG_2026-11-25_ORDERBOOK_60M_THIRD.md; work order: .aipos/work-orders/WO-RESEARCH-20261125-ORDERBOOK-THIRD-SPAN.yaml; owner-provided read-only result metadata: datasetFingerprint=f7de4b1824d30a3c24b8a2a4183be47fb354ac53514934aa84e4f40df2db4f1b, datasetRows=649669, range=2026-11-25T19:00:26.108Z..2026-12-10T02:13:17.659Z; active release observed at 2026-12-11T11:43:51Z was d1deea7406be5dea86c4700fb5144f07896f4fcc and its study script contains the registered id and span. The result file has no run-level source SHA, so exact artifact-to-release attribution remains unavailable.",
+   "dataType": "ORDERBOOK",
+   "timeframe": "60m",
+   "universe": 5,
+   "methodClass": "ML",
+   "families": [
+    "LOGISTIC_REGRESSION"
+   ],
+   "configs": 195,
+   "discoveryPass": 0,
+   "holdoutPass": 0,
+   "holdoutGapPerTrade": 0.000911,
+   "preRegistered": true,
+   "lesson": "HOLDOUT_FAIL: 216 trades; mean net -16.92 bp/trade; p=0.98 vs preregistered bar 0.000256; stress net -36.8 bp/trade. The same-hours universe baseline was -26.03 bp/trade, so relative excess was about +9.11 bp, but the candidate remained net negative and failed the preregistered statistical and stress-net gates. Do not retune or rerun this holdout span; a fourth run requires its own preregistration and an owner decision."
   }
  ]
 }

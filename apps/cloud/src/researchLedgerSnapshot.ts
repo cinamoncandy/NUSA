@@ -20,4 +20,5 @@ export const RESEARCH_LEDGER_SNAPSHOT: readonly ResearchLedgerEntry[] = Object.f
   {"id":"ML_EXTERNAL_DAILY_20261013","source":"BACKTEST","dataType":"EXTERNAL","timeframe":"1d","universe":295,"methodClass":"ML","configs":3,"discoveryPass":0,"holdoutPass":0},
   {"id":"ML_EXTERNAL_60M_20261013","source":"BACKTEST","dataType":"EXTERNAL","timeframe":"60m","universe":106,"methodClass":"ML","configs":3,"discoveryPass":0,"holdoutPass":0},
   {"id":"ML_TRADES_FLOW_15M_20261013","source":"BACKTEST","dataType":"TRADES","timeframe":"15m-60m","universe":30,"methodClass":"ML","configs":3,"discoveryPass":1,"holdoutPass":0},
+  {"id":"ML_ORDERBOOK_60M_20261126","source":"BACKTEST","dataType":"ORDERBOOK","timeframe":"60m","universe":5,"methodClass":"ML","configs":195,"discoveryPass":0,"holdoutPass":0},
 ] as ResearchLedgerEntry[]);
