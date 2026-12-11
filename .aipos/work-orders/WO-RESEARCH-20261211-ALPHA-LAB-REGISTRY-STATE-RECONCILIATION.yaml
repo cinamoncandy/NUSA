@@ -1,0 +1,54 @@
+id: WO-RESEARCH-20261211-ALPHA-LAB-REGISTRY-STATE-RECONCILIATION
+title: "Reconcile Alpha Lab registry implementation state against merged PRs"
+status: READY_FOR_REVIEW
+pull_request: 3516
+pull_request_state: OPEN_DRAFT
+pull_request_head_at_open: 6c63f2f5b48d90d5fd43e6cf945224fd31da97dc
+base_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
+created: 2026-12-11
+assignee: codex
+reviewer: independent_non_author
+owner_decision: "2026-12-11: owner chose the recommended new main-based follow-up Draft PR, preserving the existing #3454 and all dirty owner worktrees."
+objective: >-
+  Reconcile stale AIPOS records for Alpha Lab E1/E4 and registry-anchor work against live
+  GitHub merge metadata, exact-head workflow metadata, and formal review-submission metadata.
+  Keep independent review and research-admission gates explicit. This task is documentation-only.
+change_scope:
+  allowed:
+    - ".aipos/state.d/current_alpha_lab_registry_e1_20261128.yaml"
+    - ".aipos/state.d/current_alpha_lab_registry_integrity_20261204.yaml"
+    - ".aipos/state.d/current_alpha_lab_programme_e4_20261128.yaml"
+    - ".aipos/state.d/current_alpha_lab_registry_state_reconciliation_20261211.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261203-ALPHA-LAB-ALGORITHM-COMPARISON.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261204-ALPHA-LAB-REGISTRY-INTEGRITY.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261207-ALPHA-LAB-REGISTRY-ANCHOR-INIT.yaml"
+    - ".aipos/work-orders/WO-RESEARCH-20261211-ALPHA-LAB-REGISTRY-STATE-RECONCILIATION.yaml"
+    - ".aipos/handoffs/2026-12-11-alpha-lab-registry-state-reconciliation.md"
+  prohibited:
+    - "All product/runtime code, workflows, deployment/configuration, risk/permission/authority paths."
+    - "Production registry/checkpoint content, hypotheses/results, protected or sealed data, and Actual PAPER artifact contents."
+    - "Any PR Ready transition, approval, merge, deployment, reviewer substitution, or experiment/model execution."
+verified_facts:
+  main_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
+  pull_requests:
+    - "#3355: head b7550a3e34ba53b7c38121b3443320e2fbfb406c; merge 889a5313e525af636e3be08574f0b557fbdf104b; exact-head workflows 6/6 success; formal reviews 0."
+    - "#3447: head ecf947737d6efab4d5514a969f9f668d7eb8ec8e; merge a8f2acf879e6631e0801704977111af2cffe0630; exact-head workflows 6/6 success; formal reviews 0."
+    - "#3358: head 0e6c4bee88e9846c30e0860894876a47906cc20a; merge 30bf63765c1140aa9b916916e77e507a9b884542; exact-head workflows 6/6 success; formal reviews 0."
+    - "#3461: head b286ed328bad04340a3225012fbed3ebf34a4a83; merge 6e58bdb3841c508418b0759616b6830039c2e91f; exact-head workflows 6/6 success; formal reviews 0."
+  evidence_boundary: "Used PR metadata, workflow run metadata, and the review-list API only. No workflow artifacts, logs, protected data, production registry/checkpoint content, or Actual PAPER artifacts were opened."
+remaining_blockers:
+  - "No formal non-author GitHub review submission exists for #3355, #3447, #3358, or #3461. Do not describe any as independently approved."
+  - "Alpha comparison still requires its exact preregistration, Coordinator WIP/lease, frozen approved data and CPU runtime, and valid E1/E4 admission evidence. No experiment is authorized by this reconciliation."
+  - "The registry/anchor changes are merged, but independent validation and owner/Audit acceptance remain separate gates."
+acceptance:
+  - "All stale OPEN_DRAFT/CI-pending references in the listed current records are corrected without erasing historical facts."
+  - "The current exact SHA, merge SHA, 6/6 workflow result, and zero formal review submissions are recorded accurately."
+  - "The old #3454 branch and the existing dirty owner worktree remain untouched."
+  - "AIPOS YAML, provenance, drift, cross-AI conformance, and repository diff checks pass on the exact PR head."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  authority_impact: none
+next: "Keep this PR Draft pending a true non-author review. Do not claim independent acceptance, launch an algorithm comparison, access protected material, or alter operational authority."
