@@ -1,6 +1,10 @@
 id: WO-RESEARCH-20261211-ALPHA-LAB-REGISTRY-STATE-RECONCILIATION
 title: "Reconcile Alpha Lab registry implementation state against merged PRs"
 status: READY_FOR_REVIEW
+pull_request: 3516
+pull_request_state: OPEN_DRAFT
+pull_request_head_at_open: 6c63f2f5b48d90d5fd43e6cf945224fd31da97dc
+base_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
 created: 2026-12-11
 assignee: codex
 reviewer: independent_non_author

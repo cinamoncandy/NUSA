@@ -1,5 +1,9 @@
 # Alpha Lab registry-state reconciliation — 2026-12-11
 
+Draft PR: https://github.com/cinamoncandy/NUSA/pull/3516
+Base SHA: `f771fb1b6d345051809f1aa60b3380401cf7836f`
+Head when opened: `6c63f2f5b48d90d5fd43e6cf945224fd31da97dc` (AIPOS PR-reference sync creates a new head; exact-head CI must be checked on that final head).
+
 ## Result
 
 The current main is `f771fb1b6d345051809f1aa60b3380401cf7836f`. GitHub confirms PRs #3355, #3447, #3358, and #3461 are merged. Each PR's exact head has six successful workflow runs. The formal review-submission list is empty for all four PRs.
