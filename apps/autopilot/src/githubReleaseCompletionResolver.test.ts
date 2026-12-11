@@ -24,7 +24,9 @@ interface FixtureOverrides {
   latestAuthorizationState?: string;
   authorizationTargetUrl?: string;
   releaseJobConclusion?: string;
-  canonicalMergeStepConclusion?: string;
+  mergeQueueResultStepConclusion?: string;
+  legacyCanonicalMergeStepConclusion?: string;
+  useLegacyCanonicalMergeStep?: boolean;
   releaseHeadSha?: string;
   pullBaseSha?: string;
   mergeParents?: readonly string[];
@@ -87,7 +89,9 @@ function fixture(overrides: FixtureOverrides = {}) {
       {
         name: "release",
         conclusion: overrides.releaseJobConclusion ?? "success",
-        steps: [{ name: "Canonical expected-head merge", status: "completed", conclusion: overrides.canonicalMergeStepConclusion ?? "success" }],
+        steps: [overrides.useLegacyCanonicalMergeStep
+          ? { name: "Canonical expected-head merge", status: "completed", conclusion: overrides.legacyCanonicalMergeStepConclusion ?? "success" }
+          : { name: "Wait for exact audited merge-queue result", status: "completed", conclusion: overrides.mergeQueueResultStepConclusion ?? "success" }],
       },
     ] });
     if (url.endsWith(`/repos/${repo}/commits/${merged}`)) return response({
@@ -154,12 +158,15 @@ describe("resolveGithubReleaseCompletion", () => {
     assert.equal(result.reason, "release-workflow-run-binding-invalid");
   });
 
-  it("requires exact PR base, canonical merge step, bot merge author, and ordered merge parents", async () => {
+  it("requires exact PR base, verified merge-completion step, bot merge author, and ordered merge parents", async () => {
     const wrongBase = await resolveGithubReleaseCompletion(42, authenticatedConfig(), fixture({ pullBaseSha: "d".repeat(40) }).fetchImpl);
     assert.equal(wrongBase.status, "NOT_RELEASED");
 
-    const missingMergeStep = await resolveGithubReleaseCompletion(42, authenticatedConfig(), fixture({ canonicalMergeStepConclusion: "skipped" }).fetchImpl);
+    const missingMergeStep = await resolveGithubReleaseCompletion(42, authenticatedConfig(), fixture({ mergeQueueResultStepConclusion: "skipped" }).fetchImpl);
     assert.equal(missingMergeStep.status, "NOT_RELEASED");
+
+    const legacyMerge = await resolveGithubReleaseCompletion(42, authenticatedConfig(), fixture({ useLegacyCanonicalMergeStep: true }).fetchImpl);
+    assert.equal(legacyMerge.status, "RELEASE_COMPLETE");
 
     const wrongAuthor = await resolveGithubReleaseCompletion(42, authenticatedConfig(), fixture({ mergeAuthor: "cinamoncandy" }).fetchImpl);
     assert.equal(wrongAuthor.status, "NOT_RELEASED");

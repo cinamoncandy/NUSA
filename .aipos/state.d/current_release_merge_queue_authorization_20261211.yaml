@@ -5,12 +5,12 @@ current_release_merge_queue_authorization_20261211:
   base_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
   owner_instruction: "2026-12-11: approved merge-queue authorization design and isolated implementation only; no settings, variable, Ready, merge, dispatch, or deployment changes. The latest owner-supplied master requires independent Validator/Audit/Release criteria; keep Draft and do not self-approve."
   implementation: "Replace direct PR merge with exact-head queue admission and required merge_group authorization job; keep the immutable-base binder fail-closed."
-  local_focused_tests: "PASS 83/83 across release authorization, merge-group binding, path rule, sticky HOLD, gate, worker-shadow, and rehearsal test files; workflow authority-map tests PASS 17/17; Windows line-ending regression test PASS 18/18 after normalizing the workflow fixture."
-  repository_preflight: "PASS: pnpm run preflight and pnpm run validate:full on an isolated full-tree clone in tmpfs; Node 24.22.3; workflow action pin/input validators, authority map (57 workflows), AIPOS YAML/provenance/drift/conformance/index, 28 embedded Bash blocks, and git diff --check pass."
+  local_focused_tests: "PASS 83/83 across release authorization, merge-group binding, path rule, sticky HOLD, gate, worker-shadow, and rehearsal test files; workflow authority-map tests PASS 17/17; autopilot deterministic workflow contract PASS 18/18; audit-release authority source contract PASS 6/6 after Windows CRLF and merge-queue updates. TypeScript release-completion tests await exact-head CI because this workspace lacks dependencies and has no disk space for install."
+  repository_preflight: "PASS on the initial candidate before CI-discovered test/resolver follow-ups: pnpm run preflight and pnpm run validate:full on an isolated full-tree clone in tmpfs; workflow action pin/input validators, authority map (57 workflows), AIPOS YAML/provenance/drift/conformance/index, 28 embedded Bash blocks, and git diff --check. Current follow-up relies on exact-head CI because this environment is at 100% disk and cannot reinstall dependencies."
   pull_request: 3517
   pr_state: OPEN_DRAFT
   pr_head_at_creation: 32847709abec41529c5c53f63f812d4944549a77
-  exact_head_ci: "Creation head 32847709abec41529c5c53f63f812d4944549a77 failed CI because two legacy workflow source tests did not normalize Windows CRLF. Candidate test now normalizes CRLF; fetch exact checks for the new live PR head after push."
+  exact_head_ci: "Head 32847709abec41529c5c53f63f812d4944549a77 failed two Windows CRLF workflow tests; head bc2238e3949b30dbea8349efd9db69050d61e152 fixed those but CI then exposed three stale direct-merge assertions and a completion resolver still keyed to the old merge step. Candidate now checks queue admission, resolves the queue-result step, and preserves legacy historical-step compatibility; push and verify CI on the resulting exact head."
   owner_settings:
     merge_queue: UNCONFIGURED
     required_merge_group_check: UNCONFIGURED
@@ -23,4 +23,4 @@ current_release_merge_queue_authorization_20261211:
     productionMutationAllowed: false
     aiAuthority: ZERO_AUTHORITY
     fail_closed: true
-  next: "Push the PR-state metadata and CRLF test fix, then read the live current PR #3517 head and exact-head CI. Keep it Draft until independent Validator/Audit/Release criteria are satisfied. Keep the owner bootstrap, merge queue settings, readiness variable, Ready transition, merge, release, and deployment owner-controlled. After this authorization blocker, return to P0 PAPER and official execution-contract blockers from the latest owner master."
+  next: "Push the queue-result compatibility fix and update the PR record; read live exact-head CI for the resulting PR #3517 head. Keep it Draft until independent Validator/Audit/Release criteria are satisfied. Keep the owner bootstrap, merge queue settings, readiness variable, Ready transition, merge, release, and deployment owner-controlled. After this authorization blocker, return to P0 PAPER and official execution-contract blockers from the latest owner master."

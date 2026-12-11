@@ -25,6 +25,7 @@ change:
   - "Add the new binder to the protected release-control path list. The first PR carrying these protected changes remains owner-controlled bootstrap work."
   - "Declare merge_group_authorization's id-token write, protected environment, and secret use in the workflow authority map, with a regression test."
   - "Normalize CRLF in the canonical workflow fixture before source-contract assertions, fixing Windows CI's two false failures caused by LF-only job-boundary regexes."
+  - "Update audit-release authority tests for exact-head queue admission and bind release-completion resolution to the new queue-result step while retaining recognition of historical canonical-merge runs."
 not_changed:
   - "No GitHub ruleset, classic branch-protection setting, App bypass actor, merge-queue option, environment, repository variable, secret, or permission setting is changed."
   - "No main branch merge, Release dispatch, merge-group enqueue, commit-status write, Cloudflare action/deployment/promotion, host action, trading order, account action, capital, risk, or authority change is performed by this work."
@@ -59,6 +60,7 @@ verification:
   exact_head:
     - "After the Draft PR is opened, verify exact-head CI and record each required and skipped check. Do not reuse earlier PR/HEAD evidence."
 unverified:
-  - "Creation-head CI for 32847709abec41529c5c53f63f812d4944549a77 failed because two source-contract tests parsed Windows CRLF as LF-only; the candidate now normalizes that fixture. Verify the new PR #3517 exact head and all checks after push; do not reuse prior-head evidence."
+  - "Creation head 32847709abec41529c5c53f63f812d4944549a77 failed two Windows CRLF workflow assertions; head bc2238e3949b30dbea8349efd9db69050d61e152 fixed those but then failed three legacy direct-merge assertions in the audit-release authority test, revealing the completion resolver still keyed to the old merge step. The candidate now uses the exact queue-result step and preserves legacy historical-step compatibility. Push and verify all checks at the next exact PR #3517 head; do not reuse prior-head evidence."
+  - "Local full-tree validation is not rerun on this follow-up because the shared execution filesystem is at 100% disk; focused source-contract tests pass locally, and exact-head GitHub CI must provide the remaining TypeScript/full-suite evidence."
   - "No merge_group event was executed locally or remotely; GitHub's generated group-ref and commit-parent response still need a post-configuration read-only exact-head CI validation. The helper fails closed if the hosted shape differs."
   - "No ruleset or repository variable was changed or verified. The new queue check is not active on main, and canonical Release remains disabled when NUSA_RELEASE_MERGE_QUEUE_READY is unset."

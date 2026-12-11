@@ -44,29 +44,33 @@ test("execution consumer cannot perform repository-native Release", () => {
 
   const release = jobSlice(releaseWorkflow, "release");
   assert.match(release, /concurrency:\r?\n\s+group: deterministic-release-main/);
-  assert.match(release, /Canonical expected-head merge/);
-  assert.match(release, /-f sha="\$EXPECTED_HEAD"/);
+  assert.match(release, /Enqueue audited PR into GitHub merge queue/);
+  assert.match(release, /enqueuePullRequest/);
+  assert.match(release, /-f expectedHeadOid="\$EXPECTED_HEAD"/);
+  assert.doesNotMatch(release, /pulls\/\$PR_NUMBER\/merge/);
   assert.match(release, /AUDITED_BASE/);
 });
 
-test("canonical merge is bound to the dedicated GitHub App token", () => {
+test("exact-head queue admission is bound to the dedicated GitHub App token", () => {
   const release = jobSlice(releaseWorkflow, "release");
   assert.match(release, /app-id: \$\{\{ secrets\.NUSA_RELEASE_AUTH_APP_ID \}\}/);
   assert.match(release, /private-key: \$\{\{ secrets\.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY \}\}/);
-  const mergeStart = release.indexOf("      - name: Canonical expected-head merge");
-  const mergeEnd = release.indexOf("\n      - name:", mergeStart + 1);
-  assert.notEqual(mergeStart, -1, "missing canonical merge step");
-  const merge = release.slice(mergeStart, mergeEnd === -1 ? undefined : mergeEnd);
-  assert.match(merge, /GH_TOKEN: \$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
-  assert.doesNotMatch(merge, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  const enqueueStart = release.indexOf("      - name: Enqueue audited PR into GitHub merge queue");
+  const enqueueEnd = release.indexOf("\n      - name:", enqueueStart + 1);
+  assert.notEqual(enqueueStart, -1, "missing exact-head queue admission step");
+  const enqueue = release.slice(enqueueStart, enqueueEnd === -1 ? undefined : enqueueEnd);
+  assert.match(enqueue, /GH_TOKEN: \$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
+  assert.doesNotMatch(enqueue, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(enqueue, /enqueuePullRequest/);
+  assert.match(enqueue, /expectedHeadOid/);
 });
 
 test("Release waits a bounded interval for GitHub branch protection to observe its exact App status", () => {
   const release = jobSlice(releaseWorkflow, "release");
   const waitStart = release.indexOf("      - name: Wait for protected-branch authorization propagation");
-  const mergeStart = release.indexOf("      - name: Canonical expected-head merge");
-  assert.ok(waitStart >= 0 && waitStart < mergeStart, "authorization propagation wait must precede canonical merge");
-  const wait = release.slice(waitStart, mergeStart);
+  const admissionStart = release.indexOf("      - name: Preflight merge-queue admission");
+  assert.ok(waitStart >= 0 && waitStart < admissionStart, "authorization propagation wait must precede queue admission");
+  const wait = release.slice(waitStart, admissionStart);
   assert.match(wait, /seq 1 10/);
   assert.match(wait, /head\.sha/);
   assert.match(wait, /base\.sha/);
