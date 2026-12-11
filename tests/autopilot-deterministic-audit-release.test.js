@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-const workflow = fs.readFileSync(".github/workflows/autopilot-deterministic-audit-release.yml", "utf8");
+const workflow = fs.readFileSync(".github/workflows/autopilot-deterministic-audit-release.yml", "utf8").replace(/\r\n/g, "\n");
 const auditWorkflow = workflow.split(/\r?\n  release:\r?\n/, 1)[0];
 
 test("Audit workflow exposes immutable dispatch identity as the GitHub run name", () => {
