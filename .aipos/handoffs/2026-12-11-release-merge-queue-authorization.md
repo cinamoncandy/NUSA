@@ -31,7 +31,7 @@ The queue workflow must be enabled by the owner before the existing Release path
 - The merge-group binder now reads the complete GraphQL `closingIssuesReferences(first:100)` connection and fails closed if the list is incomplete or malformed.
 - Authorization is blocked if any matching open canonical P0 issue is absent from those GitHub-resolved closing references. PR body text, including negated text such as “does not close #903”, no longer grants an exception.
 - Synthetic regressions cover negated prose, two simultaneous blockers with only one closed, all blockers explicitly closed, and missing, incomplete, or invalid closing references.
-- Isolated-source Node regression fixture passed 8/8. Exact-head GitHub CI for the resulting commit is pending; earlier d32 CI is not evidence for this change.
+- Isolated-source Node regression fixture passed 8/8. Exact-head CI run 48816347405 passed on code-bearing head 6ff2766d99b260235bbc0520ad5d925589b26146, with 2 optional causal jobs skipped. Companion runs 48816347285, 48816347201, 48816347322, 48816347221, and 48816347284 all succeeded. Earlier d32 CI is not evidence for this change. Local full-tree preflight was unavailable with only 1.8 MB free; CI validation passed.
 
 ## Owner actions after a Draft PR
 
