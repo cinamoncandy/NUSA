@@ -41,3 +41,13 @@ test("review fixes: the beam is cleared when its effect restarts, hero lines hav
   const conn = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/ownerConnectionExperience.tsx"), "utf8");
   assert.doesNotMatch(conn, /column-reverse/);
 });
+
+test("the 시세 mark flashes once when a real market event timestamp advances, and never loops or runs without an event", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/heartbeatPulse.tsx"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(src, /shouldPulse\(previousMarket\.current, lastMarketEventAt\)/);
+  assert.match(src, /MARKET_FLASH_MS = 300/);
+  assert.match(src, /lastMarketEventAt == null \? null/, "no timestamp, no mark");
+  assert.doesNotMatch(src, /Animated\.loop/);
+  const view = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/nowView.tsx"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(view, /lastMarketEventAt=\{blocked \? null : heartbeat\?\.lastMarketEventAt \?\? null\}/);
+});
