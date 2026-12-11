@@ -8,7 +8,7 @@ import { calmColors } from "./uiKitModel";
 import { AiShellContext } from "./aiShellContext";
 import { ForceDarkTheme } from "./ThemeProvider";
 import { useReducedMotion } from "./instrumentKit";
-import type { AiChip, TraceStep } from "./stageTraceModel";
+import { STAGE_STEP_MS, traceLabelOpacity, type AiChip, type TraceStep } from "./stageTraceModel";
 
 /**
  * AI island kit (owner-chosen 2026-10-29): the backdrop, frosted glass panels, the status chip and the stage trace that every screen
@@ -124,10 +124,25 @@ export function AiStatusChip({ text, live, reducedMotion, testID = "ai-status-ch
 }
 
 /** 시세 → 판단 → 주문 → 체결: passed stages joined by the accent line, the broken one lit, the rest faint. */
+function TraceLabel({ step, index, reducedMotion }: { readonly step: TraceStep; readonly index: number; readonly reducedMotion: boolean | null }) {
+  const target = traceLabelOpacity(step.state);
+  const v = useRef(new Animated.Value(reducedMotion === false ? 0.15 : target)).current;
+  useEffect(() => {
+    // The stages light one after another (90 ms apart) whenever the trace is drawn or its broken stage changes; reduce-motion settles at once.
+    if (reducedMotion !== false) { v.setValue(target); return undefined; }
+    v.setValue(0.15);
+    const anim = Animated.timing(v, { toValue: target, duration: 160, delay: index * STAGE_STEP_MS, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [step.state, target, index, reducedMotion, v]);
+  return <Animated.Text style={[fieldFonts.mono, styles.traceLabel, step.state === "BROKEN" ? styles.traceBroken : step.state === "AHEAD" ? styles.traceAhead : null, { opacity: v }]}>{step.label}</Animated.Text>;
+}
+
 export function StageTrace({ steps, testID = "stage-trace" }: { readonly steps: readonly TraceStep[]; readonly testID?: string }) {
+  const reduced = useReducedMotion();
   return <View style={styles.trace} testID={testID} importantForAccessibility="no-hide-descendants">
     {steps.map((s, i) => <React.Fragment key={s.id}>
-      <Text style={[fieldFonts.mono, styles.traceLabel, s.state === "BROKEN" ? styles.traceBroken : s.state === "AHEAD" ? styles.traceAhead : null]}>{s.label}</Text>
+      <TraceLabel step={s} index={i} reducedMotion={reduced} />
       {i === steps.length - 1 ? null : <View style={[styles.traceLine, s.state !== "PASSED" && styles.traceLineIdle]}>
         {s.state === "PASSED" ? <Canvas style={StyleSheet.absoluteFill}><Rect x={0} y={0} width={64} height={3}><LinearGradient start={vec(0, 0)} end={vec(32, 0)} colors={[aiIslandPalette.accentStart, aiIslandPalette.accentEnd]} /></Rect></Canvas> : null}
       </View>}

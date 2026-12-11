@@ -54,3 +54,19 @@ test("the broken-stage card toggles the detail and hides it for a stale snapshot
   assert.match(src, /stageDetailOpen && stageDetail != null/);
   assert.doesNotMatch(src.match(/detailHint: \{[^}]*\}/)[0], /#[0-9a-fA-F]{3,6}/, "no raw hex in the detail styles");
 });
+
+test("stage trace labels light in order 90 ms apart and the stages after the broken one stay faint; detail rows reveal in order", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const trace = require("../dist/apps/mobile/src/stageTraceModel.js");
+  assert.equal(trace.STAGE_STEP_MS, 90);
+  assert.equal(trace.traceLabelOpacity("PASSED"), 1);
+  assert.equal(trace.traceLabelOpacity("BROKEN"), 1);
+  assert.ok(trace.traceLabelOpacity("AHEAD") < 1, "a stage not reached is never drawn as lit");
+  const kit = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/aiKit.tsx"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(kit, /delay: index \* STAGE_STEP_MS/);
+  assert.match(kit, /reducedMotion !== false\) \{ v\.setValue\(target\)/);
+  assert.doesNotMatch(kit.slice(kit.indexOf("function TraceLabel"), kit.indexOf("export function StageTrace")), /Animated\.loop/);
+  const view = fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src/nowView.tsx"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(view, /<Reveal key=\{row\.id\} index=\{rowIndex\} reducedMotion=\{reduced\}>/);
+});

@@ -5,7 +5,7 @@ import { buildStageTrace, nowStatusChip, stageTraceIndex } from "./stageTraceMod
 import { buildStageDetail, STAGE_DETAIL_SOURCE_NOTE } from "./stageDetailModel";
 import { buildDataStamp } from "./dataStampModel";
 import { fieldFonts } from "./fieldFonts";
-import { useReducedMotion } from "./instrumentKit";
+import { Reveal, useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
 import { IslandMark } from "./islandMark";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -116,10 +116,10 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
           <Text style={styles.detailHint}>{stageDetailOpen ? "접기 ▴" : "단계별 숫자 보기 ▾"}</Text>
         </Pressable>
         {stageDetailOpen && stageDetail != null ? <View style={styles.detailList} testID="now-stage-detail">
-          {stageDetail.map((row) => <View key={row.id} style={styles.detailRow} testID={`now-stage-detail-${row.id}`}>
+          {stageDetail.map((row, rowIndex) => <Reveal key={row.id} index={rowIndex} reducedMotion={reduced}><View testID={`now-stage-detail-${row.id}`} style={styles.detailRow}>
             <Text style={[styles.detailLabel, row.state === "BROKEN" ? { color: aiIslandPalette.accentStart } : row.state === "AHEAD" ? { color: calmColors.muted } : null]}>{row.label}</Text>
             <View style={styles.detailValueBox}><Text style={styles.detailValue}>{row.value}</Text>{row.note == null ? null : <Text style={styles.detailNote}>{row.note}</Text>}</View>
-          </View>)}
+          </View></Reveal>)}
           <Text style={styles.detailSource}>{STAGE_DETAIL_SOURCE_NOTE}</Text>
         </View> : null}
       </GlassPanel></AiRise>}
