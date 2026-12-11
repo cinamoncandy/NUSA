@@ -19,11 +19,7 @@ test("the home screen shows the stamp only for a live snapshot and keeps the pla
   assert.match(src, /testID="now-data-stamp"/);
 });
 
-test("glass cards carry four corner brackets that stay inside the rounded edge", () => {
+test("glass cards carry no corner brackets: the plain rounded glass edge is the owner's choice", () => {
   const src = fs.readFileSync("apps/mobile/src/aiKit.tsx", "utf8").replace(/\r\n/g, "\n");
-  assert.match(src, /<Path path=\{cornerTicksPath\(size\.width, size\.height, radius\)\}/);
-  const body = src.match(/export function cornerTicksPath[\s\S]*?\n}\n/)[0];
-  assert.equal((body.match(/`M /g) || []).length, 4, "one bracket per corner");
-  assert.match(body, /Math\.max\(7, Math\.round\(radius \* 0\.4\)\)/, "inset grows with the radius");
-  assert.doesNotMatch(body, /#[0-9a-fA-F]{3,6}\b/);
+  assert.doesNotMatch(src, /cornerTicksPath/);
 });
