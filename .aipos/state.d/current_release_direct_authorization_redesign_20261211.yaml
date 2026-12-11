@@ -9,7 +9,7 @@ current_release_direct_authorization_redesign_20261211:
   implementation: "Only the canonical Release App may merge. Require repository allow_auto_merge=false and PR auto_merge=null; run complete active-P0 GraphQL closure and review-thread preflight before success status; rebind all inputs immediately before each SHA-pinned direct merge; App token has pull-requests:write and statuses:write, no contents:write."
   local_focused_tests: "PASS: 99/99 release/workflow tests and 15/15 Autopilot TypeScript tests; focused AIPOS, authority-map, YAML, and safety checks also pass."
   repository_preflight: "All five preflight and all validate:full component scripts pass when invoked directly. The pnpm wrappers try to install the entire 912-package workspace and hit ENOSPC before running; GitHub compare confirmed the missing shallow-history commit is an ancestor of the recorded PR base. Build/full typecheck were not run."
-  exact_head_ci: "PENDING: redesign is local and uncommitted; prior queue-head CI is not reused."
+  exact_head_ci: "Code-bearing SHA dbef33fd8dc54ae11f85be2a5a857d074c08f637: core CI 48854191731 PASS; Activation Rehearsal 48854191740 PASS; Transport Credential Readiness 48854191702 PASS; Capability Surface Guard 48854191861 PASS; Broker Credential Integration 48854191714 PASS; Actual PAPER Runtime 48854191706 FAIL at public ticker E2E. No logs/artifacts were opened or rerun requested; PR remains OPEN/Draft."
   owner_settings:
     active_ruleset: "main-app-only-updates; sole bypass actor is Release App in pull_request mode; current_user_can_bypass=never"
     allow_auto_merge: true

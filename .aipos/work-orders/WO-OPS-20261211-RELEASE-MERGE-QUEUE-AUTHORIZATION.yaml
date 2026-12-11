@@ -56,9 +56,12 @@ verification:
     - "PASS: all validate:full component scripts passed directly. The shallow checkout lacked historical commit f875980e4ff9111ab576f1e93294fae510d07167; GitHub compare confirmed it is an ancestor of the recorded base (ahead_by=8115, behind_by=0), and repository-truth passed with that verified ancestry supplied. TypeScript architecture validation used temporary TypeScript 5.9.3. Build and full typecheck were not run."
     - "PASS: focused release regression suite 99/99 and Autopilot TypeScript tests 15/15; no prior merge-queue-head CI evidence reused."
   exact_head:
-    - "PENDING: redesigned candidate remains local and uncommitted; no exact-head CI has run. Earlier merge-queue-head CI evidence is not reused."
+    - "PASS on code-bearing SHA dbef33fd8dc54ae11f85be2a5a857d074c08f637: core CI run 48854191731 succeeded (validation, four core coverage shards, UI E2E, coverage, test, verify, guard; two optional causal checks skipped)."
+    - "PASS on the same SHA: Activation Rehearsal 48854191740, Transport Credential Readiness 48854191702, Capability Surface Guard 48854191861, and Broker Credential Integration 48854191714."
+    - "FAIL on the same SHA: Actual PAPER Runtime 48854191706 failed at Run actual Cloud PAPER E2E against Upbit PUBLIC ticker. Step metadata only was inspected; logs and artifacts were not opened."
+    - "Earlier merge-queue-head CI evidence is not reused. PR remains OPEN/Draft."
 unverified:
-  - "The redesigned code has no exact-head CI result yet."
+  - "The Actual PAPER Runtime companion failed at the public ticker E2E step; this PR does not change that runtime path. No artifacts or logs were opened and no rerun was requested."
   - "The repository setting allow_auto_merge is currently true. The code fails closed until an owner disables it."
   - "The PR changes protected release-control paths; the owner-controlled bootstrap decision remains unresolved under the current App-only ruleset."
   - "A separate review was not run per owner instruction. PR #3517 remains Draft; no self-approval or Ready transition is made."
