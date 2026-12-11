@@ -1,0 +1,23 @@
+current_alpha_lab_registry_state_reconciliation_20261211:
+  work_order: WO-RESEARCH-20261211-ALPHA-LAB-REGISTRY-STATE-RECONCILIATION
+  status: READY_FOR_REVIEW
+  base_main_sha: f771fb1b6d345051809f1aa60b3380401cf7836f
+  branch: codex/wo-research-20261211-alpha-lab-registry-state-reconciliation
+  pull_request: PENDING_CREATION
+  scope: aipos_documentation_only
+  verified_pull_requests:
+    pr_3355: "head b7550a3e34ba53b7c38121b3443320e2fbfb406c; merge 889a5313e525af636e3be08574f0b557fbdf104b; exact-head workflows 6/6 pass; formal review submissions 0"
+    pr_3447: "head ecf947737d6efab4d5514a969f9f668d7eb8ec8e; merge a8f2acf879e6631e0801704977111af2cffe0630; exact-head workflows 6/6 pass; formal review submissions 0"
+    pr_3358: "head 0e6c4bee88e9846c30e0860894876a47906cc20a; merge 30bf63765c1140aa9b916916e77e507a9b884542; exact-head workflows 6/6 pass; formal review submissions 0"
+    pr_3461: "head b286ed328bad04340a3225012fbed3ebf34a4a83; merge 6e58bdb3841c508418b0759616b6830039c2e91f; exact-head workflows 6/6 pass; formal review submissions 0"
+  validation:
+    local: "PASS: Node runtime, repository portability, platform-independent test policy, Android release contract, AIPOS YAML, work-order provenance, drift, cross-AI conformance, generated truth, and git diff checks."
+    aipos_yaml: "PASS: 977 files parse strictly; no duplicate keys."
+    pnpm_preflight_wrapper: "NOT_RUN: pnpm 11.25 attempted the pinned package-manager install and refused because the isolated checkout's node_modules symlink resolves outside the project; no install or deletion occurred. All five preflight components passed when invoked directly."
+    exact_head_ci: PENDING_PR_CREATION
+    independent_review: PENDING_NON_AUTHOR
+  blockers:
+    - "No formal independent GitHub review is recorded for the merged Alpha Lab PRs."
+    - "Owner preregistration, Coordinator WIP/lease, frozen approved data/CPU runtime, and research admission gates remain outstanding."
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; no protected/Actual PAPER artifacts accessed"
+  next: "Commit the validated AIPOS-only change on this main-based branch and open a Draft follow-up; keep independent review and research admission blocked."
