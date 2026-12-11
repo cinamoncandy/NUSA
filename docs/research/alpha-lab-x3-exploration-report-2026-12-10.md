@@ -1,5 +1,27 @@
 # Alpha Lab X3 historical exploration result — 2026-12-10
 
+## Post-review correction — 2026-12-11
+
+An independent review found that the pre-fix evaluator did not verify that the
+first entry bar opened exactly when the signal bar closed. If that first bar was
+missing, the evaluator could silently use a later bar as entry. The evaluator
+now excludes that signal as an incomplete window, and synthetic regressions
+cover both H-CRT and H-CANDLE.
+
+The one-shot figures below were produced before this correction. The raw
+owner-supplied output is preserved unchanged for audit history, but these
+figures are **not protocol-conformant evidence** and must not support strategy
+selection, profitability, or promotion. Corrected sample counts and returns
+are unknown. The same historical period has not been rerun or tuned.
+
+Benchmark-missing exclusions were 13/19 H-CRT candidates (68.4%) and 117/230
+H-CANDLE candidates (50.9%). Missingness was not analyzed against candidate
+outcomes; the surviving signal/basket means may therefore be non-representative.
+
+The corrected evaluator has not received exact-head GitHub CI or an independent
+review yet. Keep PR #3511 Draft and do not re-use the old result as a strategy
+eligibility signal.
+
 ## Result
 
 This is a single, post-protocol, historical exploration of H-CRT and H-CANDLE.

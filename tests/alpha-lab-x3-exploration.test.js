@@ -164,3 +164,31 @@ test("an incomplete 12-bar signal horizon is excluded without filling missing ca
   assert.equal(result.byHypothesis.H_CRT.byMarket["KRW-BTC"].incompleteHoldWindowCount, 1);
 });
 
+test("a missing first post-signal bar excludes CRT instead of delaying its entry", () => {
+  const dataset = inputs();
+  dataset.barsByMarket["KRW-BTC"] = dataset.barsByMarket["KRW-BTC"].filter(
+    (candle) => candle.openTimeMs !== BASE + 11 * FIVE_MINUTES_MS
+  );
+  const result = runX3Exploration(dataset);
+  const btc = result.byHypothesis.H_CRT.byMarket["KRW-BTC"];
+  assert.equal(btc.evaluatedSignalCount, 0);
+  assert.equal(btc.incompleteHoldWindowCount, 1);
+});
+
+test("a missing first post-signal bar excludes candle patterns instead of delaying entry", () => {
+  const dataset = inputs();
+  for (const market of MARKETS) {
+    const prior = dataset.barsByMarket[market].at(-1).close;
+    dataset.barsByMarket[market].push(
+      bar(BASE + 33 * FIVE_MINUTES_MS, prior, prior + 0.05, prior - 0.05, prior + 0.02)
+    );
+  }
+  dataset.barsByMarket["KRW-BTC"] = dataset.barsByMarket["KRW-BTC"].filter(
+    (candle) => candle.openTimeMs !== BASE + 21 * FIVE_MINUTES_MS
+  );
+  const result = runX3Exploration(dataset);
+  const btc = result.byHypothesis.H_CANDLE.byMarket["KRW-BTC"];
+  assert.equal(btc.evaluatedSignalCount, 0);
+  assert.equal(btc.incompleteHoldWindowCount, 1);
+});
+

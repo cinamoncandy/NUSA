@@ -192,16 +192,25 @@ function evaluateMarketHypothesis({ hypothesis, market, barsByMarket, hourlyByMa
     const signalIndex = indicesByClose.get(event.closeTimeMs);
     if (signalIndex === undefined) throw new Error(`${market} signal is not aligned to a closed 5m candle`);
     const entryIndex = signalIndex + 1;
+    if (entryIndex < 0 || entryIndex >= candles.length) {
+      counts.incompleteHoldWindowCount += 1;
+      continue;
+    }
+    const signal = candles[signalIndex];
+    const entry = candles[entryIndex];
+    if (entry.openTimeMs !== signal.openTimeMs + FIVE_MINUTES_MS) {
+      counts.incompleteHoldWindowCount += 1;
+      continue;
+    }
     const exitIndex = entryIndex + HOLD_BARS - 1;
     if (entryIndex < earliestAvailableEntryIndex) {
       counts.overlapSkippedCount += 1;
       continue;
     }
-    if (entryIndex < 0 || exitIndex >= candles.length) {
+    if (exitIndex >= candles.length) {
       counts.incompleteHoldWindowCount += 1;
       continue;
     }
-    const entry = candles[entryIndex];
     const exit = candles[exitIndex];
     if (exit.openTimeMs + FIVE_MINUTES_MS >= CUTOFF_EXCLUSIVE_MS
       || exit.openTimeMs - entry.openTimeMs !== (HOLD_BARS - 1) * FIVE_MINUTES_MS) {
