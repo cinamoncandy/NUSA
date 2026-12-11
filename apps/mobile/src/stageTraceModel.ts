@@ -8,6 +8,11 @@ export const TRACE_STAGES: readonly { readonly id: BrokenStageId; readonly label
   { id: "FILL", label: "체결" },
 ]);
 
+/** Gap between one stage lighting and the next, in ms: the stages light in order and the trace stops at the broken one. */
+export const STAGE_STEP_MS = 90;
+/** Resting brightness of a label by state; AHEAD stages stay faint, so a lit trace never claims a stage passed. */
+export function traceLabelOpacity(state: "PASSED" | "BROKEN" | "AHEAD"): number { return state === "AHEAD" ? 0.4 : 1; }
+
 export type TraceState = "PASSED" | "BROKEN" | "AHEAD";
 export interface TraceStep { readonly id: BrokenStageId; readonly label: string; readonly state: TraceState }
 
