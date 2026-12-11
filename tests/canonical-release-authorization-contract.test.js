@@ -26,8 +26,9 @@ test("release authorization uses a dedicated protected GitHub App boundary", () 
     "the dedicated status App token may write exact-head revocation statuses");
 });
 
-test("authorization is exact-head, exact-base, fail-closed, and immediately rechecked", () => {
+test("direct Release authorization is published only after every preflight and bound to one exact merge attempt", () => {
   const firstReverify = position("pre-authorization recheck", "- name: Re-verify expected head and audited base");
+  const preflight = position("pre-status checks", "- name: Preflight exact PR, Auto-merge, blockers, and review threads before publishing success");
   const appToken = position("dedicated App token", "- name: Mint dedicated release authority token");
   const authorize = position("authorization publisher", "- name: Publish exact-head release authorization");
   const publishEnd = workflow.indexOf("\n      - name: Re-verify authorization is still current before merge", authorize);
@@ -35,7 +36,7 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   const reverifyBlock = workflow.slice(publishEnd, workflow.indexOf("\n      - name: Wait for protected-branch authorization propagation", publishEnd));
   const propagationBlock = workflow.slice(
     workflow.indexOf("\n      - name: Wait for protected-branch authorization propagation", publishEnd),
-    workflow.indexOf("\n      - name: Preflight protected-branch mergeability", publishEnd),
+    workflow.indexOf("\n      - name: Canonical expected-head merge", publishEnd),
   );
   const mergeBlock = workflow.slice(
     workflow.indexOf("\n      - name: Canonical expected-head merge", publishEnd),
@@ -46,10 +47,12 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
   const merge = position("canonical exact-head merge", "- name: Canonical expected-head merge");
   const revoke = position("failed merge revocation", "- name: Revoke authorization unless exact-head merge is verified");
 
-  assert.ok(firstReverify < appToken && appToken < authorize && statusTarget >= 0,
-    "authorization must follow release head/base validation and dedicated App token minting");
+  assert.ok(firstReverify < preflight && preflight < appToken && appToken < authorize && statusTarget >= 0,
+    "exact PR, Auto-merge, active blockers, and review threads must pass before status publication");
   assert.ok(statusTarget < secondReverify && secondReverify < merge && merge < revoke,
-    "authorization must be rechecked before merge and revoked on merge-path failure");
+    "authorization must be rechecked before direct merge and revoked on merge-path failure");
+  assert.ok(position("gate 1", "- name: Enforce authoritative release-control gate 1 from audited base") < preflight);
+  assert.ok(position("gate 2", "- name: Enforce authoritative release-control gate 2 from audited base before merge") < preflight);
 
   const requiredBindings = [
     'test "$(jq -r \'.head.sha\' <<<"$pr")" = "$EXPECTED_HEAD"',
@@ -78,9 +81,18 @@ test("authorization is exact-head, exact-base, fail-closed, and immediately rech
       `${name} must bind the current status id, context, target URL, status URL, and creator`);
   }
   const mergeAttempts = mergeBlock.slice(mergeBlock.indexOf("for merge_attempt"), mergeBlock.indexOf("\n          done", mergeBlock.indexOf("for merge_attempt")));
-  assert.ok(mergeAttempts.indexOf("assert_current_release_authorization") >= 0
-    && mergeAttempts.indexOf("assert_current_release_authorization") < mergeAttempts.indexOf("pulls/$PR_NUMBER/merge"),
-    "each merge attempt must recheck its exact run-bound authorization immediately before the merge API call");
+  assert.ok(mergeAttempts.indexOf("assert_all_release_inputs") >= 0
+    && mergeAttempts.indexOf("assert_all_release_inputs") < mergeAttempts.indexOf("pulls/$PR_NUMBER/merge"),
+    "each merge attempt must recheck exact PR/base, HOLD, Auto-merge, P0 closure, reviews, and status immediately before the API call");
+  const preflightBlock = workflow.slice(preflight, appToken);
+  assert.match(preflightBlock, /allow_auto_merge/);
+  assert.match(preflightBlock, /\.auto_merge == null/);
+  assert.match(preflightBlock, /closingIssuesReferences\(first:100\)/);
+  assert.match(preflightBlock, /reviewThreads\(first:100\)/);
+  assert.match(workflow, /permission-pull-requests:\s*write/);
+  assert.doesNotMatch(workflow, /permission-contents:\s*write/,
+    "the App token can merge the exact PR but cannot write repository contents");
+  assert.match(workflow, /group: deterministic-release-main[\s\S]*cancel-in-progress: false/);
   assert.match(workflow, /-f state=failure/);
 });
 

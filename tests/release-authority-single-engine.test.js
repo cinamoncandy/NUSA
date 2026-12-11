@@ -90,7 +90,7 @@ test('execution consumer remains non-Release and keeps safety invariants', () =>
   assert.match(consumer, /ai_authority !== 'ZERO_AUTHORITY'/);
 });
 
-test('canonical Release preserves P0 #903 serialization before authority mint', () => {
+test('canonical Release requires complete GitHub closing references for every canonical P0 before authority mint', () => {
   const release = canonicalReleaseJob();
   const serialization = release.indexOf('- name: Enforce canonical P0 Release serialization');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
@@ -98,8 +98,10 @@ test('canonical Release preserves P0 #903 serialization before authority mint', 
   assert.notEqual(mint, -1, 'missing dedicated App token mint');
   assert.ok(serialization < mint, 'P0 serialization must precede Release authority mint');
   assert.match(release, /issues\?state=open&per_page=100/);
-  assert.match(release, /Refs\\s\+#903/);
-  assert.match(release, /Release serialized behind canonical P0 #903 repair/);
+  assert.match(release, /closingIssuesReferences\(first:100\)/);
+  assert.match(release, /release-p0-blocker-closure\.js/);
+  assert.match(release, /\.blocked == false/);
+  assert.doesNotMatch(release, /pull\.body/);
 });
 
 test('real GitHub Create Commit Status response is verified without nonexistent sha or commit_url fields', () => {

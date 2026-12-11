@@ -1,0 +1,68 @@
+id: WO-OPS-20261211-RELEASE-MERGE-QUEUE-AUTHORIZATION
+title: "Remove stale status as standalone merge authority with exact direct Release App merge"
+status: IN_PROGRESS
+created: 2026-12-11
+assignee: codex
+reviewer: "The owner directed a queue-free redesign and asked to proceed without a separate reviewer. Keep the code PR Draft; do not self-approve or mark Ready."
+owner_decision: >-
+  2026-12-11: supersede the merge-queue implementation because the personal repository's current setup does not provide a usable queue. Implement the narrow direct Release App path on an isolated candidate. This authorizes code and documentation changes only; it does not authorize repository settings, branch protection, App permissions, Ready, merge, Release dispatch, or deployment changes.
+base_branch: main
+base_sha_at_start: f771fb1b6d345051809f1aa60b3380401cf7836f
+implementation_branch: codex/wo-ops-20261211-release-direct-redesign
+existing_pull_request: 3517
+remote_pr_branch: codex/wo-ops-20261211-release-merge-queue
+pr_state: OPEN_DRAFT
+objective: >-
+  A successful nusa/release-authorized status must not be a standalone merge capability. Only the canonical Release job, using the dedicated App actor allowed by the active main ruleset, may merge an exact audited PR after both deterministic gates and immediate final checks. The status remains a required evidence signal; stale success cannot authorize a separate merge path.
+prerequisite: >-
+  Preserve PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY, the main-targeted App-only update ruleset, exact-head CI checks, HOLD and review-thread guards, protected-path bootstrap ownership, and fail-closed behavior. Repository Auto-merge must be disabled and read back as false before Audit can proceed; the currently observed repository setting is true. No repository setting is changed by this work order.
+change:
+  - "Remove merge_group triggers, jobs, queue readiness variables, and queue-only completion resolution. Keep the existing repository-dispatch Release flow serialized by the deterministic-release-main job concurrency group."
+  - "Invalidate the previous exact-head status before gates. Publish success only after both authoritative gates and a fresh exact PR/base/main check, repository Auto-merge disabled check, complete canonical P0 closure check, and complete zero-unresolved review-thread check."
+  - "Add scripts/release-p0-blocker-closure.js. It fails closed on malformed or incomplete GitHub issue/reference data and requires every active canonical P0 issue to appear in the complete PullRequest.closingIssuesReferences connection; PR body wording is not evidence. Fetch the helper from the immutable audited base."
+  - "Give the dedicated App token only pull-requests:write and statuses:write, with no contents:write. Use its direct PR merge API only after the final attempt rechecks the exact PR/head/base/main, disabled repository Auto-merge, no PR Auto-merge, no HOLD, current exact status, complete P0 references, and complete resolved review threads."
+  - "Keep the direct merge SHA-pinned to EXPECTED_HEAD and verify the resulting two-parent merge commit against AUDITED_BASE and EXPECTED_HEAD. Cleanup status revocation remains best effort; safety relies on the App-only update actor, disabled Auto-merge, and same-run final checks, not cleanup success."
+  - "Protect the new P0 closure helper with the existing owner-controlled release-control path rule. Do not weaken the path rule to make this bootstrap PR self-authorizing."
+not_changed:
+  - "No repository/ruleset/classic branch protection setting, App permission, Auto-merge setting, secret, environment, workflow variable, status, branch update, or review state is changed remotely."
+  - "No Release dispatch, merge, deployment, Cloudflare action, Worker call, host access, trading operation, authority, risk, capital, or order behavior is changed."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: release-control
+acceptance:
+  - "No merge_group/queue path or queue readiness variable remains in the canonical Release workflow."
+  - "The Audit and Release paths refuse to proceed while repository Auto-merge is enabled; an active PR auto_merge request also blocks."
+  - "Success status publication occurs after both gates, exact PR/base/main revalidation, complete canonical blocker/reference validation, and complete review-thread preflight. No success is published when preflight is blocked."
+  - "Only the canonical Release workflow holds the dedicated App merge token. It has pull-requests:write and statuses:write, no contents:write, and immediately rechecks all merge inputs before the SHA-pinned direct merge API call."
+  - "Post-merge verification binds the exact PR head and audited base to the merge commit's two parents and main ancestry. Failed or cancelled runs do not gain an alternate merge capability from status cleanup behavior."
+  - "Synthetic tests cover all active blockers, partial closure references, negated PR prose, incomplete/malformed GraphQL references, malformed issue pages, Auto-merge gates, status ordering, final rereads, and exact-parent verification."
+  - "Run focused release-control tests, repository preflight, and the applicable work-order validators. Record exact results. Keep the PR Draft; no self-approval, Ready transition, merge, dispatch, or deployment."
+owner_bootstrap: >-
+  This PR modifies the canonical Release workflow and release-control path rule, so the immutable-base path rule classifies it as protected and returns NO_ACTION before status publication. The currently read main ruleset has the Release App as its sole pull_request bypass actor and reports current_user_can_bypass=never; repository ownership alone therefore does not authorize this PR to merge. Owner-controlled bootstrap access is still required, and the path rule must remain intact. Separately, repository Auto-merge is currently enabled; the new workflow will refuse to publish success until the owner disables it and reads back allow_auto_merge=false. No such setting changes were made.
+verification:
+  focused:
+    - "PASS: node --check scripts/release-p0-blocker-closure.js."
+    - "PASS: 99/99 release, workflow-authority-map, stale-HOLD, P0 closure, path-rule, and gate regression tests via node --test."
+    - "PASS: 15/15 Autopilot authorization and GitHub Release resolver TypeScript tests via temporary tsx with the locked TypeScript 5.9.3."
+    - "PASS: git diff --check; workflow YAML parses; P0 helper CLI stdout is one JSON value and diagnostics go to stderr."
+  repository:
+    - "PASS: all five pnpm preflight component scripts invoked directly, including strict AIPOS YAML parsing; AIPOS work-order index and provenance checks; safety architecture, AI zero-authority, architecture graph, research architecture, architecture surface, AIPOS drift/conformance, safety invariant/input, and GitHub workflow YAML checks."
+    - "ENVIRONMENT LIMIT: pnpm run preflight/validate:full wrappers attempted the full 912-package workspace install and stopped with ENOSPC before starting; component scripts were run directly."
+    - "PASS: all validate:full component scripts passed directly. The shallow checkout lacked historical commit f875980e4ff9111ab576f1e93294fae510d07167; GitHub compare confirmed it is an ancestor of the recorded base (ahead_by=8115, behind_by=0), and repository-truth passed with that verified ancestry supplied. TypeScript architecture validation used temporary TypeScript 5.9.3. Build and full typecheck were not run."
+    - "PASS: focused release regression suite 99/99 and Autopilot TypeScript tests 15/15; no prior merge-queue-head CI evidence reused."
+  exact_head:
+    - "PASS on code-bearing SHA dbef33fd8dc54ae11f85be2a5a857d074c08f637: core CI run 48854191731 succeeded (validation, four core coverage shards, UI E2E, coverage, test, verify, guard; two optional causal checks skipped)."
+    - "PASS on the same SHA: Activation Rehearsal 48854191740, Transport Credential Readiness 48854191702, Capability Surface Guard 48854191861, and Broker Credential Integration 48854191714."
+    - "FAIL on the same SHA: Actual PAPER Runtime 48854191706 failed at Run actual Cloud PAPER E2E against Upbit PUBLIC ticker. Step metadata only was inspected; logs and artifacts were not opened."
+    - "Earlier merge-queue-head CI evidence is not reused. PR remains OPEN/Draft."
+unverified:
+  - "The Actual PAPER Runtime companion failed at the public ticker E2E step; this PR does not change that runtime path. No artifacts or logs were opened and no rerun was requested."
+  - "The repository setting allow_auto_merge is currently true. The code fails closed until an owner disables it."
+  - "The PR changes protected release-control paths; the owner-controlled bootstrap decision remains unresolved under the current App-only ruleset."
+  - "A separate review was not run per owner instruction. PR #3517 remains Draft; no self-approval or Ready transition is made."
+  - "No status, release dispatch, merge, queue entry, deployment, host, or trading action was performed."

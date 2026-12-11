@@ -196,11 +196,11 @@ test("already-merged convergence is non-applicable for an open PR, accepts exist
 test("Release serialization is classified as NO_ACTION before deterministic Audit work", () => {
   assert.match(auditWorkflow, /issues:\s*read/);
   assert.match(auditWorkflow, /open-issues-pages\.json/);
-  assert.match(auditWorkflow, /\^P0\(\?:\\s\|:\)/);
-  assert.match(auditWorkflow, /Refs\\s\+\#903/);
-  assert.match(auditWorkflow, /release-serialization-block\.json/);
+  assert.match(auditWorkflow, /release-p0-blocker-closure\.js\?ref=\$current_main/);
+  assert.match(auditWorkflow, /closingIssuesReferences\(first:100\)/);
+  assert.match(auditWorkflow, /\.blocked/);
   assert.match(auditWorkflow, /NO_ACTION Release serialized before Audit/);
-  assert.match(auditWorkflow, /blocked_by=P0#/);
+  assert.match(auditWorkflow, /unclosed_canonical_P0=/);
   const serializationIndex = auditWorkflow.indexOf("NO_ACTION Release serialized before Audit");
   const ciFetchIndex = auditWorkflow.indexOf('actions/runs/$WORKFLOW_RUN_ID');
   assert.ok(serializationIndex >= 0 && ciFetchIndex > serializationIndex,
@@ -208,15 +208,19 @@ test("Release serialization is classified as NO_ACTION before deterministic Audi
 });
 
 
-test("Release preflights expected review blocks before merge API and keeps them non-terminal", () => {
-  assert.match(workflow, /Preflight protected-branch mergeability/);
+test("Release preflights exact PR, Auto-merge, canonical blockers, and review threads before publishing success", () => {
+  assert.match(workflow, /Preflight exact PR, Auto-merge, blockers, and review threads before publishing success/);
   assert.match(workflow, /reviewThreads\(first:100\)/);
+  assert.match(workflow, /closingIssuesReferences\(first:100\)/);
+  assert.match(workflow, /allow_auto_merge/);
+  assert.match(workflow, /\.auto_merge == null/);
   assert.match(workflow, /BLOCKED Release preflight: unresolved_review_threads=/);
   assert.match(workflow, /merge_ready=false/);
   assert.match(workflow, /steps\.merge_preflight\.outputs\.merge_ready == 'true'/);
-  const preflightIndex = workflow.indexOf("Preflight protected-branch mergeability");
+  const preflightIndex = workflow.indexOf("Preflight exact PR, Auto-merge, blockers, and review threads before publishing success");
+  const authorizeIndex = workflow.indexOf("Publish exact-head release authorization");
   const mergeIndex = workflow.indexOf("Canonical expected-head merge");
-  assert.ok(preflightIndex >= 0 && mergeIndex > preflightIndex);
+  assert.ok(preflightIndex >= 0 && authorizeIndex > preflightIndex && mergeIndex > authorizeIndex);
   assert.match(workflow, /Revoke authorization unless exact-head merge is verified/);
   assert.match(workflow, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
 });
