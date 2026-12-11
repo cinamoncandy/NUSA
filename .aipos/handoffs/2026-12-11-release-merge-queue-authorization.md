@@ -25,6 +25,14 @@ The queue workflow must be enabled by the owner before the existing Release path
 - Draft PR #3517 was opened at `32847709abec41529c5c53f63f812d4944549a77`. That CI exposed two Windows CRLF parsing failures, fixed in `bc2238e3949b30dbea8349efd9db69050d61e152`; CI on that head then exposed three old direct-merge assertions and a completion resolver that still required the removed `Canonical expected-head merge` step. The candidate now checks queue admission, resolves `Wait for exact audited merge-queue result`, and keeps backward compatibility for completed historical direct-merge runs. Local checks pass for the 18-test deterministic workflow suite and the 6-test audit-release source contract. The shared filesystem is full, so dependency-based TypeScript/full-repository validation relies on the next exact-head CI. The latest owner master also requires independent Validator/Audit/Release criteria, so the PR remains Draft with no self-approval.
 - No queue entry was enqueued, status written, Release dispatched, Worker called, Cloudflare action run, host accessed, or trading operation performed. The PR is still pending publication; repository settings remain unchanged.
 
+
+## P0 blocker closure-reference follow-up
+
+- The merge-group binder now reads the complete GraphQL `closingIssuesReferences(first:100)` connection and fails closed if the list is incomplete or malformed.
+- Authorization is blocked if any matching open canonical P0 issue is absent from those GitHub-resolved closing references. PR body text, including negated text such as “does not close #903”, no longer grants an exception.
+- Synthetic regressions cover negated prose, two simultaneous blockers with only one closed, all blockers explicitly closed, and missing, incomplete, or invalid closing references.
+- Isolated-source Node regression fixture passed 8/8. Exact-head GitHub CI for the resulting commit is pending; earlier d32 CI is not evidence for this change.
+
 ## Owner actions after a Draft PR
 
 1. Review the protected-path bootstrap PR and merge it through the owner-controlled path. Do not require the newly introduced merge-group job for this first bootstrap merge because the binder is not present on the old base.

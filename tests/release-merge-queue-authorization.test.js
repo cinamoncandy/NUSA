@@ -58,6 +58,8 @@ function validInput(overrides = {}) {
     }],
     releaseRun,
     openIssues: [],
+    closingIssueReferencesComplete: true,
+    closingIssueNumbers: [],
     unresolvedReviewThreadCount: 0,
     ...overrides
   };
@@ -110,6 +112,35 @@ test("an untrusted release run, unresolved review, or active canonical P0 blocks
   for (const input of [untrustedRun, unresolved, activeP0]) assert.throws(() => bindMergeGroup(input));
 });
 
+test("negated PR prose cannot waive an active P0 and every active P0 needs a canonical closing reference", () => {
+  const blockers = [
+    { number: 903, state: "open", title: "P0 release stop", body: "Refs #903", created_at: "2026-12-11T00:00:00Z" },
+    { number: 904, state: "open", title: "P0 release follow-up", body: "Refs #903", created_at: "2026-12-11T00:01:00Z" }
+  ];
+  const negated = validInput({
+    pullRequest: { ...validInput().pullRequest, body: "This PR does not close #903" },
+    openIssues: [blockers[0]]
+  });
+  assert.throws(() => bindMergeGroup(negated), /CANONICAL_P0_BLOCKER/);
+
+  const onlyOneClosed = validInput({ openIssues: blockers, closingIssueNumbers: [903] });
+  assert.throws(() => bindMergeGroup(onlyOneClosed), /CANONICAL_P0_BLOCKER/);
+
+  const allClosed = validInput({ openIssues: blockers, closingIssueNumbers: [903, 904] });
+  assert.equal(bindMergeGroup(allClosed).prNumber, 17);
+});
+
+test("incomplete or malformed canonical closing-issue references fail closed", () => {
+  const incomplete = validInput({ closingIssueReferencesComplete: false });
+  const missing = validInput();
+  delete missing.closingIssueReferencesComplete;
+  const invalidNumber = validInput({ closingIssueNumbers: [Number.MAX_SAFE_INTEGER + 1] });
+  const invalidType = validInput({ closingIssueNumbers: ["903"] });
+  for (const input of [incomplete, missing, invalidNumber, invalidType]) {
+    assert.throws(() => bindMergeGroup(input), /CLOSING_ISSUE_REFERENCE_LIST_INCOMPLETE/);
+  }
+});
+
 test("a cancelled or differently targeted Release run cannot validate a previously green status", () => {
   const cancelled = validInput();
   cancelled.releaseRun.status = "completed";
@@ -129,6 +160,11 @@ test("a cancelled or differently targeted Release run cannot validate a previous
 test("canonical workflow uses a separate merge-group check and cannot merge directly", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/autopilot-deterministic-audit-release.yml"), "utf8").replace(/\r\n/g, "\n");
   assert.match(workflow, /merge_group:\n\s+types: \[checks_requested\]/);
+  const binder = fs.readFileSync(path.join(__dirname, "../scripts/release-merge-group-binding.js"), "utf8");
+  assert.match(binder, /closingIssuesReferences\(first:100\)\{nodes\{number\} pageInfo\{hasNextPage\}\}/);
+  assert.match(binder, /closingIssueReferencesComplete/);
+  assert.match(binder, /CLOSING_ISSUE_REFERENCE_LIST_INCOMPLETE/);
+  assert.doesNotMatch(binder, /pullRequest\.body/);
   const job = workflow.match(/\n  merge_group_authorization:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[0] || "";
   assert.notEqual(job, "");
   assert.match(job, /name: merge-group-authorization/);

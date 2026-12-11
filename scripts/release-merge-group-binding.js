@@ -29,15 +29,12 @@ function flattenIssues(input) {
   return input.flatMap((item) => Array.isArray(item) ? item : [item]);
 }
 
-function hasP0Blocker(issues, pullRequest) {
+function hasP0Blocker(issues, closingIssueNumbers) {
   const critical = flattenIssues(issues)
     .filter((issue) => issue && !issue.pull_request && issue.state === "open" &&
-      /^P0(?:\s|:)/i.test(String(issue.title || "")) && /\bRefs\s+#903\b/i.test(String(issue.body || "")))
-    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || Number(a.number || 0) - Number(b.number || 0));
-  if (critical.length === 0) return false;
-  const active = critical[0];
-  const closesActive = new RegExp("(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#" + active.number + "\\b", "i");
-  return !closesActive.test(String(pullRequest.body || ""));
+      /^P0(?:\s|:)/i.test(String(issue.title || "")) && /\bRefs\s+#903\b/i.test(String(issue.body || "")));
+  const closingReferences = new Set(closingIssueNumbers);
+  return critical.some((issue) => !closingReferences.has(issue.number));
 }
 
 function bindMergeGroup(input) {
@@ -78,7 +75,10 @@ function bindMergeGroup(input) {
       value.releaseRun.event !== "repository_dispatch" || (!releaseRunActive && !releaseRunFinishedSuccessfully) ||
       value.releaseRun.repository?.full_name !== repository ||
       latest.target_url !== value.releaseRun.html_url) reject("ADMISSION_RUN_INVALID");
-  if (!Array.isArray(value.openIssues) || hasP0Blocker(value.openIssues, pr)) reject("CANONICAL_P0_BLOCKER");
+  if (value.closingIssueReferencesComplete !== true || !Array.isArray(value.closingIssueNumbers) ||
+      value.closingIssueNumbers.length > 100 ||
+      value.closingIssueNumbers.some((number) => !Number.isSafeInteger(number) || number <= 0)) reject("CLOSING_ISSUE_REFERENCE_LIST_INCOMPLETE");
+  if (!Array.isArray(value.openIssues) || hasP0Blocker(value.openIssues, value.closingIssueNumbers)) reject("CANONICAL_P0_BLOCKER");
   if (!Number.isSafeInteger(value.unresolvedReviewThreadCount) || value.unresolvedReviewThreadCount !== 0) reject("UNRESOLVED_REVIEW_THREADS");
   return Object.freeze({ prNumber, prHeadSha: headSha, groupSha, auditedBase: baseSha });
 }
@@ -109,11 +109,16 @@ function main() {
   const openIssues = JSON.parse(issueOutput);
   const owner = repository.split("/")[0];
   const name = repository.split("/")[1];
-  const query = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}";
+  const query = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}} closingIssuesReferences(first:100){nodes{number} pageInfo{hasNextPage}}}}}";
   const threadResult = ghJson("graphql", ["-f", "query=" + query, "-f", "owner=" + owner, "-f", "name=" + name, "-F", "number=" + prNumber]);
   const reviewThreads = threadResult.data?.repository?.pullRequest?.reviewThreads;
   if (!reviewThreads || reviewThreads.pageInfo?.hasNextPage) reject("REVIEW_THREAD_LIST_INCOMPLETE");
   const unresolvedReviewThreadCount = reviewThreads.nodes.filter((thread) => thread && thread.isResolved === false).length;
+  const closingIssueReferences = threadResult.data?.repository?.pullRequest?.closingIssuesReferences;
+  if (!closingIssueReferences || closingIssueReferences.pageInfo?.hasNextPage !== false ||
+      !Array.isArray(closingIssueReferences.nodes) || closingIssueReferences.nodes.length > 100 ||
+      closingIssueReferences.nodes.some((issue) => !issue || !Number.isSafeInteger(issue.number) || issue.number <= 0)) reject("CLOSING_ISSUE_REFERENCE_LIST_INCOMPLETE");
+  const closingIssueNumbers = closingIssueReferences.nodes.map((issue) => issue.number);
   const result = bindMergeGroup({
     event,
     repository,
@@ -123,6 +128,8 @@ function main() {
     statuses,
     releaseRun,
     openIssues,
+    closingIssueReferencesComplete: true,
+    closingIssueNumbers,
     unresolvedReviewThreadCount
   });
   if (process.env.GITHUB_OUTPUT) {
