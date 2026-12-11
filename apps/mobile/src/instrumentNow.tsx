@@ -28,10 +28,12 @@ interface Props {
   readonly stats: readonly { readonly label: string; readonly value: string; readonly tone: CalmTone }[];
   /** Server-reported time of its last heartbeat (ms). The scan line sweeps when this advances. */
   readonly lastHeartbeatAt?: number | null;
+  /** Server-reported time of the last market event (ms). The 시세 mark flashes when this advances. */
+  readonly lastMarketEventAt?: number | null;
 }
 
 /** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the lattice sphere, ledger. Presentation only. */
-export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null }: Props) {
+export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
@@ -46,7 +48,7 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
     </Reveal>
     <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       {width > 0 ? <LatticeSphere decisionCount={live ? decisionCount : null} orderCount={live ? orderCount : null} fillCount={live ? fillCount : null} live={live && tone === "NORMAL"} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
-      {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} width={width} reducedMotion={reduced} /> : null}
+      {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
     <GlassPanel style={styles.ledger}>
       {stats.filter((s) => s.label !== "판단").map((s, i) => <Reveal key={s.label} index={3 + i} reducedMotion={reduced} style={[styles.row, i === 0 && styles.firstRow]}>
