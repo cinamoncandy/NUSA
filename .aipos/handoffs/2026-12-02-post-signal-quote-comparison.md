@@ -2,7 +2,19 @@
 
 Work order: `WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`
 
-PR: [#3400](https://github.com/cinamoncandy/NUSA/pull/3400), branch `codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`. PR is Ready and unmerged. The author must not approve or merge; owner review and the deterministic Release path remain.
+## Current result (2026-12-06)
+
+PR [#3400](https://github.com/cinamoncandy/NUSA/pull/3400) is **CLOSED / MERGED**. Final PR head: `c401aa284832727e059839a9998b0649e47b0ea4`; merge commit: `6d10ac2b65931720669f3fe01fc48ae5e9a1ba72`; merged at `2026-12-02T12:22:38Z`.
+
+- GitHub reports all six required workflows successful on the final PR head: CI `46878890380`, Actual PAPER `46878890300`, activation `46878890415`, transport `46878890359`, capability `46878890308`, and broker `46878890510`.
+- The five queried post-merge checks on the merge commit succeeded: CI `46880483509`, Actual PAPER `46880483280`, Android Stable Release Trigger `46880483394`, Event Bridge `46880483409`, and Sandbox New-File Guard `46880483376`.
+- The PR description records deterministic Audit/release run `46880215311` as the merge path. The GitHub review-list query returned no formal review submissions; the owner-provided review described below is not a GitHub approval.
+- The earlier portability failure on acfae147 was corrected; final-head CI passed afterward. Historical local pnpm preflight could not create its configured store directory (ENOENT) and was not retried. During the 2026-12-06 AIPOS reconciliation, strict YAML validation (906 files), drift, provenance, cross-AI conformance, work-order index, repository portability, evidence integrity, and diff checks all passed. Full pnpm preflight remains unverified.
+- The implementation remains an offline comparison against supplied top-of-book quotes. It does not establish actual fills, achievable profitability, or integration with Alpha Lab signal generation. No host/runtime operation is claimed by this AIPOS status reconciliation.
+
+The sections below preserve the historical review and validation timeline. Statements in those snapshots that the PR was Ready, unmerged, or awaiting exact-head checks describe their earlier point in time and are superseded by the result above.
+
+PR branch: `codex/WO-RESEARCH-20261202-POST-SIGNAL-QUOTES`.
 
 ## Purpose and implementation
 
@@ -35,11 +47,10 @@ The CLI emits one JSON result, exits zero for `MEASURED`, and exits nonzero for 
 - The latest six exact-head GitHub workflows passed on PR head `8d9273a3b8751c27d31ec802a09dd3895bbbc500`: CI `46865277557`, Actual PAPER `46865277652`, read-only broker `46865277814`, LIVE capability `46865277630`, LIVE activation `46865277560`, and LIVE transport `46865277685`. No artifacts were opened. These checks apply only to `8d9273a3`.
 - The reviewed implementation head `2fbdaa64f87800e82ecf559c26ebce7a4c39a9b9` passed CI `46869561671`, Actual PAPER `46869561957`, read-only broker `46869561817`, LIVE capability `46869561643`, LIVE activation `46869562062`, and LIVE transport `46869561752`. No artifacts were opened. These runs apply only to the review head; this AIPOS-only status update requires its own exact-head checks.
 
-- Latest main sync: `main` SHA `4ca057f431b6d72bc2b676b9eecb0fdbed67efa4` was merged locally as `979508219641b2f29c37b1fcd19040a824119372` because the deterministic Audit workflow requires the PR base snapshot to equal current main. The main delta is disjoint from the five PR paths; `git diff origin/main...HEAD` still lists only those five PR paths. No conflicts occurred.
-- After the sync, the quote suite and main-added commissioning-grant suite passed 21/21. `node --check` for both source/test pairs, `git diff --check`, runtime, repository portability, platform-independent test contract, Android release contract, AIPOS provenance, architecture/AIPOS drift, and cross-AI conformance passed before the evidence text added a machine-specific path. `pnpm run preflight` was attempted once and could not create pnpm's configured store directory (`ENOENT`); dependency installation was not retried. The CI run on head `acfae147` then failed because the evidence text contained an absolute Unix home path; that text is being changed to a path-neutral description. The `js-yaml`-dependent validator was unavailable; changed AIPOS files were checked with Python YAML parsing. Exact-head CI is pending after the portability repair.
+- Historical main sync: `main` SHA `4ca057f431b6d72bc2b676b9eecb0fdbed67efa4` was merged locally as `979508219641b2f29c37b1fcd19040a824119372` because deterministic Audit required the PR base snapshot to equal main. The main delta was disjoint from the five PR paths; no conflicts occurred. After that sync, the quote and main-added commissioning-grant suites passed 21/21, with the listed direct checks passing. `pnpm run preflight` could not create its configured store directory (`ENOENT`); installation was not retried. CI `46878084665` on `acfae147` then failed repository portability because the evidence text contained an absolute home path. That wording was corrected; the final PR head later passed all six required exact-head workflows listed above. The `js-yaml`-dependent validator was unavailable, so changed AIPOS files were checked with Python YAML parsing.
 
-## Safety and next action
+## Completion and safety
 
 No market data, server, host, strategy threshold, capital, authority, PAPER order path, production code, or dependency was changed. This is offline research-only work. Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.
 
-Next: push the current main-sync plus AIPOS evidence update, verify all required checks on that exact PR head, then continue through deterministic Audit/Release. No CI artifacts were opened. Do not approve or merge as author.
+The work order is complete because the offline comparator was merged and its final-head and post-merge checks succeeded. Full local `pnpm run preflight` remains unverified due to the recorded store-directory error. No CI artifacts were opened during this reconciliation. Any use of real fills, market data, signal integration, or host/runtime changes requires a separate approved work order.
