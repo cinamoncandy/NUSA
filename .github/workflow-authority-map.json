@@ -102,6 +102,13 @@
       "secrets": true,
       "environment": "nusa-release-authority"
     },
+    "autopilot-deterministic-audit-release.yml:merge_group_authorization": {
+      "write": [
+        "id-token"
+      ],
+      "secrets": true,
+      "environment": "nusa-release-authority"
+    },
     "autopilot-execution-consumer.yml:audit-recovery": {
       "write": [
         "contents"

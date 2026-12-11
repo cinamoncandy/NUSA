@@ -36,6 +36,13 @@ test("the scheduled security gate watch declares only its issue-writing authorit
   assert.equal(job.environment, null);
 });
 
+test("merge-group authorization declares only its OIDC write and protected environment", () => {
+  const job = collect()["autopilot-deterministic-audit-release.yml"].jobs.merge_group_authorization;
+  assert.deepEqual(job.write, ["id-token"]);
+  assert.equal(job.secrets, true);
+  assert.equal(job.environment, "nusa-release-authority");
+});
+
 test("the map records every workflow and reports real write authority", () => {
   const map = collect();
   assert.ok(Object.keys(map).length >= 30, "all workflows are parsed");

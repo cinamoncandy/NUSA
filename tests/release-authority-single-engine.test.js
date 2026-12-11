@@ -47,25 +47,28 @@ function simulatePostSuccessThenFailure({ verificationPass, mergePass }) {
   return { published, merged, latestAuthorizationState };
 }
 
-test('PR merge API exists only in the canonical deterministic Release workflow', () => {
+test('no workflow calls the direct PR merge API', () => {
   const mergeMutation = /pulls\/[^\s"']+\/merge/;
   const offenders = workflowFiles()
-    .filter(({ name, text }) => name !== canonicalName && mergeMutation.test(text))
+    .filter(({ text }) => mergeMutation.test(text))
     .map(({ name }) => name);
   assert.deepEqual(offenders, []);
 });
 
-test('canonical merge step is bound to the dedicated Release App token', () => {
+test('canonical queue admission is bound to the dedicated Release App token without contents write', () => {
   const canonical = fs.readFileSync(path.join(workflowsDir, canonicalName), 'utf8');
   assert.match(canonical, /environment:\s*nusa-release-authority/);
   assert.match(canonical, /app-id:\s*\$\{\{ secrets\.NUSA_RELEASE_AUTH_APP_ID \}\}/);
   assert.match(canonical, /private-key:\s*\$\{\{ secrets\.NUSA_RELEASE_AUTH_APP_PRIVATE_KEY \}\}/);
 
-  const mergeStep = canonical.match(/- name: Canonical expected-head merge[\s\S]*?(?=\r?\n\s{6}- name:|$)/)?.[0] || '';
-  assert.notEqual(mergeStep, '');
-  assert.match(mergeStep, /GH_TOKEN:\s*\$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
-  assert.doesNotMatch(mergeStep, /GH_TOKEN:\s*\$\{\{ github\.token \}\}/);
-  assert.match(mergeStep, /pulls\/\$PR_NUMBER\/merge/);
+  const enqueueStep = canonical.match(/- name: Enqueue audited PR into GitHub merge queue[\s\S]*?(?=\r?\n\s{6}- name:|$)/)?.[0] || '';
+  assert.notEqual(enqueueStep, '');
+  assert.match(enqueueStep, /GH_TOKEN:\s*\$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
+  assert.doesNotMatch(enqueueStep, /GH_TOKEN:\s*\$\{\{ github\.token \}\}/);
+  assert.match(enqueueStep, /enqueuePullRequest/);
+  assert.match(enqueueStep, /expectedHeadOid/);
+  assert.match(canonical, /permission-pull-requests:\s*write/);
+  assert.doesNotMatch(canonical, /permission-contents:\s*write/);
 });
 
 test('ordinary GITHUB_TOKEN has no Release merge or status mutation authority', () => {
@@ -121,13 +124,13 @@ test('real GitHub Create Commit Status response is verified without nonexistent 
   assert.doesNotMatch(release, /\.sha == \$head|\.commit_url/);
 });
 
-test('an attempted authorization is revoked unless the exact audited-head merge is verified', () => {
+test('an attempted authorization is revoked unless the exact audited-head queue merge is verified', () => {
   const release = canonicalReleaseJob();
   const authorize = release.indexOf('- name: Publish exact-head release authorization');
   const attempted = release.indexOf("echo 'authorization_attempted=true' >> \"$GITHUB_OUTPUT\"");
   const statusPost = release.indexOf('status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST', authorize);
   const selfVerify = release.indexOf('status_id="$(jq -r', statusPost);
-  const merge = release.indexOf('- name: Canonical expected-head merge');
+  const merge = release.indexOf('- name: Wait for exact audited merge-queue result');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
 
   assert.ok(authorize >= 0 && attempted > authorize && statusPost > attempted && selfVerify > statusPost && merge > selfVerify && revoke > merge);
@@ -145,7 +148,7 @@ test('an attempted authorization is revoked unless the exact audited-head merge 
   });
 });
 
-test('authorization, merge proof, and invalidation remain fail-closed and ordered', () => {
+test('authorization, queue proof, and invalidation remain fail-closed and ordered', () => {
   const release = canonicalReleaseJob();
   const statusToken = release.indexOf('- name: Mint status-only token to invalidate prior same-head authorization');
   const invalidatePrior = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
@@ -155,9 +158,10 @@ test('authorization, merge proof, and invalidation remain fail-closed and ordere
   const mint = release.indexOf('- name: Mint dedicated release authority token');
   const authorize = release.indexOf('- name: Publish exact-head release authorization');
   const reverify = release.indexOf('- name: Re-verify authorization is still current before merge');
-  const merge = release.indexOf('- name: Canonical expected-head merge');
+  const enqueue = release.indexOf('- name: Enqueue audited PR into GitHub merge queue');
+  const merge = release.indexOf('- name: Wait for exact audited merge-queue result');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
-  assert.ok(statusToken >= 0 && invalidatePrior > statusToken && gate1 > invalidatePrior && worker2 > gate1 && gate2 > worker2 && mint > gate2 && authorize > mint && reverify > authorize && merge > reverify && revoke > merge);
+  assert.ok(statusToken >= 0 && invalidatePrior > statusToken && gate1 > invalidatePrior && worker2 > gate1 && gate2 > worker2 && mint > gate2 && authorize > mint && reverify > authorize && enqueue > reverify && merge > enqueue && revoke > merge);
   const statusTokenStep = release.slice(statusToken, invalidatePrior);
   assert.match(statusTokenStep, /permission-statuses:\s*write/);
   assert.doesNotMatch(statusTokenStep, /permission-(?:contents|pull-requests):\s*write/);
@@ -179,8 +183,10 @@ test('authorization, merge proof, and invalidation remain fail-closed and ordere
     'the revocation cleanup is armed before status publication and self-verification');
   assert.match(release, /if:\s*\$\{\{ always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == '' \}\}/);
   assert.match(release, /parent_count/);
-  assert.match(release, /parent_base/);
-  assert.match(release, /parent_head/);
-  assert.match(release, /\[ \"\$parent_base\" = \"\$AUDITED_BASE\" \]/);
-  assert.match(release, /\[ \"\$parent_head\" = \"\$EXPECTED_HEAD\" \]/);
+  assert.match(release, /test "\$parent_base" = "\$AUDITED_BASE"/);
+  assert.match(release, /test "\$parent_head" = "\$EXPECTED_HEAD"/);
+  assert.match(release, /NUSA_RELEASE_MERGE_QUEUE_READY/);
+  assert.match(release, /enqueuePullRequest/);
+  assert.match(release, /expectedHeadOid/);
+  assert.match(release, /timeout-minutes: 35/);
 });
