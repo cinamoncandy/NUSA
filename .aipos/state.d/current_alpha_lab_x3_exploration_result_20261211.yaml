@@ -1,0 +1,30 @@
+current_alpha_lab_x3_exploration_result_20261211:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: X3_EXPLORATION_RECORDED_NO_PROFITABLE_SIGNAL
+  branch: codex/wo-research-20261130-alpha-lab-x3-exploration
+  evaluator_commit: 87f00c98c5769522a327f27de7b08998ff720a24
+  report: docs/research/alpha-lab-x3-exploration-report-2026-12-10.md
+  machine_readable_output: docs/research/alpha-lab-x3-exploration-result-2026-12-10.json
+  source_evidence: OWNER_SUPPLIED_TERMINAL_OUTPUT; SOURCE_AUTHENTICITY_UNVERIFIED
+  execution: ONE_SHOT_READ_ONLY; DATABASE_MUTATION=false; NETWORK_FETCH=false
+  cutoff_exclusive_utc: 2026-11-05T00:00:00Z
+  declared_look_count: 10
+  cost_bps_per_side: 15
+  holding_bars: 12
+  pooled_results:
+    H_CRT: "n=2; mean_net=-0.4295%; benchmark_net=-0.1429%; net_excess=-0.2866 percentage points"
+    H_CANDLE: "n=53; mean_net=-0.4516%; benchmark_net=-0.4893%; net_excess=+0.0376 percentage points; all market-level mean net returns negative"
+  claims:
+    significance: NOT_TESTED
+    profitability: NOT_ESTABLISHED
+    execution_realism: NOT_ESTABLISHED
+    point_in_time_integrity: CALLER_TIMESTAMP_ONLY; FEED_RECEIPT_NOT_VERIFIED
+    promotion_eligible: false
+    trade_authority: NONE
+  validation:
+    output_json: PARSED; read-only/no-fetch/no-promotion invariants asserted
+    synthetic_tests: NOT_RERUN_FOR_THIS_RECORD; prior evaluator checkpoint reported 26/26
+    current_pr: "#3511 OPEN/DRAFT; head a097e5f8688f62a554a075ef76ba5a03289c69ab had no workflow runs at recheck"
+  blockers: "P1 remains incomplete; net R unavailable; actual label availability and canonical same-bar OHLC execution unsupported."
+  next: "Record report in the existing Draft X3 PR, verify exact-head checks, and keep Draft pending independent review. Do not tune or rerun the same history."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_LIVE_AUTHORITY_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

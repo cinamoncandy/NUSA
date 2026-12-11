@@ -204,3 +204,27 @@ progress_2026_12_10_x3_predata_evaluator: >-
   blocked. P1 and X1/X2 independent gates also remain incomplete. No
   profitability or strategy-validity improvement is claimed. Exact-head CI
   and independent review for this X3 implementation are not present.
+
+progress_2026_12_11_x3_exploration_result: >-
+  Parsed the owner-supplied terminal output from the one-shot read-only X3 run
+  and preserved its aggregate/count/hash output in
+  docs/research/alpha-lab-x3-exploration-result-2026-12-10.json, with an
+  interpretation in docs/research/alpha-lab-x3-exploration-report-2026-12-10.md.
+  The run reports no DB mutation or network fetch, uses stored 1m candles
+  before the frozen 2026-11-05 UTC cutoff, derives 5m/1h bars in memory, charges
+  15 bps per side, and evaluates ten fixed hypothesis-market looks. H-CRT has
+  2 evaluated signals: mean net -0.4295%, benchmark net -0.1429%, net excess
+  -0.2866 percentage points. H-CANDLE has 53 evaluated signals: mean net
+  -0.4516%, benchmark net -0.4893%, net excess +0.0376 percentage points; all
+  market-level mean net returns remain negative. The output marks the study
+  EXPLORATION_ONLY, profitability NOT_ESTABLISHED, significance NOT_TESTED,
+  execution realism NOT_ESTABLISHED, and source evidence
+  CALLER_SUPPLIED_CANDLES_UNVERIFIED. Do not tune or rerun this history from
+  this result. Exact-head GitHub recheck: main d1deea7406be5dea86c4700fb5144f07896f4fcc;
+  PR #3511 remains OPEN/Draft at a097e5f8688f62a554a075ef76ba5a03289c69ab
+  against X2 branch head 6f996cd4563539815a13a003b7573ef7c2515995, with no
+  workflow runs; X2 PR #3507 is still OPEN/Draft and currently not mergeable.
+  No study code changed and no synthetic test was rerun for this record.
+  P1 is incomplete; net R remains UNAVAILABLE, actual label availability
+  remains unverified, and same-bar OHLC is unsupported. Keep PR #3511 Draft;
+  no strategy qualification or profitability improvement is claimed.
