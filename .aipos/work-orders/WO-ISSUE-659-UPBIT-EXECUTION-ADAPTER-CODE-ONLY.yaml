@@ -1,0 +1,69 @@
+id: WO-ISSUE-659-UPBIT-EXECUTION-ADAPTER-CODE-ONLY
+title: "Implement dormant Upbit execution adapter against existing contracts"
+status: IN_PROGRESS
+owner: nusa-human-authority
+repository: cinamoncandy/NUSA
+issue: 659
+base_branch: main
+base_commit: 86b2f5e46b530fcbec95fa628b09d93d5d147215
+implementation_branch: codex/issue-659-upbit-execution-adapter-20261212
+objective: "Complete the provider-specific Upbit order adapter using the existing execution lifecycle and reconciliation contracts, while leaving every default runtime, capability registry, and production factory fail-closed."
+owner_authorization:
+  date: "2026-12-12"
+  instruction: "OWNER directed CORE to complete the previously requested Live Adapter implementation. The governing P0 request excludes actual trading activation and requires validation in a Mock/isolated environment where real exchange orders are impossible."
+  decision: .aipos/decisions/ADR-ISSUE-659-20261212-UPBIT-ADAPTER-CODE-ONLY.md
+  scope: CODE_IMPLEMENTATION_ONLY
+architecture_impact:
+  acknowledged: true
+  analysis: "Reuses the existing ExchangeExecutionPort, durable execution lifecycle, Upbit authentication primitives, read-only order lookup, and reconciliation contracts. Adds no second execution engine and does not register the adapter in the production runtime."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_GOVERNING_CHARTER.md
+    - .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
+    - .aipos/work-orders/WO-0035-restricted-live-capability-surface-guard.yaml
+    - .aipos/work-orders/WO-0036-read-only-broker-credential-integration.yaml
+    - apps/execution/src/durable-execution.ts
+    - apps/desktop/src/exchange/upbitExecutionRestClient.ts
+scope:
+  - authenticated Upbit order creation, cancellation, and lookup mapping through the existing execution port
+  - stable exchange identifier derived from the persisted client order identity
+  - map full, partial, canceled, rejected, and unresolved exchange states without duplicate fills
+  - classify ambiguous mutation outcomes as UNKNOWN and reconcile only through existing lookup paths
+  - validate only against injected fake transports and synthetic credentials
+prohibited:
+  - production composition or default factory registration of the mutating adapter
+  - default or test transport connection to api.upbit.com
+  - reading, resolving, storing, or using real execution credentials
+  - actual exchange order, cancel, transfer, or withdrawal calls
+  - changing risk limits, PAPER behavior, kill-switch semantics, or activation policy
+  - weakening capability-surface, read-only credential, or fail-closed validators
+acceptance:
+  - Upbit request mapping is validated before transport invocation
+  - create/cancel/query requests are authenticated and bounded, with no mutation retries
+  - identifier-based duplicate prevention and post-restart unknown-result lookup are covered by synthetic tests
+  - Upbit partial/full fill and cancel-race states map into the existing execution state machine without duplicate ledger fills
+  - default execution port and production factory remain disabled and cannot select the adapter through environment flags alone
+  - no withdrawal, transfer, cash/position mutation method, or production call site is added
+  - balance/order reconciliation continues to reuse existing canonical contracts and remains UNKNOWN where no external runtime evidence exists
+  - `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain invariant
+  - focused tests, work-order checks, preflight, and exact-head CI pass
+validation:
+  focused: PENDING
+  full_typecheck: PENDING
+  preflight: PENDING
+  safety_and_capability_guards: PENDING
+  exact_head_ci: PENDING
+  external_account_reconciliation: UNKNOWN_NOT_AUTHORIZED_OR_OBSERVED
+  actual_exchange_outage_restart: UNKNOWN_NOT_CONNECTED_OR_OBSERVED
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  production_adapter_registration: false
+  transport_connection: prohibited
+  real_credentials: prohibited
+  actual_order_mutation: prohibited
+  deployment: prohibited
+next: "Implement and test the dormant adapter through fake transports only; verify that the current production path remains fail-closed."

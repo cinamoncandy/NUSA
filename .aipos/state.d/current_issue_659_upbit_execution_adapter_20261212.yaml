@@ -1,0 +1,18 @@
+current_issue_659_upbit_execution_adapter_20261212:
+  work_order: WO-ISSUE-659-UPBIT-EXECUTION-ADAPTER-CODE-ONLY
+  issue: 659
+  branch: codex/issue-659-upbit-execution-adapter-20261212
+  base_sha: 86b2f5e46b530fcbec95fa628b09d93d5d147215
+  status: WORK_ORDER_AUTHORIZED_PENDING_IMPLEMENTATION
+  scope: "Implement an Upbit order port and synthetic validation only; keep the default production path disabled, disconnected, and without real execution credentials."
+  owner_decision: .aipos/decisions/ADR-ISSUE-659-20261212-UPBIT-ADAPTER-CODE-ONLY.md
+  pull_request: PENDING
+  validation:
+    focused: PENDING
+    full_typecheck: PENDING
+    preflight: PENDING
+    exact_head_ci: PENDING
+    external_account_reconciliation: UNKNOWN_NOT_AUTHORIZED_OR_OBSERVED
+    actual_exchange_restart_recovery: UNKNOWN_NOT_CONNECTED_OR_OBSERVED
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  next: "Push the work-order claim, then implement and verify the adapter using fake transports only."
