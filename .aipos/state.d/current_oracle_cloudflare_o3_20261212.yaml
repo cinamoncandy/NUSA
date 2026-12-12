@@ -1,0 +1,62 @@
+current_oracle_cloudflare_o3_20261212:
+  work_order: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
+  stage: O3
+  status: OPEN_DRAFT_EXACT_HEAD_CHECKS_PENDING_OWNER_AUTHORIZED_READY_MERGE
+  branch: codex/wo-ops-20261212-oracle-o3
+  branch_created_from: codex/wo-ops-20261212-oracle-o2
+  base_branch: main
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  branch_creation_base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+  pull_request_target_branch: main
+  latest_main_sha_at_readback: 97f70a819ab355542e42c7e2ed7203590143ac98
+  current_pr_head_after_main_reconciliation: 0d0c0f020eb2ef8118382e4bf4dceaa7176d0535
+  scope: "Rename two provider-neutral operations runbooks and update their test path/title references and O2/O3 inventory status."
+  implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request: 3527
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3527
+  pull_request_state: OPEN_DRAFT
+  pull_request_head_at_open: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request_mergeable_at_open: false
+  local_validation_commit: 07b8d5223d2d070f50753d52014b07da78f224b7
+  validated_tree_sha256: debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf
+  remote_commit_method: "Git push failed because the environment proxy on port 8080 was unreachable; the exact validated file tree was mirrored through GitHub's Git data API."
+  review_disposition: "OWNER authorized marking #3527 Ready and merging after exact-head required checks pass; skip independent non-author review if no eligible reviewer is available. No reviewer has been requested."
+  owner_ui_cleanup:
+    status: VERIFIED_BY_READ_ONLY_ACTIONS_UI_READBACK
+    verified_at_utc: "2026-12-12T14:46:27Z"
+    evidence_observed:
+      - "Expanded Actions workflow list shows the provider-neutral PAPER Host workflow names and no Oracle-named workflow registrations."
+      - "Exact Actions filter workflow:\"Oracle SSH Noauth Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle Connectivity Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle OCI Credential Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle Cloudflare Tunnel Diagnostic\" returned 0 workflow run results."
+    run_history_deletion: VERIFIED_NO_RESULTS_FOR_NAMED_FILTERS
+    registrations_remaining_or_unverified: []
+  validation:
+    aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including this state entry; tracked file list supplied externally because nested git spawn returned EPERM. Work-order status check: 856, PASS."
+    aipos_work_order_provenance: PASS
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    workflow_authority_map: "PASS: 57 workflows"
+    workflow_action_pins: PASS
+    workflow_action_inputs: PASS
+    preflight_components: PASS
+    architecture_truth: PASS
+    safety_architecture: PASS
+    ai_zero_authority: PASS
+    touched_tests: "PAPER host health guard 9/9 PASS; PAPER release workflow 39/39 PASS after excluding one nested Node spawn subtest blocked by sandbox EPERM; direct equivalent of the controller/missing/empty/helper/unknown exit cases passed. The unfiltered local file was 39/40 only because the child Node process could not start."
+    git_diff_check: PASS
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    host_access_or_mutation: NONE
+    workflow_dispatch: NONE
+    secrets_read: false
+    cloudflare_work: NONE
+    workflow_registrations_deleted: false
+    merged_or_deployed: false
+  latest_check_status: "The current PR head 0d0c0f020eb2ef8118382e4bf4dceaa7176d0535 has successful PAPER and four restricted/broker checks; CI run 48993287302 is queued. This status reconciliation commit triggers a new authoritative exact-head check set; do not mark Ready or merge until every required check on the new head succeeds."
+  next: "After status reconciliation, wait for all required exact-head checks on the resulting PR head. Then mark #3527 Ready and merge using the observed head SHA under the OWNER authorization. The OWNER has waived non-author review if none is eligible. O2 #3525 is merged. Cloudflare retirement remains incomplete: S4a #3535 and S4b/S4c remain, and repository secrets/external account resources are OWNER-only. Do not claim Oracle tenancy resources or Cloudflare services are unused."
+

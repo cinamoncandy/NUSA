@@ -116,6 +116,14 @@ export const latticePalette = Object.freeze({
   fill: "#7CE3B0",
 });
 
+/** Dot sphere (구체B, owner 2026-12-12): lime is the market-tick colour, aqua the leading edge of its wave, white the rim and tail. Ice stays the decision colour, pink the order colour and mint (latticePalette.fill) the fill colour. */
+export const spherePalette = Object.freeze({
+  lime: "#C4F54A",
+  aqua: "#78EBEB",
+  white: "#F4F4F2",
+  dotFront: "#E1EBD7",
+} as const);
+
 export const wavePalette = Object.freeze({
   // UI v8 lattice language (owner 2026-11-27: "구체에 따라 모든 디자인을 리뉴얼"): the former blue/cyan/violet light is retuned to the
   // sphere's ice tones; pink stays only for my PAPER orders.
