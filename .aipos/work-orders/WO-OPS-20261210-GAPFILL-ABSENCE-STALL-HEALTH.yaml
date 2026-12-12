@@ -1,6 +1,6 @@
 id: WO-OPS-20261210-GAPFILL-ABSENCE-STALL-HEALTH
 title: "Expose bounded remaining-gap and maximum-stall work evidence"
-status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI
+status: IN_PROGRESS
 created: 2026-12-10
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -64,7 +64,7 @@ verification_commands:
   - "node scripts/validate-repository-portability.js"
   - "node scripts/validate-platform-independent-tests.js"
   - "git diff --check"
-validation: "The pre-label implementation previously passed focused synthetic suites 85/85 and the listed local validators on Node 24.22.3; those results do not validate this label follow-up. For this follow-up, only source/diff inspection and `git diff --check` were performed. No tests or typecheck were run; exact-head CI remains required. Earlier pnpm preflight could not start because automatic workspace installation could not create its default store directory. No installation completed. Repository truth remains limited by the shallow checkout; GitHub compare previously confirmed the base ancestry. No production or sealed data access occurred."
+validation: "The pre-label implementation previously passed focused synthetic suites 85/85; that result does not validate this label follow-up. No tests or typecheck were run locally; only source/diff inspection and `git diff --check` were performed. Exact-head CI at a6fabaa0b180136c54f1adfda5494d5ae3a1c24e failed during AIPOS preflight because this work-order status used a disallowed enum; runtime, portability, platform-independent tests, and Android release contract preflight steps passed before that check. The work-order status was corrected to the allowed IN_PROGRESS value; a new exact-head CI run is required. No production or sealed data access occurred."
 production_evidence: "No deploy, restart, host access, health_only run, secret, order, or account evidence was read. Historical stall maxima do not identify the active work because the previous /health projection recorded only current/last labels. No yielding culprit is established."
-next: "Fresh exact-head GitHub CI is running on Draft PR #3523. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only host observation waits for separate Release approval; do not claim a production yielding culprit before attributable evidence exists."
+next: "Push the allowed work-order status correction and obtain a fresh exact-head CI run on Draft PR #3523. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only host observation waits for separate Release approval; do not claim a production yielding culprit before attributable evidence exists."
 rollback: "Revert the display-only projections and stall counters; absence storage and gap-fill behavior remain untouched."

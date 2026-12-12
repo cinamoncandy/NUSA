@@ -33,3 +33,4 @@ Publish the isolated branch as a Draft PR and obtain fresh exact-head CI. Do not
 - The earlier 85/85 results describe only the pre-label implementation. This follow-up has source/diff inspection and `git diff --check`; tests and typecheck were not run. Fresh exact-head CI remains pending.
 - No production access, release, restart, or `health_only` run was performed.
 - Published as Draft PR [#3523](https://github.com/cinamoncandy/NUSA/pull/3523); the implementation commit is `9e14ff704787001400eb493b27f55ea134b82c44`. The live PR page is the source for its current head and exact-head CI state. No non-author reviewer was requested per the owner's instruction.
+- The first exact-head CI attempt failed at AIPOS preflight because the work-order status was outside its allowed enum; runtime, portability, platform-independent, and Android release-contract preflight steps passed. The work order has been corrected to `IN_PROGRESS`; push it and obtain fresh exact-head CI.
