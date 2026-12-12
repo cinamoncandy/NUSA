@@ -19,4 +19,4 @@ current_cloudflare_s4a_worker_shadow_removal_20261212:
     secrets_read: false
     cloudflare_mutation: NONE
     merged_or_deployed: false
-  next: "Finish S4a Draft PR, verify exact diff readback, then await CI/review/OWNER merge; do not begin S4b/S4c before S4a merges."
+  next: "PR #3535 is open Draft. Tests were not run this turn; await exact-head CI, independent review, and OWNER merge decision; do not begin S4b/S4c before S4a merges."
