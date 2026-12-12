@@ -11,6 +11,10 @@ import {
   type UpbitReadAdapter,
 } from "./upbitRestAdapter";
 
+// Keep the implementation reachable from the LIVE boundary while deliberately
+// leaving the default TradingAdapter and createLiveOrderExecutionAdapter fail-closed.
+export { UpbitExchangeExecutionPort, UpbitOrderMutationRestClient } from "./upbitExecutionRestClient";
+
 export type TradingAdapterMode = "MOCK" | "LIVE";
 
 export interface TradingAdapter {
