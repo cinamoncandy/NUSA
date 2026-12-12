@@ -44,4 +44,4 @@ Keep Draft PR #3523 open for the owner's decision. Do not request a non-author r
 - Replaced previous-label restoration with tokenized active scopes. A non-LIFO completion removes only its own scope; added a synthetic regression for the A-finishes-before-B case.
 - Added monitor and `/health` regressions for async `GAP_FILL_RUN` overlap, direct synchronous attribution, active/cause separation, unknown values, and max-label retention. Performance impact is not measured; there were no yield, scheduling, I/O, or trading changes.
 - First reviewer-follow-up CI run `48922053073` found that one test still counted a second uncovered stall under the active manifest label. Corrected its expectation to count both uncovered stalls as `UNATTRIBUTED`.
-- Fresh exact-head CI for the reviewer follow-up is pending.
+- After correcting that expectation, exact-head CI at code head `3e8be9e47b7a6615d316e38818b3230be359feba` (run `48922332257`) passed validation, all core shards, UI E2E, aggregate coverage, test, Actual PAPER, Linux Host Control, Restricted LIVE, and read-only broker companion workflows.
