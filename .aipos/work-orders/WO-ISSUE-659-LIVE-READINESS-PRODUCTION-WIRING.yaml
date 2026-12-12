@@ -88,3 +88,46 @@ implementation_head: 9ee56c1d3a8e4a37d34c785e0ce895af1819ab3c
 merge_sha: 93d9165537bb33440b6cb5488aa8d34e76f1e70b
 post_merge_main: 93d9165537bb33440b6cb5488aa8d34e76f1e70b
 next: "Continue Issue #659 LIVE_READINESS_ONLY by wiring only objective canonical READ_ONLY/exact-head/owner evidence into the existing provider; unavailable evidence remains UNKNOWN and no LIVE authority is granted."
+safety_surface_followup:
+  source: "Existing Issue #659 acceptance: order path stops at REHEARSAL_ONLY/WOULD_SUBMIT, no real submit/cancel, and fail-closed mutation boundary. Related completed guard contracts: WO-0035 and WO-0036."
+  branch: codex/issue-659-order-rehearsal-safety-20261212
+  base_sha: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
+  implementation_commit: e9dab1e29c9fdfc7f5c16f1f2901438a689b7ddf
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  prior_art:
+    - "PR #646 merged the dormant Upbit authenticated execution foundation and a delegated adapter; its current repository factory was not production-wired."
+    - "PR #692 merged a dormant generic execution boundary, preserving idempotency and fake-adapter rehearsal without a real broker transport."
+    - "PR #849 merged read-only readiness readers; unavailable real-account and external evidence remains UNKNOWN."
+    - "PR #1085 is CLOSED. The OWNER review rejects repository-controlled POST /v1/orders, DELETE /v1/order, restricted-live IPC, and cancel-all until a separate human-only policy transition."
+    - "WO-0035 and WO-0036 are COMPLETED with execution transport/credential use prohibited; WO-0051 remains the active human/environment gate."
+  finding: "A dormant desktop factory could create a submit/cancel delegating adapter from environment flags plus an injected transport and a forgeable confirmation object; the authenticated Upbit order-test method also sent POST /v1/orders/test. Neither path had a production callsite. The factory and network method nevertheless exceeded the current read-only/rehearsal surface."
+  remediation: "Remove the delegating LIVE execution adapter; keep its factory permanently fail-closed; hard-fix liveOrderMutationEnabled to false; restrict the Upbit execution REST client interface and transport to GET, and reject test-order requests before fetch."
+  red_before_fix: "Three new regressions failed on the prior behavior: external POST attempted, live execution adapter constructed from injected transport, and forged confirmation accepted."
+  implementation_inventory:
+    upbit_live_adapter: "PARTIAL: authenticated Upbit read-only account/order queries exist. No enabled real order transport; the dormant delegating factory was removed."
+    order_create_cancel_query: "PARTIAL: canonical local execution lifecycle and fake-adapter rehearsal cover create/submit/cancel states; Upbit integration currently exposes GET queries only. Real create/cancel is blocked by WO-0051 and the OWNER decision on PR #1085."
+    partial_fills_and_status: "IMPLEMENTED_FOR_LOCAL_SIMULATION: durable execution transitions and partial-fill accounting are covered by synthetic tests; no real Upbit fill ingestion is enabled."
+    duplicate_prevention: "IMPLEMENTED_FOR_LOCAL_SIMULATION: durable idempotency reservation and same-intent duplicate suppression are covered by synthetic tests."
+    balance_position_ledger_reconciliation: "CORE_PRESENT: order/fill/balance/position/PnL reconciler contracts fail closed on mismatch or unavailable providers; tests use synthetic providers. Actual account-to-ledger production reconciliation remains UNKNOWN/unwired."
+    outage_and_restart_recovery: "IMPLEMENTED_FOR_LOCAL_SIMULATION: SQLite reopen, stranded submission recovery, SUBMISSION_UNKNOWN reconciliation, and no blind resubmit are covered by synthetic tests. Real broker transport recovery remains blocked."
+    paper_live_isolation: "PARTIAL: account/environment binding and mismatch guards exist; PAPER/mock state is exercised locally. A live account/order runtime is not enabled and live funds are not touched."
+    authority_lock_and_emergency_halt: "IMPLEMENTED_AS_FAIL_CLOSED_GATES: dormant boundary tests cover kill switch, stale/unknown state, hard-risk failure, and authority absence; no gate grants actual LIVE mutation."
+  validation:
+    focused_execution_and_boundary_tests: PASS_91_OF_91
+    root_typescript: PASS
+    preflight_components: PASS
+    safety_architecture: PASS
+    safety_invariants: PASS
+    architecture: PASS
+    restricted_live_governance: PASS
+    capability_surface_guard: PASS
+    read_only_broker_guard: PASS
+    repository_truth: PASS
+    aipos_yaml: PASS
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    work_order_provenance: PASS
+    aipos_evidence_integrity: PASS
+    architecture_change_lifecycle: PASS
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; actual broker submit/cancel and credential execution remain prohibited by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085."
+  next: "Open a Draft PR after AIPOS checks and run exact-head GitHub CI. Do not connect an actual order endpoint, change WO-0051, or claim real-account reconciliation/recovery evidence."
