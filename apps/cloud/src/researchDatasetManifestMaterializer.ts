@@ -5,6 +5,7 @@ import { SqliteResearchCandleStore, type ResearchDatasetMaterial, type StoredRes
 import { ResearchDatasetManifestStoreError } from "../../../packages/storage/src/researchDatasetManifest";
 import { UPBIT_CANDLE_SOURCE_FINGERPRINT } from "./researchCandleBackfill";
 import { AggregatedResearchCandleSource, type ResearchCandleStorePort } from "./researchCandleAggregation";
+import type { EventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 const hash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -28,6 +29,10 @@ export type ResearchManifestMaterializeInput = {
   readonly source: string;
   readonly createdAt: string;
   readonly sourceCommitSha: string;
+  /** Display-only timing around synchronous research SQLite calls. */
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
+  /** The caller's storage operation context; historical builds keep their existing fixed label. */
+  readonly storeWriteWorkName?: "GAP_FILL_WRITE" | "RESEARCH_MANIFEST_BUILD";
   // Optional, observation only: called once per phase with its duration. It never changes the manifest, the hashes or the stored rows.
   readonly onPhase?: (phase: ResearchManifestPhase, durationMs: number) => void;
 };
@@ -39,6 +44,8 @@ const YIELD_EVERY = 4_000;
 const RECEIPTS_PER_STEP = 20;
 
 function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<void, HistoricalDatasetManifest, void> {
+  const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const writeStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(input.storeWriteWorkName ?? "RESEARCH_MANIFEST_BUILD", work);
   const phaseStarted = (): number => performance.now();
   const phaseDone = (phase: ResearchManifestPhase, started: number): void => {
     if (input.onPhase == null) return;
@@ -74,16 +81,16 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   let absences: readonly { readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly evidenceFingerprintSha256: string }[] = [];
   let gapMinuteCount = gapCloses.length;
   if (gapCloses.length > 0 && input.intervalMs === 60_000) {
-    absences = input.candleStore.listAbsence(input.market, 60_000, gapCloses[0]!, gapCloses.at(-1)!);
+    absences = readStore(() => input.candleStore.listAbsence(input.market, 60_000, gapCloses[0]!, gapCloses.at(-1)!));
     if (gapCloses.some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) throw new Error("canonical dataset has missing intervals");
   } else if (gapCloses.length > 0 && (input.intervalMs === 900_000 || input.intervalMs === 3_600_000)) {
     const firstMinuteClose = candles[0]!.openTime + 60_000;
     const lastMinuteClose = candles.at(-1)!.closeTime;
-    const present = new Set(input.candleStore.read(input.market, 60_000, firstMinuteClose, lastMinuteClose).map((row) => row.closeTimeMs));
+    const present = new Set(readStore(() => input.candleStore.read(input.market, 60_000, firstMinuteClose, lastMinuteClose)).map((row) => row.closeTimeMs));
     const missingMinutes: number[] = [];
     for (let close = firstMinuteClose; close <= lastMinuteClose; close += 60_000) if (!present.has(close)) missingMinutes.push(close);
     if (missingMinutes.length === 0) throw new Error("canonical dataset has missing intervals");
-    absences = input.candleStore.listAbsence(input.market, 60_000, missingMinutes[0]!, missingMinutes.at(-1)!);
+    absences = readStore(() => input.candleStore.listAbsence(input.market, 60_000, missingMinutes[0]!, missingMinutes.at(-1)!));
     if (missingMinutes.some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) throw new Error("canonical dataset has missing intervals");
     gapMinuteCount = missingMinutes.length;
   }
@@ -99,7 +106,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   const sourceIntervalMs = 60_000;
   const firstBaseClose = candles[0]!.openTime + sourceIntervalMs;
   const lastBaseClose = candles.at(-1)!.closeTime;
-  const baseCandles = yield* readInSlices((from, to) => input.candleStore.read(input.market, sourceIntervalMs, from, to), firstBaseClose, lastBaseClose, YIELD_EVERY * sourceIntervalMs);
+  const baseCandles = yield* readInSlices((from, to) => readStore(() => input.candleStore.read(input.market, sourceIntervalMs, from, to)), firstBaseClose, lastBaseClose, YIELD_EVERY * sourceIntervalMs);
   phaseDone("read_source_candles", started);
   started = phaseStarted();
   const expectedBaseCount = (lastBaseClose - firstBaseClose) / sourceIntervalMs + 1 - gapMinuteCount;
@@ -108,10 +115,10 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   // those rows instead of reading them again: the result is identical for identical arguments, and the collector's thread is blocked
   // for one full read less. Any other request still goes to the store.
   const sameWindowPort: ResearchCandleStorePort = {
-    read: (market, intervalMs, fromCloseMs, toCloseMs) => (market === input.market && intervalMs === sourceIntervalMs && fromCloseMs === firstBaseClose && toCloseMs === lastBaseClose ? baseCandles : input.candleStore.read(market, intervalMs, fromCloseMs, toCloseMs)),
-    latestCloseTime: (market, intervalMs) => input.candleStore.latestCloseTime(market, intervalMs),
-    earliestCloseTime: (market, intervalMs) => input.candleStore.earliestCloseTime(market, intervalMs),
-    count: (market, intervalMs) => input.candleStore.count(market, intervalMs),
+    read: (market, intervalMs, fromCloseMs, toCloseMs) => (market === input.market && intervalMs === sourceIntervalMs && fromCloseMs === firstBaseClose && toCloseMs === lastBaseClose ? baseCandles : readStore(() => input.candleStore.read(market, intervalMs, fromCloseMs, toCloseMs))),
+    latestCloseTime: (market, intervalMs) => readStore(() => input.candleStore.latestCloseTime(market, intervalMs)),
+    earliestCloseTime: (market, intervalMs) => readStore(() => input.candleStore.earliestCloseTime(market, intervalMs)),
+    count: (market, intervalMs) => readStore(() => input.candleStore.count(market, intervalMs)),
   };
   const derived = new AggregatedResearchCandleSource(sameWindowPort, sourceIntervalMs).read(input.market, input.intervalMs, candles[0]!.openTime + input.intervalMs, candles.at(-1)!.closeTime);
   const toCanonical = (candle: (typeof derived)[number]): CanonicalResearchCandle => ({ market: input.market, interval, openTime: candle.closeTimeMs - input.intervalMs, closeTime: candle.closeTimeMs, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume! });
@@ -124,8 +131,8 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   // Each receipt is verified against the stored candles (re-read and re-hashed) exactly as listMaterial does it; here one receipt at a time,
   // with a step boundary after every few, so this verification no longer holds the thread for the whole history.
   const materials: ResearchDatasetMaterial[] = [];
-  for (const ref of input.candleStore.listMaterialRefs(input.market, sourceIntervalMs, firstBaseClose, lastBaseClose)) {
-    materials.push(input.candleStore.readMaterial(input.market, sourceIntervalMs, ref.firstCloseTimeMs, ref.lastCloseTimeMs, ref.storeContentSha256));
+  for (const ref of readStore(() => input.candleStore.listMaterialRefs(input.market, sourceIntervalMs, firstBaseClose, lastBaseClose))) {
+    materials.push(readStore(() => input.candleStore.readMaterial(input.market, sourceIntervalMs, ref.firstCloseTimeMs, ref.lastCloseTimeMs, ref.storeContentSha256)));
     if (materials.length % RECEIPTS_PER_STEP === 0) yield;
   }
   if (materials.length === 0 || materials.some((material) => material.source !== "UPBIT_PUBLIC_CANDLES" || material.sourceFingerprint !== UPBIT_CANDLE_SOURCE_FINGERPRINT || material.evidenceFingerprintSha256 == null || !SHA256.test(material.evidenceFingerprintSha256))) throw Object.assign(new Error("complete canonical raw-source receipts are required"), { code: "MANIFEST_PROVENANCE_REQUIRED" });
@@ -178,7 +185,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   };
   const manifest: HistoricalDatasetManifest = { schemaVersion: 2, datasetId: calculateResearchDatasetIdV2(input.source, candles, contentSha256, provenance), source: input.source, market: input.market, interval, candleCount: candles.length, startOpenTime: candles[0]!.openTime, endCloseTime: candles.at(-1)!.closeTime, timezone: "UTC", ordering: "OPEN_TIME_ASC", missingCandlePolicy: gapCloses.length === 0 ? "REJECT" : "ALLOW", missingCandleCount: gapCloses.length, ...(gapCloses.length === 0 ? {} : { notes: `exchange-confirmed absent closes: ${gapCloses.length}` }), createdAt: input.createdAt, contentSha256, provenance };
   try {
-    const existing = input.store.read(manifest.datasetId);
+    const existing = readStore(() => input.store.read(manifest.datasetId));
     const existingWithCurrentCreatedAt = { ...existing, createdAt: manifest.createdAt };
     if (JSON.stringify(existingWithCurrentCreatedAt) !== JSON.stringify(manifest)) {
       throw new ResearchDatasetManifestStoreError("MANIFEST_CONFLICT", "an existing dataset identity has different canonical manifest content");
@@ -189,7 +196,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
     if (!(error instanceof ResearchDatasetManifestStoreError) || error.code !== "MANIFEST_NOT_FOUND") throw error;
   }
   started = phaseStarted();
-  input.store.persistVerified(manifest, candles);
+  writeStore(() => input.store.persistVerified(manifest, candles));
   phaseDone("persist", started);
   return Object.freeze(manifest);
 }
@@ -232,13 +239,16 @@ export async function materializeResearchDatasetManifestAsync(input: ResearchMan
  * Reads research bars of one interval in slices that end on interval boundaries (so every longer bar lies wholly inside one slice) and
  * awaits `yieldControl` after each. The rows are the same as one read of the whole window.
  */
-export async function readResearchBarsInSlices(source: ResearchCandleStorePort, market: string, intervalMs: number, baseIntervalMs: number, fromCloseMs: number, toCloseMs: number, yieldControl: () => Promise<void>, barsPerSlice = YIELD_EVERY): Promise<readonly StoredResearchCandle[]> {
+export async function readResearchBarsInSlices(source: ResearchCandleStorePort, market: string, intervalMs: number, baseIntervalMs: number, fromCloseMs: number, toCloseMs: number, yieldControl: () => Promise<void>, barsPerSlice = YIELD_EVERY, eventLoopWorkTracker?: EventLoopWorkTracker): Promise<readonly StoredResearchCandle[]> {
   const ratio = Math.max(1, Math.round(intervalMs / baseIntervalMs));
   const sliceMs = Math.max(1, Math.floor(barsPerSlice / ratio)) * intervalMs;
   const rows: StoredResearchCandle[] = [];
   for (let cursor = fromCloseMs; cursor <= toCloseMs;) {
     const end = Math.min(toCloseMs, Math.floor(cursor / intervalMs) * intervalMs + sliceMs);
-    for (const row of source.read(market, intervalMs, cursor, end)) rows.push(row as StoredResearchCandle);
+    const slice = eventLoopWorkTracker == null
+      ? source.read(market, intervalMs, cursor, end)
+      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", () => source.read(market, intervalMs, cursor, end));
+    for (const row of slice) rows.push(row as StoredResearchCandle);
     cursor = end + 1;
     await yieldControl();
   }

@@ -9,7 +9,7 @@ import { SqliteDatabase, SqliteEvolutionLearningLedger } from "../../../packages
 import { DurableCloudDashboardStateProvider } from "./durableCloudDashboardStateProvider";
 import { SqliteCloudDashboardSnapshotRepository, type CloudDashboardSnapshotRepository } from "./cloudDashboardSnapshotRepository";
 import { readResearchExperimentSettings } from "./researchExperimentComposition";
-import { createEventLoopStallMonitor } from "./eventLoopStallMonitor";
+import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
 import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
@@ -160,7 +160,7 @@ export interface CloudRuntimeResearchAutomationLike {
   collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null;
   experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null;
   /** Fixed, display-only label for an instrumented expensive operation. */
-  currentHeavyWorkName?(): "RESEARCH_MANIFEST_BUILD" | null;
+  currentHeavyWorkName?(): EventLoopWorkName | null;
 }
 export type CloudRuntimeMarketDataClientFactory = (markets: readonly string[], onTicker: (ticker: UpbitTicker) => void, onConnectionState: (state: string) => void, onOrderBook?: (orderBook: UpbitOrderBook) => void, onTrade?: (trade: UpbitTrade) => void) => CloudRuntimeMarketDataClientLike;
 export type CloudRuntimeShadowObservabilityProvider = (principal: DashboardPrincipal) => ShadowObservabilitySnapshot;
@@ -317,6 +317,7 @@ export interface CloudRuntimeOptions {
   readonly researchRollingHoldout?: Parameters<typeof startCloudRuntime>[22];
   /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
   readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
@@ -346,6 +347,7 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.deferResearchRecovery,
     options.researchRollingHoldout,
     options.tradePermissionAuthority,
+    options.eventLoopWorkTracker,
   );
 }
 
@@ -380,7 +382,8 @@ export function startCloudRuntime(
   /** Display-only SHADOW rolling-holdout summaries keyed by bar length; empty or null unless the mode is SHADOW. */
   researchRollingHoldout?: () => Readonly<Record<string, object>> | null,
   /** Canonical TradePermission source for strategy orders (#3108); the default has no permit, so no strategy order is created. */
-  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY
+  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY,
+  eventLoopWorkTracker?: EventLoopWorkTracker
 ): CloudRuntimeHandle {
   const config = readCloudRuntimeConfig(env);
   const paperSupervisor = readPaperRuntimeSupervisorProjection(env);
@@ -913,10 +916,12 @@ export function startCloudRuntime(
   futuresCollector?.start();
   const heartbeatTimer = setInterval(() => { heartbeat.lastHeartbeatAt = Date.now(); }, 2_000);
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
+  const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
-    currentWorkName: () => researchAutomation?.currentHeavyWorkName?.() ?? null,
+    currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
+    takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
-      // The label is a fixed code; never log candle contents, market identifiers or exception details here.
+      // workName is direct synchronous attribution; activeWorkName is correlation only. Both are fixed codes; never log market data here.
       console.warn(JSON.stringify({ event: "NUSA_EVENT_LOOP_STALL", ...stall }));
     },
   });
@@ -1164,7 +1169,8 @@ export function registerGracefulShutdown(handle: CloudDashboardServerHandle, exi
 function main(): void {
   const config = readCloudRuntimeConfig(process.env);
   const snapshot = createSnapshotRepository(config.cloudStateDbPath);
-  const research = composeResearchExperiments({ env: process.env, database: snapshot.database() });
+  const eventLoopWorkTracker = createEventLoopWorkTracker();
+  const research = composeResearchExperiments({ env: process.env, database: snapshot.database(), eventLoopWorkTracker });
   research?.start();
   const researchAutomation: CloudRuntimeResearchAutomationLike | undefined = research == null ? undefined : {
     onMarketData: (_tick) => research.orchestrator.onMarketData(),
@@ -1175,7 +1181,7 @@ function main(): void {
     experimentTicks: () => research.orchestrator.experimentTicks(),
     currentHeavyWorkName: () => research.currentHeavyWorkName(),
   };
-  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, aiRuntime: createCloudAiRuntime(process.env) });
+  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, eventLoopWorkTracker, aiRuntime: createCloudAiRuntime(process.env) });
   registerGracefulShutdown(handle);
 }
 if (require.main === module) main();
