@@ -1,0 +1,27 @@
+current_cloudflare_s4_design_20261212:
+  work_order: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
+  status: DESIGN_DRAFT_WAITING_OWNER_APPROVAL
+  branch: codex/wo-ops-20261212-cloudflare-s4-design
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  pull_request: PENDING
+  owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement."
+  owner_confirmation:
+    retirement_intent: RECORDED
+    worker_operational_nonuse: NOT_SEPARATELY_ATTESTED
+    cloudflare_account_scope: UNKNOWN
+  s3b_merged_commit: a1b17042facd66aaacab965a592f37768c6d7472
+  shadow_evidence:
+    eligible_decisions: 23
+    counted_at_utc: "2026-12-12T14:02:05Z"
+    run_workflow_id: 348514628
+    run_urls_recorded_in_work_order: true
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    secrets_read: false
+    cloudflare_mutation: NONE
+    code_deletion: NONE
+    merged_or_deployed: false
+  next: "OWNER reviews and approves the concrete S4 design and records whether the Worker/runtime resources are unused. Only then prepare S4a/S4b/S4c implementation PRs, each separately."
