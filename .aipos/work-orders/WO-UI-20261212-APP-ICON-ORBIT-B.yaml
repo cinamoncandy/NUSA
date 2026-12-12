@@ -1,0 +1,25 @@
+id: WO-UI-20261212-APP-ICON-ORBIT-B
+title: "Redraw the Android app icon family as the 궤도B orbit sphere mark"
+status: IN_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/app-icon-orbit-b
+authority_impact: none
+owner_approval: "2026-12-12 in chat: the owner asked to change the app icon ('앱 아이콘도 바꿔'), was shown the 궤도B icon mock-up at four sizes, and replied '다 해'"
+objective: "Match the app icon to the owner-chosen 궤도B design: a white sphere outline with faint great circles, one cluster whose lines fan out across the front, a lime orbit ring (#C4F54A) crossing the sphere and an indigo glow (#3B3BFF), on the existing near-black ground."
+scope:
+  - "scripts/generate-lattice-icon.js: same file and outputs, new geometry; still the single generator for the vector drawables."
+  - "Android vector drawables: ic_nusa_logo_foreground, ic_nusa_splash, ic_nusa_logo, mipmap-anydpi-v24 ic_launcher and ic_launcher_round, ic_nusa_logo_monochrome (white only) and ic_nusa_notification (white only)."
+  - "Tests that pin the icon: mobile-brand-concept1, mobile-design-system-v1, mobile-shell-nav-icon now pin the orbit mark and #C4F54A; mobile-island-mark still checks the drawables equal the generator output."
+exclusions:
+  - "Legacy launcher PNGs (pre-API 24, not used with minSdk 24) and desktop build icons are unchanged. The adaptive background colour #0B0C0E is unchanged. In-app sphere and tab icons are unchanged. No code, runtime, trading, risk, credential or AI authority change."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change."
+verification_commands:
+  - node --test tests/mobile-brand-concept1.test.js tests/mobile-design-system-v1.test.js tests/mobile-shell-nav-icon.test.js tests/mobile-island-mark.test.js
+  - node scripts/lint-mobile.js
+residual: "Rendered only as an SVG conversion of the vector XML in a browser. How it looks on a real home screen, in a themed (monochrome) launcher and in the status bar is HUMAN_ENVIRONMENT_ONLY and needs the next Android build."
