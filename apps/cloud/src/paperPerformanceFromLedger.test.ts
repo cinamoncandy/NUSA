@@ -4,7 +4,8 @@ import { bindPaperCandidateForExecution, type PaperCandidateStrategySpec } from 
 import type { LeagueCapitalAllocationAdvisory } from "../../../packages/contracts/src/leagueCapitalAllocation";
 import type { PersistedPaperCandidateProvenance, PersistedPaperPeriodEnvelope } from "../../../packages/contracts/src/persistedPaperPeriod";
 import { reconcileCanonicalPaperOutcomeWindow } from "./paperCanonicalOutcomeReconciliation";
-import { buildPaperPerformanceFromLedger } from "./paperPerformanceFromLedger";
+import { projectPaperAccounting } from "./paperAccountingLedger";
+import { periodCloseIds, buildPaperPerformanceFromLedger } from "./paperPerformanceFromLedger";
 import type { PaperAccountState, PaperFillRecord, PaperOrderRecord } from "./paperTradingExecutionLoop";
 
 const candidateId = "candidate-1";
@@ -135,6 +136,7 @@ test("derives PAPER performance only from durable ledger and realized-period tru
   assert.equal(result.evidence.strategyVersion, "b".repeat(64));
   assert.equal(result.evidence.sourceLedgerFingerprintSha256, result.ledgerSource.ledgerFingerprintSha256);
   assert.equal(result.evidence.fillCount, 1);
+  assert.equal(result.closedTradeCount, 0);
   assert.equal(result.evidence.feeAmount, 1);
   assert.equal(result.evidence.initialEquity, 1_000);
   assert.equal(result.evidence.finalEquity, 1_009);
@@ -153,6 +155,7 @@ test("uses canonical durable fills when bounded account-history snapshots no lon
     durableFills: [fill],
   });
   assert.equal(result.evidence.fillCount, 1);
+  assert.equal(result.closedTradeCount, 0);
   assert.equal(result.evidence.feeAmount, 1);
   assert.equal(result.evidence.finalEquity, 1_009);
   assert.equal(result.ledgerSource.fills.length, 1);
@@ -179,4 +182,14 @@ test("fails closed when durable fill bytes disagree with a retained history fill
 test("fails closed when durable history loses a processed order identity", () => {
   const incompleteEnd: PaperAccountState = Object.freeze({ ...end, orders: Object.freeze([]) });
   assert.throws(() => buildPaperPerformanceFromLedger({ period: period(), accountHistory: [start, incompleteEnd] }), /PAPER_LEDGER_HISTORY_INCOMPLETE/);
+});
+
+test("only the final partial exit closes a position and unbound opening history is unknown", () => {
+  const partial = { ...fill, side: "SELL" as const, id: "partial", orderId: "exit", quantity: 0.4, filledAt: 1600 };
+  const last = { ...partial, id: "last", quantity: 0.6, filledAt: 1700 };
+  const fills = [fill, partial, last];
+  const projection = projectPaperAccounting(1000, fills);
+  assert.deepEqual(periodCloseIds({ fills, projection }, [partial], candidateId), []);
+  assert.deepEqual(periodCloseIds({ fills, projection }, [last], candidateId), ["last"]);
+  assert.equal(periodCloseIds({ fills: [{ ...fill, candidateProvenance: undefined }, partial, last], projection }, [last], candidateId), null);
 });
