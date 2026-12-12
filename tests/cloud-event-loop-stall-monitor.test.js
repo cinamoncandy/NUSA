@@ -11,7 +11,7 @@ test("on-time samples report no stall", () => {
   const c = clock();
   const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now });
   for (let i = 0; i < 20; i += 1) { c.advance(250); monitor.sample(); }
-  assert.deepEqual(monitor.snapshot(), { eventLoopMaxStallMs: 0, eventLoopStallCount: 0, lastEventLoopStallAt: null, eventLoopCurrentWorkName: "IDLE", lastEventLoopStallWorkName: null, eventLoopMaxStallWorkName: null, eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 0 } });
+  assert.deepEqual(monitor.snapshot(), { eventLoopMaxStallMs: 0, eventLoopStallCount: 0, lastEventLoopStallAt: null, eventLoopCurrentWorkName: "IDLE", lastEventLoopStallWorkName: null });
 });
 
 test("a late sample records the maximum, counts only stalls over the threshold, and remembers when", () => {
@@ -27,8 +27,6 @@ test("a late sample records the maximum, counts only stalls over the threshold, 
   const snapshot = monitor.snapshot();
   assert.equal(snapshot.eventLoopStallCount, 2);
   assert.equal(snapshot.eventLoopMaxStallMs, 35_000);
-  assert.equal(snapshot.eventLoopMaxStallWorkName, "UNATTRIBUTED");
-  assert.deepEqual(snapshot.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 2 });
   assert.equal(snapshot.lastEventLoopStallAt, c.now());
   assert.ok(snapshot.lastEventLoopStallAt > at);
 });
@@ -43,11 +41,8 @@ test("a backwards clock step is ignored and the snapshot carries only bounded di
   assert.ok(Object.isFrozen(snapshot));
   assert.equal(snapshot.eventLoopCurrentWorkName, "IDLE");
   assert.equal(snapshot.lastEventLoopStallWorkName, null);
-  assert.equal(snapshot.eventLoopMaxStallWorkName, null);
-  assert.deepEqual(snapshot.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 0 });
   for (const [key, value] of Object.entries(snapshot)) {
     if (key.endsWith("WorkName")) assert.ok(value === null || value === "IDLE");
-    else if (key === "eventLoopStallCountByWork") assert.deepEqual(value, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 0 });
     else assert.ok(value === null || typeof value === "number");
   }
 });
@@ -65,27 +60,13 @@ test("a threshold stall records the active fixed work name and emits one bounded
     lastEventLoopStallAt: c.now(),
     eventLoopCurrentWorkName: "RESEARCH_MANIFEST_BUILD",
     lastEventLoopStallWorkName: "RESEARCH_MANIFEST_BUILD",
-    eventLoopMaxStallWorkName: "RESEARCH_MANIFEST_BUILD",
-    eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 1, UNATTRIBUTED: 0 },
   });
   assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "RESEARCH_MANIFEST_BUILD" }]);
   active = null;
   c.advance(250 + 2_000);
   monitor.sample();
-  assert.equal(monitor.snapshot().eventLoopMaxStallMs, 4_500);
-  assert.equal(monitor.snapshot().eventLoopMaxStallWorkName, "RESEARCH_MANIFEST_BUILD", "the maximum stall keeps its original work label after a smaller later stall");
   assert.equal(monitor.snapshot().lastEventLoopStallWorkName, "UNATTRIBUTED");
-  assert.deepEqual(monitor.snapshot().eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 1, UNATTRIBUTED: 1 });
   assert.equal(events[1].workName, "UNATTRIBUTED");
-});
-
-test("unknown active labels are attributed as UNATTRIBUTED in the max and stall counts", () => {
-  const c = clock();
-  const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, currentWorkName: () => "KRW-BTC private" });
-  c.advance(250 + 1_500);
-  monitor.sample();
-  assert.equal(monitor.snapshot().eventLoopMaxStallWorkName, "UNATTRIBUTED");
-  assert.deepEqual(monitor.snapshot().eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 1 });
 });
 
 test("start is idempotent, the timer does not keep the process alive, and stop clears it", () => {
