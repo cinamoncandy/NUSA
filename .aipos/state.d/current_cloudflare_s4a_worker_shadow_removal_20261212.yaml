@@ -1,6 +1,6 @@
 current_cloudflare_s4a_worker_shadow_removal_20261212:
   work_order: WO-OPS-20261212-CLOUDFLARE-S4A-WORKER-SHADOW-REMOVAL
-  status: DRAFT_IMPLEMENTATION_IN_PROGRESS
+  status: OPEN_DRAFT_REVIEW_PENDING
   branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
   base_branch: main
   base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
