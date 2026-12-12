@@ -4,7 +4,20 @@ import { appendControlAuditEvent, replayControlAuditLedger } from "./controlAudi
 import { processControlCommand } from "./controlCommandProcessor";
 
 export class TransactionalControlCommandService {
-  public constructor(private readonly store: SqliteControlPlaneStore) {}
+  public constructor(
+    private readonly store: SqliteControlPlaneStore,
+    private readonly readRuntimeHealth?: () => { readonly healthy: boolean; readonly observedAt: number },
+  ) {}
+
+  // The persisted health bit can veto, but cannot by itself authorize a resume.
+  private resumeVeto(now: number, request: ControlCommandRequest): boolean {
+    if (request.type !== "RESUME_PAPER") return false;
+    try {
+      const sample = this.readRuntimeHealth?.();
+      return sample?.healthy !== true || !Number.isSafeInteger(sample.observedAt)
+        || sample.observedAt < request.issuedAt || sample.observedAt > now;
+    } catch { return true; }
+  }
 
   public initialize(runtime: ControlRuntimeSnapshot): void {
     this.store.initialize(runtime);
@@ -25,6 +38,7 @@ export class TransactionalControlCommandService {
       const result = processControlCommand({
         now,
         request,
+        resumeVeto: this.resumeVeto(now, request),
         state: {
           runtime: persisted.runtime,
           processedCommandIds: replayed.processedCommandIds
