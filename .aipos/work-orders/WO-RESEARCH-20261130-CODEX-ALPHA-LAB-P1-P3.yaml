@@ -257,3 +257,25 @@ progress_2026_12_11_pr3456_review_gate_incident: >-
   bypass, not as code approval or evidence that the gate was satisfied. No PR
   #3456 status or code was changed. Any enforcement follow-up belongs to the
   repository owner; this record does not authorize changing release controls.
+progress_2026_12_12_x3_data_approver_designation: >-
+  Designated @cinamoncandy (OWNER) as the decision maker for any later,
+  separate X3 data-use decision within this work order's existing research-only
+  bounds. Authority basis: docs/NUSA_GOVERNING_CHARTER.md section 1 identifies
+  OWNER as final authority, including final policy decisions; this is not a
+  data-specific delegation, and no separate X3 data approver or research-data
+  steward is named in this work order or the reviewed governing records.
+  This designation does not authorize data access, import, aggregation, or an
+  experiment. Before any such action, record a separate OWNER decision in this
+  work order and a decision record specifying source/path/provenance/version/
+  manifest or fingerprint, markets, and exact UTC start/end; choose either
+  matching existing 5m and 1h sources or derive both from the same existing
+  1m source. For derivation, state UTC bucket alignment, OHLCV aggregation,
+  missing/incomplete-bar handling, and the fully closed 1h reference's close
+  and availability time. If both routes are authorized, preregister the route
+  comparison plan and result-selection rule before inspecting data. Existing
+  work-order bounds remain in force: research only, real history strictly
+  before 2026-11-05T00:00:00Z, and no new fetch unless the existing collector
+  already covers the source. Any source-custodian or license authorization
+  remains separately required where applicable. Sealed/blind data and Actual
+  PAPER artifacts are excluded. Decision-record owner: Codex, the assignee in
+  this work order. State: APPROVER_DESIGNATED; DATA_USE_NOT_APPROVED.
