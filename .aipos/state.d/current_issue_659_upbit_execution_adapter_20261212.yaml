@@ -2,11 +2,11 @@ current_issue_659_upbit_execution_adapter_20261212:
   work_order: WO-ISSUE-659-UPBIT-EXECUTION-ADAPTER-CODE-ONLY
   issue: 659
   branch: codex/issue-659-upbit-execution-adapter-20261212
-  base_sha: 86b2f5e46b530fcbec95fa628b09d93d5d147215
+  base_sha: cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   scope: "Implement a dormant Upbit order port, pure mapping of complete read-only account/order snapshots to existing reconciliation contracts, and synthetic validation; keep the default production path disabled and disconnected."
   owner_decision: .aipos/decisions/ADR-ISSUE-659-20261212-UPBIT-ADAPTER-CODE-ONLY.md
-  pull_request: DRAFT_PR_PENDING
+  pull_request: 3533
   validation:
     focused_upbit_execution_tests: PASS_46_OF_46
     upbit_readonly_reconciliation_adapter_tests: PASS_3_OF_3
@@ -21,4 +21,4 @@ current_issue_659_upbit_execution_adapter_20261212:
     external_account_reconciliation: UNKNOWN_NO_LIVE_SNAPSHOT_OR_ACCOUNT_LEDGER_EVIDENCE
     actual_exchange_outage_restart: UNKNOWN_NOT_CONNECTED_OR_OBSERVED
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Open one Draft PR and use exact-head CI for the full workspace typecheck; keep production composition disabled and live transport disconnected."
+  next: "Resolve exact-head CI for Draft PR #3533; keep production composition disabled and live transport disconnected."

@@ -77,7 +77,8 @@ and synthetic tests only, under `.aipos/decisions/ADR-ISSUE-659-20261212-UPBIT-A
 
 ## Required checks
 
-Open one Draft PR after committing the listed local changes, then run
-exact-head CI. Keep actual endpoint use, credential execution, deployment, and
-activation out of the task. Treat real account-to-ledger reconciliation and
-real exchange restart evidence as UNKNOWN.
+Draft PR #3533 is open after merging current main into the branch at
+`cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`. Exact-head CI is pending. Keep
+actual endpoint use, credential execution, deployment, and activation out of
+the task. Treat real account-to-ledger reconciliation and real exchange restart
+evidence as UNKNOWN.

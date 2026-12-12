@@ -5,7 +5,7 @@ owner: nusa-human-authority
 repository: cinamoncandy/NUSA
 issue: 659
 base_branch: main
-base_commit: 86b2f5e46b530fcbec95fa628b09d93d5d147215
+base_commit: cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb
 implementation_branch: codex/issue-659-upbit-execution-adapter-20261212
 objective: "Complete the provider-specific Upbit order adapter using the existing execution lifecycle and reconciliation contracts, while leaving every default runtime, capability registry, and production factory fail-closed."
 owner_authorization:
@@ -73,4 +73,4 @@ safety:
   real_credentials: prohibited
   actual_order_mutation: prohibited
   deployment: prohibited
-next: "Commit the locally validated implementation, open one Draft PR, and use exact-head CI for the full workspace typecheck; keep the production path disconnected and fail-closed."
+next: "Resolve exact-head CI on Draft PR #3533; keep the production path disconnected and fail-closed."
