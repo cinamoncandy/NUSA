@@ -64,7 +64,7 @@ stage_progress:
       workflow_action_inputs: PASS
       preflight_components: PASS
       touched_tests: "PASS: receipt 5/5; diagnose 26/26; forward export 4/4; PAPER run mode 6/6; release workflow 40/40; release path 6/6; release control 6/6; backup proof 2/2; research runtime proof 2/2; superseded release 2/2; Autopilot retry 54/54."
-    action_boundary: "Renamed workflow files/names and updated receipt, paper-run-mode references, authority inventory, tests, docs, and AIPOS handoff. No workflow dispatch, host access/mutation, secret access, Cloudflare work, release, or deployment.";
+    action_boundary: "Renamed workflow files/names and updated receipt, paper-run-mode references, authority inventory, tests, docs, and AIPOS handoff. No workflow dispatch, host access/mutation, secret access, Cloudflare work, release, or deployment."
   O3:
     started: 2026-12-12
     owner_start_signal: "OWNER replied `다음` after the O2 Draft PR handoff."
