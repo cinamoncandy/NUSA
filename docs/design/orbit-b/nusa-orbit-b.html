@@ -142,9 +142,9 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
  <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 지금 ///</div></div>
  <div class="strip"><span>NUSA® / SYS-PAPER<br><span class="d">SRV F771FB1B ·····</span></span><span class="bc"></span><span>MODULE 02 · 판단<br><span class="d">PAPER ONLY</span></span></div>
  <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
- <div class="hero"><div class="glow"></div><canvas id="sph" width="900" height="680"></canvas>
+ <div class="hero"><canvas id="sph" width="900" height="680"></canvas>
   <div class="ch tl"><span>02</span></div><div class="ch br"><span>04</span></div><span class="tick" style="left:50%;top:6px;transform:translateX(-50%)">0.25×</span><span class="tick" style="right:30px;top:46%">R</span>
-  <div class="cnt">오늘 판단 · 서버 집계</div></div>
+  </div>
  <div class="proc"><span class="p">시세.</span> <span class="b">판단.</span> <span class="a">주문. 체결.</span></div>
  <p class="lead">시세는 들어오고 있어요. 서버가 아직 판단을 내리지 않아 주문과 체결이 없어요.</p>
  <div class="steps">
@@ -294,7 +294,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 
 <div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
 </div>
-<ul class="note"><b>개선 5회차 (조화·밸런스)</b><li>지금 화면의 흰 박스를 없애고 검은 바탕 하나로 통일했어요.</li><li>구간마다 A·B·C·D 번호와 가는 선 머리글을 달아 간격과 리듬을 맞췄어요.</li><li>0·1 동그라미 숫자도 검은 바탕에 맞게 색을 반전했어요.</li></ul><ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
+<ul class="note"><b>개선 6회차 (Spherism 구체 그대로)</b><li>구체를 네트워크 구체로 다시 그렸어요: 허브에서 부채꼴로 뻗는 선, 파랑·흰색·연두·청록 작은 네모 점, 점선·실선 대원, 구체 밖으로 길게 나가는 얇은 궤도.</li><li>점과 선은 연출이에요(값 아님). 실제 값은 궤도 라벨(시세 39,396, 판단 0)만이에요.</li></ul><ul class="note"><b>개선 5회차 (조화·밸런스)</b><li>지금 화면의 흰 박스를 없애고 검은 바탕 하나로 통일했어요.</li><li>구간마다 A·B·C·D 번호와 가는 선 머리글을 달아 간격과 리듬을 맞췄어요.</li><li>0·1 동그라미 숫자도 검은 바탕에 맞게 색을 반전했어요.</li></ul><ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
 <li><b>뼈대</b>: Npay의 흑백과 아주 굵은 한글 제목, 점 4개 로고, 반전 알약(막힘), 모서리 점 흰 카드.</li>
 <li><b>구체</b>: Armadin의 먼지 입자 + Spherism의 단계 궤도 고리 4개(통과 초록, 막힘 흰 굵은 선, 대기 점선) + Npay의 0·1 동그라미 몇 개. 가운데 오늘 판단 수를 Airofit식 점 글자로.</li>
 <li><b>머리줄</b>: Sekke의 기술 표기(SYS-PAPER, 실제 서버 커밋, 바코드, MODULE 02 · 판단), Airofit의 /// 슬래시 라벨, Sentos의 조준선 꺾쇠와 작은 번호.</li>
@@ -307,35 +307,48 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 <script>
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- sphere ----------
-const C=document.getElementById('sph'),X=C.getContext('2d'),N=2000,P=[],G=[];
-for(let i=0;i<N;i++){const u=Math.random()*2-1,th=Math.random()*6.283,r=Math.sqrt(1-u*u);P.push([r*Math.cos(th),u,r*Math.sin(th),.55+Math.random()*.45])}
-for(let i=0;i<14;i++){const u=Math.random()*2-1,th=Math.random()*6.283,r=Math.sqrt(1-u*u);G.push({v:[r*Math.cos(th),u,r*Math.sin(th)],g:Math.random()<.5?'0':'1',f:Math.random()<.4})}
+const C=document.getElementById('sph'),X=C.getContext('2d');
+// Spherism-style network sphere: hubs with fan-out leaves, great circles, outer orbits (decoration, not data)
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const unit=()=>{const u=rnd()*2-1,th=rnd()*6.283,r=Math.sqrt(1-u*u);return [r*Math.cos(th),u,r*Math.sin(th)]};
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+const PAL=['#4A8CFF','#4A8CFF','#F4F4F2','#F4F4F2','#C4F54A','#5CE1E6'];
+const HUBS=[],LEAF=[],CHORD=[];
+for(let h=0;h<16;h++){const c=unit(),col=PAL[h%PAL.length],n=60+Math.floor(rnd()*170),spread=.12+rnd()*.28;HUBS.push({v:c,col});
+ for(let i=0;i<n;i++){const v=norm([c[0]+(rnd()-.5)*spread*2,c[1]+(rnd()-.5)*spread*2,c[2]+(rnd()-.5)*spread*2]);LEAF.push({v,h,col:rnd()<.75?col:PAL[Math.floor(rnd()*6)],s:rnd()<.08?4:1.2+rnd()*1.8,ln:rnd()<.7})}}
+for(let i=0;i<60;i++)CHORD.push([Math.floor(rnd()*16),Math.floor(rnd()*16)]);
+for(let i=0;i<700;i++)LEAF.push({v:unit(),h:-1,col:PAL[Math.floor(rnd()*6)],s:1+rnd()*1.4,ln:false});
+const GC=[];for(let i=0;i<9;i++)GC.push({n:norm(unit()),dash:i%3==0});
 const ORB=[{t:.30,r:.25,s:'p'},{t:-.55,r:1.15,s:'b'},{t:.95,r:2.05,s:'a'},{t:-1.2,r:2.75,s:'a'}];
-// 5x7 dot font for digits (Airofit-style dot-matrix numeral)
-const FONT={'0':['01110','10001','10011','10101','11001','10001','01110']};
-function rot(v,a){return [v[0]*Math.cos(a)+v[2]*Math.sin(a),v[1],-v[0]*Math.sin(a)+v[2]*Math.cos(a)]}
-let flipAt=0;
-function sphere(t){const W=C.width,H=C.height,cx=W/2,cy=H*.46,R=H*.36,a=t*.06;X.clearRect(0,0,W,H);
- // orbits behind
- ORB.forEach((o,i)=>{X.save();X.translate(cx,cy);X.rotate(o.r+t*.015*(i%2?-1:1));X.strokeStyle=o.s=='p'?'rgba(196,245,74,.8)':o.s=='b'?'rgba(244,244,242,.95)':'rgba(244,244,242,.2)';X.lineWidth=o.s=='b'?2.4:1.3;if(o.s=='a')X.setLineDash([3,7]);X.beginPath();X.ellipse(0,0,R*1.32,R*Math.abs(Math.sin(o.t))*1.05+6,0,0,6.3);X.stroke();X.setLineDash([]);X.restore()});
- // value labels on the passed and blocked orbits (real values)
+const TILT=.38;
+function rot(v,a){let x=v[0]*Math.cos(a)+v[2]*Math.sin(a),z=-v[0]*Math.sin(a)+v[2]*Math.cos(a),y=v[1];return [x,y*Math.cos(TILT)-z*Math.sin(TILT),y*Math.sin(TILT)+z*Math.cos(TILT)]}
+function rgba(hex,al){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${al})`}
+function sphere(t){const W=C.width,H=C.height,cx=W/2,cy=H*.5,R=H*.43,a=t*.05;X.clearRect(0,0,W,H);
+ const P=v=>{const q=rot(v,a);return [cx+q[0]*R,cy+q[1]*R,q[2]]};
+ // outer orbits (thin, extend past the sphere)
+ ORB.forEach((o,i)=>{X.save();X.translate(cx,cy);X.rotate(o.r+t*.012*(i%2?-1:1));X.strokeStyle=o.s=='p'?'rgba(196,245,74,.7)':'rgba(244,244,242,'+(o.s=='b'?.55:.22)+')';X.lineWidth=o.s=='b'?1.4:1;if(o.s=='a')X.setLineDash([2,6]);X.beginPath();X.ellipse(0,0,R*1.42,R*Math.abs(Math.sin(o.t))*1.1+8,0,0,6.3);X.stroke();X.setLineDash([]);X.restore()});
+ // great circles
+ for(const g of GC){const n=g.n,u=norm(Math.abs(n[0])<.9?[n[2],0,-n[0]]:[0,n[2],-n[1]]),w=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+  if(g.dash)X.setLineDash([2,5]);let prev=null;
+  for(let k=0;k<=96;k++){const th=k/96*6.2832,v=[u[0]*Math.cos(th)+w[0]*Math.sin(th),u[1]*Math.cos(th)+w[1]*Math.sin(th),u[2]*Math.cos(th)+w[2]*Math.sin(th)],p=P(v);
+   if(prev){X.strokeStyle=`rgba(244,244,242,${p[2]>0?.42:.10})`;X.lineWidth=.9;X.beginPath();X.moveTo(prev[0],prev[1]);X.lineTo(p[0],p[1]);X.stroke()}prev=p}
+  X.setLineDash([])}
+ const HP=HUBS.map(h=>P(h.v));
+ // long chords between hubs
+ X.lineWidth=.7;for(const [i,j] of CHORD){const A=HP[i],B=HP[j];X.strokeStyle=`rgba(244,244,242,${(A[2]+B[2])>0?.38:.08})`;X.beginPath();X.moveTo(A[0],A[1]);X.lineTo(B[0],B[1]);X.stroke()}
+ // fan lines + leaves
+ for(const l of LEAF){const p=P(l.v),d=(p[2]+1)/2;
+  if(l.ln&&l.h>=0){const hp=HP[l.h];X.strokeStyle=`rgba(244,244,242,${.06+.38*d})`;X.lineWidth=.6;X.beginPath();X.moveTo(hp[0],hp[1]);X.lineTo(p[0],p[1]);X.stroke()}
+  const sz=l.s*(.6+.6*d);X.fillStyle=rgba(l.col,.18+.8*d);X.fillRect(p[0]-sz/2,p[1]-sz/2,sz,sz)}
+ // hubs
+ HP.forEach((p,i)=>{const d=(p[2]+1)/2;X.fillStyle=rgba(HUBS[i].col,.3+.7*d);X.fillRect(p[0]-3,p[1]-3,6,6)});
+ // rim
+ X.strokeStyle='rgba(244,244,242,.9)';X.lineWidth=2;X.beginPath();X.arc(cx,cy,R,0,6.3);X.stroke();
+ // value labels on two orbits (real values)
  X.font='600 19px "JetBrains Mono",monospace';X.textBaseline='middle';
- [['시세 39,396',ORB[0],'#C4F54A',-1],['판단 0 · 막힘',ORB[1],'#F4F4F2',1]].forEach(([txt,o,col,side])=>{const ang=o.r+t*.015*(o===ORB[1]?-1:1);const ex=cx+Math.cos(ang)*R*1.32*side,ey=cy+Math.sin(ang)*R*1.32*side;const lx=side<0?60:W-60;
+ [['시세 39,396',ORB[0],'#C4F54A',-1],['판단 0 · 막힘',ORB[0],'#F4F4F2',1]].forEach(([txt,o,col,side])=>{const ang=o.r+t*.012*(o===ORB[1]?-1:1);const ex=cx+Math.cos(ang)*R*1.42*side,ey=cy+Math.sin(ang)*R*1.42*side;const lx=side<0?40:W-40;if(ey<40||ey>H-40)return;
   X.strokeStyle=col;X.lineWidth=1;X.beginPath();X.moveTo(ex,ey);X.lineTo(lx,ey);X.stroke();
-  if(o===ORB[1]){const w=X.measureText(txt).width+16;X.fillStyle='#F4F4F2';X.fillRect(lx-w,ey-15,w,30);X.fillStyle='#000';X.textAlign='right';X.fillText(txt,lx-8,ey+1)}else{X.fillStyle=col;X.textAlign='left';X.fillText(txt,lx,ey-16)}});
- // dust
- for(const [x,y,z,s] of P){const q=rot([x,y,z],a),d=(q[2]+1)/2;X.fillStyle=`rgba(244,244,242,${(.06+.5*d)*s})`;const sz=1+1.4*d;X.fillRect(cx+q[0]*R*s,cy+q[1]*R*s,sz,sz)}
- // glyph circles
- if(!reduce&&t-flipAt>1.6){flipAt=t;const g=G[Math.floor(Math.random()*G.length)];g.g=g.g=='0'?'1':'0'}
- X.textAlign='center';X.textBaseline='middle';
- for(const g of G){const q=rot(g.v,a);if(q[2]<.05)continue;const d=(q[2]+1)/2,r=7+7*d,sx=cx+q[0]*R,sy=cy+q[1]*R;
-  if(g.f){X.fillStyle='#F4F4F2';X.beginPath();X.arc(sx,sy,r,0,6.3);X.fill();X.fillStyle='#000'}else{X.strokeStyle=`rgba(244,244,242,${.35+.6*d})`;X.lineWidth=1.4;X.beginPath();X.arc(sx,sy,r,0,6.3);X.stroke();X.fillStyle='#F4F4F2'}
-  X.font=`600 ${Math.round(r*1.05)}px Manrope,system-ui`;X.fillText(g.g,sx,sy+1)}
- // dot-matrix count in the middle (real value: 0 decisions today); hidden while offline or loading so no stale value is shown
- if(document.body.classList.contains('st-off')||document.body.classList.contains('st-load'))return;
- const m=FONT['0'],dot=13,w=5*dot,h=7*dot,ox=cx-w/2,oy=cy-h/2;
- X.fillStyle='rgba(0,0,0,.55)';X.beginPath();X.arc(cx,cy,h*.78,0,6.3);X.fill();
- for(let r=0;r<7;r++)for(let c=0;c<5;c++){const on=m[r][c]=='1';X.fillStyle=on?'#F4F4F2':'rgba(244,244,242,.10)';X.beginPath();X.arc(ox+c*dot+dot/2,oy+r*dot+dot/2,on?5.2:2.4,0,6.3);X.fill()}
+  if(txt[0]=='판'){const w=X.measureText(txt).width+16;X.fillStyle='#F4F4F2';X.fillRect(lx-w,ey-15,w,30);X.fillStyle='#000';X.textAlign='right';X.fillText(txt,lx-8,ey+1)}else{X.fillStyle=col;X.textAlign='left';X.fillText(txt,lx,ey-16)}});
 }
 // ---------- contour lines (records) ----------
 const CT=document.getElementById('ct'),CX=CT.getContext('2d');
