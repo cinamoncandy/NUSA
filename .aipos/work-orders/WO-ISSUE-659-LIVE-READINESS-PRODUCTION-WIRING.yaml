@@ -5,9 +5,9 @@ owner: nusa
 repository: cinamoncandy/NUSA
 issue: 659
 base_branch: main
-base_commit: 93d9165537bb33440b6cb5488aa8d34e76f1e70b
-implementation_branch: codex/live-readiness-production-wiring
-objective: "Connect only objective canonical Cloud runtime evidence to the existing LiveReadinessSourceReaders contract while keeping unavailable evidence fail-closed."
+base_commit: dc17db617d8cd9a32b96abbde37ef675f5d7da89
+implementation_branch: codex/issue-659-postmerge-state-20261212
+objective: "Connect objective canonical Cloud and Upbit READ_ONLY relay evidence to the existing RealReadOnlyObservability and LiveReadinessSourceReaders contracts while keeping unavailable evidence fail-closed."
 architecture_impact:
   acknowledged: true
   analysis: "This read-only wiring extends the existing production composition root with canonical PAPER/runtime-safety evidence readers. It reuses LiveReadinessSourceProvider and LiveReadinessGate, adds no evaluator, activation path, broker credential path, order path, or cross-mode accounting, and leaves unavailable evidence fail-closed."
@@ -15,6 +15,9 @@ architecture_impact:
     - .aipos/architecture.md
     - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
     - apps/cloud/src/runtime.ts
+    - apps/cloud/src/closedLearningProductionRuntime.ts
+    - apps/cloud/src/realReadOnlyRuntimeMonitor.ts
+    - services/upbit-readonly/server.js
     - apps/cloud/src/liveReadinessSourceProvider.ts
     - apps/cloud/src/liveReadinessGate.ts
 architecture:
@@ -28,7 +31,7 @@ reader_classification:
   paperAutoLearning: CANONICAL_PRODUCTION_SOURCE_EXISTS
   runtimeSafety: CANONICAL_SOURCE_EXISTS_BUT_PARTIAL_READ_ONLY_PROJECTION
   shadowReplay: CANONICAL_SOURCE_EXISTS_BUT_NOT_WIRED_BY_DEFAULT
-  realAccountMonitor: UNAVAILABLE_EXTERNAL_READ_ONLY_DEPLOYMENT
+  realAccountMonitor: CODE_WIRED_TO_CANONICAL_READ_ONLY_RELAY_RUNTIME_TOKEN_AND_DEPLOYMENT_EVIDENCE_PENDING
   governance: UNAVAILABLE
   tradePermission: UNAVAILABLE
   riskAuthority: UNAVAILABLE
@@ -39,7 +42,7 @@ reader_classification:
   workflows: UNAVAILABLE_EXACT_HEAD_RUNTIME_EVIDENCE
   prohibitedFinancialMutationScan: UNAVAILABLE_RUNTIME_SCAN
   environmentFingerprint: UNAVAILABLE_CANONICAL_RUNTIME_SOURCE
-  accountFingerprint: UNAVAILABLE_EXTERNAL_ACCOUNT_SOURCE
+  accountFingerprint: CODE_WIRED_TO_HMAC_BOUND_READ_ONLY_RELAY_FINGERPRINT_RUNTIME_EVIDENCE_PENDING
   riskLimits: UNAVAILABLE_LIVE_POLICY_SOURCE
   activationState: UNAVAILABLE_READ_ONLY_ACTIVATION_SOURCE
   activationLeaseState: UNAVAILABLE_READ_ONLY_LEASE_SOURCE
@@ -52,21 +55,27 @@ safety:
 scope:
   - paper_auto_learning_readiness_from_existing_cloud_paper_heartbeat
   - partial_runtime_safety_projection_with_unknown_completeness
-  - focused_production_composition_regression
+  - canonical_upbit_read_only_account_summary_to_existing_cloud_real_read_only_provider
+  - fresh_account_fingerprint_and_bounded_real_read_only_observability
+  - focused_production_composition_and_fail_closed_regressions
 prohibited:
   - new_readiness_evaluator
   - hardcoded_readiness_pass
   - live_activation_or_lease_issuance
   - order_cancel_withdrawal_or_transfer
-  - broker_credentials_or_private_api
+  - direct_broker_credentials_or_private_api_from_cloud_runtime
   - risk_trade_permission_or_governance_mutation
 acceptance:
   - canonical_paper_runtime_changes_are_reflected
   - stale_failure_disconnected_and_missing_paper_evidence_fail_closed
   - partial_runtime_safety_never_claims_fresh_complete_evidence
   - existing_live_readiness_gate_remains_the_only_policy_evaluator
-  - unavailable_external_readers_remain_unknown
-  - production_composition_root_wires_the_reader
+  - only_authenticated_get_of_canonical_upbit_read_only_account_summary_is_used
+  - only_valid_account_summaries_within_existing_90_second_freshness_bound_are_connected_and_fresh
+  - missing_token_stale_malformed_auth_and_relay_failures_never_become_ready
+  - same_canonical_summary_wires_existing_real_read_only_get_and_live_readiness_readers
+  - reconciliation_stays_unknown_without_a_canonical_account_to_ledger_baseline
+  - unavailable_non_account_external_readers_remain_unknown
   - no_authority_invariant_changes
 validation:
   focused: PASS_40_OF_40
@@ -88,12 +97,40 @@ implementation_head: 9ee56c1d3a8e4a37d34c785e0ce895af1819ab3c
 merge_sha: 93d9165537bb33440b6cb5488aa8d34e76f1e70b
 post_merge_main: 93d9165537bb33440b6cb5488aa8d34e76f1e70b
 next: "Continue Issue #659 LIVE_READINESS_ONLY by wiring only objective canonical READ_ONLY/exact-head/owner evidence into the existing provider; unavailable evidence remains UNKNOWN and no LIVE authority is granted."
+
+read_only_relay_continuation:
+  pull_request: 3530
+  branch: codex/issue-659-postmerge-state-20261212
+  base_commit: dc17db617d8cd9a32b96abbde37ef675f5d7da89
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  implementation:
+    - "Add only masked credential hint and HMAC-SHA256 account fingerprint to the sanitized Upbit summary."
+    - "Poll loopback GET /api/v1/account/summary every 30 seconds with a 90-second freshness ceiling and the existing bridge bearer; no broker key enters Cloud."
+    - "Wire the same bounded source to the existing REAL_READ_ONLY GET endpoint and realAccountMonitor/accountFingerprint readiness readers in both production composition roots."
+    - "Keep reconciliation UNKNOWN, all mutation counters zero, and all authority invariants fixed."
+  evidence:
+    focused_cloud_tests: PASS_13_OF_13
+    relay_service_tests: PASS_21_OF_21
+    focused_typescript_check: PASS
+    focused_typescript_emit: PASS
+    full_repository_typecheck: BLOCKED_MINIMAL_ENVIRONMENT_MISSING_WORKSPACE_DEPENDENCIES
+    security_gate: BLOCKED_MINIMAL_ENVIRONMENT_MISSING_LICENSE_METADATA
+    production_relay_token_and_runtime_evidence: UNKNOWN_NOT_READ_OR_DEPLOYED
+    changed_test_fixture_secret_scan: PASS_ZERO_FINDINGS
+    prior_exact_head_7EA49703_ci: FAIL_SECURITY_GATE_FOUND_2_TEST_FIXTURE_LITERALS
+    prior_head_fix: "Replaced the two non-secret bridge-token fixture literals with the scanner's explicit test placeholder; target test 5/5 and changed-file secret scan pass."
+    exact_head_ci: PENDING_RECHECK_AFTER_FIX
+    independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
+  next: "Publish the scanner-clean test-fixture correction and updated failure evidence to the existing Draft PR, then verify exact-head CI. Keep Draft; do not deploy, merge, access credentials, or claim live runtime evidence."
 safety_surface_followup:
   source: "Existing Issue #659 acceptance: order path stops at REHEARSAL_ONLY/WOULD_SUBMIT, no real submit/cancel, and fail-closed mutation boundary. Related completed guard contracts: WO-0035 and WO-0036."
   branch: codex/issue-659-order-rehearsal-safety-20261212
   base_sha: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
   implementation_commit: e9dab1e29c9fdfc7f5c16f1f2901438a689b7ddf
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: MERGED_EXACT_HEAD_CI_PASS
+  pull_request: 3529
+  exact_head_sha: 00e8a47aedbaf55a9be0cc25554271e14d6c1084
+  merge_sha: dc17db617d8cd9a32b96abbde37ef675f5d7da89
   prior_art:
     - "PR #646 merged the dormant Upbit authenticated execution foundation and a delegated adapter; its current repository factory was not production-wired."
     - "PR #692 merged a dormant generic execution boundary, preserving idempotency and fake-adapter rehearsal without a real broker transport."
@@ -129,5 +166,13 @@ safety_surface_followup:
     work_order_provenance: PASS
     aipos_evidence_integrity: PASS
     architecture_change_lifecycle: PASS
+    exact_head_ci: PASS_7_OF_7
+    exact_head_independent_review: PASS_NO_ACTIONABLE_FINDINGS
+    post_merge_main_ci_run_48945904964: PASS
+    post_merge_actual_paper_run_48945904981: PASS
+    android_stable_release_trigger_run_48945905148: FAILURE
+    android_stable_release_build_run_48946849190: FAILURE_MAVEN_CENTRAL_429_PREPUBLISH
+    android_stable_release_target_after_failure: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
+    android_stable_release_retry: NOT_REQUESTED_PUBLISHING_IS_OUT_OF_SCOPE
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; actual broker submit/cancel and credential execution remain prohibited by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085."
-  next: "Open a Draft PR after AIPOS checks and run exact-head GitHub CI. Do not connect an actual order endpoint, change WO-0051, or claim real-account reconciliation/recovery evidence."
+  next: "The safety-surface follow-up is merged. Do not connect actual Upbit create/cancel endpoints or credential execution: WO-0051, WO-0035/0036, and the OWNER decision on PR #1085 block them. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN."
