@@ -58,7 +58,7 @@ O2 rename the three workflows and their lookups in one rehearsed PR, O3 clean up
 
 ## 6. O2 status (2026-12-12; GitHub checked)
 
-The O1 table above remains the inventory snapshot from 2026-12-03. O2 is on branch `codex/wo-ops-20261212-oracle-o2`, based on main `18da355d882cd13429fa6a65f96fb69d70e8c645`. PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) is `OPEN / DRAFT`, head `6be4f8a68198b3767014a9a164c1c45ab98c0688`; the PR remains unmerged and no reviewer was requested per owner direction.
+The O1 table above remains the inventory snapshot from 2026-12-03. O2 PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) merged at 2026-12-12T11:50:58Z as `cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`. The three Oracle-named workflows now have provider-neutral PAPER Host names on main; the runner and helper path remain unchanged.
 
 - Proposed workflow names/files: `PAPER Host Release` (`paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The runner label `nusa-paper-host` is unchanged.
 - `deployment-convergence-receipt.yml` now looks up a completed successful `PAPER Host Release` run at the exact requested SHA. Its schema-v2 `oracle_paper_release` component key remains for compatibility.
@@ -66,8 +66,15 @@ The O1 table above remains the inventory snapshot from 2026-12-03. O2 is on bran
 - The workflow authority baseline records the renamed jobs with their existing read-only, secret-free authority. Release safety guards and host helper paths remain unchanged.
 - No workflow was dispatched; no host, secret, Cloudflare code, or deployment setting was accessed or changed. Exact-head CI and any later review/merge decision remain separate gates.
 
-## 7. O3 status (2026-12-12)
+## 7. O3 status (2026-12-12; current readback)
 
-The owner started the next staged action by replying `다음`. The documentation portion of O3 renamed the runbooks to `paper-host-operations-runbook.md` and `paper-host-health-guard.md` and updated their test path references. PR [#3527](https://github.com/cinamoncandy/NUSA/pull/3527) is `OPEN / DRAFT` against O2 branch `codex/wo-ops-20261212-oracle-o2`, starting at its exact head `6be4f8a68198b3767014a9a164c1c45ab98c0688`. PR #3525 remains open and Draft; GitHub reported `mergeable=false` for both PRs at O3 creation. The three old-name workflows remain on `main` until O2 is merged.
+The owner started O3 by replying `다음`. The documentation changes rename the two runbooks to `paper-host-operations-runbook.md` and `paper-host-health-guard.md` and update their test references. PR [#3527](https://github.com/cinamoncandy/NUSA/pull/3527) is still Open / Draft and targets `main`. O2 #3525 has merged. Current main at the latest readback was `3add88b3127d23defc487839835f7162617e5be9`; PR #3527's previously read head was `6555f8f5fa7746bbe8a658c999a52067c1aa7997`. No combined status checks were reported, and the only observed `pull_request_target` run was the GitHub Event Bridge with `startup_failure`; no exact-head test result is claimed.
 
-The four deleted diagnostic workflow files still have stale GitHub Actions registrations: Oracle OCI Credential Diagnostic, Oracle SSH Noauth Diagnostic, Oracle Connectivity Diagnostic, and Oracle Cloudflare Tunnel Diagnostic. The work order reserves deletion of these registrations and their run histories for an OWNER action in the GitHub UI. No registration or run was deleted in O3; that cleanup remains pending an explicit action-time OWNER decision and signed-in GitHub session.
+Owner UI cleanup readbacks are partial:
+
+- `Oracle SSH Noauth Diagnostic`: the owner's workflow filter showed 0 run results after the delete action.
+- `Oracle Cloudflare Tunnel Diagnostic`: the workflow page returned Not found / workflow does not exist.
+- `Oracle Connectivity Diagnostic`: 3 runs were visible before the owner action; no after-action readback is available.
+- `Oracle OCI Credential Diagnostic`: no after-action readback is available.
+
+The OWNER performed any UI deletion actions; Codex did not delete workflow registrations or runs. O3 remains incomplete until the two unverified diagnostics and their run histories are confirmed absent and #3527 receives current-main/exact-head readiness checks. No host access, workflow dispatch, secret access, Cloudflare account action, merge, release, or deployment occurred.
