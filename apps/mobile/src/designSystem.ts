@@ -116,13 +116,12 @@ export const latticePalette = Object.freeze({
   fill: "#7CE3B0",
 });
 
-/** Orbit sphere (궤도B, owner 2026-12-12): lime orbit and market grains on white, over near-black. Lime is the market-tick colour; ice stays the decision colour, pink the order colour, mint the fill colour. */
-export const orbitPalette = Object.freeze({
+/** Dot sphere (구체B, owner 2026-12-12): lime is the market-tick colour, aqua the leading edge of its wave, white the rim and tail. Ice stays the decision colour, pink the order colour and mint (latticePalette.fill) the fill colour. */
+export const spherePalette = Object.freeze({
   lime: "#C4F54A",
+  aqua: "#78EBEB",
   white: "#F4F4F2",
   dotFront: "#E1EBD7",
-  rim: "#F4F4F2",
-  glow: "#D6FA96",
 } as const);
 
 export const wavePalette = Object.freeze({
