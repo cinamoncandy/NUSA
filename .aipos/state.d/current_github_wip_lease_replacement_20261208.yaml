@@ -1,0 +1,15 @@
+current_github_wip_lease_replacement_20261208:
+  work_order: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
+  status: READY_FOR_REVIEW_CANDIDATE_DISABLED
+  branch: codex/github-wip-lease-replacement-20261208
+  pull_request: 3492
+  implementation_commit: 621efa434b5713ea507f6614af8ab259ee501003
+  base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
+  owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
+  scope: "Manual GitHub Actions status/claim/renew/release with explicit first-claim bootstrap, fixed 2-slot cap, 1-hour TTL, encrypted request-ID idempotency, non-force Git-ref compare-and-swap, AES-256-GCM payloads, and a 7500/8192 receipt warning/cap. Existing Cloudflare coordinator and callers remain unchanged."
+  validation: "Implementation commit 621efa434b5713ea507f6614af8ab259ee501003: focused tests 26/26 PASS on Node 24.22.3; all five preflight constituent scripts PASS directly; AIPOS strict YAML 942 files, workflow authority map (58), action pins, syntax, and diff checks PASS. pnpm wrapper was stopped before full 911-package install at 181 MiB free; temporary artifacts removed and 1.3 GiB restored. Exact-head GitHub CI is pending; validate:full/build/full tests not run."
+  independent_review: "Claude review of prior HEAD d84444075f0db45ea5ec35916202525f6db23734 found missing-ref reinitialization and receipt-capacity recovery P2s. The implementation commit addresses missing-ref initialization with explicit bootstrap and documents/warns on capacity recovery. Fresh review required on the new PR head."
+  mutation_enabled: false
+  live_claim_created: false
+  next: "Push the validated remediation to existing PR #3492, then confirm its exact-head CI and obtain fresh Claude review. Keep PR Draft and mutation disabled. Owner must verify protections and prepare the separately reviewed key-rotation recovery migration before any coordination use. Enablement, shadow/equivalence, and cutover require separate owner decisions."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -1,0 +1,64 @@
+name: GitHub WIP Lease
+
+# Manual owner-controlled coordination only. This is not a scheduler and does not dispatch work.
+# Mutation stays disabled until the owner has verified repository protections and explicitly sets
+# NUSA_GITHUB_WIP_LEASE_ENABLED=true. It does not replace or disable the existing Worker path.
+# A missing state ref fails closed; only an explicit first-claim bootstrap variable may initialize it.
+# The owner must remove NUSA_GITHUB_WIP_LEASE_BOOTSTRAP immediately after verifying the initial ref.
+# The environment encryption key is configured separately by the owner. Inputs, state, and receipts
+# are ciphertext only; timing, actor, ref activity, commit count, and approximate payload size remain public.
+on:
+  workflow_dispatch:
+    inputs:
+      request_envelope:
+        description: "Owner-generated encrypted request. Never put lease details here as plaintext."
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  wip-lease:
+    name: Owner-controlled WIP/Lease state
+    if: github.repository == 'cinamoncandy/NUSA' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: nusa-wip-lease-state
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+      GITHUB_REF: ${{ github.ref }}
+      GITHUB_RUN_ID: ${{ github.run_id }}
+      INPUT_REQUEST_ENVELOPE: ${{ inputs.request_envelope }}
+      NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
+      NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: ${{ vars.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP }}
+    steps:
+      - name: Require owner, canonical repository, and main ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "cinamoncandy/NUSA" || { echo "::error::repository is not allowlisted"; exit 1; }
+          test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may run this workflow"; exit 1; }
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may trigger or rerun this workflow"; exit 1; }
+          test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::dispatch this workflow from main only"; exit 1; }
+          test -n "$INPUT_REQUEST_ENVELOPE" || { echo "::error::encrypted request is required"; exit 1; }
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Check out the dispatched main commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Apply the requested WIP/Lease operation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: ${{ secrets.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY }}
+        run: node scripts/github-wip-lease.js
