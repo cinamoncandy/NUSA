@@ -1,0 +1,70 @@
+id: WO-OPS-20261209-CLOUDFLARE-S3B-RELEASE-GATE
+title: "Cloudflare removal S3b: switch deterministic Release to the audited Git control file"
+status: IN_PROGRESS
+created: 2026-12-09
+assignee: codex
+reviewer: "fresh independent AI review report on the exact final PR head, followed by explicit owner confirmation"
+owner_decision: >-
+  2026-12-09: owner said 'S3b 시작'; Draft implementation only, no Cloudflare deploy/promotion, Worker remains a temporary reversed read-only shadow, S4 separate.
+  2026-12-10: owner instruction 'ㅇ' authorized the recommended merge-actor restriction for S3b: the steady-state main update actor is the installed nusa-release-authority GitHub App. The settings change itself remains a human/environment action and has not been applied or verified.
+  2026-12-10: owner accepted a review-gate fallback because no separate eligible GitHub reviewer is available: a fresh read-only AI review session that did not implement the change must review the exact final PR head, and the owner must read and confirm its report. This substitutes for the work-order's non-author GitHub review requirement only; it does not create an official GitHub review or bypass any effective GitHub branch-protection rule.
+base_branch: main
+base_sha_at_start: ac8e78e05a53e2e68689840126015e4edfef955b
+implementation_branch: codex/wo-ops-20261209-cloudflare-s3b-release-gate
+objective: "Make config/release-control.json at the immutable audited base the authoritative fail-closed deterministic Release gate while retaining the existing Worker only as a temporary shadow that can add a validated explicit block but can never grant authority."
+prerequisite: "S3a path rule is merged; rehearsal workflow #3289 plus fix #3356 passed run 46138334043 with RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32. Before the first normal post-S3b Release, the owner must verify a main update-restriction ruleset permits only the installed nusa-release-authority App to merge PRs, while the existing required PR/status checks and no-bypass protection remain independently enforced. PR #3504 itself is a one-time protected-path bootstrap exception under S3a and remains owner-controlled."
+change:
+  - "Run the pure release-control gate twice: each run fetches config/release-control.json twice from AUDITED_BASE, fetches the checker and gate helper from the same immutable base, then reads current main after the second file read. Any API, size, parse, identity, safety, or stale-base doubt fails closed."
+  - "Replace authoritative Worker checks with bounded read-only Worker shadow observations. Only a valid exact-identity explicit freeze/HOLD refusal blocks; clear, unreachable, malformed, unauthorized, and mismatched responses never grant authority and are recorded as UNAVAILABLE when not trusted."
+  - "Before the gates, publish and read back a failure status on the exact head using a dedicated App token scoped only to statuses:write, so a previous same-head success cannot carry through a later gate attempt. Publish success only after both gates and the final PR/head/base/label recheck pass."
+  - "Arm cleanup before attempting the success-status write. If authorization publication was attempted but the exact audited-head merge is not verified, always publish and read back failure on that same head, including publication, gate, preflight, failure, and cancellation paths. Do not revoke after a verified merge."
+  - "Protect scripts/release-control-gate.js and scripts/release-control-worker-shadow.js in the S3a path rule; update synthetic tests for worker classification, wiring, gate order, and authorization invalidation."
+  - "Use the dedicated nusa-release-authority App token as the only normal main update actor. The owner must configure a main-targeted Restrict updates ruleset whose only bypass actor is that App with pull-request-only bypass; keep the existing required PR/status checks and no-bypass protection separate and unchanged."
+  - "Update the S3 design and AIPOS handoff with exact validation evidence and clearly mark the first live S3b workflow run as pending until an owner-approved hand merge."
+not_changed:
+  - "No Worker/Cloudflare code, Durable Object, Cloudflare workflow, secret, deployment, promotion, host, order, capital, risk limit, or authority threshold is changed."
+  - "Do not remove any of the five Cloudflare workflows or apps/autopilot code in S3b; that work remains S4 after at least 20 further reversed-shadow decisions and owner confirmation."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, release serialization, exact-head/base checks, required status context, and no-bypass protection remain unchanged."
+  - "No GitHub branch-protection or ruleset setting is changed by this PR; the steady-state App-only main update rule is an owner-verified prerequisite, not a claimed implementation result."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: release-control
+acceptance:
+  - "Both authoritative gate evaluations read exactly twice from AUDITED_BASE and bind the post-second-read main SHA, exact PR identity, safety facts, and the immutable audited base; no PR-head file or artifact is read."
+  - "Worker BLOCK is accepted only for exact identity, status 409, recognized explicit active-freeze/HOLD code, and matching safety facts; every other invalid/unreachable result is UNAVAILABLE and cannot override the Git file decision."
+  - "A prior same-head success is first superseded by a failure status from nusa-release-authority[bot], and the same failure status id is read back with positive integer id, exact context, URL, target, state, and creator."
+  - "The replacement success status is published only after gates 1 and 2 and the final exact-head/base/label recheck; every attempted but unverified authorization triggers an always() cleanup armed before the status POST, which must post and read back failure."
+  - "The protected path rule includes the gate and Worker-shadow helper; no workflow other than the canonical Release workflow and dispatch-only rehearsal wires the gate."
+  - "The 32-case rehearsal remains green; focused gate, Worker-shadow, path-rule, Release-workflow, canonical-authorization, sticky-HOLD, and rehearsal tests pass; action pins/inputs, workflow authority map, AIPOS, YAML, embedded Bash syntax, and diff checks pass."
+  - "Exact-head GitHub CI completes with no required failures; a fresh read-only AI review session that did not implement the change reports on the exact final PR head; and the owner reads and explicitly confirms that report. Keep Draft until all three are complete. Record the report's exact SHA, scope, findings, tests, and limitations in the PR. This is technical review evidence, not an official GitHub approval; any effective GitHub-required review still applies. PR #3504's protected-path bootstrap remains an owner-only, one-time exception: confirm the exact head has no stale successful nusa/release-authorized status, ensure no other merge is in flight, record the narrow settings-change window in the PR, merge only #3504, and immediately restore required PR/status/no-bypass protections. Then configure and read back the App-only main update ruleset before any normal Release use."
+  - "Record the first real post-switch audit run only after the owner has read back the App-only main update ruleset; verify that Cloudflare deployment and promotion were not triggered by S3b. No Cloudflare deploy/promotion is run as part of this work order."
+owner_merge_path: >-
+  Normal main updates are restricted to the installed nusa-release-authority App through a dedicated main-targeted Restrict updates ruleset with pull-request-only App bypass. Existing required PR/status checks and no-bypass protection remain separate and unchanged. The owner must verify the effective settings in GitHub before the first normal Release run; the connected GitHub API cannot read them.
+  S3a intentionally makes PR #3504 a one-time protected-path bootstrap: deterministic Audit returns NO_ACTION, so after exact-head CI, a fresh independent AI review report on that exact head, and the owner's recorded confirmation, the owner must perform the exact-PR, time-bounded settings exception, verify there is no stale successful nusa/release-authorized status on this head and no other merge is in flight, record the start/end window in the PR, merge only #3504, then immediately restore required PR/status/no-bypass protections and the App-only update rule. If those controls cannot be configured or verified, keep the PR blocked and choose a different authorization model. Future PRs actually caught by S3a require their own owner-approved narrow exception; this does not grant a blanket human merge route. This review fallback does not override any effective GitHub-required review. The agent does not change GitHub settings, mark Ready, approve, merge, or deploy.
+verification:
+  focused:
+    - "node --test tests/release-control-gate.test.js tests/release-control-worker-shadow.test.js tests/release-control-authority-workflow.test.js tests/release-control-path-rule.test.js tests/canonical-release-authorization-contract.test.js tests/audit-authorization-reread-retry.test.js tests/release-authority-single-engine.test.js tests/autopilot-deterministic-audit-release.test.js tests/autopilot-sticky-hold-control-plane.test.js tests/release-control-rehearsal.test.js"
+    - "Run the dispatch-only rehearsal; it must emit RELEASE_CONTROL_REHEARSAL_RESULT PASS cases=32 without secrets, status writes, merges, or Worker calls."
+  repository:
+    - "Run Node 24 runtime/preflight components, workflow action input and pin validators, workflow authority-map validator, AIPOS YAML/provenance/drift/conformance/index validators, safety validators, embedded Bash syntax, and git diff --check."
+  exact_head:
+    - "Require exact-head CI and a fresh independent AI review report on the exact final PR head, followed by explicit owner confirmation. The report must identify its SHA, scope, findings/evidence, tests, and limitations, and must come from a review session not used for implementation. This substitutes only for the work-order non-author GitHub review gate; it does not bypass any actual GitHub branch-protection rule. The first real workflow execution is a separate owner-triggered verification after merge."
+    - "At PR head 76cd7d77cd7546453a17377199d9ece56913efd4, CI 48307965866, Actual PAPER 48307965789, Activation 48307965916, Transport 48307965891, Capability 48307965854, and Broker 48307965872 all passed; optional causal checks were skipped. The evidence-only successor requires its own exact-head CI."
+unverified:
+  - "No actual workflow_dispatch/repository_dispatch, GitHub commit-status mutation, audit/release run, Cloudflare deploy or promotion, or production/host action is run by the implementation agent."
+  - "A follow-up defense-in-depth change binds each canonical merge attempt to the exact latest success status id, context, target URL, status URL, and creator emitted by that same workflow run. This does not make GitHub commit statuses expire. The owner selected the App-only steady-state main update direction on 2026-12-10, but the ruleset has not been applied/read back; the P1 remains open until enforcement is verified. The one-time protected-path bootstrap for #3504 is a separate owner-controlled exception."
+  - "The GitHub App connection cannot read the branch-protection endpoint (403), and the Rulesets read returned an empty list; no branch-protection settings were changed. The visible collaborator listing showed cinamoncandy only, but it does not prove every installed App's merge permissions or the effective classic protection configuration."
+  - "No official PR review is recorded. Earlier review memos do not satisfy the amended gate; a fresh independent AI review report for the published final HEAD and explicit owner confirmation remain pending. The report is technical evidence, not a GitHub approval."
+architecture_impact:
+  acknowledged: true
+  analysis: "The implementation changes the canonical GitHub release-authorization workflow and its pure gate/shadow helpers. This review-policy amendment only updates the acceptance evidence in AIPOS and the S3 design; it adds no runtime, trading, host, or Cloudflare deployment architecture and leaves all safety authority invariants unchanged."
+  references:
+    - .aipos/architecture.md
+    - .aipos/AI_HANDOFF_CONTRACT.md
+    - docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md
+    - .aipos/work-orders/WO-OPS-20261120-CLOUDFLARE-S3A-PATH-RULE.yaml

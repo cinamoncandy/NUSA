@@ -1,0 +1,15 @@
+current_alpha_lab_status_v2_export_20261201:
+  work_order: WO-RESEARCH-20261201-CODEX-ALPHA-LAB-STATUS-V2-EXPORT
+  pull_request: 3377
+  branch: codex/alpha-lab-status-v2-20261201
+  status: EVIDENCE_PUSHED_CI_PENDING
+  test_commit: 436eb6b72d103a5eaadcdb981d40e9efc768ce41
+  base_sha: 358fa133a340f1ab5b56375d3024f72b4ab28cf0
+  local_sync_commit: de310d4742481e8fdd733cd12861a43249bce080
+  last_checked_main_sha: 9d9d201f81fd4c62ac884ac85e9bf60a802a42b0
+  validation: "Current-main synced exporter/v1/registry/cohort command 86/86 PASS, including all requested synthetic guard-negative cases. Six newly targeted guard-removal mutations were killed; the earlier 13/13 result was limited to a separate probe set and omitted these guards. Combined recorded result is 19/19 targeted probes, not exhaustive mutation coverage. Node checks and git diff --check pass. AIPOS provenance, drift, cross-AI conformance, and CURRENT_TRUTH tests (6/6) pass. The standard js-yaml validator could not run because js-yaml is absent; PyYAML syntax-parsed all 864 .aipos YAML files. No dependency install was attempted. pnpm preflight not retried after the recorded ENOSPC/npm failure."
+  resolved_blocker: "Main includes #3361 and #3382; current E1 MARKET_RE accepts KRW-A. A temp-directory test now registers and reads back the full synthetic 56-market universe. No real registration or market data used."
+  test_followup: "Renamed the earlier checkpoint digest test to identify registrationSha256 specifically. Added matching-but-wrong per-file JSONL digest => CHAIN_UNVERIFIED; consistent rawJsonl/file-digest updates with stale row-chain or re-chained noncanonical row.day; published fromDay/okDays mismatch; and same-length one-market registry-universe replacement. Six isolated mutations of these exact guards were killed. Earlier 13/13 probes were a separate, narrower set; together the recorded sets are 19/19 targeted, not exhaustive."
+  next: "Verify the current PR HEAD and exact-head check metadata without opening artifacts, then obtain a fresh non-author review. Keep Draft."
+  owner_authorization: "Standard PR push may trigger the existing WO-0059 public-ticker workflow once; owner explicitly allowed that run and prohibited opening CI artifacts."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

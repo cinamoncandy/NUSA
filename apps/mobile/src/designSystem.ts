@@ -103,54 +103,106 @@ export const calmPalette = Object.freeze({
   loss: "#FF5C5C",
 } as const);
 
-/** Wave palette (Now tab wave and the app accent, owner-chosen 2026-10-26): blue, cyan and violet light, pink only for my PAPER orders. */
+/** Wave palette (Now tab wave and the app accent, owner-chosen 2026-10-26): since UI v8 the lattice ice family (keys keep their old names), pink only for my PAPER orders. */
+/** Colours of the lattice sphere on 지금 (design E): the lit-white, ice and edge tints. */
+export const latticePalette = Object.freeze({
+  white: "#F4F8FB",
+  edge: "#E8EEF4",
+  back: "#C9D4DE",
+  ice: "#BFE9FF",
+  flash: "#FFFFFF",
+  markerFill: "#0B0D10",
+  /** Mint: a real fill and healthy status only (colour-meaning rule, owner 2026-12-08: ice = decision, pink = order, mint = fill/healthy, red = loss/halt, amber = attention). */
+  fill: "#7CE3B0",
+});
+
 export const wavePalette = Object.freeze({
-  blue: "#4F7BFF",
-  cyan: "#3FD3FF",
-  violet: "#A855FF",
+  // UI v8 lattice language (owner 2026-11-27: "구체에 따라 모든 디자인을 리뉴얼"): the former blue/cyan/violet light is retuned to the
+  // sphere's ice tones; pink stays only for my PAPER orders.
+  blue: "#8FD3F2",
+  cyan: "#BFE9FF",
+  violet: "#D7E6F0",
   pink: calmPalette.order,
-  deepBlue: "#5A6EFF",
-  lilac: "#BE78FF",
-  glow: "#7866FF",
-  idle: "#787890",
+  deepBlue: "#6FA9C8",
+  lilac: "#C9D4DE",
+  glow: "#BFE9FF",
+  idle: "#6E7A86",
 } as const);
 
-/** Island palette (owner-approved island design 2026-10-28; NUSA means "island"): violet to blue to cyan light on near-black, soft white/pink/blue summit glow. */
+/** Island palette (owner-approved island design 2026-10-28; NUSA means "island"): since UI v8 white to ice blue on near-black (key names kept), soft white/pink/blue summit glow. */
 export const islandPalette = Object.freeze({
-  ground: "#090A13",
-  violet: "#7C54FF",
-  blue: "#4F7BFF",
-  cyan: "#46D7FF",
-  star: "#C8CDFF",
-  horizon: "#78DCFF",
-  reflection: "#C8D7FF",
+  // UI v8: retuned to the lattice ice tones (the stopped islands on 선물 read as the same family as the sphere).
+  ground: "#05080D",
+  violet: "#FFFFFF",
+  blue: "#8FD3F2",
+  cyan: "#BFE9FF",
+  star: "#D7E6F0",
+  horizon: "#BFE9FF",
+  reflection: "#D7E6F0",
   summitCore: "#FFFFFFE6",
-  summitPink: "#FF5FA266",
-  summitBlue: "#96BEFF66",
+  summitPink: "#F4F8FB55",
+  summitBlue: "#BFE9FF66",
 } as const);
 
 /**
  * AI island look (owner-chosen 2026-10-29, "AI스럽고 미래지향적이고 세련되게"): a deep navy ground with a faint coordinate grid, frosted
- * glass panels, one violet-blue-cyan light and a monospaced instrument face for numbers. One motion rule for every transition.
+ * glass panels, one ice light (UI v8; was violet-blue-cyan) and a monospaced instrument face for numbers. One motion rule for every transition.
  */
 export const aiIslandPalette = Object.freeze({
-  ground: "#05060D",
-  groundGlow: "#14123A",
-  grid: "rgba(120,140,255,0.06)",
-  glass: "rgba(255,255,255,0.045)",
-  glassEdge: "rgba(255,255,255,0.08)",
-  glassStrong: "rgba(255,255,255,0.07)",
-  navGlass: "rgba(14,16,36,0.86)",
-  navActive: "rgba(138,107,255,0.30)",
-  accentStart: "#B7A4FF",
-  accentMid: "#5B86FF",
-  accentEnd: "#4FE0FF",
-  chipFill: "rgba(79,224,255,0.08)",
-  chipEdge: "rgba(79,224,255,0.28)",
-  idleFill: "rgba(140,146,184,0.08)",
-  idleEdge: "rgba(140,146,184,0.28)",
-  label: "#7E86AE",
-  traceIdle: "rgba(140,146,184,0.22)",
+  // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
+  ground: "#05080D",
+  groundGlow: "#0B1520",
+  /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
+  aurora: "rgba(143,211,242,0.16)",
+  auroraLow: "rgba(162,173,184,0.07)",
+  grid: "rgba(191,233,255,0.16)",
+  /** Ambient top glow that follows the system state (mint healthy, amber attention, red halted, grey unknown). */
+  glowMint: "rgba(124,227,176,0.16)",
+  glowAmber: "rgba(255,194,102,0.16)",
+  glowRed: "rgba(255,92,92,0.18)",
+  glowNeutral: "rgba(162,173,184,0.08)",
+  glass: "rgba(244,248,251,0.035)",
+  glassEdge: "rgba(191,233,255,0.10)",
+  /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
+  glassTopEdge: "rgba(255,255,255,0.26)",
+  glassSheen: "rgba(255,255,255,0.04)",
+  /** AI glass (owner 2026-12-08): a gradient edge that is bright where light hits (top left), fades through the middle and picks up a cool ice glow at the far corner. White and ice only. */
+  glassEdgeLit: "rgba(255,255,255,0.58)",
+  glassEdgeMid: "rgba(191,233,255,0.08)",
+  glassEdgeFar: "rgba(191,233,255,0.30)",
+  /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
+  /**
+   * Liquid glass (owner 2026-12-12): a specular catch at the top RIGHT corner, a soft diagonal light streak and a faint lower rim, all white.
+   * Readability fix (2026-12-12): the catch sat at the top left, right behind each panel's label, and pushed small labels to about 2:1.
+   * It now lives in the corner that holds no text and is weaker; NUSA_UIUX_RULES R-C3 and tests/mobile-glass-readability.test.js keep it there.
+   */
+  glassSpecular: "rgba(255,255,255,0.18)",
+  glassStreak: "rgba(255,255,255,0.04)",
+  glassRimLow: "rgba(255,255,255,0.07)",
+  glassBodyLit: "rgba(255,255,255,0.10)",
+  glassBodyMid: "rgba(255,255,255,0.015)",
+  glassBodyFar: "rgba(143,211,242,0.06)",
+  /** Two large soft ice lights behind the cards, so translucent glass has something luminous to pick up. */
+  orbMid: "rgba(143,211,242,0.075)",
+  orbLow: "rgba(191,233,255,0.06)",
+  glassStrong: "rgba(244,248,251,0.06)",
+  navGlass: "rgba(5,8,13,0.92)",
+  /** Frosted menu bar (owner 2026-12-08): translucent, so the screen content shows through where it scrolls under the bar. */
+  navFrost: "rgba(14,22,32,0.62)",
+  /** Tint laid over the blurred content inside the glass bar (lighter than navFrost, which sits on top). */
+  navBlurTint: "rgba(14,22,32,0.28)",
+  navActive: "rgba(191,233,255,0.16)",
+  /** The lit edge of the selected tab cell and the top edge of the bar (owner 2026-12-08: menu design upgrade). */
+  navEdge: "rgba(191,233,255,0.34)",
+  accentStart: "#BFE9FF",
+  accentMid: "#8FD3F2",
+  accentEnd: "#8FD3F2",
+  chipFill: "rgba(191,233,255,0.06)",
+  chipEdge: "rgba(191,233,255,0.26)",
+  idleFill: "rgba(162,173,184,0.08)",
+  idleEdge: "rgba(162,173,184,0.26)",
+  label: "#8A97A4",
+  traceIdle: "rgba(162,173,184,0.22)",
 } as const);
 
 /** The one motion rule: every transition takes the same time on the same curve; panels rise in a short stagger; the status dot breathes. */
@@ -163,20 +215,21 @@ export const aiIslandMotion = Object.freeze({
   breathMs: 2600,
 } as const);
 
-/** Aura palette (Learning tab): near-black ground with the wave blue/violet light and grain (was green until 2026-10-26). Presentation only. */
+/** Aura palette (Learning tab): near-black ground with the lattice ice light and grain (UI v8) (was green until 2026-10-26). Presentation only. */
 export const auraPalette = Object.freeze({
-  ground: "#09090E",
-  card: "#111118",
-  text: "#F1F1F6",
-  muted: "#9C9CB2",
-  deep: "#140B33",
-  mid: "#3B2BA8",
-  bright: "#6F7CFF",
-  neon: "#A88BFF",
-  unlit: "#2B2A40",
+  // UI v8 lattice language: Lab ground and light follow the sphere (ice, not violet).
+  ground: "#05080D",
+  card: "#0A1017",
+  text: "#E8F0F2",
+  muted: "#A2ADB8",
+  deep: "#0B1520",
+  mid: "#27455A",
+  bright: "#8FD3F2",
+  neon: "#BFE9FF",
+  unlit: "#1E2A35",
   loss: "#FF6A5C",
   attention: "#FFC266",
-  scrim: "rgba(9,9,14,0.62)",
+  scrim: "rgba(5,8,13,0.62)",
 } as const);
 
 /** calm-v1: the whole app shares the calm palette. Cards blend into the ground (no boxes), white is the normal and primary tone, amber is attention only and red is loss/halt only. Identical in light and dark. */
@@ -330,6 +383,16 @@ export const fieldHero = Object.freeze({
 
 /** Card / control corner radii for presenters that style in a static StyleSheet. Same values as the active theme's radii. */
 export const fieldRadii = Object.freeze({ md: 12, lg: 18, xl: 24 } as const);
+/**
+ * Glass surface (UI v9): the one look of a card or tile on the dark ground: a faint lit fill, a thin ice border and a brighter top edge.
+ * Shared so the tiles of every tab, the 기록 tiles and the Lab status card read as one family. No gradient library is needed.
+ */
+export const glassSurface = Object.freeze({
+  fill: "rgba(255,255,255,0.035)",
+  border: "rgba(191,233,255,0.16)",
+  topEdge: "rgba(255,255,255,0.26)",
+  radius: 22,
+} as const);
 
 export const fieldMotion = Object.freeze({
   settleMs: 500,

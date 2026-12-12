@@ -1,0 +1,78 @@
+id: WO-RESEARCH-20261128-CODEX-BREADTH-LOOK-WORKFLOWS
+title: "Codex: hosted-runner fetch and look workflows for the registered breadth filter (Track R)"
+status: IN_PROGRESS
+created: 2026-11-28
+assignee: codex
+reviewer: claude
+implementation_branch: codex/breadth-look-workflows-20261128
+implementation_base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+pull_request: 3359
+pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3359
+validated_code_head_sha: 184e617ccde447a1f625b6153544f319ec9b717f
+current_main_base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+main_sha_when_pr_opened: 859d218a8477f5f24c149d58dc64d392dc974e24
+owner_decision: "2026-11-28: large implementation work goes to ChatGPT/Codex; Claude designs, owns core functions and reviews (ADR-OPS-20261128-WORK-SPLIT). 2026-11-29: OWNER approves a default-branch workflow_run ledger writer on existing PR #3359 with issues:write as the sole write scope, to close the P1 result-retention/replay gap."
+spec:
+  - "Binding rules: docs/RESEARCH_PREREG_BREADTH_FILTER_2026-11-25.md and docs/RESEARCH_PREREG_AMENDMENT_2026-11-26_BREADTH_STAGED_LOOKS.md. Implement exactly what they say; never change a rule, market, cost, condition, seed or date. Where the documents are ambiguous, stop and ask in the PR."
+  - "One script scripts/alpha-lab/breadth-look.js with public `fetch <dir>` (public Upbit daily candles for the 56 registered markets, writes files plus a sha256 manifest with fetch time) and `look <L30|L60|L90|L183> <dir>` (computes that look once, using only held days up to the look's last day, prints and writes a hashed JSON result), plus internal guard and ledger-validation commands used by the workflows."
+  - "The dispatch workflow .github/workflows/research-breadth-look.yml is workflow_dispatch only (input: look name), GitHub-hosted, read-only, with no custom secrets, host access or release. It enforces the registered run time, strict L30 -> L60 -> L90 -> L183 progression, terminal FAIL stops, and one computation per look using the durable PR-comment ledger plus same-main run history while retained."
+  - "A separate .github/workflows/research-breadth-ledger.yml runs only from workflow_run completion on same-repository main, validates the source run and result artifact, and appends the result payload to the existing PR #3359 discussion. It is the only job with issues:write; the dispatch workflow remains read-only. PR comments are durable but remain editable/deletable by repository administrators; detectable corruption, gaps and duplicates fail closed."
+  - "No result is computed or shown before a look's run time; no interim return, drawdown or exposure number anywhere (blind rule)."
+change:
+  - "scripts/alpha-lab/breadth-look.js, .github/workflows/research-breadth-look.yml, .github/workflows/research-breadth-ledger.yml, .github/workflow-authority-map.json, tests/alpha-lab-breadth-look.test.js, this work order, its dedicated AIPOS state entry, and its handoff."
+not_changed:
+  - "Any host or app code, any other workflow, any pre-registration text, gate, threshold, limit or capital. The sole workflow authority addition is issues:write for the ledger writer job, approved by OWNER on 2026-11-29; no contents, actions or pull-requests write permission is added."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+validation:
+  - "Unit tests on synthetic candles: the date guard refuses early looks; a second run is refused; a known synthetic path gives the expected verdict for each of the seven conditions and the placebo count; the 10-eligible-market rule and the NO_INFORMATION_YET rule behave as written."
+  - "actionlint or the repository's workflow checks; node --check; no network in tests."
+acceptance:
+  - "Draft PR by Codex before 2026-12-05; non-author review by Claude; merge only through the release path or the owner."
+implementation_notes:
+  - "Follow-up: bind each fetch to an explicit LOOK and its own registered opening time and final held day. Delayed requests end at the following UTC midnight; reject post-window responses and input files, and future fetch timestamps. The dispatch workflow supplies LOOK. Upbit's exclusive to-boundary behavior has not been verified against the live endpoint; no real breadth data was requested. Synthetic and workflow-authority tests: 46/46 PASS; preflight and workflow authority, action-pin and action-input validators PASS. Prior exact-head CI results apply only to their recorded commits; the new head requires CI and non-author review."
+  - "Only the registered market symbols were sourced from the recorded pool fields plus KRW-BTC; no historical daily-candle values were read or used for this breadth study, and no breadth fetch/look was run. The separate Actual PAPER runtime CI may query a current public ticker but does not execute this study or supply its result."
+  - "Historical pre-follow-up guard in implementation commit 7f726256a4c46ce47ecb00abc06558589c432235: only an unexpired artifact from a successful workflow_dispatch run of this workflow on same-repository main counted as a prior result. This had a 90-day artifact-expiry gap and is superseded by the owner-approved ledger writer and fail-closed archive-window guard below."
+  - "OWNER approval on 2026-11-29 authorizes a durable ledger comment on existing PR #3359. The dispatch workflow stays read-only. The writer is a default-branch workflow_run handler, has no workflow_dispatch trigger, has no contents/actions/pull-requests write permission, verifies same-repository main provenance, and only creates an append-only result/UNKNOWN comment using issues:write. The token's repository-level issue-write scope is recorded in the authority map; runtime code uses only the fixed PR comment endpoint. Repository administrators can edit/delete comments."
+  - "The ledger stores each validated result payload and source run identity; it drives stage progression and blocks duplicate look attempts after the 90-day artifact/history retention window. If a computation ran but no valid result artifact can be archived, an INDETERMINATE marker blocks every later look. If the record is missing after artifact/history expiry, the archive-window guard refuses the look instead of allowing a rerun."
+validation_evidence:
+  base_sha: 9884340356e9320a38f6e2c08519c7f2749cd9cb
+  local:
+    - "Previous pre-review head c1d2ca109489c6e74f36c14e93217e838840715c had CI run 46218225302 and five companions pass; historical only."
+    - "Review-fix node --test tests/alpha-lab-breadth-look.test.js: PASS, 22/22; synthetic candles and mocked Upbit responses only, no network. The L90 synthetic fixture changes to DEFENSIVE_ONLY_PASS with 9,819 placebo wins after matching switch count from initial cash."
+    - "node --check scripts/alpha-lab/breadth-look.js and git diff --check: PASS."
+    - "Fixed-history follow-up at code head 4683163f5e4bbbf39a128c96ffce8e965c070afa rejects a registered market response that is HTTP 200 with an empty candle array; a mocked regression test pins UPBIT_EMPTY_MARKET_HISTORY."
+    - "CI=true XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight: PASS. node scripts/validate-workflow-authority-map.js: PASS (54 workflows)."
+    - "All six exact-head workflows on code head 4683163f5e4bbbf39a128c96ffce8e965c070afa succeeded: CI 46257420492, Actual PAPER Public-Market Runtime Evidence 46257420498, Read-only Broker Credential Integration 46257420494, Restricted LIVE Capability Surface Guard 46257420462, Restricted LIVE Activation Rehearsal 46257420469, and Restricted LIVE Transport Credential Readiness 46257420484. A later AIPOS evidence-only commit requires its own exact-head checks."
+    - "Five pnpm preflight components passed directly: runtime, repository portability, platform-independent tests, Android release contract, and AIPOS YAML. Workflow authority/action-pin, AIPOS provenance/drift/conformance, and architecture-truth validators also PASS."
+    - "pnpm run preflight and pnpm run aipos:* could not start because the sandbox denied creating its pnpm user-data directory. Equivalent Node validators were run directly; git status showed no dependency changes. `pnpm run validate:full` was not run."
+    - "First exact-head CI attempt 46241086115 on 14cf3b602 failed repository portability validation because these records contained a sandbox-specific absolute home path. The path was removed. All six exact-head workflows on validated code head 9d0f7c5bc succeeded: CI 46241321138, Actual PAPER Public-Market Runtime Evidence 46241321198, Read-only Broker Credential Integration 46241321117, Restricted LIVE Capability Surface Guard 46241321159, Restricted LIVE Activation Rehearsal 46241321075, and Restricted LIVE Transport Credential Readiness 46241321098."
+  data_boundary: "No historical daily-candle fetch or breadth look has been run; the run-time guards remain in place. A separate Actual PAPER runtime CI may query a current public ticker; it is not study input."
+  next: "Obtain a fresh non-author review on the latest exact head of Draft PR #3359. Do not run a real fetch/look, merge, release, or host/app work."
+review_followup:
+  owner_request: "2026-11-29: OWNER asked Codex to resolve the independent review findings on the existing Draft PR #3359."
+  resolutions:
+    - "P1: count all position transitions from the registered initial cash state, including the first entry, so the placebo's fixed switch count matches the transaction-cost model."
+    - "P2: treat HTTP 404 for a fixed registered market as a fetch failure, never as an empty candle history that silently changes the universe."
+    - "P1: treat HTTP 200 with an empty candle array for a fixed registered market as a fetch failure instead of saving an empty file that silently shrinks the registered universe."
+    - "P2: correct the stale AIPOS CI claim and record the review-fix code head with its successful exact-head CI evidence."
+  validation: "22/22 synthetic tests, node --check, diff check, workflow authority validation (54 workflows), and CI=true XDG_DATA_HOME=/tmp/nusa-pnpm-data pnpm run preflight PASS. Six exact-head workflows on code head 4683163f5e4bbbf39a128c96ffce8e965c070afa succeeded (CI 46257420492, Actual PAPER Public-Market Runtime Evidence 46257420498, Read-only Broker Credential Integration 46257420494, Restricted LIVE Capability Surface Guard 46257420462, Restricted LIVE Activation Rehearsal 46257420469, and Restricted LIVE Transport Credential Readiness 46257420484). An initial unconfigured pnpm invocation hit sandbox data-directory/TTY restrictions; the configured preflight passed. First exact-head CI attempt 46241086115 on 14cf3b602 failed repository portability validation because AIPOS notes contained a sandbox-specific absolute home path; the path was removed. No real fetch/look or historical candle read."
+latest_advisory_review:
+  source: "Owner-supplied OpenCode using DeepSeek; static/read-only advisory, not the separately required non-author review or GitHub approval."
+  reviewed_head: 5abb03bd77cc15d69518e94b86575177cdd54b6a
+  fixes_in_code_head: 184e617ccde447a1f625b6153544f319ec9b717f
+  verified_evidence_head_sha: bcaed4dd637f8d8c97d3f35946e97229df4925bd
+  findings_and_resolutions:
+    - "P2 provenance: require source head to be an ancestor of current main; fetch full history and record both source SHA and validated main SHA in result and INDETERMINATE ledger records."
+    - "P2 artifact visibility: retry the same artifact listing up to six times with 1/2/4/8/16 second waits. Only six successful empty reads produce INDETERMINATE; any API error or incomplete polling fails the writer. This bounds and reduces the race but cannot rule out visibility delay beyond the polling window."
+    - "P3 credential persistence: set persist-credentials=false on the dispatch workflow checkout."
+    - "P3 cancellation liveness: allow only explicitly cancelled prior jobs with no compute step to be non-participating; unknown shapes remain fail-closed."
+    - "Known trust/data limits remain: repository administrators can edit or delete PR-comment ledger records; raw manifests and candles are not retained. No signing key or additional storage surface was authorized."
+  local_validation: "On code head 184e617ccde447a1f625b6153544f319ec9b717f: 33/33 synthetic breadth tests pass; syntax, git diff check, runtime, platform-independent tests, repository portability, workflow authority, action pins/inputs, Android release contract, AIPOS YAML/provenance/drift/conformance pass. pnpm run preflight and validate:full not run because available disk was insufficient for another dependency install."
+  exact_head_ci: "PASS on evidence head bcaed4dd637f8d8c97d3f35946e97229df4925bd: CI 47543552977, Actual PAPER 47543552992, Broker 47543553023, Capability 47543552989, Activation 47543553129, and Transport 47543553019 all succeeded. This additional AIPOS evidence update creates a new PR head that must be checked separately."
+  data_boundary: "No fetch/look, market-data values, registry, evaluation result, CI log, or artifact accessed."
+  next: "Keep Draft; verify fresh exact-head CI and obtain the non-author review required by acceptance before any owner/release-path merge decision."

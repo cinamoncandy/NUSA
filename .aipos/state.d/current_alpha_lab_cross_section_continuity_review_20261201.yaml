@@ -1,0 +1,30 @@
+current_alpha_lab_cross_section_continuity_review_20261201:
+  work_order: WO-RESEARCH-20261128-CODEX-CROSS-SECTION-RECORDER
+  status: LOCAL_VALIDATED_PENDING_PUSH_AND_EXACT_HEAD_CI
+  branch: codex/cross-section-recorder-20261128
+  pull_request: 3361
+  reviewed_head: b90f45f9b23f7694fb34f716d3199155e653e84f
+  implementation_commit: eeae4c5468ab4c8bdecc0d81a65ca8cea6063581
+  scope: continuity_recovery_disposition_and_workflow_shell_regressions
+  review:
+    verdict: ACCEPT_WITH_P2
+    blocking_findings: 0
+    disposition: no_automatic_rebaseline_fail_closed_on_lost_history
+  verification:
+    recorder_tests: PASS_45_OF_45_SYNTHETIC_NO_MARKET_DATA
+    combined_tests: PASS_67_OF_67_SYNTHETIC_AUTHORITY_AND_AIPOS
+    mutation_probes: PASS_THREE_OF_THREE_GUARDS_CAUGHT
+    preflight_component_commands: PASS_RUNTIME_REPOSITORY_PORTABILITY_PLATFORM_TEST_ANDROID_RELEASE_AIPOS_YAML
+    preflight_wrapper: BLOCKED_PNPM_TRIES_MISSING_HOME_STORE_PATH
+    workflow_authority: PASS_53_WORKFLOWS
+    aipos_yaml: PASS_843_FILES
+    work_order_index: PASS_777_ORDERS
+    exact_head_ci: PENDING
+    non_author_review: REQUIRED
+    hosted_rerun_and_artifact_restore: NOT_VERIFIED
+  safety:
+    paper_only: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+  next: Push only after the updated state is committed; keep PR Draft; await exact-head CI and fresh non-author review. Do not register hypotheses or request Alpha Lab candles.

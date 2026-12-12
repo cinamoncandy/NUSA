@@ -217,7 +217,8 @@ test("Release preflights expected review blocks before merge API and keeps them 
   const preflightIndex = workflow.indexOf("Preflight protected-branch mergeability");
   const mergeIndex = workflow.indexOf("Canonical expected-head merge");
   assert.ok(preflightIndex >= 0 && mergeIndex > preflightIndex);
-  assert.match(workflow, /Revoke authorization if merge preflight blocks activation/);
+  assert.match(workflow, /Revoke authorization unless exact-head merge is verified/);
+  assert.match(workflow, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
 });
 
 test("a transient GitHub API failure in the merge step retries instead of ending the release path", () => {
@@ -228,4 +229,75 @@ test("a transient GitHub API failure in the merge step retries instead of ending
   assert.match(merge, /if ! pr="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/pulls\/\$PR_NUMBER" 2>\/dev\/null\)" \|\| ! jq -e \. /, "a failed read-back retries instead of exiting");
   assert.match(merge, /sha="\$EXPECTED_HEAD"/, "the merge stays bound to the exact audited head");
   assert.match(merge, /\[ "\$base" = "\$AUDITED_BASE" \]/, "the read-back still requires the audited base");
+});
+
+test("S3b Worker checks are read-only shadow observations and never fail the release job", () => {
+  const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
+  const shadowSteps = releaseJob.split(/\r?\n      - name: /).filter((step) => step.startsWith("Read reversed Worker release-control shadow"));
+  assert.equal(shadowSteps.length, 2);
+  for (const step of shadowSteps) {
+    assert.match(step, /continue-on-error: true/);
+    assert.match(step, /timeout-minutes: 1/);
+    assert.match(step, /\?ref=\$AUDITED_BASE/);
+    assert.match(step, /env -i PATH="\$PATH"/);
+    assert.doesNotMatch(step, /exit 1|release_authority_token|secrets\./);
+  }
+  assert.match(releaseJob, /id: worker_check_1/);
+  assert.match(releaseJob, /id: worker_check_2/);
+  assert.match(releaseJob, /Enforce authoritative release-control gate 1 from audited base/);
+  assert.match(releaseJob, /Enforce authoritative release-control gate 2 from audited base before merge/);
+  assert.match(releaseJob, /WORKER_DECISION/);
+  assert.match(fs.readFileSync("scripts/release-control-worker-shadow.js", "utf8"), /decision=\$\{decision\}/);
+  // The existing Worker endpoint is still called only as a reversed shadow.
+  assert.equal((releaseJob.match(/nusa-autopilot\.desporin12\.workers\.dev\/control-plane\/release-check/g) || []).length, 2);
+});
+
+test("S3b reads the audited base twice at each gate and compares main after the second read", () => {
+  const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
+  const steps = releaseJob.split(/\r?\n      - name: /);
+  const gateSteps = steps.filter((step) => step.startsWith("Enforce authoritative release-control gate"));
+  assert.equal(gateSteps.length, 2);
+  for (const step of gateSteps) {
+    assert.equal((step.match(/config\/release-control\.json\?ref=\$AUDITED_BASE/g) || []).length, 0, "path is formed from the source_path loop");
+    assert.match(step, /config\/release-control\.json:first\.json/);
+    assert.match(step, /config\/release-control\.json:second\.json/);
+    assert.match(step, /scripts\/release-control-check\.js:release-control-check\.js/);
+    assert.match(step, /scripts\/release-control-gate\.js:release-control-gate\.js/);
+    assert.match(step, /branches\/main/);
+    assert.match(step, /main_after_second_read/);
+    assert.match(step, /timeout 20 env -i PATH="\$PATH" node .*release-control-gate\.js/);
+    assert.doesNotMatch(step, /\?ref=\$EXPECTED_HEAD/);
+  }
+  assert.match(releaseJob, /Revoke any prior same-head release authorization before gates/);
+  assert.match(releaseJob, /permission-statuses: write/);
+  assert.match(releaseJob, /state=failure/);
+  const revoke = releaseJob.indexOf("Revoke any prior same-head release authorization before gates");
+  const reverify = releaseJob.indexOf("Re-verify expected head and audited base");
+  const worker1 = releaseJob.indexOf("Read reversed Worker release-control shadow 1");
+  const gate1 = releaseJob.indexOf("Enforce authoritative release-control gate 1");
+  const publish = releaseJob.indexOf("Publish exact-head release authorization");
+  const worker2 = releaseJob.indexOf("Read reversed Worker release-control shadow 2");
+  const gate2 = releaseJob.indexOf("Enforce authoritative release-control gate 2");
+  const mint = releaseJob.indexOf("Mint dedicated release authority token");
+  const reverifyAuthorization = releaseJob.indexOf("Re-verify authorization is still current before merge");
+  const merge = releaseJob.indexOf("Canonical expected-head merge");
+  const authorizeStep = releaseJob.slice(publish, reverifyAuthorization);
+  assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < worker2 && worker2 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge);
+});
+
+test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {
+  const auditJob = workflow.slice(workflow.indexOf("  audit:"), workflow.indexOf("\n  release:"));
+  const ruleIndex = auditJob.indexOf("S3a path rule");
+  assert.ok(ruleIndex > 0, "the path rule step exists in the audit job");
+  const rule = auditJob.slice(ruleIndex, auditJob.indexOf("open-issues-pages.json\"", ruleIndex));
+  assert.match(rule, /contents\/scripts\/release-control-path-rule\.js\?ref=\$current_main/);
+  assert.doesNotMatch(rule, /\?ref=\$REQUESTED_HEAD|\?ref=\$current_head/);
+  assert.match(rule, /pulls\/\$PR_NUMBER\/files/);
+  assert.match(rule, /applicable=false/);
+  assert.match(rule, /authority=NONE/);
+  assert.doesNotMatch(rule, /\|\| true|continue-on-error/, "a failure of the rule is never swallowed");
+  // It runs before the authority is granted and before any CI or evidence work.
+  assert.ok(ruleIndex < auditJob.indexOf("authority=DETERMINISTIC_AUDIT_PASS"));
+  assert.ok(ruleIndex < auditJob.indexOf("required_workflows=("));
 });

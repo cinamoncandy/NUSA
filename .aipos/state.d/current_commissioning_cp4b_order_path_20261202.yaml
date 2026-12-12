@@ -1,0 +1,9 @@
+current_commissioning_cp4b_order_path_20261202:
+  work_order: WO-RISK-20261202-COMMISSIONING-CP4B-ORDER-PATH
+  status: DRAFT_PR_PENDING_NON_AUTHOR_REVIEW
+  branch: claude/cp4b-order-path
+  decision: "ADR-RISK-20261202-COMMISSIONING-D5-GRANT-TO-RUN-MODE (owner chose option 1)"
+  implementation: "apps/cloud/src/commissioningPlan.ts (C1 plan source, C3 lot search), cloudPaperExecutionBoundary.ts (C2 account matching), commissioningAccount.ts (planFor), runtime.ts (isCommissioningOrderMode, commissioning-only authority), deploy/control/nusa-control.js (D5 mode step: grant verb writes the order mode, every other path returns COLLECT_ONLY), EXECUTION blob rebound (blob only), corrected release proposal."
+  findings: "Ledger refusal root cause: loop rounds notional, ledger truncates, depth VWAP float step; shared patch reported not applied. Caps 5050-5100 KRW cannot order (1 percent headroom)."
+  validation: "tsc build; new cp4b tests; cloud, controller, commissioning, unreached-baseline, platform-independent guard, AIPOS validators. check-runtime and validate:full need Node 24 and are left to CI."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_ORDERS_OFF_BY_DEFAULT

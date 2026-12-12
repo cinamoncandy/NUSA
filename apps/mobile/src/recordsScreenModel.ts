@@ -11,7 +11,7 @@ const e = (destination: MoreDestination, title: string, hint: string): RecordsEn
 
 export const RECORDS_GROUPS: readonly RecordsGroup[] = Object.freeze([
   Object.freeze({ title: "일어난 일", items: Object.freeze([
-    e("OrderHistory", "주문 기록", "모의 주문과 체결, 수수료까지"),
+    e("OrderHistory", "주문 기록", "주문과 체결, 수수료"),
     e("PaperEvidence", "판단 기록", "왜 사고, 팔고, 기다렸는지"),
     e("Performance", "성과", "수익과 손실, 시작 대비"),
     e("Portfolio", "자산", "현금과 보유 코인"),
@@ -30,4 +30,17 @@ export const RECORDS_GROUPS: readonly RecordsGroup[] = Object.freeze([
 
 export function recordsDestinations(): readonly MoreDestination[] {
   return RECORDS_GROUPS.flatMap((group) => group.items.map((item) => item.destination));
+}
+
+/**
+ * Display-only count for a record tile, from the live heartbeat's own counters (counted since the server started, which the text says).
+ * Only the order and decision tiles have a counter; every other tile, a stale snapshot (heartbeat null) and a missing or malformed
+ * counter show nothing, never a 0 that was not reported.
+ */
+export function recordsTileCount(destination: MoreDestination, heartbeat: unknown): string | null {
+  if (heartbeat == null || typeof heartbeat !== "object") return null;
+  const source = heartbeat as { readonly paperOrderCount?: unknown; readonly decisionCount?: unknown };
+  const value = destination === "OrderHistory" ? source.paperOrderCount : destination === "PaperEvidence" ? source.decisionCount : undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
+  return `${value.toLocaleString("ko-KR")}건`;
 }

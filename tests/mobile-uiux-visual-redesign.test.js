@@ -84,8 +84,8 @@ test("Bottom navigation uses a restrained active rail with the four-destination 
   const nav = read("src/primaryNavigation.tsx");
   assert.match(contract, /PRIMARY_DESTINATIONS = \["Home", "Paper", "Live", "Futures", "More"\]/);
   // AI island look (2026-10-29): the bar is a floating glass pill from the shared palette.
-  assert.match(nav, /backgroundColor: aiIslandPalette\.navGlass/);
-  assert.match(nav, /backgroundColor: active \? theme\.colors\.aiSignalEnd/);
+  assert.match(nav, /backgroundColor: aiIslandPalette\.navFrost/, "glass menu 2026-12-08: translucent frost instead of the 92% navGlass");
+  assert.match(nav, /backgroundColor: active \? latticePalette\.ice/);
   assert.match(app, /<PrimaryNavigation/);
   assert.doesNotMatch(app, /const tabs = \["Home", "Markets", "Paper", "Portfolio", "AiSignal"\]/);
   assert.doesNotMatch(app, /AiSignal: "AI 판단과 근거"/);

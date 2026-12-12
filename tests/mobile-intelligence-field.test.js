@@ -48,7 +48,7 @@ test("a stale phone quote feed is described as local display lag, not a server d
   assert.equal(model.headline, field({}).headline);
   assert.equal(model.phase, "CONNECTED");
   const noExec = field({ feedStale: true, decisionCount: 10, paperOrderCount: 0 });
-  assert.match(noExec.headline, /실행이 없습니다/);
+  assert.match(noExec.headline, /실행은 없어요/);
   assert.match(noExec.detail, /서버 판단과는 별개/);
 });
 
@@ -62,6 +62,10 @@ test("decisions without paper orders use neutral no-execution wording, never an 
   assert.match(withFacts.detail, /현재 단계: RISK_GATE/);
   assert.match(withFacts.detail, /마지막 기록 오류: policy approval disabled/);
   assert.equal(withFacts.tone, "green", "a latched historical error must not read as an active warning");
+  assert.match(field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: "PAPER_EXECUTION_LOOP" }).detail, /현재 단계: PAPER 실행 루프/, "a known stage code reads in plain Korean");
+  assert.match(field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: "READ_ONLY_DASHBOARD" }).detail, /현재 단계: 읽기 전용 대시보드/);
+  assert.doesNotMatch(field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: "PAPER_EXECUTION_LOOP" }).detail, /PAPER_EXECUTION_LOOP/, "the raw code is no longer shown to the user");
+  assert.match(field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: "__proto__" }).detail, /현재 단계: __proto__/, "an unknown or odd code stays verbatim");
   const malformed = field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: 42, lastError: { bad: true } });
   assert.doesNotMatch(malformed.detail, /현재 단계|마지막 기록 오류/);
   assert.equal(field({ decisionCount: 5, paperOrderCount: 0, pipelineStage: "OBSERVE" }).tone, "green");

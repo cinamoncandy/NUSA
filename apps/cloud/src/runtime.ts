@@ -1,3 +1,4 @@
+import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
 import { paperLedgerFingerprint } from "./paperLedgerFingerprint";
@@ -16,6 +17,7 @@ import { configurePaperExitOrderNotionalCap } from "./paperExecutionIntent";
 import { attributeTodayLosses, type PaperLossAttribution } from "./paperLossAttribution";
 import { classifyPaperWait } from "./paperWaitReason";
 import { CloudPaperExecutionBoundary } from "./cloudPaperExecutionBoundary";
+import { NO_PAPER_TRADE_PERMISSION_AUTHORITY, type PaperTradePermissionAuthority } from "./paperTradePermissionGuard";
 import { SqliteP0AlertRepository } from "./p0AlertRepository";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,6 +25,7 @@ import { createShutdownController, handleRuntimeFault, type ShutdownController }
 import { readPreviousRuntimeFailure, recordRuntimeFailure } from "./runtimeFailureRecord";
 import { paperExecutionObservedAt } from "./paperExecutionObservation";
 import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudReadinessSnapshot } from "./server";
+import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
@@ -35,15 +38,20 @@ import type { ResearchRuntimeMarketDataTick } from "./researchRuntimeCoordinator
 import { retainObservation } from "./observationRetention";
 import type { ResearchRecoveryResult } from "../../../packages/contracts/src/researchRecovery";
 import type { ResearchStatusProjection } from "../../../packages/contracts/src/researchAutomation";
+import type { ResearchGapFillSummary } from "./researchExperimentOrchestrator";
 import {
   buildPersonalPaperOperationsSnapshot,
+  MAX_PERSONAL_PAPER_POSITIONS,
   type PersonalPaperMarketProjection,
+  type PersonalPaperClosedTradeProjection,
   type PersonalPaperOperationsSnapshot,
   type PersonalPaperOrderProjection,
   type PersonalPaperPortfolioProjection,
+  type PersonalPaperSpotPositionProjection,
   type PersonalPaperRuntimeHaltReason,
   type PersonalPaperRuntimeHeartbeat,
   type PersonalPaperLossLimit,
+  type PersonalPaperRiskSummaryProjection,
   type PersonalPaperLearningFunnel,
   type PersonalPaperLearningLoopVerdict,
   type PersonalPaperLearningLoop,
@@ -100,16 +108,60 @@ import {
 } from "./engineeringOperatingReadModel";
 import { composeResearchExperiments } from "./researchExperimentComposition";
 import { readOrderBookStudyDisplay } from "./researchStudyResult";
+import { RESEARCH_STUDY_SCHEDULE } from "./researchStudySchedule";
 import { learningLoopVerdict } from "./learningLoopVerdict";
 import { learningPipelineProjection } from "./learningPipelineStage";
 import { OrderBookCoverageWatch } from "./orderBookCoverage";
 import { TradeTickCoverageWatch } from "./tradeTickCoverage";
 
+/**
+ * The single rule for the operator switches. FAIL CLOSED: the PAPER order path exists only when NUSA_PAPER_ORDER_PATH is
+ * exactly "ON" AND the host mode, if the host controller wrote one, allows it: NUSA_RUN_MODE (from /etc/nusa/run-mode.env,
+ * written only by nusa-control) may only REMOVE the order path. When NUSA_RUN_MODE is set to anything but exactly
+ * "PAPER_ORDERS" (COLLECT_ONLY, STOPPED, a typo, empty) there is no order path, whatever NUSA_PAPER_ORDER_PATH says. When
+ * it is unset the legacy switch alone decides (until the controller is installed; its drop-in sets
+ * NUSA_REQUIRE_RUN_MODE=1, after which an unset NUSA_RUN_MODE also means no order path). Every entry point that touches the
+ * PAPER writer lease must use this function, so two entry points can never disagree about whether the lease exists.
+ */
+export function isPaperOrderPathEnabled(env: NodeJS.ProcessEnv): boolean {
+  if (env.NUSA_RUN_MODE !== undefined && env.NUSA_RUN_MODE !== "PAPER_ORDERS") return false;
+  // CP4b D5 (owner decision 2026-12-02, option 1): the controller's grant verb, and only it, writes NUSA_RUN_MODE=PAPER_ORDERS together with
+  // NUSA_COMMISSIONING_GRANT_ID in the same atomic step as the grant. That pair, under a mandatory host mode, is the commissioning order path.
+  if (isCommissioningOrderMode(env)) return true;
+  // After the controller is installed its unit drop-in sets NUSA_REQUIRE_RUN_MODE=1: from then on a missing host mode (an
+  // absent or emptied mode file) can never fall back to the legacy switch, it simply means no order path.
+  if (env.NUSA_REQUIRE_RUN_MODE === "1" && env.NUSA_RUN_MODE === undefined) return false;
+  return env.NUSA_PAPER_ORDER_PATH === "ON";
+}
+/**
+ * True only for the controller's commissioning mode: the host mode is mandatory (NUSA_REQUIRE_RUN_MODE=1), the mode is exactly PAPER_ORDERS and a
+ * grant id (32 lower-case hex, the controller's own format) is named. The legacy switch plays no part. This is NOT a permit: every order is still
+ * refused unless a valid grant file exists (the commissioning authority), the strategy path keeps the "no authority" TradePermission source, and
+ * the controller returns the host to COLLECT_ONLY on stop, collect, expiry, reboot and crash.
+ */
+export function isCommissioningOrderMode(env: NodeJS.ProcessEnv): boolean {
+  return env.NUSA_RUN_MODE === "PAPER_ORDERS" && env.NUSA_REQUIRE_RUN_MODE === "1" && typeof env.NUSA_COMMISSIONING_GRANT_ID === "string" && /^[0-9a-f]{32}$/.test(env.NUSA_COMMISSIONING_GRANT_ID);
+}
+/** The mode this process actually runs in, derived from the same rule; published in /health as runtime.runMode. */
+export type CloudEffectiveRunMode = "COLLECT_ONLY" | "PAPER_ORDERS";
+export function effectiveRunMode(env: NodeJS.ProcessEnv): CloudEffectiveRunMode {
+  return isPaperOrderPathEnabled(env) ? "PAPER_ORDERS" : "COLLECT_ONLY";
+}
 export interface CloudRuntimeDashboardHydratorLike { hydrate(provider: CloudDashboardStateProvider, observations?: readonly IntelligenceObservation[]): void; }
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
 export interface CloudRuntimeResearchRuntimeLike { onMarketData(tick: ResearchRuntimeMarketDataTick): void; }
 export interface CloudRuntimeResearchRecoveryLike { recover(): ResearchRecoveryResult; }
-export interface CloudRuntimeResearchAutomationLike { recover?(): ResearchRecoveryResult; gapFill?(): { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastErrorCode?: string } | null; onMarketData(tick: ResearchRuntimeMarketDataTick): void; statusProjection?(): ResearchStatusProjection | null; collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null; experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null; }
+type CloudRuntimeGapFillSummary = Pick<ResearchGapFillSummary, "runs" | "deferred" | "counts"> & Partial<Omit<ResearchGapFillSummary, "runs" | "deferred" | "counts">>;
+export interface CloudRuntimeResearchAutomationLike {
+  recover?(): ResearchRecoveryResult;
+  gapFill?(): CloudRuntimeGapFillSummary | null;
+  onMarketData(tick: ResearchRuntimeMarketDataTick): void;
+  statusProjection?(): ResearchStatusProjection | null;
+  collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null;
+  experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null;
+  /** Fixed, display-only label for an instrumented expensive operation. */
+  currentHeavyWorkName?(): "RESEARCH_MANIFEST_BUILD" | null;
+}
 export type CloudRuntimeMarketDataClientFactory = (markets: readonly string[], onTicker: (ticker: UpbitTicker) => void, onConnectionState: (state: string) => void, onOrderBook?: (orderBook: UpbitOrderBook) => void, onTrade?: (trade: UpbitTrade) => void) => CloudRuntimeMarketDataClientLike;
 export type CloudRuntimeShadowObservabilityProvider = (principal: DashboardPrincipal) => ShadowObservabilitySnapshot;
 export type CloudRuntimeRealReadOnlyObservabilityProvider = (principal: DashboardPrincipal, events: readonly RealReadOnlyEvent[]) => RealReadOnlyObservabilitySnapshot;
@@ -157,9 +209,62 @@ function buildReadOnlyPortfolio(paperSnapshot: ReturnType<PaperTradingExecutionL
   return { observedAt: new Date(paperSnapshot.updatedAt).toISOString(), mode: "PAPER", account: { available: true, cash: paperSnapshot.cash, equity: paperSnapshot.equity, unrealizedPnl: paperSnapshot.unrealizedPnL, assetValue, realizedPnl: paperSnapshot.realizedPnL, markPrice, position: position == null ? { market, quantity: 0, averagePrice: 0, realizedPnl: paperSnapshot.realizedPnL, unrealizedPnl: 0 } : { market: position.market, quantity: position.quantity, averagePrice: position.averageEntryPrice, realizedPnl: position.realizedPnL, unrealizedPnl: position.unrealizedPnL } }, openOrderCount: 0 };
 }
 
-function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperOrderProjection[] {
+const MAX_READ_ONLY_PAPER_OPERATION_ORDERS = 1_000;
+
+export function buildReadOnlyOrders(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperOrderProjection[] {
   if (paperSnapshot == null) return [];
-  return paperSnapshot.orders.map((order) => ({ id: order.id, market: order.market, side: order.side, quantity: order.quantity, price: order.price, fee: order.fee, filledAt: new Date(order.filledAt).toISOString(), status: "FILLED" as const, fills: paperSnapshot.fills.filter((fill) => fill.orderId === order.id).map((fill) => ({ id: fill.id, quantity: fill.quantity, price: fill.price, filledAt: new Date(fill.filledAt).toISOString() })) }));
+  // Paper account state is newest-first. Select the newest rows before sorting for
+  // presentation so equal fill timestamps cannot let an ID reorder discard newer orders.
+  const recentOrders = paperSnapshot.orders
+    .slice(0, MAX_READ_ONLY_PAPER_OPERATION_ORDERS)
+    .map((order, sequence) => ({ order, sequence }))
+    .sort((left, right) => left.order.filledAt - right.order.filledAt || left.sequence - right.sequence)
+    .map(({ order }) => order);
+  const recentOrderIds = new Set(recentOrders.map((order) => order.id));
+  const fillsByOrder = new Map<string, typeof paperSnapshot.fills[number][]>();
+  for (const fill of paperSnapshot.fills) {
+    if (!recentOrderIds.has(fill.orderId)) continue;
+    const fills = fillsByOrder.get(fill.orderId) ?? [];
+    fills.push(fill);
+    fillsByOrder.set(fill.orderId, fills);
+  }
+  return recentOrders.map((order) => ({
+    id: order.id,
+    market: order.market,
+    side: order.side,
+    quantity: order.quantity,
+    price: order.price,
+    fee: order.fee,
+    filledAt: new Date(order.filledAt).toISOString(),
+    status: "FILLED" as const,
+    fills: (fillsByOrder.get(order.id) ?? []).map((fill) => ({ id: fill.id, quantity: fill.quantity, price: fill.price, filledAt: new Date(fill.filledAt).toISOString() }))
+  }));
+}
+
+export function derivePersonalPaperOperationsGeneratedAt(dashboardGeneratedAt: number, riskEvaluatedAt?: number): number {
+  // Process liveness is not evidence that the PAPER/dashboard projection is current.
+  return Math.max(dashboardGeneratedAt, riskEvaluatedAt ?? 0);
+}
+
+export function buildReadOnlyRiskSummary(lossLimit: PersonalPaperLossLimit | undefined): PersonalPaperRiskSummaryProjection | undefined {
+  return lossLimit == null ? undefined : Object.freeze({ evaluatedAt: lossLimit.evaluatedAt, consecutiveLosses: lossLimit.consecutiveLossCount });
+}
+
+function buildReadOnlySpotPositions(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperSpotPositionProjection[] | undefined {
+  if (paperSnapshot == null) return undefined;
+  const openPositions = paperSnapshot.positions.filter((position) => position.quantity > 0);
+  if (openPositions.length > MAX_PERSONAL_PAPER_POSITIONS) return undefined;
+  return openPositions
+    .sort((left, right) => left.market.localeCompare(right.market))
+    .map((position) => ({ symbol: position.market, quantity: position.quantity, averagePrice: position.averageEntryPrice, markPrice: position.markPrice, unrealizedPnl: position.unrealizedPnL }));
+}
+
+function buildReadOnlyClosedTrades(paperSnapshot: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined): readonly PersonalPaperClosedTradeProjection[] | undefined {
+  if (paperSnapshot == null) return undefined;
+  const hasExecutionHistory = paperSnapshot.orders.length > 0 || paperSnapshot.fills.length > 0 || paperSnapshot.realizedPnL !== 0 || paperSnapshot.positions.some((position) => position.quantity > 0);
+  // An empty list is truthful only for a pristine account. Once executions exist, the current
+  // account snapshot does not retain canonical trade-unit records, so report the field as absent.
+  return hasExecutionHistory ? undefined : [];
 }
 
 function buildCloudRuntimeReadiness(durableRepository: CloudDashboardSnapshotRepository | undefined, effectiveProvider: CloudDashboardStateProvider): CloudReadinessSnapshot {
@@ -210,6 +315,8 @@ export interface CloudRuntimeOptions {
   readonly deferPaperRuntimeStart?: boolean;
   readonly deferResearchRecovery?: boolean;
   readonly researchRollingHoldout?: Parameters<typeof startCloudRuntime>[22];
+  /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
+  readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
@@ -238,6 +345,7 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.deferPaperRuntimeStart,
     options.deferResearchRecovery,
     options.researchRollingHoldout,
+    options.tradePermissionAuthority,
   );
 }
 
@@ -270,7 +378,9 @@ export function startCloudRuntime(
   deferPaperRuntimeStart?: boolean,
   deferResearchRecovery?: boolean,
   /** Display-only SHADOW rolling-holdout summaries keyed by bar length; empty or null unless the mode is SHADOW. */
-  researchRollingHoldout?: () => Readonly<Record<string, object>> | null
+  researchRollingHoldout?: () => Readonly<Record<string, object>> | null,
+  /** Canonical TradePermission source for strategy orders (#3108); the default has no permit, so no strategy order is created. */
+  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY
 ): CloudRuntimeHandle {
   const config = readCloudRuntimeConfig(env);
   const paperSupervisor = readPaperRuntimeSupervisorProjection(env);
@@ -408,6 +518,8 @@ export function startCloudRuntime(
       return study == null ? {} : { orderBookStudy: study };
     } catch { return {}; }
   };
+  // Display only: the registered research studies and their first verdict times (a fixed list; nothing is read or measured).
+  const studyScheduleHeartbeat = (): { studySchedule: typeof RESEARCH_STUDY_SCHEDULE } => ({ studySchedule: RESEARCH_STUDY_SCHEDULE });
   const readHeartbeat = (): PersonalPaperRuntimeHeartbeat => {
     if (productionPaperBoundary == null && !config.upbitPublicDataEnabled) return Object.freeze({ ...heartbeat });
     rollBuyWindow(Date.now());
@@ -423,7 +535,7 @@ export function startCloudRuntime(
     const research = researchProgress != null
       ? { researchCollection: researchProgress }
       : { researchCollectionState: researchSettings?.status === "DISABLED" ? "DISABLED" as const : researchSettings?.status === "INVALID" ? "INVALID" as const : "UNAVAILABLE" as const };
-    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat() });
+    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
   };
   const tokenVerifier = createSharedSecretTokenVerifier(config.dashboardToken, env);
   const durableRepository = snapshotRepository ?? (env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : createSnapshotRepository(config.cloudStateDbPath));
@@ -445,7 +557,7 @@ export function startCloudRuntime(
   const paperMarketObservationRepository = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new SqlitePaperMarketObservationRepository(durableRepository.database())
     : undefined;
-  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: paperAccountIdForCapital(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
+  const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: strategyPaperAccountId(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
   let effectivePaperLoop: PaperTradingExecutionLoop | undefined;
   const paperRealizedPeriodProducer = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new PaperRealizedPeriodProducer(new SqlitePaperRealizedPeriodRepository(durableRepository.database()), {
@@ -500,18 +612,26 @@ export function startCloudRuntime(
   let productionPaperBoundary: CloudPaperExecutionBoundary | undefined;
   let paperRuntimeStarted = false;
   // Operator switch that isolates the PAPER order path without stopping market data, research collection or the
-  // read-only dashboard. Unset or exactly "ON" keeps today's behaviour. Any other value (including a typo) is OFF:
-  // no writer lease, no execution loop and no order boundary are created, so no order can be produced. It can only
-  // remove the ability to order, never add authority.
-  const paperOrderPathEnabled = env.NUSA_PAPER_ORDER_PATH === undefined || env.NUSA_PAPER_ORDER_PATH === "ON";
+  // read-only dashboard. FAIL CLOSED: only exactly "ON" creates the order path. Unset, empty or any other value
+  // (including a typo) is OFF: no writer lease, no execution loop and no order boundary are created, so no order can
+  // be produced. The mode is decided once here and the same value is published in /health (runMode), so the report
+  // cannot drift from what was started.
+  const effectiveMode = effectiveRunMode(env);
+  const paperOrderPathEnabled = effectiveMode === "PAPER_ORDERS";
+  // The commissioning mode never opens the strategy path: only the legacy switch (exactly "ON") can leave the statistical authority in place.
+  const commissioningOnlyMode = paperOrderPathEnabled && isCommissioningOrderMode(env) && env.NUSA_PAPER_ORDER_PATH !== "ON";
   const startPaperRuntime = (): void => {
     if (paperRuntimeStarted) return;
     if (!paperOrderPathEnabled) { paperRuntimeStarted = true; return; }
     effectivePaperRepository?.startWriterLease?.();
     effectivePaperLoop = paperExecutionLoop ?? (config.paperInitialCapitalKrw === undefined || effectivePaperRepository === undefined ? undefined : new PaperTradingExecutionLoop({ initialCapital: config.paperInitialCapitalKrw, repository: effectivePaperRepository, readP0State: readPaperP0State }));
     productionPaperBoundary = effectivePaperLoop != null && productionPaperRiskGate != null
-      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State })
+      ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode ? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority })
       : undefined;
+    // CP2: the commissioning authority only READS a grant and is asked only after an exact "permit absent". With no grant file nothing changes.
+    if (productionPaperBoundary != null && durableRepository instanceof SqliteCloudDashboardSnapshotRepository && config.cloudStateDbPath) {
+      productionPaperBoundary.enableCommissioning(createCommissioningBoundaryOptions({ database: durableRepository.database(), sourceCommitSha: env.NUSA_SOURCE_COMMIT?.trim() || env.GITHUB_SHA?.trim() || "", readP0State: readPaperP0State, clockMarkPath: path.join(path.dirname(config.cloudStateDbPath), "commissioning-clock-mark.json") }));
+    }
     paperRuntimeStarted = true;
   };
   if (!deferPaperRuntimeStart) startPaperRuntime();
@@ -793,7 +913,13 @@ export function startCloudRuntime(
   futuresCollector?.start();
   const heartbeatTimer = setInterval(() => { heartbeat.lastHeartbeatAt = Date.now(); }, 2_000);
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
-  const stallMonitor = createEventLoopStallMonitor();
+  const stallMonitor = createEventLoopStallMonitor({
+    currentWorkName: () => researchAutomation?.currentHeavyWorkName?.() ?? null,
+    onStall: (stall) => {
+      // The label is a fixed code; never log candle contents, market identifiers or exception details here.
+      console.warn(JSON.stringify({ event: "NUSA_EVENT_LOOP_STALL", ...stall }));
+    },
+  });
   stallMonitor.start();
   // Display only: the same research collection status the app reads, as a code and two counts for /health.
   // Today's losing sells per strategy family, recomputed at most every 30 s so /health stays cheap. Display only.
@@ -853,9 +979,39 @@ export function startCloudRuntime(
     const runtimeState = runtimeHaltReasons.length > 0 ? "HALTED" as const : dashboard.mode === "STOPPED" ? "STOPPED" as const : !autoRunning ? "STOPPED" as const : transport === "ONLINE" ? "RUNNING" as const : "DEGRADED" as const;
     const learningRuntimeStatus = classifyPaperLearningRuntimeStatus({ hasRuntimeHaltReason: runtimeHaltReasons.length > 0, lastError: heartbeat.lastError, autoRunning, transport });
     const primaryMarket = latestTickers.get(config.upbitMarkets[0] ?? "");
-    const generatedAt = Math.max(dashboard.generatedAt, heartbeat.lastHeartbeatAt);
+    const runtimeHeartbeat = readHeartbeat();
+    const generatedAt = derivePersonalPaperOperationsGeneratedAt(dashboard.generatedAt, runtimeHeartbeat.lossLimit?.evaluatedAt);
     const paperLearning = { schemaVersion: 1 as const, mode: "PAPER" as const, readOnly: true as const, liveAuthority: "NONE" as const, productionMutationAllowed: false as const, runtimeStatus: learningRuntimeStatus, generatedAt, events: buildPaperLearningReadOnlyProjection(paperLearningRecorder.replay(), 250) };
-    return buildPersonalPaperOperationsSnapshot({ dashboard, research: researchAutomation?.statusProjection?.() ?? null, ai: aiRuntime == null ? null : projectAiReadOnly(aiRuntime.latest(Date.now())), paperLearning, operations: { runtimeState, schedulerRunning: autoRunning, schedulerMode: autoRunning ? "ACTIVE" : "OFF", pipelineStage: effectivePaperLoop == null ? "READ_ONLY_DASHBOARD" : "PAPER_EXECUTION_LOOP", transport, killSwitchActive: dashboard.killSwitchActive, accountHalted: dashboard.mode === "FAULTED" || p0Halted, ...(runtimeHaltReasons.length > 0 ? { runtimeHaltReasons: Object.freeze([...runtimeHaltReasons]) } : {}), pendingWrites: 0, ...(paperSnapshot != null && paperSnapshot.updatedAt > 0 ? { lastEventAt: paperSnapshot.updatedAt } : {}), updatedAt: generatedAt, heartbeat: readHeartbeat(), ...(paperSupervisor == null ? {} : { supervisor: paperSupervisor }) }, portfolio: buildReadOnlyPortfolio(paperSnapshot, primaryMarket), orders: buildReadOnlyOrders(paperSnapshot), markets: [...latestTickers.values()].sort((left, right) => left.market.localeCompare(right.market)) }, generatedAt);
+    const riskSummary = buildReadOnlyRiskSummary(runtimeHeartbeat.lossLimit);
+    const closedTrades = buildReadOnlyClosedTrades(paperSnapshot);
+    const positions = buildReadOnlySpotPositions(paperSnapshot);
+    return buildPersonalPaperOperationsSnapshot({
+      dashboard,
+      research: researchAutomation?.statusProjection?.() ?? null,
+      ai: aiRuntime == null ? null : projectAiReadOnly(aiRuntime.latest(Date.now())),
+      paperLearning,
+      operations: {
+        runtimeState,
+        schedulerRunning: autoRunning,
+        schedulerMode: autoRunning ? "ACTIVE" : "OFF",
+        pipelineStage: effectivePaperLoop == null ? "READ_ONLY_DASHBOARD" : "PAPER_EXECUTION_LOOP",
+        transport,
+        killSwitchActive: dashboard.killSwitchActive,
+        accountHalted: dashboard.mode === "FAULTED" || p0Halted,
+        ...(runtimeHaltReasons.length > 0 ? { runtimeHaltReasons: Object.freeze([...runtimeHaltReasons]) } : {}),
+        pendingWrites: 0,
+        ...(paperSnapshot != null && paperSnapshot.updatedAt > 0 ? { lastEventAt: paperSnapshot.updatedAt } : {}),
+        updatedAt: generatedAt,
+        heartbeat: runtimeHeartbeat,
+        ...(paperSupervisor == null ? {} : { supervisor: paperSupervisor })
+      },
+      portfolio: buildReadOnlyPortfolio(paperSnapshot, primaryMarket),
+      orders: buildReadOnlyOrders(paperSnapshot),
+      markets: [...latestTickers.values()].sort((left, right) => left.market.localeCompare(right.market)),
+      ...(closedTrades === undefined ? {} : { closedTrades }),
+      ...(positions === undefined ? {} : { positions }),
+      ...(riskSummary === undefined ? {} : { riskSummary })
+    }, generatedAt);
   };
 
   const submitPaperOrder = (principal: DashboardPrincipal, command: PersonalPaperOrderCommand): PersonalPaperOrderCommandResult => {
@@ -888,6 +1044,10 @@ export function startCloudRuntime(
     runtimeLiveness: (livenessSnapshotForApp = () => Object.freeze({
       // The exact commit this process was built from, so main = deployed = running can be read directly.
       sourceCommitSha: (env.NUSA_SOURCE_COMMIT_SHA ?? env.NUSA_SOURCE_COMMIT ?? "").trim(),
+      // The mode this process really runs in (same function that decides whether the writer lease and order path exist).
+      runMode: effectiveMode,
+      // True only when the execution loop and the order boundary really exist (not merely selected): the readiness signal.
+      orderPathReady: effectivePaperLoop != null && productionPaperBoundary != null,
       startedAt: heartbeat.startedAt,
       lastHeartbeatAt: heartbeat.lastHeartbeatAt,
       lastMarketEventAt: heartbeat.lastMarketEventAt,
@@ -938,6 +1098,7 @@ export function startCloudRuntime(
     loadLiveReadiness: () => liveReadinessSourceProvider.getSnapshot(),
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
+    loadAlphaLabStatus: loadAlphaLabStatusFromRepository,
     submitPaperOrder,
     investmentAllocationSettings
   });
@@ -1000,5 +1161,21 @@ export function registerGracefulShutdown(handle: CloudDashboardServerHandle, exi
 
   return controller;
 }
-function main(): void { const config = readCloudRuntimeConfig(process.env); const snapshot = createSnapshotRepository(config.cloudStateDbPath); const research = composeResearchExperiments({ env: process.env, database: snapshot.database() }); research?.start(); const handle = startCloudRuntime(process.env, undefined, undefined, undefined, snapshot, undefined, undefined, undefined, undefined, research?.orchestrator, createCloudAiRuntime(process.env)); registerGracefulShutdown(handle); }
+function main(): void {
+  const config = readCloudRuntimeConfig(process.env);
+  const snapshot = createSnapshotRepository(config.cloudStateDbPath);
+  const research = composeResearchExperiments({ env: process.env, database: snapshot.database() });
+  research?.start();
+  const researchAutomation: CloudRuntimeResearchAutomationLike | undefined = research == null ? undefined : {
+    onMarketData: (_tick) => research.orchestrator.onMarketData(),
+    recover: () => research.orchestrator.recover(),
+    gapFill: () => research.orchestrator.gapFill(),
+    statusProjection: () => research.orchestrator.statusProjection(),
+    collectionProgress: () => research.orchestrator.collectionProgress(),
+    experimentTicks: () => research.orchestrator.experimentTicks(),
+    currentHeavyWorkName: () => research.currentHeavyWorkName(),
+  };
+  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, aiRuntime: createCloudAiRuntime(process.env) });
+  registerGracefulShutdown(handle);
+}
 if (require.main === module) main();

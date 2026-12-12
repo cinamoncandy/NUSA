@@ -1,0 +1,27 @@
+id: WO-UI-20261208-SPHERE-NO-RING-NO-CORE
+title: "지금 판단 구: remove the edge ring and the core sphere"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-no-ring-core
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked to delete the edge ring and the core sphere."
+objective: "No ring leaves the edge of the ball (decision or fill) and no core sphere sits inside; the neural firing, the thinking dots, the travelling event ring on the surface and the node colours stay."
+change:
+  - "apps/mobile/src/latticeSphere.tsx, latticeSphereModel.ts: remove the edge ring and the core with their helpers and refs; the fill count is accepted but no longer drawn."
+  - "tests/mobile-lattice-sphere.test.js: remove their tests, add one absence pin."
+not_changed:
+  - "Main lattice (162 nodes, 480 edges), neural firing, thinking dots, node colours, data, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "Owner asked directly; Ready right away. Stacked on the colour/background PR until that merges."
+unverified: "No device rendering was inspected. With the edge ring gone, a real fill has no visible effect on the ball."

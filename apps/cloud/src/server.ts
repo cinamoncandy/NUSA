@@ -61,6 +61,7 @@ import { anonymousObservationEnabled, createAnonymousObservationScope, hasAuthor
 import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./liveReadinessHttp";
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
+import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
@@ -93,10 +94,15 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly lastError: string | null;
   /** Why the previous runtime process stopped, when a failure record exists. */
   readonly previousStop?: string;
-  /** Display-only event-loop stall measurement (milliseconds, a count and a timestamp), present when the runtime measures it. */
+  /** Display-only event-loop stall measurements (milliseconds, counts and timestamps), present when the runtime measures them. */
   readonly eventLoopMaxStallMs?: number;
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
+  /** Fixed work-code attribution; only these exact labels may leave the unauthenticated health route. */
+  readonly eventLoopCurrentWorkName?: "IDLE" | "RESEARCH_MANIFEST_BUILD";
+  readonly lastEventLoopStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
+  readonly eventLoopMaxStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
+  readonly eventLoopStallCountByWork?: Readonly<Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>>>;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -121,7 +127,7 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly researchExperimentTicks?: { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> };
   /** Display-only outcome of the hourly REST gap fill (the candle series head writer): fixed codes and integers. */
   readonly researchRollingHoldout?: Readonly<Record<string, object>>;
-  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: Readonly<Record<string, number>> };
+  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly confirmedAbsent?: number; readonly absentConfirmedInWindow?: number; readonly fillableMissing?: number; readonly historyComplete?: boolean; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: { readonly lastFillMs: number; readonly lastReadMs: number; readonly lastMaterializeMs: number; readonly maxFillMs: number; readonly maxReadMs: number; readonly maxMaterializeMs: number } };
   /** The same research experiment summaries keyed by bar length ("1m", "15m", "60m", "240m"). */
   readonly researchExperimentTicksByInterval?: Readonly<Record<string, { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> }>>;
   /** Canonical PAPER ledger identity: a 64-hex fingerprint of ledger truth and integer counts/times only. */
@@ -130,6 +136,10 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly closedLearningLoop?: Readonly<Record<string, string | number | undefined | readonly string[] | Readonly<Record<string, string | number | undefined>>>>;
   /** Full lowercase 40-hex build commit of the running process; omitted when absent or malformed. */
   readonly sourceCommitSha?: string;
+  /** The mode SELECTED at start-up: COLLECT_ONLY (no order path) or PAPER_ORDERS. It is not a readiness signal: PAPER_ORDERS with no capital or repository still has no execution loop. Omitted when absent or unknown. */
+  readonly runMode?: "COLLECT_ONLY" | "PAPER_ORDERS";
+  /** True only when the PAPER execution loop and order boundary objects exist; false in COLLECT_ONLY. It is NOT an operational approval: it says nothing about risk gates, lease health or owner authorisation. */
+  readonly orderPathReady?: boolean;
   readonly paperLossSession?: { readonly evaluatedAt: number; readonly consecutiveLossCount: number; readonly maxConsecutiveLosses: number; readonly consecutiveLossLimitEnabled?: boolean; readonly todayCompletedSells: number; readonly todayLosingSells: number; readonly periodIdentity?: string; readonly periodStartedAt?: number; readonly lastIncrementAt?: number | null };
 }
 
@@ -154,6 +164,7 @@ export interface CloudDashboardServerOptions {
   readonly loadLiveReadiness?: LiveReadinessHttpDependencies["loadSnapshot"];
   readonly loadEngineeringOperations?: EngineeringOperationsHttpDependencies["loadSnapshot"];
   readonly loadEvolutionLearning?: EvolutionLearningSupervisorHttpDependencies["loadSnapshot"];
+  readonly loadAlphaLabStatus?: () => unknown;
   readonly submitPaperOrder?: PersonalPaperOrderHttpDependencies["submitOrder"];
   readonly investmentAllocationSettings?: InvestmentAllocationSettingsRepository;
   readonly uxTelemetryStorage?: UxTelemetryStorage;
@@ -278,6 +289,32 @@ const auditHttpResponse = (
   });
 };
 
+type PrivatePaperOperationField = "closedTrades" | "positions" | "riskSummary" | "strategyStats";
+
+const ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS: ReadonlySet<string> = new Set([
+  "schemaVersion",
+  "generatedAt",
+  "mode",
+  "health",
+  "readyForPaperOperations",
+  "dashboard",
+  "research",
+  "ai",
+  "operations",
+  "portfolio",
+  "orders",
+  "markets",
+  "paperLearning",
+  "liveAuthority",
+  "productionMutationAllowed"
+]);
+
+function projectAnonymousPaperOperations<T extends object>(snapshot: T): Omit<T, PrivatePaperOperationField> {
+  return Object.freeze(Object.fromEntries(
+    Object.entries(snapshot).filter(([key]) => ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS.has(key))
+  )) as Omit<T, PrivatePaperOperationField>;
+}
+
 const PUBLIC_LIVENESS_TIMESTAMPS = ["startedAt", "lastHeartbeatAt", "lastMarketEventAt", "lastPaperDecisionAt", "lastPaperOrderAt", "lastPaperFillAt"] as const;
 const PUBLIC_LIVENESS_COUNTERS = ["eventCount", "decisionCount", "paperOrderCount", "paperFillCount"] as const;
 const PUBLIC_LIVENESS_ERROR_CODE = /^[A-Z0-9_.:-]{1,160}$/;
@@ -343,10 +380,28 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const maxStall = optionalNumber("eventLoopMaxStallMs");
   const stallCount = optionalNumber("eventLoopStallCount");
   const lastStallAt = source.lastEventLoopStallAt === null ? null : optionalNumber("lastEventLoopStallAt");
+  const rawCurrentWorkName = source.eventLoopCurrentWorkName;
+  const currentWorkName = rawCurrentWorkName === "IDLE" || rawCurrentWorkName === "RESEARCH_MANIFEST_BUILD" ? rawCurrentWorkName : undefined;
+  const rawLastStallWorkName = source.lastEventLoopStallWorkName;
+  const lastStallWorkName = rawLastStallWorkName === null || rawLastStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawLastStallWorkName === "UNATTRIBUTED" ? rawLastStallWorkName : undefined;
+  const rawMaxStallWorkName = source.eventLoopMaxStallWorkName;
+  const maxStallWorkName = rawMaxStallWorkName === null || rawMaxStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawMaxStallWorkName === "UNATTRIBUTED" ? rawMaxStallWorkName : undefined;
+  const rawStallCountByWork = source.eventLoopStallCountByWork as Record<string, unknown> | null | undefined;
+  const stallCountByWork: Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>> = {};
+  if (rawStallCountByWork != null && typeof rawStallCountByWork === "object" && !Array.isArray(rawStallCountByWork)) {
+    for (const key of ["RESEARCH_MANIFEST_BUILD", "UNATTRIBUTED"] as const) {
+      const count = rawStallCountByWork[key];
+      if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByWork[key] = Number(count);
+    }
+  }
   const stall = {
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
+    ...(currentWorkName === undefined ? {} : { eventLoopCurrentWorkName: currentWorkName }),
+    ...(lastStallWorkName === undefined ? {} : { lastEventLoopStallWorkName: lastStallWorkName }),
+    ...(maxStallWorkName === undefined ? {} : { eventLoopMaxStallWorkName: maxStallWorkName }),
+    ...(Object.keys(stallCountByWork).length === 0 ? {} : { eventLoopStallCountByWork: stallCountByWork }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.
@@ -417,7 +472,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     const timingKeys = ["lastFillMs", "lastReadMs", "lastMaterializeMs", "maxFillMs", "maxReadMs", "maxMaterializeMs"] as const;
     const timingsMs = rawTimings != null && typeof rawTimings === "object" && !Array.isArray(rawTimings) && timingKeys.every((key) => Number.isSafeInteger(rawTimings[key]) && Number(rawTimings[key]) >= 0)
       ? { timingsMs: Object.fromEntries(timingKeys.map((key) => [key, Number(rawTimings[key])])) } : {};
-    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; errorCode?: string }> = {};
+    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; confirmedAbsent?: number; absentConfirmedInWindow?: number; fillableMissing?: number; historyComplete?: boolean; errorCode?: string }> = {};
     const rawByMarket = rawGap.lastByMarket as Record<string, unknown> | null | undefined;
     if (rawByMarket != null && typeof rawByMarket === "object" && !Array.isArray(rawByMarket)) {
       for (const [market, rawResult] of Object.entries(rawByMarket)) {
@@ -434,6 +489,10 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
           recorded: Number(result.recorded),
           rejected: Number(result.rejected),
           pages: Number(result.pages),
+          ...(typeof result.confirmedAbsent === "number" && Number.isSafeInteger(result.confirmedAbsent) && result.confirmedAbsent >= 0 ? { confirmedAbsent: result.confirmedAbsent } : {}),
+          ...(typeof result.absentConfirmedInWindow === "number" && Number.isSafeInteger(result.absentConfirmedInWindow) && result.absentConfirmedInWindow >= 0 ? { absentConfirmedInWindow: result.absentConfirmedInWindow } : {}),
+          ...(typeof result.fillableMissing === "number" && Number.isSafeInteger(result.fillableMissing) && result.fillableMissing >= 0 ? { fillableMissing: result.fillableMissing } : {}),
+          ...(typeof result.historyComplete === "boolean" ? { historyComplete: result.historyComplete } : {}),
           ...(typeof result.errorCode === "string" && /^[A-Z][A-Z0-9_]{1,47}$/.test(result.errorCode) ? { errorCode: result.errorCode } : {}),
         };
       }
@@ -672,7 +731,9 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     : {};
   // Build identity: only a full lowercase 40-hex commit is published, never other text.
   const sourceCommitSha = typeof source.sourceCommitSha === "string" && /^[0-9a-f]{40}$/.test(source.sourceCommitSha) ? { sourceCommitSha: source.sourceCommitSha } : {};
-  return Object.freeze({ ...sourceCommitSha, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
+  const runMode = source.runMode === "COLLECT_ONLY" || source.runMode === "PAPER_ORDERS" ? { runMode: source.runMode } : {};
+  const orderPathReady = typeof source.orderPathReady === "boolean" ? { orderPathReady: source.orderPathReady } : {};
+  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
 }
 
 const PUBLIC_HEALTH_REASONS = new Set(["EVIDENCE_HEALTHY", "EVIDENCE_DEGRADED", "EVIDENCE_FAILED", "EVIDENCE_STALE", "EVIDENCE_MISSING", "EVIDENCE_INVALID_TIME", "RECOVERY_NOT_VERIFIED"]);
@@ -1015,12 +1076,32 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
         }));
         return;
       }
-      if (req.url === "/api/paper-operations") { respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); }) })); return; }
+      if (req.url === "/api/paper-operations") {
+        const loadSnapshot = options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); });
+        respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, {
+          tokenVerifier: observationTokenVerifier,
+          loadSnapshot: principal => {
+            const snapshot = loadSnapshot(principal);
+            // Unknown and future fields stay private unless they are explicitly approved here.
+            return servedAnonymously ? projectAnonymousPaperOperations(snapshot) : snapshot;
+          }
+        }));
+        return;
+      }
       if (req.url === "/api/shadow-operations") { respond("shadow_operations", handleShadowOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadShadowOperations ?? (() => { throw new Error("SHADOW operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/real-readonly-operations") { respond("real_readonly_operations", handleRealReadOnlyOperationsHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadRealReadOnlyOperations ?? (() => { throw new Error("REAL_READ_ONLY operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/live-readiness") { respond("live_readiness", handleLiveReadinessHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadLiveReadiness ?? (() => { throw new Error("LIVE readiness source not configured"); }) })); return; }
       if (req.url === "/api/engineering-operations") { respond("engineering_operations", handleEngineeringOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadEngineeringOperations ?? (() => { throw new Error("Engineering OS snapshot not configured"); }) })); return; }
       if (req.url === "/api/evolution-learning") { respond("evolution_learning", handleEvolutionLearningSupervisorHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadEvolutionLearning ?? (() => { throw new Error("Evolution learning snapshot not configured"); }) })); return; }
+      // Alpha Lab state contains private hypothesis metadata, so it uses an explicit authenticated request
+      // and is intentionally absent from the anonymous observation route allowlist.
+      if (path === "/api/alpha-lab/status") {
+        respond("alpha_lab_status", await handleAlphaLabStatusHttp(dashboardRequest, {
+          tokenVerifier: requestTokenVerifier,
+          loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
+        }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }
       if (req.url === "/api/operator/users") { respond("operator_users", handleOperatorUserAccessHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, repository: userAccessRepository })); return; }
       if (req.url === "/api/settings/investment-allocation" && options.investmentAllocationSettings != null) {

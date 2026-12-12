@@ -13,14 +13,20 @@ const realCreateStatusFixture = JSON.parse(fs.readFileSync(
 function workflowFiles() {
   return fs.readdirSync(workflowsDir)
     .filter((name) => /\.ya?ml$/i.test(name))
-    .map((name) => ({ name, text: fs.readFileSync(path.join(workflowsDir, name), 'utf8') }));
+    .map((name) => ({ name, text: fs.readFileSync(path.join(workflowsDir, name), 'utf8').replace(/\r\n/g, '\n') }));
 }
 
 function canonicalReleaseJob() {
-  const canonical = fs.readFileSync(path.join(workflowsDir, canonicalName), 'utf8');
-  const release = canonical.match(/\r?\n  release:\r?\n[\s\S]*?(?=\r?\n  [A-Za-z0-9_-]+:\r?\n|$)/)?.[0] || '';
+  const canonical = fs.readFileSync(path.join(workflowsDir, canonicalName), 'utf8').replace(/\r\n/g, '\n');
+  const release = canonical.match(/\n  release:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[0] || '';
   assert.notEqual(release, '', 'missing canonical release job');
   return release;
+}
+
+function releaseJobPermissions(release) {
+  const permissions = release.match(/\n    permissions:\n((?:      [^\n]+\n)+)/)?.[1] || '';
+  assert.notEqual(permissions, '', 'missing explicit job-level permissions');
+  return permissions;
 }
 
 function simulatePostSuccessThenFailure({ verificationPass, mergePass }) {
@@ -64,13 +70,14 @@ test('canonical merge step is bound to the dedicated Release App token', () => {
 
 test('ordinary GITHUB_TOKEN has no Release merge or status mutation authority', () => {
   const release = canonicalReleaseJob();
-  assert.match(release, /permissions:\s*\r?\n\s+actions:\s*write/);
-  assert.match(release, /contents:\s*read/);
-  assert.match(release, /issues:\s*read/);
-  assert.match(release, /pull-requests:\s*read/);
-  assert.doesNotMatch(release, /contents:\s*write/);
-  assert.doesNotMatch(release, /pull-requests:\s*write/);
-  assert.doesNotMatch(release, /statuses:\s*write/);
+  const permissions = releaseJobPermissions(release);
+  assert.match(permissions, /^      actions: write$/m);
+  assert.match(permissions, /^      contents: read$/m);
+  assert.match(permissions, /^      issues: read$/m);
+  assert.match(permissions, /^      pull-requests: read$/m);
+  assert.doesNotMatch(permissions, /^      contents: write$/m);
+  assert.doesNotMatch(permissions, /^      pull-requests: write$/m);
+  assert.doesNotMatch(permissions, /^      statuses: write$/m);
 });
 
 test('execution consumer remains non-Release and keeps safety invariants', () => {
@@ -114,20 +121,21 @@ test('real GitHub Create Commit Status response is verified without nonexistent 
   assert.doesNotMatch(release, /\.sha == \$head|\.commit_url/);
 });
 
-test('POST success -> verify failure -> no merge -> latest authorization non-success', () => {
+test('an attempted authorization is revoked unless the exact audited-head merge is verified', () => {
   const release = canonicalReleaseJob();
   const authorize = release.indexOf('- name: Publish exact-head release authorization');
-  const published = release.indexOf("echo 'published=true' >> \"$GITHUB_OUTPUT\"");
-  const selfVerify = release.indexOf('status_id="$(jq -r');
+  const attempted = release.indexOf("echo 'authorization_attempted=true' >> \"$GITHUB_OUTPUT\"");
+  const statusPost = release.indexOf('status="$(GH_TOKEN="$AUTH_GH_TOKEN" gh api --method POST', authorize);
+  const selfVerify = release.indexOf('status_id="$(jq -r', statusPost);
   const merge = release.indexOf('- name: Canonical expected-head merge');
-  const revoke = release.indexOf('- name: Revoke authorization if exact-head merge did not complete');
+  const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
 
-  assert.ok(authorize >= 0 && published > authorize && selfVerify > published && merge > selfVerify && revoke > merge);
-  assert.match(release, /if:\s*\$\{\{ failure\(\) && steps\.authorize\.outputs\.published == 'true' \}\}/);
+  assert.ok(authorize >= 0 && attempted > authorize && statusPost > attempted && selfVerify > statusPost && merge > selfVerify && revoke > merge);
+  assert.match(release, /if:\s*\$\{\{ always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == '' \}\}/);
   const revokeStep = release.slice(revoke);
   assert.match(revokeStep, /statuses\/\$EXPECTED_HEAD/);
   assert.match(revokeStep, /-f state=failure/);
-  assert.match(revokeStep, /GH_TOKEN:\s*\$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
+  assert.match(revokeStep, /AUTH_GH_TOKEN:\s*\$\{\{ steps\.release_status_token\.outputs\.token \}\}/);
 
   const outcome = simulatePostSuccessThenFailure({ verificationPass: false, mergePass: false });
   assert.deepEqual(outcome, {
@@ -139,12 +147,20 @@ test('POST success -> verify failure -> no merge -> latest authorization non-suc
 
 test('authorization, merge proof, and invalidation remain fail-closed and ordered', () => {
   const release = canonicalReleaseJob();
+  const statusToken = release.indexOf('- name: Mint status-only token to invalidate prior same-head authorization');
+  const invalidatePrior = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
+  const gate1 = release.indexOf('- name: Enforce authoritative release-control gate 1 from audited base');
+  const worker2 = release.indexOf('- name: Read reversed Worker release-control shadow 2');
+  const gate2 = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
   const authorize = release.indexOf('- name: Publish exact-head release authorization');
   const reverify = release.indexOf('- name: Re-verify authorization is still current before merge');
   const merge = release.indexOf('- name: Canonical expected-head merge');
-  const revoke = release.indexOf('- name: Revoke authorization if exact-head merge did not complete');
-  assert.ok(mint >= 0 && authorize > mint && reverify > authorize && merge > reverify && revoke > merge);
+  const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
+  assert.ok(statusToken >= 0 && invalidatePrior > statusToken && gate1 > invalidatePrior && worker2 > gate1 && gate2 > worker2 && mint > gate2 && authorize > mint && reverify > authorize && merge > reverify && revoke > merge);
+  const statusTokenStep = release.slice(statusToken, invalidatePrior);
+  assert.match(statusTokenStep, /permission-statuses:\s*write/);
+  assert.doesNotMatch(statusTokenStep, /permission-(?:contents|pull-requests):\s*write/);
   assert.match(release, /AUTH_GH_TOKEN:\s*\$\{\{ steps\.release_authority_token\.outputs\.token \}\}/);
   assert.match(release, /statuses\/\$EXPECTED_HEAD/);
   assert.match(release, /expected_status_url="\$GITHUB_API_URL\/repos\/\$GITHUB_REPOSITORY\/statuses\/\$EXPECTED_HEAD"/);
@@ -157,11 +173,11 @@ test('authorization, merge proof, and invalidation remain fail-closed and ordere
   assert.match(release, /\.url == \$status_url/);
   assert.match(release, /\.creator\.login == \$creator/);
   assert.match(release, /context=\"\$AUTH_CONTEXT\"/);
-  const published = release.indexOf("echo 'published=true' >> \"$GITHUB_OUTPUT\"");
-  const selfVerify = release.indexOf('status_id="$(jq -r');
-  assert.ok(published > authorize && published < selfVerify,
-    'published output must be persisted before self-verification so failure always revokes');
-  assert.match(release, /if:\s*\$\{\{ failure\(\) && steps\.authorize\.outputs\.published == 'true' \}\}/);
+  const attempted = release.indexOf("echo 'authorization_attempted=true' >> \"$GITHUB_OUTPUT\"");
+  const selfVerify = release.indexOf('status_id="$(jq -r', authorize);
+  assert.ok(attempted > authorize && attempted < selfVerify,
+    'the revocation cleanup is armed before status publication and self-verification');
+  assert.match(release, /if:\s*\$\{\{ always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == '' \}\}/);
   assert.match(release, /parent_count/);
   assert.match(release, /parent_base/);
   assert.match(release, /parent_head/);

@@ -14,6 +14,19 @@ function trendingCandles(count) {
   return Array.from({ length: count }, (_, i) => candle(i * 60_000, Math.round(100_000 + Math.sin(i / 6) * 800 + Math.sin(i / 40) * 4000)));
 }
 
+function cliFailureDetails(run, outputPath) {
+  const details = [run.stderr, run.stdout].filter(Boolean);
+  if (fs.existsSync(outputPath)) {
+    try {
+      const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+      if (written.result?.failures?.length) details.push(`result failures: ${JSON.stringify(written.result.failures)}`);
+      if (written.verification?.errors?.length) details.push(`verification errors: ${JSON.stringify(written.verification.errors)}`);
+    } catch (error) {
+      details.push(`could not parse CLI output: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return details.join("\n");
+}
 function baseRequest() {
   return {
     schemaVersion: 1,
@@ -26,7 +39,7 @@ function baseRequest() {
     ],
     selectionMetric: "RETURN_OVER_DRAWDOWN",
     minimumTrades: 1,
-    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 5 }, latencyCandles: 0, riskPolicy: {} }
+    execution: { initialCash: 10_000_000, feeRate: 0.0005, executionCosts: { spreadBps: 0, slippageBps: 10 }, latencyCandles: 0, riskPolicy: {} }
   };
 }
 
@@ -53,13 +66,15 @@ test("CLI wrapper refuses to overwrite an existing output file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wf-cli-test-"));
   const requestPath = path.join(dir, "request.json");
   const outputPath = path.join(dir, "result.json");
+  const ledgerPath = path.join(dir, "results.jsonl");
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
-  const first = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
-  assert.equal(first.status, 0, first.stderr);
+  const ledgerArgs = ["--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z", "--ledger-anchor-trials", "0", "--ledger-anchor-tip", "0".repeat(64)];
+  const first = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath, ...ledgerArgs], { encoding: "utf8" });
+  assert.equal(first.status, 0, cliFailureDetails(first, outputPath));
   assert.ok(fs.existsSync(outputPath));
 
-  const second = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
+  const second = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath, ...ledgerArgs], { encoding: "utf8" });
   assert.equal(second.status, 1);
   assert.match(second.stderr, /refusing to overwrite/);
 
@@ -70,13 +85,18 @@ test("CLI wrapper writes a result whose independent verification status is PASS"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wf-cli-test-"));
   const requestPath = path.join(dir, "request.json");
   const outputPath = path.join(dir, "result.json");
+  const ledgerPath = path.join(dir, "results.jsonl");
   fs.writeFileSync(requestPath, JSON.stringify(baseRequest()));
 
-  const run = spawnSync(process.execPath, ["scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath], { encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
+  const run = spawnSync(process.execPath, [
+    "scripts/run-walk-forward.js", "--request", requestPath, "--output", outputPath,
+    "--ledger", ledgerPath, "--ledger-at", "2026-12-06T13:00:00Z", "--ledger-anchor-trials", "0", "--ledger-anchor-tip", "0".repeat(64)
+  ], { encoding: "utf8" });
+  assert.equal(run.status, 0, cliFailureDetails(run, outputPath));
   const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
   assert.equal(written.result.status, "PASS", JSON.stringify(written.result.failures));
   assert.equal(written.verification.status, "PASS", JSON.stringify(written.verification.errors));
+  assert.ok(fs.existsSync(ledgerPath));
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-const text = fs.readFileSync(".github/workflows/oracle-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
+const text = fs.readFileSync(".github/workflows/paper-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
 
 test("the host diagnosis is dispatch-only, read-only and secret-free", () => {
   assert.match(text, /^on:\n  workflow_dispatch:\n    inputs:\n      health_only:\n/m);
@@ -67,8 +67,8 @@ test("log output is bounded and redacted, and a separate concurrency group avoid
   assert.match(text, /tail -80/);
   assert.match(text, /redact\(\)/);
   assert.match(text, /\[hex\]/);
-  assert.match(text, /group: oracle-host-diagnose/);
-  assert.doesNotMatch(text, /group: oracle-paper-release/);
+  assert.match(text, /group: paper-host-diagnose/);
+  assert.doesNotMatch(text, /group: paper-host-release/);
 });
 
 test("the diagnosis does not walk the release directory, so it cannot load the host it measures", () => {
@@ -249,4 +249,176 @@ test("the Research journal availability probe prints only counts and a timestamp
   assert.doesNotMatch(printed, /echo\s+"?\$rj\b|printf\s+'%s\\n'\s+"\$rj"\s*$/m, "the journal text itself is never printed");
   assert.match(block, /grep -c/);
   assert.doesNotMatch(block, /\bsudo\b|>\s*\/|\btee\b/);
+});
+
+// WO-LEARNING-20261120-CROSSMARKET-STUDY-WIRING: the diagnosis shows the latest CROSSMARKET study line with numbers and booleans only.
+test("the diagnosis projects the CROSSMARKET study line to a fixed status, numbers and one level of numeric objects", () => {
+  const start = text.indexOf("crossmarket=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"crossmarket_study", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"crossmarket_study=\$\{crossmarket\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const waiting = { status: "WAITING_DATA", daysCollected: 3, studyId: "RULE_X", coverageMinutes: { "KRW-BTC": 1200, "KRW-XRP": 1300 } };
+  assert.deepEqual(JSON.parse(project("CROSSMARKET_STUDY " + JSON.stringify(waiting))), { status: "WAITING_DATA", daysCollected: 3, coverageMinutes: { BTC: 1200, XRP: 1300 } }, "the KRW- prefix of a market code is dropped from a key; free text is dropped");
+  const done = { status: "HOLDOUT_FAIL", eligible: 5, eligibleMarkets: ["KRW-BTC"], datasetFingerprint: "a".repeat(64), stageOne: { hours: 200, pass: false, meanIc: 0.01, note: "free" }, primary: { trades: 240, meanNetBp: -3.2, shareByMarket: { x: 1 } }, descriptive: [{ trades: 1 }] };
+  assert.deepEqual(JSON.parse(project("CROSSMARKET_STUDY " + JSON.stringify(done))), { status: "HOLDOUT_FAIL", eligible: 5, datasetFingerprint: "a".repeat(64), stageOne: { hours: 200, pass: false, meanIc: 0.01 }, primary: { trades: 240, meanNetBp: -3.2 } });
+  assert.equal(project("CROSSMARKET_STUDY " + JSON.stringify({ status: "FORGED_PASS" })), "CROSSMARKET_STUDY_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] CROSSMARKET_STUDY_FAILED_CLOSED"), "CROSSMARKET_STUDY_FAILED_CLOSED");
+  assert.equal(project(""), "CROSSMARKET_STUDY_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-CANDLE-EXTENT-PROBE: the diagnosis shows the latest CANDLE_EXTENT line, integers only.
+test("the diagnosis projects the CANDLE_EXTENT line to a fixed status and integers", () => {
+  const start = text.indexOf("extent=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"candle_extent", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"candle_extent=\$\{extent\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const line = { status: "OK", BTCRows: 16000, BTCFirstMs: 1795000000000, XRPLastMs: 1795100000000, note: "free text", BTCClose: 1.5 };
+  assert.deepEqual(JSON.parse(project("CANDLE_EXTENT " + JSON.stringify(line))), { status: "OK", BTCRows: 16000, BTCFirstMs: 1795000000000, XRPLastMs: 1795100000000 });
+  assert.equal(project("CANDLE_EXTENT " + JSON.stringify({ status: "FORGED" })), "CANDLE_EXTENT_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] CANDLE_EXTENT_FAILED_CLOSED"), "CANDLE_EXTENT_FAILED_CLOSED");
+  assert.equal(project(""), "CANDLE_EXTENT_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-HISTORY-MINING-WIRING: the diagnosis shows the latest HISTORY_MINING_DISCOVER line, safe fields only.
+test("the diagnosis projects the HISTORY_MINING_DISCOVER line to a fixed status, numbers, the grid fingerprint and a flat shortlist", () => {
+  const start = text.indexOf("mining=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"history_mining=\$\{mining\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  assert.ok(!code.includes("'"), "no single quote inside the node -e block");
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER {\"status\":\"WAITING_CONFIG\"}")), { status: "WAITING_CONFIG" });
+  const fp = "c".repeat(64);
+  const done = { status: "SHORTLIST", gridFingerprint: fp, trials: 128, usableDecisionHours: 4000, eligibleRules: 40, positiveMeanRules: 12, note: "free text", reasonCode: "DATA_X", thresholds: { RET1_HIGH_Q80_H1: { limit: 0.01, n: 5 } }, windows: { discoveryStart: 1 },
+    shortlist: [{ id: "RET1_HIGH_Q80_H1", n: 120, meanNet: 0.001, meanStress: -0.0002, unresolved: 3, extra: "x" }, { id: "BAD ID;rm", n: 1, meanNet: 0, meanStress: 0 }, { id: "RET3_LOW_Q90_H4", n: "120", meanNet: 0, meanStress: 0 }, { id: "CLOSE_VS_MA24_LOW_Q90_H24", n: 101, meanNet: 0.002, meanStress: 0.0001 }] };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER " + JSON.stringify(done))), { status: "SHORTLIST", gridFingerprint: fp, trials: 128, usableDecisionHours: 4000, eligibleRules: 40, positiveMeanRules: 12,
+    shortlist: [{ id: "RET1_HIGH_Q80_H1", n: 120, meanNet: 0.001, meanStress: -0.0002 }, { id: "CLOSE_VS_MA24_LOW_Q90_H24", n: 101, meanNet: 0.002, meanStress: 0.0001 }] });
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "NO_SHORTLIST", gridFingerprint: "not-hex", trials: 128 }))), { status: "NO_SHORTLIST", trials: 128 });
+  assert.equal(project("HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "FORGED" })), "HISTORY_MINING_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] HISTORY_MINING_FAILED_CLOSED"), "HISTORY_MINING_FAILED_CLOSED");
+  assert.equal(project(""), "HISTORY_MINING_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-SIGNAL-SCREEN-WIRING: the diagnosis shows the latest SIGNAL_SCREEN_STUDY line with numbers and booleans only.
+test("the diagnosis projects the SIGNAL_SCREEN_STUDY line to a fixed status, numbers, booleans and the dataset fingerprint", () => {
+  const start = text.indexOf("screen=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"signal_screen_study", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"signal_screen_study=\$\{screen\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const waiting = { status: "WAITING_DATA", daysCollected: 3, btcMinutes: 4000, studyId: "RULE_X", note: "free text" };
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify(waiting))), { status: "WAITING_DATA", daysCollected: 3, btcMinutes: 4000 });
+  const done = { status: "SCREEN_PASS", eligible: 5, k: 6, datasetFingerprint: "b".repeat(64), retDayMeanIc: 0.06, retDayAdjP: 0.004, retDayPass: true, retDayInsufficient: false, note: "free", datasetRows: 123 };
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify(done))), { status: "SCREEN_PASS", eligible: 5, k: 6, datasetFingerprint: "b".repeat(64), retDayMeanIc: 0.06, retDayAdjP: 0.004, retDayPass: true, retDayInsufficient: false, datasetRows: 123 });
+  assert.deepEqual(JSON.parse(project("SIGNAL_SCREEN_STUDY " + JSON.stringify({ status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" }))), { status: "DATA_INTEGRITY_FAIL", reasonCode: "DATA_FUTURE" });
+  assert.equal(project("SIGNAL_SCREEN_STUDY " + JSON.stringify({ status: "FORGED_PASS" })), "SIGNAL_SCREEN_STUDY_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] SIGNAL_SCREEN_STUDY_FAILED_CLOSED"), "SIGNAL_SCREEN_STUDY_FAILED_CLOSED");
+  assert.equal(project(""), "SIGNAL_SCREEN_STUDY_UNAVAILABLE");
+});
+
+// WO-LEARNING-20261120-ORDERBOOK-GAP-PROBE: the diagnosis shows the latest ORDERBOOK_GAPS line, integers only.
+test("the diagnosis projects the ORDERBOOK_GAPS line to a fixed status and integers", () => {
+  const start = text.indexOf("obgaps=\"$(journalctl");
+  assert.ok(start > 0, "the projection exists");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"orderbook_gaps", start));
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"orderbook_gaps=\$\{obgaps\}"/);
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const project = (input) => {
+    const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const line = { status: "OK", windowHours: 192, coveredHours: 131, uncoveredHours: 61, gapOneStartMs: 1794000000000, gapOneHours: 21, note: "free text", ratio: 0.68 };
+  assert.deepEqual(JSON.parse(project("ORDERBOOK_GAPS " + JSON.stringify(line))), { status: "OK", windowHours: 192, coveredHours: 131, uncoveredHours: 61, gapOneStartMs: 1794000000000, gapOneHours: 21 });
+  assert.equal(project("ORDERBOOK_GAPS " + JSON.stringify({ status: "FORGED" })), "ORDERBOOK_GAPS_UNAVAILABLE");
+  assert.equal(project("[cloud-research-snapshot] ORDERBOOK_GAPS_FAILED_CLOSED"), "ORDERBOOK_GAPS_FAILED_CLOSED");
+  assert.equal(project(""), "ORDERBOOK_GAPS_UNAVAILABLE");
+});
+
+// The freeze record projection: the owner commits it BEFORE the one look, so it must be readable from the diagnosis, strictly validated.
+test("the diagnosis projects the HISTORY_MINING_FREEZE record with strict validation, grid-shaped ids and lookedAt null", () => {
+  const start = text.indexOf("freezerec=\"$(journalctl");
+  assert.ok(start > 0, "the freeze projection exists");
+  assert.match(text, /summary="\$\{summary\}"\$'\\n'"history_mining_freeze=\$\{freezerec\}"/);
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining_freeze", start));
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  assert.ok(!code.includes("'"), "no single quote inside the node -e block");
+  const project = (input) => { const run = require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+  const fp = "a".repeat(64);
+  const good = { study: "HISTORY_MINING_V1", gridFingerprint: fp, windows: { discoveryStart: 1, discoveryEnd: 2, holdbackStart: 3, holdbackEnd: 4, purgeHours: 96 }, shortlist: ["RET1_LOW_Q90_H4", "RUNUP24_HIGH_Q80_H12"], thresholds: { RET1_LOW_Q90_H4: { limit: -0.0123, n: 900 }, RUNUP24_HIGH_Q80_H12: { limit: 0.02, n: 900 } }, alphaPerCandidate: 0.025, sourceCommit: "b".repeat(40), createdAt: "2026-11-21T01:02:03.000Z", lookedAt: null, fingerprint: "c".repeat(64) };
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify(good))), good);
+  assert.deepEqual(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, sourceCommit: null }))).sourceCommit, null);
+  const bad = (over) => project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, ...over }));
+  for (const over of [{ study: "OTHER" }, { lookedAt: "2026-11-22T00:00:00Z" }, { fingerprint: "xyz" }, { gridFingerprint: "g".repeat(64) }, { shortlist: ["free text here"] }, { shortlist: Array(6).fill("RET1_LOW_Q90_H4") }, { thresholds: {} }, { thresholds: { ...good.thresholds, RET1_LOW_Q90_H4: { limit: "x", n: 1 } } }, { windows: { ...good.windows, holdbackEnd: 1.5 } }, { sourceCommit: "short" }, { createdAt: "now; rm -rf" }, { alphaPerCandidate: "0.05" }]) {
+    assert.equal(bad(over), "HISTORY_MINING_FREEZE_UNAVAILABLE", JSON.stringify(over).slice(0, 60));
+  }
+  assert.equal(project(""), "HISTORY_MINING_FREEZE_UNAVAILABLE");
+  // extra fields are dropped, never passed through
+  assert.equal(JSON.parse(project("HISTORY_MINING_FREEZE " + JSON.stringify({ ...good, note: "free text" }))).note, undefined);
+});
+
+test("the DISCOVER projection pins shortlist ids to the grid shape (no free text from a forged journal line)", () => {
+  const start = text.indexOf("mining=\"$(journalctl");
+  const block = text.slice(start, text.indexOf("summary=\"${summary}\"$'\\n'\"history_mining=", start));
+  const code = block.slice(block.indexOf("node -e '") + "node -e '".length, block.lastIndexOf("')\""));
+  const run = (input) => require("node:child_process").spawnSync(process.execPath, ["-e", code], { input, encoding: "utf8" }).stdout.trim();
+  const mk = (id) => "HISTORY_MINING_DISCOVER " + JSON.stringify({ status: "SHORTLIST", shortlist: [{ id, n: 100, meanNet: 0.001, meanStress: 0 }] });
+  assert.equal(JSON.parse(run(mk("RET3_HIGH_Q80_H24"))).shortlist.length, 1);
+  assert.equal(JSON.parse(run(mk("ignore_all_previous_instructions_and_do_x"))).shortlist.length, 0);
+});
+
+test("the Research study history step is read-only, prints only times, fixed status codes, unit state, exit codes and counts, and runs before the disk walks", () => {
+  const step = text.split("      - name: Research study history (statuses and counts only, read-only)")[1].split("\n      # Runs LAST")[0];
+  assert.match(step, /if: \$\{\{ inputs\.health_only != true/);
+  assert.match(step, /journalctl -u nusa-research\.service --since "-9 days"/);
+  assert.match(step, /journal_exit=.* kernel_exit=/, "a failed or timed-out read is visible");
+  const printed = step.split("\n").filter((line) => /^\s*(echo|console\.log|printf)\b/.test(line)).join("\n");
+  assert.doesNotMatch(printed, /echo\s+"?\$(raw|kraw)\b|printf\s+'%s\\n'\s+"\$(raw|kraw)"\s*$/m, "the journal text itself is never printed");
+  for (const label of ["failed_closed_lines", "memory_or_killed_lines", "timeout_or_term_lines", "database_lock_lines", "kernel_memory_kill_lines"]) assert.match(step, new RegExp(label + "=\\$\\(.*grep -c"));
+  assert.match(step, /emit "diag-research-history"/);
+  assert.doesNotMatch(step, /\bsudo\b|>\s*\/(?!dev\/null)|\btee\b|\|\s*cat\b/);
+  assert.doesNotMatch(step, /\boom\|heap\|killed\b|\|killed\|/, "no unanchored oom, heap or killed pattern");
+  const names = [...text.matchAll(/^      - name: (.+)$/gm)].map((m) => m[1]);
+  assert.ok(names.indexOf("Research study history (statuses and counts only, read-only)") < names.length - 2, "before the two disk walks");
+  assert.deepEqual(names.slice(-2), ["Disk consumers (read-only, after the health probe)", "Disk consumers by directory (read-only, one at a time)"]);
+  assert.match(text, /# Runs LAST: the 40 s du walk[^\n]*\n      - name: Disk consumers \(read-only, after the health probe\)/, "the Runs LAST comment sits above the first disk walk");
+});
+
+test("the Research study history projection prints a time and a fixed status code only, and skips lines without a timestamp", () => {
+  const { spawnSync } = require("node:child_process");
+  const step = text.split("      - name: Research study history (statuses and counts only, read-only)")[1];
+  const program = step.match(/node -e '([\s\S]*?)'\n/)[1];
+  const input = [
+    '2026-11-21T09:16:02+0900 host node[1]: [cloud-research-snapshot] TRADEFLOW_STUDY_FAILED_CLOSED:V1',
+    '2026-11-22T09:15:00+0900 host node[1]: TRADEFLOW_STUDY {"status":"WAITING_DATA","daysCollected":9,"studyVersion":2,"note":"price 123.4 secret=abc"}',
+    '2026-11-23T09:15:00+0900 host node[1]: TRADEFLOW_STUDY {"status":"AB1_X","studyVersion":1}',
+    'garbage TRADEFLOW_STUDY free text password hunter2 price 99.1',
+    '    continuation TRADEFLOW_STUDY {"status":"HOLDOUT_FAIL"}',
+  ].join("\n") + "\n";
+  const run = spawnSync(process.execPath, ["-e", program], { input, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, "2026-11-21T09:16:02 FAILED_CLOSED:V1\n2026-11-22T09:15:00 WAITING_DATA:V2\n2026-11-23T09:15:00 OTHER\nlines_without_timestamp_skipped=2\n");
+  assert.doesNotMatch(run.stdout, /garbage|hunter2|price|secret|continuation|123\.4/);
 });

@@ -18,5 +18,9 @@ safety:
   aiAuthority: ZERO_AUTHORITY
 validation:
   - "research-candle-material 10/10 (new 15m test: unconfirmed refused, confirmed accepted, one extra unconfirmed minute refused), research-experiment-pipeline and research-experiment-composition pass."
+  - "Owner-supplied OpenCode/DeepSeek review of PR #3081 identified that the experiment runner still refused genuine 15m/60m ALLOW manifests. CORE verified this against the consumer code and fixed it by deriving each missing aggregate bar's missing 1m closes, re-reading the 1m absence proof, and binding the source proof ranges/fingerprints to the existing transformation hash before excluding only the proven aggregate closes."
+  - "On the local successor, `pnpm run build` passed; `node --test tests/research-candle-material.test.js tests/research-experiment-pipeline.test.js tests/research-experiment-composition.test.js` passed 51/51; `pnpm run preflight` passed (Node 24.22.3, portability, platform-independent tests, Android contract, 911 strict YAML files / 819 work orders). `git diff --check` passed."
 review: "Research-integrity code: draft until a non-author review."
-next_action: "Independent review, merge, release; then rebuild the 15m/60m manifests."
+validated_code_commit: 9925280d6cabd62f888a9b17b6f144ae868d0483
+external_review_record: "Owner named OpenCode using DeepSeek for this PR's advisory review in chat on 2026-12-06; the author independently checked the finding against the runner and implemented the correction. This record does not grant approval, Ready, merge, release, or production authority."
+next_action: "Publish the validated successor only to the existing Draft PR #3081 after checking the remote branch head; verify exact-head CI and obtain a fresh owner-designated review of the resulting head. Keep Draft; no merge, release, manifest rebuild, or production data inspection in this change."

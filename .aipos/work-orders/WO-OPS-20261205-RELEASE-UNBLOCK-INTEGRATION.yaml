@@ -1,0 +1,87 @@
+id: WO-OPS-20261205-RELEASE-UNBLOCK-INTEGRATION
+title: "Unblock NUSA release by combining status readback retry and cross-spawn remediation"
+status: IN_PROGRESS
+created: 2026-12-05
+assignee: codex
+reviewer: "fresh read-only review session that did not author the combined candidate"
+parent_work_orders:
+  - WO-OPS-20261124-AUDIT-AUTHORIZATION-REREAD-RETRY
+  - WO-OPS-20261205-CROSS-SPAWN-1251581-PATCH
+owner_decision: "2026-12-05: OWNER authorized combining the #3452 cross-spawn patch with the #3261 bounded authorization-status reread in the existing #3261 PR to break the circular CI/release blocker. OWNER also authorized the owner-only temporary branch-protection relaxation required by the protected-path policy, but only after the combined exact-head CI and review are complete. No gate, check, or review requirement is waived."
+base_branch: main
+base_sha_at_start: 10bda0338d23141ea78e368977e179d853ac7d41
+implementation_branch: claude/audit-authz-reread-retry
+implementation_pull_request: 3261
+objective: "Make the existing exact-head release authorization read resilient to GitHub read-after-write visibility lag while independently clearing the cross-spawn high advisory that currently prevents the retry-fix PR from passing its security gate. Keep all strict validation and fail-closed behavior unchanged."
+trigger_evidence:
+  - "PR #3452 head 359b62348ecda4dfd94dbb4834aad260731543e4 passed its 8 exact-head pull_request workflows, but canonical Audit/Release run 47479497689 failed at Publish exact-head release authorization with exit code 4; merge steps were skipped."
+  - "PR #3261 head fc93556daa9e755a46fdf099f9c85ade58e8a7a0 passed preflight but its validation Security gate failed on high advisory 1251581 for cross-spawn 7.1.0, preventing the test aggregate from passing."
+  - "The status-list read-after-write cause is inferred from the empty jq -e read and is not asserted as proven."
+change:
+  - ".github/workflows/autopilot-deterministic-audit-release.yml: read the same newly published status id at most 5 times, 2 seconds apart; keep the final strict jq validation and every existing Audit/Release guard unchanged."
+  - "tests/audit-authorization-reread-retry.test.js: execute the extracted Bash retry loop with synthetic gh/sleep responses; verify failed commands discard stdout, the same status id is queried no more than five times, only four waits occur, and strict jq validators reject invalid ids or status content."
+  - "pnpm-workspace.yaml: replace only the ineffective cross-spawn override with cross-spawn@>=7.0.0 <7.1.1 -> 7.1.2."
+  - "pnpm-lock.yaml: update only cross-spawn package metadata, integrity, snapshot and references."
+  - "tests/security-gate.test.js: require exactly one cross-spawn resolution, version 7.1.2, with no 7.1.0 entry."
+  - "AIPOS work orders, state records, and handoff: record the owner-authorized integration, current candidate, verification, and protected-path owner action."
+not_changed:
+  - "Security-gate implementation, thresholds, advisory exceptions, COMPENSATED, OWNER_EXCEPTIONS, expiry, license allow-list, or secret policy."
+  - "Audit/Release identity checks, exact-head/base checks, hold/draft checks, creator checks, token scopes, authorization semantics, merge conditions, or any required CI."
+  - "Trading runtime, orders, host settings, secrets, capital, risk limits, or production deployment configuration."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: "release_path_reliability_and_development_build_dependency_security_only"
+acceptance:
+  - "Status reread is bounded to five attempts, queries the same status id, discards stdout whenever gh exits nonzero, waits two seconds only between attempts, and leaves the final strict validation fail-closed."
+  - "Both the posted and re-read status ids must be positive integers; synthetic jq tests reject zero, negative, fractional, string, null, wrong-id, and malformed status values."
+  - "The retry regression test executes the actual workflow loop using synthetic gh and sleep functions, and fails when the previous '|| true' behavior is restored."
+  - "The combined candidate resolves exactly one cross-spawn version, 7.1.2; 7.1.0 is absent; recorded integrity matches registry dist.integrity."
+  - "Security gate has zero unmitigated high/critical findings with exceptions and thresholds unchanged."
+  - "Focused tests and repository preflight components pass locally; exact-head CI passes on the final PR head."
+  - "A fresh read-only review of the exact final head is completed before converting the PR from Draft or attempting a release action."
+  - "Because the PR touches the protected Audit/Release workflow, the owner performs the authorized temporary branch-protection relaxation, manual merge, and immediate restoration only after all checks and review pass; the AI does not approve or merge."
+  - "No Oracle/runtime/server host deployment is required for this development/build-tool dependency and release-workflow reliability change; post-merge exact-main checks remain required."
+verification:
+  focused:
+    - "node --test tests/audit-authorization-reread-retry.test.js tests/autopilot-deterministic-audit-release.test.js tests/security-gate.test.js"
+    - "node --test tests/windows-packaging.test.js tests/oracle-paper-release-workflow.test.js"
+  repository:
+    - "Run Node 24 check-runtime, repository portability, platform-independent tests, Android release contract, and strict AIPOS YAML validators."
+    - "Run AIPOS provenance, drift, cross-AI conformance, work-order index, and architecture synchronization checks."
+    - "Run pnpm audit --audit-level high and the security-gate scripts when dependencies are available; do not relax or compensate any advisory."
+  exact_head:
+    - "Require all applicable pull_request workflows to complete successfully on the final exact PR head."
+    - "Do not open CI artifacts; inspect only failure steps/logs if a required check fails."
+review: "Keep PR #3261 Draft until a fresh read-only review of the combined exact head is complete. The previous PR-specific reviews do not cover this combined head."
+owner_merge_path: "Owner-authorized only after the exact-head review and all required checks pass: temporarily relax the main branch-protection rule required by S3a, manually merge the protected-path PR, then restore the exact prior rule. Do not weaken or skip required CI."
+initial_local_validation: "Combined source merge had no conflicts. Focused release/security tests passed 30/30; Windows packaging and Oracle release-contract tests passed 43/43. Node 24 runtime, portability, platform-independent test, Android release contract, and strict AIPOS YAML preflight components passed directly. AIPOS provenance, drift, cross-AI conformance, work-order index, architecture checks, repository truth, zero-authority, safety-architecture, and git diff checks passed. The pnpm run preflight wrapper could not initialize its configured store in this environment; dependencies were not installed. The first combined exact-head CI run failed because three AIPOS files contained a forbidden Unix home absolute path; this is being corrected, with no gate waived."
+next: "Re-read the resulting exact PR head and verify its applicable checks, then request a fresh read-only review of that final head. Do not alter branch protection, mark Ready, or merge before those gates; the protected-path merge remains the owner's action."
+
+review_findings_follow_up_2026_12_05:
+  reviewed_head: c687c3c0f4d7f8111281ade9f2f523f914ac6a39
+  fix_commit: f180bbb6d3035e722db37f48d1383aec30758542
+  status: CODE_FIX_PUSHED_EXACT_HEAD_CI_PASS_PENDING_FRESH_REVIEW
+  addressed:
+    - "P2-1: a nonzero gh exit no longer contributes its stdout to observed_status; the same status ID is retried and the existing strict final jq validator still fails closed."
+    - "P3-1: both issued and re-read status IDs now require a positive integer."
+    - "P3-2: the regression test executes the workflow's actual extracted Bash loop against synthetic gh/sleep functions and runs the actual jq validators against invalid status fixtures."
+    - "P3-3: the loop skips sleep after its fifth attempt."
+  verification: "Code/test commit f180bbb6d3035e722db37f48d1383aec30758542 was included in pushed PR head e5e83be6157b2221c8b5f2bcb0daeaa033467cb6. Its GitHub exact-head check-runs: 19 total, 16 success, 3 optional skipped, 0 failure. Node 24 focused release/security/packaging tests 77/77 PASS; pnpm run preflight and pnpm run validate:full PASS; security backports and security:gate PASS; pnpm audit high/critical=0; git diff --check PASS. A temp-copy mutation restoring old '|| true' fails the executable regression test as expected."
+  limitations: "The statuses API remains bounded to per_page=100; a missing item still fails closed. Exact-head CI above covers code candidate e5e83be; any docs-only successor PR head must be re-read from GitHub and its checks verified separately. No actual Audit/Release workflow, GitHub status API write, artifact, or host action was performed."
+  next: "Re-read the current PR head after the AIPOS-only successor update, verify all pull_request checks on that exact head, then obtain a fresh read-only review of that final head. Keep Draft; no owner-only release step before fresh review."
+
+final_readback_review_follow_up: "For review of c36a1d2ea10eae14afd166aeb7838d42b2daaa3f, test the extracted workflow readback loop together with the final jq command. Five failed reads must stop the shell; a valid status must pass; adding || true to the final validator must make the test fail. Local focused tests and preflight passed; successor HEAD CI and fresh review remain pending."
+
+architecture_impact:
+  acknowledged: true
+  analysis: "The change only adjusts a bounded read in the existing release-control workflow and patches a development/build-tool dependency. It does not alter runtime architecture, trading execution, order authority, or the sealed production dependency set."
+  references:
+    - .aipos/architecture.md
+    - .aipos/AI_HANDOFF_CONTRACT.md
+    - .aipos/work-orders/WO-OPS-20261120-CLOUDFLARE-S3A-PATH-RULE.yaml
+    - .aipos/work-orders/WO-OPS-20261202-SECURITY-GATE-NEW-ADVISORY-NO-RELAXATION.yaml

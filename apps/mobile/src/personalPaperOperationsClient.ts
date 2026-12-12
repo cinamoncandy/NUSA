@@ -1,5 +1,9 @@
 import {
   validatePersonalPaperOperationsSnapshot,
+  type PersonalPaperClosedTradeProjection,
+  type PersonalPaperRiskSummaryProjection,
+  type PersonalPaperSpotPositionProjection,
+  type PersonalPaperStrategyStatsProjection,
   type PersonalPaperOperationsSnapshot
 } from "../../../packages/contracts/src/personalPaperOperations";
 import { getConfiguredPaperEndpoint, isPaperConnectionVerified } from "./paperConnectionSession";
@@ -69,6 +73,38 @@ function readTimeoutMs(value: number | undefined): number {
 
 const MAX_PROJECTION_REASON_LENGTH = 300;
 const PAPER_OPERATIONS_ROUTE = "/api/paper-operations" as const;
+const OPTIONAL_PAPER_PROJECTION_FIELDS = ["closedTrades", "positions", "riskSummary", "strategyStats"] as const;
+
+/**
+ * Validate the core response as a whole, then validate each optional PAPER projection on its
+ * own. Old servers omit these fields; a malformed optional projection is therefore unknown to
+ * the app, while a malformed core response still fails closed.
+ */
+export function parsePersonalPaperOperationsSnapshot(payload: unknown, now: number = Date.now()): PersonalPaperOperationsSnapshot {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("personal PAPER operations snapshot is invalid");
+  }
+
+  const source = payload as Record<string, unknown>;
+  const core = { ...source };
+  for (const field of OPTIONAL_PAPER_PROJECTION_FIELDS) delete core[field];
+
+  const validatedCore = validatePersonalPaperOperationsSnapshot(core as unknown as PersonalPaperOperationsSnapshot, now);
+  const result: Record<string, unknown> = { ...validatedCore };
+  for (const field of OPTIONAL_PAPER_PROJECTION_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(source, field)) continue;
+    try {
+      const candidate = validatePersonalPaperOperationsSnapshot({ ...validatedCore, [field]: source[field] }, now);
+      if (Object.prototype.hasOwnProperty.call(candidate, field)) result[field] = candidate[field];
+    } catch {
+      // Optional fields are displayed as unknown when malformed; they never invalidate good core data.
+    }
+  }
+
+  return Object.freeze(result) as unknown as PersonalPaperOperationsSnapshot;
+}
+
+export type { PersonalPaperClosedTradeProjection, PersonalPaperRiskSummaryProjection, PersonalPaperSpotPositionProjection, PersonalPaperStrategyStatsProjection };
 
 function failureEvidence(category: PersonalPaperOperationsFailureCategory, httpStatus?: number): PersonalPaperOperationsFailureEvidence {
   return Object.freeze({
@@ -173,7 +209,7 @@ export async function loadPersonalPaperOperations(options: PersonalPaperOperatio
         noteProjectionResult(options.credentialProvider, "PROJECTION_UNAVAILABLE");
         return Object.freeze({ status: "UNAVAILABLE", reason: "PAPER connection changed while the request was in flight.", failure: failureEvidence("CONNECTION_REPLACED") });
       }
-      const snapshot = validatePersonalPaperOperationsSnapshot(payload as PersonalPaperOperationsSnapshot);
+      const snapshot = parsePersonalPaperOperationsSnapshot(payload);
       noteProjectionResult(options.credentialProvider, "READY");
       return Object.freeze({ status: "READY", snapshot });
     } catch (error) {

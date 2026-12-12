@@ -1,0 +1,165 @@
+id: WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+title: Diagnose empty independent-review Responses and keep the low-cost retry usable
+status: COMPLETED
+created: 2026-11-29
+implementation_branch: codex/WO-OPS-20261129-INDEPENDENT-REVIEW-NO-TEXT
+source_work_order: WO-OPS-20261114-INDEPENDENT-REVIEW-R2
+authority_impact: review-api-request-and-comment-retry
+owner_decision: "Owner selected the lowest-cost model, configured the review API credentials in GitHub settings, and dispatched the first run. The source work order explicitly requires correcting the Responses extractor after NO_TEXT. Owner delegation permits non-LIVE implementation; the workflow remains manual and advice-only."
+objective: "Make the configured low-cost independent review return visible text reliably, preserve safe diagnosis when it does not, and permit a successful retry on the same PR head without duplicate comments or wasted calls after success."
+evidence:
+  source_work_order: .aipos/work-orders/WO-OPS-20261114-INDEPENDENT-REVIEW-R2.yaml
+  source_design: docs/INDEPENDENT_REVIEW_AUTOMATION_DESIGN_2026-11-14.md
+  workflow: .github/workflows/independent-review.yml
+  caller: scripts/independent-review-call.js
+  tests: tests/independent-review.test.js
+  failed_run: "Owner-triggered run for PR #3359 returned CALL_FAILED; the sanitized output artifact contained NO_TEXT. No raw API response was saved, so the exact response status/shape is unverified."
+scope:
+  - scripts/independent-review-call.js: request gpt-6-luna at reasoning.effort none; classify empty/invalid response with fixed codes only.
+  - .github/workflows/independent-review.yml: skip a paid call when this head already has a successful bot review; replace the bot's prior failure comment only after a successful retry; expose only a fixed diagnostic code.
+  - tests/independent-review.test.js and docs/INDEPENDENT_REVIEW_AUTOMATION_DESIGN_2026-11-14.md.
+  - AIPOS state and handoff evidence for this implementation.
+exclusions:
+  - No API key, GitHub permission, workflow trigger, reviewer authority, approval, merge, draft, Audit, Release, production, trading, Risk, or capital changes.
+  - No raw provider response, prompt text, model output, usage payload, or secret may be printed or stored in diagnostics.
+  - No automatic API call from PR CI; real-service validation is one manual dispatch after the code is on protected main.
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+acceptance:
+  - gpt-6-luna requests explicitly use reasoning.effort=none; other configured models retain the existing request shape.
+  - Responses with no extractable text return a fixed diagnostic code derived only from a small allowlist of status/shape facts; no provider-controlled text is exposed.
+  - A same-head successful review is detected before the API call and remains unchanged; an unsuccessful bot comment can be replaced by a successful result for that same head.
+  - Workflow remains workflow_dispatch-only, makes at most one API POST per attempted review, and does not change token permissions or create review events.
+  - Focused tests, workflow-authority validation, repository preflight, and exact-head CI pass.
+  - Post-merge manual dispatch proves the real configured model response shape and a checked review comment; until then the first-run operational gate remains open.
+validation:
+  - node --test tests/independent-review.test.js tests/workflow-authority-map.test.js
+  - node scripts/validate-workflow-authority-map.js
+  - pnpm run lint:scripts
+  - pnpm run preflight
+# Historical: these are the first implementation results from 2026-11-29, not the latest
+# follow-up validation. Current review and exact-head evidence is recorded below.
+validation_results:
+  focused_tests: PASS_39_OF_39
+  workflow_authority_map: PASS_52_WORKFLOWS
+  lint_scripts: PASS_0_ERRORS_57_EXISTING_WARNINGS_NO_CHANGED_FILE_WARNINGS
+  preflight: PASS_NODE_24_22_3
+  embedded_workflow_shell_syntax: PASS
+  aipos_yaml: PASS_844_FILES
+  exact_head_before_aipos_reconciliation: ca86f939a23a5520be7ab01bde49ba32b701cf5e
+  exact_head_ci_before_aipos_reconciliation: "PASS: CI 46236587204; Actual PAPER 46236587174; LIVE activation 46236587217; LIVE capability 46236587198; LIVE transport readiness 46236587197; read-only broker 46236587196"
+  exact_head_ci_after_reconciliation: "PASS_6_OF_6_ON_181542e4fe2b214cd77276fc4cae8698aaea26ad: CI 46259376693; Actual PAPER 46259376666; LIVE activation 46259376620; LIVE capability 46259376690; LIVE transport readiness 46259376664; read-only broker 46259376674"
+  aipos_reconciliation_validation: "PASS: AIPOS YAML/provenance/drift/conformance/index, repository truth, workflow authority (52), AI zero-authority, direct preflight components, and diff check. Full pnpm run preflight attempt stopped at dependency linking with ENOSPC; no source changes were made by that attempt."
+  latest_recorded_exact_head_ci: PASS_6_OF_6_ON_6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+  independent_review: OWNER_REPORTED_ACCEPT_F0A52; PR_SPECIFIC_REVIEW_FILES_UNCHANGED_ON_6C; NO_FORMAL_GITHUB_REVIEW
+  review_state: "The owner supplied an advisory ACCEPT report on f0a52ad; the PR-specific independent-review workflow, caller, and tests did not change between that reviewed commit and final PR head 6c34236. The formal GitHub review list remains empty. This advisory report is not a GitHub approval or review event."
+review_followup_2026_11_30:
+  source: "Owner-provided read-only subagent report on PR #3367 HEAD b846fe1f10c8417433b204ec4036e51689b8e3e9; advisory report only, no GitHub review was submitted."
+  reported_verdict: ACCEPT_WITH_MINOR_FINDINGS
+  findings_and_disposition:
+    - "Confirmed: an OUTCOME=REVIEWED result whose post-job renderer rejects the checked text could replace an existing failure comment. The workflow now sets rendered_success only after render succeeds and only then patches an existing comment. An executable workflow-step regression test covers both the rejected-render refusal and the successful replacement."
+    - "Corrected: the gpt-6-luna source comment no longer states an unverified default reasoning mode or token-budget cause; it records that the first NO_TEXT cause is unknown."
+    - "Confirmed and corrected: the select job exposed ok=true before rejecting an over-limit diff. Since the post job uses always(), it could emit a NOT_RUN comment after a failed selection. ok=true is now written only after prompt collection, or for a previously reviewed exact head; tests exercise oversized and bounded diffs."
+    - "AIPOS evidence was stale relative to the reported HEAD; this follow-up records the review, current implementation SHA, and current exact-head checks after they are verified."
+  local_validation:
+    focused_tests: PASS_43_OF_43_WITH_NODE_PATH
+    workflow_authority_map: PASS_52_WORKFLOWS
+    aipos_yaml_before_latest_handoff_repair: PASS_844_FILES
+    latest_aipos_yaml: PASS_845_FILES
+    latest_repository_portability: PASS
+    git_diff_check: PASS
+    node_check: PASS
+    pnpm_run_preflight: BLOCKED_SANDBOX_PNPM_STORE_PATH_ENOENT
+    lint_scripts: BLOCKED_INCOMPLETE_PNPM_NODE_MODULES_MISSING_P_LIMIT
+  exact_head_ci:
+    implementation_head: 58e372771aca5504eb34b36ef1fc32da0c203950
+    implementation_head_result: PASS_6_OF_6
+    implementation_head_runs: "CI 46420911285; Actual PAPER 46420911153; LIVE activation 46420911143; LIVE capability 46420911129; LIVE transport 46420911762; read-only broker 46420911667"
+    aipos_head_before_repair: d2f9a32aea39732a2f43420cb2d787c1116d6bd2
+    aipos_head_before_repair_result: FAIL_CI_PREFLIGHT_REPOSITORY_PORTABILITY
+    aipos_head_before_repair_failure: "The handoff contained a machine-specific absolute sandbox path; it has been removed. Actual PAPER was still in progress at last lookup; four other workflows passed."
+    aipos_head_before_repair_runs: "CI 46422202492 failed; Actual PAPER 46422202480 was in progress; LIVE activation 46422202474; LIVE capability 46422202457; LIVE transport 46422202518; read-only broker 46422202485"
+    repaired_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    repaired_head_exact_ci: PASS_6_OF_6
+    repaired_head_runs: "CI 46423127643; Actual PAPER 46423127686; LIVE activation 46423127897; LIVE capability 46423127571; LIVE transport 46423127624; read-only broker 46423127663"
+  next_action: "Historical at 64addfd. The work was subsequently validated, independently reviewed by owner report, and merged; see post_merge_live_observation_2026_12_01."
+
+review_followup_owner_report_64addfd_20261130:
+  source: "Owner-provided read-only independent review; no GitHub review was submitted."
+  reviewed_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+  reported_verdict: ACCEPT_WITH_P2
+  reported_findings:
+    - P2_A_EXECUTION_TESTS: "The exact-head paid-call skip, preservation of an existing success comment, and first comment creation were covered only by source-text assertions."
+    - P2_B_STALE_TOP_LEVEL_VALIDATION: "The top-level validation block still showed the first 39/39 run and an old CI head; preserve it as historical and surface the latest evidence clearly."
+    - P2_C_LIVE_RESPONSE_SHAPE: "Missing response status is fail-closed; actual provider behavior is unverified and remains for the watched post-inclusion dispatch."
+    - P2_D_OLD_FAILURE_COMMENT: "A previous failure diagnostic remains when a retry fails; accepted as intentional because it avoids replacing known evidence with a new unvalidated message."
+  disposition:
+    - "P2-a: added execution tests that run the workflow's actual select and post Bash blocks for an existing successful exact-head comment, preservation of a successful comment, and creation when no comment exists. The select test verifies the resulting outputs suppress diff collection and the declared paid-review job condition evaluates false."
+    - "P2-b: explicitly labeled the original validation_results block as historical. The latest review block records the reviewed head's six exact-head CI run IDs, and this follow-up records the new focused test results and validation state."
+    - "P2-c: deferred per the work-order gate; no paid API call before protected-main inclusion."
+    - "P2-d: no change; preserving the old failure comment on another failed retry is intentional and covered by the existing execution test."
+  local_validation:
+    focused_tests: PASS_46_OF_46
+    focused_test_command: "NODE_PATH=existing-pnpm-js-yaml-and-yaml-packages node --test tests/independent-review.test.js tests/workflow-authority-map.test.js"
+    authority_map: PASS_52_WORKFLOWS
+    syntax_and_diff_check: PASS
+    exact_head_ci_for_reviewed_parent: PASS_6_OF_6_ON_64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    direct_preflight_components: PASS_NODE_24_22_3
+    aipos_yaml_with_followup: PASS_846_FILES
+    aipos_provenance_drift_cross_ai: PASS
+    repository_truth_zero_authority_authority_map: PASS
+    pnpm_run_preflight: BLOCKED_ENOSPC_DURING_PNPM_AUTOMATIC_DEPENDENCY_LINKING
+    lint_scripts: BLOCKED_LOCAL_ESLINT_BINARY_MISSING_AFTER_PNPM_ENOSPC
+    source_changes_from_pnpm_attempt: NONE
+  exact_head_ci_for_new_followup:
+    reviewed_parent_head: 64addfd1f9a1c3b77dd3e1770efca3106b1b246e
+    reviewed_parent_ci: PASS_6_OF_6
+    code_and_test_head: 224a581360e5cda27ca07c91cb62b03364c35390
+    code_and_test_head_ci: PASS_6_OF_6
+    code_and_test_head_runs: "CI 46430796549; Actual PAPER 46430796778; LIVE activation 46430796548; LIVE capability 46430796568; LIVE transport 46430798007; read-only broker 46430796614"
+  next_action: "Historical at 64addfd. Later commits added executable tests and AIPOS evidence; see post_merge_live_observation_2026_12_01 for the merged PR and watched dispatch."
+
+post_merge_live_observation_2026_12_01:
+  pull_request:
+    number: 3367
+    state: MERGED
+    head_sha: 6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+    merge_commit: 99493ace62ce97acc5e744ac9bb6afecbd6aab03
+    merged_at: "2026-11-30T22:38:40Z"
+  watched_dispatch:
+    run_id: 46534712936
+    event: workflow_dispatch
+    actor: cinamoncandy
+    head_sha: 99493ace62ce97acc5e744ac9bb6afecbd6aab03
+    conclusion: success
+    jobs: 3
+    successful_jobs: 3
+  final_pr_head_ci:
+    head_sha: 6c34236d39cd8ae5cbb4cc13e3c7f4f1935b150e
+    result: PASS_6_OF_6
+    runs:
+      ci: 46527715450
+      actual_paper: 46527715408
+      restricted_live_activation: 46527715413
+      restricted_live_capability: 46527715498
+      restricted_live_transport: 46527715478
+      readonly_broker: 46527715332
+  checked_comment:
+    issue_number: 3372
+    comment_id: 7294884733
+    created_at: "2026-11-30T23:14:39Z"
+    reviewed_head: e109259e44356019011f787387fe8a9287c2f1b0
+    verdict: REJECT
+    stale_at_creation: false
+    scope_note: "Only fixed comment metadata was inspected. PR #3372 later advanced to aec3092bdaa22972ed4157c3a8acb12998e0ed91 and merged; this comment applies only to the earlier reviewed head. Its review body and workflow artifacts were not read."
+  disposition:
+    - "The owner-watched post-merge dispatch returned a checked, sanitized result comment, satisfying the real-service response-shape acceptance item."
+    - "This proves the configured workflow produced a comment for this dispatch; it does not certify reviewer accuracy, replace human review, or make the REJECT finding applicable to #3372's later head."
+    - "No additional paid API call is needed for this work order. Any future call requires an owner request."
+  verification_limits:
+    - "No workflow job logs, artifacts, raw provider response, prompt, model output body, or API usage payload was read or retained."
+    - "The reported verdict was extracted from the sanitized comment's fixed verdict line only; the finding content was not reviewed in this reconciliation."
+  completion_basis: "PR #3367 is merged; its exact merged commit received the owner-watched workflow_dispatch; all three jobs succeeded and one sanitized fixed-verdict comment was posted."

@@ -8,6 +8,11 @@ export const TRACE_STAGES: readonly { readonly id: BrokenStageId; readonly label
   { id: "FILL", label: "체결" },
 ]);
 
+/** Gap between one stage lighting and the next, in ms: the stages light in order and the trace stops at the broken one. */
+export const STAGE_STEP_MS = 90;
+/** Resting brightness of a label by state; AHEAD stages stay faint, so a lit trace never claims a stage passed. */
+export function traceLabelOpacity(state: "PASSED" | "BROKEN" | "AHEAD"): number { return state === "AHEAD" ? 0.4 : 1; }
+
 export type TraceState = "PASSED" | "BROKEN" | "AHEAD";
 export interface TraceStep { readonly id: BrokenStageId; readonly label: string; readonly state: TraceState }
 
@@ -32,10 +37,11 @@ export function stageTraceIndex(broken: BrokenStageId | null | undefined): strin
  * The status chip on "지금". It says PAPER in every state and is lit only when the island itself is live: a fresh, unblocked snapshot
  * whose phase is running (not halted, not dimmed) and that carries today's decision count.
  */
-export function nowStatusChip(input: { readonly stale: boolean; readonly blocked: boolean; readonly hasHeartbeat: boolean; readonly halted: boolean; readonly dim: boolean; readonly hasDecisionCount: boolean }): { readonly text: string; readonly live: boolean } {
+export function nowStatusChip(input: { readonly stale: boolean; readonly blocked: boolean; readonly hasHeartbeat: boolean; readonly halted: boolean; readonly dim: boolean; readonly hasDecisionCount: boolean; readonly collectOnly?: boolean }): { readonly text: string; readonly live: boolean } {
   if (input.stale) return { text: "PAPER · 지난 값", live: false };
   if (input.blocked || !input.hasHeartbeat) return { text: "PAPER · 연결 대기", live: false };
   if (input.halted) return { text: "PAPER · 멈춤", live: false };
+  if (input.collectOnly === true && !input.dim) return { text: "PAPER · 수집 전용", live: false };
   if (input.dim || !input.hasDecisionCount) return { text: "PAPER · 확인 중", live: false };
   return { text: "PAPER · 모의 운영", live: true };
 }
@@ -56,5 +62,5 @@ export function futuresScreenChip(started: boolean, preview: boolean, resting = 
 
 /** 모의, 학습, 더보기: these screens carry no live signal of their own, so their chip names the screen and stays grey. */
 export function plainScreenChip(name: "PAPER" | "LEARN" | "MORE"): AiChip {
-  return { text: name === "PAPER" ? "PAPER · 모의 증거" : name === "LEARN" ? "LEARN · 학습" : "NUSA · 더보기", live: false };
+  return { text: name === "PAPER" ? "PAPER · 모의 증거" : name === "LEARN" ? "LAB · PAPER 연계" : "NUSA · 더보기", live: false };
 }

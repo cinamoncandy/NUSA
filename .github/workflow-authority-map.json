@@ -251,11 +251,6 @@
       "secrets": false,
       "environment": null
     },
-    "ios-testflight.yml:upload-testflight": {
-      "write": [],
-      "secrets": true,
-      "environment": "testflight"
-    },
     "mobile-native.yml:android-debug": {
       "write": [],
       "secrets": false,
@@ -271,23 +266,50 @@
       "secrets": false,
       "environment": null
     },
-    "mobile-native.yml:ios-debug": {
-      "write": [],
-      "secrets": false,
-      "environment": null
-    },
-    "mobile-native.yml:ios-release-candidate": {
-      "write": [],
-      "secrets": false,
-      "environment": null
-    },
     "paper-real-elapsed-soak.yml:paper-real-elapsed-soak": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-diagnose.yml:diagnose": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-forward-records.yml:export": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:prepare": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:backup": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:release": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:verdict": {
       "write": [],
       "secrets": false,
       "environment": null
     },
     "read-only-broker-credential-integration.yml:verify": {
       "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "research-breadth-ledger.yml:record": {
+      "write": [
+        "issues"
+      ],
       "secrets": false,
       "environment": null
     },
@@ -357,6 +379,25 @@
     "independent-review.yml:post": {
       "write": [
         "pull-requests"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "health-watch-deadman.yml:deadman": {
+      "write": [
+        "issues"
+      ],
+      "secrets": false,
+      "environment": null
+    },
+    "research-cross-section.yml:record": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "research-alpha-lab-status-publisher.yml:publish": {
+      "write": [
+        "contents"
       ],
       "secrets": false,
       "environment": null

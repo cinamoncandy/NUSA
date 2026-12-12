@@ -1,0 +1,27 @@
+id: WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT
+title: "Codex: Market State audit and gaps (M1), market-structure data source audit (M2), AI research record schema (M3 pure code)"
+status: READY_FOR_REVIEW
+created: 2026-11-30
+assignee: codex
+reviewer: claude
+design: docs/ALPHA_LAB_MARKET_STATE_AND_AI_EVAL_PLAN_2026-11-30.md
+related: [WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3]
+owner_decision: "2026-11-30: owner master instruction P1-P6 (market state, market-structure data, structured AI judgement, AI forecast value test, role separation, position-size study). This work order covers only what needs no external call and no owner decision."
+rules:
+  - "Reuse first: marketStateEngine.ts, marketRegimeEngine.ts, featureRegistry.ts, dataFeaturePipeline.ts, probabilityEngine.ts, regimePolicy.ts, regime-analysis-runner.js, fetch-futures-history.js. Build only audited gaps, as pure offline functions in the research tree; do not wire anything into apps/cloud, apps/mobile, deploy or a release path (add an import-graph test)."
+  - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, FAIL_CLOSED. No external network call, model call, data pull, gate, threshold, limit, capital or authority change. No blind-window data (prices 2026-11-05..2026-12-05; order-book values from 2026-11-25T19:00Z before 2026-12-10). Do not edit scripts/alpha-lab/cohort1.js (pinned by hash; a change is a new registration). All tests use synthetic data only."
+  - "One step, one branch, one draft PR, non-author review before ready."
+steps:
+  - id: M1
+    what: "Audit the existing market-state and feature code against the required list (mid price and spread, bid/ask imbalance, liquidity and volume change, realized volatility, multi-timeframe trend, state class, BTC/ETH direction, hooks for CRT/ICT/Daily Bias). Report what exists, what is missing, and implement only the missing pure functions."
+    tests: "same input gives byte-identical output; truncated vs extended input gives identical prefix; injected missing, late or corrupt data returns INVALID and never a number; no network or model import."
+  - id: M2
+    what: "Source audit (document only, no fetch): for each of BTC dominance, funding, open interest, stablecoin supply, exchange in/outflow, token unlocks, TVL, active users, holder concentration, narrative attention list provider options, terms/licence, cost, reliability, history depth, rate limits, publishedAt vs collectableAt semantics, revision behaviour. Recommend a first set. Contacting any provider needs the owner's decision M1."
+  - id: M3
+    what: "Pure-code AI research record schema and validator (hypothesisId, modelId, modelVersion, market, observedAt, regime, direction, setupQuality, directionConfidence, predictionHorizon, evidenceRefs, inputHash, promptVersion, invalidationReason, aiAuthority=ZERO_AUTHORITY), append-only hash-chained store, INVALID on any validation failure; no model call."
+    tests: "schema rejection cases; aiAuthority other than ZERO_AUTHORITY rejected; chain tamper detected; confidence is never exposed as a probability field; import-graph test."
+blocked_until_owner:
+  - "Any external provider contact or data collection (M1 source decision)"
+  - "Any AI model call and its budget (M2 decision)"
+  - "Arms 2-6 of the forecast value test (need the Gauntlet evaluator, work order WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3, P1)"
+report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data, network or model was used."

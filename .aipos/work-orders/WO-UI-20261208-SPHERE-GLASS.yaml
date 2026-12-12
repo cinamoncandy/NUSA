@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-GLASS
+title: "지금 판단 구: glass refraction (back lines seen through the glass, brighter glass edge)"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-sphere-glass
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for UI/UX design improvement (NUSA CLAUDE master instruction, section 6)."
+objective: "Owner chose the glass-refraction effect: the lines behind the glass skin sit 5% larger and slightly shifted, and the skin is a little brighter towards the rim. Still no highlight spot."
+change:
+  - "latticeSphereModel.ts: LATTICE_REFRACT_SCALE and LATTICE_REFRACT_SHIFT."
+  - "latticeSphere.tsx: back lines in a transformed group, glass-edge gradient."
+  - "tests/mobile-lattice-sphere.test.js: subtle-bounds and source pins."
+not_changed:
+  - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected; the web mock-up is not proof of the Skia result."

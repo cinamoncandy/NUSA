@@ -4,16 +4,19 @@ import { StatusChip, type StatusTone } from "./components";
 import { useTheme } from "./ThemeProvider";
 import { metricTone } from "./uxLayout";
 import { fieldRadii, labelFont, readableFont } from "./designSystem";
+import { fieldFonts } from "./fieldFonts";
+import { CornerSphere, CORNER_SPHERE_HEAD_MIN_HEIGHT, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 
-export function ScreenHeader({ eyebrow, title, description, statusLabel, statusTone = "neutral", actionLabel, onAction }: Readonly<{ eyebrow?: string; title: string; description?: string; statusLabel?: string; statusTone?: StatusTone; actionLabel?: string; onAction?: () => void }>) {
+export function ScreenHeader({ eyebrow, title, description, statusLabel, statusTone = "neutral", actionLabel, onAction, sphere = false }: Readonly<{ /** Opt-in: a small still lattice sphere in the corner (the concrete design); the text keeps clear of it. */ sphere?: boolean; eyebrow?: string; title: string; description?: string; statusLabel?: string; statusTone?: StatusTone; actionLabel?: string; onAction?: () => void }>) {
   const { theme } = useTheme();
-  return <View style={styles.screenHeader}>
-    <View style={styles.screenHeaderCopy}>
+  return <View style={[styles.screenHeader, sphere ? styles.screenHeaderSphere : null]}>
+    {sphere ? <CornerSphere testID="screen-header-sphere" /> : null}
+    <View style={[styles.screenHeaderCopy, sphere ? styles.screenHeaderCopySphere : null]}>
       {eyebrow ? <Text style={[styles.eyebrow, { color: theme.colors.primary }]}>{eyebrow}</Text> : null}
       <Text style={[styles.title, { color: theme.colors.text }]}>{title}</Text>
       {description ? <Text style={[styles.description, { color: theme.colors.textMuted }]}>{description}</Text> : null}
     </View>
-    {statusLabel || (actionLabel && onAction) ? <View style={styles.headerActions}>
+    {statusLabel || (actionLabel && onAction) ? <View style={[styles.headerActions, sphere ? styles.headerActionsSphere : null]}>
       {statusLabel ? <StatusChip label={statusLabel} tone={statusTone} /> : null}
       {actionLabel && onAction ? <Pressable accessibilityRole="button" onPress={onAction} style={({ pressed }) => [styles.headerAction, { borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.surfaceSunken, opacity: pressed ? theme.interaction.pressedOpacity : 1 }]}><Text style={[styles.headerActionLabel, { color: theme.colors.text }]}>{actionLabel}</Text></Pressable> : null}
     </View> : null}
@@ -85,7 +88,8 @@ export function SegmentedControl({ items, selectedKey, onChange, disabled = fals
 export function InlineNotice({ title, detail, tone = "info", testID }: Readonly<{ title: string; detail?: string; tone?: StatusTone; testID?: string }>) {
   const { theme } = useTheme();
   const accent = tone === "success" ? theme.colors.success : tone === "warning" ? theme.colors.warning : tone === "danger" ? theme.colors.danger : tone === "neutral" ? theme.colors.textMuted : theme.colors.info;
-  return <View accessibilityRole="text" style={[styles.notice, { backgroundColor: theme.colors.surfaceSunken, borderColor: accent }]} testID={testID}>
+  return <View accessibilityRole="text" style={[styles.notice, { backgroundColor: "transparent", borderColor: theme.colors.border }]} testID={testID}>
+    <View style={[styles.noticeBar, { backgroundColor: accent }]} />
     <View style={[styles.noticeDot, { backgroundColor: accent }]} />
     <View style={styles.noticeCopy}><Text style={[styles.noticeTitle, { color: theme.colors.text }]}>{title}</Text>{detail ? <Text style={[styles.noticeDetail, { color: theme.colors.textMuted }]}>{detail}</Text> : null}</View>
   </View>;
@@ -106,9 +110,14 @@ export function OperationalNotice({ title, detail, tone = "info", actionLabel, o
 
 const styles = StyleSheet.create({
   screenHeader: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 16, paddingBottom: 4 },
+  screenHeaderSphere: { flexDirection: "column", alignItems: "stretch", minHeight: CORNER_SPHERE_HEAD_MIN_HEIGHT },
+  headerActionsSphere: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexWrap: "wrap", paddingRight: CORNER_SPHERE_RESERVE },
   screenHeaderCopy: { flex: 1, gap: 5, minWidth: 0 },
-  eyebrow: { fontSize: labelFont(11), fontWeight: "500", letterSpacing: 0.1 },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: "500", letterSpacing: -1.35 },
+  // In the column (sphere) header a flex:1 copy gets a zero basis, so a 2-3 line description ran under the next block (주문 이력). It sizes to its text instead.
+  screenHeaderCopySphere: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", paddingRight: CORNER_SPHERE_RESERVE },
+  eyebrow: { fontSize: labelFont(11), letterSpacing: 0.6, ...fieldFonts.monoMedium },
+  // The shared head: the same light display face and size as the 기록 / 더보기 hero title.
+  title: { fontSize: 28, lineHeight: 36, ...fieldFonts.displayLight },
   description: { maxWidth: 620, fontSize: 14, lineHeight: 21 },
   headerActions: { alignItems: "flex-end", gap: 8 },
   headerAction: { minHeight: 48, minWidth: 48, paddingHorizontal: 14, borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "center" },
@@ -140,7 +149,9 @@ const styles = StyleSheet.create({
   segmented: { flexDirection: "row", minHeight: 50, padding: 3, borderRadius: 999, borderWidth: 1, gap: 3 },
   segment: { flex: 1, minHeight: 44, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   segmentLabel: { fontSize: 13 },
-  notice: { minHeight: 56, flexDirection: "row", gap: 11, alignItems: "flex-start", borderWidth: 1, borderRadius: fieldRadii.md, padding: 13 },
+  notice: { minHeight: 56, flexDirection: "row", gap: 11, alignItems: "flex-start", borderWidth: StyleSheet.hairlineWidth, borderRadius: fieldRadii.lg, paddingVertical: 14, paddingLeft: 18, paddingRight: 14, overflow: "hidden" },
+  // The tone lives in one slim bar on the left edge, not in a bright outline around the whole box.
+  noticeBar: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3 },
   noticeDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
   noticeCopy: { flex: 1, gap: 3 },
   noticeTitle: { fontSize: 13, lineHeight: 19, fontWeight: "700" },

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runParameterRobustnessRequest } = require("../scripts/lib/parameter-robustness-runner.js");
+const { verifyParameterRobustnessResult } = require("../scripts/lib/parameter-robustness-verifier.js");
 
 function candle(openTime, close) {
   return { market: "KRW-BTC", interval: "1m", openTime, closeTime: openTime + 60_000, open: close, high: close + 5, low: close - 5, close, volume: 1 };
@@ -21,7 +22,7 @@ function baseRequest(mode = "FULL_SAMPLE") {
     execution: { initialCash: 10_000_000, executionCosts: { spreadBps: 0 }, latencyCandles: 0, riskPolicy: {} },
     evaluation: { mode },
     costConditions: [
-      { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
+      { name: "BASE", feeRate: 0.0005, slippageBps: 10 },
       { name: "MODERATE", feeRate: 0.001, slippageBps: 10 },
       { name: "SEVERE", feeRate: 0.002, slippageBps: 30 }
     ]
@@ -56,11 +57,15 @@ test("BOTH mode records both a fullSample and an oos summary for every valid can
 });
 
 test("WALK_FORWARD_OOS_WINDOWS mode never uses a per-window re-selected parameter -- every window in the OOS run uses the single fixed candidate", () => {
-  const result = runParameterRobustnessRequest(baseRequest("WALK_FORWARD_OOS_WINDOWS"));
+  const request = baseRequest("WALK_FORWARD_OOS_WINDOWS");
+  const result = runParameterRobustnessRequest(request);
   assert.equal(result.status, "PASS", JSON.stringify(result.failures));
+  assert.equal(verifyParameterRobustnessResult(request, result).status, "PASS", JSON.stringify(verifyParameterRobustnessResult(request, result).errors));
   const candidate = result.candidates.find((c) => c.status === "EVALUATED");
   assert.ok(candidate.costResults.BASE.oos.windowCount > 0);
+  assert.equal(candidate.costResults.BASE.oos.windowReturns.length, result.oosWindowPlan.windows.length);
   assert.equal(candidate.costResults.BASE.fullSample, null);
+  assert.ok(result.searchAdjustment.candidateOosReturnMatrixSha256);
 });
 
 test("aggregate.medianReturn falls between worstReturn and bestReturn", () => {

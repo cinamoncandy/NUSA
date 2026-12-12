@@ -199,6 +199,27 @@ test("/health publishes the event-loop stall numbers only as finite non-negative
   }, 41903);
 });
 
+test("/health publishes only fixed work labels and bounded counts for event-loop stall attribution", async () => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "RESEARCH_MANIFEST_BUILD", lastEventLoopStallWorkName: "UNATTRIBUTED", eventLoopMaxStallWorkName: "RESEARCH_MANIFEST_BUILD", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2, private: 99 } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.eventLoopCurrentWorkName, "RESEARCH_MANIFEST_BUILD");
+    assert.equal(body.runtime.lastEventLoopStallWorkName, "UNATTRIBUTED");
+    assert.equal(body.runtime.eventLoopMaxStallWorkName, "RESEARCH_MANIFEST_BUILD");
+    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2 });
+  }, 41904);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "manifest: KRW-BTC", lastEventLoopStallWorkName: "private-sentinel-83d", eventLoopMaxStallWorkName: "private-max-stall-83d", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: -1, UNATTRIBUTED: "2 leak-sentinel-3", "market: KRW-BTC": 88 } }) }, async (handle) => {
+    const res = await request(handle.port, "/health");
+    const body = JSON.parse(res.body);
+    assert.deepEqual(Object.keys(body.runtime).sort(), Object.keys(LIVENESS).sort(), "arbitrary operation details are dropped");
+    assert.doesNotMatch(res.body, /KRW-BTC|private-sentinel-83d|private-max-stall-83d|leak-sentinel-3/);
+  }, 41905);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopMaxStallWorkName: null, eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 4 } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.eventLoopMaxStallWorkName, null);
+    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 4 });
+  }, 41906);
+});
+
 test("/health names the class of the runtime's own paper failures but never the detail after the colon", async () => {
   const cases = [
     ["paper account persistence failed: PAPER_LEDGER_RECONCILIATION_REQUIRED realized state -154.31476926 ledger -154.31476925 38 fills", "PAPER_ACCOUNT_PERSISTENCE_FAILED"],

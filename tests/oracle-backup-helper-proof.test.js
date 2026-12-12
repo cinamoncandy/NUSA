@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const yaml = require("js-yaml");
 
-const workflow = yaml.load(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
+const workflow = yaml.load(fs.readFileSync(".github/workflows/paper-host-release.yml", "utf8"));
 const { prepare, backup, release } = workflow.jobs;
 const proof = backup.steps.find((step) => step.name === "Require reviewed root-owned helper exact match before backup");
 
@@ -37,8 +37,9 @@ test("the production proof rejects tampering, missing files and wrong installed 
   const artifactDir = path.join(dir, "nusa-backup-helper");
   const artifact = path.join(artifactDir, "nusa-release-step.sh");
   const installed = path.join(dir, "installed-helper.sh");
-  const source = "#!/usr/bin/env bash\nexit 0\n";
+  const source = fs.readFileSync("deploy/oracle/nusa-release-step.sh");
   const digest = createHash("sha256").update(source).digest("hex");
+  assert.match(digest, /^[0-9a-f]{64}$/, "the exact revised production helper must have a SHA-256 digest");
   fs.mkdirSync(artifactDir);
   const run = (expectedDigest = digest) => spawnSync("bash", ["-s"], {
     input: proof.run,
@@ -51,10 +52,10 @@ test("the production proof rejects tampering, missing files and wrong installed 
     const valid = run();
     assert.equal(valid.status, 0, `${valid.error ?? ""}\n${valid.stderr}`);
     assert.notEqual(run("not-a-digest").status, 0);
-    fs.writeFileSync(artifact, `${source}# tampered\n`);
+    fs.writeFileSync(artifact, Buffer.concat([source, Buffer.from("\n# tampered\n")]));
     assert.notEqual(run().status, 0, "artifact substitution must fail digest verification");
     fs.writeFileSync(artifact, source);
-    fs.writeFileSync(installed, `${source}# other installed version\n`);
+    fs.writeFileSync(installed, Buffer.concat([source, Buffer.from("\n# other installed version\n")]));
     assert.notEqual(run().status, 0, "a correct artifact cannot bless a different installed helper");
     fs.writeFileSync(installed, source);
     fs.rmSync(artifact);

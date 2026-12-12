@@ -1,0 +1,171 @@
+name: Alpha Lab cohort 1 recorder
+
+on:
+  schedule:
+    - cron: "40 0 * * *"
+
+permissions: {}
+
+concurrency:
+  group: alpha-lab-cohort1-recorder
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - name: Check out main source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+
+      - name: Prepare the cumulative data directory
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/alpha-lab-cohort1-data"
+
+      - name: Find the latest successful main-run checkpoint
+        id: previous
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+        run: |
+          set -euo pipefail
+          # Read-only GitHub reads are retried a bounded number of times: one transient 5xx (run 3 on 2026-12-04 died on
+          # an HTTP 502) must not break the continuity chain. The same request is repeated, nothing else is relaxed, and a
+          # persistent failure still fails the step.
+          gh_read() {
+            local attempt output
+            for attempt in 1 2 3; do
+              if output="$("$@" 2>"$RUNNER_TEMP/gh-read.err")"; then printf '%s' "$output"; return 0; fi
+              cat "$RUNNER_TEMP/gh-read.err" >&2
+              if [ "$attempt" -lt 3 ]; then sleep 10; fi
+            done
+            return 1
+          }
+          runs="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/workflows/research-alpha-lab-cohort1.yml/runs?event=schedule&branch=main&status=success&per_page=100")"
+          previous="$(jq -c --arg current "$GITHUB_RUN_ID" '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success" and (.id | tostring) != $current)] | .[0] // empty' <<< "$runs")"
+          if [ -z "$previous" ]; then
+            if [ "$(date -u +%s)" -ge 1796688000 ]; then
+              echo "No checkpoint after the first outcome is available; refusing to initialize."
+              exit 1
+            fi
+            echo "Initializing the first checkpoint before outcomes are available."
+            exit 0
+          fi
+          if [[ "$(jq -r '.run_number' <<< "$previous")" != "$((GITHUB_RUN_NUMBER - 1))" ]]; then
+            echo "::error::Recorder continuity requires review: previous scheduled run is missing or failed."
+            exit 1
+          fi
+          run_id="$(jq -r '.id' <<< "$previous")"
+          artifacts="$(gh_read gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100")"
+          artifact="$(jq -c '[.artifacts[] | select(.name == "alpha-lab-cohort1-data" and .expired == false)] | .[0] // empty' <<< "$artifacts")"
+          if [ -z "$artifact" ]; then
+            echo "Latest successful main run $run_id has no unexpired recorder checkpoint; refusing to reset history."
+            exit 1
+          fi
+          logs="$(gh_read gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --attempt "$(jq -r '.run_attempt' <<< "$previous")" --log)"
+          anchor="$(sed -nE 's/.*[[:space:]]COHORT1_CHECKPOINT ([a-f0-9]{64})$/\1/p' <<< "$logs")"
+          [[ "$anchor" =~ ^[a-f0-9]{64}$ ]]
+          echo "anchor=$anchor" >> "$GITHUB_OUTPUT"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          jq -r '"head_sha=" + .head_sha' <<< "$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the previous checkpoint
+        if: steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: alpha-lab-cohort1-data
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+
+      - name: Verify restored checkpoint provenance
+        if: steps.previous.outputs.run_id != ''
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+          CHECKPOINT_ANCHOR: ${{ steps.previous.outputs.anchor }}
+          PREVIOUS_HEAD_SHA: ${{ steps.previous.outputs.head_sha }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const recorder = require('./scripts/alpha-lab/cohort1.js');
+          const registration = fs.readFileSync('docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md');
+          const digest = require("node:crypto").createHash("sha256").update(fs.readFileSync(path.join(process.env.DATA_DIR, "checkpoint.json"))).digest("hex");
+          if (digest !== process.env.CHECKPOINT_ANCHOR) throw new Error("CHECKPOINT_ANCHOR_MISMATCH");
+          const manifest = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), 'utf8'));
+          if (manifest.schemaVersion !== 1 || manifest.protocol !== 'cohort1-scheduled-main-artifact-v2' || manifest.runId !== process.env.PREVIOUS_RUN_ID || manifest.headSha !== process.env.PREVIOUS_HEAD_SHA) {
+            throw new Error('RECORDER_CHECKPOINT_PROVENANCE_INVALID');
+          }
+          if (!Number.isSafeInteger(manifest.runAttempt) || manifest.runAttempt < 1 || !/^[a-f0-9]{40}$/.test(manifest.headSha)) {
+            throw new Error('RECORDER_CHECKPOINT_METADATA_INVALID');
+          }
+          recorder.verifyCheckpointContents(process.env.DATA_DIR, registration, manifest.contents);
+          NODE
+
+      - name: Record the closed cohort outcomes and recompute status
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+        run: node scripts/alpha-lab/cohort1.js record "$DATA_DIR"
+
+      - name: Write the run checkpoint manifest
+        shell: bash
+        env:
+          DATA_DIR: ${{ runner.temp }}/alpha-lab-cohort1-data
+          PREVIOUS_RUN_ID: ${{ steps.previous.outputs.run_id }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const recorder = require('./scripts/alpha-lab/cohort1.js');
+          const registration = fs.readFileSync('docs/RESEARCH_PREREG_2026-11-28_ALPHA_LAB_COHORT1.md');
+          const manifest = {
+            schemaVersion: 1,
+            protocol: 'cohort1-scheduled-main-artifact-v2',
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            headSha: process.env.GITHUB_SHA,
+            previousMainRunId: process.env.PREVIOUS_RUN_ID || null,
+            createdAtUtc: new Date().toISOString(),
+            contents: recorder.checkpointContents(process.env.DATA_DIR, registration),
+          };
+          fs.writeFileSync(path.join(process.env.DATA_DIR, 'checkpoint.json'), JSON.stringify(manifest) + '\n', { flag: 'w', mode: 0o600 });
+          NODE
+
+          digest="$(sha256sum "$DATA_DIR/checkpoint.json" | cut -d" " -f1)"
+          echo "COHORT1_CHECKPOINT $digest"
+          jq -r --arg digest "$digest" '"연속 기록 확인 · 마지막 관측일 " + (.contents.lastObservationDay // "준비 중") + " · 체크포인트 " + $digest' "$DATA_DIR/checkpoint.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Persist the cumulative data as a run-scoped artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cohort1-data
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+          if-no-files-found: error
+          retention-days: 90
+
+      # Diagnostic evidence is never selected as a successful checkpoint.
+      - name: Preserve failed-run diagnostic evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: alpha-lab-cohort1-failed-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/alpha-lab-cohort1-data
+          if-no-files-found: ignore
+          retention-days: 90

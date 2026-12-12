@@ -6,6 +6,7 @@ import { buildRollingFolds, buildWalkForwardWindows, decideRollingHoldout, requi
 import type { HoldoutKey } from "../../../packages/storage/src/researchHoldoutLedger";
 import { createResearchPrecommit, type ResearchPrecommit } from "../../../packages/contracts/src/researchPrecommit";
 import { calculateResearchCandleSha256, calculateResearchDatasetId, calculateResearchDatasetIdV2, type HistoricalDatasetManifest } from "../../../packages/contracts/src/researchDatasetSemantics";
+import { ABSENCE_SOURCE_INTERVAL_MS, verifyConfirmedAbsence } from "./researchAbsenceVerification";
 
 /**
  * Runs one experiment for one challenger variant: VALIDATION window first; the HOLDOUT window is evaluated only when
@@ -20,7 +21,10 @@ export interface ExperimentRunnerPorts {
   readonly holdout: { claim(key: HoldoutKey, evaluationId: string, usedAtMs: number): "CLAIMED" | "ALREADY_USED"; overlapsUsedHoldout(hash: string, market: string, intervalMs: number, startMs: number, endMs: number): boolean };
   readonly now: () => number;
   readonly precommitStore?: { create(precommit: ResearchPrecommit): ResearchPrecommit };
-  readonly datasetManifest?: { read(datasetId: string): HistoricalDatasetManifest };
+  readonly datasetManifest?: {
+    read(datasetId: string): HistoricalDatasetManifest;
+    listAbsence?: (market: string, intervalMs: number, from: number, to: number) => readonly { readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly evidenceFingerprintSha256: string }[];
+  };
 }
 
 export interface ExperimentSpec {
@@ -77,10 +81,24 @@ export function runResearchExperiment(ports: ExperimentRunnerPorts, spec: Experi
         : manifest.provenance == null ? undefined : calculateResearchDatasetIdV2(manifest.source, canonical, contentSha256, manifest.provenance);
       if (contentSha256 !== manifest.contentSha256 || datasetId !== manifest.datasetId) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
       if (manifest.schemaVersion === 2 && manifest.missingCandlePolicy === "ALLOW" && manifest.missingCandleCount > 0) {
-        const present = new Set(persisted.map((candle) => candle.closeTimeMs));
-        excludedCloses = new Set<number>();
-        for (let close = manifest.startOpenTime + intervalMs; close <= manifest.endCloseTime; close += intervalMs) if (!present.has(close)) excludedCloses.add(close);
-        if (excludedCloses.size !== manifest.missingCandleCount) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
+        const listAbsence = ports.datasetManifest.listAbsence;
+        const presentTargetCloses = new Set(persisted.map((candle) => candle.closeTimeMs));
+        const missingTargetCloses: number[] = [];
+        for (let close = manifest.startOpenTime + intervalMs; close <= manifest.endCloseTime; close += intervalMs) if (!presentTargetCloses.has(close)) missingTargetCloses.push(close);
+        if (missingTargetCloses.length === 0 || missingTargetCloses.length !== manifest.missingCandleCount) return skip("DATASET_MANIFEST_CONTENT_MISMATCH");
+        // The pure verifier refuses on any doubt (see researchAbsenceVerification.ts); an ALLOW is honoured only on a positive match.
+        const verified = verifyConfirmedAbsence({
+          missingTargetCloses,
+          targetIntervalMs: intervalMs,
+          readSourceCloses: (firstSourceClose, targetClose) => (intervalMs === ABSENCE_SOURCE_INTERVAL_MS
+            ? persisted.filter((candle) => candle.closeTimeMs >= firstSourceClose && candle.closeTimeMs <= targetClose)
+            : ports.candles.read(spec.market, ABSENCE_SOURCE_INTERVAL_MS, firstSourceClose, targetClose)).map((candle) => candle.closeTimeMs),
+          listAbsence: listAbsence == null ? undefined : (from, to) => listAbsence(spec.market, ABSENCE_SOURCE_INTERVAL_MS, from, to),
+          expectedConfigSha256: manifest.provenance!.transformationConfigSha256,
+          rawSourceIdentitySha256s: manifest.provenance!.rawSourceIdentitySha256s,
+        });
+        if (!verified.ok) return skip(verified.reason);
+        excludedCloses = verified.excludedCloses;
       }
     }
     const total = spec.windows.trainMs + spec.windows.validationMs + spec.windows.holdoutMs;

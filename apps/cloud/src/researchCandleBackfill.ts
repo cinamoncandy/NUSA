@@ -1,4 +1,4 @@
-import type { StoredResearchCandle } from "../../../packages/storage/src/researchCandleStore";
+import type { ResearchCandleAbsence, StoredResearchCandle } from "../../../packages/storage/src/researchCandleStore";
 import { createHash } from "node:crypto";
 
 /**
@@ -215,6 +215,8 @@ export interface GapFillStore extends BackfillStore {
   read(market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number): readonly StoredResearchCandle[];
   /** Optional: records a run of closes the exchange page itself showed as having no candle (see ResearchCandleAbsence). */
   recordAbsence?: (absence: { readonly market: string; readonly intervalMs: number; readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly beforeCloseMs: number; readonly afterCloseMs: number; readonly evidenceFingerprintSha256: string; readonly observedAt: string }) => boolean;
+  /** Optional read of validated, still-bounded absence runs for a display-only gap-fill summary. */
+  listAbsence?: (market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number) => readonly ResearchCandleAbsence[];
 }
 
 export interface GapFillResult {
@@ -231,7 +233,43 @@ export interface GapFillResult {
   readonly historyComplete?: boolean;
   /** Missing closes newly recorded as exchange-confirmed absent in this run (no candle exists upstream). */
   readonly confirmedAbsent?: number;
+  /** Cumulative exchange-confirmed absent closes still inside this gap-fill window, read from stored evidence. */
+  readonly absentConfirmedInWindow?: number;
+  /** Estimated missing closes that remain fillable after this run's writes and all still-valid absence evidence. */
+  readonly fillableMissing?: number;
   readonly errorCode?: string;
+}
+
+/** Counts only unique, aligned, still-bounded absence closes inside the active gap-fill window. */
+function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bottom: number, top: number): number | undefined {
+  if (store.listAbsence == null) return undefined;
+  try {
+    const absences = store.listAbsence(market, MINUTE_MS, bottom, top);
+    if (!Array.isArray(absences)) return undefined;
+    // Use the same minute grid as `missingCloses`, including a non-aligned lower window bound.
+    const firstWindowClose = top - Math.floor((top - bottom) / MINUTE_MS) * MINUTE_MS;
+    let previousLastClose: number | undefined;
+    let count = 0;
+    for (const absence of absences) {
+      if (absence == null || typeof absence !== "object"
+        || absence.market !== market || absence.intervalMs !== MINUTE_MS
+        || ![absence.firstAbsentCloseMs, absence.lastAbsentCloseMs, absence.beforeCloseMs, absence.afterCloseMs].every((value) => Number.isSafeInteger(value) && value > 0 && value % MINUTE_MS === 0)
+        || absence.firstAbsentCloseMs > absence.lastAbsentCloseMs
+        || absence.beforeCloseMs !== absence.firstAbsentCloseMs - MINUTE_MS
+        || absence.afterCloseMs !== absence.lastAbsentCloseMs + MINUTE_MS) return undefined;
+      const first = Math.max(firstWindowClose, absence.firstAbsentCloseMs);
+      const last = Math.min(top, absence.lastAbsentCloseMs);
+      if (first > last) continue;
+      if (previousLastClose !== undefined && first <= previousLastClose) return undefined;
+      previousLastClose = last;
+      count += (last - first) / MINUTE_MS + 1;
+      if (!Number.isSafeInteger(count) || count < 0) return undefined;
+    }
+    return count;
+  } catch {
+    // This is display-only: a read problem must not change the underlying gap-fill result.
+    return undefined;
+  }
 }
 
 /**
@@ -305,8 +343,19 @@ export async function fillRecentGaps(input: {
   let nextCursorStartMs: number | undefined;
   let historyComplete = false;
   let confirmedAbsent = 0;
-  const done = (status: GapFillResult["status"], errorCode?: string): GapFillResult =>
-    Object.freeze({ market, status, missing: missingCloses.length, recorded, rejected, pages, ...(nextCursorStartMs === undefined ? {} : { nextCursorStartMs }), ...(historyComplete ? { historyComplete: true } : {}), ...(confirmedAbsent > 0 ? { confirmedAbsent } : {}), ...(errorCode === undefined ? {} : { errorCode }) });
+  const done = (status: GapFillResult["status"], errorCode?: string): GapFillResult => {
+    const absentConfirmedInWindow = countConfirmedAbsenceInWindow(store, market, bottom, top);
+    const fillableMissing = absentConfirmedInWindow === undefined
+      ? undefined
+      : Math.max(0, missingCloses.length - recorded - absentConfirmedInWindow);
+    return Object.freeze({
+      market, status, missing: missingCloses.length, recorded, rejected, pages,
+      ...(nextCursorStartMs === undefined ? {} : { nextCursorStartMs }),
+      historyComplete, confirmedAbsent,
+      ...(absentConfirmedInWindow === undefined || fillableMissing === undefined ? {} : { absentConfirmedInWindow, fillableMissing }),
+      ...(errorCode === undefined ? {} : { errorCode }),
+    });
+  };
   while (pages < maxPages) {
     let raw: unknown;
     try { raw = await input.fetchPage(market, cursor); } catch (error) {

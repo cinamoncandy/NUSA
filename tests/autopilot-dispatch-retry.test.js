@@ -33,7 +33,7 @@ test("invalid Worker decision preserves HTTP and bounded identity through termin
       status: "CODING_PROPOSAL_FAILED_CLOSED",
       httpStatus: 503,
       remediationDecision: { outcome: "FAILED_CLOSED", failureClass: "FUTURE_CLASS", recovery: "STOP", retryable: false, attempt: 0, maxAttempts: 3, secret: "must-not-retain" },
-      failureEvidence: { code: "WORKFLOW_NOT_ELIGIBLE", workflowRunId: 123, headSha: "a".repeat(40), workflowName: "Oracle PAPER Release", workflowEvent: "push", token: "example-key" },
+      failureEvidence: { code: "WORKFLOW_NOT_ELIGIBLE", workflowRunId: 123, headSha: "a".repeat(40), workflowName: "PAPER Host Release", workflowEvent: "push", token: "example-key" },
     };
     let calls = 0;
     await assert.rejects(() => authorizedJsonPost("https://runner.example.test/coding/propose", { request }, async (url) => {
@@ -48,7 +48,7 @@ test("invalid Worker decision preserves HTTP and bounded identity through termin
       assert.equal(result.attempts[0].http_class, "4xx");
       assert.equal(result.failureEvidence.workflowRunId, 123);
       assert.equal(result.failureEvidence.headSha, request.headSha);
-      assert.equal(result.failureEvidence.workflowName, "Oracle PAPER Release");
+      assert.equal(result.failureEvidence.workflowName, "PAPER Host Release");
       assert.equal(result.decisionDiagnostics.failureClass, "FUTURE_CLASS");
       assert.equal(result.decisionDiagnostics.recovery, "STOP");
       assert.equal(result.decisionValidationFailure, "SCHEMA_OR_ALLOWLIST_MISMATCH");
