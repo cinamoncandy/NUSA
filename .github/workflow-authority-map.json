@@ -271,6 +271,36 @@
       "secrets": false,
       "environment": null
     },
+    "paper-host-diagnose.yml:diagnose": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-forward-records.yml:export": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:prepare": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:backup": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:release": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
+    "paper-host-release.yml:verdict": {
+      "write": [],
+      "secrets": false,
+      "environment": null
+    },
     "read-only-broker-credential-integration.yml:verify": {
       "write": [],
       "secrets": false,

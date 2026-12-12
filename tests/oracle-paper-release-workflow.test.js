@@ -6,7 +6,7 @@ const yaml = require("js-yaml");
 const { isControllerActivation } = require("../scripts/release-verdict.js");
 
 const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
-const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
+const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/paper-host-release.yml", "utf8"));
 const wrapper = fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8").replaceAll("\r\n", "\n");
 const runbook = fs.readFileSync("docs/operations/oracle-p1-008-runbook.md", "utf8");
 const readiness = fs.readFileSync("scripts/oracle-readiness-check.js", "utf8");
@@ -864,7 +864,7 @@ test("the host runtime needs no package besides ws: nothing the host units and r
   if (!fs.existsSync("dist")) return;
   for (const entry of entries) { assert.ok(fs.existsSync(entry), `host entry point missing: ${entry}`); walk(path.resolve(entry)); }
   assert.ok(seen.size > 100, `the host import graph should be large (saw ${seen.size} files); the walk is broken`);
-  assert.deepEqual([...bare.entries()], [], "a host-reachable file imports a package the sealed release does not ship; add it to the seal in oracle-paper-release.yml");
+  assert.deepEqual([...bare.entries()], [], "a host-reachable file imports a package the sealed release does not ship; add it to the seal in paper-host-release.yml");
 });
 
 test("the controller release step prints the controller's answer even when it refuses (the runner shell is bash -e)", () => {

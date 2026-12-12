@@ -1,6 +1,6 @@
 # Oracle PAPER Operations Runbook
 
-> **Naming note (2026-11-23):** The PAPER host now runs on Datascale (runner `nusa-paper-host-datascale`). The word "Oracle" in this document, in `deploy/oracle/`, in script names and in the workflow names `Oracle PAPER Release` and `Oracle Host Diagnose` is a legacy name kept on purpose: workflows and receipts find each other by these names, so they are not renamed. Read "Oracle host" as "the PAPER host".
+> **Naming note (2026-12-12):** The PAPER host runs on Datascale (runner label `nusa-paper-host`). O2 renamed the active workflows to `PAPER Host Release` (`.github/workflows/paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The `deploy/oracle/` directory, helper paths, and this historical runbook filename retain legacy names. Read "Oracle host" in those paths as "the PAPER host".
 
 This runbook deploys the NUSA Cloud runtime to an Oracle Linux host while preserving the current PAPER/read-only safety boundary. It does **not** authorize LIVE trading, private broker mutation, credential expansion, automatic data restore, or Evidence mutation.
 
@@ -30,7 +30,7 @@ This runbook deploys the NUSA Cloud runtime to an Oracle Linux host while preser
 /var/backups/nusa/                 nusa:nusa backup snapshots
 ```
 
-The manual `Oracle PAPER Release` workflow requires an online, dedicated repository runner
+The manual `PAPER Host Release` workflow requires an online, dedicated repository runner
 with the `nusa-paper-host` label on this host. Run it as an unprivileged account separate from
 `nusa`; do not use the Codex development runner. Install the reviewed
 `deploy/oracle/nusa-release-step.sh` as root-owned mode `0755` at

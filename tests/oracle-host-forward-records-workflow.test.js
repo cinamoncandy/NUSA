@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 
-const text = fs.readFileSync(".github/workflows/oracle-host-forward-records.yml", "utf8").replace(/\r\n/g, "\n");
+const text = fs.readFileSync(".github/workflows/paper-host-forward-records.yml", "utf8").replace(/\r\n/g, "\n");
 const commands = text.split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n");
 
 test("dispatch-only, read-only, secret-free, host runner", () => {

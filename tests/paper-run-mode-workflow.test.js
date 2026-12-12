@@ -46,7 +46,7 @@ test("the host job needs the guard, runs in the approval Environment on the host
   assert.match(apply, /needs: guard\n/);
   assert.match(apply, /environment: paper-host-control\n/);
   assert.match(apply, /runs-on: \[self-hosted, Linux, nusa-paper-host\]/);
-  assert.match(code, /concurrency:\n  group: oracle-paper-release\n  cancel-in-progress: false/);
+  assert.match(code, /concurrency:\n  group: paper-host-release\n  cancel-in-progress: false/);
 });
 
 test("the action reaches the script only through an environment variable, and the only host calls are the controller's stop, collect and status", () => {
