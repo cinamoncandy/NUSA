@@ -135,7 +135,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 #s0 .card .l,.poster .meta{display:none}
 
 /* round 9: gradient colour field + strong grain behind the sphere */
-.hero{background:radial-gradient(70% 60% at 50% 45%,rgba(18,120,140,.55),transparent 72%),radial-gradient(50% 45% at 82% 15%,rgba(40,70,170,.45),transparent 70%),radial-gradient(60% 50% at 15% 90%,rgba(8,60,80,.6),transparent 70%),#02080b;overflow:hidden}
+.hero{background:linear-gradient(180deg,#041a22 0%,#062832 45%,#03141b 100%);overflow:hidden}
 .hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.12;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.2 -.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .hero:before{content:"";position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(transparent,#000);z-index:1;pointer-events:none}
 .hero>*:not(canvas){position:absolute;z-index:3}
@@ -371,7 +371,7 @@ body.st-stale #s0 .flow b{opacity:.45}
 </div>
 
 </div>
-<ul class="note" style="max-width:480px;margin:18px auto"><b>이름: 섬C</b><li>NUSA는 섬이라는 뜻이에요. 위에서 내려다본 해도(바다 지도)로, 단계마다 섬이 하나씩 있어요: 시세 → 판단 → 주문 → 체결.</li><li>섬은 그 단계가 실제로 일어났을 때만 솟아요(등고선). 아직 안 일어난 단계는 물 아래 점선이에요. 지금은 시세 섬만 크고, 판단 섬은 작은 땅 하나(막힘), 주문·체결은 물 아래예요.</li><li>항로: 지나간 길은 연두 실선, 아직 못 간 길은 흐르는 점선.</li><li>"예시" 버튼을 누르면 판단·체결 섬에 등고선이 한 줄씩 솟고 물결이 퍼져요(예시, 실제 값 아님).</li><li>바다 점은 장식이에요.</li><li>(4회차) 움직임: 파도 줄기가 바다를 가로질러 흘러가고, 솟은 섬 둘레에 하얀 물거품 띠가 바깥으로 퍼지며 사라져요. 섬은 물 위에서 아주 살짝 떠 있듯 출렁여요. 움직임 줄이기 설정이면 멈춰요.</li><li>(3회차) 시세·판단·주문·체결을 한 줄 4칸으로, 순손익은 한 줄로 줄였어요. 설명은 한 문장만.</li><li>(2회차) 지금 화면 표시를 줄였어요: 위쪽 정보 띠·바코드, 세로 글자, 모서리 표시, 나침반·축척을 빼고 알약 라벨은 "PAPER 수집 중"만.</li></ul>
+<ul class="note" style="max-width:480px;margin:18px auto"><b>이름: 섬C</b><li>NUSA는 섬이라는 뜻이에요. 위에서 내려다본 해도(바다 지도)로, 단계마다 섬이 하나씩 있어요: 시세 → 판단 → 주문 → 체결.</li><li>섬은 그 단계가 실제로 일어났을 때만 솟아요(등고선). 아직 안 일어난 단계는 물 아래 점선이에요. 지금은 시세 섬만 크고, 판단 섬은 작은 땅 하나(막힘), 주문·체결은 물 아래예요.</li><li>항로: 지나간 길은 연두 실선, 아직 못 간 길은 흐르는 점선.</li><li>"예시" 버튼을 누르면 판단·체결 섬에 등고선이 한 줄씩 솟고 물결이 퍼져요(예시, 실제 값 아님).</li><li>바다 점은 장식이에요.</li><li>(5회차) 배경을 파도로 바꿨어요: 화면 전체가 촘촘한 물결선이고, 밝은 너울이 천천히 지나가요. 남색 번짐은 뺐어요.</li><li>(4회차) 움직임: 파도 줄기가 바다를 가로질러 흘러가고, 솟은 섬 둘레에 하얀 물거품 띠가 바깥으로 퍼지며 사라져요. 섬은 물 위에서 아주 살짝 떠 있듯 출렁여요. 움직임 줄이기 설정이면 멈춰요.</li><li>(3회차) 시세·판단·주문·체결을 한 줄 4칸으로, 순손익은 한 줄로 줄였어요. 설명은 한 문장만.</li><li>(2회차) 지금 화면 표시를 줄였어요: 위쪽 정보 띠·바코드, 세로 글자, 모서리 표시, 나침반·축척을 빼고 알약 라벨은 "PAPER 수집 중"만.</li></ul>
 <script>
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- sphere ----------
@@ -393,12 +393,12 @@ function shape(i,W,H,f,t){const cx=i.x*W,cy=i.y*H+Math.sin(t*.7+i.x*9)*2.5,R=i.r
 function path(pts){X.beginPath();pts.forEach((p,k)=>k?X.lineTo(p[0],p[1]):X.moveTo(p[0],p[1]));X.closePath()}
 function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientHeight*2);if(dw&&dh&&(C.width!==dw||C.height!==dh)){C.width=dw;C.height=dh}}
  const W=C.width,H=C.height;NOW=t;X.clearRect(0,0,W,H);if(HUBS.length===0&&window.__cleared!==true){}
- // sea: faint dots + swell lines that travel across (waves)
- for(let y=20;y<H;y+=22)for(let x=10;x<W;x+=22){const w=Math.sin(x*.012+t*.8)*Math.cos(y*.017-t*.5);X.fillStyle=`rgba(190,235,240,${.04+.05*(w+1)/2})`;X.fillRect(x,y+w*2,1.5,1.5)}
- for(let k=0;k<11;k++){const y0=H*(.08+k*.085),amp=5+3*Math.sin(k*1.7),sp=.9+.25*(k%3),ph=k*1.3;
-  for(let seg=0;seg<3;seg++){const start=((t*40*sp+seg*W*.45+k*90)%(W*1.4))-W*.2,len=W*(.18+.06*((k+seg)%3));
-   const g=X.createLinearGradient(start,0,start+len,0);g.addColorStop(0,'rgba(200,240,245,0)');g.addColorStop(.5,`rgba(200,240,245,${.32+.12*(k%2)})`);g.addColorStop(1,'rgba(200,240,245,0)');
-   X.strokeStyle=g;X.lineWidth=1.2;X.beginPath();for(let x=start;x<=start+len;x+=6){const y=y0+Math.sin(x*.018+t*1.6+ph)*amp;x==start?X.moveTo(x,y):X.lineTo(x,y)}X.stroke()}}
+ // sea surface: the whole background is waves. Dense wave lines; a slow swell travels diagonally and lifts their brightness.
+ const LN=46;for(let k=0;k<LN;k++){const y0=H*(k+.5)/LN,amp=3+2.5*Math.sin(k*.7+t*.3);
+  X.beginPath();for(let x=-10;x<=W+10;x+=8){const sw=Math.sin(x*.006-y0*.01+t*.55),y=y0+Math.sin(x*.02+t*1.4+k*.9)*amp+sw*6;x<0?X.moveTo(x,y):X.lineTo(x,y)}
+  const g=X.createLinearGradient(0,0,W,0),ph=(t*.08+k*.037)%1;
+  g.addColorStop(0,'rgba(120,210,225,.10)');g.addColorStop(Math.max(0,ph-.15),'rgba(120,210,225,.12)');g.addColorStop(ph,'rgba(200,245,250,.55)');g.addColorStop(Math.min(1,ph+.15),'rgba(120,210,225,.12)');g.addColorStop(1,'rgba(120,210,225,.10)');
+  X.strokeStyle=g;X.lineWidth=k%4==0?1.4:.9;X.stroke()}
  // sea route (dashed), solid where travelled
  const P=ISL.map(i=>[i.x*W,i.y*H]);X.lineWidth=1.4;
  for(let k=0;k<3;k++){const A=P[k],B=P[k+1],done=ISL[k+1].lv>0&&ISL[k+1].state!='b'||k==0;const mx=(A[0]+B[0])/2+(B[1]-A[1])*.25,my=(A[1]+B[1])/2-(B[0]-A[0])*.25;
@@ -406,7 +406,7 @@ function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientH
  X.setLineDash([]);
  // islands: contour lines; lv = how many levels have risen
  ISL.forEach((i,n)=>{const col=i.state=='p'?'196,245,74':'244,244,242';
-  if(i.lv>0){X.fillStyle='rgba(3,16,22,.92)';path(shape(i,W,H,1,t));X.fill();
+  if(i.lv>0){X.fillStyle='rgba(4,24,30,.96)';path(shape(i,W,H,1,t));X.fill();
    for(let q=0;q<2;q++){const ph=((t*.45+q*.5+n*.21)%1);X.setLineDash([1.5,5]);X.strokeStyle=`rgba(210,245,250,${.85*(1-ph)})`;X.lineWidth=1.8;path(shape(i,W,H,1.06+ph*.32,t));X.stroke()}X.setLineDash([])}
   if(i.lv===0){X.setLineDash([2,6]);X.strokeStyle='rgba(244,244,242,.3)';X.lineWidth=1.2;path(shape(i,W,H,1,t));X.stroke();X.setLineDash([])}
   else{for(let l=0;l<i.lv;l++){const f=1-l/(i.lv+1)*.92;X.strokeStyle=`rgba(${col},${.35+.6*l/Math.max(1,i.lv-1)})`;X.lineWidth=l==0?2:1.1;path(shape(i,W,H,f,t));if(l==0){X.fillStyle=`rgba(${col},.06)`;X.fill()}X.stroke()}}
