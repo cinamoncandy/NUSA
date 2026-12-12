@@ -14,7 +14,7 @@ The Issue #659 read-only production wiring in Draft PR #3530 is being carried fo
 - Runtime preflight component scripts: 5/5 passed.
 - AIPOS YAML, architecture drift, cross-AI conformance, and work-order provenance: passed.
 - `git diff --cached --check origin/main`: passed.
-- Full TypeScript compilation is blocked by missing unrelated Electron, React, Vitest, and Sigstore workspace dependencies. `pnpm run preflight` also stopped when pnpm attempted dependency installation and could not create `/home/agent/.local/share/pnpm`. The equivalent preflight component scripts passed when run directly.
+- Full TypeScript compilation is blocked by missing unrelated Electron, React, Vitest, and Sigstore workspace dependencies. `pnpm run preflight` also stopped when pnpm attempted dependency installation and could not create the environment-specific pnpm user data directory. The equivalent preflight component scripts passed when run directly.
 
 ## Boundaries and next action
 
