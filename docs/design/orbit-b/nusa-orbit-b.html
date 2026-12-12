@@ -1,0 +1,294 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>궤도B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@300;500;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--k:#000;--w:#F4F4F2;--g:#9A9A9A;--g2:#8A8A8A;--neo:#C4F54A;--ind:#3B3BFF}
+*{box-sizing:border-box}
+body{margin:0;background:#141414;color:var(--w);font:15px/1.5 Manrope,"Noto Sans KR",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.kr{font-family:"Noto Sans KR",Manrope,system-ui,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.w{max-width:480px;margin:0 auto;padding:16px}
+.ph{position:relative;height:860px;border-radius:42px;overflow:hidden;background:var(--k);border:1px solid #262626}
+.sc{position:absolute;inset:0;overflow:auto;padding:22px 22px 120px;display:none}.sc.on{display:block}
+/* header */
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{font:800 22px/1 Manrope,system-ui;letter-spacing:-1px;display:flex;align-items:center}
+.logo i{display:inline-grid;grid-template-columns:6px 6px;gap:2px;margin:0 3px}.logo i b{width:6px;height:6px;border-radius:50%;background:var(--w)}
+.slash{font:400 11px "JetBrains Mono",monospace;color:var(--g)}
+.strip{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin:14px 0 0;font:400 10px/1.4 "JetBrains Mono",monospace;letter-spacing:1px;color:#BDBDBD;text-transform:uppercase}
+.strip .bc{height:20px;background:repeating-linear-gradient(90deg,#F4F4F2 0 2px,transparent 2px 3px,#F4F4F2 3px 4px,transparent 4px 7px,#F4F4F2 7px 10px,transparent 10px 12px)}
+.strip .d{color:var(--g2);letter-spacing:2px}
+/* hero */
+.hero{position:relative;height:340px;margin:2px -22px 0}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.hero .glow{position:absolute;left:0;right:0;bottom:0;height:130px;background:radial-gradient(60% 100% at 50% 100%,rgba(59,59,255,.42),rgba(59,59,255,.10) 50%,transparent 78%)}
+.ch{position:absolute;font:400 10px "JetBrains Mono",monospace;color:var(--g)}
+.ch:before{content:"";position:absolute;width:16px;height:16px;border:1.4px solid #8a8a8a}
+.ch.tl{left:26px;top:12px}.ch.tl:before{left:0;top:0;border-right:0;border-bottom:0}.ch.tl span{position:absolute;left:22px;top:-2px}
+.ch.br{right:26px;bottom:18px}.ch.br:before{right:0;bottom:0;border-left:0;border-top:0}.ch.br span{position:absolute;right:22px;bottom:-2px}
+.cnt{position:absolute;left:0;right:0;bottom:30px;text-align:center;font:400 11px "JetBrains Mono",monospace;letter-spacing:1.6px;color:#BDBDBD;text-transform:uppercase}
+/* process headline */
+.proc{font:900 31px/1.08 "Noto Sans KR",system-ui;letter-spacing:-1.4px;margin:14px 0 6px}
+.proc .p{color:var(--neo)}.proc .b{color:var(--w);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}.proc .a{color:#7A7A7A}
+.lead{color:#B3B3B3;font:400 14px/1.5 "Noto Sans KR",system-ui;margin:0 0 18px}
+/* steps */
+.steps{position:relative;padding-left:22px}
+.steps:before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:1px;background:#333}
+.s{position:relative;display:flex;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid #1c1c1c}
+.s:before{content:"";position:absolute;left:-22px;top:19px;width:9px;height:9px;border-radius:50%;border:1px solid #5a5a5a;background:#000}
+.s.p:before{background:var(--neo);border-color:var(--neo)}
+.s.b:before{width:11px;height:11px;left:-23px;top:18px;border:2px solid var(--w)}
+.s .n{font:800 20px/1 "Noto Sans KR",system-ui;letter-spacing:-.4px}
+.s .n small{display:block;font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:1px;margin-top:6px;text-transform:uppercase}
+.s .v{font:200 32px/1 Manrope,system-ui;letter-spacing:-1.5px}
+.s.p .v{font-weight:400}
+.s .tag{font:800 11px "Noto Sans KR",system-ui;background:var(--w);color:#000;padding:3px 8px;border-radius:99px;margin-left:8px;vertical-align:3px}
+.s.a .n,.s.a .v{color:#7A7A7A}
+/* white card with registration dots */
+.card{position:relative;margin-top:22px;background:var(--w);color:#000;border-radius:6px;padding:18px 18px 16px}
+.card .r{position:absolute;width:6px;height:6px;border-radius:50%;background:#BDBDBD}
+.card .l{font:600 11px "JetBrains Mono",monospace;letter-spacing:1px;text-transform:uppercase}
+.card .big{display:block;font:900 30px/1.12 "Noto Sans KR",system-ui;letter-spacing:-1px;margin:8px 0 4px}
+.card p{margin:0;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#333}
+.card .row{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #DADADA;font:400 14px "Noto Sans KR",system-ui}.card .row:first-of-type{border:0}
+.card .row b{font:600 14px "Noto Sans KR",system-ui;color:#444}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:18px;font:400 11px "JetBrains Mono",monospace;letter-spacing:1.4px;padding:11px 16px;border:1px solid #4a4a4a;border-radius:8px;color:var(--w)}
+.stamp{font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:.6px;margin:18px 2px 0}.stamp i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--neo);margin-right:6px}
+/* records & perf */
+.serif{font:300 32px/1.18 "Noto Sans KR",system-ui;letter-spacing:-1px;margin:22px 0 6px}
+.contour{display:block;width:100%;height:120px;margin:4px 0 2px}
+.cap{font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:1px;margin:0 0 12px}
+.tl .it{display:grid;grid-template-columns:22px 52px 1fr;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #1c1c1c;font:400 14px "Noto Sans KR",system-ui;color:#9A9A9A}
+.tl .gl{width:20px;height:20px;border-radius:50%;border:1.5px solid #9A9A9A;font:600 11px Manrope;display:flex;align-items:center;justify-content:center}
+.tl time{font:400 12px "JetBrains Mono",monospace}
+.ex{font:800 10px "Noto Sans KR",system-ui;background:var(--w);color:#000;border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.dots{display:grid;grid-template-columns:repeat(24,1fr);gap:4px;margin:12px 0 6px}.dots i{aspect-ratio:1;border-radius:50%;border:1px solid #3a3a3a}
+.huge{font:900 40px/1.1 "Noto Sans KR",system-ui;letter-spacing:-1.6px;color:#C9C9C9}
+/* nav */
+.nav{position:absolute;left:16px;right:16px;bottom:16px;height:62px;border-radius:31px;display:flex;justify-content:space-around;align-items:center;z-index:4;background:rgba(14,14,14,.86);backdrop-filter:blur(18px);border:1px solid #2a2a2a}
+.nav span{font:800 12px "Noto Sans KR",system-ui;color:var(--g);padding:10px 12px;border-radius:22px;cursor:pointer}.nav .on{background:var(--w);color:#000}
+.note{margin-top:14px;font:400 12px/1.6 "Noto Sans KR",system-ui;color:#A0A0A0}.note b{color:#E0E0E0}.note li{margin:3px 0}
+
+.states{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.states button{background:#1d1d1d;color:#ddd;border:1px solid #333;border-radius:8px;padding:7px 11px;font:500 12px "Noto Sans KR",system-ui;cursor:pointer}
+.states button.on{background:#F4F4F2;color:#000;border-color:#F4F4F2}
+.s{cursor:pointer}
+.s .more{display:none;width:100%;margin-top:10px;font:400 13px/1.55 "Noto Sans KR",system-ui;color:#B3B3B3}
+.s.open{flex-wrap:wrap}.s.open .more{display:block}
+.s .more b{color:#F4F4F2;font-weight:500}
+.banner{display:none;margin:12px 0 0;padding:12px 14px;border:1px solid #444;border-radius:8px;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#DADADA}
+.banner b{display:block;font:800 14px "Noto Sans KR",system-ui;color:#F4F4F2;margin-bottom:2px}
+body.st-stale .banner.stale,body.st-off .banner.off{display:block}
+body.st-stale #s0 .proc,body.st-stale #s0 .steps .v,body.st-stale #s0 .lead{opacity:.45}
+body.st-off #s0 .proc,body.st-off #s0 .steps,body.st-off #s0 .lead,body.st-off #s0 .card,body.st-off #s0 .btn{display:none}
+body.st-off .hero canvas{opacity:.25}
+body.st-off #s0 .stamp,body.st-off #s0 .cnt,body.st-load #s0 .cnt{display:none}
+body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1a1a1a,#2a2a2a,#1a1a1a);background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:6px;min-width:70px}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){body.st-load #s0 .steps .v{animation:none}}
+
+.back{display:inline-block;font:400 11px "JetBrains Mono",monospace;letter-spacing:1px;color:#BDBDBD;margin:4px 0 0;cursor:pointer}
+.idx .grp{font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1.4px;color:var(--g);text-transform:uppercase;margin:22px 0 4px}
+.idx .it{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid #1c1c1c;cursor:pointer}
+.idx .it b{font:800 18px "Noto Sans KR",system-ui;letter-spacing:-.3px}.idx .it small{display:block;font:400 12px "Noto Sans KR",system-ui;color:var(--g);margin-top:3px}
+.idx .it .arr{font:400 13px "JetBrains Mono",monospace;color:#8a8a8a}
+.lock{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 0 10px}
+.lock .ring{width:120px;height:120px;border-radius:50%;border:1.5px dashed #555;display:flex;align-items:center;justify-content:center;font:800 13px "JetBrains Mono",monospace;letter-spacing:2px;color:#BDBDBD}
+.kv{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #1c1c1c;font:400 14px "Noto Sans KR",system-ui}.kv span{color:#B3B3B3}.kv b{font:600 14px "Noto Sans KR",system-ui}
+.kv b.n{font:200 24px/1 Manrope,system-ui;letter-spacing:-1px}
+</style></head><body><div class="w">
+<div class="states" id="states"><button class="on" data-st="live">실제 상태</button><button data-st="load">불러오는 중</button><button data-st="stale">오래된 값</button><button data-st="off">연결 끊김</button></div>
+<div class="ph">
+
+<!-- 지금 -->
+<section class="sc on" id="s0">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 지금 ///</div></div>
+ <div class="strip"><span>NUSA® / SYS-PAPER<br><span class="d">SRV F771FB1B ·····</span></span><span class="bc"></span><span>MODULE 02 · 판단<br><span class="d">PAPER ONLY</span></span></div>
+ <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
+ <div class="hero"><div class="glow"></div><canvas id="sph" width="900" height="680"></canvas>
+  <div class="ch tl"><span>02</span></div><div class="ch br"><span>04</span></div>
+  <div class="cnt">오늘 판단 · 서버 집계</div></div>
+ <div class="proc"><span class="p">시세.</span> <span class="b">판단.</span> <span class="a">주문. 체결.</span></div>
+ <p class="lead">시세는 들어오고 있어요. 서버가 아직 판단을 내리지 않아 주문과 체결이 없어요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">시세<small>01 · 서버 시작 후</small></span><span class="v">39,396</span><div class="more">공개 시세 이벤트 <b>39,396건</b>을 받았어요. 마지막 시세 시각은 앱에서 실제 값으로 표시해요.</div></div>
+  <div class="s b open"><span class="n">판단<span class="tag">막힘</span><small>02 · 여기서 멈춤</small></span><span class="v">0</span><div class="more">서버가 판단을 <b>한 번도 내리지 않았어요</b>(DECISION_NONE). 모드는 <b>수집 전용(COLLECT_ONLY)</b>이라 지금은 판단을 만들지 않아요. 판단이 나오면 주문 단계가 바로 시작돼요.</div></div>
+  <div class="s a"><span class="n">주문<small>03 · 판단 뒤</small></span><span class="v">0</span><div class="more">판단이 없어서 주문도 없어요.</div></div>
+  <div class="s a"><span class="n">체결<small>04 · 주문 뒤</small></span><span class="v">0</span><div class="more">주문이 없어서 체결도 없어요.</div></div>
+ </div>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">순손익 · 서버 공식 값</div><span class="big">알 수 없음</span><p>체결이 없어 아직 계산할 수 없어요. 0원으로 채우지 않아요.</p></div>
+ <span class="btn">막힌 이유 보기 <svg width="22" height="12" viewBox="0 0 22 12"><g fill="#F4F4F2"><circle cx="2" cy="6" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="10" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="15" cy="2.5" r="1.4"/><circle cx="15" cy="9.5" r="1.4"/></g></svg></span>
+ <div class="stamp"><i></i>서버 집계 · 갱신 시각은 앱에서 실제 값</div>
+</section>
+
+<!-- 기록 -->
+<section class="sc" id="s1">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 주문 이력 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">아직 주문이<br>없어요.</p><p class="lead">판단이 나오면 주문과 체결이 여기에 시간순으로 쌓여요.</p>
+ <canvas class="contour" id="ct" width="880" height="240"></canvas><p class="cap">흐름 선 · 판단에서 끊김 (연출, 값 아님)</p>
+ <div class="steps">
+  <div class="s p"><span class="n">시세 이벤트<small>서버 시작 후</small></span><span class="v">39,396</span></div>
+  <div class="s b"><span class="n">판단<span class="tag">막힘</span><small>서버 시작 후</small></span><span class="v">0</span></div>
+  <div class="s a"><span class="n">주문<small>서버 시작 후</small></span><span class="v">0</span></div>
+  <div class="s a"><span class="n">체결<small>서버 시작 후</small></span><span class="v">0</span></div>
+ </div>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">주문 기록 · 최근</div><span class="big" style="text-align:center">기록 없음</span><p style="text-align:center">0건을 빈 줄로 채우지 않아요.</p></div>
+ <p class="lead" style="margin:22px 0 2px">기록이 생기면 이렇게 보여요<span class="ex">예시</span></p>
+ <div class="tl"><div class="it"><span class="gl">1</span><time>14:02</time><span>BTC 매수 체결 <span class="ex">예시</span></span></div><div class="it"><span class="gl">0</span><time>14:01</time><span>BTC 매수 주문 <span class="ex">예시</span></span></div></div>
+</section>
+
+<!-- 성과 -->
+<section class="sc" id="s2">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 성과 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">순손익</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">체결이 없어 아직 계산할 수 없어요. 0원으로 표시하지 않아요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">손익 · 서버 공식 값</div>
+  <div style="margin-top:8px"><div class="row"><span>실현 손익</span><b>알 수 없음</b></div><div class="row"><span>평가 손익</span><b>알 수 없음</b></div><div class="row"><span>수수료</span><b>알 수 없음</b></div><div class="row"><span>최대 낙폭</span><b>알 수 없음</b></div></div></div>
+ <p class="cap" style="margin:22px 0 0">24시간 손익 · 점 하나 = 1시간</p>
+ <div class="dots" id="dots"></div><p class="cap">데이터 없음 · 빈 점은 값이 없다는 뜻이에요.</p>
+ <div class="steps" style="margin-top:6px"><div class="s a"><span class="n">전략별 성과<small>서버 미제공</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">준비 중</span></div></div>
+</section>
+
+<!-- Lab -->
+<section class="sc" id="s3">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// LAB ///</div></div>
+ <p class="serif">연구는 돌고,<br>후보는 아직.</p><p class="lead">연구 데이터와 실험은 정상이에요. 학습 판정은 아직 알 수 없어요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">캔들<small>01 · 연구 입력</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s p"><span class="n">데이터셋<small>02 · 연구 입력</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s p"><span class="n">실험<small>03 · 자동 실험</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s a"><span class="n">학습 판정<small>04 · 닫힌 학습 고리</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">알 수 없음</span></div>
+ </div>
+ <p class="cap" style="margin:22px 0 4px">1분봉 실험 탈락 이유 · 12월 11일 서버 기준</p>
+ <div class="kv"><span>낙폭 과다로 탈락</span><b class="n">356</b></div>
+ <div class="kv"><span>우위 없음으로 탈락</span><b class="n">110</b></div>
+ <div class="kv"><span>아직 차례 아님</span><b class="n">80</b></div>
+ <div class="stamp"><i></i>숫자는 서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+<!-- 실거래 -->
+<section class="sc" id="s4">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 실거래 ///</div></div>
+ <div class="lock"><div class="ring">LOCKED</div></div>
+ <p class="serif" style="text-align:center;margin-top:10px">실거래는<br>잠겨 있어요.</p>
+ <p class="lead" style="text-align:center">NUSA는 모의 거래만 해요. 실거래 권한은 없음(liveAuthority=NONE)이고, 이 화면에는 주문 버튼이 없어요.</p>
+ <div class="kv"><span>실거래 권한</span><b>없음</b></div><div class="kv"><span>실제 주문</span><b>불가</b></div><div class="kv"><span>실제 송금</span><b>불가</b></div>
+</section>
+<!-- 선물 -->
+<section class="sc" id="s5">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 선물 ///</div></div>
+ <p class="serif">선물은<br>시작 전이에요.</p><p class="lead">선물 모의 운영은 아직 시작하지 않았어요.</p>
+ <div class="steps"><div class="s b open"><span class="n">선물 시세 수집<span class="tag">막힘</span><small>데이터 공급</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">HTTP 451</span><div class="more">해외 선물 거래소가 이 서버 지역의 접속을 막고 있어요(HTTP 451). 12월 12일 기준 수집 실패 1,290회, 저장 0건.</div></div>
+ <div class="s a"><span class="n">선물 모의 운영<small>수집 뒤</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">시작 전</span></div></div>
+ <div class="stamp"><i></i>서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+<!-- 기록 index -->
+<section class="sc idx" id="s6">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 ///</div></div>
+ <p class="serif">기록</p>
+ <div class="grp">자산과 기록</div>
+ <div class="it" data-go="7"><span><b>포트폴리오</b><small>PAPER 보유 자산</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="2"><span><b>성과</b><small>PAPER 수익과 손실</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="1"><span><b>주문 이력</b><small>PAPER 주문 목록</small></span><span class="arr">→</span></div>
+ <div class="it"><span><b>PAPER 증거</b><small>판단과 체결 기록</small></span><span class="arr">→</span></div>
+ <div class="grp">판단과 안전</div>
+ <div class="it"><span><b>전략</b><small>어떤 전략이 판단하는지</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="8"><span><b>위험</b><small>한도와 정지 조건</small></span><span class="arr">→</span></div>
+ <div class="grp">앱</div>
+ <div class="it" data-go="9"><span><b>시스템 상태</b><small>서버와 연결 상태</small></span><span class="arr">→</span></div>
+ <div class="it"><span><b>알림</b><small>받은 알림</small></span><span class="arr">→</span></div>
+ <div class="it"><span><b>설정</b><small>연결과 앱 설정</small></span><span class="arr">→</span></div>
+ <div class="it"><span><b>도움말</b><small>용어와 사용법</small></span><span class="arr">→</span></div>
+</section>
+<!-- 포트폴리오 -->
+<section class="sc" id="s7">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 포트폴리오 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">보유 자산</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">서버가 보유 내역을 보내면 표시돼요. 체결이 없어 보유 자산도 없을 가능성이 높아요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">평가금액 · 서버 공식 값</div><span class="big">알 수 없음</span><p>0원으로 채우지 않아요.</p></div>
+</section>
+
+<!-- 위험 -->
+<section class="sc" id="s8">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 위험 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">위험 한도</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">서버가 위험 요약을 보내지 않았어요. 한도와 정지 조건은 서버가 정하고, 앱은 바꿀 수 없어요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span><div class="l">위험 요약 · 서버 공식 값</div>
+  <div style="margin-top:8px"><div class="row"><span>오늘 손실 한도</span><b>알 수 없음</b></div><div class="row"><span>노출</span><b>알 수 없음</b></div><div class="row"><span>현재 낙폭</span><b>알 수 없음</b></div><div class="row"><span>연속 손실</span><b>알 수 없음</b></div></div></div>
+ <p class="cap" style="margin:22px 0 4px">권한 · 바뀌지 않는 값</p>
+ <div class="kv"><span>운영 방식</span><b>모의 거래만(PAPER)</b></div><div class="kv"><span>실거래 권한</span><b>없음</b></div><div class="kv"><span>AI 권한</span><b>없음</b></div>
+</section>
+<!-- 시스템 상태 -->
+<section class="sc" id="s9">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 시스템 상태 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">서버는<br>돌고 있어요.</p><p class="lead">수집 전용(COLLECT_ONLY)으로 켜져 있어요. 아래 값은 12월 12일 09:27 서버 점검 기록이에요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">서버 프로세스<small>재시작 0회</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">f771fb1b</span></div>
+  <div class="s p"><span class="n">호가 수집<small>최근 192시간</small></span><span class="v">100<span style="font-size:16px">%</span></span></div>
+  <div class="s b"><span class="n">데이터 점검<span class="tag">주의</span><small>캔들 빈칸 대부분은 거래소에 원래 없는 분</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">WARN</span></div>
+  <div class="s b"><span class="n">서버 멈춤<span class="tag">주의</span><small>12.3시간 동안 · 최대 5.5초 · 원인 라벨 작업 중</small></span><span class="v">383</span></div>
+  <div class="s a"><span class="n">선물 시세<small>지역 차단 HTTP 451</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">수집 안 됨</span></div>
+ </div>
+ <div class="stamp"><i></i>서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+
+<div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
+</div>
+<ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
+<li><b>뼈대</b>: Npay의 흑백과 아주 굵은 한글 제목, 점 4개 로고, 반전 알약(막힘), 모서리 점 흰 카드.</li>
+<li><b>구체</b>: Armadin의 먼지 입자 + Spherism의 단계 궤도 고리 4개(통과 초록, 막힘 흰 굵은 선, 대기 점선) + Npay의 0·1 동그라미 몇 개. 가운데 오늘 판단 수를 Airofit식 점 글자로.</li>
+<li><b>머리줄</b>: Sekke의 기술 표기(SYS-PAPER, 실제 서버 커밋, 바코드, MODULE 02 · 판단), Airofit의 /// 슬래시 라벨, Sentos의 조준선 꺾쇠와 작은 번호.</li>
+<li><b>제목</b>: TOP Game·ME3D식 단계 제목 "시세. 판단. 주문. 체결."</li>
+<li><b>색</b>: 형광 초록은 통과에만(Lunda·ME3D), 아래 빛은 남보라(Airofit·Sentos). 그 외는 흑백.</li>
+<li><b>글자</b>: Sentos·Airofit처럼 기하 고딕(Manrope) + 모노(JetBrains Mono), 한글은 Noto Sans KR. 숫자는 PRISM처럼 얇고 크게.</li>
+<li><b>기록</b>: ME3D의 굽은 흐름 선. <b>성과</b>: Sekke의 점 막대(24시간).</li>
+<li>뺀 것: 칸 격자(벤토), 사진, 패널 나누기. 값은 실제 값과 "알 수 없음"만, 예시는 표시.</li></ul>
+</div>
+<script>
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ---------- sphere ----------
+const C=document.getElementById('sph'),X=C.getContext('2d'),N=2000,P=[],G=[];
+for(let i=0;i<N;i++){const u=Math.random()*2-1,th=Math.random()*6.283,r=Math.sqrt(1-u*u);P.push([r*Math.cos(th),u,r*Math.sin(th),.55+Math.random()*.45])}
+for(let i=0;i<14;i++){const u=Math.random()*2-1,th=Math.random()*6.283,r=Math.sqrt(1-u*u);G.push({v:[r*Math.cos(th),u,r*Math.sin(th)],g:Math.random()<.5?'0':'1',f:Math.random()<.4})}
+const ORB=[{t:.30,r:.25,s:'p'},{t:-.55,r:1.15,s:'b'},{t:.95,r:2.05,s:'a'},{t:-1.2,r:2.75,s:'a'}];
+// 5x7 dot font for digits (Airofit-style dot-matrix numeral)
+const FONT={'0':['01110','10001','10011','10101','11001','10001','01110']};
+function rot(v,a){return [v[0]*Math.cos(a)+v[2]*Math.sin(a),v[1],-v[0]*Math.sin(a)+v[2]*Math.cos(a)]}
+let flipAt=0;
+function sphere(t){const W=C.width,H=C.height,cx=W/2,cy=H*.46,R=H*.36,a=t*.06;X.clearRect(0,0,W,H);
+ // orbits behind
+ ORB.forEach((o,i)=>{X.save();X.translate(cx,cy);X.rotate(o.r+t*.015*(i%2?-1:1));X.strokeStyle=o.s=='p'?'rgba(196,245,74,.8)':o.s=='b'?'rgba(244,244,242,.95)':'rgba(244,244,242,.2)';X.lineWidth=o.s=='b'?2.4:1.3;if(o.s=='a')X.setLineDash([3,7]);X.beginPath();X.ellipse(0,0,R*1.32,R*Math.abs(Math.sin(o.t))*1.05+6,0,0,6.3);X.stroke();X.setLineDash([]);X.restore()});
+ // dust
+ for(const [x,y,z,s] of P){const q=rot([x,y,z],a),d=(q[2]+1)/2;X.fillStyle=`rgba(244,244,242,${(.06+.5*d)*s})`;const sz=1+1.4*d;X.fillRect(cx+q[0]*R*s,cy+q[1]*R*s,sz,sz)}
+ // glyph circles
+ if(!reduce&&t-flipAt>1.6){flipAt=t;const g=G[Math.floor(Math.random()*G.length)];g.g=g.g=='0'?'1':'0'}
+ X.textAlign='center';X.textBaseline='middle';
+ for(const g of G){const q=rot(g.v,a);if(q[2]<.05)continue;const d=(q[2]+1)/2,r=7+7*d,sx=cx+q[0]*R,sy=cy+q[1]*R;
+  if(g.f){X.fillStyle='#F4F4F2';X.beginPath();X.arc(sx,sy,r,0,6.3);X.fill();X.fillStyle='#000'}else{X.strokeStyle=`rgba(244,244,242,${.35+.6*d})`;X.lineWidth=1.4;X.beginPath();X.arc(sx,sy,r,0,6.3);X.stroke();X.fillStyle='#F4F4F2'}
+  X.font=`600 ${Math.round(r*1.05)}px Manrope,system-ui`;X.fillText(g.g,sx,sy+1)}
+ // dot-matrix count in the middle (real value: 0 decisions today); hidden while offline or loading so no stale value is shown
+ if(document.body.classList.contains('st-off')||document.body.classList.contains('st-load'))return;
+ const m=FONT['0'],dot=13,w=5*dot,h=7*dot,ox=cx-w/2,oy=cy-h/2;
+ X.fillStyle='rgba(0,0,0,.55)';X.beginPath();X.arc(cx,cy,h*.78,0,6.3);X.fill();
+ for(let r=0;r<7;r++)for(let c=0;c<5;c++){const on=m[r][c]=='1';X.fillStyle=on?'#F4F4F2':'rgba(244,244,242,.10)';X.beginPath();X.arc(ox+c*dot+dot/2,oy+r*dot+dot/2,on?5.2:2.4,0,6.3);X.fill()}
+}
+// ---------- contour lines (records) ----------
+const CT=document.getElementById('ct'),CX=CT.getContext('2d');
+function contour(t){const W=CT.width,H=CT.height;CX.clearRect(0,0,W,H);
+ for(let k=0;k<16;k++){const y0=10+k*14;CX.strokeStyle=k<6?'rgba(196,245,74,.85)':`rgba(244,244,242,${.22+.03*k})`;CX.lineWidth=1.5;CX.beginPath();
+  for(let x=0;x<=W;x+=4){const u=x/W,dip=Math.exp(-Math.pow((u-.5)/.06,2)),flat=u>.5?.15:1,y=y0+Math.sin(u*14-t*.9+k*.3)*3*flat+dip*(40-k*1.6);x?CX.lineTo(x,y):CX.moveTo(x,y)}CX.stroke()}}
+document.getElementById('dots').innerHTML='<i></i>'.repeat(24);
+function frame(ms){const t=reduce?0:ms/1000;sphere(t);contour(t);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+function go(id){document.querySelectorAll('.sc').forEach(x=>x.classList.toggle('on',x.id=='s'+id));const tab=['1','2','6','7','8','9'].includes(String(id))?'6':String(id);document.querySelectorAll('.nav span').forEach(x=>x.classList.toggle('on',x.dataset.s==tab))}
+document.querySelectorAll('.nav span[data-s]').forEach(n=>n.onclick=()=>go(n.dataset.s));
+document.querySelectorAll('[data-go]').forEach(n=>n.addEventListener('click',()=>go(n.dataset.go)));
+
+document.querySelectorAll('#s0 .s').forEach(el=>el.addEventListener('click',()=>el.classList.toggle('open')));
+document.querySelectorAll('#states button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#states button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.body.className=b.dataset.st=='live'?'':'st-'+b.dataset.st});
+</script></body></html>
