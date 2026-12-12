@@ -106,3 +106,16 @@ test("order normalization rejects malformed order shapes", async () => {
   );
   await assert.rejects(client.submitOrder({ market: "KRW-BTC", side: "bid", ord_type: "limit", volume: "1", price: "100" }), LiveMutationDisabledError);
 });
+
+test("valid order-test requests never issue an authenticated exchange POST", async () => {
+  const calls = [];
+  const client = new UpbitExecutionRestClient({
+    credentials,
+    fetchImpl: async (...args) => { calls.push(args); return jsonResponse({}); },
+  });
+  await assert.rejects(
+    client.testOrder({ market: "KRW-BTC", side: "bid", ord_type: "limit", volume: "1", price: "100" }),
+    LiveMutationDisabledError,
+  );
+  assert.equal(calls.length, 0);
+});

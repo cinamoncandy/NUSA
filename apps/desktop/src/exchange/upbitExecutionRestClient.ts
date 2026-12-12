@@ -42,10 +42,6 @@ export interface UpbitOrderAdapter {
   getOrder(uuid: string, signal?: AbortSignal): Promise<UpbitOrder>;
   getOrderChance(market: string, signal?: AbortSignal): Promise<UpbitOrderChance>;
   captureSnapshot(market?: string, signal?: AbortSignal): Promise<UpbitLiveReadOnlySnapshot>;
-  testOrder(order: UpbitSubmitOrderRequest, signal?: AbortSignal): Promise<UpbitOrder>;
-  submitOrder(order: UpbitSubmitOrderRequest, signal?: AbortSignal): Promise<never>;
-  cancelOrder(uuid: string, signal?: AbortSignal): Promise<never>;
-  withdraw(): Promise<never>;
 }
 
 export class UpbitExecutionRestClient implements UpbitOrderAdapter {
@@ -64,44 +60,43 @@ export class UpbitExecutionRestClient implements UpbitOrderAdapter {
     this.nonce = options.nonce ?? randomUUID;
   }
 
-  async getAccounts(signal?: AbortSignal): Promise<readonly UpbitAccountBalance[]> { return this.request("GET", "/v1/accounts", undefined, undefined, signal); }
+  async getAccounts(signal?: AbortSignal): Promise<readonly UpbitAccountBalance[]> { return this.request("/v1/accounts", undefined, signal); }
   async getOrders(query: UpbitOrderQuery = {}, signal?: AbortSignal): Promise<readonly UpbitOrder[]> {
     const parameters: Record<string, string> = {};
     if (query.market?.trim()) parameters.market = query.market.trim();
     if (query.state?.trim()) parameters.state = query.state.trim();
     if (query.page !== undefined) parameters.page = positiveInteger(query.page, "page");
     if (query.limit !== undefined) parameters.limit = positiveInteger(query.limit, "limit");
-    return this.request("GET", "/v1/orders", parameters, undefined, signal);
+    return this.request("/v1/orders", parameters, signal);
   }
   async getOpenOrders(market?: string, signal?: AbortSignal): Promise<readonly UpbitOrder[]> { return this.getOrders({ market, state: "wait" }, signal); }
-  async getOrder(uuid: string, signal?: AbortSignal): Promise<UpbitOrder> { return this.request("GET", "/v1/order", { uuid: requiredText(uuid, "Order UUID") }, undefined, signal); }
-  async getOrderChance(market: string, signal?: AbortSignal): Promise<UpbitOrderChance> { return this.request("GET", "/v1/orders/chance", { market: requiredText(market, "Market") }, undefined, signal); }
+  async getOrder(uuid: string, signal?: AbortSignal): Promise<UpbitOrder> { return this.request("/v1/order", { uuid: requiredText(uuid, "Order UUID") }, signal); }
+  async getOrderChance(market: string, signal?: AbortSignal): Promise<UpbitOrderChance> { return this.request("/v1/orders/chance", { market: requiredText(market, "Market") }, signal); }
   async captureSnapshot(market?: string, signal?: AbortSignal): Promise<UpbitLiveReadOnlySnapshot> {
     const [accounts, openOrders] = await Promise.all([this.getAccounts(signal), this.getOpenOrders(market, signal)]);
     return Object.freeze({ observedAt: new Date().toISOString(), accounts, openOrders });
   }
-  async testOrder(order: UpbitSubmitOrderRequest, signal?: AbortSignal): Promise<UpbitOrder> {
-    return this.request("POST", "/v1/orders/test", undefined, normalizeOrder(order), signal);
+  async testOrder(order: UpbitSubmitOrderRequest, _signal?: AbortSignal): Promise<never> {
+    normalizeOrder(order);
+    throw new LiveMutationDisabledError("LIVE:orderTest:external-order-endpoint-disabled");
   }
   async submitOrder(_order: UpbitSubmitOrderRequest, _signal?: AbortSignal): Promise<never> {
-    throw new LiveMutationDisabledError("LIVE:submitOrder:restricted-live-artifact-required");
+    throw new LiveMutationDisabledError("LIVE:submitOrder:policy-prohibited");
   }
   async cancelOrder(_uuid: string, _signal?: AbortSignal): Promise<never> {
-    throw new LiveMutationDisabledError("LIVE:cancelOrder:restricted-live-artifact-required");
+    throw new LiveMutationDisabledError("LIVE:cancelOrder:policy-prohibited");
   }
-  async withdraw(): Promise<never> { throw new LiveMutationDisabledError("LIVE:withdraw"); }
+  async withdraw(): Promise<never> { throw new LiveMutationDisabledError("LIVE:withdraw:policy-prohibited"); }
 
-  private async request<T>(method: "GET" | "POST", path: string, query: Record<string, string> | undefined, body: Record<string, string> | undefined, signal?: AbortSignal): Promise<T> {
+  private async request<T>(path: string, query: Record<string, string> | undefined, signal?: AbortSignal): Promise<T> {
     const queryString = query ? new URLSearchParams(query).toString() : "";
-    const authParameters = body ?? query;
-    const authQueryString = authParameters ? Object.entries(authParameters).map(([key, value]) => `${key}=${value}`).join("&") : "";
+    const authQueryString = query ? Object.entries(query).map(([key, value]) => `${key}=${value}`).join("&") : "";
     const url = `${this.baseUrl}${path}${queryString ? `?${queryString}` : ""}`;
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
-        method,
-        headers: { Authorization: createUpbitJwt(this.credentials, { queryString: authQueryString, nonce: this.nonce() }), Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        method: "GET",
+        headers: { Authorization: createUpbitJwt(this.credentials, { queryString: authQueryString, nonce: this.nonce() }), Accept: "application/json" },
         signal,
       });
     } catch (error) {
