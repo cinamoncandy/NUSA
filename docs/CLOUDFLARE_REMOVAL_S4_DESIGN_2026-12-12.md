@@ -12,9 +12,9 @@ Counting method: each post-merge run is counted once only if its completed `rele
 
 The latest main readback at design start was `97f70a819ab355542e42c7e2ed7203590143ac98`. It still contains the five Cloudflare workflows listed in the work order and the `apps/autopilot` directory with `Dockerfile`, `wrangler.jsonc`, probe notes, and `src`.
 
-## Owner decision still required
+## Owner decision and delegated S4a Draft
 
-The OWNER asked to complete the staged retirement. This is recorded as intent to prepare the S4 design. Before any implementation PR, the OWNER must approve this design and explicitly confirm that the Worker and targeted runtime resources are no longer used. The repository does not establish whether Cloudflare still hosts DNS, domains, storage, or other services; this plan does not cancel the account.
+The OWNER asked to complete the staged retirement and replied “알아서해” to the S4a scope question. This is recorded as authorization to prepare repository-only S4a Draft PR [#3535](https://github.com/cinamoncandy/NUSA/pull/3535). It is not evidence that the Worker, DNS, domains, storage, billing, or the Cloudflare account are unused. External resource use remains unknown; this record does not authorize merge, deployment, secret removal, or account changes.
 
 ## Implementation sequence
 
