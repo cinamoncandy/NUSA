@@ -11,9 +11,18 @@ export interface EventLoopStallSnapshot {
   readonly eventLoopStallCount: number;
   readonly lastEventLoopStallAt: number | null;
   readonly eventLoopCurrentWorkName: EventLoopWorkName | "IDLE";
+  /** Direct synchronous attribution; UNATTRIBUTED means no measured segment covered the sampled lateness. */
   readonly lastEventLoopStallWorkName: EventLoopStallWorkName | null;
+  /** Instrumented operation active at the last stall sample; correlation only, not causal attribution. */
+  readonly lastEventLoopStallActiveWorkName: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution for the largest sample; otherwise UNATTRIBUTED. */
   readonly eventLoopMaxStallWorkName: EventLoopStallWorkName | null;
+  /** Instrumented operation active at the largest sample; correlation only, not causal attribution. */
+  readonly eventLoopMaxStallActiveWorkName: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution counts; uncovered stalls increment UNATTRIBUTED. */
   readonly eventLoopStallCountByWork: Readonly<Record<EventLoopStallWorkName, number>>;
+  /** Correlation counts for the instrumented operation active at each stall sample; IDLE means no label was active. */
+  readonly eventLoopStallCountByActiveWork: Readonly<Record<EventLoopActiveWorkName, number>>;
 }
 /** Fixed labels only: this set is also exposed by the unauthenticated /health endpoint. */
 export const EVENT_LOOP_WORK_NAMES = [
@@ -24,9 +33,11 @@ export const EVENT_LOOP_WORK_NAMES = [
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
+export const EVENT_LOOP_ACTIVE_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "IDLE"] as const;
 
 export type EventLoopWorkName = typeof EVENT_LOOP_WORK_NAMES[number];
 export type EventLoopStallWorkName = typeof EVENT_LOOP_STALL_WORK_NAMES[number];
+export type EventLoopActiveWorkName = typeof EVENT_LOOP_ACTIVE_WORK_NAMES[number];
 const isEventLoopWorkName = (value: unknown): value is EventLoopWorkName => typeof value === "string" && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(value);
 
 export interface EventLoopSynchronousWorkSample {
@@ -34,7 +45,7 @@ export interface EventLoopSynchronousWorkSample {
   readonly durationMs: number;
 }
 
-/** Bounded, process-local labels shared by the runtime monitor and the instrumented synchronous segments. */
+/** Fixed-code process-local labels shared by the runtime monitor and the instrumented synchronous segments. */
 export interface EventLoopWorkTracker {
   currentWorkName(): EventLoopWorkName | null;
   /** Sets an async operation label until the returned idempotent restore function is called. */
@@ -47,6 +58,8 @@ export interface EventLoopWorkTracker {
 
 export function createEventLoopWorkTracker(now: () => number = () => performance.now()): EventLoopWorkTracker {
   let activeWorkName: EventLoopWorkName | null = null;
+  let synchronousWorkName: EventLoopWorkName | null = null;
+  const activeScopes: Array<{ readonly token: symbol; readonly workName: EventLoopWorkName }> = [];
   const synchronousWorkMs: Record<EventLoopWorkName, number> = {
     RESEARCH_MANIFEST_BUILD: 0,
     GAP_FILL_RUN: 0,
@@ -57,29 +70,42 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
 
   const enter = (workName: EventLoopWorkName): (() => void) => {
     if (!isEventLoopWorkName(workName)) return () => undefined;
-    const previous = activeWorkName;
+    const token = Symbol(workName);
+    activeScopes.push({ token, workName });
     activeWorkName = workName;
     let restored = false;
     return () => {
       if (restored) return;
       restored = true;
-      activeWorkName = previous;
+      const lastIndex = activeScopes.length - 1;
+      if (activeScopes[lastIndex]?.token === token) activeScopes.pop();
+      else {
+        const index = activeScopes.findIndex((scope) => scope.token === token);
+        if (index < 0) return;
+        activeScopes.splice(index, 1);
+      }
+      activeWorkName = activeScopes[activeScopes.length - 1]?.workName ?? null;
     };
   };
 
   return {
-    currentWorkName: () => activeWorkName,
+    currentWorkName: () => synchronousWorkName ?? activeWorkName,
     enter,
     withSynchronousWork<T>(workName: EventLoopWorkName, work: () => T): T {
       if (!isEventLoopWorkName(workName)) return work();
-      const restore = enter(workName);
-      const startedAt = now();
+      const previousSynchronousWorkName = synchronousWorkName;
+      synchronousWorkName = workName;
+      let startedAt = 0;
       try {
+        startedAt = now();
         return work();
       } finally {
-        const elapsed = now() - startedAt;
-        if (Number.isFinite(elapsed) && elapsed > synchronousWorkMs[workName]) synchronousWorkMs[workName] = elapsed;
-        restore();
+        try {
+          const elapsed = now() - startedAt;
+          if (Number.isFinite(elapsed) && elapsed > synchronousWorkMs[workName]) synchronousWorkMs[workName] = elapsed;
+        } finally {
+          synchronousWorkName = previousSynchronousWorkName;
+        }
       }
     },
     takeSynchronousWorkSample() {
@@ -100,6 +126,7 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
 export interface EventLoopStallEvent {
   readonly at: number;
   readonly durationMs: number;
+  /** Direct synchronous attribution; UNATTRIBUTED means no measured segment covered the sampled lateness. */
   readonly workName: EventLoopStallWorkName;
 }
 
@@ -116,7 +143,7 @@ export interface EventLoopStallMonitorOptions {
   /** A sample this much later than expected counts as a stall. */
   readonly thresholdMs?: number;
   readonly now?: () => number;
-  /** Returns one fixed, non-sensitive work label while an instrumented heavy operation is active. */
+  /** Returns the fixed label of an operation still active at sample time; this is correlation, not causal attribution. */
   readonly currentWorkName?: () => EventLoopWorkName | null;
   /** Completed synchronous segments since the preceding sample, consumed once per sample. */
   readonly takeSynchronousWorkSample?: () => EventLoopSynchronousWorkSample | null;
@@ -133,7 +160,9 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
   let stallCount = 0;
   let lastStallAt: number | null = null;
   let lastStallWorkName: EventLoopStallWorkName | null = null;
+  let lastStallActiveWorkName: EventLoopActiveWorkName | null = null;
   let maxStallWorkName: EventLoopStallWorkName | null = null;
+  let maxStallActiveWorkName: EventLoopActiveWorkName | null = null;
   const stallCountByWork: Record<EventLoopStallWorkName, number> = {
     RESEARCH_MANIFEST_BUILD: 0,
     GAP_FILL_RUN: 0,
@@ -142,9 +171,17 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
+  const stallCountByActiveWork: Record<EventLoopActiveWorkName, number> = {
+    RESEARCH_MANIFEST_BUILD: 0,
+    GAP_FILL_RUN: 0,
+    GAP_FILL_WRITE: 0,
+    RESEARCH_STORE_READ: 0,
+    OBSERVATION_WRITE: 0,
+    IDLE: 0,
+  };
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const currentWorkName = (): EventLoopWorkName | "IDLE" => {
+  const currentWorkName = (): EventLoopActiveWorkName => {
     try {
       const name = options.currentWorkName?.();
       return name != null && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(name) ? name : "IDLE";
@@ -166,19 +203,22 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     const countsAsStall = late >= thresholdMs;
     if (!newMaximum && !countsAsStall) return;
     const activeWorkName = currentWorkName();
-    // A synchronous wrapper ends before its delayed interval callback can run. Use its measured time only
-    // when it covers the observed lateness; otherwise retain the active high-level label as correlation.
-    const attributedWorkName = synchronousWork != null && synchronousWork.durationMs >= late ? synchronousWork.workName : activeWorkName;
-    const workName = attributedWorkName === "IDLE" ? "UNATTRIBUTED" : attributedWorkName;
+    // The operation active when the delayed timer fires is only correlation evidence: async work may
+    // be suspended while unrelated work blocks the loop. Attribute a cause label only when a measured
+    // synchronous segment covers the observed lateness; otherwise keep direct attribution UNATTRIBUTED.
+    const workName = synchronousWork != null && synchronousWork.durationMs >= late ? synchronousWork.workName : "UNATTRIBUTED";
     if (newMaximum) {
       maxStallMs = Math.round(late);
       maxStallWorkName = workName;
+      maxStallActiveWorkName = activeWorkName;
     }
     if (countsAsStall) {
       stallCount += 1;
       lastStallAt = at;
       lastStallWorkName = workName;
+      lastStallActiveWorkName = activeWorkName;
       stallCountByWork[workName] += 1;
+      stallCountByActiveWork[activeWorkName] += 1;
       try { options.onStall?.(Object.freeze({ at, durationMs: Math.round(late), workName })); } catch { /* display-only observer */ }
     }
   };
@@ -198,8 +238,11 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
       lastEventLoopStallAt: lastStallAt,
       eventLoopCurrentWorkName: currentWorkName(),
       lastEventLoopStallWorkName: lastStallWorkName,
+      lastEventLoopStallActiveWorkName: lastStallActiveWorkName,
       eventLoopMaxStallWorkName: maxStallWorkName,
+      eventLoopMaxStallActiveWorkName: maxStallActiveWorkName,
       eventLoopStallCountByWork: Object.freeze({ ...stallCountByWork }),
+      eventLoopStallCountByActiveWork: Object.freeze({ ...stallCountByActiveWork }),
     }),
   };
 }

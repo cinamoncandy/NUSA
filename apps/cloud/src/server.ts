@@ -65,7 +65,7 @@ import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./a
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
-import { EVENT_LOOP_STALL_WORK_NAMES, EVENT_LOOP_WORK_NAMES, type EventLoopStallWorkName, type EventLoopWorkName } from "./eventLoopStallMonitor";
+import { EVENT_LOOP_ACTIVE_WORK_NAMES, EVENT_LOOP_STALL_WORK_NAMES, EVENT_LOOP_WORK_NAMES, type EventLoopActiveWorkName, type EventLoopStallWorkName, type EventLoopWorkName } from "./eventLoopStallMonitor";
 
 /**
  * Evidence that the continuous PAPER runtime is alive, not merely that the process answers HTTP.
@@ -99,11 +99,20 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopMaxStallMs?: number;
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
-  /** Fixed work-code attribution; only these exact labels may leave the unauthenticated health route. */
+  /** Current fixed work label; overlap/correlation only, not evidence of the stall's cause. */
   readonly eventLoopCurrentWorkName?: "IDLE" | EventLoopWorkName;
+  /** Direct synchronous attribution; UNATTRIBUTED means no measured segment covered the sampled lateness. */
   readonly lastEventLoopStallWorkName?: EventLoopStallWorkName | null;
+  /** Operation active at the last stall sample; correlation only. */
+  readonly lastEventLoopStallActiveWorkName?: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution for the maximum stall; otherwise UNATTRIBUTED. */
   readonly eventLoopMaxStallWorkName?: EventLoopStallWorkName | null;
+  /** Operation active at the maximum stall sample; correlation only. */
+  readonly eventLoopMaxStallActiveWorkName?: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution counts; uncovered stalls count as UNATTRIBUTED. */
   readonly eventLoopStallCountByWork?: Readonly<Partial<Record<EventLoopStallWorkName, number>>>;
+  /** Counts by active operation at the sample; IDLE means no instrumented work label was active. */
+  readonly eventLoopStallCountByActiveWork?: Readonly<Partial<Record<EventLoopActiveWorkName, number>>>;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -385,8 +394,12 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const currentWorkName = rawCurrentWorkName === "IDLE" || (typeof rawCurrentWorkName === "string" && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(rawCurrentWorkName)) ? rawCurrentWorkName as "IDLE" | EventLoopWorkName : undefined;
   const rawLastStallWorkName = source.lastEventLoopStallWorkName;
   const lastStallWorkName = rawLastStallWorkName === null || (typeof rawLastStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawLastStallWorkName)) ? rawLastStallWorkName as EventLoopStallWorkName | null : undefined;
+  const rawLastStallActiveWorkName = source.lastEventLoopStallActiveWorkName;
+  const lastStallActiveWorkName = rawLastStallActiveWorkName === null || (typeof rawLastStallActiveWorkName === "string" && (EVENT_LOOP_ACTIVE_WORK_NAMES as readonly string[]).includes(rawLastStallActiveWorkName)) ? rawLastStallActiveWorkName as EventLoopActiveWorkName | null : undefined;
   const rawMaxStallWorkName = source.eventLoopMaxStallWorkName;
   const maxStallWorkName = rawMaxStallWorkName === null || (typeof rawMaxStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawMaxStallWorkName)) ? rawMaxStallWorkName as EventLoopStallWorkName | null : undefined;
+  const rawMaxStallActiveWorkName = source.eventLoopMaxStallActiveWorkName;
+  const maxStallActiveWorkName = rawMaxStallActiveWorkName === null || (typeof rawMaxStallActiveWorkName === "string" && (EVENT_LOOP_ACTIVE_WORK_NAMES as readonly string[]).includes(rawMaxStallActiveWorkName)) ? rawMaxStallActiveWorkName as EventLoopActiveWorkName | null : undefined;
   const rawStallCountByWork = source.eventLoopStallCountByWork as Record<string, unknown> | null | undefined;
   const stallCountByWork: Partial<Record<EventLoopStallWorkName, number>> = {};
   if (rawStallCountByWork != null && typeof rawStallCountByWork === "object" && !Array.isArray(rawStallCountByWork)) {
@@ -395,14 +408,25 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
       if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByWork[key] = Number(count);
     }
   }
+  const rawStallCountByActiveWork = source.eventLoopStallCountByActiveWork as Record<string, unknown> | null | undefined;
+  const stallCountByActiveWork: Partial<Record<EventLoopActiveWorkName, number>> = {};
+  if (rawStallCountByActiveWork != null && typeof rawStallCountByActiveWork === "object" && !Array.isArray(rawStallCountByActiveWork)) {
+    for (const key of EVENT_LOOP_ACTIVE_WORK_NAMES) {
+      const count = rawStallCountByActiveWork[key];
+      if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByActiveWork[key] = Number(count);
+    }
+  }
   const stall = {
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
     ...(currentWorkName === undefined ? {} : { eventLoopCurrentWorkName: currentWorkName }),
     ...(lastStallWorkName === undefined ? {} : { lastEventLoopStallWorkName: lastStallWorkName }),
+    ...(lastStallActiveWorkName === undefined ? {} : { lastEventLoopStallActiveWorkName: lastStallActiveWorkName }),
     ...(maxStallWorkName === undefined ? {} : { eventLoopMaxStallWorkName: maxStallWorkName }),
+    ...(maxStallActiveWorkName === undefined ? {} : { eventLoopMaxStallActiveWorkName: maxStallActiveWorkName }),
     ...(Object.keys(stallCountByWork).length === 0 ? {} : { eventLoopStallCountByWork: stallCountByWork }),
+    ...(Object.keys(stallCountByActiveWork).length === 0 ? {} : { eventLoopStallCountByActiveWork: stallCountByActiveWork }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.

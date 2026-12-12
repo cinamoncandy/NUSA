@@ -921,7 +921,7 @@ export function startCloudRuntime(
     currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
     takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
-      // The label is a fixed code; never log candle contents, market identifiers or exception details here.
+      // workName is direct synchronous attribution; activeWorkName is correlation only. Both are fixed codes; never log market data here.
       console.warn(JSON.stringify({ event: "NUSA_EVENT_LOOP_STALL", ...stall }));
     },
   });
