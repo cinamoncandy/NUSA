@@ -107,16 +107,17 @@ export class UpbitExecutionRestClient implements UpbitOrderAdapter {
   async withdraw(): Promise<never> { throw new LiveMutationDisabledError("LIVE:withdraw:policy-prohibited"); }
 
   protected async request<T>(path: string, query: Record<string, string> | undefined, signal?: AbortSignal, method: "GET" | "POST" | "DELETE" = "GET", body?: Record<string, string>): Promise<T> {
+    // No caller-supplied option can grant write authority, including direct JS calls.
+    if (method !== "GET" || body !== undefined) throw new LiveMutationDisabledError("LIVE:transport:policy-prohibited");
     const queryString = query ? new URLSearchParams(query).toString() : "";
-    const signedParameters = method === "POST" ? body : query;
+    const signedParameters = query;
     const authQueryString = signedParameters ? Object.entries(signedParameters).map(([key, value]) => `${key}=${value}`).join("&") : "";
     const url = `${this.baseUrl}${path}${queryString ? `?${queryString}` : ""}`;
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
-        method,
-        headers: { Authorization: createUpbitJwt(this.credentials, { queryString: authQueryString, nonce: this.nonce() }), Accept: "application/json", ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
-        ...(method === "POST" && body ? { body: JSON.stringify(body) } : {}),
+        method: "GET",
+        headers: { Authorization: createUpbitJwt(this.credentials, { queryString: authQueryString, nonce: this.nonce() }), Accept: "application/json" },
         signal,
       });
     } catch (error) {
@@ -129,7 +130,7 @@ export class UpbitExecutionRestClient implements UpbitOrderAdapter {
   }
 }
 
-/** Explicit mutation-capable transport. It is never constructed by the default/read-only adapter factory. */
+/** Dormant order mapping. The production request boundary rejects every write. */
 export class UpbitOrderMutationRestClient extends UpbitExecutionRestClient {
   constructor(options: UpbitMutationClientOptions) {
     if (options.enableMutationTransport !== true) throw new UpbitConfigurationError("Explicit mutation transport opt-in is required");

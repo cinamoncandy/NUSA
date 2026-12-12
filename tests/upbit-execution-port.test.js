@@ -36,7 +36,22 @@ function jsonResponse(value, status = 200) {
 }
 
 function mutationClient(fetchImpl) {
-  return new UpbitOrderMutationRestClient({ credentials, baseUrl, nonce: () => "synthetic-nonce", fetchImpl, enableMutationTransport: true });
+  // Synthetic wire fixture only. No production mutation dispatcher or network fallback.
+  const { createUpbitJwt, mapUpbitError } = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js");
+  class FixtureClient extends UpbitOrderMutationRestClient {
+    async request(path, query, signal, method = "GET", body) {
+      if (method === "GET") return super.request(path, query, signal);
+      const queryString = Object.entries(body ?? query).map(([key, value]) => key + "=" + value).join("&");
+      const response = await fetchImpl(baseUrl + path + (query ? "?" + new URLSearchParams(query) : ""), {
+        method, body: JSON.stringify(body), signal,
+        headers: { Authorization: createUpbitJwt(credentials, { queryString, nonce: "synthetic-nonce" }) },
+      });
+      const payload = await response.json();
+      if (!response.ok) throw mapUpbitError(response.status, payload, response.statusText);
+      return payload;
+    }
+  }
+  return new FixtureClient({ credentials, baseUrl, nonce: () => "synthetic-nonce", fetchImpl, enableMutationTransport: true });
 }
 
 function requestFixture(overrides = {}) {
@@ -315,4 +330,17 @@ test("repeated partial-fill reconciliation is idempotent and full fills map term
   const snapshot = await filledPort.getOrder({ executionId: "execution-1", clientOrderId: "client-order-1", exchangeOrderId: null });
   assert.equal(snapshot.state, "FILLED");
   assert.equal(snapshot.fills[0].quantity, "1");
+});
+
+test("explicit opt-in cannot sign or transmit any mutation, including direct transport calls", async () => {
+  let calls = 0;
+  const client = new UpbitOrderMutationRestClient({
+    credentials, baseUrl, enableMutationTransport: true,
+    nonce: () => { calls++; return "synthetic"; },
+    fetchImpl: async () => { calls++; return jsonResponse(orderFixture()); },
+  });
+  await assert.rejects(client.createOrderMutation({ market: "KRW-BTC", identifier: "client-order-1", side: "ask", ord_type: "market", volume: "1" }), { name: "LiveMutationDisabledError" });
+  await assert.rejects(client.cancelOrderMutation({ uuid: "upbit-order-1" }), { name: "LiveMutationDisabledError" });
+  await assert.rejects(client.request("/v1/order", {}, undefined, "DELETE"), { name: "LiveMutationDisabledError" });
+  assert.equal(calls, 0);
 });

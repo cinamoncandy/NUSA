@@ -1,3 +1,4 @@
+import { executionCostRate, executionCounts } from "../../../packages/contracts/src/executionEconomics";
 import type { PaperForwardPeriodEvidence } from "../../../packages/contracts/src/paperForwardEvidence";
 import type { PaperPerformanceSummary } from "../../../packages/contracts/src/strategyGovernance";
 import { evaluateExecutionQuality } from "./executionQualityEngine";
@@ -31,7 +32,7 @@ const required = (value: string, field: string): string => {
 };
 
 function periodNetReturn(period: PaperForwardPeriodEvidence): number {
-  const cost = period.turnover * (period.feeRate + period.spreadRate + period.slippageRate);
+  const cost = executionCostRate(period.turnover, period);
   const value = period.grossReturn - cost;
   if (!Number.isFinite(value) || value <= -1) throw new Error("candidate PAPER net return is invalid");
   return value;
@@ -152,13 +153,18 @@ export function buildCanonicalPaperCandidatePerformance(input: CanonicalPaperCan
   const executionQuality = executionQualityScore(fills, input.account, input.executionQualityPolicy);
   if (fills.length === 0 || executionQuality == null) return undefined;
 
+  // Candidate provenance exists on fills. Do not infer unfilled orders or closed trades.
+  const counts = executionCounts([...new Set(fills.map(fill => fill.orderId))], fills, null);
   const rejectedCount = periods.filter((period) => period.status === "REJECTED").length;
   const haltedCount = periods.filter((period) => period.status === "HALTED").length;
   return Object.freeze({
     startedAt,
     endedAt,
     observationDays: input.requireIndependentDays ? independentReturns.length : Math.floor(completed.reduce((duration, period) => duration + (period.periodEndAt - period.periodStartAt), 0) / DAY_MS),
-    tradeCount: fills.length,
+    tradeCount: counts.fillCount, // legacy scoring input
+    filledOrderCount: counts.orderCount,
+    fillCount: counts.fillCount,
+    closedTradeCount: counts.closedTradeCount,
     netReturn: cumulativeReturn(returns),
     sharpeRatio,
     profitFactor: factor,

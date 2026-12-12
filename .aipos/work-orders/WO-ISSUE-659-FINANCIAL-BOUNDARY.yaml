@@ -1,0 +1,22 @@
+id: WO-ISSUE-659-FINANCIAL-BOUNDARY
+title: "PAPER control separation, execution economics and Upbit transport denial"
+owner: nusa
+status: IN_PROGRESS
+repository: cinamoncandy/NUSA
+issue: 659
+base_branch: main
+base_commit: 7907b44dd249196d3c96753934a561be01b3e55c
+implementation_branch: codex/financial-boundary-659
+objective: "Enforce GET-only execution transport, verify independent control veto and share gross return cost and execution count definitions."
+architecture_impact:
+  acknowledged: true
+  analysis: "Reuses control audit replay, PAPER candidate evidence and existing order mapping. Changes no permissions or Risk thresholds."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_GOVERNING_CHARTER.md
+acceptance_criteria:
+  - Unauthorized writes rejected before signing or transport.
+  - Verified manual stops survive fresh market data and replay.
+  - Partial fills stay distinct from closed trades and gross costs reconcile.
+  - Independent validation and CI before integration.

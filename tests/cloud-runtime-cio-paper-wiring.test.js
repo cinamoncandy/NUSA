@@ -51,3 +51,18 @@ test("missing market-scoped evidence remains fail-closed", () => {
   assert.equal(state.decisions[0].action, "WAIT");
   assert.equal(buildMobileDashboardResponse(state).tradingAllowed, false);
 });
+
+test("data recovery clears only the data stop and preserves STOPPED and FAULTED", () => {
+  for (const mode of ["PAPER", "STOPPED", "FAULTED"]) {
+    const provider = new InMemoryCloudDashboardStateProvider();
+    const hydrator = new CloudRuntimeDashboardHydrator({ now: () => 10_000 });
+    hydrator.hydrate(provider, []);
+    provider.set({ ...provider.read(principal), mode, killSwitchActive: true });
+    hydrator.hydrate(provider, []);
+    hydrator.hydrate(provider, [observation("KRW-BTC", 1)]);
+    const state = provider.read(principal);
+    assert.equal(state.mode, mode);
+    assert.equal(state.killSwitchActive, mode !== "PAPER");
+    assert.equal(buildMobileDashboardResponse(state).tradingAllowed, mode === "PAPER");
+  }
+});

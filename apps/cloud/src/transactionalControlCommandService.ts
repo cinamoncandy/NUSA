@@ -38,12 +38,13 @@ export class TransactionalControlCommandService {
     });
   }
 
-  public verifyPersistedState(): void {
+  public verifyPersistedState(): ControlRuntimeSnapshot {
     const persisted = this.store.load();
     if (persisted == null) throw new Error("control plane is not initialized");
     const replayed = replayControlAuditLedger(this.store.listAuditRecords());
     if (replayed.ledgerHash !== persisted.ledgerHash) throw new Error("control audit ledger hash does not match runtime state");
     if (replayed.mode !== persisted.runtime.mode) throw new Error("control audit mode does not match runtime state");
     if (replayed.killSwitchActive !== persisted.runtime.killSwitchActive) throw new Error("control audit kill-switch state does not match runtime state");
+    return persisted.runtime;
   }
 }
