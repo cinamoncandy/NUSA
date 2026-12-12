@@ -1,8 +1,8 @@
-# Oracle PAPER Operations Runbook
+# PAPER Host Operations Runbook
 
-> **Naming note (2026-11-23):** The PAPER host now runs on Datascale (runner `nusa-paper-host-datascale`). The word "Oracle" in this document, in `deploy/oracle/`, in script names and in the workflow names `Oracle PAPER Release` and `Oracle Host Diagnose` is a legacy name kept on purpose: workflows and receipts find each other by these names, so they are not renamed. Read "Oracle host" as "the PAPER host".
+> **Naming note (2026-12-12):** The PAPER host runs on Datascale (runner label `nusa-paper-host`). O2 renamed the active workflows to `PAPER Host Release` (`.github/workflows/paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The `deploy/oracle/` directory and helper filenames remain legacy repository identifiers; this runbook uses provider-neutral names for the current host.
 
-This runbook deploys the NUSA Cloud runtime to an Oracle Linux host while preserving the current PAPER/read-only safety boundary. It does **not** authorize LIVE trading, private broker mutation, credential expansion, automatic data restore, or Evidence mutation.
+This runbook describes deploying the NUSA Cloud runtime to the PAPER host while preserving the current PAPER/read-only safety boundary. It does **not** authorize LIVE trading, private broker mutation, credential expansion, automatic data restore, or Evidence mutation.
 
 ## Invariants
 
@@ -30,7 +30,7 @@ This runbook deploys the NUSA Cloud runtime to an Oracle Linux host while preser
 /var/backups/nusa/                 nusa:nusa backup snapshots
 ```
 
-The manual `Oracle PAPER Release` workflow requires an online, dedicated repository runner
+The manual `PAPER Host Release` workflow requires an online, dedicated repository runner
 with the `nusa-paper-host` label on this host. Run it as an unprivileged account separate from
 `nusa`; do not use the Codex development runner. Install the reviewed
 `deploy/oracle/nusa-release-step.sh` as root-owned mode `0755` at
@@ -41,7 +41,7 @@ SHA-256. Before backup or other release mutation, it also requires the installed
 to be byte-for-byte identical to `deploy/oracle/nusa-release-step.sh` from the exact reviewed bundle. If that helper
 source changed, install the reviewed root-owned helper first; never let the release tree replace its own privileged
 helper. Only then may the host back up, stage, switch, restart, and check readiness. Never build the repository on
-the 1 GB PAPER host as part of a release.
+the former 1 GB host as part of a release.
 
 Create the service user and persistent directories with the least privileges required by your host policy. The helper installs all four units from the exact staged release; do not copy units from a dirty checkout.
 

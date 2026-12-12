@@ -32,7 +32,7 @@ permissions:
 
 # Same group as the release: an action waits for a running release instead of racing it (the controller's own lock also serialises them).
 concurrency:
-  group: oracle-paper-release
+  group: paper-host-release
   cancel-in-progress: false
 
 jobs:
@@ -92,7 +92,7 @@ jobs:
             echo "| --- | --- |"
             echo "| $ACTION | $(systemctl is-active nusa.service 2>&1) |"
             echo
-            echo "A start takes between 7 seconds and 5 minutes before /health answers; read it with Oracle Host Diagnose."
+            echo "A start takes between 7 seconds and 5 minutes before /health answers; read it with PAPER Host Diagnose."
           } >> "$GITHUB_STEP_SUMMARY"
           sudo -n /opt/nusa-control/nusa-control.sh status 2>&1 | tail -n 1 | cut -c1-1500
           echo 'liveAuthority=NONE'

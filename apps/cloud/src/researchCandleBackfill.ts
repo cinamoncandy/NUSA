@@ -1,5 +1,6 @@
 import type { ResearchCandleAbsence, StoredResearchCandle } from "../../../packages/storage/src/researchCandleStore";
 import { createHash } from "node:crypto";
+import type { EventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 /**
  * One-time history fill for the research candle store from Upbit's PUBLIC 1-minute candle endpoint (no
@@ -91,28 +92,34 @@ export interface BackfillInput {
   readonly maxPages?: number;
   /** Cooperative production yield after each bounded page write/verification step. */
   readonly yieldControl?: () => Promise<void>;
+  /** Display-only timing around synchronous research-store reads. */
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 19);
 const sha256 = (value: unknown): string => createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
 export const UPBIT_CANDLE_SOURCE_FINGERPRINT = sha256("UPBIT_PUBLIC_CANDLES:minute:1:v1");
 
-function recordPage(store: BackfillStore, market: string, raw: unknown, toIso: string | undefined, observedAt: string, candles: readonly StoredResearchCandle[], rejected: number): number {
+function recordPage(store: BackfillStore, market: string, raw: unknown, toIso: string | undefined, observedAt: string, candles: readonly StoredResearchCandle[], rejected: number, eventLoopWorkTracker?: EventLoopWorkTracker): number {
   if (candles.length === 0) return 0;
-  if (store.appendWithMaterial == null) return store.append(market, MINUTE_MS, candles);
   const missingBuckets = candles.slice(1).reduce((sum, candle, index) => sum + Math.max(0, (candle.closeTimeMs - candles[index]!.closeTimeMs) / MINUTE_MS - 1), 0);
-  return store.appendWithMaterial(market, MINUTE_MS, candles, {
-    source: "UPBIT_PUBLIC_CANDLES",
-    sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT,
-    evidenceFingerprintSha256: sha256({ endpoint: UPBIT_MINUTE_CANDLES_URL, market, count: BACKFILL_PAGE_SIZE, to: toIso ?? null, observedAt, response: raw }),
-    missingBuckets,
-    incompleteBuckets: 0,
-    rejectedObservations: rejected,
-  });
+  const material = store.appendWithMaterial == null ? undefined : {
+      source: "UPBIT_PUBLIC_CANDLES",
+      sourceFingerprint: UPBIT_CANDLE_SOURCE_FINGERPRINT,
+      evidenceFingerprintSha256: sha256({ endpoint: UPBIT_MINUTE_CANDLES_URL, market, count: BACKFILL_PAGE_SIZE, to: toIso ?? null, observedAt, response: raw }),
+      missingBuckets,
+      incompleteBuckets: 0,
+      rejectedObservations: rejected,
+    };
+  const append = (): number => material === undefined
+    ? store.append(market, MINUTE_MS, candles)
+    : store.appendWithMaterial!(market, MINUTE_MS, candles, material);
+  return eventLoopWorkTracker == null ? append() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", append);
 }
 
 export async function backfillMarket(input: BackfillInput): Promise<BackfillResult> {
   const { market, store } = input;
+  const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
   if (!MARKET.test(market)) throw new Error("backfill market is invalid");
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) throw new Error("backfill clock is invalid");
   if (!Number.isSafeInteger(input.targetSpanMs) || input.targetSpanMs < MINUTE_MS || input.targetSpanMs % MINUTE_MS !== 0) throw new Error("backfill span is invalid");
@@ -125,17 +132,17 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   let pages = 0;
   let cursor: string | undefined;
   const result = (status: BackfillResult["status"], errorCode?: string): BackfillResult => {
-    const earliest = store.earliestCloseTime(market, MINUTE_MS);
+    const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS));
     return Object.freeze({ market, status, recorded, rejected, pages, ...(earliest === undefined ? {} : { earliestCloseMs: earliest }), ...(errorCode === undefined ? {} : { errorCode }) });
   };
   const targetStart = goal + MINUTE_MS;
-  const reached = (): boolean => { const earliest = store.earliestCloseTime(market, MINUTE_MS); return earliest !== undefined && earliest <= targetStart; };
+  const reached = (): boolean => { const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS)); return earliest !== undefined && earliest <= targetStart; };
   const expectedCandles = (anchor - targetStart) / MINUTE_MS + 1;
   const receiptsComplete = (): boolean => {
     if (store.read == null || store.hasMaterialCoverage == null) return false;
-    const candles = store.read(market, MINUTE_MS, targetStart, anchor);
+    const candles = readStore(() => store.read!(market, MINUTE_MS, targetStart, anchor));
     return candles.length === expectedCandles && candles.every((candle, index) => candle.closeTimeMs === targetStart + index * MINUTE_MS)
-      && store.hasMaterialCoverage(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT);
+      && readStore(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
   while (pages < maxPages) {
@@ -155,9 +162,9 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     }
     try {
       // Existing rows are only re-recorded as material after appendWithMaterial proves their exact content matches the fetched source page.
-      const ceiling = store.earliestCloseTime(market, MINUTE_MS) ?? Number.POSITIVE_INFINITY;
+      const ceiling = readStore(() => store.earliestCloseTime(market, MINUTE_MS)) ?? Number.POSITIVE_INFINITY;
       const pageCandles = parsed.candles.filter((candle) => candle.closeTimeMs >= targetStart && candle.closeTimeMs <= anchor);
-      const existing = store.read == null || pageCandles.length === 0 ? new Map<number, StoredResearchCandle>() : new Map(store.read(market, MINUTE_MS, pageCandles[0]!.closeTimeMs, pageCandles.at(-1)!.closeTimeMs).map((candle) => [candle.closeTimeMs, candle]));
+      const existing = store.read == null || pageCandles.length === 0 ? new Map<number, StoredResearchCandle>() : new Map(readStore(() => store.read!(market, MINUTE_MS, pageCandles[0]!.closeTimeMs, pageCandles.at(-1)!.closeTimeMs)).map((candle) => [candle.closeTimeMs, candle]));
       const eligible = pageCandles.filter((candle) => {
         const prior = existing.get(candle.closeTimeMs);
         return candle.closeTimeMs < ceiling || (prior != null && prior.open === candle.open && prior.high === candle.high && prior.low === candle.low && prior.close === candle.close && prior.volume === candle.volume);
@@ -241,10 +248,12 @@ export interface GapFillResult {
 }
 
 /** Counts only unique, aligned, still-bounded absence closes inside the active gap-fill window. */
-function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bottom: number, top: number): number | undefined {
+function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bottom: number, top: number, eventLoopWorkTracker?: EventLoopWorkTracker): number | undefined {
   if (store.listAbsence == null) return undefined;
   try {
-    const absences = store.listAbsence(market, MINUTE_MS, bottom, top);
+    const absences = eventLoopWorkTracker == null
+      ? store.listAbsence(market, MINUTE_MS, bottom, top)
+      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", () => store.listAbsence!(market, MINUTE_MS, bottom, top));
     if (!Array.isArray(absences)) return undefined;
     // Use the same minute grid as `missingCloses`, including a non-aligned lower window bound.
     const firstWindowClose = top - Math.floor((top - bottom) / MINUTE_MS) * MINUTE_MS;
@@ -313,18 +322,21 @@ export async function fillRecentGaps(input: {
   readonly maxPages?: number;
   /** Resume an earlier bounded pass at an older Upbit page without skipping its newest stored gaps. */
   readonly startBeforeMs?: number;
+  /** Display-only fixed work labels around synchronous SQLite segments. */
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }): Promise<GapFillResult> {
   const { market, store } = input;
+  const storeRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
   if (!MARKET.test(market)) throw new Error("gap fill market is invalid");
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) throw new Error("gap fill clock is invalid");
   if (!Number.isSafeInteger(input.windowMs) || input.windowMs < MINUTE_MS) throw new Error("gap fill window is invalid");
-  const latest = store.latestCloseTime(market, MINUTE_MS);
+  const latest = storeRead(() => store.latestCloseTime(market, MINUTE_MS));
   const anchor = Math.floor(input.nowMs / MINUTE_MS) * MINUTE_MS;
   if (latest === undefined) return Object.freeze({ market, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });
   // Up to the newest closed minute, not only up to the last stored close: REST candles are the only writer of the series head.
   const top = anchor;
-  const bottom = Math.max(top - input.windowMs + MINUTE_MS, store.earliestCloseTime(market, MINUTE_MS) ?? top);
-  const present = new Set(store.read(market, MINUTE_MS, bottom, top).map((candle) => candle.closeTimeMs));
+  const bottom = Math.max(top - input.windowMs + MINUTE_MS, storeRead(() => store.earliestCloseTime(market, MINUTE_MS)) ?? top);
+  const present = new Set(storeRead(() => store.read(market, MINUTE_MS, bottom, top)).map((candle) => candle.closeTimeMs));
   const missingCloses: number[] = [];
   for (let close = top; close >= bottom; close -= MINUTE_MS) if (!present.has(close)) missingCloses.push(close);
   if (missingCloses.length === 0) return Object.freeze({ market, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });
@@ -344,7 +356,7 @@ export async function fillRecentGaps(input: {
   let historyComplete = false;
   let confirmedAbsent = 0;
   const done = (status: GapFillResult["status"], errorCode?: string): GapFillResult => {
-    const absentConfirmedInWindow = countConfirmedAbsenceInWindow(store, market, bottom, top);
+    const absentConfirmedInWindow = countConfirmedAbsenceInWindow(store, market, bottom, top, input.eventLoopWorkTracker);
     const fillableMissing = absentConfirmedInWindow === undefined
       ? undefined
       : Math.max(0, missingCloses.length - recorded - absentConfirmedInWindow);
@@ -380,21 +392,25 @@ export async function fillRecentGaps(input: {
       if (wanted.length > 0) {
         const lo = wanted[0]!.closeTimeMs;
         const hi = wanted[wanted.length - 1]!.closeTimeMs;
-        const existing = new Set(store.read(market, MINUTE_MS, lo, hi).map((candle) => candle.closeTimeMs));
+        const existing = new Set(storeRead(() => store.read(market, MINUTE_MS, lo, hi)).map((candle) => candle.closeTimeMs));
         const fresh = wanted.filter((candle) => !existing.has(candle.closeTimeMs));
-        if (fresh.length > 0) recorded += recordPage(store, market, raw, cursor, new Date(input.nowMs).toISOString(), fresh, parsed.rejected);
+        if (fresh.length > 0) recorded += recordPage(store, market, raw, cursor, new Date(input.nowMs).toISOString(), fresh, parsed.rejected, input.eventLoopWorkTracker);
       }
       if (store.recordAbsence != null) {
         const observedAt = new Date(input.nowMs).toISOString();
         const evidenceFingerprintSha256 = sha256({ endpoint: UPBIT_MINUTE_CANDLES_URL, market, count: BACKFILL_PAGE_SIZE, to: cursor ?? null, observedAt, response: raw });
-        const runs = absenceRunsFromPage(parsed.candles, parsed.rejected, requestedCursorStartMs, (closeMs) => closeMs <= top && store.read(market, MINUTE_MS, closeMs, closeMs).length === 1);
+        const runs = absenceRunsFromPage(parsed.candles, parsed.rejected, requestedCursorStartMs, (closeMs) => closeMs <= top && storeRead(() => store.read(market, MINUTE_MS, closeMs, closeMs)).length === 1);
         for (const run of runs) {
           const firstAbsentCloseMs = run.beforeCloseMs + MINUTE_MS;
           const lastAbsentCloseMs = run.afterCloseMs - MINUTE_MS;
           // Only runs inside the gap-fill window that this pass is actually trying to fill.
           if (firstAbsentCloseMs < bottom || lastAbsentCloseMs > top) continue;
           try {
-            if (store.recordAbsence({ market, intervalMs: MINUTE_MS, firstAbsentCloseMs, lastAbsentCloseMs, beforeCloseMs: run.beforeCloseMs, afterCloseMs: run.afterCloseMs, evidenceFingerprintSha256, observedAt })) {
+            const absence = { market, intervalMs: MINUTE_MS, firstAbsentCloseMs, lastAbsentCloseMs, beforeCloseMs: run.beforeCloseMs, afterCloseMs: run.afterCloseMs, evidenceFingerprintSha256, observedAt };
+            const inserted = input.eventLoopWorkTracker == null
+              ? store.recordAbsence(absence)
+              : input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", () => store.recordAbsence!(absence));
+            if (inserted) {
               confirmedAbsent += (lastAbsentCloseMs - firstAbsentCloseMs) / MINUTE_MS + 1;
             }
           } catch (error) {

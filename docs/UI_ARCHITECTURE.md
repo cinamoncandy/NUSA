@@ -5,6 +5,9 @@ that lets a future, fuller redesign replace the presentation without touching da
 navigation or authority. It is a presentation guide only: it grants no LIVE, credential,
 production-mutation or AI authority.
 
+The rules every screen must pass (data honesty, hierarchy, contrast, motion limits, accessibility) are in
+[`NUSA_UIUX_RULES.md`](NUSA_UIUX_RULES.md).
+
 ## Layers
 
 | Layer | Where | Rule |

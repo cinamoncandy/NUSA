@@ -5,7 +5,7 @@ owner: nusa
 repository: cinamoncandy/NUSA
 issue: 659
 base_branch: main
-base_commit: dc17db617d8cd9a32b96abbde37ef675f5d7da89
+base_commit: d2276efe25124033bddb6638a5217d5b2ab8458a
 implementation_branch: codex/issue-659-postmerge-state-20261212
 objective: "Connect objective canonical Cloud and Upbit READ_ONLY relay evidence to the existing RealReadOnlyObservability and LiveReadinessSourceReaders contracts while keeping unavailable evidence fail-closed."
 architecture_impact:
@@ -101,7 +101,7 @@ next: "Continue Issue #659 LIVE_READINESS_ONLY by wiring only objective canonica
 read_only_relay_continuation:
   pull_request: 3530
   branch: codex/issue-659-postmerge-state-20261212
-  base_commit: dc17db617d8cd9a32b96abbde37ef675f5d7da89
+  base_commit: d2276efe25124033bddb6638a5217d5b2ab8458a
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   implementation:
     - "Add only masked credential hint and HMAC-SHA256 account fingerprint to the sanitized Upbit summary."
@@ -176,3 +176,18 @@ safety_surface_followup:
     android_stable_release_retry: NOT_REQUESTED_PUBLISHING_IS_OUT_OF_SCOPE
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; actual broker submit/cancel and credential execution remain prohibited by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085."
   next: "The safety-surface follow-up is merged. Do not connect actual Upbit create/cancel endpoints or credential execution: WO-0051, WO-0035/0036, and the OWNER decision on PR #1085 block them. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN."
+
+latest_main_sync:
+  base_commit: d2276efe25124033bddb6638a5217d5b2ab8458a
+  integration: "Preserved eventLoopWorkTracker and realReadOnlyRuntimeMonitor together in CloudRuntimeOptions, positional forwarding, and both production composition roots."
+  local_validation:
+    focused_runtime_and_relay_tests: PASS_37_OF_37
+    runtime_preflight_components: PASS_5_OF_5
+    aipos_yaml_drift_conformance_provenance: PASS
+    full_repository_typecheck: BLOCKED_MISSING_UNRELATED_ELECTRON_REACT_VITEST_SIGSTORE_DEPENDENCIES
+    pnpm_preflight_wrapper: BLOCKED_PNPM_STORE_DIRECTORY_ENOENT
+    diff_check_against_current_main: PASS
+  prior_pr_head_c96a918c_ci: PASS_6_OF_6
+  current_main_sync_head_ci: PENDING
+  next_permitted_action: "Push the validated merge to existing Draft PR #3530 and verify exact-head CI. Keep Draft; do not mark Ready, merge, deploy, read production credentials, connect order endpoints, or mutate account state."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

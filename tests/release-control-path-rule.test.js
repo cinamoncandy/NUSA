@@ -19,7 +19,7 @@ const run = (content) => {
 const files = (...names) => JSON.stringify(names.map((filename) => ({ filename })));
 
 test("an ordinary PR is CLEAR", () => {
-  assert.deepEqual(evaluate(JSON.parse(files("docs/a.md", "scripts/run-signal-screen.js", ".github/workflows/oracle-host-diagnose.yml"))), { result: "CLEAR", files: 3 });
+  assert.deepEqual(evaluate(JSON.parse(files("docs/a.md", "scripts/run-signal-screen.js", ".github/workflows/paper-host-diagnose.yml"))), { result: "CLEAR", files: 3 });
   const r = run(files("docs/a.md"));
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "RELEASE_CONTROL_PATH_RULE result=CLEAR files=1\n");

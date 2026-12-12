@@ -108,7 +108,7 @@ Bootstrap consequence: the installed controller (678085c2f) has no `release`. Th
 
 ## 4. What changes in the workflow and on the host
 
-- `oracle-paper-release.yml`: build and backup stay; the `activate` job calls `sudo nusa-control release <sha>` and reads its one-line JSON.
+- `paper-host-release.yml` (renamed from `oracle-paper-release.yml` in O2): build and backup stay; the `activate` job calls `sudo nusa-control release <sha>` and reads its one-line JSON.
   It still requires the exact protected-main SHA with successful exact-source CI, and the owner's per-release approval (environment reviewer).
 - Host: the runner account gets one sudo rule for `nusa-control` with a fixed verb list (`status`, `stop`, `collect`, `release`) and no
   arguments beyond a hash. The old helper's sudo rule is revoked in the same terminal session (design v5 C3 hand-over; owner, evening).

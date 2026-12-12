@@ -81,6 +81,10 @@ export function GlassPanel({ children, style, strong = false, testID }: { readon
  * The AI-glass finish of a card: a diagonal sheen over the body and a one-pixel gradient edge (bright top left, fading, a cool glow at the
  * far corner). Drawn once per card as a small Skia canvas; never takes touches. Presentation only.
  */
+/** The specular catch sits in the corner that holds no text (rule R-C3); its reach is capped so it never spreads over a label. */
+export const GLASS_SPECULAR_X = 0.88;
+export const GLASS_SPECULAR_MAX_R = 120;
+
 export function GlassEdge({ radius }: { readonly radius: number }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
@@ -88,9 +92,9 @@ export function GlassEdge({ radius }: { readonly radius: number }) {
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
         <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
       </RoundedRect>
-      {/* Liquid glass: a specular catch at the top left and a soft diagonal light streak, clipped to the card by its own rounded shape. */}
+      {/* Liquid glass: a specular catch in the top right corner (never behind the label at the top left) and a soft diagonal light streak. */}
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={Math.min(size.height - 1, size.height * 0.55)} r={radius}>
-        <RadialGradient c={vec(size.width * 0.18, 0)} r={Math.max(40, size.width * 0.75)} colors={[aiIslandPalette.glassSpecular, "transparent"]} />
+        <RadialGradient c={vec(size.width * GLASS_SPECULAR_X, 0)} r={Math.min(GLASS_SPECULAR_MAX_R, Math.max(40, size.width * 0.35))} colors={[aiIslandPalette.glassSpecular, "transparent"]} />
       </RoundedRect>
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
         <LinearGradient start={vec(size.width * 0.3, 0)} end={vec(size.width * 0.7, size.height)} colors={["transparent", aiIslandPalette.glassStreak, "transparent"]} positions={[0.35, 0.5, 0.65]} />

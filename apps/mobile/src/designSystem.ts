@@ -116,6 +116,14 @@ export const latticePalette = Object.freeze({
   fill: "#7CE3B0",
 });
 
+/** Dot sphere (구체B, owner 2026-12-12): lime is the market-tick colour, aqua the leading edge of its wave, white the rim and tail. Ice stays the decision colour, pink the order colour and mint (latticePalette.fill) the fill colour. */
+export const spherePalette = Object.freeze({
+  lime: "#C4F54A",
+  aqua: "#78EBEB",
+  white: "#F4F4F2",
+  dotFront: "#E1EBD7",
+} as const);
+
 export const wavePalette = Object.freeze({
   // UI v8 lattice language (owner 2026-11-27: "구체에 따라 모든 디자인을 리뉴얼"): the former blue/cyan/violet light is retuned to the
   // sphere's ice tones; pink stays only for my PAPER orders.
@@ -171,9 +179,13 @@ export const aiIslandPalette = Object.freeze({
   glassEdgeMid: "rgba(191,233,255,0.08)",
   glassEdgeFar: "rgba(191,233,255,0.30)",
   /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
-  /** Liquid glass (owner 2026-12-12): a bright specular catch at the top left, a soft diagonal light streak and a faint lower rim, all white. */
-  glassSpecular: "rgba(255,255,255,0.30)",
-  glassStreak: "rgba(255,255,255,0.07)",
+  /**
+   * Liquid glass (owner 2026-12-12): a specular catch at the top RIGHT corner, a soft diagonal light streak and a faint lower rim, all white.
+   * Readability fix (2026-12-12): the catch sat at the top left, right behind each panel's label, and pushed small labels to about 2:1.
+   * It now lives in the corner that holds no text and is weaker; NUSA_UIUX_RULES R-C3 and tests/mobile-glass-readability.test.js keep it there.
+   */
+  glassSpecular: "rgba(255,255,255,0.18)",
+  glassStreak: "rgba(255,255,255,0.04)",
   glassRimLow: "rgba(255,255,255,0.07)",
   glassBodyLit: "rgba(255,255,255,0.10)",
   glassBodyMid: "rgba(255,255,255,0.015)",

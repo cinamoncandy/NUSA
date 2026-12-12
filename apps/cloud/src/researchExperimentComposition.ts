@@ -10,6 +10,7 @@ import { AggregatedResearchCandleSource } from "./researchCandleAggregation";
 import { requiredHistoryMs } from "./researchWalkForwardWindows";
 import { materializeResearchDatasetManifestAsync, readResearchBarsInSlices } from "./researchDatasetManifestMaterializer";
 import type { ResearchRecoveryResult } from "../../../packages/contracts/src/researchRecovery";
+import type { EventLoopWorkName, EventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 /**
  * Composition of the continuous research experiments. DISABLED unless NUSA_CLOUD_RESEARCH_EXPERIMENTS is exactly
@@ -174,7 +175,7 @@ export interface ResearchExperimentComposition {
   readonly finishPreparedRecovery: () => void;
   readonly orchestrator: ResearchExperimentOrchestrator;
   /** Display only: the fixed label for an active expensive operation, when one is instrumented. */
-  readonly currentHeavyWorkName: () => "RESEARCH_MANIFEST_BUILD" | null;
+  readonly currentHeavyWorkName: () => EventLoopWorkName | null;
   /** One orchestrator per configured bar length, in settings order; `orchestrator` is the first. */
   readonly orchestrators: readonly ResearchExperimentOrchestrator[];
   /** Display only: each bar length's experiment tick summary, keyed "1m", "15m", ... */
@@ -204,6 +205,8 @@ export function composeResearchExperiments(input: {
   readonly longBarTickEvery?: () => number;
   /** Pages per history gap-fill pass; an integer from 1 to RESEARCH_GAP_FILL_HISTORY_PAGES_PER_RUN (the default). */
   readonly historyPagesPerRun?: number;
+  /** Shared process-local display tracker used by the runtime monitor and SQLite work segments. */
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }): ResearchExperimentComposition | undefined {
   const log = input.log ?? (() => undefined);
   const parsed = readResearchExperimentSettings(input.env);
@@ -212,12 +215,15 @@ export function composeResearchExperiments(input: {
   if (parsed.status === "ENABLED" && parsed.settings.backfillDaysIgnored === true) log("[research-experiments] NUSA_RESEARCH_BACKFILL_DAYS ignored: expected a plain integer 1..45");
   const settings = parsed.settings;
   const now = input.now ?? Date.now;
+  const eventLoopWorkTracker = input.eventLoopWorkTracker;
   const yieldControl = input.yieldControl ?? (() => new Promise<void>((resolve) => setImmediate(resolve)));
   const db = input.database;
 
   const store = new SqliteResearchCandleStore(db);
   const datasetManifests = new SqliteResearchDatasetManifestStore(db);
   const gapFillProgress = new SqliteResearchGapFillProgressStore(db);
+  const readStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const writeGapFillStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", work);
   const requestedHistoryPages = input.historyPagesPerRun ?? RESEARCH_GAP_FILL_HISTORY_PAGES_PER_RUN;
   // Fail closed to the smallest bounded pass on an invalid override; never above the published ceiling.
   const historyPagesPerRun = Number.isSafeInteger(requestedHistoryPages) && requestedHistoryPages >= 1 &&
@@ -342,8 +348,8 @@ export function composeResearchExperiments(input: {
       featurePipeline: { version: "closed-candle-agg-v1", config: { intervalMs, maxInternalGapMs: 30_000, volume: 0 } },
       experimentFamilyPrefix: `sma-research${tag}`,
       ...(settings.rollingHoldout === "SHADOW" ? { rollingHoldout: { mode: "SHADOW" as const } } : {}),
-      datasetManifest: { read: (datasetId: string) => datasetManifests.read(datasetId), listAbsence: (targetMarket, targetIntervalMs, from, to) => store.listAbsence(targetMarket, targetIntervalMs, from, to) },
-      datasetIdForMarket: (targetMarket: string) => datasetManifests.latest(targetMarket, `${intervalMs / 60_000}m`)?.datasetId ?? "missing-dataset-manifest",
+      datasetManifest: { read: (datasetId: string) => readStore(() => datasetManifests.read(datasetId)), listAbsence: (targetMarket, targetIntervalMs, from, to) => readStore(() => store.listAbsence(targetMarket, targetIntervalMs, from, to)) },
+      datasetIdForMarket: (targetMarket: string) => readStore(() => datasetManifests.latest(targetMarket, `${intervalMs / 60_000}m`))?.datasetId ?? "missing-dataset-manifest",
       failureEvidence: () => ledger.list().filter((record) => record.provenance?.windowRole === "VALIDATION" && record.provenance.interval === `${minutes}m`),
     });
     return { orchestrator, variantCount: variants.length };
@@ -368,29 +374,31 @@ export function composeResearchExperiments(input: {
     await yieldControl();
     if (stopped) throw new Error("research composition stopped");
   };
-  const materializeConfiguredManifests = async (market: string, firstClose: number, lastClose: number, sourceChanged = false): Promise<void> => {
+  const materializeConfiguredManifests = async (market: string, firstClose: number, lastClose: number, sourceChanged = false, storeWriteWorkName: "GAP_FILL_WRITE" | "RESEARCH_MANIFEST_BUILD" = "RESEARCH_MANIFEST_BUILD"): Promise<void> => {
     const fromBaseClose = Math.max(firstClose, lastClose - targetSpanMs + M);
     const createdAt = new Date(now()).toISOString();
     for (const minutes of settings.intervalsMinutes) {
       const intervalMs = minutes * M;
       const intervalName = `${minutes}m`;
       try {
-        const existing = datasetManifests.latest(market, intervalName);
+        const existing = readStore(() => datasetManifests.latest(market, intervalName));
         const currentIntervalClose = Math.floor(lastClose / intervalMs) * intervalMs;
         const inputAdvanced = existing != null && currentIntervalClose > existing.endCloseTime;
-        const retryState = manifestRetrySchedule.lastAttempt(market, intervalName);
+        const retryState = readStore(() => manifestRetrySchedule.lastAttempt(market, intervalName));
         const sourceAdvancedSinceAttempt = retryState != null && currentIntervalClose > retryState.inputWatermarkMs;
         const missingRetryDue = existing == null && (retryState == null || sourceAdvancedSinceAttempt || now() - retryState.atMs >= MISSING_MANIFEST_RETRY_MS);
         if (!sourceChanged && !inputAdvanced && !missingRetryDue) {
           // A materialization of another interval may have occupied the event loop long enough
           // for the PAPER writer heartbeat to become due. Yield even when this interval is a no-op.
         } else {
-          activeHeavyWorkName = "RESEARCH_MANIFEST_BUILD";
+          const restoreBuildLabel = storeWriteWorkName === "GAP_FILL_WRITE" ? undefined : eventLoopWorkTracker?.enter("RESEARCH_MANIFEST_BUILD");
+          if (storeWriteWorkName !== "GAP_FILL_WRITE") activeHeavyWorkName = "RESEARCH_MANIFEST_BUILD";
           try {
-            manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose);
+            if (eventLoopWorkTracker == null) manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose);
+            else eventLoopWorkTracker.withSynchronousWork(storeWriteWorkName, () => manifestRetrySchedule.recordAttempt(market, intervalName, now(), currentIntervalClose));
             // Read and build in bounded steps with a hand-back to the event loop between them (the same rows and the same manifest as one synchronous read
             // and build): the PAPER writer heartbeat, the health endpoint and the market feed keep running while a long history is processed.
-            const candles = await readResearchBarsInSlices(bars, market, intervalMs, M, fromBaseClose, lastClose, buildStepYield);
+            const candles = await readResearchBarsInSlices(bars, market, intervalMs, M, fromBaseClose, lastClose, buildStepYield, undefined, eventLoopWorkTracker);
             if (candles.length === 0) {
               log(`[research-manifest] ${market}/${intervalName} blocked: no complete interval candles`);
             } else {
@@ -399,13 +407,16 @@ export function composeResearchExperiments(input: {
                 : `upbit-1m-aggregated:${market}:${intervalMs}`;
               const manifestBuildStarted = performance.now();
               const phases: string[] = [];
-              await materializeResearchDatasetManifestAsync({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha, yieldControl: buildStepYield, onPhase: (phase, durationMs) => { phases.push(`${phase}=${Math.round(durationMs)}`); } });
+              await materializeResearchDatasetManifestAsync({ store: datasetManifests, candleStore: store, market, intervalMs, candles, source, createdAt, sourceCommitSha: settings.sourceCommitSha, yieldControl: buildStepYield, eventLoopWorkTracker, storeWriteWorkName, onPhase: (phase, durationMs) => { phases.push(`${phase}=${Math.round(durationMs)}`); } });
               log(`[research-manifest] ${market}/${intervalName} materialized dataset manifest`);
               log(`[research-manifest] ${market}/${intervalName} build durationMs=${Math.max(0, Math.round(performance.now() - manifestBuildStarted))}`);
               log(`[research-manifest] ${market}/${intervalName} build phasesMs candles=${candles.length} ${phases.join(" ")}`);
             }
           } finally {
-            activeHeavyWorkName = null;
+            if (storeWriteWorkName !== "GAP_FILL_WRITE") {
+              activeHeavyWorkName = null;
+              restoreBuildLabel?.();
+            }
           }
         }
       } catch (error) {
@@ -425,11 +436,11 @@ export function composeResearchExperiments(input: {
     for (const market of settings.markets) {
       if (stopped) break;
       try {
-        const result = await backfillMarket({ market, targetSpanMs: backfillSpanMs, nowMs: now(), store, fetchPage, sleep, yieldControl: () => new Promise((resolve) => setImmediate(resolve)) });
+        const result = await backfillMarket({ market, targetSpanMs: backfillSpanMs, nowMs: now(), store, fetchPage, sleep, yieldControl: () => new Promise((resolve) => setImmediate(resolve)), eventLoopWorkTracker });
         results.push(result);
         if (result.status === "COMPLETE") {
-          const firstClose = store.earliestCloseTime(market, M);
-          const lastClose = store.latestCloseTime(market, M);
+          const firstClose = readStore(() => store.earliestCloseTime(market, M));
+          const lastClose = readStore(() => store.latestCloseTime(market, M));
           if (firstClose != null && lastClose != null) {
             await materializeConfiguredManifests(market, firstClose, lastClose, result.recorded > 0);
           }
@@ -455,42 +466,44 @@ export function composeResearchExperiments(input: {
   const fillGaps = async (): Promise<readonly GapFillResult[]> => {
     if (gapFilling || backfilling || researchTickActive || stopped) return Object.freeze([]);
     gapFilling = true;
+    const restoreGapFillRun = eventLoopWorkTracker?.enter("GAP_FILL_RUN");
     const results: GapFillResult[] = [];
     let fillMs = 0, readMs = 0, materializeMs = 0;
     try {
       for (const market of settings.markets) {
         if (stopped) break;
         try {
-          const previous = gapFillProgress.load(market);
-          const pass = gapFillProgress.loadNextPass(market)?.nextPass ?? previous?.nextPass ?? "HEAD";
+          const previous = readStore(() => gapFillProgress.load(market));
+          const pass = readStore(() => gapFillProgress.loadNextPass(market))?.nextPass ?? previous?.nextPass ?? "HEAD";
           const headPass = pass === "HEAD";
-          const historyStartBeforeMs = headPass ? undefined : previous?.historyCursorStartMs ?? store.latestCloseTime(market, M);
+          const historyStartBeforeMs = headPass ? undefined : previous?.historyCursorStartMs ?? readStore(() => store.latestCloseTime(market, M));
           const fillStarted = performance.now();
           const result = await fillRecentGaps({ market, windowMs: targetSpanMs, nowMs: now(), store, fetchPage, sleep,
             maxPages: headPass ? RESEARCH_GAP_FILL_MAX_PAGES_PER_RUN : historyPagesPerRun,
+            eventLoopWorkTracker,
             ...(historyStartBeforeMs === undefined ? {} : { startBeforeMs: historyStartBeforeMs }) });
           fillMs += performance.now() - fillStarted;
           // A head probe must never replace an older history cursor; only history continuation advances it.
           const nextCursor = headPass
             ? previous?.historyCursorStartMs ?? result.nextCursorStartMs
             : result.nextCursorStartMs ?? previous?.historyCursorStartMs;
-          if (result.status === "NO_GAPS" || result.status === "FILLED" || result.historyComplete === true) gapFillProgress.clear(market);
+          if (result.status === "NO_GAPS" || result.status === "FILLED" || result.historyComplete === true) writeGapFillStore(() => gapFillProgress.clear(market));
           else {
             const nextPass = headPass ? "HISTORY" : "HEAD";
             const updatedAtMs = now();
-            if (nextCursor !== undefined) gapFillProgress.save(market, { historyCursorStartMs: nextCursor, nextPass, updatedAtMs });
-            else gapFillProgress.saveNextPass(market, nextPass, updatedAtMs);
+            if (nextCursor !== undefined) writeGapFillStore(() => gapFillProgress.save(market, { historyCursorStartMs: nextCursor, nextPass, updatedAtMs }));
+            else writeGapFillStore(() => gapFillProgress.saveNextPass(market, nextPass, updatedAtMs));
           }
           results.push(result);
           // A newly confirmed absence changes what the 1m manifest may allow, exactly like a recorded candle.
           const newAbsence = (result.confirmedAbsent ?? 0) > 0;
           if (result.recorded > 0 || newAbsence || result.status === "NO_GAPS" || result.status === "FILLED") {
-            const firstClose = store.earliestCloseTime(market, M);
-            const lastClose = store.latestCloseTime(market, M);
+            const firstClose = readStore(() => store.earliestCloseTime(market, M));
+            const lastClose = readStore(() => store.latestCloseTime(market, M));
             if (firstClose != null && lastClose != null) {
               const shouldRefresh = result.recorded > 0 || newAbsence;
               const materializeStarted = performance.now();
-              try { await materializeConfiguredManifests(market, firstClose, lastClose, shouldRefresh); }
+              try { await materializeConfiguredManifests(market, firstClose, lastClose, shouldRefresh, "GAP_FILL_WRITE"); }
               finally { materializeMs += performance.now() - materializeStarted; }
             }
           }
@@ -506,6 +519,7 @@ export function composeResearchExperiments(input: {
     } finally {
       gapFilling = false;
       try { orchestrator.recordGapFill(results, now(), { fillMs, readMs, materializeMs }); } catch { /* display only */ }
+      restoreGapFillRun?.();
     }
     return Object.freeze(results);
   };
@@ -606,7 +620,7 @@ export function composeResearchExperiments(input: {
   };
   return Object.freeze({
     datasetManifests,
-    currentHeavyWorkName: () => activeHeavyWorkName,
+    currentHeavyWorkName: () => activeHeavyWorkName ?? eventLoopWorkTracker?.currentWorkName() ?? null,
     prepareRecovery,
     finishPreparedRecovery: () => { preparationActive = false; clearPreparedRecovery(); },
     orchestrator,

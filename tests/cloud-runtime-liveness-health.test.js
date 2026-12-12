@@ -199,24 +199,30 @@ test("/health publishes the event-loop stall numbers only as finite non-negative
   }, 41903);
 });
 
-test("/health publishes only fixed work labels and bounded counts for event-loop stall attribution", async () => {
-  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "RESEARCH_MANIFEST_BUILD", lastEventLoopStallWorkName: "UNATTRIBUTED", eventLoopMaxStallWorkName: "RESEARCH_MANIFEST_BUILD", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2, private: 99 } }) }, async (handle) => {
+test("/health separates fixed direct attribution and active-work correlation labels", async () => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "GAP_FILL_RUN", lastEventLoopStallWorkName: "UNATTRIBUTED", lastEventLoopStallActiveWorkName: "GAP_FILL_RUN", eventLoopMaxStallWorkName: "GAP_FILL_WRITE", eventLoopMaxStallActiveWorkName: "GAP_FILL_RUN", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 3, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, UNATTRIBUTED: 2, private: 99 }, eventLoopStallCountByActiveWork: { GAP_FILL_RUN: 4, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, RESEARCH_MANIFEST_BUILD: 3, IDLE: 2, private: 99 } }) }, async (handle) => {
     const body = JSON.parse((await request(handle.port, "/health")).body);
-    assert.equal(body.runtime.eventLoopCurrentWorkName, "RESEARCH_MANIFEST_BUILD");
+    assert.equal(body.runtime.eventLoopCurrentWorkName, "GAP_FILL_RUN");
     assert.equal(body.runtime.lastEventLoopStallWorkName, "UNATTRIBUTED");
-    assert.equal(body.runtime.eventLoopMaxStallWorkName, "RESEARCH_MANIFEST_BUILD");
-    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2 });
+    assert.equal(body.runtime.lastEventLoopStallActiveWorkName, "GAP_FILL_RUN");
+    assert.equal(body.runtime.eventLoopMaxStallWorkName, "GAP_FILL_WRITE");
+    assert.equal(body.runtime.eventLoopMaxStallActiveWorkName, "GAP_FILL_RUN");
+    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 3, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, UNATTRIBUTED: 2 });
+    assert.deepEqual(body.runtime.eventLoopStallCountByActiveWork, { RESEARCH_MANIFEST_BUILD: 3, GAP_FILL_RUN: 4, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, IDLE: 2 });
   }, 41904);
-  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "manifest: KRW-BTC", lastEventLoopStallWorkName: "private-sentinel-83d", eventLoopMaxStallWorkName: "private-max-stall-83d", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: -1, UNATTRIBUTED: "2 leak-sentinel-3", "market: KRW-BTC": 88 } }) }, async (handle) => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "manifest: KRW-BTC", lastEventLoopStallWorkName: "private-sentinel-83d", lastEventLoopStallActiveWorkName: "private-active-sentinel", eventLoopMaxStallWorkName: "private-max-stall-83d", eventLoopMaxStallActiveWorkName: "market: KRW-BTC", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: -1, UNATTRIBUTED: "2 leak-sentinel-3", "market: KRW-BTC": 88 }, eventLoopStallCountByActiveWork: { IDLE: -1, GAP_FILL_RUN: "active leak sentinel", "market: KRW-BTC": 88 } }) }, async (handle) => {
     const res = await request(handle.port, "/health");
     const body = JSON.parse(res.body);
     assert.deepEqual(Object.keys(body.runtime).sort(), Object.keys(LIVENESS).sort(), "arbitrary operation details are dropped");
-    assert.doesNotMatch(res.body, /KRW-BTC|private-sentinel-83d|private-max-stall-83d|leak-sentinel-3/);
+    assert.doesNotMatch(res.body, /KRW-BTC|private-sentinel-83d|private-active-sentinel|private-max-stall-83d|leak-sentinel-3|active leak sentinel/);
   }, 41905);
-  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopMaxStallWorkName: null, eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 4 } }) }, async (handle) => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, lastEventLoopStallActiveWorkName: null, eventLoopMaxStallWorkName: null, eventLoopMaxStallActiveWorkName: null, eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 4 }, eventLoopStallCountByActiveWork: { GAP_FILL_RUN: 0, IDLE: 4 } }) }, async (handle) => {
     const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.lastEventLoopStallActiveWorkName, null);
     assert.equal(body.runtime.eventLoopMaxStallWorkName, null);
+    assert.equal(body.runtime.eventLoopMaxStallActiveWorkName, null);
     assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 0, UNATTRIBUTED: 4 });
+    assert.deepEqual(body.runtime.eventLoopStallCountByActiveWork, { GAP_FILL_RUN: 0, IDLE: 4 });
   }, 41906);
 });
 

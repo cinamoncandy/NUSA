@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const source = fs.readFileSync(path.join(__dirname, "../.github/workflows/oracle-host-diagnose.yml"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../.github/workflows/paper-host-diagnose.yml"), "utf8");
 test("existing diagnostic includes Research timer and bounded projection without mutation", () => {
   assert.match(source, /nusa-research\.service nusa-research\.timer/);
   assert.match(source, /NextElapseUSecRealtime,LastTriggerUSec/);
