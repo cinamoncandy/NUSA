@@ -24,6 +24,9 @@ const DESCRIPTIONS: Readonly<Record<PrimaryDestination, string>> = Object.freeze
   More: "전략, 위험, 성과와 설정",
 });
 
+/** Liquid glass (owner 2026-12-12): a fuller, pill-shaped floating bar; the selected tab is a smaller glass piece inside it. */
+const NAV_RADIUS = 30;
+
 export function PrimaryNavigation({
   activeDestination,
   obscured = false,
@@ -38,7 +41,7 @@ export function PrimaryNavigation({
   return <View style={styles.frame} pointerEvents="box-none">
     <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navFrost, overflow: "hidden", borderColor: aiIslandPalette.glassEdge, borderTopColor: aiIslandPalette.navEdge }]}>
       <GlassBlur />
-      <GlassEdge radius={22} />
+      <GlassEdge radius={NAV_RADIUS} />
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -71,9 +74,9 @@ const styles = StyleSheet.create({
   // A floating glass bar in the lattice language (UI v8); the selected tab is a faint lit cell with one ice node above its icon.
   // Glass (owner 2026-12-08): the frame is transparent and pulled up by NAV_OVERLAP so the last stretch of the screen scrolls under the translucent bar. The bar blurs what is behind it (GlassBlur) and keeps a translucent tint as the fallback.
   frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", marginTop: -NAV_OVERLAP, zIndex: 2 },
-  navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
+  navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: NAV_RADIUS, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
-  item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: NAV_RADIUS - 8, borderWidth: StyleSheet.hairlineWidth },
   // The selected tab is marked by one lit node (a small ice dot), like a node of the sphere.
   indicator: { height: 5, width: 5, borderRadius: 999 },
   label: { fontSize: readableFont(11), fontWeight: "600" },
