@@ -1,0 +1,34 @@
+current_oracle_cloudflare_o2_20261212:
+  work_order: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
+  stage: O2
+  status: OPEN_DRAFT_REVIEW_PENDING
+  branch: codex/wo-ops-20261212-oracle-o2
+  base_sha: 18da355d882cd13429fa6a65f96fb69d70e8c645
+  implementation_commit: 3c5da7afc398c93f58938bfa2a7b1cd334a76784
+  pull_request: 3525
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3525
+  pull_request_state: OPEN_DRAFT
+  pull_request_head_at_open: 3c5da7afc398c93f58938bfa2a7b1cd334a76784
+  reviewer_disposition: "OWNER directed skipping independent review because no eligible non-author reviewer is available; no reviewer requested. Keep Draft."
+  validation:
+    aipos_yaml: PASS
+    aipos_work_order_provenance: PASS
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    workflow_authority_map: PASS
+    workflow_action_pins: PASS
+    workflow_action_inputs: PASS
+    preflight_components: PASS
+    touched_tests: "PASS: receipt 5/5; diagnose 26/26; forward export 4/4; PAPER run mode 6/6; release workflow 40/40; release path 6/6; release control 6/6; backup proof 2/2; research runtime proof 2/2; superseded release 2/2; Autopilot retry 54/54."
+    bundle_import_graph: "NOT_EXERCISED: no complete dist tree in the isolated checkout; incomplete ignored output was removed, and the release test passed its clean-checkout path."
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    host_access_or_mutation: NONE
+    workflow_dispatch: NONE
+    secrets_read: false
+    cloudflare_work: NONE
+    merged_or_deployed: false
+  next: "Leave PR #3525 Draft pending any future eligible non-author review. No review was requested per OWNER direction."
