@@ -1,11 +1,15 @@
 current_gapfill_absence_stall_health_20261210:
   work_order: WO-OPS-20261210-GAPFILL-ABSENCE-STALL-HEALTH
-  status: IMPLEMENTED_LOCAL_VALIDATION_PENDING_PR
+  status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI
   branch: codex/health-absence-stall-20261210
+  pull_request: 3523
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3523
+  head_sha: 9e14ff704787001400eb493b27f55ea134b82c44
+  pull_request_base_sha: af6dfde5aa2669eace55f385694153904cc121ac
   base_sha: a1b17042facd66aaacab965a592f37768c6d7472
   issue: 2815
   authority_impact: none
   validation: "Prior no-label implementation had focused suites 85/85 PASS and the recorded Cloud/static checks; that evidence does not cover the label follow-up. Current label changes have source/diff inspection and git diff --check only; no tests or typecheck were run. Exact-head CI remains pending. The earlier pnpm preflight could not start because automatic workspace installation could not create its default store directory. Repository-truth remains limited by the shallow checkout; prior GitHub compare confirmed base ancestry."
   production_evidence: "None collected; no production health_only, host access, restart, release, deployment, or sealed data access. Historical maxima have no work attribution."
-  next: "Publish the isolated branch as a Draft PR and rely on fresh exact-head CI for the label follow-up. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only diagnosis needs separate Release approval. Do not claim a production yielding culprit until attributable evidence exists."
+  next: "Fresh exact-head GitHub CI is running on Draft PR #3523. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only diagnosis needs separate Release approval. Do not claim a production yielding culprit until attributable evidence exists."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

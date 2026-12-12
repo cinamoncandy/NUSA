@@ -32,3 +32,4 @@ Publish the isolated branch as a Draft PR and obtain fresh exact-head CI. Do not
 - No awaits, yields, API requests, schedules, thresholds, logging, trading paths, or data algorithms were changed.
 - The earlier 85/85 results describe only the pre-label implementation. This follow-up has source/diff inspection and `git diff --check`; tests and typecheck were not run. Fresh exact-head CI remains pending.
 - No production access, release, restart, or `health_only` run was performed.
+- Published as Draft PR [#3523](https://github.com/cinamoncandy/NUSA/pull/3523), head `9e14ff704787001400eb493b27f55ea134b82c44`, against base `af6dfde5aa2669eace55f385694153904cc121ac`. Exact-head GitHub CI is running. No non-author reviewer was requested per the owner's instruction.

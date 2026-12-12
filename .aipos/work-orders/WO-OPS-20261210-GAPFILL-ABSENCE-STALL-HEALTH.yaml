@@ -1,6 +1,6 @@
 id: WO-OPS-20261210-GAPFILL-ABSENCE-STALL-HEALTH
 title: "Expose bounded remaining-gap and maximum-stall work evidence"
-status: IN_PROGRESS
+status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI
 created: 2026-12-10
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -8,6 +8,10 @@ issue: 2815
 base_branch: main
 base_sha: a1b17042facd66aaacab965a592f37768c6d7472
 implementation_branch: codex/health-absence-stall-20261210
+pull_request: 3523
+pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3523
+head_sha: 9e14ff704787001400eb493b27f55ea134b82c44
+pull_request_base_sha: af6dfde5aa2669eace55f385694153904cc121ac
 authority_impact: none
 trigger: "Owner supplied the Claude ops/data-infra request for cumulative confirmed absence and event-loop maximum-stall attribution in the existing unauthenticated /health projection."
 depends_on:
@@ -62,5 +66,5 @@ verification_commands:
   - "git diff --check"
 validation: "The pre-label implementation previously passed focused synthetic suites 85/85 and the listed local validators on Node 24.22.3; those results do not validate this label follow-up. For this follow-up, only source/diff inspection and `git diff --check` were performed. No tests or typecheck were run; exact-head CI remains required. Earlier pnpm preflight could not start because automatic workspace installation could not create its default store directory. No installation completed. Repository truth remains limited by the shallow checkout; GitHub compare previously confirmed the base ancestry. No production or sealed data access occurred."
 production_evidence: "No deploy, restart, host access, health_only run, secret, order, or account evidence was read. Historical stall maxima do not identify the active work because the previous /health projection recorded only current/last labels. No yielding culprit is established."
-next: "Publish the isolated branch as a Draft PR and use fresh exact-head CI for this follow-up. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only host observation waits for separate Release approval; do not claim a production yielding culprit before attributable evidence exists."
+next: "Fresh exact-head GitHub CI is running on Draft PR #3523. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only host observation waits for separate Release approval; do not claim a production yielding culprit before attributable evidence exists."
 rollback: "Revert the display-only projections and stall counters; absence storage and gap-fill behavior remain untouched."
