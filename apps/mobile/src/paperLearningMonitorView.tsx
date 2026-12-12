@@ -227,6 +227,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
 
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel="최근 사이클과 이벤트 타임라인"
       accessibilityState={{ expanded: detailsOpen }}
       onPress={() => setDetailsOpen((open) => !open)}
       style={({ pressed }) => [styles.disclosure, { borderTopColor: theme.colors.border, borderBottomColor: theme.colors.border, opacity: pressed ? 0.72 : 1 }]}

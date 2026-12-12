@@ -332,6 +332,7 @@ export function HomeView({
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="이 판단의 근거"
         accessibilityState={{ expanded: detailsOpen }}
         onPress={() => setDetailsOpen((open) => !open)}
         style={({ pressed }) => [styles.disclosure, { borderTopColor: theme.colors.border, borderBottomColor: theme.colors.border, opacity: pressed ? 0.72 : 1 }]}
