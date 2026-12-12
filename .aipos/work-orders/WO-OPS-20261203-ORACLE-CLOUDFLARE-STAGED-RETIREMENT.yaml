@@ -2,12 +2,13 @@ id: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
 title: "Staged retirement plan: remove the Oracle names and the Cloudflare paths now that the PAPER host is on Datascale"
 status: IN_PROGRESS
 created: 2026-12-03
-assignee: claude
+assignee: codex
 reviewer: independent non-author (fresh read-only session)
 authority_impact: none
 owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. This is a plan; each stage needs the owner's start word and its own draft PR with a non-author review."
-active_stage: C1
-blocked_by: "C1 owner start word received 2026-12-09. C2 remains blocked until S3b is merged and the owner confirms the Worker is no longer used."
+active_stage: O2
+blocked_by: "C2 remains blocked until S3b is merged and the owner confirms the Worker is no longer used."
+owner_delegation: "2026-12-12 in chat: OWNER explicitly delegated O2 to Codex. This changes only the implementer for O2; it does not authorize host changes, workflow dispatch, release, Cloudflare work, or any change to the accepted stage boundaries."
 rules:
   - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host change, no release, no secret value is read, printed or rotated by an agent; deleting a repository secret is the owner's own step."
   - "One stage = one branch = one draft PR. No rename or delete without a rehearsal of everything that looks the name up (deployment-convergence-receipt.yml finds the release run by the name 'Oracle PAPER Release'; watchdogs, tests, the workflow authority map and the release verdict do too)."
@@ -21,7 +22,7 @@ stages:
   - id: O1
     what: "Read-only inventory: every file, test, doc, secret NAME (never value) and receipt that mentions Oracle or Cloudflare, classified as dead, legacy-name-only or live. Output is a table in docs/ for the owner. No code change."
   - id: O2
-    what: "Oracle legacy names: rename oracle-paper-release.yml, oracle-host-diagnose.yml and oracle-host-forward-records.yml and the workflow names to a Datascale-neutral name (for example 'PAPER Host Release'), in ONE PR that also updates deployment-convergence-receipt, the watchdog, paper-run-mode, tests, the authority map and docs, with a rehearsal that the receipt still finds the run. The runner label nusa-paper-host stays."
+    what: "Rename oracle-paper-release.yml, oracle-host-diagnose.yml and oracle-host-forward-records.yml and their workflow names to Datascale-neutral names (PAPER Host Release, PAPER Host Diagnose, PAPER Host Forward Records Export), in ONE PR updating deployment-convergence-receipt, paper-run-mode, tests, the authority map and current docs. Audit the watchdog and release-verdict for old-name lookups; the watchdog must remain unable to dispatch the host release. Rehearse that the receipt finds the renamed exact-main successful run. Preserve the runner label nusa-paper-host and the receipt schema v2 compatibility field."
   - id: O3
     what: "Remove the stale GitHub registrations of the deleted Oracle diagnostic workflows and their old runs only if the owner wants them gone (owner action in the GitHub UI); docs and runbooks (oracle-p1-008-runbook, oracle-health-guard) renamed or merged."
   - id: C1
@@ -36,7 +37,28 @@ stage_progress:
     implementation_commit: 192dc65619c612c8d45e8e02f7c6adf7c31d1fca
     draft_pr: 3504
     draft_pr_head_at_open: 6f2557955b5df9ab5b33ebd01869f765d1be8e64
+    merged_at: 2026-12-10T10:32:58Z
+    merge_commit: a1b17042facd66aaacab965a592f37768c6d7472
+    status: MERGED
     action_boundary: "Draft and review only. The Worker remains as a read-only reversed shadow; no Cloudflare deploy, promotion, Worker change, secret access, or C2 deletion."
+  O2:
+    started: 2026-12-12
+    owner_delegation: "OWNER explicitly selected Codex to implement O2 in chat on 2026-12-12."
+    branch: codex/wo-ops-20261212-oracle-o2
+    base_sha: 18da355d882cd13429fa6a65f96fb69d70e8c645
+    status: LOCAL_VALIDATION_COMPLETE
+    review_disposition: "OWNER directed on 2026-12-12 to skip independent review because no eligible non-author reviewer is available. Keep the PR Draft; do not request or record an approval."
+    local_validation:
+      aipos_drift: PASS
+      aipos_cross_ai_conformance: PASS
+      aipos_work_order_provenance: PASS
+      workflow_authority_map: PASS
+      workflow_action_pins: PASS
+      workflow_action_inputs: PASS
+      preflight_components: PASS
+      touched_tests: "PASS: receipt 5/5; diagnose 26/26; forward export 4/4; PAPER run mode 6/6; release workflow 40/40; release path 6/6; release control 6/6; backup proof 2/2; research runtime proof 2/2; superseded release 2/2; Autopilot retry 54/54."
+      bundle_import_graph: "NOT_EXERCISED: this isolated checkout had no complete dist tree; a partial ignored tree from earlier compile checks was removed, and the release test passed its clean-checkout path."
+    action_boundary: "Rename workflow files/names, update receipt and paper-run-mode references, read-only authority inventory, tests, current docs, and AIPOS handoff. No workflow dispatch, release, host access/mutation, secret access, Cloudflare work, review request, merge, or deployment."
 acceptance:
   - "Each stage passes the AIPOS validators, validate-workflow-authority-map, validate-workflow-action-pins and the touched tests; the rename PR shows the convergence receipt, watchdog and release verdict still resolve the renamed workflow."
   - "No stage changes a gate threshold, risk limit, capital or authority."

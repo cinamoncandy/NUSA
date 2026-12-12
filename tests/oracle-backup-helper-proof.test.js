@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const yaml = require("js-yaml");
 
-const workflow = yaml.load(fs.readFileSync(".github/workflows/oracle-paper-release.yml", "utf8"));
+const workflow = yaml.load(fs.readFileSync(".github/workflows/paper-host-release.yml", "utf8"));
 const { prepare, backup, release } = workflow.jobs;
 const proof = backup.steps.find((step) => step.name === "Require reviewed root-owned helper exact match before backup");
 

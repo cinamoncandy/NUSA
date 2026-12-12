@@ -55,3 +55,13 @@ History files (work orders, handoffs) record what happened and are not edited by
 ## 5. Suggested order (matches the plan)
 
 O2 rename the three workflows and their lookups in one rehearsed PR, O3 clean up registrations and docs, C1 the S3 switch, C2 delete the Cloudflare workflows and Autopilot Worker code, then the owner removes the two secrets.
+
+## 6. O2 follow-up (2026-12-12; local candidate)
+
+The O1 table above remains the inventory snapshot from 2026-12-03. O2 is now being implemented on branch `codex/wo-ops-20261212-oracle-o2`, based on main `18da355d882cd13429fa6a65f96fb69d70e8c645`, after the owner delegated this stage to Codex.
+
+- Proposed workflow names/files: `PAPER Host Release` (`paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The runner label `nusa-paper-host` is unchanged.
+- `deployment-convergence-receipt.yml` now looks up a completed successful `PAPER Host Release` run at the exact requested SHA. Its schema-v2 `oracle_paper_release` component key remains for compatibility.
+- `paper-run-mode.yml` shares the renamed release concurrency group and points users to `PAPER Host Diagnose`. The watchdog does not dispatch a host release; a regression test preserves that boundary.
+- The workflow authority baseline records the renamed jobs with their existing read-only, secret-free authority. Release safety guards and host helper paths remain unchanged.
+- No workflow was dispatched; no host, secret, Cloudflare code, or deployment setting was accessed or changed. The local candidate still needs a Draft PR, exact-head CI, and non-author review.
