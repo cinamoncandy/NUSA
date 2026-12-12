@@ -5,9 +5,9 @@
 - Work order: `WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT`, stage O3.
 - OWNER signaled the next staged action with `다음` after the O2 Draft PR handoff.
 - Branch: `codex/wo-ops-20261212-oracle-o3`.
-- Base branch: `codex/wo-ops-20261212-oracle-o2`, exact base SHA `6be4f8a68198b3767014a9a164c1c45ab98c0688` (current head of PR #3525 at O3 start).
+- Branch creation base: `codex/wo-ops-20261212-oracle-o2` at `6be4f8a68198b3767014a9a164c1c45ab98c0688`. The current PR targets `main` and has been reconciled with current main `97f70a819ab355542e42c7e2ed7203590143ac98`.
 - Draft PR: [#3527](https://github.com/cinamoncandy/NUSA/pull/3527), opened on the GitHub branch, initial head `dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf`.
-- O2 PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) merged at 2026-12-12T11:50:58Z as `cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`; the renamed PAPER Host workflows are on main. O3 PR #3527 remains Draft. The latest main readback was `3add88b3127d23defc487839835f7162617e5be9`; the PR head observed before this status update was `6555f8f5fa7746bbe8a658c999a52067c1aa7997`, with no required status checks returned.
+- O2 PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) merged at 2026-12-12T11:50:58Z as `cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`; the renamed PAPER Host workflows are on main. Current main readback: `97f70a819ab355542e42c7e2ed7203590143ac98`. Current reconciled O3 head: `0d0c0f020eb2ef8118382e4bf4dceaa7176d0535`, a merge commit with current main as first parent. The current-main comparison shows 12 commits ahead, 0 behind and only the 8 O3 files. The existing exact-head PAPER and restricted/broker checks passed; CI run 48993287302 was queued before this status-record update. The status update triggers a fresh exact-head check set.
 - The local push failed because the environment proxy on port 8080 was unreachable. The branch was created at the exact O2 head through the GitHub connector and the validated file tree `debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf` was mirrored as the PR-head commit. Local source commit: `07b8d5223d2d070f50753d52014b07da78f224b7`.
 
 ## Implemented
@@ -29,9 +29,10 @@
 
 ## Review and next action
 
-- Follow the OWNER direction to skip independent non-author review when no eligible reviewer is available. Do not request a reviewer; any PR stays Draft.
-- Keep PR #3527 Draft. O2 PR #3525 is merged; #3527 targets main. The exact current head has no combined status checks and its available pull_request_target bridge run ended in startup_failure, so no exact-head test result is claimed. Re-evaluate the branch against current main and obtain exact-head CI before any Ready decision.
-- O3 owner UI cleanup is only partially evidenced. Verify the Oracle OCI Credential and Oracle Connectivity registrations/run histories are absent before marking O3 complete. No host, workflow dispatch, secret, release, merge, or deployment action was performed by Codex.
+- OWNER authorized marking #3527 Ready and merging it after every exact-head required check passes; the OWNER also directed skipping an independent non-author review when no eligible reviewer is available. No reviewer has been requested.
+- After this status-record update, wait for the new exact-head CI and required status checks. If every required check succeeds, mark #3527 Ready and merge using the exact observed head SHA.
+- Actions UI readback confirms the four named diagnostic workflow/run filters are absent. This proves those UI entries are gone; it does not establish that Oracle tenancy resources or other Cloudflare services are unused.
+- Current main still contains Cloudflare workflows and `apps/autopilot`. S4a/S4b/S4c and owner-only secret/account cleanup remain separate; no deployment or external resource change is authorized.
 
 ## Safety
 

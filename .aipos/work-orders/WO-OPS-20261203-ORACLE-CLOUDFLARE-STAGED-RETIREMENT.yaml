@@ -5,7 +5,7 @@ created: 2026-12-03
 assignee: codex
 reviewer: independent non-author (fresh read-only session)
 authority_impact: none
-owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. 2026-12-12: OWNER said to complete the staged retirement; this starts preparation of bounded Draft PRs, not merge, deploy, host changes, account cancellation, or secret deletion."
+owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. 2026-12-12: OWNER said to complete the staged retirement; this starts preparation of bounded Draft PRs, not deploy, host changes, account cancellation, or secret deletion. OWNER later replied `다음` to the explicit request to reconcile #3527 with current main, mark #3527/#3535 Ready and merge after exact-head required checks, and skip S4a non-author review if no eligible reviewer is available. No deployment, secret, Oracle tenancy, or Cloudflare account/resource change is authorized."
 active_stage: O3
 blocked_by: "S3b is merged and the 20-decision threshold is exceeded (23 eligible CLEAR decisions read from existing Actions logs on 2026-12-12). Cloudflare implementation remains gated on separate S4 design approval and a specific owner confirmation that the Worker and Cloudflare account resources are no longer in use. Owner-only secret/account cleanup remains outstanding."
 owner_delegation: "2026-12-12 in chat: OWNER explicitly delegated O2 to Codex. This changes only the implementer for O2; it does not authorize host changes, workflow dispatch, release, Cloudflare work, or any change to the accepted stage boundaries."
@@ -69,12 +69,13 @@ stage_progress:
     started: 2026-12-12
     owner_start_signal: "OWNER replied `다음` after the O2 Draft PR handoff."
     branch: codex/wo-ops-20261212-oracle-o3
-    base_branch: codex/wo-ops-20261212-oracle-o2
-    base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
-    pull_request_base_branch: main
-    current_main_sha_at_readback: 3add88b3127d23defc487839835f7162617e5be9
-    latest_pr_head_at_readback: 6555f8f5fa7746bbe8a658c999a52067c1aa7997
-    status: OPEN_DRAFT_REVIEW_PENDING
+    branch_created_from: codex/wo-ops-20261212-oracle-o2
+    branch_creation_base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+    base_branch: main
+    current_main_sha_at_readback: 97f70a819ab355542e42c7e2ed7203590143ac98
+    latest_pr_head_at_readback: 0d0c0f020eb2ef8118382e4bf4dceaa7176d0535
+    status: OPEN_DRAFT_EXACT_HEAD_CHECKS_PENDING_OWNER_AUTHORIZED_READY_MERGE
+    owner_followup_authorization: "OWNER replied `다음`: mark #3527/#3535 Ready and merge after all exact-head required checks pass; skip non-author S4a review if none eligible."
     implementation_scope: "Rename the two provider-neutral operations runbooks, update test path/title references and the inventory's O2/O3 status. No workflow, host helper, runtime, authority, risk, secret, or deployment behavior change."
     implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
     draft_pr: 3527
@@ -110,8 +111,8 @@ stage_progress:
       run_history_deletion: VERIFIED_NO_RESULTS_FOR_NAMED_FILTERS
       registrations_remaining_or_unverified: []
       action_boundary: "OWNER performed any UI deletions. Codex only read the workflow list and filters. This verifies the named diagnostic registrations and run histories, not Oracle tenancy resources or Cloudflare service use."
-    review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
-    action_boundary: "Documentation, test path and test title only. No host access/mutation, workflow dispatch, secret access, Cloudflare work, release, merge, or deployment."
+    review_disposition: "OWNER authorized Ready and merge after exact-head required checks pass; skip independent non-author review if no eligible reviewer is available. No reviewer has been requested."
+    action_boundary: "O3 contains documentation, test path and title updates only. OWNER authorized merge after exact-head required checks; no host access/mutation, workflow dispatch, secret access, Cloudflare work, release, or deployment is authorized."
 acceptance:
   - "Each stage passes the AIPOS validators, validate-workflow-authority-map, validate-workflow-action-pins and the touched tests; the rename PR shows the convergence receipt, watchdog and release verdict still resolve the renamed workflow."
   - "No stage changes a gate threshold, risk limit, capital or authority."
