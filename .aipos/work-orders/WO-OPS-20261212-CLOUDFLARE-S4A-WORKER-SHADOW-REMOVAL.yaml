@@ -1,0 +1,37 @@
+id: WO-OPS-20261212-CLOUDFLARE-S4A-WORKER-SHADOW-REMOVAL
+title: "Cloudflare S4a: remove read-only Worker shadow from deterministic Release"
+status: IN_PROGRESS
+created: 2026-12-12
+assignee: codex
+reviewer: authorized independent review route; exact-head CI and OWNER merge decision remain required
+authority_impact: none
+design_work_order: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
+design_pr: https://github.com/cinamoncandy/NUSA/pull/3534
+owner_decision: "2026-12-12: OWNER replied '알아서해' after the S4 design and Worker non-use question. Interpreted as authorization to prepare a repository-only S4a Draft PR. It does not authorize merge, deployment, secrets, or Cloudflare account/resource changes."
+branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
+base_branch: main
+base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+objective: "Remove the read-only Cloudflare Worker shadow query from the deterministic release path while preserving the audited Git release-control file as the only decision source."
+scope:
+  - ".github/workflows/autopilot-deterministic-audit-release.yml: remove both shadow request steps and their decision input; remove id-token:write from the release job."
+  - "scripts/release-control-gate.js: remove the Worker decision input/output; keep all audited-file identity, duplicate-key, HOLD/freeze, stale-base, and two-read checks."
+  - ".github/workflow-authority-map.json: remove the now-unused id-token write grant."
+  - "tests/release-control-gate.test.js and tests/autopilot-deterministic-audit-release.test.js: assert file-only gate behavior and absence of Worker calls."
+  - "Delete scripts/release-control-worker-shadow.js and tests/release-control-worker-shadow.test.js."
+not_changed:
+  - "No deterministic gate thresholds, policy values, status invalidation, exact-head/base controls, merge flow, or no-bypass protection."
+  - "No Cloudflare deploy/promote workflows or downstream dispatch references; S4b is a separate phase."
+  - "No secret values, GitHub secrets, external Worker, Durable Object, DNS, storage, account, host, order, capital, or risk settings."
+acceptance:
+  - "The canonical release workflow still evaluates the same audited Git control file twice at each existing gate and compares main after the second read."
+  - "The gate helper has no Worker input, output, or network path; only the Git file can determine CLEAR/BLOCK."
+  - "The release job no longer requests id-token:write for the removed shadow."
+  - "The change remains a Draft PR until exact-head CI, independent review, and OWNER merge approval."
+validation_status: NOT_RUN_IN_THIS_TURN
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
