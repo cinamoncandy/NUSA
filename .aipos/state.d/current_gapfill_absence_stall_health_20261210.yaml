@@ -4,7 +4,7 @@ current_gapfill_absence_stall_health_20261210:
   branch: codex/health-absence-stall-20261210
   pull_request: 3523
   pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3523
-  head_sha: 9e14ff704787001400eb493b27f55ea134b82c44
+  implementation_commit_sha: 9e14ff704787001400eb493b27f55ea134b82c44
   pull_request_base_sha: af6dfde5aa2669eace55f385694153904cc121ac
   base_sha: a1b17042facd66aaacab965a592f37768c6d7472
   issue: 2815
