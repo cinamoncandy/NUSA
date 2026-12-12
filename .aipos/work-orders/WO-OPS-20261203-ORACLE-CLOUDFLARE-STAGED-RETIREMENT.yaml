@@ -99,14 +99,17 @@ stage_progress:
       touched_tests: "PAPER host health guard: 9/9 PASS. PAPER release workflow: 39/39 PASS with the one nested-Node-spawn test excluded because this sandbox returns EPERM; the command's controller=0 and missing/empty/helper/unknown=1 behavior was run directly and passed. The unfiltered local test reports 39/40 solely at that subprocess spawn assertion."
       git_diff_check: PASS
     owner_ui_cleanup:
-      status: OWNER_REPORTED_WITH_PARTIAL_UI_READBACK
+      status: VERIFIED_BY_READ_ONLY_ACTIONS_UI_READBACK
+      verified_at_utc: "2026-12-12T14:46:27Z"
       evidence_observed:
-        - "The OWNER's GitHub Actions filter for Oracle SSH Noauth Diagnostic showed 0 workflow run results after the delete action."
-        - "Opening Oracle Cloudflare Tunnel Diagnostic showed GitHub's Not found / workflow does not exist page."
-        - "Oracle Connectivity Diagnostic showed 3 runs in a screenshot before the owner action; no after-action readback is available here."
-        - "No after-action readback for Oracle OCI Credential Diagnostic is available here."
-      run_history_deletion: PARTIAL_OR_UNVERIFIED
-      action_boundary: "The OWNER performed the UI actions. Codex did not delete registrations or runs; O3 cleanup is not marked complete until the remaining registrations/run histories are verified absent."
+        - "Expanded Actions workflow list shows the provider-neutral PAPER Host workflow names and no Oracle-named workflow registrations."
+        - "Exact Actions filter workflow:\"Oracle SSH Noauth Diagnostic\" returned 0 workflow run results."
+        - "Exact Actions filter workflow:\"Oracle Connectivity Diagnostic\" returned 0 workflow run results."
+        - "Exact Actions filter workflow:\"Oracle OCI Credential Diagnostic\" returned 0 workflow run results."
+        - "Exact Actions filter workflow:\"Oracle Cloudflare Tunnel Diagnostic\" returned 0 workflow run results."
+      run_history_deletion: VERIFIED_NO_RESULTS_FOR_NAMED_FILTERS
+      registrations_remaining_or_unverified: []
+      action_boundary: "OWNER performed any UI deletions. Codex only read the workflow list and filters. This verifies the named diagnostic registrations and run histories, not Oracle tenancy resources or Cloudflare service use."
     review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
     action_boundary: "Documentation, test path and test title only. No host access/mutation, workflow dispatch, secret access, Cloudflare work, release, merge, or deployment."
 acceptance:
