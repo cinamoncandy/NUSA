@@ -171,3 +171,111 @@ progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
   OPEN/Draft and obtain eligible independent non-author review before any
   Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
+
+progress_2026_12_10_x3_predata_evaluator: >-
+  Implemented a frozen, non-confirmatory X3 H-CRT/H-CANDLE evaluator in the
+  existing Alpha Lab scripts tree at 87f00c98c5769522a327f27de7b08998ff720a24.
+  It declares ten hypothesis-market looks, a strict 2026-11-05 UTC cutoff,
+  15 bps per-side theoretical costs, a 12-contiguous-5m-bar hold, and a
+  timestamp-matched five-market equal-weight baseline; results remain
+  EXPLORATION_ONLY with no pass/fail, p-value, promotion, or trade authority.
+  Outputs include the evaluator source SHA-256 and explicitly state that only
+  theoretical candle timestamps are available; feed-receipt time and decision
+  latency are unverified. Focused synthetic validation passes 26/26 across X3
+  (8), X2 detectors (16), and the research-boundary suite (2); scoped ESLint,
+  syntax, and diff checks pass. Runtime, repository-portability,
+  platform-independent-test, and Android-release preflight components pass;
+  AIPOS state-directory tests pass 1/1 and all 973 AIPOS YAML files parse.
+  `pnpm run preflight` could not start because pnpm failed opening its SQLite
+  store and the sandbox could not fetch the package registry. A fresh GitHub
+  check shows main at a1b17042facd66aaacab965a592f37768c6d7472; PR #3456 is
+  merged but its caller-declared label horizon, unavailable net R-multiple, and
+  unsupported same-bar execution limits remain. X1 PR #3460 and X2 PR #3507
+  remain OPEN/Draft; #3507 is mergeable and has no formal review. Draft PR
+  #3511 was opened against the X2 branch from initial head
+  ae1073feaefdc7c62211e341a1ac2ccd460e8a81; GitHub reported it mergeable.
+  At the initial PR check there were no workflow runs, combined statuses, or
+  formal reviews. Keep it Draft and recheck the exact head after this AIPOS
+  update. No real prices,
+  sealed/blind data, order-book values, or Actual PAPER artifacts were read and
+  no study was run. X1's existing coverage report provides 1h discovery data
+  only and has no safe 5m manifest; the work order prohibits a new fetch unless
+  an existing collector covers it. X3 market evaluation therefore remains
+  blocked. P1 and X1/X2 independent gates also remain incomplete. No
+  profitability or strategy-validity improvement is claimed. Exact-head CI
+  and independent review for this X3 implementation are not present.
+
+progress_2026_12_11_x3_exploration_result: >-
+  Parsed the owner-supplied terminal output from the one-shot read-only X3 run
+  and preserved its aggregate/count/hash output in
+  docs/research/alpha-lab-x3-exploration-result-2026-12-10.json, with an
+  interpretation in docs/research/alpha-lab-x3-exploration-report-2026-12-10.md.
+  The run reports no DB mutation or network fetch, uses stored 1m candles
+  before the frozen 2026-11-05 UTC cutoff, derives 5m/1h bars in memory, charges
+  15 bps per side, and evaluates ten fixed hypothesis-market looks. H-CRT has
+  2 evaluated signals: mean net -0.4295%, benchmark net -0.1429%, net excess
+  -0.2866 percentage points. H-CANDLE has 53 evaluated signals: mean net
+  -0.4516%, benchmark net -0.4893%, net excess +0.0376 percentage points; all
+  market-level mean net returns remain negative. The output marks the study
+  EXPLORATION_ONLY, profitability NOT_ESTABLISHED, significance NOT_TESTED,
+  execution realism NOT_ESTABLISHED, and source evidence
+  CALLER_SUPPLIED_CANDLES_UNVERIFIED. Do not tune or rerun this history from
+  this result. Exact-head GitHub recheck: main d1deea7406be5dea86c4700fb5144f07896f4fcc;
+  PR #3511 remains OPEN/Draft at a097e5f8688f62a554a075ef76ba5a03289c69ab
+  against X2 branch head 6f996cd4563539815a13a003b7573ef7c2515995, with no
+  workflow runs at that recheck. X2 PR #3507 was then OPEN/Draft; a later live
+  metadata recheck reports it OPEN/Draft and mergeable=true, still unmerged.
+  No study code changed and no synthetic test was rerun for this record.
+  P1 is incomplete; net R remains UNAVAILABLE, actual label availability
+  remains unverified, and same-bar OHLC is unsupported. Keep PR #3511 Draft;
+  no strategy qualification or profitability improvement is claimed.
+
+progress_2026_12_11_x3_entry_gap_review_correction: >-
+  Independent review of PR #3511 HEAD 809eec947a22da1529dbf158fd945374639d9b4d
+  found that a missing first post-signal 5m bar could silently delay entry to a
+  later existing bar, contrary to the frozen protocol. Added an exact
+  signal-close/entry-open adjacency check; a gap is now counted as an incomplete
+  hold window. Added H-CRT and H-CANDLE regressions. Both regressions failed on
+  the pre-fix evaluator and pass after the fix; the direct X3 synthetic suite
+  passes 10/10. No market data or historical study was rerun. The existing
+  one-shot numbers are preserved as raw history but invalid for
+  protocol-conformant interpretation and strategy selection. Benchmark-missing
+  exclusions are 13/19 H-CRT and 117/230 H-CANDLE; outcome dependence remains
+  unanalyzed. PR #3511 remains OPEN/Draft; exact-head CI and updated independent
+  review are pending. Keep Draft; preserve PAPER_ONLY, ZERO_AUTHORITY,
+  FAIL_CLOSED, liveAuthority=NONE, productionMutationAllowed=false, and
+  aiAuthority=ZERO_AUTHORITY.
+
+progress_2026_12_11_pr3456_review_gate_incident: >-
+  The supplied live review report identifies a merge-control incident on PR
+  #3456: it merged at 2026-12-09T14:08:37Z with zero formal GitHub reviews
+  while a non-author review request was pending. Direct GitHub checks confirm
+  the merged state, zero formal reviews, and that merge commit
+  445589444298fd37ae98998bc5e143d69966029d has the same tree as reviewed PR
+  head 8f5031a83556e072ef927a63ebb98138079da641. The report's code verdict is
+  PASS; no code revert is indicated. Record this as an independent-review gate
+  bypass, not as code approval or evidence that the gate was satisfied. No PR
+  #3456 status or code was changed. Any enforcement follow-up belongs to the
+  repository owner; this record does not authorize changing release controls.
+progress_2026_12_12_x3_data_approver_designation: >-
+  Designated @cinamoncandy (OWNER) as the decision maker for any later,
+  separate X3 data-use decision within this work order's existing research-only
+  bounds. Authority basis: docs/NUSA_GOVERNING_CHARTER.md section 1 identifies
+  OWNER as final authority, including final policy decisions; this is not a
+  data-specific delegation, and no separate X3 data approver or research-data
+  steward is named in this work order or the reviewed governing records.
+  This designation does not authorize data access, import, aggregation, or an
+  experiment. Before any such action, record a separate OWNER decision in this
+  work order and a decision record specifying source/path/provenance/version/
+  manifest or fingerprint, markets, and exact UTC start/end; choose either
+  matching existing 5m and 1h sources or derive both from the same existing
+  1m source. For derivation, state UTC bucket alignment, OHLCV aggregation,
+  missing/incomplete-bar handling, and the fully closed 1h reference's close
+  and availability time. If both routes are authorized, preregister the route
+  comparison plan and result-selection rule before inspecting data. Existing
+  work-order bounds remain in force: research only, real history strictly
+  before 2026-11-05T00:00:00Z, and no new fetch unless the existing collector
+  already covers the source. Any source-custodian or license authorization
+  remains separately required where applicable. Sealed/blind data and Actual
+  PAPER artifacts are excluded. Decision-record owner: Codex, the assignee in
+  this work order. State: APPROVER_DESIGNATED; DATA_USE_NOT_APPROVED.

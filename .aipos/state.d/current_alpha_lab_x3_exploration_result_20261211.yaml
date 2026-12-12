@@ -1,0 +1,37 @@
+current_alpha_lab_x3_exploration_result_20261211:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: HISTORICAL_RESULT_SUPERSEDED_BY_ENTRY_GAP_BUG; NO_PROFITABILITY_CONCLUSION
+  branch: codex/wo-research-20261130-alpha-lab-x3-exploration
+  evaluator_commit: 87f00c98c5769522a327f27de7b08998ff720a24
+  report: docs/research/alpha-lab-x3-exploration-report-2026-12-10.md
+  machine_readable_output: docs/research/alpha-lab-x3-exploration-result-2026-12-10.json
+  source_evidence: OWNER_SUPPLIED_TERMINAL_OUTPUT; SOURCE_AUTHENTICITY_UNVERIFIED
+  execution: ONE_SHOT_READ_ONLY; DATABASE_MUTATION=false; NETWORK_FETCH=false
+  cutoff_exclusive_utc: 2026-11-05T00:00:00Z
+  declared_look_count: 10
+  cost_bps_per_side: 15
+  holding_bars: 12
+  pooled_results:
+    H_CRT: "n=2; mean_net=-0.4295%; benchmark_net=-0.1429%; net_excess=-0.2866 percentage points"
+    H_CANDLE: "n=53; mean_net=-0.4516%; benchmark_net=-0.4893%; net_excess=+0.0376 percentage points; all market-level mean net returns negative"
+  claims:
+    significance: NOT_TESTED
+    profitability: NOT_ESTABLISHED
+    execution_realism: NOT_ESTABLISHED
+    point_in_time_integrity: CALLER_TIMESTAMP_ONLY; FEED_RECEIPT_NOT_VERIFIED
+    promotion_eligible: false
+    trade_authority: NONE
+  validation:
+    output_json: PARSED; read-only/no-fetch/no-promotion invariants asserted
+    synthetic_tests: ENTRY_GAP_REGRESSIONS_REPRODUCED_RED_THEN_FIXED; X3_SUITE_10_OF_10_PASS
+    review_baseline_pr_head: "809eec947a22da1529dbf158fd945374639d9b4d"
+    current_pr_status_at_recheck: "#3511 OPEN/DRAFT; no required exact-head CI status or formal review"
+  review_correction:
+    finding: "Pre-fix evaluator could delay entry when the first post-signal 5m bar was missing."
+    fixed_behavior: "Require the first entry bar open time to equal the signal close; otherwise count the observation as incomplete."
+    historical_result: "Preserved raw owner-supplied output; invalid for protocol-conformant interpretation; do not use for strategy selection or profitability."
+    benchmark_missingness: "13/19 H-CRT and 117/230 H-CANDLE candidates lacked a complete benchmark window; outcome dependence is unanalyzed."
+    rerun: NOT_AUTHORIZED; DO_NOT_REUSE_SAME_HISTORY
+  blockers: "Exact-head CI and independent review pending; Alpha Gauntlet P1 remains incomplete; net R unavailable; actual label availability and canonical same-bar OHLC execution unsupported."
+  next: "Obtain exact-head CI and updated independent review on the published successor. Keep Draft; do not rerun the recorded history."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_LIVE_AUTHORITY_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
