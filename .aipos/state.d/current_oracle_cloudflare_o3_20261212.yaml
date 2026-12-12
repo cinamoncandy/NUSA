@@ -1,0 +1,60 @@
+current_oracle_cloudflare_o3_20261212:
+  work_order: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
+  stage: O3
+  status: OPEN_DRAFT_REVIEW_PENDING
+  branch: codex/wo-ops-20261212-oracle-o3
+  base_branch: codex/wo-ops-20261212-oracle-o2
+  base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+  pull_request_target_branch: main
+  latest_main_sha_at_readback: 97f70a819ab355542e42c7e2ed7203590143ac98
+  latest_pr_head_before_status_reconciliation: f8f345212387c11d3d79252c271335f6976402a5
+  scope: "Rename two provider-neutral operations runbooks and update their test path/title references and O2/O3 inventory status."
+  implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request: 3527
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3527
+  pull_request_state: OPEN_DRAFT
+  pull_request_head_at_open: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request_mergeable_at_open: false
+  local_validation_commit: 07b8d5223d2d070f50753d52014b07da78f224b7
+  validated_tree_sha256: debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf
+  remote_commit_method: "Git push failed because the environment proxy on port 8080 was unreachable; the exact validated file tree was mirrored through GitHub's Git data API."
+  review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
+  owner_ui_cleanup:
+    status: VERIFIED_BY_READ_ONLY_ACTIONS_UI_READBACK
+    verified_at_utc: "2026-12-12T14:46:27Z"
+    evidence_observed:
+      - "Expanded Actions workflow list shows the provider-neutral PAPER Host workflow names and no Oracle-named workflow registrations."
+      - "Exact Actions filter workflow:\"Oracle SSH Noauth Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle Connectivity Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle OCI Credential Diagnostic\" returned 0 workflow run results."
+      - "Exact Actions filter workflow:\"Oracle Cloudflare Tunnel Diagnostic\" returned 0 workflow run results."
+    run_history_deletion: VERIFIED_NO_RESULTS_FOR_NAMED_FILTERS
+    registrations_remaining_or_unverified: []
+  validation:
+    aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including this state entry; tracked file list supplied externally because nested git spawn returned EPERM. Work-order status check: 856, PASS."
+    aipos_work_order_provenance: PASS
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    workflow_authority_map: "PASS: 57 workflows"
+    workflow_action_pins: PASS
+    workflow_action_inputs: PASS
+    preflight_components: PASS
+    architecture_truth: PASS
+    safety_architecture: PASS
+    ai_zero_authority: PASS
+    touched_tests: "PAPER host health guard 9/9 PASS; PAPER release workflow 39/39 PASS after excluding one nested Node spawn subtest blocked by sandbox EPERM; direct equivalent of the controller/missing/empty/helper/unknown exit cases passed. The unfiltered local file was 39/40 only because the child Node process could not start."
+    git_diff_check: PASS
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    host_access_or_mutation: NONE
+    workflow_dispatch: NONE
+    secrets_read: false
+    cloudflare_work: NONE
+    workflow_registrations_deleted: false
+    merged_or_deployed: false
+  latest_check_status: "NO_COMBINED_STATUS_CHECKS_REPORTED; the only pull_request_target run on the readback head was Autopilot GitHub Event Bridge startup_failure; no exact-head test workflow result is available."
+  next: "Named Oracle diagnostic registrations and run filters now read back absent. PR #3527 remains OPEN/Draft and behind current main; exact-head CI/readiness and the OWNER merge decision remain. O2 #3525 is merged. Cloudflare is not retired: main still has five Cloudflare workflows and apps/autopilot; S4a #3535 is Draft, with S4b/S4c and owner-only secret/account cleanup outstanding. Do not claim Oracle tenancy resources or Cloudflare services are unused."
+

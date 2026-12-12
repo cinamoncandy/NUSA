@@ -56,12 +56,31 @@ History files (work orders, handoffs) record what happened and are not edited by
 
 O2 rename the three workflows and their lookups in one rehearsed PR, O3 clean up registrations and docs, C1 the S3 switch, C2 delete the Cloudflare workflows and Autopilot Worker code, then the owner removes the two secrets.
 
-## 6. O2 follow-up (2026-12-12; local candidate)
+## 6. O2 status (2026-12-12; GitHub checked)
 
-The O1 table above remains the inventory snapshot from 2026-12-03. O2 is now being implemented on branch `codex/wo-ops-20261212-oracle-o2`, based on main `18da355d882cd13429fa6a65f96fb69d70e8c645`, after the owner delegated this stage to Codex.
+The O1 table above remains the inventory snapshot from 2026-12-03. O2 PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) merged at 2026-12-12T11:50:58Z as `cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`. The three Oracle-named workflows now have provider-neutral PAPER Host names on main; the runner and helper path remain unchanged.
 
 - Proposed workflow names/files: `PAPER Host Release` (`paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The runner label `nusa-paper-host` is unchanged.
 - `deployment-convergence-receipt.yml` now looks up a completed successful `PAPER Host Release` run at the exact requested SHA. Its schema-v2 `oracle_paper_release` component key remains for compatibility.
 - `paper-run-mode.yml` shares the renamed release concurrency group and points users to `PAPER Host Diagnose`. The watchdog does not dispatch a host release; a regression test preserves that boundary.
 - The workflow authority baseline records the renamed jobs with their existing read-only, secret-free authority. Release safety guards and host helper paths remain unchanged.
-- No workflow was dispatched; no host, secret, Cloudflare code, or deployment setting was accessed or changed. The local candidate still needs a Draft PR, exact-head CI, and non-author review.
+- No workflow was dispatched; no host, secret, Cloudflare code, or deployment setting was accessed or changed. Exact-head CI and any later review/merge decision remain separate gates.
+
+## 7. O3 status (2026-12-12; current GitHub readback)
+
+The owner started O3 by replying "다음". The documentation changes rename the two runbooks to paper-host-operations-runbook.md and paper-host-health-guard.md and update their test references. PR #3527 remains Open / Draft and targets main; O2 PR #3525 is merged as cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb.
+
+Current main at this readback is 97f70a819ab355542e42c7e2ed7203590143ac98. Before recording this UI readback, PR #3527 head was f8f345212387c11d3d79252c271335f6976402a5; its base snapshot predates current main. No exact-head checks are claimed for the updated status record. Keep the PR Draft pending current-main/exact-head readiness and the OWNER merge decision.
+
+### Owner UI cleanup readback
+
+The GitHub Actions sidebar now shows the provider-neutral PAPER Host workflow names and no Oracle-named workflow registrations. Exact run-history filters each returned 0 results:
+
+- Oracle SSH Noauth Diagnostic
+- Oracle Connectivity Diagnostic
+- Oracle OCI Credential Diagnostic
+- Oracle Cloudflare Tunnel Diagnostic
+
+The OWNER performed any UI deletions. Codex only read the workflow list and run filters. This confirms those named diagnostic workflows/runs are absent from the UI; it does not establish that Oracle tenancy resources or other Cloudflare services are unused.
+
+Cloudflare retirement remains incomplete: current main still contains five Cloudflare workflows and apps/autopilot. S4a PR #3535 is Draft; S4b/S4c, repository-secret deletion, and external Cloudflare resource decisions remain separate. No host, secret, Cloudflare account, release, or deployment change was made. PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED remain unchanged.
