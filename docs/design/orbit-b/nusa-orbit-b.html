@@ -96,6 +96,26 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 .lock .ring{width:120px;height:120px;border-radius:50%;border:1.5px dashed #555;display:flex;align-items:center;justify-content:center;font:800 13px "JetBrains Mono",monospace;letter-spacing:2px;color:#BDBDBD}
 .kv{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #1c1c1c;font:400 14px "Noto Sans KR",system-ui}.kv span{color:#B3B3B3}.kv b{font:600 14px "Noto Sans KR",system-ui}
 .kv b.n{font:200 24px/1 Manrope,system-ui;letter-spacing:-1px}
+
+/* round 4 */
+.poster{position:relative;margin:26px -22px 0;background:#F4F4F2;color:#000;padding:26px 22px 22px}
+.poster .r{position:absolute;width:7px;height:7px;border-radius:50%;background:#BDBDBD}
+.poster .ttl{font:900 54px/.98 "Noto Sans KR",system-ui;letter-spacing:-2.5px;margin:0}
+.poster .ttl em{font-style:normal;color:#9a9a9a}
+.poster .meta{display:flex;justify-content:space-between;font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1px;text-transform:uppercase;margin:0 0 12px;color:#333}
+.poster canvas{display:block;width:100%;height:190px;margin:10px 0 6px}
+.poster p{margin:0;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#333}
+.kpi{margin:28px 0 0}
+.kpi .l{display:flex;justify-content:space-between;font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1.2px;color:var(--g);text-transform:uppercase}
+.kpi .n{font:200 68px/1 Manrope,system-ui;letter-spacing:-4px;margin:8px 0 4px}
+.kpi .n small{font:400 16px Manrope;letter-spacing:0;color:#BDBDBD;margin-left:6px}
+.hrs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 6px}.hrs i{width:9px;height:9px;border-radius:50%;background:var(--neo)}.hrs i.o{background:none;border:1px solid #444}
+.kpi .sub{font:400 12px "Noto Sans KR",system-ui;color:#B3B3B3}
+.radar{margin:30px 0 0;border-top:1px solid #1c1c1c;padding-top:16px}
+.radar canvas{display:block;width:100%;height:300px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font:400 11px "Noto Sans KR",system-ui;color:#B3B3B3;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tick{position:absolute;font:400 9px "JetBrains Mono",monospace;color:#8a8a8a}
 </style></head><body><div class="w">
 <div class="states" id="states"><button class="on" data-st="live">실제 상태</button><button data-st="load">불러오는 중</button><button data-st="stale">오래된 값</button><button data-st="off">연결 끊김</button></div>
 <div class="ph">
@@ -106,7 +126,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
  <div class="strip"><span>NUSA® / SYS-PAPER<br><span class="d">SRV F771FB1B ·····</span></span><span class="bc"></span><span>MODULE 02 · 판단<br><span class="d">PAPER ONLY</span></span></div>
  <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
  <div class="hero"><div class="glow"></div><canvas id="sph" width="900" height="680"></canvas>
-  <div class="ch tl"><span>02</span></div><div class="ch br"><span>04</span></div>
+  <div class="ch tl"><span>02</span></div><div class="ch br"><span>04</span></div><span class="tick" style="left:50%;top:6px;transform:translateX(-50%)">0.25×</span><span class="tick" style="right:30px;top:46%">R</span>
   <div class="cnt">오늘 판단 · 서버 집계</div></div>
  <div class="proc"><span class="p">시세.</span> <span class="b">판단.</span> <span class="a">주문. 체결.</span></div>
  <p class="lead">시세는 들어오고 있어요. 서버가 아직 판단을 내리지 않아 주문과 체결이 없어요.</p>
@@ -116,6 +136,20 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
   <div class="s a"><span class="n">주문<small>03 · 판단 뒤</small></span><span class="v">0</span><div class="more">판단이 없어서 주문도 없어요.</div></div>
   <div class="s a"><span class="n">체결<small>04 · 주문 뒤</small></span><span class="v">0</span><div class="more">주문이 없어서 체결도 없어요.</div></div>
  </div>
+
+ <div class="poster"><span class="r" style="left:10px;top:10px"></span><span class="r" style="right:10px;top:10px"></span><span class="r" style="left:10px;bottom:10px"></span><span class="r" style="right:10px;bottom:10px"></span>
+  <div class="meta"><span>02 / 04 · 판단</span><span>오늘</span></div>
+  <p class="ttl">판단.<br><em>0건.</em></p>
+  <canvas id="glyph0" width="840" height="380"></canvas>
+  <p>오늘 서버가 내린 판단 수예요. 0·1 동그라미로 그린 숫자는 실제 값(0)이고, 새 판단이 생기면 숫자가 바뀌어요.</p></div>
+ <div class="kpi"><div class="l"><span>시세 이벤트</span><span>서버 시작 후</span></div>
+  <div class="n">39,396<small>건</small></div>
+  <div class="hrs" id="hrs"></div>
+  <div class="sub">점 하나 = 서버가 켜진 뒤 1시간 · 12시간째 (시작 12월 11일 21:11 KST)</div></div>
+ <div class="radar"><div class="l" style="display:flex;justify-content:space-between;font:400 10.5px 'JetBrains Mono',monospace;letter-spacing:1.2px;color:#9A9A9A;text-transform:uppercase"><span>모듈 상태</span><span>통과 · 막힘 · 모름</span></div>
+  <canvas id="radar" width="840" height="600"></canvas>
+  <div class="legend"><span><i style="background:#C4F54A"></i>통과</span><span><i style="background:#F4F4F2"></i>막힘</span><span><i style="border:1px dashed #888"></i>알 수 없음</span></div>
+  <p class="cap" style="margin-top:8px">꼭짓점이 멀수록 정상이에요. 값의 크기가 아니라 상태(통과·막힘·모름)만 표시해요.</p></div>
  <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
   <div class="l">순손익 · 서버 공식 값</div><span class="big">알 수 없음</span><p>체결이 없어 아직 계산할 수 없어요. 0원으로 채우지 않아요.</p></div>
  <span class="btn">막힌 이유 보기 <svg width="22" height="12" viewBox="0 0 22 12"><g fill="#F4F4F2"><circle cx="2" cy="6" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="10" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="15" cy="2.5" r="1.4"/><circle cx="15" cy="9.5" r="1.4"/></g></svg></span>
@@ -239,7 +273,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 
 <div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
 </div>
-<ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
+<ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
 <li><b>뼈대</b>: Npay의 흑백과 아주 굵은 한글 제목, 점 4개 로고, 반전 알약(막힘), 모서리 점 흰 카드.</li>
 <li><b>구체</b>: Armadin의 먼지 입자 + Spherism의 단계 궤도 고리 4개(통과 초록, 막힘 흰 굵은 선, 대기 점선) + Npay의 0·1 동그라미 몇 개. 가운데 오늘 판단 수를 Airofit식 점 글자로.</li>
 <li><b>머리줄</b>: Sekke의 기술 표기(SYS-PAPER, 실제 서버 커밋, 바코드, MODULE 02 · 판단), Airofit의 /// 슬래시 라벨, Sentos의 조준선 꺾쇠와 작은 번호.</li>
@@ -263,6 +297,11 @@ let flipAt=0;
 function sphere(t){const W=C.width,H=C.height,cx=W/2,cy=H*.46,R=H*.36,a=t*.06;X.clearRect(0,0,W,H);
  // orbits behind
  ORB.forEach((o,i)=>{X.save();X.translate(cx,cy);X.rotate(o.r+t*.015*(i%2?-1:1));X.strokeStyle=o.s=='p'?'rgba(196,245,74,.8)':o.s=='b'?'rgba(244,244,242,.95)':'rgba(244,244,242,.2)';X.lineWidth=o.s=='b'?2.4:1.3;if(o.s=='a')X.setLineDash([3,7]);X.beginPath();X.ellipse(0,0,R*1.32,R*Math.abs(Math.sin(o.t))*1.05+6,0,0,6.3);X.stroke();X.setLineDash([]);X.restore()});
+ // value labels on the passed and blocked orbits (real values)
+ X.font='600 19px "JetBrains Mono",monospace';X.textBaseline='middle';
+ [['시세 39,396',ORB[0],'#C4F54A',-1],['판단 0 · 막힘',ORB[1],'#F4F4F2',1]].forEach(([txt,o,col,side])=>{const ang=o.r+t*.015*(o===ORB[1]?-1:1);const ex=cx+Math.cos(ang)*R*1.32*side,ey=cy+Math.sin(ang)*R*1.32*side;const lx=side<0?60:W-60;
+  X.strokeStyle=col;X.lineWidth=1;X.beginPath();X.moveTo(ex,ey);X.lineTo(lx,ey);X.stroke();
+  if(o===ORB[1]){const w=X.measureText(txt).width+16;X.fillStyle='#F4F4F2';X.fillRect(lx-w,ey-15,w,30);X.fillStyle='#000';X.textAlign='right';X.fillText(txt,lx-8,ey+1)}else{X.fillStyle=col;X.textAlign='left';X.fillText(txt,lx,ey-16)}});
  // dust
  for(const [x,y,z,s] of P){const q=rot([x,y,z],a),d=(q[2]+1)/2;X.fillStyle=`rgba(244,244,242,${(.06+.5*d)*s})`;const sz=1+1.4*d;X.fillRect(cx+q[0]*R*s,cy+q[1]*R*s,sz,sz)}
  // glyph circles
@@ -291,4 +330,27 @@ document.querySelectorAll('[data-go]').forEach(n=>n.addEventListener('click',()=
 
 document.querySelectorAll('#s0 .s').forEach(el=>el.addEventListener('click',()=>el.classList.toggle('open')));
 document.querySelectorAll('#states button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#states button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.body.className=b.dataset.st=='live'?'':'st-'+b.dataset.st});
+
+// --- round 4: glyph-circle digit (Npay), hour dots (Sekke), module radar (Lunda), orbit labels (Spherism) ---
+(function(){
+ const c=document.getElementById('glyph0'),x=c.getContext('2d');const M=['01110','10001','10011','10101','11001','10001','01110'];
+ function draw(t){x.clearRect(0,0,c.width,c.height);const cs=48,ox=c.width/2-2.5*cs,oy=c.height/2-3.5*cs;x.textAlign='center';x.textBaseline='middle';
+  for(let r=0;r<7;r++)for(let k=0;k<5;k++){const on=M[r][k]=='1',cx=ox+k*cs+cs/2,cy=oy+r*cs+cs/2,rad=cs*.42;
+   if(on){x.fillStyle='#000';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.fillStyle='#F4F4F2';x.font='700 22px Manrope';x.fillText(((r*5+k+Math.floor(t/1.4))%3==0)?'1':'0',cx,cy+1)}
+   else{x.strokeStyle='#C9C9C9';x.lineWidth=1.4;x.beginPath();x.arc(cx,cy,rad*.55,0,6.3);x.stroke()}}}
+ const hrs=document.getElementById('hrs');let h='';for(let i=0;i<24;i++)h+=i<12?'<i></i>':'<i class="o"></i>';hrs.innerHTML=h;
+ const R=document.getElementById('radar'),y=R.getContext('2d');
+ const AX=[['시세',1],['판단',0],['주문',null],['체결',null],['연구',1],['데이터',1]];
+ function radar(t){const W=R.width,H=R.height,cx=W/2,cy=H/2,rr=H*.36;y.clearRect(0,0,W,H);const n=AX.length;
+  for(let ring=1;ring<=3;ring++){y.strokeStyle='rgba(244,244,242,.12)';y.lineWidth=1;y.beginPath();for(let i=0;i<=n;i++){const a=-Math.PI/2+i*2*Math.PI/n,p=rr*ring/3;i?y.lineTo(cx+Math.cos(a)*p,cy+Math.sin(a)*p):y.moveTo(cx+Math.cos(a)*p,cy+Math.sin(a)*p)}y.stroke()}
+  const pts=AX.map(([nm,v],i)=>{const a=-Math.PI/2+i*2*Math.PI/n,val=v==null?.5:v==1?1:.12;return {a,nm,v,x:cx+Math.cos(a)*rr*val,y:cy+Math.sin(a)*rr*val,lx:cx+Math.cos(a)*(rr+40),ly:cy+Math.sin(a)*(rr+40),ax:cx+Math.cos(a)*rr,ay:cy+Math.sin(a)*rr}});
+  pts.forEach(p=>{y.strokeStyle='rgba(244,244,242,.18)';y.beginPath();y.moveTo(cx,cy);y.lineTo(p.ax,p.ay);y.stroke()});
+  // star shape like Lunda: curved between points
+  y.beginPath();pts.forEach((p,i)=>{const q=pts[(i+1)%n];if(!i)y.moveTo(p.x,p.y);const mx=(p.x+q.x)/2,my=(p.y+q.y)/2;y.quadraticCurveTo(cx+(mx-cx)*.55,cy+(my-cy)*.55,q.x,q.y)});y.closePath();
+  y.fillStyle='rgba(196,245,74,.16)';y.fill();y.strokeStyle='rgba(196,245,74,.9)';y.lineWidth=2;y.stroke();
+  y.font='600 22px "Noto Sans KR",system-ui';y.textAlign='center';y.textBaseline='middle';
+  pts.forEach(p=>{if(p.v==null){y.setLineDash([4,5]);y.strokeStyle='#888';y.beginPath();y.arc(p.x,p.y,9,0,6.3);y.stroke();y.setLineDash([]);y.fillStyle='#9A9A9A'}else if(p.v==1){y.fillStyle='#C4F54A';y.beginPath();y.arc(p.x,p.y,8,0,6.3);y.fill();y.fillStyle='#F4F4F2'}else{y.fillStyle='#F4F4F2';y.beginPath();y.arc(p.x,p.y,10,0,6.3);y.fill();y.fillStyle='#F4F4F2'}
+   y.fillText(p.nm,p.lx,p.ly)})}
+ function loop(ms){const t=matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms/1000;draw(t);radar(t);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
 </script></body></html>
