@@ -3,7 +3,11 @@ current_cloudflare_s4_design_20261212:
   status: DESIGN_DRAFT_WAITING_OWNER_APPROVAL
   branch: codex/wo-ops-20261212-cloudflare-s4-design
   base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
-  pull_request: PENDING
+  pull_request: 3534
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3534
+  pull_request_head_at_open: 7ea1208deef5867b719d692b470100cc2a8fe8a6
+  pull_request_state: OPEN_DRAFT
+  draft_pr_mergeable_at_open: false
   owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement."
   owner_confirmation:
     retirement_intent: RECORDED
