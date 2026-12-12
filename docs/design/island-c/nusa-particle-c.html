@@ -172,6 +172,9 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 body.st-off #s0 .flow,body.st-off #s0 .why,body.st-off #s0 .pnl{display:none}
 body.st-stale #s0 .flow b{opacity:.45}
 .hero .pill{left:auto;right:14px;top:auto;bottom:14px;transform:none}
+.state{margin:26px 0 0;font:200 30px/1.25 "Noto Sans KR",system-ui;letter-spacing:-1px}.state span{color:#7a7a7a}
+body.st-off #s0 .state{display:none}
+.hero .isl{left:20px;bottom:18px;font:500 12px "JetBrains Mono",monospace;letter-spacing:1.5px;color:rgba(244,244,242,.6)}
 </style></head><body><div class="w">
 <div class="states" id="states"><button class="on" data-st="live">실제 상태</button><button data-st="load">불러오는 중</button><button data-st="stale">오래된 값</button><button data-st="off">연결 끊김</button></div>
 <div class="states" id="demo" style="margin-top:6px"><button data-ev="d">예시: 판단 1건 생김</button><button data-ev="f">예시: 체결 1건 생김</button><button data-ev="x">비우기</button></div>
@@ -181,15 +184,10 @@ body.st-stale #s0 .flow b{opacity:.45}
 <section class="sc on" id="s0">
  <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">지금</div></div>
  <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
- <div class="hero"><canvas id="sph" width="900" height="680"></canvas><div class="pill"><b>PAPER</b>수집 중</div>
+ <div class="hero"><canvas id="sph" width="900" height="680"></canvas><div class="pill"><b>PAPER</b>수집 중</div><div class="isl">NUSA · 섬</div>
   </div>
- <div class="flow">
-  <div class="f p"><small>시세</small><b>39,396</b></div>
-  <div class="f x"><small>판단</small><b>0</b><em>막힘</em></div>
-  <div class="f a"><small>주문</small><b>0</b></div>
-  <div class="f a"><small>체결</small><b>0</b></div>
- </div>
- <p class="why">판단이 아직 없어서 주문·체결도 없어요. <span data-go="3">이유 보기 →</span></p>
+ <p class="state">시세를 받고 있어요.<br><span>아직 판단은 없어요.</span></p>
+ <p class="why"><span data-go="3">왜 판단이 없나요 →</span></p>
  <div class="pnl"><small>순손익</small><b>알 수 없음</b></div>
  <div class="stamp"><i></i>서버 집계 · 갱신 시각은 앱에서 실제 값</div>
 </section>
@@ -372,49 +370,45 @@ body.st-stale #s0 .flow b{opacity:.45}
 </div>
 
 </div>
-<ul class="note" style="max-width:480px;margin:18px auto"><b>섬C · 입자 (아이디어 2)</b><li>빛 입자 2,600개가 바다처럼 흘러가요(꼬리가 남아요).</li><li>섬은 입자가 모여서 생겨요. 그 단계가 실제로 일어났을 때만: 시세는 큰 연두 섬, 판단은 알갱이 몇 개(0 · 막힘), 주문·체결은 아직 열린 바다(점선 표시).</li><li>"예시" 버튼을 누르면 바다의 입자들이 판단·체결 자리로 헤엄쳐 모여 섬이 되고, 물결 고리가 퍼져요(예시, 실제 값 아님).</li><li>입자 수와 모양은 연출이에요. 실제 값은 라벨 숫자뿐이에요.</li></ul>
+<ul class="note" style="max-width:480px;margin:18px auto"><b>섬C · 입자 2회차</b><li>단계별 섬을 없애고, 섬 하나(NUSA 자체)를 입자로 그렸어요. 가운데가 높은 낮은 언덕 모양이고, 꼭대기로 갈수록 연두빛이에요.</li><li>바다 입자가 흐르다가 섬 가장자리에 닿으면 하얀 물거품이 됐다가 사라져요. 시세가 들어오고 있다는 느낌(연결이 끊기면 멈춤).</li><li>꼭대기의 작은 빈 원은 판단 자리예요. 지금은 판단이 없어서 비어 있어요. "예시" 버튼을 누르면 꼭대기에서 빛이 번져요(예시).</li><li>아래는 한 문장: "시세를 받고 있어요. 아직 판단은 없어요." 와 순손익 한 줄만.</li></ul>
 <script>
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- sphere ----------
 const C=document.getElementById('sph'),X=C.getContext('2d');
-// 섬C · 입자: light particles drift like the sea. An island is made of particles that gathered there, and only when that stage has
-// really happened. 시세 is a big lime island; 판단 a few grains (0, blocked); 주문 and 체결 are still open sea (dashed marks).
+// 섬C · 입자 2: one island, NUSA itself, made of light particles in a flowing sea. Free form, no stage layout.
+// Market data arriving = sea particles wash up on the shore. A decision (none yet) would light the peak; until then it stays dark.
 let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const IS=[{k:'시세',x:.27,y:.50,r:.17,n:1100,col:[196,245,74],val:'39,396'},{k:'판단',x:.58,y:.36,r:.07,n:45,col:[244,244,242],val:'0 · 막힘'},
- {k:'주문',x:.78,y:.64,r:.08,n:0,col:[244,244,242],val:'—'},{k:'체결',x:.50,y:.80,r:.09,n:0,col:[244,244,242],val:'—'}];
-IS.forEach(i=>{i.h=[...Array(5)].map(()=>[rnd()*6.28,.08+rnd()*.12,2+Math.floor(rnd()*3)])});
-function inside(i){const a=rnd()*6.283;let m=1;for(const [ph,am,f] of i.h)m+=am*Math.sin(a*f+ph);const r=Math.sqrt(rnd())*m;return [Math.cos(a)*r,Math.sin(a)*r*.8]}
-const N=2600,PS=[];for(let q=0;q<N;q++)PS.push({x:rnd(),y:rnd(),isl:-1,tx:0,ty:0,s:.6+rnd()*1.2});
-function assign(k,count){let c=0;for(const p of PS){if(c>=count)break;if(p.isl==-1){p.isl=k;const [dx,dy]=inside(IS[k]);p.tx=dx;p.ty=dy;c++}}}
-IS.forEach((i,k)=>assign(k,i.n));
-// start the 시세 island already formed
-PS.forEach(p=>{if(p.isl==0){p.x=IS[0].x+p.tx*IS[0].r;p.y=IS[0].y+p.ty*IS[0].r*1.3}});
-const HUBS={length:0};let NOW=0;const RIP=[];
-function spawn(kind,t){const k=kind=='f'?3:1;assign(k,160);if(kind=='f'){assign(2,90);IS[2].n+=90}IS[k].n+=160;RIP.push([k,t]);HUBS.length++}
-const _clear=()=>{PS.forEach(p=>{if(p.isl>=2||p.isl==1)p.isl=-1});assign(1,45);IS[1].n=45;IS[2].n=0;IS[3].n=0;HUBS.length=0};
-function flow(x,y,t){return Math.sin(y*6+t*.35)*.6+Math.cos(x*4-t*.2)*.4+Math.sin((x+y)*9+t*.5)*.25}
-let last=0;
+const HARM=[...Array(6)].map(()=>[rnd()*6.28,.05+rnd()*.1,2+Math.floor(rnd()*4)]);
+const rim=(a,t)=>{let m=1;for(const [ph,am,f] of HARM)m+=am*Math.sin(a*f+ph+t*.05);return m};
+const N=4200,PS=[];
+for(let q=0;q<N;q++){const land=q<2400;const a=rnd()*6.283,r=land?Math.sqrt(rnd()):0;PS.push({land,a,r,h:land?Math.pow(1-r,1.6):0,x:rnd(),y:rnd(),s:.5+rnd()*1.3,w:0})}
+const HUBS={length:0};let NOW=0,FLARE=[];
+function spawn(kind,t){FLARE.push([t,kind]);HUBS.length++}
+const _clear=()=>{FLARE=[];HUBS.length=0};
+function flow(x,y,t){return Math.sin(y*5+t*.3)*.7+Math.cos(x*3.5-t*.18)*.5+Math.sin((x-y)*8+t*.45)*.3}
+let last=0,wash=0;
 function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientHeight*2);if(dw&&dh&&(C.width!==dw||C.height!==dh)){C.width=dw;C.height=dh}}
  const W=C.width,H=C.height,dt=Math.min(.05,Math.max(0,t-last));last=t;NOW=t;
- // trails: fade the previous frame instead of clearing
- X.globalCompositeOperation='destination-out';X.fillStyle='rgba(0,0,0,.22)';X.fillRect(0,0,W,H);X.globalCompositeOperation='source-over';
- const asp=H/W;
+ X.globalCompositeOperation='destination-out';X.fillStyle='rgba(0,0,0,.2)';X.fillRect(0,0,W,H);X.globalCompositeOperation='source-over';
+ const cx=W*.5,cy=H*.56,R=Math.min(W,H)*.34;
+ // market data washes ashore: a steady trickle (data is arriving); stopped when offline
+ const off=document.body.classList.contains('st-off');
  for(const p of PS){
-  if(p.isl<0){const a=flow(p.x,p.y,t);p.x+=Math.cos(a)*.022*dt*2;p.y+=Math.sin(a)*.012*dt*2;if(p.x>1.02)p.x=-.02;if(p.x<-.02)p.x=1.02;if(p.y>1.02)p.y=-.02;if(p.y<-.02)p.y=1.02;
-   X.fillStyle=`rgba(130,215,228,${.16+.22*p.s/1.8})`;X.fillRect(p.x*W,p.y*H,p.s*1.3,p.s*1.3)}
-  else{const i=IS[p.isl],gx=i.x+p.tx*i.r+Math.sin(t*1.3+p.s*9)*.002,gy=i.y+p.ty*i.r/asp*.62+Math.cos(t*1.1+p.s*7)*.002;p.x+=(gx-p.x)*Math.min(1,dt*1.6);p.y+=(gy-p.y)*Math.min(1,dt*1.6);
-   const d=Math.hypot(gx-p.x,gy-p.y),[r,g,b]=i.col;X.fillStyle=`rgba(${r},${g},${b},${.55+.4*(1-Math.min(1,d*8))})`;X.fillRect(p.x*W,p.y*H,p.s*1.8,p.s*1.8)}}
- // ripples when an island gains particles
- for(const [k,r0] of RIP){const a=t-r0;if(a<2){const i=IS[k];X.strokeStyle=`rgba(${i.col.join(',')},${.7*(1-a/2)})`;X.lineWidth=1.5;X.beginPath();X.ellipse(i.x*W,i.y*H,(i.r+a*.08)*W,(i.r+a*.08)*W*.62,0,0,6.3);X.stroke()}}
- // labels (redrawn in a cleared band so trails do not smear the text)
- X.textAlign='center';X.textBaseline='middle';
- IS.forEach((i,n)=>{const cx=i.x*W,cy=i.y*H,ly=cy-i.r*W*.62-30,open=i.n==0;
-  if(open){X.setLineDash([3,6]);X.strokeStyle='rgba(244,244,242,.5)';X.lineWidth=1.3;X.beginPath();X.ellipse(cx,cy,i.r*W*.8,i.r*W*.5,0,0,6.3);X.stroke();X.setLineDash([])}
-  X.clearRect(cx-70,ly-30,140,56);
-  X.font='700 22px "Noto Sans KR",system-ui';X.fillStyle=open?'rgba(244,244,242,.6)':'#F4F4F2';X.fillText(i.k,cx,ly-12);
-  const v=n==1?(i.n>45?'예시':i.val):n>1?(open?'—':'예시'):i.val;X.font='500 17px "JetBrains Mono",monospace';
-  if(n==1&&i.n<=45){const w=X.measureText(v).width+14;X.fillStyle='#F4F4F2';X.fillRect(cx-w/2,ly+1,w,24);X.fillStyle='#000'}else X.fillStyle=n==0?'#C4F54A':'rgba(244,244,242,.7)';
-  X.fillText(v,cx,ly+13)});
+  if(p.land){const m=rim(p.a,t),rr=p.r*m*R,bob=Math.sin(t*.9+p.a*3)*2;
+   const x=cx+Math.cos(p.a)*rr,y=cy+Math.sin(p.a)*rr*.55-p.h*R*.16+bob;   // a low mound: higher toward the centre
+   const lit=.35+.6*p.h;X.fillStyle=`rgba(${Math.round(150+46*p.h)},${Math.round(215+30*p.h)},${Math.round(200-126*p.h)},${lit})`;X.fillRect(x,y,p.s*1.9,p.s*1.9)}
+  else{const a=flow(p.x,p.y,t);p.x+=Math.cos(a)*.03*dt;p.y+=Math.sin(a)*.016*dt;
+   // shoreline pull: sea grains near the island drift in and become foam, then are released
+   const dx=p.x*W-cx,dy=(p.y*H-cy)/.55,d=Math.hypot(dx,dy),edge=rim(Math.atan2(dy,dx),t)*R;
+   if(!off&&d<edge*1.18&&d>edge*.98){p.w=Math.min(1,p.w+dt*3)}else p.w=Math.max(0,p.w-dt*2);
+   if(d<edge*.98){p.x=rnd();p.y=rnd()<.5?-.02:1.02;p.w=0}
+   if(p.x>1.02)p.x=-.02;if(p.x<-.02)p.x=1.02;if(p.y>1.02)p.y=-.02;if(p.y<-.02)p.y=1.02;
+   X.fillStyle=p.w>.1?`rgba(225,250,252,${.3+.6*p.w})`:`rgba(110,200,215,${.12+.2*p.s/1.8})`;X.fillRect(p.x*W,p.y*H,p.s*1.2,p.s*1.2)}}
+ // the peak: dark until a decision exists (real state: 0). Example flares from the buttons.
+ const px=cx,py=cy-R*.2;
+ X.strokeStyle='rgba(244,244,242,.5)';X.lineWidth=1.2;X.beginPath();X.arc(px,py,7,0,6.3);X.stroke();
+ for(const [t0,k] of FLARE){const a=t-t0;if(a<3){const g=X.createRadialGradient(px,py,0,px,py,R*.9*(.3+a/3));const c=k=='f'?'196,245,74':'244,244,242';g.addColorStop(0,`rgba(${c},${.6*(1-a/3)})`);g.addColorStop(1,`rgba(${c},0)`);X.fillStyle=g;X.beginPath();X.arc(px,py,R*.9*(.3+a/3),0,6.3);X.fill()}}
+ if(FLARE.length){X.fillStyle='#F4F4F2';X.beginPath();X.arc(px,py,5,0,6.3);X.fill()}
 }
 // ---------- contour lines (records) ----------
 const CT=document.getElementById('ct'),CX=CT.getContext('2d');
