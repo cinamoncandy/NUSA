@@ -171,6 +171,10 @@ export const aiIslandPalette = Object.freeze({
   glassEdgeMid: "rgba(191,233,255,0.08)",
   glassEdgeFar: "rgba(191,233,255,0.30)",
   /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
+  /** Liquid glass (owner 2026-12-12): a bright specular catch at the top left, a soft diagonal light streak and a faint lower rim, all white. */
+  glassSpecular: "rgba(255,255,255,0.30)",
+  glassStreak: "rgba(255,255,255,0.07)",
+  glassRimLow: "rgba(255,255,255,0.07)",
   glassBodyLit: "rgba(255,255,255,0.10)",
   glassBodyMid: "rgba(255,255,255,0.015)",
   glassBodyFar: "rgba(143,211,242,0.06)",
