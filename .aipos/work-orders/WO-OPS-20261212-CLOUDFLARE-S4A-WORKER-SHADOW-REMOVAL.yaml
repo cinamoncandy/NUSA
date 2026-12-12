@@ -21,6 +21,7 @@ scope:
   - "scripts/release-control-gate.js: remove the Worker decision input/output; keep all audited-file identity, duplicate-key, HOLD/freeze, stale-base, and two-read checks."
   - ".github/workflow-authority-map.json: remove the now-unused id-token write grant."
   - "tests/release-control-gate.test.js and tests/autopilot-deterministic-audit-release.test.js: assert file-only gate behavior and absence of Worker calls."
+  - "scripts/release-control-rehearsal.js and tests/release-control-rehearsal.test.js: keep audited-file refusal cases and treat legacy Worker inputs as ignored controls."
   - "Delete scripts/release-control-worker-shadow.js and tests/release-control-worker-shadow.test.js."
 not_changed:
   - "No deterministic gate thresholds, policy values, status invalidation, exact-head/base controls, merge flow, or no-bypass protection."
@@ -30,6 +31,7 @@ acceptance:
   - "The canonical release workflow still evaluates the same audited Git control file twice at each existing gate and compares main after the second read."
   - "The gate helper has no Worker input, output, or network path; only the Git file can determine CLEAR/BLOCK."
   - "The release job no longer requests id-token:write for the removed shadow."
+  - "The dispatch-only offline rehearsal still blocks all audited-file refusal cases and treats legacy Worker inputs as non-authoritative."
   - "The change remains a Draft PR until exact-head CI, independent review, and OWNER merge approval."
 validation_status: NOT_RUN_IN_THIS_TURN
 safety:
