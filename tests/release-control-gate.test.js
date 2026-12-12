@@ -1,7 +1,7 @@
 "use strict";
 
-// The twelve rehearsal cases of docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md section 3 that are decisions of the gate itself
-// (cases 11 and the workflow glue are checked in the workflow and in the first real run). Each case must BLOCK, never pass.
+// Gate-decision cases from docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md section 3.
+// Workflow-only case 11 is checked in the workflow; S4a retires case 12's Worker shadow refusal.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
