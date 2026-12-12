@@ -32,8 +32,7 @@ Precondition 0.8 below is new.
 
 ## The host (corrected 2026-11-15)
 
-The PAPER host is **Datascale**, not Oracle (owner statement 2026-11-15). Paths, scripts and workflows still carry the old name (`deploy/oracle/`, `oracle-paper-release.yml`, `oracle-host-diagnose.yml`) and are kept; only
-this description changes. A read-only host diagnosis on 2026-11-15 (run 43656493322, runner `nusa-paper-host-datascale`) read: 4 CPUs, about 7.9 GB memory (about 7.1 GB available), root disk 77 GB with 33% used (52 GB free), load 0.
+The PAPER host is **Datascale**, not Oracle (owner statement 2026-11-15). O2 renamed the active workflows on 2026-12-12 to `paper-host-release.yml`, `paper-host-diagnose.yml` and `paper-host-forward-records.yml`; the runner label remains `nusa-paper-host`. Host install paths and helper scripts still carry legacy names such as `deploy/oracle/`. A read-only host diagnosis on 2026-11-15 (run 43656493322, runner `nusa-paper-host-datascale`) read: 4 CPUs, about 7.9 GB memory (about 7.1 GB available), root disk 77 GB with 33% used (52 GB free), load 0.
 That is not the "1 vCPU, 954 MB, 90% used" host measured in October, so statements in older documents that rest on it (memory floors for the Codex runner, startup stalls, the release backup time, the disk headroom)
 must be re-measured before they are relied on; this runbook keeps its conditions and re-reads the host in precondition 0.3. The deployed build was `324768cd` (PR 3107), `nusa.service` inactive, `nusa-autopilot.service` active; that build does not contain
 the `NUSA_PAPER_ORDER_PATH` switch. The owner can reach the host by SSH. The name `nusa-api.duckdns.org` (the phone origin) resolved to `165.140.21.228` on 2026-11-15 and the owner confirmed that this is the Datascale address, so the phone path no longer depends on the old Oracle instance. Still open before the Oracle account or instance is ended: data and backups that exist only there, and any runner still registered from there (the agent cannot read the runner list).
@@ -119,8 +118,8 @@ Recommendation: O1, because it removes the old build from the picture entirely, 
 
 ## Stage A: collection ON, order path OFF (resumes research data, no orders)
 
-1. Owner approves dispatching `oracle-paper-release.yml` for the exact SHA, knowing it starts the service (see above).
-2. After the release reports success, the agent reads the state (read-only `oracle-host-diagnose.yml` with `health_only`).
+1. Owner approves dispatching `paper-host-release.yml` (`PAPER Host Release`) for the exact SHA, knowing it starts the service (see above).
+2. After the release reports success, the agent reads the state (read-only `paper-host-diagnose.yml` (`PAPER Host Diagnose`) with `health_only`).
 3. Three different kinds of evidence are needed; none replaces another:
    - **Structure:** the running build has the switch and the env value is `OFF` (diagnose output of the build SHA; no order boundary exists, from the code and `tests/cloud-runtime-order-path-switch.test.js`).
    - **Behaviour:** an attempt that would produce an order does not. The decision-driven test now exists (PR #3120: `tests/cloud-runtime-order-path-switch-e2e.test.js`, ON control produces a FILL, OFF produces none). Stage A stays BLOCKED until that test has passed in exact-head CI AND is contained in the release SHA that Stage A deploys. Its scope is the tick-driven path of the CURRENT build; it does not cover every order entry point and it is not proof for the previous (rollback target) build, which is condition 0.5.
@@ -174,7 +173,7 @@ LIVE trading or any real-money authority, changing risk, threshold, capital or w
 
 ## Stage A readings (2026-11-15, KST; collection ON, order path OFF, build 97109e88)
 
-Source: read-only `oracle-host-diagnose.yml` (health_only), no host command by the owner. Service started 15:29:32 KST.
+Historical source: read-only `Oracle Host Diagnose` (`oracle-host-diagnose.yml` at the time; renamed to `paper-host-diagnose.yml` in O2), `health_only`; no host command by the owner. Service started 15:29:32 KST.
 
 | Reading | paperOrderCount | paperFillCount | decisionCount | eventCount | orderBookSamples | tradeTicks | State |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-const text = fs.readFileSync(".github/workflows/oracle-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
+const text = fs.readFileSync(".github/workflows/paper-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
 
 test("the host diagnosis is dispatch-only, read-only and secret-free", () => {
   assert.match(text, /^on:\n  workflow_dispatch:\n    inputs:\n      health_only:\n/m);
@@ -67,8 +67,8 @@ test("log output is bounded and redacted, and a separate concurrency group avoid
   assert.match(text, /tail -80/);
   assert.match(text, /redact\(\)/);
   assert.match(text, /\[hex\]/);
-  assert.match(text, /group: oracle-host-diagnose/);
-  assert.doesNotMatch(text, /group: oracle-paper-release/);
+  assert.match(text, /group: paper-host-diagnose/);
+  assert.doesNotMatch(text, /group: paper-host-release/);
 });
 
 test("the diagnosis does not walk the release directory, so it cannot load the host it measures", () => {
