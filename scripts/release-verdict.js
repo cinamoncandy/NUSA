@@ -1,5 +1,5 @@
 "use strict";
-// Pure verdict for the Oracle PAPER release workflow (docs/NUSA_C4_RELEASE_THROUGH_CONTROLLER_DESIGN_2026-11-16.md 3.3).
+// Pure verdict for the PAPER Host Release workflow (docs/NUSA_C4_RELEASE_THROUGH_CONTROLLER_DESIGN_2026-11-16.md 3.3).
 // Read-only. A run counts as a deployment ONLY when every fact agrees; a missing fact is "not deployed", never success.
 // 2026-11-16 19:38 KST: the run ended with conclusion success while every host step was skipped because protected main moved.
 const SHA = /^[0-9a-f]{40}$/;

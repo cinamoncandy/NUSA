@@ -1,4 +1,4 @@
-name: Oracle Host Diagnose
+name: PAPER Host Diagnose
 
 # READ-ONLY host diagnosis for the owner, who has no shell access to the PAPER host. Dispatch by hand only.
 # It prints disk, memory, file ownership/size, service state and a redacted, bounded slice of recent
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: oracle-host-diagnose
+  group: paper-host-diagnose
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          # Why: three Oracle activations rolled back because PAPER startup phases took 6-48 s on a 1-vCPU host that also runs
+          # Why: three PAPER host activations rolled back because startup phases took 6-48 s on a 1-vCPU host that also runs
           # the runner, research and autopilot. This records CPU/I/O pressure and the busiest processes so a startup
           # failure can be compared with a quiet reading. Reads /proc and one `ps`; writes nothing, calls nothing external.
           out="$({

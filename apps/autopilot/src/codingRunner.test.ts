@@ -567,7 +567,7 @@ describe("coding runner", () => {
 
   it("blocks governance and unknown workflows before spending coding remediation attempts", async () => {
     const cases = [
-      { path: ".github/workflows/oracle-paper-release.yml", name: "Oracle PAPER Release", workflowId: 360101484, code: "RELEASE_BLOCKED", failureClass: "RELEASE_BLOCKED" },
+      { path: ".github/workflows/paper-host-release.yml", name: "PAPER Host Release", workflowId: 360101484, code: "RELEASE_BLOCKED", failureClass: "RELEASE_BLOCKED" },
       { path: ".github/workflows/autopilot-deterministic-audit-release.yml", name: "Autopilot Deterministic Audit Release", workflowId: 348514628, code: "AUDIT_BLOCKED", failureClass: "AUDIT_BLOCKED" },
       { path: ".github/workflows/autopilot-cloudflare-deploy.yml", name: "Autopilot Cloudflare Deploy", workflowId: 344586670, code: "DEPLOYMENT_FAILURE", failureClass: "DEPLOYMENT_FAILURE" },
       { path: ".github/workflows/credential-preflight.yml", name: "Credential Preflight", workflowId: 123456789, code: "PERMISSION_FAILURE", failureClass: "PERMISSION_FAILURE" },
