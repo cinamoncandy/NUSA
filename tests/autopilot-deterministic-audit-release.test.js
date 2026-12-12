@@ -231,25 +231,12 @@ test("a transient GitHub API failure in the merge step retries instead of ending
   assert.match(merge, /\[ "\$base" = "\$AUDITED_BASE" \]/, "the read-back still requires the audited base");
 });
 
-test("S3b Worker checks are read-only shadow observations and never fail the release job", () => {
+test("S4a removes the Worker shadow and OIDC permission from canonical Release", () => {
   const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
-  const shadowSteps = releaseJob.split(/\r?\n      - name: /).filter((step) => step.startsWith("Read reversed Worker release-control shadow"));
-  assert.equal(shadowSteps.length, 2);
-  for (const step of shadowSteps) {
-    assert.match(step, /continue-on-error: true/);
-    assert.match(step, /timeout-minutes: 1/);
-    assert.match(step, /\?ref=\$AUDITED_BASE/);
-    assert.match(step, /env -i PATH="\$PATH"/);
-    assert.doesNotMatch(step, /exit 1|release_authority_token|secrets\./);
-  }
-  assert.match(releaseJob, /id: worker_check_1/);
-  assert.match(releaseJob, /id: worker_check_2/);
-  assert.match(releaseJob, /Enforce authoritative release-control gate 1 from audited base/);
-  assert.match(releaseJob, /Enforce authoritative release-control gate 2 from audited base before merge/);
-  assert.match(releaseJob, /WORKER_DECISION/);
-  assert.match(fs.readFileSync("scripts/release-control-worker-shadow.js", "utf8"), /decision=\$\{decision\}/);
-  // The existing Worker endpoint is still called only as a reversed shadow.
-  assert.equal((releaseJob.match(/nusa-autopilot\.desporin12\.workers\.dev\/control-plane\/release-check/g) || []).length, 2);
+  assert.doesNotMatch(releaseJob, /workers\.dev|NUSA_RELEASE_CONTROL_URL|release-control-worker-shadow|RELEASE_CONTROL_WORKER_SHADOW|WORKER_DECISION|worker_check_[12]|id-token:\s*write/);
+  assert.equal((releaseJob.match(/Enforce authoritative release-control gate [12]/g) || []).length, 2);
+  assert.match(releaseJob, /config\/release-control\.json:first\.json/);
+  assert.match(releaseJob, /config\/release-control\.json:second\.json/);
 });
 
 test("S3b reads the audited base twice at each gate and compares main after the second read", () => {
@@ -273,17 +260,15 @@ test("S3b reads the audited base twice at each gate and compares main after the 
   assert.match(releaseJob, /state=failure/);
   const revoke = releaseJob.indexOf("Revoke any prior same-head release authorization before gates");
   const reverify = releaseJob.indexOf("Re-verify expected head and audited base");
-  const worker1 = releaseJob.indexOf("Read reversed Worker release-control shadow 1");
   const gate1 = releaseJob.indexOf("Enforce authoritative release-control gate 1");
   const publish = releaseJob.indexOf("Publish exact-head release authorization");
-  const worker2 = releaseJob.indexOf("Read reversed Worker release-control shadow 2");
   const gate2 = releaseJob.indexOf("Enforce authoritative release-control gate 2");
   const mint = releaseJob.indexOf("Mint dedicated release authority token");
   const reverifyAuthorization = releaseJob.indexOf("Re-verify authorization is still current before merge");
   const merge = releaseJob.indexOf("Canonical expected-head merge");
   const authorizeStep = releaseJob.slice(publish, reverifyAuthorization);
   assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
-  assert.ok(reverify >= 0 && reverify < revoke && revoke < worker1 && worker1 < gate1 && gate1 < worker2 && worker2 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge);
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < gate1 && gate1 < publish && publish < gate2 && gate2 < mint && mint < reverifyAuthorization && reverifyAuthorization < merge);
 });
 
 test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {
