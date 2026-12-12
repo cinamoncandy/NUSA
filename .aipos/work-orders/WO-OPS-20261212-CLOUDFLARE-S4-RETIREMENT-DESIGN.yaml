@@ -1,0 +1,134 @@
+id: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
+title: "Design: retire remaining Cloudflare Worker and repository integrations"
+status: IN_PROGRESS
+created: 2026-12-12
+assignee: codex
+reviewer: independent non-author review or the currently owner-accepted independent-AI review fallback
+authority_impact: none
+owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement. This authorizes preparation of this S4 design Draft PR. It does not authorize merging, deploying, reading secrets, deleting repository secrets, or changing the Cloudflare account."
+owner_confirmation:
+  retirement_intent: "OWNER requested retirement of Cloudflare repository/runtime integrations and replied '알아서해' when asked whether to approve the concrete design and confirm Worker non-use."
+  delegated_decision: "Proceed with a Draft PR removing only the in-repository Worker shadow. The reply authorizes the retirement step; it does not establish that Cloudflare DNS, domains, storage, billing, or the whole account are unused."
+  cloudflare_account_scope: "DNS, domain, storage, and billing use are not established by this repository review; do not cancel the account or other services based on this work order."
+design_status: OWNER_DELEGATED_PROCEED_WITH_S4A
+draft_pr: 3534
+draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3534
+draft_pr_branch: codex/wo-ops-20261212-cloudflare-s4-design
+draft_pr_base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+draft_pr_head_at_open: 7ea1208deef5867b719d692b470100cc2a8fe8a6
+draft_pr_status: OPEN_DRAFT
+s4a_draft_pr: 3535
+s4a_draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3535
+s4a_draft_pr_status: OPEN_DRAFT
+blocked_by:
+  - "S4a stays Draft until exact-head CI and the authorized independent review path complete; OWNER retains the merge decision."
+  - "S4b/S4c require their own work orders and a fresh dependency/reference inventory after S4a merges."
+  - "Repository secret deletion and any Cloudflare account/resource deletion are OWNER-only."
+prerequisites:
+  s3b:
+    merged_commit: a1b17042facd66aaacab965a592f37768c6d7472
+    merged_at: 2026-12-10T10:32:58Z
+    boundary: "Git release-control file is authoritative; Worker remains a read-only reversed shadow and cannot grant authority."
+  shadow_evidence:
+    workflow: .github/workflows/autopilot-deterministic-audit-release.yml
+    workflow_id: 348514628
+    counted_at_utc: "2026-12-12T14:02:05Z"
+    counted_window_start_utc: "2026-12-10T10:32:57Z"
+    eligible_decisions: 23
+    eligibility_rule: "Count a post-S3b workflow run once only when the completed release job log contains two RELEASE_CONTROL_WORKER_SHADOW decision=CLEAR observations. Count failed/cancelled jobs only when both observations precede termination. Exclude skipped jobs, in-progress runs, and records with missing log evidence."
+    excluded_summary: "34 matching run records were read in the window: 8 skipped release jobs, 1 in progress, 2 terminal jobs without two verified CLEAR observations, and 23 eligible decisions."
+    eligible_runs:
+  - id: 48980781523
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48980781523
+    final_job_outcome: "success"
+  - id: 48970660512
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48970660512
+    final_job_outcome: "success"
+  - id: 48952441302
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48952441302
+    final_job_outcome: "success"
+  - id: 48950740199
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48950740199
+    final_job_outcome: "success"
+  - id: 48945792162
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48945792162
+    final_job_outcome: "success"
+  - id: 48940180009
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48940180009
+    final_job_outcome: "success"
+  - id: 48927597529
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48927597529
+    final_job_outcome: "success"
+  - id: 48845778460
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48845778460
+    final_job_outcome: "success"
+  - id: 48842252314
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48842252314
+    final_job_outcome: "success"
+  - id: 48838901569
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48838901569
+    final_job_outcome: "success"
+  - id: 48825110965
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48825110965
+    final_job_outcome: "failure after both CLEAR"
+  - id: 48796801474
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48796801474
+    final_job_outcome: "success"
+  - id: 48698290679
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48698290679
+    final_job_outcome: "success"
+  - id: 48673124105
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48673124105
+    final_job_outcome: "success"
+  - id: 48670254693
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48670254693
+    final_job_outcome: "success"
+  - id: 48584649725
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48584649725
+    final_job_outcome: "failure after both CLEAR"
+  - id: 48574677412
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48574677412
+    final_job_outcome: "success"
+  - id: 48570018485
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48570018485
+    final_job_outcome: "success"
+  - id: 48567838350
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48567838350
+    final_job_outcome: "success"
+  - id: 48561907306
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48561907306
+    final_job_outcome: "failure after both CLEAR"
+  - id: 48555582959
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48555582959
+    final_job_outcome: "failure after both CLEAR"
+  - id: 48547633342
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48547633342
+    final_job_outcome: "failure after both CLEAR"
+  - id: 48544232020
+    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48544232020
+    final_job_outcome: "cancelled after both CLEAR"
+objective: "Define a staged, fail-closed retirement plan for the remaining Cloudflare Worker shadow, five Cloudflare Actions workflows, and Cloudflare-only Autopilot code without weakening the Git release-control gate or disturbing unrelated services."
+implementation_phases:
+  - id: S4a
+    scope: "Remove the read-only Worker shadow client and both shadow invocations from the deterministic release workflow. Preserve the Git file gate and all exact-main, exact-head, stale-run, freeze/HOLD, status invalidation, and no-bypass checks."
+    acceptance: "Release-control behavior remains fully determined by the audited Git control file; no Worker request, decision, or Cloudflare URL remains in the execution path."
+  - id: S4b
+    scope: "Delete the five Cloudflare Actions workflows: autopilot-cloudflare-credential-preflight.yml, autopilot-cloudflare-deploy.yml, autopilot-cloudflare-promote.yml, autopilot-cloudflare-runtime-proof.yml, and cloudflare-deployment-readiness.yml. Update workflow authority inventory, tests, active docs, and dispatch/readiness references."
+    acceptance: "No remaining workflow references a deleted Cloudflare workflow or requires CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN. Do not inspect secret values."
+  - id: S4c
+    scope: "Remove Cloudflare-only Worker/sandbox code under apps/autopilot and its Cloudflare-specific build/dependency/configuration files only after a fresh import/reference inventory proves the files are not shared."
+    acceptance: "The normal application build and all retained callers/tests no longer depend on Cloudflare-only code; historical audit/work-order records remain intact."
+  - id: OWNER
+    scope: "After the last workflow/code reference is removed and verified, OWNER removes repository secrets by name and separately inventories any Cloudflare DNS/domain/Worker/Durable Object/storage/billing resources before deciding what to delete."
+    acceptance: "No agent reads, prints, rotates, or deletes secret values; no agent deploys, promotes, deletes, or cancels Cloudflare account resources."
+sequence: "One implementation phase per work order, branch, and Draft PR. S4a must precede S4b and S4c. S4b must be merged and reference-checked before the OWNER removes repository secrets. S4c follows a dependency inventory and may be split further if shared code is found."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+not_changed:
+  - "No Cloudflare deploy, promotion, Worker call, account setting, secret value, host, order, capital, risk limit, or authority threshold."
+  - "No deletion of historical work orders, audit records, or workflow run history as part of S4."
