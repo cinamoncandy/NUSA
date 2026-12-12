@@ -89,7 +89,7 @@ test("a threshold stall separates direct attribution from the active correlation
   assert.equal(monitor.snapshot().eventLoopMaxStallActiveWorkName, "RESEARCH_MANIFEST_BUILD", "the maximum keeps its active correlation label");
   assert.equal(monitor.snapshot().lastEventLoopStallWorkName, "UNATTRIBUTED");
   assert.equal(monitor.snapshot().lastEventLoopStallActiveWorkName, "IDLE");
-  assert.deepEqual(monitor.snapshot().eventLoopStallCountByWork, workCounts({ RESEARCH_MANIFEST_BUILD: 1, UNATTRIBUTED: 1 }));
+  assert.deepEqual(monitor.snapshot().eventLoopStallCountByWork, workCounts({ UNATTRIBUTED: 2 }));
   assert.deepEqual(monitor.snapshot().eventLoopStallCountByActiveWork, activeWorkCounts({ RESEARCH_MANIFEST_BUILD: 1, IDLE: 1 }));
   assert.equal(events[1].workName, "UNATTRIBUTED");
 });

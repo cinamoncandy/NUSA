@@ -43,4 +43,5 @@ Keep Draft PR #3523 open for the owner's decision. Do not request a non-author r
 - Added `eventLoopStallCountByActiveWork`, `lastEventLoopStallActiveWorkName`, and `eventLoopMaxStallActiveWorkName` for fixed-label overlap/correlation. The health sanitizer allowlists the work labels and `IDLE`; arbitrary strings and invalid counts are dropped. `GAP_FILL_RUN` therefore shows overlap without being presented as cause.
 - Replaced previous-label restoration with tokenized active scopes. A non-LIFO completion removes only its own scope; added a synthetic regression for the A-finishes-before-B case.
 - Added monitor and `/health` regressions for async `GAP_FILL_RUN` overlap, direct synchronous attribution, active/cause separation, unknown values, and max-label retention. Performance impact is not measured; there were no yield, scheduling, I/O, or trading changes.
+- First reviewer-follow-up CI run `48922053073` found that one test still counted a second uncovered stall under the active manifest label. Corrected its expectation to count both uncovered stalls as `UNATTRIBUTED`.
 - Fresh exact-head CI for the reviewer follow-up is pending.
