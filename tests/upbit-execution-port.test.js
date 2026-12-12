@@ -342,5 +342,9 @@ test("explicit opt-in cannot sign or transmit any mutation, including direct tra
   await assert.rejects(client.createOrderMutation({ market: "KRW-BTC", identifier: "client-order-1", side: "ask", ord_type: "market", volume: "1" }), { name: "LiveMutationDisabledError" });
   await assert.rejects(client.cancelOrderMutation({ uuid: "upbit-order-1" }), { name: "LiveMutationDisabledError" });
   await assert.rejects(client.request("/v1/order", {}, undefined, "DELETE"), { name: "LiveMutationDisabledError" });
+  const port = new UpbitExchangeExecutionPort(client);
+  assert.deepEqual(await port.submitOrder(requestFixture()), { status: "REJECTED", reasonCode: "UPBIT_MUTATION_DISABLED" });
+  assert.deepEqual(await port.cancelOrder({ ...requestFixture(), exchangeOrderId: "upbit-order-1" }),
+    { status: "UNKNOWN", reasonCode: "UPBIT_MUTATION_DISABLED" });
   assert.equal(calls, 0);
 });

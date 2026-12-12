@@ -4,4 +4,4 @@ current_financial_boundary_659:
   status: LOCAL_PENDING_CI_AND_INDEPENDENT_VALIDATION
   scope: "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY"
   evidence: "Synthetic regression for direct mutation and STOPPED overwritten by feed hydration. Read-only PR 3530 remains separate."
-  limits: "No production evidence or closed-trade ledger inferred. Control veto reads existing tables in the dashboard database. Full local typecheck missing workspace dependencies."
+  limits: "No production evidence or closed-trade ledger inferred. Control veto reads existing tables in the dashboard database. Local typecheck uses existing dependencies from another checkout with a different lockfile. Locked CI pending."

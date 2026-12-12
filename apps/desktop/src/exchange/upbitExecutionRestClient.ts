@@ -169,6 +169,7 @@ export class UpbitExchangeExecutionPort implements ExchangeExecutionPort {
       if (snapshot.state === "ACCEPTED" && snapshot.fills.length === 0) return { status: "ACCEPTED", exchangeOrderId: snapshot.exchangeOrderId! };
       return { status: "UNKNOWN", reasonCode: "UPBIT_SUBMIT_REQUIRES_RECONCILIATION" };
     } catch (error) {
+      if (error instanceof LiveMutationDisabledError) return { status: "REJECTED", reasonCode: "UPBIT_MUTATION_DISABLED" };
       if (isDefiniteSubmitRejection(error)) return { status: "REJECTED", reasonCode: "UPBIT_ORDER_REJECTED" };
       return { status: "UNKNOWN", reasonCode: "UPBIT_SUBMIT_OUTCOME_UNKNOWN" };
     }
@@ -185,7 +186,8 @@ export class UpbitExchangeExecutionPort implements ExchangeExecutionPort {
       if (snapshot.state === "FILLED") return { status: "FILLED", ...details };
       if (snapshot.state === "PARTIALLY_FILLED") return { status: "PARTIALLY_FILLED", ...details };
       return { status: "UNKNOWN", reasonCode: "UPBIT_CANCEL_NOT_CONFIRMED" };
-    } catch {
+    } catch (error) {
+      if (error instanceof LiveMutationDisabledError) return { status: "UNKNOWN", reasonCode: "UPBIT_MUTATION_DISABLED" };
       return { status: "UNKNOWN", reasonCode: "UPBIT_CANCEL_OUTCOME_UNKNOWN" };
     }
   }
