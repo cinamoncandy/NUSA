@@ -1,0 +1,37 @@
+current_issue_659_upbit_execution_adapter_closeout_20261212:
+  work_order: WO-ISSUE-659-UPBIT-EXECUTION-ADAPTER-CODE-ONLY
+  status: COMPLETED
+  supersedes:
+    - current_issue_659_upbit_execution_adapter_20261212
+    - current_upbit_live_adapter_safety_20261212
+  pull_request: 3533
+  branch: codex/issue-659-upbit-execution-adapter-20261212
+  base_sha: cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb
+  implementation_sha: bfdc3843f573101760a8861d6276d7c615b27bf9
+  merge_sha: 0b8704ca9ba40d0372aac2e5d9a2508cecbee31b
+  verified_main_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  scope: "Dormant Upbit create/cancel/query adapter and pure read-only snapshot bridge, synthetic tests only."
+  validation:
+    exact_head_ci: PASS_RUN_48972635483
+    exact_head_paper_runtime: PASS_RUN_48972635452
+    exact_head_safety_companions: PASS_RUNS_48972635475_48972635407_48972635403_48972635425
+    mobile_native: PASS_RUN_48972635420
+    focused_upbit_execution_tests: PASS_10_OF_10_AFTER_FIXTURE_ONLY_SECURITY_SCAN_CORRECTION
+    broader_local_suites: PASS_AS_RECORDED_IN_WORK_ORDER
+    non_author_review: NOT_PERFORMED_PER_OWNER_INSTRUCTION
+  implementation:
+    dormant_adapter_on_main: true
+    default_factory_fail_closed: true
+    production_registration: false
+    mutation_enabled_by_default: false
+  remaining_unknown:
+    real_account_to_ledger_reconciliation: UNKNOWN_NO_EXTERNAL_ACCOUNT_EVIDENCE
+    actual_broker_outage_restart: UNKNOWN_NO_EXTERNAL_RUNTIME_EVIDENCE
+  safety:
+    mode: PAPER_ONLY
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    real_credentials_used: false
+    real_exchange_mutations: false
+  next: "Select another permitted non-LIVE work order. Do not connect, register, or activate the Upbit mutation adapter."
