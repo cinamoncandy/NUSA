@@ -1,0 +1,457 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>섬C 입자</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400;600;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+KR:wght@300;500;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--k:#000;--w:#F4F4F2;--g:#9A9A9A;--g2:#8A8A8A;--neo:#C4F54A;--ind:#3B3BFF}
+*{box-sizing:border-box}
+body{margin:0;background:#141414;color:var(--w);font:15px/1.5 Manrope,"Noto Sans KR",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.kr{font-family:"Noto Sans KR",Manrope,system-ui,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.w{max-width:480px;margin:0 auto;padding:16px}
+.ph{position:relative;height:860px;border-radius:42px;overflow:hidden;background:var(--k);border:1px solid #262626}
+.sc{position:absolute;inset:0;overflow:auto;padding:22px 22px 120px;display:none}.sc.on{display:block}
+/* header */
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{font:800 22px/1 Manrope,system-ui;letter-spacing:-1px;display:flex;align-items:center}
+.logo i{display:inline-grid;grid-template-columns:6px 6px;gap:2px;margin:0 3px}.logo i b{width:6px;height:6px;border-radius:50%;background:var(--w)}
+.slash{font:400 11px "JetBrains Mono",monospace;color:var(--g)}
+.strip{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin:14px 0 0;font:400 10px/1.4 "JetBrains Mono",monospace;letter-spacing:1px;color:#BDBDBD;text-transform:uppercase}
+.strip .bc{height:20px;background:repeating-linear-gradient(90deg,#F4F4F2 0 2px,transparent 2px 3px,#F4F4F2 3px 4px,transparent 4px 7px,#F4F4F2 7px 10px,transparent 10px 12px)}
+.strip .d{color:var(--g2);letter-spacing:2px}
+/* hero */
+.hero{position:relative;height:340px;margin:2px -22px 0}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+.hero .glow{position:absolute;left:0;right:0;bottom:0;height:130px;background:radial-gradient(60% 100% at 50% 100%,rgba(59,59,255,.42),rgba(59,59,255,.10) 50%,transparent 78%)}
+.ch{position:absolute;font:400 10px "JetBrains Mono",monospace;color:var(--g)}
+.ch:before{content:"";position:absolute;width:16px;height:16px;border:1.4px solid #8a8a8a}
+.ch.tl{left:26px;top:12px}.ch.tl:before{left:0;top:0;border-right:0;border-bottom:0}.ch.tl span{position:absolute;left:22px;top:-2px}
+.ch.br{right:26px;bottom:18px}.ch.br:before{right:0;bottom:0;border-left:0;border-top:0}.ch.br span{position:absolute;right:22px;bottom:-2px}
+.cnt{position:absolute;left:0;right:0;bottom:30px;text-align:center;font:400 11px "JetBrains Mono",monospace;letter-spacing:1.6px;color:#BDBDBD;text-transform:uppercase}
+/* process headline */
+.proc{font:900 31px/1.08 "Noto Sans KR",system-ui;letter-spacing:-1.4px;margin:14px 0 6px}
+.proc .p{color:var(--neo)}.proc .b{color:var(--w);text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}.proc .a{color:#7A7A7A}
+.lead{color:#B3B3B3;font:400 14px/1.5 "Noto Sans KR",system-ui;margin:0 0 18px}
+/* steps */
+.steps{position:relative;padding-left:22px}
+.steps:before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:1px;background:#333}
+.s{position:relative;display:flex;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid #1c1c1c}
+.s:before{content:"";position:absolute;left:-22px;top:19px;width:9px;height:9px;border-radius:50%;border:1px solid #5a5a5a;background:#000}
+.s.p:before{background:var(--neo);border-color:var(--neo)}
+.s.b:before{width:11px;height:11px;left:-23px;top:18px;border:2px solid var(--w)}
+.s .n{font:800 20px/1 "Noto Sans KR",system-ui;letter-spacing:-.4px}
+.s .n small{display:block;font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:1px;margin-top:6px;text-transform:uppercase}
+.s .v{font:200 32px/1 Manrope,system-ui;letter-spacing:-1.5px}
+.s.p .v{font-weight:400}
+.s .tag{font:800 11px "Noto Sans KR",system-ui;background:var(--w);color:#000;padding:3px 8px;border-radius:99px;margin-left:8px;vertical-align:3px}
+.s.a .n,.s.a .v{color:#7A7A7A}
+/* white card with registration dots */
+.card{position:relative;margin-top:22px;background:var(--w);color:#000;border-radius:6px;padding:18px 18px 16px}
+.card .r{position:absolute;width:6px;height:6px;border-radius:50%;background:#BDBDBD}
+.card .l{font:600 11px "JetBrains Mono",monospace;letter-spacing:1px;text-transform:uppercase}
+.card .big{display:block;font:900 30px/1.12 "Noto Sans KR",system-ui;letter-spacing:-1px;margin:8px 0 4px}
+.card p{margin:0;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#333}
+.card .row{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #DADADA;font:400 14px "Noto Sans KR",system-ui}.card .row:first-of-type{border:0}
+.card .row b{font:600 14px "Noto Sans KR",system-ui;color:#444}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:18px;font:400 11px "JetBrains Mono",monospace;letter-spacing:1.4px;padding:11px 16px;border:1px solid #4a4a4a;border-radius:8px;color:var(--w)}
+.stamp{font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:.6px;margin:18px 2px 0}.stamp i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--neo);margin-right:6px}
+/* records & perf */
+.serif{font:300 32px/1.18 "Noto Sans KR",system-ui;letter-spacing:-1px;margin:22px 0 6px}
+.contour{display:block;width:100%;height:120px;margin:4px 0 2px}
+.cap{font:400 10.5px "JetBrains Mono",monospace;color:var(--g);letter-spacing:1px;margin:0 0 12px}
+.tl .it{display:grid;grid-template-columns:22px 52px 1fr;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #1c1c1c;font:400 14px "Noto Sans KR",system-ui;color:#9A9A9A}
+.tl .gl{width:20px;height:20px;border-radius:50%;border:1.5px solid #9A9A9A;font:600 11px Manrope;display:flex;align-items:center;justify-content:center}
+.tl time{font:400 12px "JetBrains Mono",monospace}
+.ex{font:800 10px "Noto Sans KR",system-ui;background:var(--w);color:#000;border-radius:3px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.dots{display:grid;grid-template-columns:repeat(24,1fr);gap:4px;margin:12px 0 6px}.dots i{aspect-ratio:1;border-radius:50%;border:1px solid #3a3a3a}
+.huge{font:900 40px/1.1 "Noto Sans KR",system-ui;letter-spacing:-1.6px;color:#C9C9C9}
+/* nav */
+.nav{position:absolute;left:16px;right:16px;bottom:16px;height:62px;border-radius:31px;display:flex;justify-content:space-around;align-items:center;z-index:4;background:rgba(14,14,14,.86);backdrop-filter:blur(18px);border:1px solid #2a2a2a}
+.nav span{font:800 12px "Noto Sans KR",system-ui;color:var(--g);padding:10px 12px;border-radius:22px;cursor:pointer}.nav .on{background:var(--w);color:#000}
+.note{margin-top:14px;font:400 12px/1.6 "Noto Sans KR",system-ui;color:#A0A0A0}.note b{color:#E0E0E0}.note li{margin:3px 0}
+
+.states{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.states button{background:#1d1d1d;color:#ddd;border:1px solid #333;border-radius:8px;padding:7px 11px;font:500 12px "Noto Sans KR",system-ui;cursor:pointer}
+.states button.on{background:#F4F4F2;color:#000;border-color:#F4F4F2}
+.s{cursor:pointer}
+.s .more{display:none;width:100%;margin-top:10px;font:400 13px/1.55 "Noto Sans KR",system-ui;color:#B3B3B3}
+.s.open{flex-wrap:wrap}.s.open .more{display:block}
+.s .more b{color:#F4F4F2;font-weight:500}
+.banner{display:none;margin:12px 0 0;padding:12px 14px;border:1px solid #444;border-radius:8px;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#DADADA}
+.banner b{display:block;font:800 14px "Noto Sans KR",system-ui;color:#F4F4F2;margin-bottom:2px}
+body.st-stale .banner.stale,body.st-off .banner.off{display:block}
+body.st-stale #s0 .proc,body.st-stale #s0 .steps .v,body.st-stale #s0 .lead{opacity:.45}
+body.st-off #s0 .proc,body.st-off #s0 .steps,body.st-off #s0 .lead,body.st-off #s0 .card,body.st-off #s0 .btn{display:none}
+body.st-off .hero canvas{opacity:.25}
+body.st-off #s0 .stamp,body.st-off #s0 .cnt,body.st-load #s0 .cnt{display:none}
+body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1a1a1a,#2a2a2a,#1a1a1a);background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:6px;min-width:70px}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){body.st-load #s0 .steps .v{animation:none}}
+
+.back{display:inline-block;font:400 11px "JetBrains Mono",monospace;letter-spacing:1px;color:#BDBDBD;margin:4px 0 0;cursor:pointer}
+.idx .grp{font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1.4px;color:var(--g);text-transform:uppercase;margin:22px 0 4px}
+.idx .it{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid #1c1c1c;cursor:pointer}
+.idx .it b{font:800 18px "Noto Sans KR",system-ui;letter-spacing:-.3px}.idx .it small{display:block;font:400 12px "Noto Sans KR",system-ui;color:var(--g);margin-top:3px}
+.idx .it .arr{font:400 13px "JetBrains Mono",monospace;color:#8a8a8a}
+.lock{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 0 10px}
+.lock .ring{width:120px;height:120px;border-radius:50%;border:1.5px dashed #555;display:flex;align-items:center;justify-content:center;font:800 13px "JetBrains Mono",monospace;letter-spacing:2px;color:#BDBDBD}
+.kv{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #1c1c1c;font:400 14px "Noto Sans KR",system-ui}.kv span{color:#B3B3B3}.kv b{font:600 14px "Noto Sans KR",system-ui}
+.kv b.n{font:200 24px/1 Manrope,system-ui;letter-spacing:-1px}
+
+/* round 4 */
+.poster{position:relative;margin:26px -22px 0;background:#F4F4F2;color:#000;padding:26px 22px 22px}
+.poster .r{position:absolute;width:7px;height:7px;border-radius:50%;background:#BDBDBD}
+.poster .ttl{font:900 54px/.98 "Noto Sans KR",system-ui;letter-spacing:-2.5px;margin:0}
+.poster .ttl em{font-style:normal;color:#9a9a9a}
+.poster .meta{display:flex;justify-content:space-between;font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1px;text-transform:uppercase;margin:0 0 12px;color:#333}
+.poster canvas{display:block;width:100%;height:190px;margin:10px 0 6px}
+.poster p{margin:0;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#333}
+.kpi{margin:28px 0 0}
+.kpi .l{display:flex;justify-content:space-between;font:400 10.5px "JetBrains Mono",monospace;letter-spacing:1.2px;color:var(--g);text-transform:uppercase}
+.kpi .n{font:200 68px/1 Manrope,system-ui;letter-spacing:-4px;margin:8px 0 4px}
+.kpi .n small{font:400 16px Manrope;letter-spacing:0;color:#BDBDBD;margin-left:6px}
+.hrs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 6px}.hrs i{width:9px;height:9px;border-radius:50%;background:var(--neo)}.hrs i.o{background:none;border:1px solid #444}
+.kpi .sub{font:400 12px "Noto Sans KR",system-ui;color:#B3B3B3}
+.radar{margin:30px 0 0;border-top:1px solid #1c1c1c;padding-top:16px}
+.radar canvas{display:block;width:100%;height:300px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font:400 11px "Noto Sans KR",system-ui;color:#B3B3B3;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tick{position:absolute;font:400 9px "JetBrains Mono",monospace;color:#8a8a8a}
+
+/* round 5: one dark surface, hairline rhythm, no white slabs on 지금 */
+.poster{margin:34px 0 0;background:none;color:var(--w);padding:0}
+.poster .r{display:none}
+.poster .ttl{font:800 44px/1 "Noto Sans KR",system-ui;letter-spacing:-2px}
+.poster .ttl em{color:#6f6f6f}
+.poster .meta{color:var(--g)}
+.poster p{color:#B3B3B3}
+.sec{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:40px 0 14px;font:400 10px "JetBrains Mono",monospace;letter-spacing:1.4px;color:#8a8a8a;text-transform:uppercase}
+.sec:before{content:"";order:2;height:1px;background:linear-gradient(90deg,#2a2a2a,#2a2a2a 60%,transparent)}
+.sec b{order:1;font-weight:500;color:var(--w)}.sec span{order:3}
+.kpi,.radar{margin-top:0;border:0;padding-top:0}
+.kpi .l,.radar>.l{display:none!important}
+#s0 .card{background:none;color:var(--w);border:1px solid #262626;border-radius:4px}
+#s0 .card .r{background:#3a3a3a}
+#s0 .card p{color:#B3B3B3}
+#s0 .card .l,.poster .meta{display:none}
+
+/* round 9: gradient colour field + strong grain behind the sphere */
+.hero{background:radial-gradient(80% 70% at 40% 50%,#062a33,#02090c 75%);overflow:hidden;height:380px}
+.hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.12;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.2 -.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.hero:before{content:"";position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(transparent,#000);z-index:1;pointer-events:none}
+.hero>*:not(canvas){position:absolute;z-index:3}
+
+/* round 12: Spherism pill labels + vertical caption */
+.pill{left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;border:1px solid rgba(244,244,242,.55);border-radius:999px;padding:5px 12px 5px 5px;font:500 12px Manrope,"Noto Sans KR",system-ui;color:var(--w);white-space:nowrap;background:rgba(0,0,0,.25)}
+.pill b{background:var(--neo);color:#000;border-radius:999px;padding:2px 9px;font:700 12px Manrope}
+.pill i{width:5px;height:5px;border-radius:50%;background:var(--neo);display:inline-block}
+.vcap{right:-4px;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:center;font:500 12px Manrope,"Noto Sans KR",system-ui;color:var(--w);letter-spacing:.5px;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.vcap i{width:5px;height:5px;border-radius:50%;background:var(--neo);display:inline-block}
+.icons{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin:10px 0 24px}
+.icons figure{margin:0;text-align:center;font:400 11px "JetBrains Mono",monospace;color:#9a9a9a}
+
+/* round 13: Sekke thin big numerals, glass nav lip (Armadin/ME3D), screen change motion (Lunda/PRISM) */
+.sc.on{animation:scin .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes scin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.sc.on{animation:none}}
+.serif{font-weight:200;font-size:36px;letter-spacing:-1.6px}
+.steps .v{font-weight:200!important}
+.nav{background:linear-gradient(180deg,rgba(40,40,52,.72),rgba(10,10,14,.86));box-shadow:inset 0 1px 0 rgba(244,244,242,.22),inset 0 -1px 0 rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.5)}
+.nav span{transition:background .25s,color .25s}
+
+/* 섬C 3: one-line stage row + one-line net PnL */
+.flow{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0 0;border-top:1px solid #222;border-bottom:1px solid #222}
+.flow .f{padding:14px 0 12px;display:flex;flex-direction:column;gap:4px;position:relative}
+.flow .f+.f{padding-left:12px;border-left:1px solid #222}
+.flow small{font:500 12px "Noto Sans KR",system-ui;color:#9a9a9a}
+.flow b{font:200 30px/1 Manrope,system-ui;letter-spacing:-1px;color:var(--w)}
+.flow .p b{color:var(--neo)}.flow .a b{color:#6a6a6a}
+.flow em{font:700 11px "Noto Sans KR",system-ui;font-style:normal;background:var(--w);color:#000;border-radius:10px;padding:1px 7px;align-self:flex-start}
+.why{margin:12px 0 0;font:400 13px/1.5 "Noto Sans KR",system-ui;color:#B3B3B3}.why span{color:var(--w);cursor:pointer;margin-left:4px;white-space:nowrap}
+.pnl{display:flex;justify-content:space-between;align-items:baseline;margin:22px 0 0;padding:14px 0;border-top:1px solid #222}
+.pnl small{font:500 13px "Noto Sans KR",system-ui;color:#9a9a9a}.pnl b{font:600 18px "Noto Sans KR",system-ui}
+body.st-off #s0 .flow,body.st-off #s0 .why,body.st-off #s0 .pnl{display:none}
+body.st-stale #s0 .flow b{opacity:.45}
+.hero .pill{left:auto;right:14px;top:auto;bottom:14px;transform:none}
+</style></head><body><div class="w">
+<div class="states" id="states"><button class="on" data-st="live">실제 상태</button><button data-st="load">불러오는 중</button><button data-st="stale">오래된 값</button><button data-st="off">연결 끊김</button></div>
+<div class="states" id="demo" style="margin-top:6px"><button data-ev="d">예시: 판단 1건 생김</button><button data-ev="f">예시: 체결 1건 생김</button><button data-ev="x">비우기</button></div>
+<div class="ph">
+
+<!-- 지금 -->
+<section class="sc on" id="s0">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">지금</div></div>
+ <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
+ <div class="hero"><canvas id="sph" width="900" height="680"></canvas><div class="pill"><b>PAPER</b>수집 중</div>
+  </div>
+ <div class="flow">
+  <div class="f p"><small>시세</small><b>39,396</b></div>
+  <div class="f x"><small>판단</small><b>0</b><em>막힘</em></div>
+  <div class="f a"><small>주문</small><b>0</b></div>
+  <div class="f a"><small>체결</small><b>0</b></div>
+ </div>
+ <p class="why">판단이 아직 없어서 주문·체결도 없어요. <span data-go="3">이유 보기 →</span></p>
+ <div class="pnl"><small>순손익</small><b>알 수 없음</b></div>
+ <div class="stamp"><i></i>서버 집계 · 갱신 시각은 앱에서 실제 값</div>
+</section>
+
+<!-- 기록 -->
+<section class="sc" id="s1">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 주문 이력 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">아직 주문이<br>없어요.</p><p class="lead">판단이 나오면 주문과 체결이 여기에 시간순으로 쌓여요.</p>
+ <canvas class="contour" id="ct" width="880" height="240"></canvas><p class="cap">흐름 선 · 판단에서 끊김 (연출, 값 아님)</p>
+ <div class="steps">
+  <div class="s p"><span class="n">시세 이벤트<small>서버 시작 후</small></span><span class="v">39,396</span></div>
+  <div class="s b"><span class="n">판단<span class="tag">막힘</span><small>서버 시작 후</small></span><span class="v">0</span></div>
+  <div class="s a"><span class="n">주문<small>서버 시작 후</small></span><span class="v">0</span></div>
+  <div class="s a"><span class="n">체결<small>서버 시작 후</small></span><span class="v">0</span></div>
+ </div>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">주문 기록 · 최근</div><span class="big" style="text-align:center">기록 없음</span><p style="text-align:center">0건을 빈 줄로 채우지 않아요.</p></div>
+ <p class="lead" style="margin:22px 0 2px">기록이 생기면 이렇게 보여요<span class="ex">예시</span></p>
+ <div class="tl"><div class="it"><span class="gl">1</span><time>14:02</time><span>BTC 매수 체결 <span class="ex">예시</span></span></div><div class="it"><span class="gl">0</span><time>14:01</time><span>BTC 매수 주문 <span class="ex">예시</span></span></div></div>
+</section>
+
+<!-- 성과 -->
+<section class="sc" id="s2">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 성과 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">순손익</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">체결이 없어 아직 계산할 수 없어요. 0원으로 표시하지 않아요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">손익 · 서버 공식 값</div>
+  <div style="margin-top:8px"><div class="row"><span>실현 손익</span><b>알 수 없음</b></div><div class="row"><span>평가 손익</span><b>알 수 없음</b></div><div class="row"><span>수수료</span><b>알 수 없음</b></div><div class="row"><span>최대 낙폭</span><b>알 수 없음</b></div></div></div>
+ <p class="cap" style="margin:22px 0 0">24시간 손익 · 점 하나 = 1시간</p>
+ <div class="dots" id="dots"></div><p class="cap">데이터 없음 · 빈 점은 값이 없다는 뜻이에요.</p>
+ <div class="steps" style="margin-top:6px"><div class="s a"><span class="n">전략별 성과<small>서버 미제공</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">준비 중</span></div></div>
+</section>
+
+<!-- Lab -->
+<section class="sc" id="s3">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// LAB ///</div></div>
+ <p class="serif">연구는 돌고,<br>후보는 아직.</p><p class="lead">연구 데이터와 실험은 정상이에요. 학습 판정은 아직 알 수 없어요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">캔들<small>01 · 연구 입력</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s p"><span class="n">데이터셋<small>02 · 연구 입력</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s p"><span class="n">실험<small>03 · 자동 실험</small></span><span class="v" style="font-size:18px;font-family:'Noto Sans KR'">통과</span></div>
+  <div class="s a"><span class="n">학습 판정<small>04 · 닫힌 학습 고리</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">알 수 없음</span></div>
+ </div>
+ <p class="cap" style="margin:22px 0 4px">1분봉 실험 탈락 이유 · 12월 11일 서버 기준</p>
+ <div class="kv"><span>낙폭 과다로 탈락</span><b class="n">356</b></div>
+ <div class="kv"><span>우위 없음으로 탈락</span><b class="n">110</b></div>
+ <div class="kv"><span>아직 차례 아님</span><b class="n">80</b></div>
+ <div class="stamp"><i></i>숫자는 서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+<!-- 실거래 -->
+<section class="sc" id="s4">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 실거래 ///</div></div>
+ <div class="lock"><div class="ring">LOCKED</div></div>
+ <p class="serif" style="text-align:center;margin-top:10px">실거래는<br>잠겨 있어요.</p>
+ <p class="lead" style="text-align:center">NUSA는 모의 거래만 해요. 실거래 권한은 없음(liveAuthority=NONE)이고, 이 화면에는 주문 버튼이 없어요.</p>
+ <div class="kv"><span>실거래 권한</span><b>없음</b></div><div class="kv"><span>실제 주문</span><b>불가</b></div><div class="kv"><span>실제 송금</span><b>불가</b></div>
+</section>
+<!-- 선물 -->
+<section class="sc" id="s5">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 선물 ///</div></div>
+ <p class="serif">선물은<br>시작 전이에요.</p><p class="lead">선물 모의 운영은 아직 시작하지 않았어요.</p>
+ <div class="steps"><div class="s b open"><span class="n">선물 시세 수집<span class="tag">막힘</span><small>데이터 공급</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">HTTP 451</span><div class="more">해외 선물 거래소가 이 서버 지역의 접속을 막고 있어요(HTTP 451). 12월 12일 기준 수집 실패 1,290회, 저장 0건.</div></div>
+ <div class="s a"><span class="n">선물 모의 운영<small>수집 뒤</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">시작 전</span></div></div>
+ <div class="stamp"><i></i>서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+<!-- 기록 index -->
+<section class="sc idx" id="s6">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 ///</div></div>
+ <p class="serif">기록</p>
+ <div class="grp">자산과 기록</div>
+ <div class="it" data-go="7"><span><b>포트폴리오</b><small>PAPER 보유 자산</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="2"><span><b>성과</b><small>PAPER 수익과 손실</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="1"><span><b>주문 이력</b><small>PAPER 주문 목록</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="10"><span><b>PAPER 증거</b><small>판단과 체결 기록</small></span><span class="arr">→</span></div>
+ <div class="grp">판단과 안전</div>
+ <div class="it" data-go="11"><span><b>전략</b><small>어떤 전략이 판단하는지</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="8"><span><b>위험</b><small>한도와 정지 조건</small></span><span class="arr">→</span></div>
+ <div class="grp">앱</div>
+ <div class="it" data-go="9"><span><b>시스템 상태</b><small>서버와 연결 상태</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="12"><span><b>알림</b><small>받은 알림</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="13"><span><b>설정</b><small>연결과 앱 설정</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="14"><span><b>도움말</b><small>용어와 사용법</small></span><span class="arr">→</span></div>
+</section>
+<!-- 포트폴리오 -->
+<section class="sc" id="s7">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 포트폴리오 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">보유 자산</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">서버가 보유 내역을 보내면 표시돼요. 체결이 없어 보유 자산도 없을 가능성이 높아요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
+  <div class="l">평가금액 · 서버 공식 값</div><span class="big">알 수 없음</span><p>0원으로 채우지 않아요.</p></div>
+</section>
+
+<!-- 위험 -->
+<section class="sc" id="s8">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 위험 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">위험 한도</p><div class="huge">알 수 없음</div><p class="lead" style="margin-top:10px">서버가 위험 요약을 보내지 않았어요. 한도와 정지 조건은 서버가 정하고, 앱은 바꿀 수 없어요.</p>
+ <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span><div class="l">위험 요약 · 서버 공식 값</div>
+  <div style="margin-top:8px"><div class="row"><span>오늘 손실 한도</span><b>알 수 없음</b></div><div class="row"><span>노출</span><b>알 수 없음</b></div><div class="row"><span>현재 낙폭</span><b>알 수 없음</b></div><div class="row"><span>연속 손실</span><b>알 수 없음</b></div></div></div>
+ <p class="cap" style="margin:22px 0 4px">권한 · 바뀌지 않는 값</p>
+ <div class="kv"><span>운영 방식</span><b>모의 거래만(PAPER)</b></div><div class="kv"><span>실거래 권한</span><b>없음</b></div><div class="kv"><span>AI 권한</span><b>없음</b></div>
+</section>
+<!-- 시스템 상태 -->
+<section class="sc" id="s9">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 시스템 상태 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">서버는<br>돌고 있어요.</p><p class="lead">수집 전용(COLLECT_ONLY)으로 켜져 있어요. 아래 값은 12월 12일 09:27 서버 점검 기록이에요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">서버 프로세스<small>재시작 0회</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">f771fb1b</span></div>
+  <div class="s p"><span class="n">호가 수집<small>최근 192시간</small></span><span class="v">100<span style="font-size:16px">%</span></span></div>
+  <div class="s b"><span class="n">데이터 점검<span class="tag">주의</span><small>캔들 빈칸 대부분은 거래소에 원래 없는 분</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">WARN</span></div>
+  <div class="s b"><span class="n">서버 멈춤<span class="tag">주의</span><small>12.3시간 동안 · 최대 5.5초 · 원인 라벨 작업 중</small></span><span class="v">383</span></div>
+  <div class="s a"><span class="n">선물 시세<small>지역 차단 HTTP 451</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">수집 안 됨</span></div>
+ </div>
+ <div class="stamp"><i></i>서버 /health 기록 · 앱에서는 실시간 값</div>
+</section>
+<section class="sc" id="s10">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · PAPER 증거 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">아직<br>증거가 없어요.</p><p class="lead">PAPER 증거는 서버가 내린 판단과 가상 체결 기록이에요. 지금은 판단 0건이라 쌓인 기록이 없어요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">판단 기록<small>DECISION_NONE</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">0건</span></div>
+  <div class="s a"><span class="n">가상 체결<small>판단이 없어 아직 차례 아님</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">0건</span></div>
+  <div class="s a"><span class="n">증거 묶음<small>체결이 생기면 하루 단위로 묶여요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">없음</span></div>
+ </div>
+ <div class="stamp"><i></i>12월 12일 09:27 서버 점검 기록 · 앱에서는 실시간 값</div>
+</section>
+<section class="sc" id="s11">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 전략 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">후보를<br>거르는 중.</p><p class="lead">아직 판단을 맡은 전략은 없어요. 후보들이 Lab에서 검사를 받고 있어요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">낙폭 과다로 탈락<small>손실 폭이 기준보다 큼</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">356</span></div>
+  <div class="s b"><span class="n">우위 없음<small>수익이 우연과 구분 안 됨</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">110</span></div>
+  <div class="s a"><span class="n">아직 차례 아님<small>검사 대기</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">80</span></div>
+  <div class="s a"><span class="n">판단 담당 전략<small>통과한 후보가 없어요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">없음</span></div>
+ </div>
+ <div class="btn" data-go="3" style="margin-top:18px">Lab에서 자세히 보기 →</div>
+ <div class="stamp"><i></i>12월 11일 서버 점검 기록 · 기준은 바꾸지 않아요</div>
+</section>
+<section class="sc" id="s12">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 알림 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">받은 알림<br>(예시)</p><p class="lead">실제 알림 목록은 아직 연결 전이라 알 수 없어요. 아래는 모양을 보여주는 예시예요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">서버 멈춤 주의<small>예시 · 5초 넘게 멈추면 알려요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+  <div class="s p"><span class="n">판단 생김<small>예시 · 판단이 처음 생기면 알려요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+  <div class="s a"><span class="n">선물 시세 막힘<small>예시 · 지역 차단(HTTP 451)</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+ </div>
+</section>
+<section class="sc" id="s13">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 설정 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">설정</p><p class="lead">실거래로 바꾸는 설정은 없어요. 앱은 PAPER 전용이에요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">거래 모드<small>바꿀 수 없음 · 잠김</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">PAPER</span></div>
+  <div class="s a"><span class="n">실거래 권한<small>없음 · 앱에서 켤 수 없어요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">잠김</span></div>
+  <div class="s p"><span class="n">서버 연결<small>주소는 화면에 보이지 않아요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">연결됨</span></div>
+  <div class="s a"><span class="n">알림 받기<small>예시 · 켜기/끄기</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">켜짐 (예시)</span></div>
+  <div class="s a"><span class="n">움직임 줄이기<small>기기 설정을 따라요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">자동</span></div>
+ </div>
+</section>
+<section class="sc" id="s14">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 도움말 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">용어<br>쉽게 보기</p><p class="lead">앱에서 자주 보이는 말이에요.</p>
+ <div class="steps">
+  <div class="s a"><span class="n">PAPER<small>진짜 돈 없이 하는 가상 거래</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">가상</span></div>
+  <div class="s a"><span class="n">COLLECT_ONLY<small>시세만 모으고 판단은 안 하는 모드</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">수집</span></div>
+  <div class="s a"><span class="n">DECISION_NONE<small>서버가 아직 판단을 내리지 않음</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">판단 0</span></div>
+  <div class="s a"><span class="n">체결<small>주문이 실제로(가상으로) 성사됨</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">체결</span></div>
+  <div class="s a"><span class="n">HTTP 451<small>지역 차단으로 데이터를 못 받음</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">차단</span></div>
+  <div class="s a"><span class="n">알 수 없음<small>값이 없을 때 0 대신 이렇게 써요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">—</span></div>
+ </div>
+</section>
+
+<div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
+</div>
+
+</div>
+<ul class="note" style="max-width:480px;margin:18px auto"><b>섬C · 입자 (아이디어 2)</b><li>빛 입자 2,600개가 바다처럼 흘러가요(꼬리가 남아요).</li><li>섬은 입자가 모여서 생겨요. 그 단계가 실제로 일어났을 때만: 시세는 큰 연두 섬, 판단은 알갱이 몇 개(0 · 막힘), 주문·체결은 아직 열린 바다(점선 표시).</li><li>"예시" 버튼을 누르면 바다의 입자들이 판단·체결 자리로 헤엄쳐 모여 섬이 되고, 물결 고리가 퍼져요(예시, 실제 값 아님).</li><li>입자 수와 모양은 연출이에요. 실제 값은 라벨 숫자뿐이에요.</li></ul>
+<script>
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ---------- sphere ----------
+const C=document.getElementById('sph'),X=C.getContext('2d');
+// 섬C · 입자: light particles drift like the sea. An island is made of particles that gathered there, and only when that stage has
+// really happened. 시세 is a big lime island; 판단 a few grains (0, blocked); 주문 and 체결 are still open sea (dashed marks).
+let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const IS=[{k:'시세',x:.27,y:.50,r:.17,n:1100,col:[196,245,74],val:'39,396'},{k:'판단',x:.58,y:.36,r:.07,n:45,col:[244,244,242],val:'0 · 막힘'},
+ {k:'주문',x:.78,y:.64,r:.08,n:0,col:[244,244,242],val:'—'},{k:'체결',x:.50,y:.80,r:.09,n:0,col:[244,244,242],val:'—'}];
+IS.forEach(i=>{i.h=[...Array(5)].map(()=>[rnd()*6.28,.08+rnd()*.12,2+Math.floor(rnd()*3)])});
+function inside(i){const a=rnd()*6.283;let m=1;for(const [ph,am,f] of i.h)m+=am*Math.sin(a*f+ph);const r=Math.sqrt(rnd())*m;return [Math.cos(a)*r,Math.sin(a)*r*.8]}
+const N=2600,PS=[];for(let q=0;q<N;q++)PS.push({x:rnd(),y:rnd(),isl:-1,tx:0,ty:0,s:.6+rnd()*1.2});
+function assign(k,count){let c=0;for(const p of PS){if(c>=count)break;if(p.isl==-1){p.isl=k;const [dx,dy]=inside(IS[k]);p.tx=dx;p.ty=dy;c++}}}
+IS.forEach((i,k)=>assign(k,i.n));
+// start the 시세 island already formed
+PS.forEach(p=>{if(p.isl==0){p.x=IS[0].x+p.tx*IS[0].r;p.y=IS[0].y+p.ty*IS[0].r*1.3}});
+const HUBS={length:0};let NOW=0;const RIP=[];
+function spawn(kind,t){const k=kind=='f'?3:1;assign(k,160);if(kind=='f'){assign(2,90);IS[2].n+=90}IS[k].n+=160;RIP.push([k,t]);HUBS.length++}
+const _clear=()=>{PS.forEach(p=>{if(p.isl>=2||p.isl==1)p.isl=-1});assign(1,45);IS[1].n=45;IS[2].n=0;IS[3].n=0;HUBS.length=0};
+function flow(x,y,t){return Math.sin(y*6+t*.35)*.6+Math.cos(x*4-t*.2)*.4+Math.sin((x+y)*9+t*.5)*.25}
+let last=0;
+function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientHeight*2);if(dw&&dh&&(C.width!==dw||C.height!==dh)){C.width=dw;C.height=dh}}
+ const W=C.width,H=C.height,dt=Math.min(.05,Math.max(0,t-last));last=t;NOW=t;
+ // trails: fade the previous frame instead of clearing
+ X.globalCompositeOperation='destination-out';X.fillStyle='rgba(0,0,0,.22)';X.fillRect(0,0,W,H);X.globalCompositeOperation='source-over';
+ const asp=H/W;
+ for(const p of PS){
+  if(p.isl<0){const a=flow(p.x,p.y,t);p.x+=Math.cos(a)*.022*dt*2;p.y+=Math.sin(a)*.012*dt*2;if(p.x>1.02)p.x=-.02;if(p.x<-.02)p.x=1.02;if(p.y>1.02)p.y=-.02;if(p.y<-.02)p.y=1.02;
+   X.fillStyle=`rgba(130,215,228,${.16+.22*p.s/1.8})`;X.fillRect(p.x*W,p.y*H,p.s*1.3,p.s*1.3)}
+  else{const i=IS[p.isl],gx=i.x+p.tx*i.r+Math.sin(t*1.3+p.s*9)*.002,gy=i.y+p.ty*i.r/asp*.62+Math.cos(t*1.1+p.s*7)*.002;p.x+=(gx-p.x)*Math.min(1,dt*1.6);p.y+=(gy-p.y)*Math.min(1,dt*1.6);
+   const d=Math.hypot(gx-p.x,gy-p.y),[r,g,b]=i.col;X.fillStyle=`rgba(${r},${g},${b},${.55+.4*(1-Math.min(1,d*8))})`;X.fillRect(p.x*W,p.y*H,p.s*1.8,p.s*1.8)}}
+ // ripples when an island gains particles
+ for(const [k,r0] of RIP){const a=t-r0;if(a<2){const i=IS[k];X.strokeStyle=`rgba(${i.col.join(',')},${.7*(1-a/2)})`;X.lineWidth=1.5;X.beginPath();X.ellipse(i.x*W,i.y*H,(i.r+a*.08)*W,(i.r+a*.08)*W*.62,0,0,6.3);X.stroke()}}
+ // labels (redrawn in a cleared band so trails do not smear the text)
+ X.textAlign='center';X.textBaseline='middle';
+ IS.forEach((i,n)=>{const cx=i.x*W,cy=i.y*H,ly=cy-i.r*W*.62-30,open=i.n==0;
+  if(open){X.setLineDash([3,6]);X.strokeStyle='rgba(244,244,242,.5)';X.lineWidth=1.3;X.beginPath();X.ellipse(cx,cy,i.r*W*.8,i.r*W*.5,0,0,6.3);X.stroke();X.setLineDash([])}
+  X.clearRect(cx-70,ly-30,140,56);
+  X.font='700 22px "Noto Sans KR",system-ui';X.fillStyle=open?'rgba(244,244,242,.6)':'#F4F4F2';X.fillText(i.k,cx,ly-12);
+  const v=n==1?(i.n>45?'예시':i.val):n>1?(open?'—':'예시'):i.val;X.font='500 17px "JetBrains Mono",monospace';
+  if(n==1&&i.n<=45){const w=X.measureText(v).width+14;X.fillStyle='#F4F4F2';X.fillRect(cx-w/2,ly+1,w,24);X.fillStyle='#000'}else X.fillStyle=n==0?'#C4F54A':'rgba(244,244,242,.7)';
+  X.fillText(v,cx,ly+13)});
+}
+// ---------- contour lines (records) ----------
+const CT=document.getElementById('ct'),CX=CT.getContext('2d');
+function contour(t){const W=CT.width,H=CT.height;CX.clearRect(0,0,W,H);
+ for(let k=0;k<16;k++){const y0=10+k*14;CX.strokeStyle=k<6?'rgba(196,245,74,.85)':`rgba(244,244,242,${.22+.03*k})`;CX.lineWidth=1.5;CX.beginPath();
+  for(let x=0;x<=W;x+=4){const u=x/W,dip=Math.exp(-Math.pow((u-.5)/.06,2)),flat=u>.5?.15:1,y=y0+Math.sin(u*14-t*.9+k*.3)*3*flat+dip*(40-k*1.6);x?CX.lineTo(x,y):CX.moveTo(x,y)}CX.stroke()}}
+document.getElementById('dots').innerHTML='<i></i>'.repeat(24);
+document.querySelectorAll('#demo button').forEach(b=>b.onclick=()=>{if(b.dataset.ev=='x')_clear();else spawn(b.dataset.ev,NOW)});
+function frame(ms){const t=reduce?0:ms/1000;sphere(t);contour(t);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+let SPIN=0;function go(id){SPIN=1;document.querySelectorAll('.sc').forEach(x=>x.classList.toggle('on',x.id=='s'+id));const tab=['1','2','6','7','8','9','10','11','12','13','14'].includes(String(id))?'6':String(id);document.querySelectorAll('.nav span').forEach(x=>x.classList.toggle('on',x.dataset.s==tab))}
+document.querySelectorAll('.nav span[data-s]').forEach(n=>n.onclick=()=>go(n.dataset.s));
+document.querySelectorAll('[data-go]').forEach(n=>n.addEventListener('click',()=>go(n.dataset.go)));
+
+document.querySelectorAll('#s0 .s').forEach(el=>el.addEventListener('click',()=>el.classList.toggle('open')));
+document.querySelectorAll('#states button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#states button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.body.className=b.dataset.st=='live'?'':'st-'+b.dataset.st});
+
+// --- round 4: glyph-circle digit (Npay), hour dots (Sekke), module radar (Lunda), orbit labels (Spherism) ---
+(function(){
+ const c=document.getElementById('glyph0')||document.createElement('canvas'),x=c.getContext('2d');const M=['01110','10001','10011','10101','11001','10001','01110'];
+ function draw(t){x.clearRect(0,0,c.width,c.height);const cs=48,ox=c.width/2-2.5*cs,oy=c.height/2-3.5*cs;x.textAlign='center';x.textBaseline='middle';
+  for(let r=0;r<7;r++)for(let k=0;k<5;k++){const on=M[r][k]=='1',cx=ox+k*cs+cs/2,cy=oy+r*cs+cs/2,rad=cs*.42;
+   if(on){x.fillStyle='#F4F4F2';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.fillStyle='#000';x.font='700 22px Manrope';x.fillText(((r*5+k+Math.floor(t/1.4))%3==0)?'1':'0',cx,cy+1)}
+   else{x.strokeStyle='#333';x.lineWidth=1.4;x.beginPath();x.arc(cx,cy,rad*.55,0,6.3);x.stroke()}}}
+ const hrs=document.getElementById('hrs')||{};let h='';for(let i=0;i<24;i++)h+=i<12?'<i></i>':'<i class="o"></i>';hrs.innerHTML=h;
+ const R=document.getElementById('radar'),y=R&&R.getContext('2d');
+ const AX=[['시세',1],['판단',0],['주문',null],['체결',null],['연구',1],['데이터',1]];
+ function radar(t){if(!y)return;const W=R.width,H=R.height,cx=W/2,cy=H/2,rr=H*.36;y.clearRect(0,0,W,H);const n=AX.length;
+  for(let ring=1;ring<=3;ring++){y.strokeStyle='rgba(244,244,242,.12)';y.lineWidth=1;y.beginPath();for(let i=0;i<=n;i++){const a=-Math.PI/2+i*2*Math.PI/n,p=rr*ring/3;i?y.lineTo(cx+Math.cos(a)*p,cy+Math.sin(a)*p):y.moveTo(cx+Math.cos(a)*p,cy+Math.sin(a)*p)}y.stroke()}
+  const pts=AX.map(([nm,v],i)=>{const a=-Math.PI/2+i*2*Math.PI/n,val=v==null?.5:v==1?1:.12;return {a,nm,v,x:cx+Math.cos(a)*rr*val,y:cy+Math.sin(a)*rr*val,lx:cx+Math.cos(a)*(rr+40),ly:cy+Math.sin(a)*(rr+40),ax:cx+Math.cos(a)*rr,ay:cy+Math.sin(a)*rr}});
+  pts.forEach(p=>{y.strokeStyle='rgba(244,244,242,.18)';y.beginPath();y.moveTo(cx,cy);y.lineTo(p.ax,p.ay);y.stroke()});
+  // star shape like Lunda: curved between points
+  y.beginPath();pts.forEach((p,i)=>{const q=pts[(i+1)%n];if(!i)y.moveTo(p.x,p.y);const mx=(p.x+q.x)/2,my=(p.y+q.y)/2;y.quadraticCurveTo(cx+(mx-cx)*.55,cy+(my-cy)*.55,q.x,q.y)});y.closePath();
+  y.fillStyle='rgba(196,245,74,.16)';y.fill();y.strokeStyle='rgba(196,245,74,.9)';y.lineWidth=2;y.stroke();
+  y.font='600 22px "Noto Sans KR",system-ui';y.textAlign='center';y.textBaseline='middle';
+  pts.forEach(p=>{if(p.v==null){y.setLineDash([4,5]);y.strokeStyle='#888';y.beginPath();y.arc(p.x,p.y,9,0,6.3);y.stroke();y.setLineDash([]);y.fillStyle='#9A9A9A'}else if(p.v==1){y.fillStyle='#C4F54A';y.beginPath();y.arc(p.x,p.y,8,0,6.3);y.fill();y.fillStyle='#F4F4F2'}else{y.fillStyle='#F4F4F2';y.beginPath();y.arc(p.x,p.y,10,0,6.3);y.fill();y.fillStyle='#F4F4F2'}
+   y.fillText(p.nm,p.lx,p.ly)})}
+ function loop(ms){const t=matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms/1000;draw(t);radar(t);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script></body></html>
