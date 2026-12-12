@@ -5,3 +5,6 @@ current_financial_boundary_659:
   scope: "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY"
   evidence: "Synthetic regression for direct mutation and STOPPED overwritten by feed hydration. Read-only PR 3530 remains separate."
   limits: "No production evidence or closed-trade ledger inferred. Control veto reads existing tables in the dashboard database. Local typecheck uses existing dependencies from another checkout with a different lockfile. Locked CI pending."
+  pull_request: 3544
+  validation: "164 synthetic tests passed including partial exits, missing attribution, control replay and restart."
+  accounting: "Period-only closed trade IDs use final SELL fill IDs when the reconciled journal reaches zero with consistent attribution. No projection from truncated snapshots, no promotion or Risk change."

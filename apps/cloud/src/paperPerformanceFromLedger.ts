@@ -17,6 +17,9 @@ export interface PaperPerformanceFromLedgerInput {
 }
 
 export interface PaperPerformanceFromLedgerResult {
+  /** Closing fill IDs for flat-to-flat spot positions in (start, end]. Null means attribution is incomplete. */
+  readonly closedTradeIds: readonly string[] | null;
+  readonly closedTradeCount: number | null;
   readonly evidence: PaperPerformanceEvidence;
   readonly familyId: string;
   readonly ledgerSource: DurablePaperAccountingSource;
@@ -57,6 +60,36 @@ function strategyIdentity(periodFills: readonly PaperFillRecord[], candidateId: 
     result = { familyId: strategy.familyId, lineageId: strategy.lineageId, specificationHash: strategy.specificationHash };
   }
   return Object.freeze(result!);
+}
+
+/** Only the reconciled journal defines flatness. Never reconstruct inventory from a bounded snapshot. */
+export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "fills" | "projection">,
+  periodFills: readonly PaperFillRecord[], candidateId: string): readonly string[] | null {
+  const closes = new Set(periodFills.filter(fill => fill.side === "SELL").map(fill => fill.id));
+  if (!closes.size) return Object.freeze([]);
+  const byId = new Map(ledger.fills.map(fill => [fill.id, fill]));
+  const active = new Map<string, PaperFillRecord[]>();
+  const ids: string[] = [];
+  for (const entry of ledger.projection.journal) {
+    const fill = byId.get(entry.fillId);
+    if (!fill || fill.market !== entry.market || fill.side !== entry.side) return null;
+    const lot = active.get(entry.market) ?? [];
+    lot.push(fill);
+    active.set(entry.market, lot);
+    const inWindow = closes.delete(entry.fillId);
+    if (entry.positionQuantityAfter !== 0) continue;
+    active.delete(entry.market);
+    if (!inWindow) continue;
+    if (lot[0]?.side !== "BUY") return null;
+    try {
+      strategyIdentity(lot, candidateId);
+    } catch { return null; }
+    const binding = fill.candidateProvenance!.binding;
+    if (lot.some(item => item.candidateProvenance?.binding.datasetId !== binding.datasetId
+      || item.candidateProvenance?.binding.datasetContentSha256 !== binding.datasetContentSha256)) return null;
+    ids.push(entry.fillId);
+  }
+  return closes.size ? null : Object.freeze(ids);
 }
 
 export function buildPaperPerformanceFromLedger(input: PaperPerformanceFromLedgerInput): PaperPerformanceFromLedgerResult {
@@ -120,7 +153,10 @@ export function buildPaperPerformanceFromLedger(input: PaperPerformanceFromLedge
     generatedAt,
   });
 
+  const closedTradeIds = periodCloseIds(endLedger, periodFills, candidateId);
   return Object.freeze({
+    closedTradeIds,
+    closedTradeCount: closedTradeIds?.length ?? null,
     evidence,
     familyId: strategy.familyId,
     ledgerSource: endLedger,
