@@ -19,6 +19,10 @@ current_cloudflare_s4_design_20261212:
     counted_at_utc: "2026-12-12T14:02:05Z"
     run_workflow_id: 348514628
     run_urls_recorded_in_work_order: true
+  s4a_pr: 3535
+  s4a_pr_url: https://github.com/cinamoncandy/NUSA/pull/3535
+  s4a_pr_state: OPEN_DRAFT
+  owner_scope: "알아서해 authorizes preparation of the repository-only S4a Draft; it is not proof that external Cloudflare resources are unused and does not authorize merge, deployment, or account changes."
   safety:
     paper_only: true
     live_authority: NONE
@@ -26,6 +30,6 @@ current_cloudflare_s4_design_20261212:
     ai_authority: ZERO_AUTHORITY
     secrets_read: false
     cloudflare_mutation: NONE
-    code_deletion: NONE
+    code_deletion: "S4a removal proposed only in unmerged Draft PR #3535"
     merged_or_deployed: false
-  next: "OWNER delegated S4a Draft preparation with '알아서해'. Prepare only the in-repository Worker-shadow removal Draft; preserve the separate S4b/S4c stages and owner-only external cleanup."
+  next: "S4a PR #3535 is open Draft. Await exact-head CI, independent review, and OWNER merge decision; keep S4b/S4c and external cleanup separate."
