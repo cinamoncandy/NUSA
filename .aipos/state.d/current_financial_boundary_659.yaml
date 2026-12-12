@@ -8,3 +8,9 @@ current_financial_boundary_659:
   pull_request: 3544
   validation: "164 synthetic tests passed including partial exits, missing attribution, control replay and restart."
   accounting: "Period-only closed trade IDs use final SELL fill IDs when the reconciled journal reaches zero with consistent attribution. No projection from truncated snapshots, no promotion or Risk change."
+  validator_followup:
+    reviewed_head: d7398f9daa18691c24b37845d36d0608e6c1694a
+    fixes: "Resume age must be below 30s. Managed modes require the control schema. Store initialization records a persistent requirement marker. Ambiguous same-time closing fills yield unknown."
+    replay: "Cache verified control only across unchanged SQLite revisions. Unrelated writes can still force full replay."
+    tests: "204 local synthetic tests passed. Original two P1 regressions failed before repair. Separate writer emergency stop invalidates cache."
+    limits: "Existing unmarked legacy databases cannot prove historical absence. Confirm actual database placement before rollout. New head requires independent review."

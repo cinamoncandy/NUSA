@@ -602,10 +602,12 @@ export function startCloudRuntime(
     : undefined;
   const effectiveProvider = durableRepository == null ? stateProvider : new DurableCloudDashboardStateProvider(stateProvider, durableRepository, env.NUSA_SOURCE_COMMIT?.trim() || "unknown", env.NUSA_CLOUD_SOURCE_VERSION?.trim() || "unknown");
   // Apply control only to consumers. Market hydration and snapshot persistence remain PAPER-only.
+  const managedControl = env.NUSA_REQUIRE_RUN_MODE !== undefined || env.NUSA_RUN_MODE !== undefined;
   const applyControl = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
-    ? createPaperControlOverlay(durableRepository.database()) : undefined;
+    ? createPaperControlOverlay(durableRepository.database(), managedControl ? "required" : "legacy") : undefined;
   const readControlled = (principal: DashboardPrincipal) => {
     const state = effectiveProvider.read(principal);
+    if (state && managedControl && !applyControl) return undefined;
     return state && applyControl ? applyControl(state) : state;
   };
   const recovered = durableRepository != null && effectiveProvider instanceof DurableCloudDashboardStateProvider && effectiveProvider.recover();

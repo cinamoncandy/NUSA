@@ -187,6 +187,11 @@ test("fails closed when durable history loses a processed order identity", () =>
 test("only the final partial exit closes a position and unbound opening history is unknown", () => {
   const partial = { ...fill, side: "SELL" as const, id: "partial", orderId: "exit", quantity: 0.4, filledAt: 1600 };
   const last = { ...partial, id: "last", quantity: 0.6, filledAt: 1700 };
+  for (const id of ["aaa", "zzz"]) {
+    const tied = { ...last, id, filledAt: partial.filledAt };
+    const sameTime = [fill, partial, tied];
+    assert.equal(periodCloseIds({ fills: sameTime, projection: projectPaperAccounting(1000, sameTime) }, [partial, tied], candidateId), null);
+  }
   const fills = [fill, partial, last];
   const projection = projectPaperAccounting(1000, fills);
   assert.deepEqual(periodCloseIds({ fills, projection }, [partial], candidateId), []);

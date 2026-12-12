@@ -70,6 +70,13 @@ export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "fills
   const byId = new Map(ledger.fills.map(fill => [fill.id, fill]));
   const active = new Map<string, PaperFillRecord[]>();
   const ids: string[] = [];
+  // Fill IDs break replay ties deterministically but do not establish execution order.
+  const seen = new Map<string, number>();
+  const ambiguous = new Set<string>();
+  for (const entry of ledger.projection.journal) {
+    if (seen.get(entry.market) === entry.occurredAt) ambiguous.add(entry.market + ":" + entry.occurredAt);
+    seen.set(entry.market, entry.occurredAt);
+  }
   for (const entry of ledger.projection.journal) {
     const fill = byId.get(entry.fillId);
     if (!fill || fill.market !== entry.market || fill.side !== entry.side) return null;
@@ -80,6 +87,7 @@ export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "fills
     if (entry.positionQuantityAfter !== 0) continue;
     active.delete(entry.market);
     if (!inWindow) continue;
+    if (ambiguous.has(entry.market + ":" + entry.occurredAt)) return null;
     if (lot[0]?.side !== "BUY") return null;
     try {
       strategyIdentity(lot, candidateId);
