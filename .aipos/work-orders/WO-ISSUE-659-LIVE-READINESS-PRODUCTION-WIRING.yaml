@@ -136,7 +136,9 @@ safety_surface_followup:
     exact_head_independent_review: PASS_NO_ACTIONABLE_FINDINGS
     post_merge_main_ci_run_48945904964: PASS
     post_merge_actual_paper_run_48945904981: PASS
-    android_stable_release_trigger_run_48945905148: IN_PROGRESS
-    android_stable_release_target_at_last_check: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
+    android_stable_release_trigger_run_48945905148: FAILURE
+    android_stable_release_build_run_48946849190: FAILURE_MAVEN_CENTRAL_429_PREPUBLISH
+    android_stable_release_target_after_failure: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
+    android_stable_release_retry: NOT_REQUESTED_PUBLISHING_IS_OUT_OF_SCOPE
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; actual broker submit/cancel and credential execution remain prohibited by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085."
   next: "The safety-surface follow-up is merged. Do not connect actual Upbit create/cancel endpoints or credential execution: WO-0051, WO-0035/0036, and the OWNER decision on PR #1085 block them. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN."

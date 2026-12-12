@@ -31,7 +31,7 @@ No execution, risk, capital, or threshold behavior was enabled. Tests use inject
 - Merge commit and current `main`: `dc17db617d8cd9a32b96abbde37ef675f5d7da89`.
 - Exact-head required runs passed: CI `48942841239`, Mobile Native `48942841319`, Actual PAPER Public-Market Runtime Evidence `48942841296`, Read-only Broker Credential Integration `48942841184`, Restricted LIVE Activation Rehearsal `48942841241`, Restricted LIVE Capability Surface Guard `48942841173`, and Restricted LIVE Transport Credential Readiness `48942841169`.
 - Post-merge main CI `48945904964` and Actual PAPER runtime evidence `48945904981` passed.
-- Android Stable Release Trigger `48945905148` is still in progress. At the last read-only check, the published stable target remained `85b358b2c2588dbf994a4bab4096aeb5f895f11b`; no completed new stable release was observed. No action was taken on that workflow.
+- Android Stable Release Trigger `48945905148` failed after dispatching Android Stable Release run `48946849190`. Signing readiness passed, but `Build and publish exact stable APK` failed because Maven Central returned HTTP 429 while resolving `org.jetbrains.kotlin.jvm.gradle.plugin:2.1.20`. Firebase distribution and release finalization were skipped; the published stable target remains `85b358b2c2588dbf994a4bab4096aeb5f895f11b`, so no new artifact was published. No retry was started because it could publish an Android release and that action is outside this task.
 
 ## Remaining blockers
 
