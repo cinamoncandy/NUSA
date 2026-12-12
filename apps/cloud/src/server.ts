@@ -65,6 +65,7 @@ import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./a
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
+import { EVENT_LOOP_STALL_WORK_NAMES, EVENT_LOOP_WORK_NAMES, type EventLoopStallWorkName, type EventLoopWorkName } from "./eventLoopStallMonitor";
 
 /**
  * Evidence that the continuous PAPER runtime is alive, not merely that the process answers HTTP.
@@ -99,10 +100,10 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
   /** Fixed work-code attribution; only these exact labels may leave the unauthenticated health route. */
-  readonly eventLoopCurrentWorkName?: "IDLE" | "RESEARCH_MANIFEST_BUILD";
-  readonly lastEventLoopStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
-  readonly eventLoopMaxStallWorkName?: "RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED" | null;
-  readonly eventLoopStallCountByWork?: Readonly<Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>>>;
+  readonly eventLoopCurrentWorkName?: "IDLE" | EventLoopWorkName;
+  readonly lastEventLoopStallWorkName?: EventLoopStallWorkName | null;
+  readonly eventLoopMaxStallWorkName?: EventLoopStallWorkName | null;
+  readonly eventLoopStallCountByWork?: Readonly<Partial<Record<EventLoopStallWorkName, number>>>;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -381,15 +382,15 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const stallCount = optionalNumber("eventLoopStallCount");
   const lastStallAt = source.lastEventLoopStallAt === null ? null : optionalNumber("lastEventLoopStallAt");
   const rawCurrentWorkName = source.eventLoopCurrentWorkName;
-  const currentWorkName = rawCurrentWorkName === "IDLE" || rawCurrentWorkName === "RESEARCH_MANIFEST_BUILD" ? rawCurrentWorkName : undefined;
+  const currentWorkName = rawCurrentWorkName === "IDLE" || (typeof rawCurrentWorkName === "string" && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(rawCurrentWorkName)) ? rawCurrentWorkName as "IDLE" | EventLoopWorkName : undefined;
   const rawLastStallWorkName = source.lastEventLoopStallWorkName;
-  const lastStallWorkName = rawLastStallWorkName === null || rawLastStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawLastStallWorkName === "UNATTRIBUTED" ? rawLastStallWorkName : undefined;
+  const lastStallWorkName = rawLastStallWorkName === null || (typeof rawLastStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawLastStallWorkName)) ? rawLastStallWorkName as EventLoopStallWorkName | null : undefined;
   const rawMaxStallWorkName = source.eventLoopMaxStallWorkName;
-  const maxStallWorkName = rawMaxStallWorkName === null || rawMaxStallWorkName === "RESEARCH_MANIFEST_BUILD" || rawMaxStallWorkName === "UNATTRIBUTED" ? rawMaxStallWorkName : undefined;
+  const maxStallWorkName = rawMaxStallWorkName === null || (typeof rawMaxStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawMaxStallWorkName)) ? rawMaxStallWorkName as EventLoopStallWorkName | null : undefined;
   const rawStallCountByWork = source.eventLoopStallCountByWork as Record<string, unknown> | null | undefined;
-  const stallCountByWork: Partial<Record<"RESEARCH_MANIFEST_BUILD" | "UNATTRIBUTED", number>> = {};
+  const stallCountByWork: Partial<Record<EventLoopStallWorkName, number>> = {};
   if (rawStallCountByWork != null && typeof rawStallCountByWork === "object" && !Array.isArray(rawStallCountByWork)) {
-    for (const key of ["RESEARCH_MANIFEST_BUILD", "UNATTRIBUTED"] as const) {
+    for (const key of EVENT_LOOP_STALL_WORK_NAMES) {
       const count = rawStallCountByWork[key];
       if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByWork[key] = Number(count);
     }

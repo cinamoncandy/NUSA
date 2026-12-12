@@ -200,12 +200,12 @@ test("/health publishes the event-loop stall numbers only as finite non-negative
 });
 
 test("/health publishes only fixed work labels and bounded counts for event-loop stall attribution", async () => {
-  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "RESEARCH_MANIFEST_BUILD", lastEventLoopStallWorkName: "UNATTRIBUTED", eventLoopMaxStallWorkName: "RESEARCH_MANIFEST_BUILD", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2, private: 99 } }) }, async (handle) => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "GAP_FILL_RUN", lastEventLoopStallWorkName: "UNATTRIBUTED", eventLoopMaxStallWorkName: "GAP_FILL_WRITE", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: 3, GAP_FILL_RUN: 4, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, UNATTRIBUTED: 2, private: 99 } }) }, async (handle) => {
     const body = JSON.parse((await request(handle.port, "/health")).body);
-    assert.equal(body.runtime.eventLoopCurrentWorkName, "RESEARCH_MANIFEST_BUILD");
+    assert.equal(body.runtime.eventLoopCurrentWorkName, "GAP_FILL_RUN");
     assert.equal(body.runtime.lastEventLoopStallWorkName, "UNATTRIBUTED");
-    assert.equal(body.runtime.eventLoopMaxStallWorkName, "RESEARCH_MANIFEST_BUILD");
-    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 3, UNATTRIBUTED: 2 });
+    assert.equal(body.runtime.eventLoopMaxStallWorkName, "GAP_FILL_WRITE");
+    assert.deepEqual(body.runtime.eventLoopStallCountByWork, { RESEARCH_MANIFEST_BUILD: 3, GAP_FILL_RUN: 4, GAP_FILL_WRITE: 2, RESEARCH_STORE_READ: 1, OBSERVATION_WRITE: 0, UNATTRIBUTED: 2 });
   }, 41904);
   await withServer({ runtimeLiveness: () => ({ ...LIVENESS, eventLoopCurrentWorkName: "manifest: KRW-BTC", lastEventLoopStallWorkName: "private-sentinel-83d", eventLoopMaxStallWorkName: "private-max-stall-83d", eventLoopStallCountByWork: { RESEARCH_MANIFEST_BUILD: -1, UNATTRIBUTED: "2 leak-sentinel-3", "market: KRW-BTC": 88 } }) }, async (handle) => {
     const res = await request(handle.port, "/health");

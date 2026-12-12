@@ -1,4 +1,5 @@
 import type { StoredOrderBookSample, StoredTradeTick } from "../../../packages/storage/src/marketMicrostructureStore";
+import type { EventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 /**
  * Records the public order book and trade ticks the runtime already receives on its existing Upbit WebSocket subscription,
@@ -59,6 +60,7 @@ export class MarketMicrostructureRecorder {
     private readonly now: () => number = Date.now,
     private readonly sampleIntervalMs = 5_000,
     private readonly maximumPendingTicksPerMarket = 5_000,
+    private readonly eventLoopWorkTracker?: EventLoopWorkTracker,
   ) {
     try {
       const summary = sink.summary();
@@ -86,7 +88,9 @@ export class MarketMicrostructureRecorder {
         totalAskSize: orderBook.total_ask_size,
       };
       this.lastSampleAt.set(market, receivedAt);
-      const result = this.sink.appendOrderBookSamples(market, [sample]);
+      const result = this.eventLoopWorkTracker == null
+        ? this.sink.appendOrderBookSamples(market, [sample])
+        : this.eventLoopWorkTracker.withSynchronousWork("OBSERVATION_WRITE", () => this.sink.appendOrderBookSamples(market, [sample]));
       this.orderBookSamples += result.stored;
       this.rejectedRows += result.rejected;
       if (result.stored > 0) this.lastRecordedAt = receivedAt;
@@ -110,7 +114,9 @@ export class MarketMicrostructureRecorder {
       this.pendingTicks.delete(market);
       if (ticks.length === 0) continue;
       try {
-        const result = this.sink.appendTradeTicks(market, ticks);
+        const result = this.eventLoopWorkTracker == null
+          ? this.sink.appendTradeTicks(market, ticks)
+          : this.eventLoopWorkTracker.withSynchronousWork("OBSERVATION_WRITE", () => this.sink.appendTradeTicks(market, ticks));
         this.tradeTicks += result.stored;
         this.rejectedRows += result.rejected;
         if (result.stored > 0) this.lastRecordedAt = this.now();

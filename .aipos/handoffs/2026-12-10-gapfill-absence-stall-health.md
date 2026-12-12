@@ -22,4 +22,13 @@ Implement display/evidence-only fields in the existing research gap-fill and `/h
 
 ## Next
 
-Publish the isolated branch as a Draft PR after local gates; obtain fresh exact-head CI and an independent non-author review. Keep #2815 open. A later health-only observation requires separate Release approval.
+Publish the isolated branch as a Draft PR and obtain fresh exact-head CI. Do not request a non-author review per the owner's instruction. Keep #2815 open. A later health-only observation requires separate Release approval.
+
+## 2026-12-12 fixed work-label follow-up
+
+- Added fixed labels `GAP_FILL_RUN`, `GAP_FILL_WRITE`, `RESEARCH_STORE_READ`, and `OBSERVATION_WRITE`; existing `RESEARCH_MANIFEST_BUILD` and `UNATTRIBUTED` remain. The `/health` sanitizer uses this fixed allowlist and still drops unknown strings.
+- One shared process-local timer tracker now covers the whole asynchronous `fillGaps` run, synchronous research candle/progress/manifest store reads, gap-fill and materialization writes, plus WebSocket/REST order-book and trade observation writes. No market/value fields are part of labels.
+- Stall attribution uses the longest single synchronous segment since the previous sample only when its measured duration covers the monitor's sampled lateness; otherwise the active high-level fixed label (including `GAP_FILL_RUN`) is correlation evidence. This does not establish causation or identify a yield defect.
+- No awaits, yields, API requests, schedules, thresholds, logging, trading paths, or data algorithms were changed.
+- The earlier 85/85 results describe only the pre-label implementation. This follow-up has source/diff inspection and `git diff --check`; tests and typecheck were not run. Fresh exact-head CI remains pending.
+- No production access, release, restart, or `health_only` run was performed.
