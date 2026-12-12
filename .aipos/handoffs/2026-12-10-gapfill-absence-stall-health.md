@@ -18,11 +18,11 @@ Implement display/evidence-only fields in the existing research gap-fill and `/h
 - Root `tsc -p tsconfig.json --noEmit --incremental false`: no diagnostics in changed Cloud files; exits 2 on existing mobile missing dependencies (`react`, `@react-native-async-storage/async-storage`) and resulting implicit-any diagnostics.
 - `pnpm run preflight` did not reach its script: pnpm attempted automatic workspace dependency installation and could not create its default store directory. No install completed or was retried because disk headroom was low; every command in the preflight script passed individually.
 - Local repository-truth validation is limited by a shallow checkout. GitHub compare confirms `a1b17042` is 8088 commits ahead of and descends from `f875980e`, the AIPOS base.
-- No production/health-only/host evidence was read. CI and independent non-author review remain pending until a Draft PR exists.
+- No production/health-only/host evidence was read. The owner instructed that no non-author review be requested; exact-head CI evidence is recorded below.
 
 ## Next
 
-Publish the isolated branch as a Draft PR and obtain fresh exact-head CI. Do not request a non-author review per the owner's instruction. Keep #2815 open. A later health-only observation requires separate Release approval.
+Keep Draft PR #3523 open for the owner's decision. Do not request a non-author review per the owner's instruction. Keep #2815 open. A later health-only observation requires separate Release approval.
 
 ## 2026-12-12 fixed work-label follow-up
 
@@ -30,8 +30,8 @@ Publish the isolated branch as a Draft PR and obtain fresh exact-head CI. Do not
 - One shared process-local timer tracker now covers the whole asynchronous `fillGaps` run, synchronous research candle/progress/manifest store reads, gap-fill and materialization writes, plus WebSocket/REST order-book and trade observation writes. No market/value fields are part of labels.
 - Stall attribution uses the longest single synchronous segment since the previous sample only when its measured duration covers the monitor's sampled lateness; otherwise the active high-level fixed label (including `GAP_FILL_RUN`) is correlation evidence. This does not establish causation or identify a yield defect.
 - No awaits, yields, API requests, schedules, thresholds, logging, trading paths, or data algorithms were changed.
-- The earlier 85/85 results describe only the pre-label implementation. At prior head `8a91530bbe989f99ba8409be91d115cfa4a75684`, CI passed preflight/typecheck but `coverage-core-2` exposed a stale 24-argument assertion in `tests/cloud-runtime-options.test.js`; `eventLoopWorkTracker` makes the positional contract 25 arguments. The count was updated and the option interface order now matches the positional slot. The focused options test passes 2/2 and `git diff --check` passes. Fresh exact-head CI remains pending.
+- The earlier 85/85 results describe only the pre-label implementation. At prior head `8a91530bbe989f99ba8409be91d115cfa4a75684`, CI passed preflight/typecheck but `coverage-core-2` exposed a stale 24-argument assertion in `tests/cloud-runtime-options.test.js`; `eventLoopWorkTracker` makes the positional contract 25 arguments. The count was updated and the option interface order now matches the positional slot. The focused options test passes 2/2 and `git diff --check` passes. Exact-head CI at code head `e18a0ed4658d190fb10778cd37e213faa527dc0b` (run `48916046324`) passed validation, all coverage shards and aggregate, UI E2E, and test; Actual PAPER, Linux Host Control, Restricted LIVE, and read-only broker companion workflows also passed.
 - No production access, release, restart, or `health_only` run was performed.
-- Published as Draft PR [#3523](https://github.com/cinamoncandy/NUSA/pull/3523); the implementation commit is `9e14ff704787001400eb493b27f55ea134b82c44`. The live PR page is the source for its current head and exact-head CI state. No non-author reviewer was requested per the owner's instruction.
-- The first exact-head CI attempt failed at AIPOS preflight because the work-order status was outside its allowed enum; runtime, portability, platform-independent, and Android release-contract preflight steps passed. The work order has been corrected to `IN_PROGRESS`; push it and obtain fresh exact-head CI.
-- After the startup-order correction, exact-head CI at `8a91530bbe989f99ba8409be91d115cfa4a75684` passed preflight/typecheck but one core shard failed the outdated CloudRuntimeOptions count. This has been corrected locally; push it and rerun CI.
+- Published as Draft PR [#3523](https://github.com/cinamoncandy/NUSA/pull/3523); the implementation commit is `9e14ff704787001400eb493b27f55ea134b82c44`. The live PR page is the source for its current head and CI state. No non-author reviewer was requested per the owner's instruction.
+- The first exact-head CI attempt failed at AIPOS preflight because the work-order status was outside its allowed enum; runtime, portability, platform-independent, and Android release-contract preflight steps passed. The work-order status is corrected to `IN_PROGRESS`.
+- After the startup-order correction, exact-head CI at `8a91530bbe989f99ba8409be91d115cfa4a75684` exposed the stale positional count. The correction was pushed and the new tests and exact-head CI passed as recorded above.
