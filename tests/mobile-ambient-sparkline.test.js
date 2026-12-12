@@ -58,7 +58,7 @@ test("source pins: glow tone follows the state and sparklines sit under the numb
   assert.match(read("nowView.tsx"), /glow=\{blocked \|\| heartbeat == null \? "neutral" : ambientToneFor\(field\.tone\)\}/);
   const inst = read("instrumentNow.tsx");
   assert.match(inst, /<MiniSpark line=\{sparklines\.decisions\}/);
-  assert.ok(inst.indexOf("MiniSpark line={sparklines.decisions}") < inst.indexOf("<LatticeSphere"));
+  assert.ok(inst.indexOf("MiniSpark line={sparklines.decisions}") < inst.indexOf("<OrbitSphere"));
 });
 
 test("source pin: with no record at all no bars or dashes are drawn, only the note", () => {

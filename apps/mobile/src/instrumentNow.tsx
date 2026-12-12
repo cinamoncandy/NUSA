@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { HeartbeatPulse } from "./heartbeatPulse";
 import { splitHeroLines } from "./learningScreenModel";
 import { InstrumentHero, Odometer, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
-import { LatticeSphere } from "./latticeSphere";
+import { OrbitSphere } from "./orbitSphere";
 import { GlassPanel } from "./aiKit";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
@@ -32,7 +32,7 @@ interface Props {
   readonly lastMarketEventAt?: number | null;
 }
 
-/** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the lattice sphere, ledger. Presentation only. */
+/** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the orbit sphere (궤도B), ledger. Presentation only. */
 export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
@@ -47,7 +47,7 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
       {sparklines == null ? null : <MiniSpark line={sparklines.decisions} color={latticePalette.ice} label="판단" />}
     </Reveal>
     <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
-      {width > 0 ? <LatticeSphere decisionCount={live ? decisionCount : null} orderCount={live ? orderCount : null} fillCount={live ? fillCount : null} live={live && tone === "NORMAL"} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+      {width > 0 ? <OrbitSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
       {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
     <GlassPanel style={styles.ledger}>

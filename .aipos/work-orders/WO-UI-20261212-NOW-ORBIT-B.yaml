@@ -1,0 +1,27 @@
+id: WO-UI-20261212-NOW-ORBIT-B
+title: "Draw the 지금 sphere as the 궤도B orbit sphere (part 1: the sphere)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/now-orbit-b
+authority_impact: none
+owner_approval: "2026-12-12 in chat: the owner chose the 궤도B design (mock-up reviewed over many rounds, final reaction '좋아') and, after the design was settled, said '해' to bring it into the app, starting with the 지금 screen"
+objective: "Replace the lattice sphere on 지금 with the 궤도B orbit sphere: an evenly spread dot sphere with two tilted orbit rings and data packets. The only event motion is a market tick that is driven by the server's own last-market-event timestamp advancing: a lime grain leaves the lime ring, lands on the surface and sends a short wave over the dots. No event, no tick."
+scope:
+  - "apps/mobile/src/orbitSphereModel.ts (new, pure): dots, rings, projection with perspective, tick timing, wave light, yaw."
+  - "apps/mobile/src/orbitSphere.tsx (new, Skia): the drawing; idle turning and packets only while live and motion is allowed; nothing moves under reduce-motion."
+  - "apps/mobile/src/designSystem.ts: orbitPalette (lime #C4F54A, white, dot tone, rim, glow). Lime is the market-tick colour; ice stays the decision colour, pink the order colour, mint the fill colour."
+  - "apps/mobile/src/instrumentNow.tsx: OrbitSphere replaces LatticeSphere on 지금. HeartbeatPulse, the decision odometer and the ledger are unchanged."
+  - "Tests: new tests/mobile-orbit-sphere.test.js; the pins that named LatticeSphere on 지금 now name OrbitSphere (mobile-decision-core, mobile-lattice-sphere, mobile-now-screen-model, mobile-ambient-sparkline, mobile-island-core)."
+exclusions:
+  - "LatticeSphere stays in the small screen heads, the futures screen and the learning screen. The 지금 bottom section (큰 숫자와 진행선), the other screens' redesign and the new app icon (PR #3532) are separate changes. No data, API, runtime, trading, risk, credential or AI authority change."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change; LatticeSphere returns on 지금."
+verification_commands:
+  - node --test tests/mobile-orbit-sphere.test.js tests/mobile-decision-core.test.js tests/mobile-lattice-sphere.test.js tests/mobile-now-screen-model.test.js tests/mobile-ambient-sparkline.test.js tests/mobile-island-core.test.js
+  - node scripts/lint-mobile.js
+residual: "Not run on a device. Frame rate, dot count (700) and the look on a real phone are HUMAN_ENVIRONMENT_ONLY and need the next Android build; if it drops frames the dot count or the frame cap is the first thing to lower. The design mock-up draws a constant fake tick stream; the app draws ticks only for real market timestamps, so on a quiet market the sphere is calmer than the mock-up."
