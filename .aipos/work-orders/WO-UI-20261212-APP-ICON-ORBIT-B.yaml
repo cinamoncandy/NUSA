@@ -1,6 +1,6 @@
 id: WO-UI-20261212-APP-ICON-ORBIT-B
 title: "Redraw the Android app icon family as the 궤도B orbit sphere mark"
-status: IN_REVIEW
+status: READY_FOR_REVIEW
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
