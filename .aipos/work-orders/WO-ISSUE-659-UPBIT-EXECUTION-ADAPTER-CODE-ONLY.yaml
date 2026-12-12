@@ -1,0 +1,76 @@
+id: WO-ISSUE-659-UPBIT-EXECUTION-ADAPTER-CODE-ONLY
+title: "Implement dormant Upbit execution adapter against existing contracts"
+status: IN_PROGRESS
+owner: nusa-human-authority
+repository: cinamoncandy/NUSA
+issue: 659
+base_branch: main
+base_commit: cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb
+implementation_branch: codex/issue-659-upbit-execution-adapter-20261212
+objective: "Complete the provider-specific Upbit order adapter using the existing execution lifecycle and reconciliation contracts, while leaving every default runtime, capability registry, and production factory fail-closed."
+owner_authorization:
+  date: "2026-12-12"
+  instruction: "OWNER directed CORE to complete the previously requested Live Adapter implementation. The governing P0 request excludes actual trading activation and requires validation in a Mock/isolated environment where real exchange orders are impossible."
+  decision: .aipos/decisions/ADR-ISSUE-659-20261212-UPBIT-ADAPTER-CODE-ONLY.md
+  scope: CODE_IMPLEMENTATION_ONLY
+architecture_impact:
+  acknowledged: true
+  analysis: "Reuses the existing ExchangeExecutionPort, durable execution lifecycle, Upbit authentication primitives, read-only order lookup, and reconciliation contracts. Adds no second execution engine and does not register the adapter in the production runtime."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_GOVERNING_CHARTER.md
+    - .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
+    - .aipos/work-orders/WO-0035-restricted-live-capability-surface-guard.yaml
+    - .aipos/work-orders/WO-0036-read-only-broker-credential-integration.yaml
+    - apps/execution/src/durable-execution.ts
+    - apps/desktop/src/exchange/upbitExecutionRestClient.ts
+scope:
+  - authenticated Upbit order creation, cancellation, and lookup mapping through the existing execution port
+  - stable exchange identifier derived from the persisted client order identity
+  - map full, partial, canceled, rejected, and unresolved exchange states without duplicate fills
+  - classify ambiguous mutation outcomes as UNKNOWN and reconcile only through existing lookup paths
+  - validate only against injected fake transports and synthetic credentials
+  - bridge explicitly complete Upbit account and order snapshots to the existing balance, position, and fill reconciliation provider contracts using configured currency precision
+prohibited:
+  - production composition or default factory registration of the mutating adapter
+  - default or test transport connection to api.upbit.com
+  - reading, resolving, storing, or using real execution credentials
+  - actual exchange order, cancel, transfer, or withdrawal calls
+  - changing risk limits, PAPER behavior, kill-switch semantics, or activation policy
+  - weakening capability-surface, read-only credential, or fail-closed validators
+acceptance:
+  - Upbit request mapping is validated before transport invocation
+  - create/cancel/query requests are authenticated and bounded, with no mutation retries
+  - identifier-based duplicate prevention and post-restart unknown-result lookup are covered by synthetic tests
+  - Upbit partial/full fill and cancel-race states map into the existing execution state machine without duplicate ledger fills
+  - incomplete or account-mismatched fill evidence is unavailable; malformed or precision-incompatible account snapshots are rejected rather than rounded into a match
+  - default execution port and production factory remain disabled and cannot select the adapter through environment flags alone
+  - no withdrawal, transfer, cash/position mutation method, or production call site is added
+  - balance/order reconciliation continues to reuse existing canonical contracts and remains UNKNOWN where no external runtime evidence exists
+  - "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY remain invariant"
+  - focused tests, work-order checks, preflight, and exact-head CI pass
+validation:
+  focused_upbit_execution_tests: PASS_46_OF_46
+  upbit_readonly_reconciliation_adapter_tests: PASS_3_OF_3
+  reconciliation_and_restricted_live_tests: PASS_108_OF_108
+  changed_source_typecheck: PASS_STRICT_NO_UNUSED
+  full_typecheck: BLOCKED_ENVIRONMENT_ENOSPC_MISSING_WORKSPACE_DEPENDENCIES
+  preflight_components: PASS_5_OF_5
+  safety_and_capability_guards: PASS
+  aipos_yaml_drift_conformance_provenance: PASS
+  architecture_lifecycle: PASS
+  exact_head_ci: PENDING
+  external_account_reconciliation: UNKNOWN_NO_LIVE_SNAPSHOT_OR_ACCOUNT_LEDGER_EVIDENCE
+  actual_exchange_outage_restart: UNKNOWN_NOT_CONNECTED_OR_OBSERVED
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  production_adapter_registration: false
+  transport_connection: prohibited
+  real_credentials: prohibited
+  actual_order_mutation: prohibited
+  deployment: prohibited
+next: "Resolve exact-head CI on Draft PR #3533; keep the production path disconnected and fail-closed."

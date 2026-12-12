@@ -171,6 +171,14 @@ export const aiIslandPalette = Object.freeze({
   glassEdgeMid: "rgba(191,233,255,0.08)",
   glassEdgeFar: "rgba(191,233,255,0.30)",
   /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
+  /**
+   * Liquid glass (owner 2026-12-12): a specular catch at the top RIGHT corner, a soft diagonal light streak and a faint lower rim, all white.
+   * Readability fix (2026-12-12): the catch sat at the top left, right behind each panel's label, and pushed small labels to about 2:1.
+   * It now lives in the corner that holds no text and is weaker; NUSA_UIUX_RULES R-C3 and tests/mobile-glass-readability.test.js keep it there.
+   */
+  glassSpecular: "rgba(255,255,255,0.18)",
+  glassStreak: "rgba(255,255,255,0.04)",
+  glassRimLow: "rgba(255,255,255,0.07)",
   glassBodyLit: "rgba(255,255,255,0.10)",
   glassBodyMid: "rgba(255,255,255,0.015)",
   glassBodyFar: "rgba(143,211,242,0.06)",

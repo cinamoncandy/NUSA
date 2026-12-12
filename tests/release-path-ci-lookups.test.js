@@ -13,7 +13,7 @@ test('release-path CI verdict lookups do not depend on the status=completed list
   const deploy = read('autopilot-cloudflare-deploy.yml');
   assert.match(deploy, /actions\/runs\?head_sha=\$HEAD_SHA&per_page=100"/);
   assert.doesNotMatch(deploy, /head_sha=\$HEAD_SHA&status=completed/);
-  const release = read('oracle-paper-release.yml');
+  const release = read('paper-host-release.yml');
   assert.match(release, /workflows\/ci\.yml\/runs\?head_sha=\$SOURCE_SHA&per_page=100"/);
   assert.doesNotMatch(release, /head_sha=\$SOURCE_SHA&status=completed/);
   assert.match(release, /\.conclusion == "success"/);

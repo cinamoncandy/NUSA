@@ -25,7 +25,8 @@ test("lockfile contains integrity metadata for every resolved package", () => {
 
 test("lockfile pins the patched versions for audited high advisories", () => {
   const packages = parseLockfile().packages;
-  assert.ok(packages.some((item) => item.name === "fast-uri" && item.version === "3.1.8"));
+  assert.ok(packages.some((item) => item.name === "fast-uri" && item.version === "3.1.9"));
+  assert.equal(packages.some((item) => item.name === "fast-uri" && item.version === "3.1.8"), false);
   assert.equal(packages.some((item) => item.name === "fast-uri" && item.version === "3.1.4"), false);
   assert.equal(packages.some((item) => item.name === "fast-uri" && item.version === "3.1.6"), false);
   const crossSpawnVersions = packages.filter((item) => item.name === "cross-spawn").map((item) => item.version);

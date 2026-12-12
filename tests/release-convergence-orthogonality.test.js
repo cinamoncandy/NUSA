@@ -1,10 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname, '..');
-const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 
 test('#1883 already-merged recovery cannot post-facto manufacture Release provenance', () => {
   const workflow = read('.github/workflows/autopilot-already-merged-audit-convergence.yml');
@@ -29,12 +31,43 @@ test('deployment receipt attests runtime convergence but never Release completio
   assert.doesNotMatch(workflow, /STATUS=PASS/);
 });
 
+test('deployment receipt resolves the renamed PAPER host release run by exact name, SHA and success', () => {
+  const workflow = read('.github/workflows/deployment-convergence-receipt.yml');
+  const match = workflow.match(/^ {10}success_run_id\(\) \{\n[\s\S]*?^ {10}\}/m);
+  assert.ok(match, 'the receipt success_run_id lookup is present');
+  assert.match(workflow, /success_run_id "PAPER Host Release"/);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nusa-paper-host-receipt-'));
+  const sha = 'a'.repeat(40);
+  try {
+    fs.writeFileSync(path.join(directory, 'runs.json'), JSON.stringify({ workflow_runs: [
+      { id: 701, name: 'PAPER Host Release', head_sha: sha, status: 'completed', conclusion: 'success', created_at: '2026-12-12T10:00:00Z' },
+      { id: 702, name: 'PAPER Host Release', head_sha: 'b'.repeat(40), status: 'completed', conclusion: 'success', created_at: '2026-12-12T12:00:00Z' },
+      { id: 703, name: 'Oracle PAPER Release', head_sha: sha, status: 'completed', conclusion: 'success', created_at: '2026-12-12T13:00:00Z' },
+      { id: 704, name: 'PAPER Host Release', head_sha: sha, status: 'completed', conclusion: 'failure', created_at: '2026-12-12T14:00:00Z' },
+      { id: 705, name: 'PAPER Host Release', head_sha: sha, status: 'in_progress', conclusion: null, created_at: '2026-12-12T15:00:00Z' },
+      { id: 706, name: 'PAPER Host Release', head_sha: sha, status: 'completed', conclusion: 'success', created_at: '2026-12-12T11:00:00Z' },
+    ] }));
+    const script = `${match[0].replace(/^ {10}/gm, '')}\nsuccess_run_id "PAPER Host Release"`;
+    const result = spawnSync('bash', ['-c', script], {
+      encoding: 'utf8',
+      env: { ...process.env, RUNNER_TEMP: directory, EXPECTED_SHA: sha },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), '706');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+  assert.match(workflow, /oracle_paper_release: \{ pass: \$paper_host_ok, run_id: \$paper_host_run_id \}/, 'schema v2 receipt field remains compatible');
+});
+
 test('deployment watchdog stays a runtime repair loop and cannot assert Release authority', () => {
   const workflow = read('.github/workflows/deployment-convergence-watchdog.yml');
   assert.match(workflow, /Deployment Convergence Receipt/);
   assert.doesNotMatch(workflow, /RELEASE_COMPLETE/);
   assert.doesNotMatch(workflow, /nusa\/release-authorized/);
   assert.doesNotMatch(workflow, /DETERMINISTIC_AUDIT_PASS/);
+  assert.doesNotMatch(workflow, /PAPER Host Release|Oracle PAPER Release|paper-host-release\.yml/, 'watchdog must not dispatch the host-mutation workflow');
+  assert.match(workflow, /PAPER host release is intentionally not dispatched here/);
 });
 
 

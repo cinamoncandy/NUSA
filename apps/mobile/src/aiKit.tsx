@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AmbientTone } from "./sparklineModel";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { Canvas, Group, LinearGradient, Path, Points, RadialGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
+import { Canvas, Group, LinearGradient, Points, RadialGradient, Rect, RoundedRect, Skia, vec } from "@shopify/react-native-skia";
 import { aiIslandMotion, aiIslandPalette, readableFont } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
 import { calmColors } from "./uiKitModel";
 import { AiShellContext } from "./aiShellContext";
 import { ForceDarkTheme } from "./ThemeProvider";
 import { useReducedMotion } from "./instrumentKit";
-import type { AiChip, TraceStep } from "./stageTraceModel";
+import { STAGE_STEP_MS, traceLabelOpacity, type AiChip, type TraceStep } from "./stageTraceModel";
 
 /**
  * AI island kit (owner-chosen 2026-10-29): the backdrop, frosted glass panels, the status chip and the stage trace that every screen
@@ -81,6 +81,10 @@ export function GlassPanel({ children, style, strong = false, testID }: { readon
  * The AI-glass finish of a card: a diagonal sheen over the body and a one-pixel gradient edge (bright top left, fading, a cool glow at the
  * far corner). Drawn once per card as a small Skia canvas; never takes touches. Presentation only.
  */
+/** The specular catch sits in the corner that holds no text (rule R-C3); its reach is capped so it never spreads over a label. */
+export const GLASS_SPECULAR_X = 0.88;
+export const GLASS_SPECULAR_MAX_R = 120;
+
 export function GlassEdge({ radius }: { readonly radius: number }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
@@ -88,8 +92,18 @@ export function GlassEdge({ radius }: { readonly radius: number }) {
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
         <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
       </RoundedRect>
+      {/* Liquid glass: a specular catch in the top right corner (never behind the label at the top left) and a soft diagonal light streak. */}
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={Math.min(size.height - 1, size.height * 0.55)} r={radius}>
+        <RadialGradient c={vec(size.width * GLASS_SPECULAR_X, 0)} r={Math.min(GLASS_SPECULAR_MAX_R, Math.max(40, size.width * 0.35))} colors={[aiIslandPalette.glassSpecular, "transparent"]} />
+      </RoundedRect>
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
+        <LinearGradient start={vec(size.width * 0.3, 0)} end={vec(size.width * 0.7, size.height)} colors={["transparent", aiIslandPalette.glassStreak, "transparent"]} positions={[0.35, 0.5, 0.65]} />
+      </RoundedRect>
       <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
         <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
+      </RoundedRect>
+      <RoundedRect x={1.5} y={1.5} width={size.width - 3} height={size.height - 3} r={Math.max(0, radius - 1)} style="stroke" strokeWidth={1}>
+        <LinearGradient start={vec(0, size.height)} end={vec(size.width, size.height)} colors={["transparent", aiIslandPalette.glassRimLow, "transparent"]} positions={[0, 0.5, 1]} />
       </RoundedRect>
     </Canvas>}
   </View>;
@@ -124,10 +138,25 @@ export function AiStatusChip({ text, live, reducedMotion, testID = "ai-status-ch
 }
 
 /** 시세 → 판단 → 주문 → 체결: passed stages joined by the accent line, the broken one lit, the rest faint. */
+function TraceLabel({ step, index, reducedMotion }: { readonly step: TraceStep; readonly index: number; readonly reducedMotion: boolean | null }) {
+  const target = traceLabelOpacity(step.state);
+  const v = useRef(new Animated.Value(reducedMotion === false ? 0.15 : target)).current;
+  useEffect(() => {
+    // The stages light one after another (90 ms apart) whenever the trace is drawn or its broken stage changes; reduce-motion settles at once.
+    if (reducedMotion !== false) { v.setValue(target); return undefined; }
+    v.setValue(0.15);
+    const anim = Animated.timing(v, { toValue: target, duration: 160, delay: index * STAGE_STEP_MS, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [step.state, target, index, reducedMotion, v]);
+  return <Animated.Text style={[fieldFonts.mono, styles.traceLabel, step.state === "BROKEN" ? styles.traceBroken : step.state === "AHEAD" ? styles.traceAhead : null, { opacity: v }]}>{step.label}</Animated.Text>;
+}
+
 export function StageTrace({ steps, testID = "stage-trace" }: { readonly steps: readonly TraceStep[]; readonly testID?: string }) {
+  const reduced = useReducedMotion();
   return <View style={styles.trace} testID={testID} importantForAccessibility="no-hide-descendants">
     {steps.map((s, i) => <React.Fragment key={s.id}>
-      <Text style={[fieldFonts.mono, styles.traceLabel, s.state === "BROKEN" ? styles.traceBroken : s.state === "AHEAD" ? styles.traceAhead : null]}>{s.label}</Text>
+      <TraceLabel step={s} index={i} reducedMotion={reduced} />
       {i === steps.length - 1 ? null : <View style={[styles.traceLine, s.state !== "PASSED" && styles.traceLineIdle]}>
         {s.state === "PASSED" ? <Canvas style={StyleSheet.absoluteFill}><Rect x={0} y={0} width={64} height={3}><LinearGradient start={vec(0, 0)} end={vec(32, 0)} colors={[aiIslandPalette.accentStart, aiIslandPalette.accentEnd]} /></Rect></Canvas> : null}
       </View>}
