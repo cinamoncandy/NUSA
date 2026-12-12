@@ -142,3 +142,84 @@ test("stale, future, failing or unhealthy runtime samples veto resume without co
     } finally { db.close(); }
   }
 });
+
+test("restarted service rejects expired post-command health even while the request remains valid", () => {
+  for (const [observedAt, expected] of [[1001, "REJECTED"], [30000, "REJECTED"], [30001, "ACCEPTED"]]) {
+    const { db, store } = fixture();
+    try {
+      const restarted = new TransactionalControlCommandService(new SqliteControlPlaneStore(db), () => ({ healthy: true, observedAt }));
+      assert.equal(restarted.execute(60000, request({ issuedAt: 1000, expiresAt: 61000 })).status, expected);
+      assert.equal(store.load().runtime.mode, expected === "ACCEPTED" ? "PAPER" : "STOPPED");
+    } finally { db.close(); }
+  }
+});
+
+test("missing control tables after restart cannot erase a stop", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const { db } = fixture();
+  try {
+    const state = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+    db.connection.exec("DROP TABLE control_runtime_state; DROP TABLE control_audit_records");
+    assert.equal(createPaperControlOverlay(db)(state).headline, "CONTROL_UNVERIFIABLE");
+  } finally { db.close(); }
+});
+
+test("required schema fails closed on a clean database; legacy stops being optional once provisioned", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const db = new SqliteDatabase(":memory:");
+  const state = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+  try {
+    assert.equal(createPaperControlOverlay(db)(state).killSwitchActive, true);
+    assert.equal(createPaperControlOverlay(db, "legacy")(state), state);
+    new SqliteControlPlaneStore(db).initialize(runtime());
+    db.connection.exec("DROP TABLE control_runtime_state; DROP TABLE control_audit_records");
+    assert.equal(createPaperControlOverlay(db, "legacy")(state).headline, "CONTROL_UNVERIFIABLE");
+  } finally { db.close(); }
+});
+
+test("repeated reads reuse verified replay, but audit corruption invalidates it", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const { db, service } = fixture();
+  try {
+    service.execute(150, request());
+    const read = createPaperControlOverlay(db);
+    const fresh = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+    const stale = { ...fresh, killSwitchActive: true };
+    const prepare = db.connection.prepare.bind(db.connection);
+    let scans = 0;
+    db.connection.prepare = sql => {
+      if (sql.includes("FROM control_audit_records ORDER BY")) scans++;
+      return prepare(sql);
+    };
+    assert.equal(read(fresh), fresh);
+    assert.equal(read(stale), stale);
+    assert.equal(scans, 1);
+    db.connection.exec("UPDATE control_audit_records SET hash='bad'");
+    assert.equal(read(fresh).headline, "CONTROL_UNVERIFIABLE");
+    assert.equal(scans, 2);
+  } finally { db.close(); }
+});
+
+test("a separate writer emergency stop invalidates replay across SQLite connections", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "control-revision-"));
+  const file = path.join(dir, "control.sqlite");
+  const writer = new SqliteDatabase(file);
+  const reader = new SqliteDatabase(file);
+  try {
+    const service = new TransactionalControlCommandService(new SqliteControlPlaneStore(writer), () => ({ healthy: true, observedAt: 150 }));
+    service.initialize(runtime());
+    service.execute(150, request());
+    const read = createPaperControlOverlay(reader);
+    const state = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+    assert.equal(read(state), state);
+    service.execute(170, request({ id: "stop", type: "EMERGENCY_STOP", issuedAt: 160 }));
+    assert.equal(read(state).headline, "CONTROL_EMERGENCY_STOP");
+  } finally {
+    reader.close();
+    writer.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

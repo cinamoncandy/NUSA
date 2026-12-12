@@ -36,6 +36,7 @@ export class SqliteControlPlaneStore {
   public constructor(private readonly db: ControlPlaneDatabase, schema: "initialize" | "existing" = "initialize") {
     if (schema === "existing") return;
     this.db.connection.exec(`
+      CREATE TABLE IF NOT EXISTS control_plane_required_v1 (singleton INTEGER PRIMARY KEY CHECK(singleton=1));
       CREATE TABLE IF NOT EXISTS control_runtime_state (
         singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
         mode TEXT NOT NULL,

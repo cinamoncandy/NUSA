@@ -5,6 +5,8 @@ import {
   ControlRuntimeSnapshot
 } from "../../../packages/contracts/src/controlPlane";
 
+const RESUME_HEALTH_MAX_AGE_MS = 30_000;
+
 export interface ControlCommandProcessorState {
   readonly runtime: ControlRuntimeSnapshot;
   readonly processedCommandIds: ReadonlySet<string>;
@@ -111,6 +113,7 @@ export const processControlCommand = ({ now, request, state, runtimeHealth }: Pr
       }
       if (runtimeHealth?.healthy !== true || !Number.isSafeInteger(runtimeHealth.observedAt)
         || runtimeHealth.observedAt < request.issuedAt || runtimeHealth.observedAt > now
+        || now - runtimeHealth.observedAt >= RESUME_HEALTH_MAX_AGE_MS
         || !current.healthy || current.killSwitchActive || current.mode === "FAULTED") {
         return Object.freeze({
           status: "REJECTED",
