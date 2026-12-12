@@ -84,10 +84,10 @@ export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "fills
     lot.push(fill);
     active.set(entry.market, lot);
     const inWindow = closes.delete(entry.fillId);
+    if (inWindow && ambiguous.has(entry.market + ":" + entry.occurredAt)) return null;
     if (entry.positionQuantityAfter !== 0) continue;
     active.delete(entry.market);
     if (!inWindow) continue;
-    if (ambiguous.has(entry.market + ":" + entry.occurredAt)) return null;
     if (lot[0]?.side !== "BUY") return null;
     try {
       strategyIdentity(lot, candidateId);

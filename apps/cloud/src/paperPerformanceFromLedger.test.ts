@@ -198,3 +198,12 @@ test("only the final partial exit closes a position and unbound opening history 
   assert.deepEqual(periodCloseIds({ fills, projection }, [last], candidateId), ["last"]);
   assert.equal(periodCloseIds({ fills: [{ ...fill, candidateProvenance: undefined }, partial, last], projection }, [last], candidateId), null);
 });
+
+test("same-time sell and reopen are unknown in either ID order", () => {
+  for (const id of ["aaa", "zzz"]) {
+    const exit = { ...fill, id: "exit", orderId: "close", side: "SELL" as const, filledAt: 1600 };
+    const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
+    const fills = [fill, exit, reopen];
+    assert.equal(periodCloseIds({ fills, projection: projectPaperAccounting(1000, fills) }, [exit, reopen], candidateId), null);
+  }
+});
