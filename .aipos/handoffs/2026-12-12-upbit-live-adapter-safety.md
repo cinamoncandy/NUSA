@@ -37,8 +37,17 @@ No execution, risk, capital, or threshold behavior was enabled. Tests use inject
 
 - A real Upbit LIVE submit/cancel adapter and credential execution transport are not implemented because WO-0051 and the OWNER decision on PR #1085 prohibit them.
 - Actual read-only account-to-ledger reconciliation and real exchange outage/restart recovery remain unverified/unwired. Keep those states UNKNOWN; do not treat synthetic tests as production evidence.
-- Issue #659 remains `IN_PROGRESS`; its canonical external evidence readers remain incomplete.
+- Issue #659 remains `IN_PROGRESS`; canonical risk, governance, shadow, exact-head, and other external evidence readers remain incomplete.
+
+## Read-only relay wiring in PR #3530
+
+- Current Draft PR: https://github.com/cinamoncandy/NUSA/pull/3530 (`codex/issue-659-postmerge-state-20261212`, based on `dc17db617d8cd9a32b96abbde37ef675f5d7da89`).
+- The existing Upbit relay account summary now returns only a masked credential hint and a stable HMAC-SHA256 fingerprint alongside the previously sanitized balances/assets. Raw Upbit credentials are not returned.
+- Cloud uses only authenticated `GET http://127.0.0.1:3001/api/v1/account/summary`, polls every 30 seconds, and marks evidence stale after the existing 90-second bound. Both Cloud production composition roots wire the same monitor into the existing REAL_READ_ONLY endpoint and `LiveReadinessSourceProvider` readers.
+- Missing/invalid tokens, stale/malformed summaries, authentication failures, and relay errors remain non-ready. Reconciliation remains `UNKNOWN`; no order endpoint is called, and `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` are fixed.
+- Local validation after the last edit: focused Cloud tests 13/13, Upbit relay tests 21/21, focused TypeScript dependency-graph check and emit, AIPOS YAML/drift/provenance/evidence, architecture/safety, restricted-LIVE, and read-only-broker guards pass. The full repository TypeScript check could not run because the minimal temporary tool install lacks unrelated Electron/React/Vitest/Sigstore workspace dependencies. The security gate confirmed backports PASS and secret scan 0, but license verification is blocked because the full lockfile package metadata is not installed. No production relay, secret file, or Oracle runtime was read; deployed token availability and live account status remain `UNKNOWN`.
+- Owner requested no non-author review. Keep PR #3530 Draft; exact-head GitHub CI remains pending. No deployment, merge, or runtime evidence claim.
 
 ## Next permitted action
 
-Keep `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. Actual Upbit submit/cancel and credential execution remain blocked by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN. Do not connect an order endpoint, change WO-0051, or claim real-account evidence.
+Keep `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. Update the existing Draft PR #3530 with the read-only wiring after the focused validation, then verify its exact-head CI. Do not request non-author review, mark Ready, deploy, merge, connect an order endpoint, change WO-0051, access production secrets, or claim runtime account-to-ledger/recovery evidence. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN.

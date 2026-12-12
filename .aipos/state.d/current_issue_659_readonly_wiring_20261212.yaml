@@ -1,0 +1,21 @@
+current_issue_659_readonly_wiring_20261212:
+  work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
+  issue: 659
+  branch: codex/issue-659-postmerge-state-20261212
+  base_sha: dc17db617d8cd9a32b96abbde37ef675f5d7da89
+  pull_request: 3530
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  scope: "Wire only the canonical authenticated Upbit READ_ONLY account summary into existing REAL_READ_ONLY observability and real-account readiness readers."
+  implementation: "Sanitized summary gains masked credential hint plus HMAC fingerprint; Cloud polls loopback GET at 30-second cadence with 90-second freshness bound, and uses the same source in both production roots. Reconciliation remains UNKNOWN; no order endpoint is called."
+  validation:
+    focused_cloud_tests: PASS_13_OF_13
+    relay_service_tests: PASS_21_OF_21
+    focused_typescript_dependency_graph: PASS
+    focused_typescript_emit: PASS
+    full_repository_typescript_check: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
+    security_gate: BLOCKED_MISSING_FULL_INSTALL_LICENSE_METADATA (backports PASS, secret scan 0)
+    exact_head_ci: PENDING
+    independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
+    production_relay_token_and_runtime_health: UNKNOWN_NOT_READ_OR_DEPLOYED
+  next: "Publish the local changes to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

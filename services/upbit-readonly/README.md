@@ -11,6 +11,7 @@ This service is the repository-managed source for the NUSA server-side Upbit rea
 - Exposes read-only `GET /api/v1/orders/open`, `GET /api/v1/orders/history`, and `GET /api/v1/orders/:uuid` query routes.
 - Order query responses are normalized to stable NUSA fields and never expose BUY/SELL/CANCEL controls.
 - Validates and normalizes the provider payload server-side; PAPER state is never mixed into the response.
+- The canonical account summary includes a masked credential hint and a stable HMAC-SHA256 credential-bound fingerprint for read-only identity evidence; it never returns either Upbit credential or the raw key reference.
 - Upbit credentials stay server-side in environment variables.
 - The mobile client supplies only the NUSA bridge bearer token.
 - No order placement, cancellation, withdrawal, transfer, or other financial mutation endpoint is implemented here.
