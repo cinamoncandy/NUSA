@@ -4,7 +4,9 @@ current_cloudflare_s4a_worker_shadow_removal_20261212:
   branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
   base_branch: main
   base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
-  pull_request: PENDING
+  pull_request: 3535
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3535
+  pull_request_head: 917f6582696a0f87bc46e231f62244646e13d52d
   design_pr: 3534
   owner_instruction: "알아서해; interpreted as permission to prepare S4a repository Draft only."
   scope: "Remove Worker shadow calls/helper and id-token write; preserve Git-only gate and downstream dispatch behavior."
