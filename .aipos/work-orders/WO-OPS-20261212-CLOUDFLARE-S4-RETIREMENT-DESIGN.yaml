@@ -38,75 +38,75 @@ prerequisites:
     eligibility_rule: "Count a post-S3b workflow run once only when the completed release job log contains two RELEASE_CONTROL_WORKER_SHADOW decision=CLEAR observations. Count failed/cancelled jobs only when both observations precede termination. Exclude skipped jobs, in-progress runs, and records with missing log evidence."
     excluded_summary: "34 matching run records were read in the window: 8 skipped release jobs, 1 in progress, 2 terminal jobs without two verified CLEAR observations, and 23 eligible decisions."
     eligible_runs:
-  - id: 48980781523
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48980781523
-    final_job_outcome: "success"
-  - id: 48970660512
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48970660512
-    final_job_outcome: "success"
-  - id: 48952441302
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48952441302
-    final_job_outcome: "success"
-  - id: 48950740199
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48950740199
-    final_job_outcome: "success"
-  - id: 48945792162
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48945792162
-    final_job_outcome: "success"
-  - id: 48940180009
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48940180009
-    final_job_outcome: "success"
-  - id: 48927597529
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48927597529
-    final_job_outcome: "success"
-  - id: 48845778460
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48845778460
-    final_job_outcome: "success"
-  - id: 48842252314
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48842252314
-    final_job_outcome: "success"
-  - id: 48838901569
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48838901569
-    final_job_outcome: "success"
-  - id: 48825110965
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48825110965
-    final_job_outcome: "failure after both CLEAR"
-  - id: 48796801474
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48796801474
-    final_job_outcome: "success"
-  - id: 48698290679
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48698290679
-    final_job_outcome: "success"
-  - id: 48673124105
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48673124105
-    final_job_outcome: "success"
-  - id: 48670254693
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48670254693
-    final_job_outcome: "success"
-  - id: 48584649725
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48584649725
-    final_job_outcome: "failure after both CLEAR"
-  - id: 48574677412
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48574677412
-    final_job_outcome: "success"
-  - id: 48570018485
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48570018485
-    final_job_outcome: "success"
-  - id: 48567838350
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48567838350
-    final_job_outcome: "success"
-  - id: 48561907306
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48561907306
-    final_job_outcome: "failure after both CLEAR"
-  - id: 48555582959
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48555582959
-    final_job_outcome: "failure after both CLEAR"
-  - id: 48547633342
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48547633342
-    final_job_outcome: "failure after both CLEAR"
-  - id: 48544232020
-    run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48544232020
-    final_job_outcome: "cancelled after both CLEAR"
+      - id: 48980781523
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48980781523
+        final_job_outcome: "success"
+      - id: 48970660512
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48970660512
+        final_job_outcome: "success"
+      - id: 48952441302
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48952441302
+        final_job_outcome: "success"
+      - id: 48950740199
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48950740199
+        final_job_outcome: "success"
+      - id: 48945792162
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48945792162
+        final_job_outcome: "success"
+      - id: 48940180009
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48940180009
+        final_job_outcome: "success"
+      - id: 48927597529
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48927597529
+        final_job_outcome: "success"
+      - id: 48845778460
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48845778460
+        final_job_outcome: "success"
+      - id: 48842252314
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48842252314
+        final_job_outcome: "success"
+      - id: 48838901569
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48838901569
+        final_job_outcome: "success"
+      - id: 48825110965
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48825110965
+        final_job_outcome: "failure after both CLEAR"
+      - id: 48796801474
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48796801474
+        final_job_outcome: "success"
+      - id: 48698290679
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48698290679
+        final_job_outcome: "success"
+      - id: 48673124105
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48673124105
+        final_job_outcome: "success"
+      - id: 48670254693
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48670254693
+        final_job_outcome: "success"
+      - id: 48584649725
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48584649725
+        final_job_outcome: "failure after both CLEAR"
+      - id: 48574677412
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48574677412
+        final_job_outcome: "success"
+      - id: 48570018485
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48570018485
+        final_job_outcome: "success"
+      - id: 48567838350
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48567838350
+        final_job_outcome: "success"
+      - id: 48561907306
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48561907306
+        final_job_outcome: "failure after both CLEAR"
+      - id: 48555582959
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48555582959
+        final_job_outcome: "failure after both CLEAR"
+      - id: 48547633342
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48547633342
+        final_job_outcome: "failure after both CLEAR"
+      - id: 48544232020
+        run_url: https://github.com/cinamoncandy/NUSA/actions/runs/48544232020
+        final_job_outcome: "cancelled after both CLEAR"
 objective: "Define a staged, fail-closed retirement plan for the remaining Cloudflare Worker shadow, five Cloudflare Actions workflows, and Cloudflare-only Autopilot code without weakening the Git release-control gate or disturbing unrelated services."
 implementation_phases:
   - id: S4a
