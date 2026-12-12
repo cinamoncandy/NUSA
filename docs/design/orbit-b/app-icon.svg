@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<radialGradient id="bg" cx="62%" cy="34%" r="80%"><stop offset="0" stop-color="#3B3BFF"/><stop offset=".45" stop-color="#16166b"/><stop offset="1" stop-color="#04040a"/></radialGradient>
+<radialGradient id="gl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#C4F54A" stop-opacity=".55"/><stop offset="1" stop-color="#C4F54A" stop-opacity="0"/></radialGradient>
+<clipPath id="sp"><circle cx="512" cy="512" r="300"/></clipPath>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g fill="none" stroke="#F4F4F2" stroke-opacity=".32" stroke-width="5" clip-path="url(#sp)">
+<ellipse cx="512" cy="512" rx="300" ry="110" transform="rotate(-24 512 512)"/>
+<ellipse cx="512" cy="512" rx="120" ry="300" transform="rotate(18 512 512)" stroke-dasharray="10 16"/>
+<ellipse cx="512" cy="512" rx="230" ry="300" transform="rotate(-50 512 512)"/>
+</g>
+<circle cx="408" cy="430" r="120" fill="url(#gl)"/>
+<g stroke="#F4F4F2" stroke-opacity=".7" stroke-width="3.5" stroke-linecap="round">
+<path d="M408 430 L322 372 M408 430 L338 470 M408 430 L360 330 M408 430 L452 344 M408 430 L300 430 M408 430 L372 520 M408 430 L470 500"/>
+</g>
+<g fill="#C4F54A"><rect x="314" y="364" width="16" height="16"/><rect x="330" y="462" width="14" height="14"/><rect x="352" y="322" width="14" height="14"/><rect x="292" y="422" width="16" height="16"/></g>
+<g fill="#F4F4F2"><rect x="444" y="336" width="14" height="14"/><rect x="364" y="512" width="14" height="14"/><rect x="462" y="492" width="16" height="16"/><rect x="398" y="420" width="22" height="22"/></g>
+<circle cx="512" cy="512" r="300" fill="none" stroke="#F4F4F2" stroke-width="12"/>
+<ellipse cx="512" cy="512" rx="430" ry="120" transform="rotate(-18 512 512)" fill="none" stroke="#C4F54A" stroke-width="8"/>
+</svg>
