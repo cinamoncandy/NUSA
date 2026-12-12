@@ -1,6 +1,6 @@
 current_cloudflare_s4_design_20261212:
   work_order: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
-  status: DESIGN_DRAFT_WAITING_OWNER_APPROVAL
+  status: OWNER_DELEGATED_S4A_DRAFT
   branch: codex/wo-ops-20261212-cloudflare-s4-design
   base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
   pull_request: 3534
@@ -11,7 +11,7 @@ current_cloudflare_s4_design_20261212:
   owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement."
   owner_confirmation:
     retirement_intent: RECORDED
-    worker_operational_nonuse: NOT_SEPARATELY_ATTESTED
+    s4a_shadow_removal: DELEGATED_BY_OWNER
     cloudflare_account_scope: UNKNOWN
   s3b_merged_commit: a1b17042facd66aaacab965a592f37768c6d7472
   shadow_evidence:
@@ -28,4 +28,4 @@ current_cloudflare_s4_design_20261212:
     cloudflare_mutation: NONE
     code_deletion: NONE
     merged_or_deployed: false
-  next: "OWNER reviews and approves the concrete S4 design and records whether the Worker/runtime resources are unused. Only then prepare S4a/S4b/S4c implementation PRs, each separately."
+  next: "OWNER delegated S4a Draft preparation with '알아서해'. Prepare only the in-repository Worker-shadow removal Draft; preserve the separate S4b/S4c stages and owner-only external cleanup."
