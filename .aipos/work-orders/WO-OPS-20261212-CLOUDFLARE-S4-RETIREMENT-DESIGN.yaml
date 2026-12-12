@@ -7,10 +7,10 @@ reviewer: independent non-author review or the currently owner-accepted independ
 authority_impact: none
 owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement. This authorizes preparation of this S4 design Draft PR. It does not authorize merging, deploying, reading secrets, deleting repository secrets, or changing the Cloudflare account."
 owner_confirmation:
-  retirement_intent: "OWNER requested retirement of Cloudflare repository/runtime integrations."
-  worker_operational_nonuse: "Not separately attested in this record. Explicit owner confirmation that the Worker is no longer used remains required before implementation."
+  retirement_intent: "OWNER requested retirement of Cloudflare repository/runtime integrations and replied '알아서해' when asked whether to approve the concrete design and confirm Worker non-use."
+  delegated_decision: "Proceed with a Draft PR removing only the in-repository Worker shadow. The reply authorizes the retirement step; it does not establish that Cloudflare DNS, domains, storage, billing, or the whole account are unused."
   cloudflare_account_scope: "DNS, domain, storage, and billing use are not established by this repository review; do not cancel the account or other services based on this work order."
-design_status: PENDING_OWNER_APPROVAL
+design_status: OWNER_DELEGATED_PROCEED_WITH_S4A
 draft_pr: 3534
 draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3534
 draft_pr_branch: codex/wo-ops-20261212-cloudflare-s4-design
@@ -18,8 +18,8 @@ draft_pr_base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
 draft_pr_head_at_open: 7ea1208deef5867b719d692b470100cc2a8fe8a6
 draft_pr_status: OPEN_DRAFT
 blocked_by:
-  - "OWNER must approve this concrete S4 design and explicitly confirm that the Worker and targeted Cloudflare runtime resources are no longer used."
-  - "Each implementation phase requires its own work order/branch/Draft PR, exact-head CI, and the authorized independent review path."
+  - "S4a stays Draft until exact-head CI and the authorized independent review path complete; OWNER retains the merge decision."
+  - "S4b/S4c require their own work orders and a fresh dependency/reference inventory after S4a merges."
   - "Repository secret deletion and any Cloudflare account/resource deletion are OWNER-only."
 prerequisites:
   s3b:
