@@ -1,0 +1,20 @@
+current_cloudflare_s4a_worker_shadow_removal_20261212:
+  work_order: WO-OPS-20261212-CLOUDFLARE-S4A-WORKER-SHADOW-REMOVAL
+  status: DRAFT_IMPLEMENTATION_IN_PROGRESS
+  branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
+  base_branch: main
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  pull_request: PENDING
+  design_pr: 3534
+  owner_instruction: "알아서해; interpreted as permission to prepare S4a repository Draft only."
+  scope: "Remove Worker shadow calls/helper and id-token write; preserve Git-only gate and downstream dispatch behavior."
+  validation_status: NOT_RUN_IN_THIS_TURN
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    secrets_read: false
+    cloudflare_mutation: NONE
+    merged_or_deployed: false
+  next: "Finish S4a Draft PR, verify exact diff readback, then await CI/review/OWNER merge; do not begin S4b/S4c before S4a merges."
