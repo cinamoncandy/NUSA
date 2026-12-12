@@ -161,16 +161,10 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
   <div class="s a"><span class="n">체결<small>04 · 주문 뒤</small></span><span class="v">0</span><div class="more">주문이 없어서 체결도 없어요.</div></div>
  </div>
 
-<div class="sec"><b>A · 판단</b><span>오늘</span></div>
- <div class="poster"><span class="r" style="left:10px;top:10px"></span><span class="r" style="right:10px;top:10px"></span><span class="r" style="left:10px;bottom:10px"></span><span class="r" style="right:10px;bottom:10px"></span>
-  <div class="meta"><span>02 / 04 · 판단</span><span>오늘</span></div>
-  <p class="ttl">판단.<br><em>0건.</em></p>
-  <canvas id="glyph0" width="840" height="380"></canvas>
-  <p>오늘 서버가 내린 판단 수예요. 0·1 동그라미로 그린 숫자는 실제 값(0)이고, 새 판단이 생기면 숫자가 바뀌어요.</p></div>
-<div class="sec"><b>B · 순손익</b><span>서버 공식 값</span></div>
+<div class="sec"><b>순손익</b><span>서버 공식 값</span></div>
  <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
   <div class="l">순손익 · 서버 공식 값</div><span class="big">알 수 없음</span><p>체결이 없어 아직 계산할 수 없어요. 0원으로 채우지 않아요.</p></div>
- <span class="btn">막힌 이유 보기 <svg width="22" height="12" viewBox="0 0 22 12"><g fill="#F4F4F2"><circle cx="2" cy="6" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="10" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="15" cy="2.5" r="1.4"/><circle cx="15" cy="9.5" r="1.4"/></g></svg></span>
+ <span class="btn" data-go="3">막힌 이유 보기 <svg width="22" height="12" viewBox="0 0 22 12"><g fill="#F4F4F2"><circle cx="2" cy="6" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="10" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="15" cy="2.5" r="1.4"/><circle cx="15" cy="9.5" r="1.4"/></g></svg></span>
  <div class="stamp"><i></i>서버 집계 · 갱신 시각은 앱에서 실제 값</div>
 </section>
 
@@ -245,15 +239,15 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
  <div class="it" data-go="7"><span><b>포트폴리오</b><small>PAPER 보유 자산</small></span><span class="arr">→</span></div>
  <div class="it" data-go="2"><span><b>성과</b><small>PAPER 수익과 손실</small></span><span class="arr">→</span></div>
  <div class="it" data-go="1"><span><b>주문 이력</b><small>PAPER 주문 목록</small></span><span class="arr">→</span></div>
- <div class="it"><span><b>PAPER 증거</b><small>판단과 체결 기록</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="10"><span><b>PAPER 증거</b><small>판단과 체결 기록</small></span><span class="arr">→</span></div>
  <div class="grp">판단과 안전</div>
- <div class="it"><span><b>전략</b><small>어떤 전략이 판단하는지</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="11"><span><b>전략</b><small>어떤 전략이 판단하는지</small></span><span class="arr">→</span></div>
  <div class="it" data-go="8"><span><b>위험</b><small>한도와 정지 조건</small></span><span class="arr">→</span></div>
  <div class="grp">앱</div>
  <div class="it" data-go="9"><span><b>시스템 상태</b><small>서버와 연결 상태</small></span><span class="arr">→</span></div>
- <div class="it"><span><b>알림</b><small>받은 알림</small></span><span class="arr">→</span></div>
- <div class="it"><span><b>설정</b><small>연결과 앱 설정</small></span><span class="arr">→</span></div>
- <div class="it"><span><b>도움말</b><small>용어와 사용법</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="12"><span><b>알림</b><small>받은 알림</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="13"><span><b>설정</b><small>연결과 앱 설정</small></span><span class="arr">→</span></div>
+ <div class="it" data-go="14"><span><b>도움말</b><small>용어와 사용법</small></span><span class="arr">→</span></div>
 </section>
 <!-- 포트폴리오 -->
 <section class="sc" id="s7">
@@ -288,10 +282,69 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
  </div>
  <div class="stamp"><i></i>서버 /health 기록 · 앱에서는 실시간 값</div>
 </section>
+<section class="sc" id="s10">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · PAPER 증거 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">아직<br>증거가 없어요.</p><p class="lead">PAPER 증거는 서버가 내린 판단과 가상 체결 기록이에요. 지금은 판단 0건이라 쌓인 기록이 없어요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">판단 기록<small>DECISION_NONE</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">0건</span></div>
+  <div class="s a"><span class="n">가상 체결<small>판단이 없어 아직 차례 아님</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">0건</span></div>
+  <div class="s a"><span class="n">증거 묶음<small>체결이 생기면 하루 단위로 묶여요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">없음</span></div>
+ </div>
+ <div class="stamp"><i></i>12월 12일 09:27 서버 점검 기록 · 앱에서는 실시간 값</div>
+</section>
+<section class="sc" id="s11">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 전략 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">후보를<br>거르는 중.</p><p class="lead">아직 판단을 맡은 전략은 없어요. 후보들이 Lab에서 검사를 받고 있어요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">낙폭 과다로 탈락<small>손실 폭이 기준보다 큼</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">356</span></div>
+  <div class="s b"><span class="n">우위 없음<small>수익이 우연과 구분 안 됨</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">110</span></div>
+  <div class="s a"><span class="n">아직 차례 아님<small>검사 대기</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">80</span></div>
+  <div class="s a"><span class="n">판단 담당 전략<small>통과한 후보가 없어요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">없음</span></div>
+ </div>
+ <div class="btn" data-go="3" style="margin-top:18px">Lab에서 자세히 보기 →</div>
+ <div class="stamp"><i></i>12월 11일 서버 점검 기록 · 기준은 바꾸지 않아요</div>
+</section>
+<section class="sc" id="s12">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 알림 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">받은 알림<br>(예시)</p><p class="lead">실제 알림 목록은 아직 연결 전이라 알 수 없어요. 아래는 모양을 보여주는 예시예요.</p>
+ <div class="steps">
+  <div class="s b"><span class="n">서버 멈춤 주의<small>예시 · 5초 넘게 멈추면 알려요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+  <div class="s p"><span class="n">판단 생김<small>예시 · 판단이 처음 생기면 알려요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+  <div class="s a"><span class="n">선물 시세 막힘<small>예시 · 지역 차단(HTTP 451)</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">예시</span></div>
+ </div>
+</section>
+<section class="sc" id="s13">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 설정 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">설정</p><p class="lead">실거래로 바꾸는 설정은 없어요. 앱은 PAPER 전용이에요.</p>
+ <div class="steps">
+  <div class="s p"><span class="n">거래 모드<small>바꿀 수 없음 · 잠김</small></span><span class="v" style="font-size:16px;font-family:'JetBrains Mono'">PAPER</span></div>
+  <div class="s a"><span class="n">실거래 권한<small>없음 · 앱에서 켤 수 없어요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">잠김</span></div>
+  <div class="s p"><span class="n">서버 연결<small>주소는 화면에 보이지 않아요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">연결됨</span></div>
+  <div class="s a"><span class="n">알림 받기<small>예시 · 켜기/끄기</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">켜짐 (예시)</span></div>
+  <div class="s a"><span class="n">움직임 줄이기<small>기기 설정을 따라요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">자동</span></div>
+ </div>
+</section>
+<section class="sc" id="s14">
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 기록 · 도움말 ///</div></div>
+ <span class="back" data-go="6">← 기록</span>
+ <p class="serif">용어<br>쉽게 보기</p><p class="lead">앱에서 자주 보이는 말이에요.</p>
+ <div class="steps">
+  <div class="s a"><span class="n">PAPER<small>진짜 돈 없이 하는 가상 거래</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">가상</span></div>
+  <div class="s a"><span class="n">COLLECT_ONLY<small>시세만 모으고 판단은 안 하는 모드</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">수집</span></div>
+  <div class="s a"><span class="n">DECISION_NONE<small>서버가 아직 판단을 내리지 않음</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">판단 0</span></div>
+  <div class="s a"><span class="n">체결<small>주문이 실제로(가상으로) 성사됨</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">체결</span></div>
+  <div class="s a"><span class="n">HTTP 451<small>지역 차단으로 데이터를 못 받음</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">차단</span></div>
+  <div class="s a"><span class="n">알 수 없음<small>값이 없을 때 0 대신 이렇게 써요</small></span><span class="v" style="font-size:16px;font-family:'Noto Sans KR'">—</span></div>
+ </div>
+</section>
 
 <div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
 </div>
-<ul class="note"><b>개선 9회차</b><li>구체를 약 25% 줄였어요.</li><li>(10회차) 노이즈를 약하게, 색은 남색·보라 한 계열로 정리.</li><li>구체 뒤에 파랑·연두·청록 그라디언트 배경과 강한 노이즈(입자 질감)를 넣었어요. 아래쪽은 검정으로 자연스럽게 이어져요.</li></ul><ul class="note"><b>개선 8회차</b><li>시세 이벤트와 모듈 상태 구간을 뺐어요. 지금 화면은 구체 → 과정 → 판단 0건 → 순손익만 남았어요.</li></ul><ul class="note"><b>개선 7회차 (반응하는 구체)</b><li>구체 안은 평소에 비어 있어요. 지금은 판단 0·체결 0이라 비어 있는 게 실제 상태예요.</li><li>판단이 생기면 흰·파랑, 체결이 생기면 연두 덩어리가 한 개 생겨요: 중심점이 번쩍이고 선이 부채꼴로 자라며 점이 퍼져요. 새 덩어리는 이전 덩어리와 선으로 이어져요.</li><li>위의 "예시" 버튼으로 반응을 미리 볼 수 있어요(예시, 실제 값 아님).</li></ul><ul class="note"><b>개선 6회차 (Spherism 구체 그대로)</b><li>구체를 네트워크 구체로 다시 그렸어요: 허브에서 부채꼴로 뻗는 선, 파랑·흰색·연두·청록 작은 네모 점, 점선·실선 대원, 구체 밖으로 길게 나가는 얇은 궤도.</li><li>점과 선은 연출이에요(값 아님). 실제 값은 궤도 라벨(시세 39,396, 판단 0)만이에요.</li></ul><ul class="note"><b>개선 5회차 (조화·밸런스)</b><li>지금 화면의 흰 박스를 없애고 검은 바탕 하나로 통일했어요.</li><li>구간마다 A·B·C·D 번호와 가는 선 머리글을 달아 간격과 리듬을 맞췄어요.</li><li>0·1 동그라미 숫자도 검은 바탕에 맞게 색을 반전했어요.</li></ul><ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
+<ul class="note"><b>개선 11회차 (메뉴 점검)</b><li>A 판단 구간을 뺐어요.</li><li>빠져 있던 기록 메뉴 5개를 만들었어요: PAPER 증거, 전략, 알림(예시), 설정, 도움말.</li><li>"막힌 이유 보기" 버튼이 Lab으로 가도록 연결했어요.</li></ul><ul class="note"><b>개선 9회차</b><li>구체를 약 25% 줄였어요.</li><li>(10회차) 노이즈를 약하게, 색은 남색·보라 한 계열로 정리.</li><li>구체 뒤에 파랑·연두·청록 그라디언트 배경과 강한 노이즈(입자 질감)를 넣었어요. 아래쪽은 검정으로 자연스럽게 이어져요.</li></ul><ul class="note"><b>개선 8회차</b><li>시세 이벤트와 모듈 상태 구간을 뺐어요. 지금 화면은 구체 → 과정 → 판단 0건 → 순손익만 남았어요.</li></ul><ul class="note"><b>개선 7회차 (반응하는 구체)</b><li>구체 안은 평소에 비어 있어요. 지금은 판단 0·체결 0이라 비어 있는 게 실제 상태예요.</li><li>판단이 생기면 흰·파랑, 체결이 생기면 연두 덩어리가 한 개 생겨요: 중심점이 번쩍이고 선이 부채꼴로 자라며 점이 퍼져요. 새 덩어리는 이전 덩어리와 선으로 이어져요.</li><li>위의 "예시" 버튼으로 반응을 미리 볼 수 있어요(예시, 실제 값 아님).</li></ul><ul class="note"><b>개선 6회차 (Spherism 구체 그대로)</b><li>구체를 네트워크 구체로 다시 그렸어요: 허브에서 부채꼴로 뻗는 선, 파랑·흰색·연두·청록 작은 네모 점, 점선·실선 대원, 구체 밖으로 길게 나가는 얇은 궤도.</li><li>점과 선은 연출이에요(값 아님). 실제 값은 궤도 라벨(시세 39,396, 판단 0)만이에요.</li></ul><ul class="note"><b>개선 5회차 (조화·밸런스)</b><li>지금 화면의 흰 박스를 없애고 검은 바탕 하나로 통일했어요.</li><li>구간마다 A·B·C·D 번호와 가는 선 머리글을 달아 간격과 리듬을 맞췄어요.</li><li>0·1 동그라미 숫자도 검은 바탕에 맞게 색을 반전했어요.</li></ul><ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
 <li><b>뼈대</b>: Npay의 흑백과 아주 굵은 한글 제목, 점 4개 로고, 반전 알약(막힘), 모서리 점 흰 카드.</li>
 <li><b>구체</b>: Armadin의 먼지 입자 + Spherism의 단계 궤도 고리 4개(통과 초록, 막힘 흰 굵은 선, 대기 점선) + Npay의 0·1 동그라미 몇 개. 가운데 오늘 판단 수를 Airofit식 점 글자로.</li>
 <li><b>머리줄</b>: Sekke의 기술 표기(SYS-PAPER, 실제 서버 커밋, 바코드, MODULE 02 · 판단), Airofit의 /// 슬래시 라벨, Sentos의 조준선 꺾쇠와 작은 번호.</li>
@@ -356,7 +409,7 @@ document.getElementById('dots').innerHTML='<i></i>'.repeat(24);
 document.querySelectorAll('#demo button').forEach(b=>b.onclick=()=>{if(b.dataset.ev=='x')HUBS.length=0;else spawn(b.dataset.ev,NOW)});
 function frame(ms){const t=reduce?0:ms/1000;sphere(t);contour(t);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-function go(id){document.querySelectorAll('.sc').forEach(x=>x.classList.toggle('on',x.id=='s'+id));const tab=['1','2','6','7','8','9'].includes(String(id))?'6':String(id);document.querySelectorAll('.nav span').forEach(x=>x.classList.toggle('on',x.dataset.s==tab))}
+function go(id){document.querySelectorAll('.sc').forEach(x=>x.classList.toggle('on',x.id=='s'+id));const tab=['1','2','6','7','8','9','10','11','12','13','14'].includes(String(id))?'6':String(id);document.querySelectorAll('.nav span').forEach(x=>x.classList.toggle('on',x.dataset.s==tab))}
 document.querySelectorAll('.nav span[data-s]').forEach(n=>n.onclick=()=>go(n.dataset.s));
 document.querySelectorAll('[data-go]').forEach(n=>n.addEventListener('click',()=>go(n.dataset.go)));
 
@@ -365,7 +418,7 @@ document.querySelectorAll('#states button').forEach(b=>b.onclick=()=>{document.q
 
 // --- round 4: glyph-circle digit (Npay), hour dots (Sekke), module radar (Lunda), orbit labels (Spherism) ---
 (function(){
- const c=document.getElementById('glyph0'),x=c.getContext('2d');const M=['01110','10001','10011','10101','11001','10001','01110'];
+ const c=document.getElementById('glyph0')||document.createElement('canvas'),x=c.getContext('2d');const M=['01110','10001','10011','10101','11001','10001','01110'];
  function draw(t){x.clearRect(0,0,c.width,c.height);const cs=48,ox=c.width/2-2.5*cs,oy=c.height/2-3.5*cs;x.textAlign='center';x.textBaseline='middle';
   for(let r=0;r<7;r++)for(let k=0;k<5;k++){const on=M[r][k]=='1',cx=ox+k*cs+cs/2,cy=oy+r*cs+cs/2,rad=cs*.42;
    if(on){x.fillStyle='#F4F4F2';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.fillStyle='#000';x.font='700 22px Manrope';x.fillText(((r*5+k+Math.floor(t/1.4))%3==0)?'1':'0',cx,cy+1)}
