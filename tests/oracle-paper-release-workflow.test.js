@@ -8,7 +8,7 @@ const { isControllerActivation } = require("../scripts/release-verdict.js");
 const normalizeWorkflow = (source) => source.replace(/\r\n/g, "\n");
 const workflow = normalizeWorkflow(fs.readFileSync(".github/workflows/paper-host-release.yml", "utf8"));
 const wrapper = fs.readFileSync("deploy/oracle/nusa-release-step.sh", "utf8").replaceAll("\r\n", "\n");
-const runbook = fs.readFileSync("docs/operations/oracle-p1-008-runbook.md", "utf8");
+const runbook = fs.readFileSync("docs/operations/paper-host-operations-runbook.md", "utf8");
 const readiness = fs.readFileSync("scripts/oracle-readiness-check.js", "utf8");
 
 /**

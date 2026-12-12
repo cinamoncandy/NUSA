@@ -14,7 +14,7 @@ const release = fs.readFileSync(releasePath, "utf8");
 const service = fs.readFileSync(servicePath, "utf8");
 const timer = fs.readFileSync(timerPath, "utf8");
 
-test("Oracle health guard is valid POSIX shell", (t) => {
+test("PAPER host health guard is valid POSIX shell", (t) => {
   const result = spawnSync("sh", ["-n", scriptPath], { encoding: "utf8" });
   if (result.error?.code === "ENOENT") return t.skip("POSIX sh is unavailable on this host; Linux CI runs this syntax check");
   assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -171,7 +171,7 @@ test("systemd owner remains one bounded timer-driven guard", () => {
 });
 
 test("host convergence requires matching guard and canonical release helper", () => {
-  const operations = fs.readFileSync(path.join(root, "docs/operations/oracle-health-guard.md"), "utf8");
+  const operations = fs.readFileSync(path.join(root, "docs/operations/paper-host-health-guard.md"), "utf8");
   assert.match(operations, /must be installed from the same reviewed source before enabling the guard timer/);
   assert.match(operations, /deploy\/oracle\/nusa-release-step\.sh \/opt\/nusa\/bin\/nusa-release-step/);
   assert.match(operations, /cmp --silent deploy\/oracle\/nusa-release-step\.sh \/opt\/nusa\/bin\/nusa-release-step/);

@@ -6,7 +6,7 @@ assignee: codex
 reviewer: independent non-author (fresh read-only session)
 authority_impact: none
 owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. This is a plan; each stage needs the owner's start word and its own draft PR with a non-author review."
-active_stage: O2
+active_stage: O3
 blocked_by: "C2 remains blocked until S3b is merged and the owner confirms the Worker is no longer used."
 owner_delegation: "2026-12-12 in chat: OWNER explicitly delegated O2 to Codex. This changes only the implementer for O2; it does not authorize host changes, workflow dispatch, release, Cloudflare work, or any change to the accepted stage boundaries."
 rules:
@@ -65,6 +65,34 @@ stage_progress:
       touched_tests: "PASS: receipt 5/5; diagnose 26/26; forward export 4/4; PAPER run mode 6/6; release workflow 40/40; release path 6/6; release control 6/6; backup proof 2/2; research runtime proof 2/2; superseded release 2/2; Autopilot retry 54/54."
       bundle_import_graph: "NOT_EXERCISED: this isolated checkout had no complete dist tree; a partial ignored tree from earlier compile checks was removed, and the release test passed its clean-checkout path."
     action_boundary: "Rename workflow files/names, update receipt and paper-run-mode references, read-only authority inventory, tests, current docs, and AIPOS handoff. No workflow dispatch, release, host access/mutation, secret access, Cloudflare work, review request, merge, or deployment."
+  O3:
+    started: 2026-12-12
+    owner_start_signal: "OWNER replied `다음` after the O2 Draft PR handoff."
+    branch: codex/wo-ops-20261212-oracle-o3
+    base_branch: codex/wo-ops-20261212-oracle-o2
+    base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+    status: LOCAL_VALIDATED_PENDING_PR
+    implementation_scope: "Rename the two provider-neutral operations runbooks, update test path/title references and the inventory's O2/O3 status. No workflow, host helper, runtime, authority, risk, secret, or deployment behavior change."
+    validation:
+      aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including the newly added O3 state entry; tracked file list was supplied externally because the sandbox denied the validator's nested git spawn. Work-order status check: 856, PASS."
+      aipos_work_order_provenance: PASS
+      aipos_drift: PASS
+      aipos_cross_ai_conformance: PASS
+      workflow_authority_map: "PASS: 57 workflows"
+      workflow_action_pins: PASS
+      workflow_action_inputs: PASS
+      preflight_components: PASS
+      architecture_truth: PASS
+      safety_architecture: PASS
+      ai_zero_authority: PASS
+      touched_tests: "PAPER host health guard: 9/9 PASS. PAPER release workflow: 39/39 PASS with the one nested-Node-spawn test excluded because this sandbox returns EPERM; the command's controller=0 and missing/empty/helper/unknown=1 behavior was run directly and passed. The unfiltered local test reports 39/40 solely at that subprocess spawn assertion."
+      git_diff_check: PASS
+    owner_ui_cleanup:
+      status: PENDING_OWNER_ACTION
+      registrations: ["Oracle OCI Credential Diagnostic", "Oracle SSH Noauth Diagnostic", "Oracle Connectivity Diagnostic", "Oracle Cloudflare Tunnel Diagnostic"]
+      action_boundary: "Only the OWNER performs UI deletion of stale registrations and their run histories. No workflow registration or run was deleted by this stage."
+    review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
+    action_boundary: "Documentation, test path and test title only. No host access/mutation, workflow dispatch, secret access, Cloudflare work, release, merge, or deployment."
 acceptance:
   - "Each stage passes the AIPOS validators, validate-workflow-authority-map, validate-workflow-action-pins and the touched tests; the rename PR shows the convergence receipt, watchdog and release verdict still resolve the renamed workflow."
   - "No stage changes a gate threshold, risk limit, capital or authority."

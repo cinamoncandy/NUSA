@@ -1,0 +1,40 @@
+current_oracle_cloudflare_o3_20261212:
+  work_order: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
+  stage: O3
+  status: LOCAL_VALIDATED_PENDING_PR
+  branch: codex/wo-ops-20261212-oracle-o3
+  base_branch: codex/wo-ops-20261212-oracle-o2
+  base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+  scope: "Rename two provider-neutral operations runbooks and update their test path/title references and O2/O3 inventory status."
+  pull_request: PENDING
+  review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
+  owner_ui_cleanup:
+    status: PENDING_OWNER_ACTION
+    registrations: ["Oracle OCI Credential Diagnostic", "Oracle SSH Noauth Diagnostic", "Oracle Connectivity Diagnostic", "Oracle Cloudflare Tunnel Diagnostic"]
+    run_history_deletion: NOT_PERFORMED
+  validation:
+    aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including this state entry; tracked file list supplied externally because nested git spawn returned EPERM. Work-order status check: 856, PASS."
+    aipos_work_order_provenance: PASS
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    workflow_authority_map: "PASS: 57 workflows"
+    workflow_action_pins: PASS
+    workflow_action_inputs: PASS
+    preflight_components: PASS
+    architecture_truth: PASS
+    safety_architecture: PASS
+    ai_zero_authority: PASS
+    touched_tests: "PAPER host health guard 9/9 PASS; PAPER release workflow 39/39 PASS after excluding one nested Node spawn subtest blocked by sandbox EPERM; direct equivalent of the controller/missing/empty/helper/unknown exit cases passed. The unfiltered local file was 39/40 only because the child Node process could not start."
+    git_diff_check: PASS
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    host_access_or_mutation: NONE
+    workflow_dispatch: NONE
+    secrets_read: false
+    cloudflare_work: NONE
+    workflow_registrations_deleted: false
+    merged_or_deployed: false
+  next: "Commit and push the locally validated O3 branch, then open one Draft PR against the O2 branch. OWNER remains responsible for any GitHub UI deletion of stale registrations and run histories."
