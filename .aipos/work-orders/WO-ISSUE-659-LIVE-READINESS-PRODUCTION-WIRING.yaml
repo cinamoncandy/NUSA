@@ -93,7 +93,10 @@ safety_surface_followup:
   branch: codex/issue-659-order-rehearsal-safety-20261212
   base_sha: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
   implementation_commit: e9dab1e29c9fdfc7f5c16f1f2901438a689b7ddf
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: MERGED_EXACT_HEAD_CI_PASS
+  pull_request: 3529
+  exact_head_sha: 00e8a47aedbaf55a9be0cc25554271e14d6c1084
+  merge_sha: dc17db617d8cd9a32b96abbde37ef675f5d7da89
   prior_art:
     - "PR #646 merged the dormant Upbit authenticated execution foundation and a delegated adapter; its current repository factory was not production-wired."
     - "PR #692 merged a dormant generic execution boundary, preserving idempotency and fake-adapter rehearsal without a real broker transport."
@@ -129,5 +132,11 @@ safety_surface_followup:
     work_order_provenance: PASS
     aipos_evidence_integrity: PASS
     architecture_change_lifecycle: PASS
+    exact_head_ci: PASS_7_OF_7
+    exact_head_independent_review: PASS_NO_ACTIONABLE_FINDINGS
+    post_merge_main_ci_run_48945904964: PASS
+    post_merge_actual_paper_run_48945904981: PASS
+    android_stable_release_trigger_run_48945905148: IN_PROGRESS
+    android_stable_release_target_at_last_check: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
   safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; actual broker submit/cancel and credential execution remain prohibited by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085."
-  next: "Open a Draft PR after AIPOS checks and run exact-head GitHub CI. Do not connect an actual order endpoint, change WO-0051, or claim real-account reconciliation/recovery evidence."
+  next: "The safety-surface follow-up is merged. Do not connect actual Upbit create/cancel endpoints or credential execution: WO-0051, WO-0035/0036, and the OWNER decision on PR #1085 block them. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN."

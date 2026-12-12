@@ -23,7 +23,15 @@ No execution, risk, capital, or threshold behavior was enabled. Tests use inject
 - Targeted execution, reconciliation, persistence/restart, mock adapter, and LIVE safety suite: 91/91 pass.
 - Root TypeScript compile: pass.
 - Architecture, safety invariants, restricted-LIVE governance/capability, read-only broker integration, repository truth, AIPOS YAML/drift/conformance/provenance/evidence checks, and the five preflight component scripts: pass.
-- Exact-head GitHub CI is pending until the final branch head is pushed and a Draft PR is opened. No non-author review is claimed; OWNER previously requested proceeding without one.
+- Exact-head GitHub checks passed on PR #3529 head `00e8a47aedbaf55a9be0cc25554271e14d6c1084` against base `85b358b2c2588dbf994a4bab4096aeb5f895f11b`; all seven required runs passed. A separate read-only exact-head review found no actionable findings. This is not an independent human approval or release approval.
+
+## Merge and post-merge evidence
+
+- PR #3529: https://github.com/cinamoncandy/NUSA/pull/3529 — merged 2026-12-12 07:14:58 UTC.
+- Merge commit and current `main`: `dc17db617d8cd9a32b96abbde37ef675f5d7da89`.
+- Exact-head required runs passed: CI `48942841239`, Mobile Native `48942841319`, Actual PAPER Public-Market Runtime Evidence `48942841296`, Read-only Broker Credential Integration `48942841184`, Restricted LIVE Activation Rehearsal `48942841241`, Restricted LIVE Capability Surface Guard `48942841173`, and Restricted LIVE Transport Credential Readiness `48942841169`.
+- Post-merge main CI `48945904964` and Actual PAPER runtime evidence `48945904981` passed.
+- Android Stable Release Trigger `48945905148` is still in progress. At the last read-only check, the published stable target remained `85b358b2c2588dbf994a4bab4096aeb5f895f11b`; no completed new stable release was observed. No action was taken on that workflow.
 
 ## Remaining blockers
 
@@ -33,4 +41,4 @@ No execution, risk, capital, or threshold behavior was enabled. Tests use inject
 
 ## Next permitted action
 
-Complete AIPOS validation and workspace cleanup, push the existing branch as a fast-forward, open one Draft PR, then inspect CI and its exact head. Do not merge, deploy, activate LIVE, change WO-0051, or claim real-account evidence.
+Keep `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY`. Actual Upbit submit/cancel and credential execution remain blocked by WO-0051, WO-0035/0036, and the OWNER decision on PR #1085. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN. Do not connect an order endpoint, change WO-0051, or claim real-account evidence.
