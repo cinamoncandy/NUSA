@@ -1,3 +1,4 @@
+import { createPaperControlOverlay } from "./paperControlOverlay";
 import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
@@ -591,6 +592,13 @@ export function startCloudRuntime(
     })
     : undefined;
   const effectiveProvider = durableRepository == null ? stateProvider : new DurableCloudDashboardStateProvider(stateProvider, durableRepository, env.NUSA_SOURCE_COMMIT?.trim() || "unknown", env.NUSA_CLOUD_SOURCE_VERSION?.trim() || "unknown");
+  // Apply control only to consumers. Market hydration and snapshot persistence remain PAPER-only.
+  const applyControl = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
+    ? createPaperControlOverlay(durableRepository.database()) : undefined;
+  const readControlled = (principal: DashboardPrincipal) => {
+    const state = effectiveProvider.read(principal);
+    return state && applyControl ? applyControl(state) : state;
+  };
   const recovered = durableRepository != null && effectiveProvider instanceof DurableCloudDashboardStateProvider && effectiveProvider.recover();
   const durableAuthDatabase = durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? durableRepository.database() : undefined;
   const loadEvolutionLearning = durableAuthDatabase == null
@@ -651,11 +659,11 @@ export function startCloudRuntime(
       configured: effectivePaperLoop != null,
       publicMarketDataEnabled: config.upbitPublicDataEnabled,
       connectionState: marketConnectionState,
-      state: effectiveProvider.read(operatorPrincipal),
+      state: readControlled(operatorPrincipal),
       heartbeat: readHeartbeat(),
     }, Date.now())),
     runtimeSafety: liveReadinessSourceReaders?.runtimeSafety ?? (() => readCloudRuntimeSafety({
-      state: effectiveProvider.read(operatorPrincipal),
+      state: readControlled(operatorPrincipal),
       connectionState: marketConnectionState,
     })),
     shadowReplay: liveReadinessSourceReaders?.shadowReplay ?? (shadowObservabilityProvider == null ? undefined : (() => {
@@ -763,7 +771,7 @@ export function startCloudRuntime(
     retainObservation(observations, observation); safeHydrate([...observations.values()]);
     const researchTick = { market: ticker.code, price: ticker.trade_price, observedAt: ticker.trade_timestamp, now };
     if (!researchRecoveryFailClosed) { try { effectiveResearchRuntime?.onMarketData(researchTick); } catch { /* isolated */ } }
-    const state = effectiveProvider.read({ userId: "operator", scopes: ["dashboard:read"] });
+    const state = readControlled(operatorPrincipal);
     if (state != null) {
       // Hydration samples its own clock while producing decision.decidedAt. Re-sample only after
       // hydration so PAPER fills cannot predate the exact challenger decision they persist. Any
@@ -965,7 +973,7 @@ export function startCloudRuntime(
   heartbeatTimer.unref?.();
 
   const loadPaperOperations = (principal: DashboardPrincipal): PersonalPaperOperationsSnapshot => {
-    const input = effectiveProvider.read(principal);
+    const input = readControlled(principal);
     if (input === undefined) throw new Error("dashboard state is not ready");
     const dashboard = buildMobileDashboardResponse(input);
     const paperSnapshot = effectivePaperLoop?.snapshot();
@@ -1020,7 +1028,7 @@ export function startCloudRuntime(
   };
 
   const submitPaperOrder = (principal: DashboardPrincipal, command: PersonalPaperOrderCommand): PersonalPaperOrderCommandResult => {
-    const input = effectiveProvider.read(principal);
+    const input = readControlled(principal);
     if (input === undefined || effectivePaperLoop == null) return Object.freeze({ schemaVersion: 1, status: "BLOCKED", reason: "PAPER_RUNTIME_UNAVAILABLE", liveAuthority: "NONE", productionMutationAllowed: false });
     const dashboard = buildMobileDashboardResponse(input);
     const market = latestTickers.get(command.market);
@@ -1096,7 +1104,7 @@ export function startCloudRuntime(
     ...(mobileSessionService == null ? {} : { mobileSessionService }),
     ...(ownerDeviceCredentialService == null ? {} : { ownerDeviceCredentialService }),
     readiness: () => buildCloudRuntimeReadiness(durableRepository, effectiveProvider),
-    loadDashboard: (principal) => { const input = effectiveProvider.read(principal); if (input === undefined) throw new Error("dashboard state is not ready"); return buildMobileDashboardResponse(input); },
+    loadDashboard: (principal) => { const input = readControlled(principal); if (input === undefined) throw new Error("dashboard state is not ready"); return buildMobileDashboardResponse(input); },
     loadPaperOperations,
     ...(shadowObservabilityProvider == null ? {} : { loadShadowOperations: shadowObservabilityProvider }),
     ...(realReadOnlyObservabilityProvider == null ? {} : { loadRealReadOnlyOperations: (principal: DashboardPrincipal) => realReadOnlyObservabilityProvider(principal, realReadOnlyEventRecorder.replay()) }),

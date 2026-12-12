@@ -68,6 +68,9 @@ describe("buildCanonicalPaperCandidatePerformance", () => {
     const result = buildCanonicalPaperCandidatePerformance({ candidateId: "candidate-a", periods: [period(0, 0.02), period(1, -0.01), period(2, 0.03)], account: account(), executionQualityPolicy: quality });
     assert.ok(result);
     assert.equal(result.tradeCount, 2);
+    assert.equal(result.filledOrderCount, 2);
+    assert.equal(result.fillCount, 2);
+    assert.equal(result.closedTradeCount, null);
     assert.equal(result.availabilityRatio, 1);
     assert.equal(result.unresolvedFaultCount, 0);
     assert.equal(result.killSwitchActivationCount, 0);

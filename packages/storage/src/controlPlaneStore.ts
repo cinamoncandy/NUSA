@@ -33,7 +33,8 @@ const decodeEvent = (json: string): ControlAuditEvent => {
 };
 
 export class SqliteControlPlaneStore {
-  public constructor(private readonly db: ControlPlaneDatabase) {
+  public constructor(private readonly db: ControlPlaneDatabase, schema: "initialize" | "existing" = "initialize") {
+    if (schema === "existing") return;
     this.db.connection.exec(`
       CREATE TABLE IF NOT EXISTS control_runtime_state (
         singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
@@ -70,6 +71,8 @@ export class SqliteControlPlaneStore {
   public load(): PersistedControlState | undefined {
     const row = this.db.connection.prepare("SELECT * FROM control_runtime_state WHERE singleton_id = 1").get() as Record<string, unknown> | undefined;
     if (row == null) return undefined;
+    if ((row.kill_switch_active !== 0 && row.kill_switch_active !== 1) ||
+        (row.healthy !== 0 && row.healthy !== 1)) throw new Error("invalid control flags");
     const ledgerHash = String(row.ledger_hash);
     assertHash(ledgerHash, "ledgerHash");
     const runtimeBase = {

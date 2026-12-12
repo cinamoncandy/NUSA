@@ -90,3 +90,26 @@ test("is deterministic for rejected commands and stores the rejection", () => {
   service.verifyPersistedState();
   db.close();
 });
+
+test("PAPER control veto survives feed recovery, process restart and invalid ledger", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const { db, service } = fixture();
+  try {
+    const fresh = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+    const stale = { ...fresh, overallHealth: "DOWN", killSwitchActive: true, issues: ["Market data unavailable"] };
+    const read = createPaperControlOverlay(db);
+    assert.equal(read(fresh).mode, "STOPPED");
+    assert.equal(service.execute(150, request()).status, "ACCEPTED");
+    assert.equal(read(stale), stale);
+    assert.equal(read(fresh), fresh);
+    db.connection.exec("UPDATE control_runtime_state SET kill_switch_active=2");
+    assert.equal(read(fresh).headline, "CONTROL_UNVERIFIABLE");
+    db.connection.exec("UPDATE control_runtime_state SET kill_switch_active=0");
+    assert.equal(service.execute(170, request({ id: "cmd-2", type: "EMERGENCY_STOP", issuedAt: 160, authStrength: "SESSION" })).status, "ACCEPTED");
+    assert.ok(read(stale).issues.includes("Market data unavailable"));
+    assert.equal(createPaperControlOverlay(db)(fresh).headline, "CONTROL_EMERGENCY_STOP");
+    db.connection.exec("UPDATE control_runtime_state SET kill_switch_active=0");
+    assert.equal(read(fresh).headline, "CONTROL_UNVERIFIABLE");
+    assert.equal(read(fresh).killSwitchActive, true);
+  } finally { db.close(); }
+});
