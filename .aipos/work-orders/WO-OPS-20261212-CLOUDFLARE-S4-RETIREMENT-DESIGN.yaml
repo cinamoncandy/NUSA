@@ -17,6 +17,9 @@ draft_pr_branch: codex/wo-ops-20261212-cloudflare-s4-design
 draft_pr_base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
 draft_pr_head_at_open: 7ea1208deef5867b719d692b470100cc2a8fe8a6
 draft_pr_status: OPEN_DRAFT
+s4a_draft_pr: 3535
+s4a_draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3535
+s4a_draft_pr_status: OPEN_DRAFT
 blocked_by:
   - "S4a stays Draft until exact-head CI and the authorized independent review path complete; OWNER retains the merge decision."
   - "S4b/S4c require their own work orders and a fresh dependency/reference inventory after S4a merges."
