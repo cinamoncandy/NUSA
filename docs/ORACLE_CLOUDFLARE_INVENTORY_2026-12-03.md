@@ -68,6 +68,6 @@ The O1 table above remains the inventory snapshot from 2026-12-03. O2 is on bran
 
 ## 7. O3 status (2026-12-12)
 
-The owner started the next staged action by replying `다음`. The documentation portion of O3 renamed the runbooks to `paper-host-operations-runbook.md` and `paper-host-health-guard.md` and updated their test path references. PR #3525 remains open and Draft, so this O3 PR is stacked on its exact head; the three old-name workflows remain on `main` until O2 is merged.
+The owner started the next staged action by replying `다음`. The documentation portion of O3 renamed the runbooks to `paper-host-operations-runbook.md` and `paper-host-health-guard.md` and updated their test path references. PR [#3527](https://github.com/cinamoncandy/NUSA/pull/3527) is `OPEN / DRAFT` against O2 branch `codex/wo-ops-20261212-oracle-o2`, starting at its exact head `6be4f8a68198b3767014a9a164c1c45ab98c0688`. PR #3525 remains open and Draft; GitHub reported `mergeable=false` for both PRs at O3 creation. The three old-name workflows remain on `main` until O2 is merged.
 
 The four deleted diagnostic workflow files still have stale GitHub Actions registrations: Oracle OCI Credential Diagnostic, Oracle SSH Noauth Diagnostic, Oracle Connectivity Diagnostic, and Oracle Cloudflare Tunnel Diagnostic. The work order reserves deletion of these registrations and their run histories for an OWNER action in the GitHub UI. No registration or run was deleted in O3; that cleanup remains pending an explicit action-time OWNER decision and signed-in GitHub session.

@@ -1,12 +1,20 @@
 current_oracle_cloudflare_o3_20261212:
   work_order: WO-OPS-20261203-ORACLE-CLOUDFLARE-STAGED-RETIREMENT
   stage: O3
-  status: LOCAL_VALIDATED_PENDING_PR
+  status: OPEN_DRAFT_REVIEW_PENDING
   branch: codex/wo-ops-20261212-oracle-o3
   base_branch: codex/wo-ops-20261212-oracle-o2
   base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
   scope: "Rename two provider-neutral operations runbooks and update their test path/title references and O2/O3 inventory status."
-  pull_request: PENDING
+  implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request: 3527
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3527
+  pull_request_state: OPEN_DRAFT
+  pull_request_head_at_open: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+  pull_request_mergeable_at_open: false
+  local_validation_commit: 07b8d5223d2d070f50753d52014b07da78f224b7
+  validated_tree_sha256: debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf
+  remote_commit_method: "Git push failed because the environment proxy on port 8080 was unreachable; the exact validated file tree was mirrored through GitHub's Git data API."
   review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
   owner_ui_cleanup:
     status: PENDING_OWNER_ACTION
@@ -37,4 +45,4 @@ current_oracle_cloudflare_o3_20261212:
     cloudflare_work: NONE
     workflow_registrations_deleted: false
     merged_or_deployed: false
-  next: "Commit and push the locally validated O3 branch, then open one Draft PR against the O2 branch. OWNER remains responsible for any GitHub UI deletion of stale registrations and run histories."
+  next: "Keep PR #3527 Draft. Recheck O2 PR #3525, currently OPEN/DRAFT and mergeable=false, before any later integration. OWNER remains responsible for any GitHub UI deletion of stale registrations and run histories."

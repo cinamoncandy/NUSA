@@ -6,7 +6,9 @@
 - OWNER signaled the next staged action with `다음` after the O2 Draft PR handoff.
 - Branch: `codex/wo-ops-20261212-oracle-o3`.
 - Base branch: `codex/wo-ops-20261212-oracle-o2`, exact base SHA `6be4f8a68198b3767014a9a164c1c45ab98c0688` (current head of PR #3525 at O3 start).
-- Local validation is recorded in the active work order. The O3 PR has not yet been opened in this handoff revision.
+- Draft PR: [#3527](https://github.com/cinamoncandy/NUSA/pull/3527), opened on the GitHub branch, initial head `dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf`.
+- Parent PR #3525 remains `OPEN / DRAFT`; GitHub reported `mergeable=false` for both the parent and O3 PR at creation. No reviewer was requested.
+- The local push failed because the environment proxy on port 8080 was unreachable. The branch was created at the exact O2 head through the GitHub connector and the validated file tree `debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf` was mirrored as the PR-head commit. Local source commit: `07b8d5223d2d070f50753d52014b07da78f224b7`.
 
 ## Implemented
 
@@ -28,7 +30,7 @@
 ## Review and next action
 
 - Follow the OWNER direction to skip independent non-author review when no eligible reviewer is available. Do not request a reviewer; any PR stays Draft.
-- Push the branch and open one Draft PR against `codex/wo-ops-20261212-oracle-o2` so its diff contains only O3. After creation, record the PR number and exact head in this handoff, work order, and state entry.
+- Keep PR #3527 Draft. Its comparison is one commit above the exact O2 base head and includes only O3 changes. Recheck O2 PR #3525 before any later integration; it is still open, Draft, and reported `mergeable=false` at O3 creation.
 - Keep the stale GitHub registration and old-run cleanup pending the OWNER's action in the GitHub UI. Do not access or change the PAPER host, dispatch workflows, read secrets, work on Cloudflare, merge, release, or deploy.
 
 ## Safety

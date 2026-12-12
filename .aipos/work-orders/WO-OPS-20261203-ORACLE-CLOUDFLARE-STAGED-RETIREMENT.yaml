@@ -71,8 +71,16 @@ stage_progress:
     branch: codex/wo-ops-20261212-oracle-o3
     base_branch: codex/wo-ops-20261212-oracle-o2
     base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
-    status: LOCAL_VALIDATED_PENDING_PR
+    status: OPEN_DRAFT_REVIEW_PENDING
     implementation_scope: "Rename the two provider-neutral operations runbooks, update test path/title references and the inventory's O2/O3 status. No workflow, host helper, runtime, authority, risk, secret, or deployment behavior change."
+    implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+    draft_pr: 3527
+    draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3527
+    draft_pr_head_at_open: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
+    draft_pr_opened_at: 2026-12-12T06:22:56Z
+    draft_pr_mergeable_at_open: false
+    local_validation_commit: 07b8d5223d2d070f50753d52014b07da78f224b7
+    github_mirror: "Git push failed because the environment proxy on port 8080 was unreachable; the exact validated Git tree debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf was mirrored through the GitHub Git data API as the PR-head commit."
     validation:
       aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including the newly added O3 state entry; tracked file list was supplied externally because the sandbox denied the validator's nested git spawn. Work-order status check: 856, PASS."
       aipos_work_order_provenance: PASS
