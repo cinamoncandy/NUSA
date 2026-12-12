@@ -6,7 +6,7 @@ navigation or authority. It is a presentation guide only: it grants no LIVE, cre
 production-mutation or AI authority.
 
 The rules every screen must pass (data honesty, hierarchy, contrast, motion limits, accessibility) are in
-[`NUSA_UIUX_RULES.md`](NUSA_UIUX_RULES.md).
+[`NUSA_UIUX_RULES.md`](NUSA_UIUX_RULES.md). Current design system: [`NUSA_MOBILE_UIUX_V12_SPHERE_B.md`](NUSA_MOBILE_UIUX_V12_SPHERE_B.md) (구체B).
 
 ## Layers
 
