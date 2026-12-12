@@ -239,7 +239,7 @@ test("S4a removes the Worker shadow and OIDC permission from canonical Release",
   assert.match(releaseJob, /config\/release-control\.json:second\.json/);
 });
 
-test("S3b reads the audited base twice at each gate and compares main after the second read", () => {
+test("S4a keeps the two audited-base file gates and compares main after the second read", () => {
   const releaseJob = workflow.split(/\r?\n  release:\r?\n/)[1];
   const steps = releaseJob.split(/\r?\n      - name: /);
   const gateSteps = steps.filter((step) => step.startsWith("Enforce authoritative release-control gate"));
@@ -268,7 +268,7 @@ test("S3b reads the audited base twice at each gate and compares main after the 
   const merge = releaseJob.indexOf("Canonical expected-head merge");
   const authorizeStep = releaseJob.slice(publish, reverifyAuthorization);
   assert.ok(authorizeStep.indexOf("authorization_attempted=true") >= 0 && authorizeStep.indexOf("authorization_attempted=true") < authorizeStep.indexOf("gh api --method POST"), "cleanup is armed before the success-status write can be interrupted");
-  assert.ok(reverify >= 0 && reverify < revoke && revoke < gate1 && gate1 < publish && publish < gate2 && gate2 < mint && mint < reverifyAuthorization && reverifyAuthorization < merge);
+  assert.ok(reverify >= 0 && reverify < revoke && revoke < gate1 && gate1 < gate2 && gate2 < mint && mint < publish && publish < reverifyAuthorization && reverifyAuthorization < merge);
 });
 
 test("S3a path rule: the audit job skips PRs that touch the release-control gate files, reading the rule from the audited base and failing closed", () => {
