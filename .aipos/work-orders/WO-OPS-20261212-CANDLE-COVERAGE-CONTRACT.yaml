@@ -1,0 +1,24 @@
+id: WO-OPS-20261212-CANDLE-COVERAGE-CONTRACT
+title: "Candle coverage contract (present, no trade, unknown) and a cheaper absence check (18.3-3, 18.3-2)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/candle-absence-contract
+authority_impact: none
+owner_approval: "2026-12-12 owner directive 18.3 (Claude): 'give a data contract that tells absent trading volume from a real zero' and 'measure the real synchronous SQLite bottleneck'"
+objective: "Two readers of the research candle store cannot tell a minute with no trades from a minute we failed to record, and a null volume (ticker-derived candles) from a real zero. Define the contract: PRESENT (a stored candle; volume a real number, 0 being a real zero, null meaning unknown), NO_TRADE (no candle but a verified exchange page showed an omission), UNKNOWN (our own gap: never zero volume, never an unchanged price). Provide classifyCandleCoverage (pure) and SqliteResearchCandleStore.coverage(). Also make listAbsence check all runs' bounds with one close-time query instead of one candle read per run, because that read path is what the 2026-12-12 /health shows stalling the loop during gap fill."
+scope:
+  - "packages/storage/src/researchCandleStore.ts: classifyCandleCoverage, CandleCoverage, store.coverage(); listAbsence batches its bound check."
+  - "packages/storage/src/index.ts: exports."
+  - "tests/research-candle-coverage.test.js (new)."
+exclusions:
+  - "No change to what is recorded, retention, checksums on stored rows or gap-fill decisions. Nothing calls coverage() yet; wiring it into the manifest or the app is a separate change. No release or restart."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change."
+verification_commands:
+  - node --test tests/research-candle-coverage.test.js tests/research-candle-store.test.js tests/research-absence-verification.test.js tests/research-candle-backfill.test.js
+residual: "listAbsence no longer re-reads the two bounding candles through read(), so their row checksums are not re-verified on this path (they are verified wherever candles are read for use). The size of the stall reduction is unmeasured until a release shows the eventLoopWorkTimings from PR #3542. Overlaps Codex drafts in services/upbit-readonly (#3530) only by topic, not by file."

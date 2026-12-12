@@ -61,6 +61,49 @@ export interface ResearchCandleAbsence {
 
 const absenceDigest = (a: ResearchCandleAbsence): string => createHash("sha256").update(JSON.stringify([a.market, a.intervalMs, a.firstAbsentCloseMs, a.lastAbsentCloseMs, a.beforeCloseMs, a.afterCloseMs, a.evidenceFingerprintSha256, a.observedAt]), "utf8").digest("hex");
 
+/**
+ * Coverage of a window, bucket by bucket. The contract:
+ * - PRESENT: a closed candle is stored. Its volume is a real number when the source reported one (0 is a real zero) and null when the
+ *   source had none (ticker-derived candles): null is "volume unknown", never 0.
+ * - NO_TRADE: no candle, and a verified exchange page showed the minute(s) had no trades (Upbit omits such candles). Price did not
+ *   print; the traded volume is zero by the exchange's own report.
+ * - UNKNOWN: no candle and no proof of absence: our own gap. It must not be read as zero volume or as an unchanged price.
+ */
+export type CandleBucketState = "PRESENT" | "NO_TRADE" | "UNKNOWN";
+export interface CandleCoverage {
+  readonly buckets: number;
+  readonly present: number;
+  readonly noTrade: number;
+  readonly unknown: number;
+  /** PRESENT candles whose volume is a real number, and how many of those are a real zero. */
+  readonly volumeKnown: number;
+  readonly volumeZero: number;
+  /** Runs of UNKNOWN buckets, oldest first (first and last close of each run). */
+  readonly unknownRuns: readonly { readonly firstCloseMs: number; readonly lastCloseMs: number }[];
+}
+
+export function classifyCandleCoverage(input: { readonly intervalMs: number; readonly fromCloseMs: number; readonly toCloseMs: number; readonly candles: readonly { readonly closeTimeMs: number; readonly volume: number | null }[]; readonly absences: readonly Pick<ResearchCandleAbsence, "firstAbsentCloseMs" | "lastAbsentCloseMs">[] }): CandleCoverage {
+  const { intervalMs, fromCloseMs, toCloseMs } = input;
+  if (!Number.isSafeInteger(intervalMs) || intervalMs <= 0 || !Number.isSafeInteger(fromCloseMs) || !Number.isSafeInteger(toCloseMs) || toCloseMs < fromCloseMs || fromCloseMs % intervalMs !== 0 || toCloseMs % intervalMs !== 0) {
+    throw new ResearchCandleStoreError("INVALID_WINDOW", "coverage window must be aligned to the interval");
+  }
+  const candles = new Map(input.candles.map((c) => [c.closeTimeMs, c.volume]));
+  const noTrade = (t: number): boolean => input.absences.some((a) => t >= a.firstAbsentCloseMs && t <= a.lastAbsentCloseMs);
+  let present = 0, absent = 0, unknown = 0, volumeKnown = 0, volumeZero = 0;
+  const unknownRuns: { firstCloseMs: number; lastCloseMs: number }[] = [];
+  let run: { firstCloseMs: number; lastCloseMs: number } | null = null;
+  for (let t = fromCloseMs; t <= toCloseMs; t += intervalMs) {
+    let state: CandleBucketState;
+    if (candles.has(t)) {
+      state = "PRESENT"; present += 1;
+      const v = candles.get(t);
+      if (v != null && Number.isFinite(v)) { volumeKnown += 1; if (v === 0) volumeZero += 1; }
+    } else if (noTrade(t)) { state = "NO_TRADE"; absent += 1; } else { state = "UNKNOWN"; unknown += 1; }
+    if (state === "UNKNOWN") { if (run != null && run.lastCloseMs === t - intervalMs) run.lastCloseMs = t; else { run = { firstCloseMs: t, lastCloseMs: t }; unknownRuns.push(run); } }
+  }
+  return Object.freeze({ buckets: present + absent + unknown, present, noTrade: absent, unknown, volumeKnown, volumeZero, unknownRuns: Object.freeze(unknownRuns.map((r) => Object.freeze({ ...r }))) });
+}
+
 export class ResearchCandleStoreError extends Error {
   public constructor(readonly code: string, message: string) {
     super(message);
@@ -135,14 +178,32 @@ export class SqliteResearchCandleStore {
     if (!MARKET.test(market)) throw new ResearchCandleStoreError("INVALID_MARKET", "research candle market is invalid");
     if (!Number.isSafeInteger(fromCloseMs) || !Number.isSafeInteger(toCloseMs) || toCloseMs < fromCloseMs) throw new ResearchCandleStoreError("INVALID_WINDOW", "research candle window is invalid");
     const rows = this.db.connection.prepare(`SELECT first_absent_close_ms AS firstAbsentCloseMs, last_absent_close_ms AS lastAbsentCloseMs, before_close_ms AS beforeCloseMs, after_close_ms AS afterCloseMs, evidence_fingerprint_sha256 AS evidenceFingerprintSha256, observed_at AS observedAt, checksum FROM ${ABSENCE_TABLE} WHERE market = ? AND interval_ms = ? AND last_absent_close_ms >= ? AND first_absent_close_ms <= ? ORDER BY first_absent_close_ms ASC`).all(market, intervalMs, fromCloseMs, toCloseMs) as Array<Record<string, unknown>>;
-    const out: ResearchCandleAbsence[] = [];
+    const records: ResearchCandleAbsence[] = [];
     for (const row of rows) {
       const record: ResearchCandleAbsence = Object.freeze({ market, intervalMs, firstAbsentCloseMs: Number(row.firstAbsentCloseMs), lastAbsentCloseMs: Number(row.lastAbsentCloseMs), beforeCloseMs: Number(row.beforeCloseMs), afterCloseMs: Number(row.afterCloseMs), evidenceFingerprintSha256: String(row.evidenceFingerprintSha256), observedAt: String(row.observedAt) });
       if (absenceDigest(record) !== String(row.checksum)) throw new ResearchCandleStoreError("ABSENCE_CHECKSUM_MISMATCH", "research candle absence checksum mismatch");
-      const stored = this.read(market, intervalMs, record.beforeCloseMs, record.afterCloseMs).map((candle) => candle.closeTimeMs);
-      if (stored.length === 2 && stored[0] === record.beforeCloseMs && stored[1] === record.afterCloseMs) out.push(record);
+      records.push(record);
     }
+    if (records.length === 0) return Object.freeze([]);
+    // One close-time query for every run instead of one candle read per run: the gap-fill path calls this synchronously and the
+    // per-run reads were the measured event-loop stalls (2026-12-12, RESEARCH_STORE_READ during GAP_FILL_RUN). A run still holds only
+    // while its two bounding candles are stored and nothing is stored between them. Candle checksums are verified where candles are read.
+    const lo = Math.min(...records.map((r) => r.beforeCloseMs)), hi = Math.max(...records.map((r) => r.afterCloseMs));
+    const closes = (this.db.connection.prepare(`SELECT close_time_ms AS t FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms >= ? AND close_time_ms <= ? ORDER BY close_time_ms ASC`).all(market, intervalMs, lo, hi) as Array<{ t: number }>).map((r) => Number(r.t));
+    const indexOf = (t: number): number => { let a = 0, b = closes.length - 1; while (a <= b) { const m = (a + b) >> 1; if (closes[m] === t) return m; if (closes[m]! < t) a = m + 1; else b = m - 1; } return -1; };
+    const out = records.filter((r) => { const i = indexOf(r.beforeCloseMs); return i >= 0 && closes[i + 1] === r.afterCloseMs; });
     return Object.freeze(out);
+  }
+
+  /**
+   * Data contract for "no trades" versus "zero" versus "unknown" over closes fromCloseMs..toCloseMs (both aligned to intervalMs).
+   * One close-time/volume query plus the verified absence runs; see classifyCandleCoverage for the rules.
+   */
+  public coverage(market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number): CandleCoverage {
+    if (!MARKET.test(market)) throw new ResearchCandleStoreError("INVALID_MARKET", "research candle market is invalid");
+    if (!Number.isSafeInteger(fromCloseMs) || !Number.isSafeInteger(toCloseMs) || toCloseMs < fromCloseMs) throw new ResearchCandleStoreError("INVALID_WINDOW", "research candle window is invalid");
+    const rows = this.db.connection.prepare(`SELECT close_time_ms AS t, volume AS v FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms >= ? AND close_time_ms <= ? ORDER BY close_time_ms ASC`).all(market, intervalMs, fromCloseMs, toCloseMs) as Array<{ t: number; v: number | null }>;
+    return classifyCandleCoverage({ intervalMs, fromCloseMs, toCloseMs, candles: rows.map((r) => ({ closeTimeMs: Number(r.t), volume: r.v == null ? null : Number(r.v) })), absences: this.listAbsence(market, intervalMs, fromCloseMs, toCloseMs) });
   }
 
   /** Returns how many candles were newly recorded. Throws before writing anything if any candle is invalid or conflicts. */
