@@ -1,0 +1,25 @@
+id: WO-UI-20261212-APP-ICON-SPHERE-B
+title: "Redraw the Android app icon family as the 구체B dot sphere"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/app-icon-sphere-b
+authority_impact: none
+owner_approval: "2026-12-12 in chat: the owner asked for a more refined app icon ('앱 아이콘도 세련되게 바꿔줘') and named the chosen design '구체B' (the calm dot sphere, no orbit rings)"
+objective: "Match the app icon to 구체B: a dot sphere with a thin white rim and one lime (#C4F54A) landing point with two small rings and four reticle ticks, on near-black. It replaces the orbit-ring icon (WO-UI-20261212-APP-ICON-ORBIT-B), which the owner found game-like. Monochrome and notification versions are white only."
+scope:
+  - "scripts/generate-lattice-icon.js: new geometry, same single generator and same output files."
+  - "Android vector drawables: ic_nusa_logo_foreground, ic_nusa_splash, ic_nusa_logo, mipmap-anydpi-v24 ic_launcher and ic_launcher_round, ic_nusa_logo_monochrome (white, dots via fillAlpha) and ic_nusa_notification (rim and one dot)."
+  - "Tests that pin the icon: mobile-brand-concept1, mobile-design-system-v1, mobile-shell-nav-icon now pin the sphere-B mark and the absence of an orbit ring; mobile-island-mark still checks the drawables equal the generator output."
+exclusions:
+  - "Legacy launcher PNGs (pre-API 24) and desktop build icons are unchanged. The adaptive background colour #0B0C0E is unchanged. No code, runtime, trading, risk, credential or AI authority change."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change; the orbit icon returns."
+verification_commands:
+  - node --test tests/mobile-brand-concept1.test.js tests/mobile-design-system-v1.test.js tests/mobile-shell-nav-icon.test.js tests/mobile-island-mark.test.js
+  - node scripts/lint-mobile.js
+residual: "Rendered only as an SVG conversion of the vector XML in a browser. How it looks on a real home screen, in a themed (monochrome) launcher and in the status bar is HUMAN_ENVIRONMENT_ONLY and needs the next Android build. The notification icon (a rim and one dot) is deliberately plain so it survives 24 dp."
