@@ -164,11 +164,9 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 
 <!-- 지금 -->
 <section class="sc on" id="s0">
- <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">/// 지금 ///</div></div>
- <div class="strip"><span>NUSA® / SYS-PAPER<br><span class="d">SRV F771FB1B ·····</span></span><span class="bc"></span><span>MODULE 02 · 판단<br><span class="d">PAPER ONLY</span></span></div>
+ <div class="top"><div class="logo">NU<i><b></b><b></b><b></b><b></b></i>SA</div><div class="slash">지금</div></div>
  <div class="banner stale"><b>지난 값을 보여주고 있어요 · 5분 전 (예시)</b>새 값을 받지 못했어요. 숫자는 흐리게 표시하고, 다시 연결되면 바로 바뀌어요.</div><div class="banner off"><b>서버에 연결되지 않았어요</b>숫자를 지우고 이 안내 하나만 보여줘요. 네트워크를 확인하거나 아래로 당겨 새로고침하세요.</div>
- <div class="hero"><canvas id="sph" width="900" height="680"></canvas><div class="pill"><b>PAPER</b>수집 전용 <i></i> 실거래 잠김</div><div class="vcap">섬 <i></i> 항로</div>
-  <div class="ch tl"><span>02</span></div><div class="ch br"><span>04</span></div>
+ <div class="hero"><canvas id="sph" width="900" height="680"></canvas><div class="pill"><b>PAPER</b>수집 중</div>
   </div>
  <div class="proc"><span class="p">시세.</span> <span class="b">판단.</span> <span class="a">주문. 체결.</span></div>
  <p class="lead">시세는 들어오고 있어요. 서버가 아직 판단을 내리지 않아 주문과 체결이 없어요.</p>
@@ -364,7 +362,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 </div>
 
 </div>
-<ul class="note" style="max-width:480px;margin:18px auto"><b>이름: 섬C</b><li>NUSA는 섬이라는 뜻이에요. 위에서 내려다본 해도(바다 지도)로, 단계마다 섬이 하나씩 있어요: 시세 → 판단 → 주문 → 체결.</li><li>섬은 그 단계가 실제로 일어났을 때만 솟아요(등고선). 아직 안 일어난 단계는 물 아래 점선이에요. 지금은 시세 섬만 크고, 판단 섬은 작은 땅 하나(막힘), 주문·체결은 물 아래예요.</li><li>항로: 지나간 길은 연두 실선, 아직 못 간 길은 흐르는 점선.</li><li>"예시" 버튼을 누르면 판단·체결 섬에 등고선이 한 줄씩 솟고 물결이 퍼져요(예시, 실제 값 아님).</li><li>바다 점, 나침반, 축척은 장식이에요.</li></ul>
+<ul class="note" style="max-width:480px;margin:18px auto"><b>이름: 섬C</b><li>NUSA는 섬이라는 뜻이에요. 위에서 내려다본 해도(바다 지도)로, 단계마다 섬이 하나씩 있어요: 시세 → 판단 → 주문 → 체결.</li><li>섬은 그 단계가 실제로 일어났을 때만 솟아요(등고선). 아직 안 일어난 단계는 물 아래 점선이에요. 지금은 시세 섬만 크고, 판단 섬은 작은 땅 하나(막힘), 주문·체결은 물 아래예요.</li><li>항로: 지나간 길은 연두 실선, 아직 못 간 길은 흐르는 점선.</li><li>"예시" 버튼을 누르면 판단·체결 섬에 등고선이 한 줄씩 솟고 물결이 퍼져요(예시, 실제 값 아님).</li><li>바다 점은 장식이에요.</li><li>(2회차) 지금 화면 표시를 줄였어요: 위쪽 정보 띠·바코드, 세로 글자, 모서리 표시, 나침반·축척을 빼고 알약 라벨은 "PAPER 수집 중"만.</li></ul>
 <script>
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- sphere ----------
@@ -406,10 +404,6 @@ function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientH
   const v=n==1?(ISL[1].lv>1?`${ISL[1].lv-1} (예시)`:'0 · 막힘'):n==3?(i.lv?`${i.lv} (예시)`:'—'):n==2?(i.lv?'예시':'—'):i.val;
   if(n==1&&ISL[1].lv<=1){const w=X.measureText(v).width+14;X.fillStyle='#F4F4F2';X.fillRect(lx-w/2,ly+12,w,24);X.fillStyle='#000'}else X.fillStyle=n==0?'#C4F54A':'rgba(244,244,242,.6)';
   X.fillText(v,lx,ly+24)});
- // compass + scale (chart details)
- const cx0=W-70,cy0=H-70;X.strokeStyle='rgba(244,244,242,.5)';X.lineWidth=1;X.beginPath();X.arc(cx0,cy0,22,0,6.3);X.stroke();X.beginPath();X.moveTo(cx0,cy0-30);X.lineTo(cx0,cy0+30);X.moveTo(cx0-30,cy0);X.lineTo(cx0+30,cy0);X.stroke();
- X.font='500 15px "JetBrains Mono",monospace';X.fillStyle='rgba(244,244,242,.7)';X.fillText('N',cx0,cy0-40);
- X.textAlign='left';X.fillText('NUSA · 섬 = 단계',24,H-28);
 }
 // ---------- contour lines (records) ----------
 const CT=document.getElementById('ct'),CX=CT.getContext('2d');
