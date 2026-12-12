@@ -310,7 +310,6 @@ export interface CloudRuntimeOptions {
   readonly closedLearningStatus?: Parameters<typeof startCloudRuntime>[15];
   readonly researchIntervalTicks?: Parameters<typeof startCloudRuntime>[16];
   readonly microstructureRecorder?: MarketMicrostructureRecorder;
-  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
   readonly orderBookCollector?: ResearchOrderBookCollector;
   readonly futuresCollector?: ResearchFuturesCollector;
   readonly deferPaperRuntimeStart?: boolean;
@@ -318,6 +317,7 @@ export interface CloudRuntimeOptions {
   readonly researchRollingHoldout?: Parameters<typeof startCloudRuntime>[22];
   /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
   readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
