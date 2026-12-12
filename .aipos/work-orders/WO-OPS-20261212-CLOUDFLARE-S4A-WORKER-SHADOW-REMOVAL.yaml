@@ -3,11 +3,11 @@ title: "Cloudflare S4a: remove read-only Worker shadow from deterministic Releas
 status: IN_PROGRESS
 created: 2026-12-12
 assignee: codex
-reviewer: authorized independent review route; exact-head CI and OWNER merge decision remain required
+reviewer: OWNER-waived when no eligible independent non-author reviewer is available
 authority_impact: none
 design_work_order: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
 design_pr: https://github.com/cinamoncandy/NUSA/pull/3534
-owner_decision: "2026-12-12: OWNER replied '알아서해' after the S4 design and Worker non-use question. Interpreted as authorization to prepare a repository-only S4a Draft PR. It does not authorize merge, deployment, secrets, or Cloudflare account/resource changes."
+owner_decision: "2026-12-12: OWNER replied '다음' to the explicit request to advance #3527 to current main, mark #3527/#3535 Ready and merge after exact-head checks, and waive S4a non-author review if no eligible reviewer is available. This does not authorize deployment, secrets, or Cloudflare account/resource changes."
 branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
 base_branch: main
 base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
@@ -32,7 +32,7 @@ acceptance:
   - "The gate helper has no Worker input, output, or network path; only the Git file can determine CLEAR/BLOCK."
   - "The release job no longer requests id-token:write for the removed shadow."
   - "The dispatch-only offline rehearsal still blocks all audited-file refusal cases and treats legacy Worker inputs as non-authoritative."
-  - "The change remains a Draft PR until exact-head CI, independent review, and OWNER merge approval."
+  - "The PR may be advanced from Draft only after exact-head CI passes; merge uses the recorded OWNER authorization and does not authorize deployment or account/resource cleanup."
 validation_status: NOT_RUN_IN_THIS_TURN
 safety:
   paper_only: true
