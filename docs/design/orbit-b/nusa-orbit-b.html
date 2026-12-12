@@ -116,6 +116,23 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 .legend{display:flex;gap:14px;flex-wrap:wrap;font:400 11px "Noto Sans KR",system-ui;color:#B3B3B3;margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .tick{position:absolute;font:400 9px "JetBrains Mono",monospace;color:#8a8a8a}
+
+/* round 5: one dark surface, hairline rhythm, no white slabs on 지금 */
+.poster{margin:34px 0 0;background:none;color:var(--w);padding:0}
+.poster .r{display:none}
+.poster .ttl{font:800 44px/1 "Noto Sans KR",system-ui;letter-spacing:-2px}
+.poster .ttl em{color:#6f6f6f}
+.poster .meta{color:var(--g)}
+.poster p{color:#B3B3B3}
+.sec{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:40px 0 14px;font:400 10px "JetBrains Mono",monospace;letter-spacing:1.4px;color:#8a8a8a;text-transform:uppercase}
+.sec:before{content:"";order:2;height:1px;background:linear-gradient(90deg,#2a2a2a,#2a2a2a 60%,transparent)}
+.sec b{order:1;font-weight:500;color:var(--w)}.sec span{order:3}
+.kpi,.radar{margin-top:0;border:0;padding-top:0}
+.kpi .l,.radar>.l{display:none!important}
+#s0 .card{background:none;color:var(--w);border:1px solid #262626;border-radius:4px}
+#s0 .card .r{background:#3a3a3a}
+#s0 .card p{color:#B3B3B3}
+#s0 .card .l,.poster .meta{display:none}
 </style></head><body><div class="w">
 <div class="states" id="states"><button class="on" data-st="live">실제 상태</button><button data-st="load">불러오는 중</button><button data-st="stale">오래된 값</button><button data-st="off">연결 끊김</button></div>
 <div class="ph">
@@ -137,19 +154,23 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
   <div class="s a"><span class="n">체결<small>04 · 주문 뒤</small></span><span class="v">0</span><div class="more">주문이 없어서 체결도 없어요.</div></div>
  </div>
 
+<div class="sec"><b>A · 판단</b><span>오늘</span></div>
  <div class="poster"><span class="r" style="left:10px;top:10px"></span><span class="r" style="right:10px;top:10px"></span><span class="r" style="left:10px;bottom:10px"></span><span class="r" style="right:10px;bottom:10px"></span>
   <div class="meta"><span>02 / 04 · 판단</span><span>오늘</span></div>
   <p class="ttl">판단.<br><em>0건.</em></p>
   <canvas id="glyph0" width="840" height="380"></canvas>
   <p>오늘 서버가 내린 판단 수예요. 0·1 동그라미로 그린 숫자는 실제 값(0)이고, 새 판단이 생기면 숫자가 바뀌어요.</p></div>
+<div class="sec"><b>B · 시세 이벤트</b><span>서버 시작 후</span></div>
  <div class="kpi"><div class="l"><span>시세 이벤트</span><span>서버 시작 후</span></div>
   <div class="n">39,396<small>건</small></div>
   <div class="hrs" id="hrs"></div>
   <div class="sub">점 하나 = 서버가 켜진 뒤 1시간 · 12시간째 (시작 12월 11일 21:11 KST)</div></div>
+<div class="sec"><b>C · 모듈 상태</b><span>6개</span></div>
  <div class="radar"><div class="l" style="display:flex;justify-content:space-between;font:400 10.5px 'JetBrains Mono',monospace;letter-spacing:1.2px;color:#9A9A9A;text-transform:uppercase"><span>모듈 상태</span><span>통과 · 막힘 · 모름</span></div>
   <canvas id="radar" width="840" height="600"></canvas>
   <div class="legend"><span><i style="background:#C4F54A"></i>통과</span><span><i style="background:#F4F4F2"></i>막힘</span><span><i style="border:1px dashed #888"></i>알 수 없음</span></div>
   <p class="cap" style="margin-top:8px">꼭짓점이 멀수록 정상이에요. 값의 크기가 아니라 상태(통과·막힘·모름)만 표시해요.</p></div>
+<div class="sec"><b>D · 순손익</b><span>서버 공식 값</span></div>
  <div class="card"><span class="r" style="left:8px;top:8px"></span><span class="r" style="right:8px;top:8px"></span><span class="r" style="left:8px;bottom:8px"></span><span class="r" style="right:8px;bottom:8px"></span>
   <div class="l">순손익 · 서버 공식 값</div><span class="big">알 수 없음</span><p>체결이 없어 아직 계산할 수 없어요. 0원으로 채우지 않아요.</p></div>
  <span class="btn">막힌 이유 보기 <svg width="22" height="12" viewBox="0 0 22 12"><g fill="#F4F4F2"><circle cx="2" cy="6" r="1.4"/><circle cx="6" cy="6" r="1.4"/><circle cx="10" cy="6" r="1.4"/><circle cx="14" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="15" cy="2.5" r="1.4"/><circle cx="15" cy="9.5" r="1.4"/></g></svg></span>
@@ -273,7 +294,7 @@ body.st-load #s0 .steps .v{color:transparent;background:linear-gradient(90deg,#1
 
 <div class="nav"><span class="on" data-s="0">지금</span><span data-s="3">Lab</span><span data-s="4">실거래</span><span data-s="5">선물</span><span data-s="6">기록</span></div>
 </div>
-<ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
+<ul class="note"><b>개선 5회차 (조화·밸런스)</b><li>지금 화면의 흰 박스를 없애고 검은 바탕 하나로 통일했어요.</li><li>구간마다 A·B·C·D 번호와 가는 선 머리글을 달아 간격과 리듬을 맞췄어요.</li><li>0·1 동그라미 숫자도 검은 바탕에 맞게 색을 반전했어요.</li></ul><ul class="note"><b>개선 4회차 (참고 자료 반영 강화)</b><li><b>Npay</b>: 흰 포스터 구간(모서리 점)과 아주 굵은 "판단. 0건.", 0·1 동그라미로 그린 큰 숫자 0.</li><li><b>Sekke</b>: 얇고 아주 큰 숫자 39,396과 시간 점 막대(점 하나 = 서버가 켜진 뒤 1시간, 12시간째).</li><li><b>Lunda</b>: 별 모양 레이더로 모듈 6개 상태(시세·판단·주문·체결·연구·데이터). 크기가 아니라 통과·막힘·모름만 표시.</li><li><b>Spherism</b>: 구체 궤도에 실제 값 라벨(시세 39,396, 판단 0 · 막힘). <b>Airofit</b>: 구체 위 치수 표시(0.25×).</li></ul><ul class="note"><b>이름: 궤도B</b><li>구체A 다음 디자인. 궤도 고리 4개(단계)가 도는 구체가 핵심이라 "궤도B"로 정했어요. 저장 위치: 브랜치 claude/design-orbit-b (docs/design/orbit-b/).</li></ul><ul class="note"><b>개선 3회차</b><li>기록 › 위험, 기록 › 시스템 상태 화면 추가. 위험 값은 서버가 보내지 않아 모두 "알 수 없음", 바뀌지 않는 권한(PAPER, 실거래 없음, AI 권한 없음)만 확정 표시.</li><li>시스템 상태는 12월 12일 서버 점검 기록(재시작 0, 호가 100%, 데이터 WARN, 멈춤 383회, 선물 451).</li></ul><ul class="note"><b>개선 2회차</b><li>메뉴를 실제 앱과 같게 맞췄어요: 지금 · Lab · 실거래 · 선물 · 기록.</li><li>기록 안에 실제 앱의 10개 항목(포트폴리오, 성과, 주문 이력, PAPER 증거, 전략, 위험, 시스템 상태, 알림, 설정, 도움말)을 같은 묶음으로 넣었어요. 포트폴리오·성과·주문 이력은 눌러서 들어가 볼 수 있어요.</li><li>Lab · 선물 숫자는 서버 /health 기록(12월 11~12일)에서 가져왔어요.</li></ul><ul class="note"><b>개선 1회차</b><li>위 버튼으로 4가지 상태를 볼 수 있어요: 실제 상태 · 불러오는 중(숫자 자리 반짝임) · 오래된 값(숫자 흐림 + 안내) · 연결 끊김(숫자 지우고 안내 하나).</li><li>단계 줄을 누르면 펼쳐져 이유가 나와요. 막힌 판단은 처음부터 펼쳐져 있어요(실제 서버 코드: DECISION_NONE, COLLECT_ONLY).</li><li>"5분 전"은 예시 시각이에요.</li></ul><ul class="note"><b>섞은 방식 (참고 10개)</b>
 <li><b>뼈대</b>: Npay의 흑백과 아주 굵은 한글 제목, 점 4개 로고, 반전 알약(막힘), 모서리 점 흰 카드.</li>
 <li><b>구체</b>: Armadin의 먼지 입자 + Spherism의 단계 궤도 고리 4개(통과 초록, 막힘 흰 굵은 선, 대기 점선) + Npay의 0·1 동그라미 몇 개. 가운데 오늘 판단 수를 Airofit식 점 글자로.</li>
 <li><b>머리줄</b>: Sekke의 기술 표기(SYS-PAPER, 실제 서버 커밋, 바코드, MODULE 02 · 판단), Airofit의 /// 슬래시 라벨, Sentos의 조준선 꺾쇠와 작은 번호.</li>
@@ -336,8 +357,8 @@ document.querySelectorAll('#states button').forEach(b=>b.onclick=()=>{document.q
  const c=document.getElementById('glyph0'),x=c.getContext('2d');const M=['01110','10001','10011','10101','11001','10001','01110'];
  function draw(t){x.clearRect(0,0,c.width,c.height);const cs=48,ox=c.width/2-2.5*cs,oy=c.height/2-3.5*cs;x.textAlign='center';x.textBaseline='middle';
   for(let r=0;r<7;r++)for(let k=0;k<5;k++){const on=M[r][k]=='1',cx=ox+k*cs+cs/2,cy=oy+r*cs+cs/2,rad=cs*.42;
-   if(on){x.fillStyle='#000';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.fillStyle='#F4F4F2';x.font='700 22px Manrope';x.fillText(((r*5+k+Math.floor(t/1.4))%3==0)?'1':'0',cx,cy+1)}
-   else{x.strokeStyle='#C9C9C9';x.lineWidth=1.4;x.beginPath();x.arc(cx,cy,rad*.55,0,6.3);x.stroke()}}}
+   if(on){x.fillStyle='#F4F4F2';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.fillStyle='#000';x.font='700 22px Manrope';x.fillText(((r*5+k+Math.floor(t/1.4))%3==0)?'1':'0',cx,cy+1)}
+   else{x.strokeStyle='#333';x.lineWidth=1.4;x.beginPath();x.arc(cx,cy,rad*.55,0,6.3);x.stroke()}}}
  const hrs=document.getElementById('hrs');let h='';for(let i=0;i<24;i++)h+=i<12?'<i></i>':'<i class="o"></i>';hrs.innerHTML=h;
  const R=document.getElementById('radar'),y=R.getContext('2d');
  const AX=[['시세',1],['판단',0],['주문',null],['체결',null],['연구',1],['데이터',1]];
