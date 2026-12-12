@@ -5,9 +5,9 @@ created: 2026-12-03
 assignee: codex
 reviewer: independent non-author (fresh read-only session)
 authority_impact: none
-owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. This is a plan; each stage needs the owner's start word and its own draft PR with a non-author review."
+owner_request: "2026-12-03. The PAPER host moved to Datascale about a month ago (naming note WO-DOCS-20261123-ORACLE-DATASCALE-NAMING-NOTE). The owner wants Oracle Cloud and Cloudflare removed in stages. 2026-12-12: OWNER said to complete the staged retirement; this starts preparation of bounded Draft PRs, not merge, deploy, host changes, account cancellation, or secret deletion."
 active_stage: O3
-blocked_by: "C2 remains blocked until S3b is merged and the owner confirms the Worker is no longer used."
+blocked_by: "S3b is merged and the 20-decision threshold is exceeded (23 eligible CLEAR decisions read from existing Actions logs on 2026-12-12). Cloudflare implementation remains gated on separate S4 design approval and a specific owner confirmation that the Worker and Cloudflare account resources are no longer in use. Owner-only secret/account cleanup remains outstanding."
 owner_delegation: "2026-12-12 in chat: OWNER explicitly delegated O2 to Codex. This changes only the implementer for O2; it does not authorize host changes, workflow dispatch, release, Cloudflare work, or any change to the accepted stage boundaries."
 rules:
   - "PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY. No host change, no release, no secret value is read, printed or rotated by an agent; deleting a repository secret is the owner's own step."
@@ -46,13 +46,14 @@ stage_progress:
     owner_delegation: "OWNER explicitly selected Codex to implement O2 in chat on 2026-12-12."
     branch: codex/wo-ops-20261212-oracle-o2
     base_sha: 18da355d882cd13429fa6a65f96fb69d70e8c645
-    status: OPEN_DRAFT_REVIEW_PENDING
-    implementation_commit: 3c5da7afc398c93f58938bfa2a7b1cd334a76784
+    status: MERGED
+    implementation_commit: 41211ea77316e9042232646698cf10c3ad0306dc
     draft_pr: 3525
     draft_pr_url: https://github.com/cinamoncandy/NUSA/pull/3525
-    draft_pr_head_at_open: 3c5da7afc398c93f58938bfa2a7b1cd334a76784
-    draft_pr_opened_at: 2026-12-12T05:50:02Z
-    review_disposition: "OWNER directed on 2026-12-12 to skip independent review because no eligible non-author reviewer is available. PR remains Draft and no reviewer was requested."
+    original_draft_head: 3c5da7afc398c93f58938bfa2a7b1cd334a76784
+    merged_at: 2026-12-12T11:50:58Z
+    merge_commit: cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb
+    review_disposition: "OWNER directed skipping an independent non-author review because no eligible reviewer was available; OWNER advanced and merged the PR. This does not authorize any deployment or host action."
     local_validation:
       aipos_yaml: PASS
       aipos_drift: PASS
@@ -63,14 +64,16 @@ stage_progress:
       workflow_action_inputs: PASS
       preflight_components: PASS
       touched_tests: "PASS: receipt 5/5; diagnose 26/26; forward export 4/4; PAPER run mode 6/6; release workflow 40/40; release path 6/6; release control 6/6; backup proof 2/2; research runtime proof 2/2; superseded release 2/2; Autopilot retry 54/54."
-      bundle_import_graph: "NOT_EXERCISED: this isolated checkout had no complete dist tree; a partial ignored tree from earlier compile checks was removed, and the release test passed its clean-checkout path."
-    action_boundary: "Rename workflow files/names, update receipt and paper-run-mode references, read-only authority inventory, tests, current docs, and AIPOS handoff. No workflow dispatch, release, host access/mutation, secret access, Cloudflare work, review request, merge, or deployment."
+    action_boundary: "Renamed workflow files/names and updated receipt, paper-run-mode references, authority inventory, tests, docs, and AIPOS handoff. No workflow dispatch, host access/mutation, secret access, Cloudflare work, release, or deployment.";
   O3:
     started: 2026-12-12
     owner_start_signal: "OWNER replied `다음` after the O2 Draft PR handoff."
     branch: codex/wo-ops-20261212-oracle-o3
     base_branch: codex/wo-ops-20261212-oracle-o2
     base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+    pull_request_base_branch: main
+    current_main_sha_at_readback: 3add88b3127d23defc487839835f7162617e5be9
+    latest_pr_head_at_readback: 6555f8f5fa7746bbe8a658c999a52067c1aa7997
     status: OPEN_DRAFT_REVIEW_PENDING
     implementation_scope: "Rename the two provider-neutral operations runbooks, update test path/title references and the inventory's O2/O3 status. No workflow, host helper, runtime, authority, risk, secret, or deployment behavior change."
     implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
@@ -96,9 +99,14 @@ stage_progress:
       touched_tests: "PAPER host health guard: 9/9 PASS. PAPER release workflow: 39/39 PASS with the one nested-Node-spawn test excluded because this sandbox returns EPERM; the command's controller=0 and missing/empty/helper/unknown=1 behavior was run directly and passed. The unfiltered local test reports 39/40 solely at that subprocess spawn assertion."
       git_diff_check: PASS
     owner_ui_cleanup:
-      status: PENDING_OWNER_ACTION
-      registrations: ["Oracle OCI Credential Diagnostic", "Oracle SSH Noauth Diagnostic", "Oracle Connectivity Diagnostic", "Oracle Cloudflare Tunnel Diagnostic"]
-      action_boundary: "Only the OWNER performs UI deletion of stale registrations and their run histories. No workflow registration or run was deleted by this stage."
+      status: OWNER_REPORTED_WITH_PARTIAL_UI_READBACK
+      evidence_observed:
+        - "The OWNER's GitHub Actions filter for Oracle SSH Noauth Diagnostic showed 0 workflow run results after the delete action."
+        - "Opening Oracle Cloudflare Tunnel Diagnostic showed GitHub's Not found / workflow does not exist page."
+        - "Oracle Connectivity Diagnostic showed 3 runs in a screenshot before the owner action; no after-action readback is available here."
+        - "No after-action readback for Oracle OCI Credential Diagnostic is available here."
+      run_history_deletion: PARTIAL_OR_UNVERIFIED
+      action_boundary: "The OWNER performed the UI actions. Codex did not delete registrations or runs; O3 cleanup is not marked complete until the remaining registrations/run histories are verified absent."
     review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
     action_boundary: "Documentation, test path and test title only. No host access/mutation, workflow dispatch, secret access, Cloudflare work, release, merge, or deployment."
 acceptance:
