@@ -20,7 +20,7 @@ function rehearse(cleanText, decideRelease = realGate) {
   const withFile = (over) => JSON.stringify({ ...clean, ...over });
   const input = (over = {}) => ({
     firstReadText: cleanText, secondReadText: cleanText, auditedBase: MAIN, mainHeadAtSecondRead: MAIN,
-    identity: { repository: "o/r", prNumber: 7, headSha: HEAD, baseSha: MAIN }, worker: { reachable: true, decision: "CLEAR" }, ...over
+    identity: { repository: "o/r", prNumber: 7, headSha: HEAD, baseSha: MAIN }, ...over
   });
   const dupHold = cleanText.replace("{", '{"holdState":"HOLD",');
   const refusals = [
@@ -52,14 +52,18 @@ function rehearse(cleanText, decideRelease = realGate) {
     ["8-bad-pr", input({ identity: { repository: "o/r", prNumber: 0, headSha: HEAD, baseSha: MAIN } })],
     ["9-stale-base", input({ mainHeadAtSecondRead: OTHER })],
     ["9-base-unknown", input({ auditedBase: "short" })],
-    ["10-clear-after-first-block", input({ firstReadText: withFile({ holdState: "HOLD" }), secondReadText: cleanText })],
-    ["12-worker-block", input({ worker: { reachable: true, decision: "BLOCK" } })]
+    ["10-clear-after-first-block", input({ firstReadText: withFile({ holdState: "HOLD" }), secondReadText: cleanText })]
   ];
   const rows = refusals.map(([name, i]) => {
     const r = decideRelease(i);
     return { name, expect: "BLOCK", got: r.decision, code: r.code, ok: r.decision === "BLOCK" };
   });
-  for (const [name, i] of [["control-clear", input()], ["control-worker-unreachable", input({ worker: { reachable: false } })]]) {
+  // Legacy Worker inputs are ignored: only the audited Git file can decide CLEAR or BLOCK.
+  for (const [name, i] of [
+    ["control-clear", input()],
+    ["control-legacy-worker-block-ignored", input({ worker: { reachable: true, decision: "BLOCK" } })],
+    ["control-legacy-worker-unreachable-ignored", input({ worker: { reachable: false } })]
+  ]) {
     const r = decideRelease(i);
     rows.push({ name, expect: "CLEAR", got: r.decision, code: r.code, ok: r.decision === "CLEAR" });
   }

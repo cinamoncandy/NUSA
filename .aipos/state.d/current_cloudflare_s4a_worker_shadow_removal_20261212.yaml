@@ -1,0 +1,22 @@
+current_cloudflare_s4a_worker_shadow_removal_20261212:
+  work_order: WO-OPS-20261212-CLOUDFLARE-S4A-WORKER-SHADOW-REMOVAL
+  status: OPEN_DRAFT_REVIEW_PENDING
+  branch: codex/wo-ops-20261212-cloudflare-s4a-worker-shadow-removal
+  base_branch: main
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  pull_request: 3535
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3535
+  pull_request_head_at_open: 917f6582696a0f87bc46e231f62244646e13d52d
+  design_pr: 3534
+  owner_instruction: "알아서해; interpreted as permission to prepare S4a repository Draft only."
+  scope: "Remove Worker shadow calls/helper and id-token write; preserve Git-only gate and downstream dispatch behavior."
+  validation_status: NOT_RUN_IN_THIS_TURN
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    secrets_read: false
+    cloudflare_mutation: NONE
+    merged_or_deployed: false
+  next: "PR #3535 is open Draft. Tests were not run this turn; await exact-head CI, independent review, and OWNER merge decision; do not begin S4b/S4c before S4a merges."

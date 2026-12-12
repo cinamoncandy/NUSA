@@ -13,16 +13,24 @@ const commands = workflow.split("\n").filter((l) => !l.trimStart().startsWith("#
 test("the real gate refuses every case and clears the controls", () => {
   const { rows, pass } = rehearse(clean);
   assert.equal(pass, true, JSON.stringify(rows.filter((r) => !r.ok)));
-  assert.equal(rows.filter((r) => r.expect === "BLOCK").length, 30);
-  assert.deepEqual(rows.filter((r) => r.expect === "CLEAR").map((r) => r.name), ["control-clear", "control-worker-unreachable"]);
+  assert.equal(rows.filter((r) => r.expect === "BLOCK").length, 29);
+  assert.deepEqual(rows.filter((r) => r.expect === "CLEAR").map((r) => r.name), [
+    "control-clear",
+    "control-legacy-worker-block-ignored",
+    "control-legacy-worker-unreachable-ignored"
+  ]);
 });
 
 test("a gate that releases anything, or blocks everything, fails the rehearsal", () => {
   assert.equal(rehearse(clean, () => ({ decision: "CLEAR", code: "X" })).pass, false);
   assert.equal(rehearse(clean, () => ({ decision: "BLOCK", code: "X" })).pass, false, "always-BLOCK is caught by the controls");
-  const onlyOne = rehearse(clean, (i) => (i.worker && i.worker.decision === "BLOCK" ? { decision: "CLEAR", code: "X" } : require("../scripts/release-control-gate").decideRelease(i)));
-  assert.equal(onlyOne.pass, false);
-  assert.deepEqual(onlyOne.rows.filter((r) => !r.ok).map((r) => r.name), ["12-worker-block"]);
+  const workerStillGates = rehearse(clean, (i) => (
+    i.worker && i.worker.decision === "BLOCK"
+      ? { decision: "BLOCK", code: "WORKER_BLOCK" }
+      : require("../scripts/release-control-gate").decideRelease(i)
+  ));
+  assert.equal(workerStillGates.pass, false);
+  assert.deepEqual(workerStillGates.rows.filter((r) => !r.ok).map((r) => r.name), ["control-legacy-worker-block-ignored"]);
 });
 
 test("the command line prints one line per case and exits 0 only on PASS", () => {
