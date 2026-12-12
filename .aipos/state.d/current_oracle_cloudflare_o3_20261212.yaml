@@ -5,6 +5,9 @@ current_oracle_cloudflare_o3_20261212:
   branch: codex/wo-ops-20261212-oracle-o3
   base_branch: codex/wo-ops-20261212-oracle-o2
   base_sha: 6be4f8a68198b3767014a9a164c1c45ab98c0688
+  pull_request_target_branch: main
+  latest_main_sha_at_readback: 3add88b3127d23defc487839835f7162617e5be9
+  latest_pr_head_before_status_reconciliation: 6555f8f5fa7746bbe8a658c999a52067c1aa7997
   scope: "Rename two provider-neutral operations runbooks and update their test path/title references and O2/O3 inventory status."
   implementation_commit: dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf
   pull_request: 3527
@@ -17,9 +20,14 @@ current_oracle_cloudflare_o3_20261212:
   remote_commit_method: "Git push failed because the environment proxy on port 8080 was unreachable; the exact validated file tree was mirrored through GitHub's Git data API."
   review_disposition: "OWNER directed skipping independent non-author review when no eligible reviewer is available; no reviewer requested. Keep Draft."
   owner_ui_cleanup:
-    status: PENDING_OWNER_ACTION
-    registrations: ["Oracle OCI Credential Diagnostic", "Oracle SSH Noauth Diagnostic", "Oracle Connectivity Diagnostic", "Oracle Cloudflare Tunnel Diagnostic"]
-    run_history_deletion: NOT_PERFORMED
+    status: OWNER_REPORTED_WITH_PARTIAL_UI_READBACK
+    evidence_observed:
+      - "Oracle SSH Noauth Diagnostic filter showed 0 workflow run results after the owner delete action."
+      - "Oracle Cloudflare Tunnel Diagnostic opened to GitHub Not found / workflow does not exist."
+      - "Oracle Connectivity Diagnostic showed 3 runs before the owner action; no after-action readback is available."
+      - "Oracle OCI Credential Diagnostic has no after-action readback in this chat."
+    run_history_deletion: PARTIAL_OR_UNVERIFIED
+    registrations_remaining_or_unverified: ["Oracle OCI Credential Diagnostic", "Oracle Connectivity Diagnostic"]
   validation:
     aipos_yaml: "PASS: strict parse of 979 tracked/current AIPOS YAML files, including this state entry; tracked file list supplied externally because nested git spawn returned EPERM. Work-order status check: 856, PASS."
     aipos_work_order_provenance: PASS
@@ -45,4 +53,6 @@ current_oracle_cloudflare_o3_20261212:
     cloudflare_work: NONE
     workflow_registrations_deleted: false
     merged_or_deployed: false
-  next: "Keep PR #3527 Draft. Recheck O2 PR #3525, currently OPEN/DRAFT and mergeable=false, before any later integration. OWNER remains responsible for any GitHub UI deletion of stale registrations and run histories."
+  latest_check_status: "NO_COMBINED_STATUS_CHECKS_REPORTED; the only pull_request_target run on the readback head was Autopilot GitHub Event Bridge startup_failure; no exact-head test workflow result is available."
+  next: "Keep PR #3527 Draft. O2 PR #3525 is merged. Owner UI cleanup is only partially evidenced; verify OCI Credential and Connectivity registrations/run histories are absent before marking O3 complete. The O3 branch also needs a current-main/readiness recheck. Cloudflare S4 has 23 eligible CLEAR decisions but requires separate design approval before implementation; the owner handles repository secrets and any Cloudflare account deletion."
+
