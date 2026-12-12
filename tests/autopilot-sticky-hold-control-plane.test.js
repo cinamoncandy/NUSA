@@ -47,7 +47,7 @@ test('Audit fails closed under global freeze or active exact HOLD', () => {
 
 test('Git release gate reads audited control state before authorization and merge', () => {
   const release = read('.github/workflows/autopilot-deterministic-audit-release.yml');
-  assert.doesNotMatch(release, /id-token:\\s*write|ACTIONS_ID_TOKEN_REQUEST_URL|release-control-worker-shadow|\\/control-plane\\/release-check/);
+  assert.doesNotMatch(release, /id-token:\s*write|ACTIONS_ID_TOKEN_REQUEST_URL|release-control-worker-shadow|\/control-plane\/release-check/);
   const firstCheck = release.indexOf('- name: Enforce authoritative release-control gate 1 from audited base');
   const secondCheck = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
@@ -56,11 +56,11 @@ test('Git release gate reads audited control state before authorization and merg
   const invalidate = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
   assert.ok(invalidate >= 0 && invalidate < firstCheck && firstCheck < secondCheck && secondCheck < mint && mint < publish && publish < merge && merge < revoke);
-  assert.match(release, /scripts\\/release-control-gate\\.js/);
-  assert.match(release, /config\\/release-control\\.json/);
-  assert.match(release, /first\\.json/);
-  assert.match(release, /second\\.json/);
-  assert.match(release, /always\\(\\) && steps\\.authorize\\.outputs\\.authorization_attempted == 'true' && steps\\.merge\\.outputs\\.merged_main == ''/);
-  assert.match(release, /permission-statuses:\\s*write/);
+  assert.match(release, /scripts\/release-control-gate\.js/);
+  assert.match(release, /config\/release-control\.json/);
+  assert.match(release, /first\.json/);
+  assert.match(release, /second\.json/);
+  assert.match(release, /always\(\) && steps\.authorize\.outputs\.authorization_attempted == 'true' && steps\.merge\.outputs\.merged_main == ''/);
+  assert.match(release, /permission-statuses:\s*write/);
   assert.match(release, /state=failure/);
 });
