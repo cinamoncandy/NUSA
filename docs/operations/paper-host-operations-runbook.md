@@ -1,8 +1,8 @@
-# Oracle PAPER Operations Runbook
+# PAPER Host Operations Runbook
 
-> **Naming note (2026-12-12):** The PAPER host runs on Datascale (runner label `nusa-paper-host`). O2 renamed the active workflows to `PAPER Host Release` (`.github/workflows/paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The `deploy/oracle/` directory, helper paths, and this historical runbook filename retain legacy names. Read "Oracle host" in those paths as "the PAPER host".
+> **Naming note (2026-12-12):** The PAPER host runs on Datascale (runner label `nusa-paper-host`). O2 renamed the active workflows to `PAPER Host Release` (`.github/workflows/paper-host-release.yml`), `PAPER Host Diagnose` (`paper-host-diagnose.yml`) and `PAPER Host Forward Records Export` (`paper-host-forward-records.yml`). The `deploy/oracle/` directory and helper filenames remain legacy repository identifiers; this runbook uses provider-neutral names for the current host.
 
-This runbook deploys the NUSA Cloud runtime to an Oracle Linux host while preserving the current PAPER/read-only safety boundary. It does **not** authorize LIVE trading, private broker mutation, credential expansion, automatic data restore, or Evidence mutation.
+This runbook describes deploying the NUSA Cloud runtime to the PAPER host while preserving the current PAPER/read-only safety boundary. It does **not** authorize LIVE trading, private broker mutation, credential expansion, automatic data restore, or Evidence mutation.
 
 ## Invariants
 
@@ -41,7 +41,7 @@ SHA-256. Before backup or other release mutation, it also requires the installed
 to be byte-for-byte identical to `deploy/oracle/nusa-release-step.sh` from the exact reviewed bundle. If that helper
 source changed, install the reviewed root-owned helper first; never let the release tree replace its own privileged
 helper. Only then may the host back up, stage, switch, restart, and check readiness. Never build the repository on
-the 1 GB PAPER host as part of a release.
+the former 1 GB host as part of a release.
 
 Create the service user and persistent directories with the least privileges required by your host policy. The helper installs all four units from the exact staged release; do not copy units from a dirty checkout.
 
