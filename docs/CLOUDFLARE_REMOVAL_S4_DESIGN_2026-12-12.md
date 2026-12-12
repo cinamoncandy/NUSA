@@ -2,7 +2,7 @@
 
 ## Status
 
-Design only. This Draft PR does not remove code, disable workflows, delete secrets, call a Worker, or change a Cloudflare account. It requires OWNER approval before implementation.
+This PR remains a design-only Draft. OWNER's “알아서해” authorized preparation of the repository-only S4a Draft PR [#3535](https://github.com/cinamoncandy/NUSA/pull/3535). That PR is unmerged and does not authorize deployment, secret changes, or Cloudflare account/resource changes.
 
 ## Why S4 can be planned
 
