@@ -5,7 +5,7 @@ const { UpbitExchangeExecutionPort, UpbitExecutionRestClient, UpbitOrderMutation
 const { ExecutionService, InMemoryExecutionRepository } = require("../dist/apps/execution/src/durable-execution.js");
 const { UpbitConfigurationError } = require("../dist/apps/desktop/src/exchange/upbitRestAdapter.js");
 
-const credentials = { accessKey: "synthetic-access-key", secretKey: "synthetic-secret-key" };
+const credentials = { accessKey: "access-key", secretKey: "secret-key" };
 const baseUrl = "https://adapter.test";
 
 function orderFixture(overrides = {}) {
