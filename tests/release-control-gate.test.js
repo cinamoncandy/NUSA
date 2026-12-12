@@ -17,11 +17,11 @@ const CLEAN = JSON.stringify({ schemaVersion: 1, globalReleaseFreeze: false, hol
 const withFile = (over) => JSON.stringify({ ...JSON.parse(CLEAN), ...over });
 const base = (over = {}) => ({
   firstReadText: CLEAN, secondReadText: CLEAN, auditedBase: MAIN, mainHeadAtSecondRead: MAIN,
-  identity: { repository: "o/r", prNumber: 7, headSha: HEAD, baseSha: MAIN }, worker: { reachable: true, decision: "CLEAR" }, ...over
+  identity: { repository: "o/r", prNumber: 7, headSha: HEAD, baseSha: MAIN }, ...over
 });
 
-test("baseline: everything clear and the Worker agreeing releases", () => {
-  assert.deepEqual({ ...decideRelease(base()) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_CLEAR" });
+test("baseline: the two identical audited Git reads release", () => {
+  assert.deepEqual({ ...decideRelease(base()) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR" });
 });
 
 test("case 1: the file cannot be read (either read) blocks", () => {
@@ -88,13 +88,10 @@ test("case 10: HOLD cleared between the reads is NOT a pass by itself; the first
   assert.equal(decideRelease(base({ firstReadText: CLEAN, secondReadText: "" })).decision, "BLOCK");
 });
 
-test("case 12: after the switch the Worker can only block; its silence never releases or blocks, a Worker HOLD blocks", () => {
-  assert.equal(decideRelease(base({ worker: { reachable: true, decision: "BLOCK" } })).code, "WORKER_DISAGREES_BLOCK");
-  assert.deepEqual({ ...decideRelease(base({ worker: { reachable: true, decision: "UNAVAILABLE" } })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
-  assert.deepEqual({ ...decideRelease(base({ worker: { reachable: false } })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
-  assert.deepEqual({ ...decideRelease(base({ worker: undefined })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
-  // a replacement BLOCK is never overridden by a CLEAR Worker
-  assert.equal(decideRelease(base({ firstReadText: withFile({ holdState: "HOLD" }), worker: { reachable: true, decision: "CLEAR" } })).decision, "BLOCK");
+test("legacy Worker input cannot change a decision; only the audited file gates release", () => {
+  const legacyBlock = { worker: { reachable: true, decision: "BLOCK" } };
+  assert.deepEqual({ ...decideRelease(base(legacyBlock)) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR" });
+  assert.equal(decideRelease(base({ ...legacyBlock, firstReadText: withFile({ holdState: "HOLD" }) })).code, "FIRST_READ_HOLD_ACTIVE");
 });
 
 test("the gate CLI prints only a fixed result and fails closed on unreadable or malformed input", () => {
@@ -104,11 +101,11 @@ test("the gate CLI prints only a fixed result and fails closed on unreadable or 
     fs.writeFileSync(file, JSON.stringify(base()));
     const clear = spawnSync(process.execPath, [path.join(__dirname, "../scripts/release-control-gate.js"), file], { encoding: "utf8" });
     assert.equal(clear.status, 0);
-    assert.equal(clear.stdout, "decision=CLEAR code=RELEASE_CONTROL_CLEAR worker=WORKER_CLEAR\n");
+    assert.equal(clear.stdout, "decision=CLEAR code=RELEASE_CONTROL_CLEAR\n");
     fs.writeFileSync(file, "not json");
     const invalid = spawnSync(process.execPath, [path.join(__dirname, "../scripts/release-control-gate.js"), file], { encoding: "utf8" });
     assert.equal(invalid.status, 1);
-    assert.equal(invalid.stdout, "decision=BLOCK code=INPUT_UNREADABLE worker=WORKER_UNREACHABLE\n");
+    assert.equal(invalid.stdout, "decision=BLOCK code=INPUT_UNREADABLE\n");
     assert.equal(invalid.stderr, "");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
