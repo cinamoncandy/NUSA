@@ -1,0 +1,34 @@
+current_market_structure_data_audit_m2_20261207:
+  work_order: WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT
+  subtask: M2
+  status: SOURCE_AUDIT_COMPLETE_PENDING_OWNER_M1_AND_INDEPENDENT_REVIEW
+  owner_authorization: "Owner replied '다 해' after the assistant stated the limited scope: official public provider documentation only. This authorizes documentation reads, not provider API/data calls, provider contact, or collection."
+  branch: codex/wo-research-20261130-market-state-m2
+  base_main_sha: c43e44c88f58c2ab955482edb097448c7d183648
+  report: docs/market-structure-data-source-audit-2026-12-07.md
+  findings:
+    existing:
+      - "Research-only Binance USD-M collector stores closed 4h candles, funding rows, and mark snapshots; funding rows do not store first-received time."
+      - "Feature inputs accept OI, but the reviewed collector and storage do not fetch or store OI."
+    absent:
+      - "No local source path found for BTC dominance, stablecoin supply, exchange in/outflow, token unlocks, TVL, active users, holder concentration, or narrative attention."
+  recommendation:
+    - "Reuse existing funding evidence; no new provider."
+    - "Evaluate BTC dominance first only after owner M1 selects a provider and plan."
+    - "Use Binance OI history only as short history; consider forward-only collection after owner M1 approval."
+    - "Defer remaining families until terms, point-in-time/revision semantics, and incremental value are addressed."
+  verification:
+    official_provider_documentation_only: PASS
+    provider_api_calls: NONE
+    provider_contact: NONE
+    market_data_download: NONE
+    blind_window_or_protected_evaluation_access: NONE
+    model_calls: NONE
+    yaml_and_document_validation: PASS
+    exact_head_ci: PENDING
+    independent_non_author_review: PENDING
+    profitability: NOT_TESTED
+  blocker: "Owner M1 decision is required before any provider API/data call or collection. Exact plan usage, historical entitlements, and several providers' revision semantics remain unconfirmed."
+  next: "Non-author review of the documentation-only M2 report; then owner M1 source/plan/retention decision before any collection."
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; realOrderAuthority=false; realTransferAuthority=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
+
