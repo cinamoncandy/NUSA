@@ -13,9 +13,9 @@ current_issue_659_readonly_wiring_20261212:
     focused_typescript_dependency_graph: PASS
     focused_typescript_emit: PASS
     full_repository_typescript_check: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
-    security_gate: BLOCKED_MISSING_FULL_INSTALL_LICENSE_METADATA (backports PASS, secret scan 0)
-    exact_head_ci: PENDING
+    security_gate: FIRST_EXACT_HEAD_7EA49703_FOUND_TWO_NON_SECRET_TEST_FIXTURE_LITERALS_FIXED_AND_RESCANNED_ZERO
+    exact_head_ci: PENDING_RECHECK_AFTER_FIX
     independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
     production_relay_token_and_runtime_health: UNKNOWN_NOT_READ_OR_DEPLOYED
-  next: "Publish the local changes to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  next: "Publish the scanner-clean fixture correction and evidence update to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

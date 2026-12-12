@@ -34,7 +34,7 @@ test("runtime monitor performs one authenticated loopback GET and publishes cano
   const recorded = [];
   const eventRecorder = new RealReadOnlyEventRecorder();
   const monitor = new RealReadOnlyRuntimeMonitor({
-    token: "bridge-token-fixture",
+    token: "test",
     now: () => NOW,
     fetchImpl: async (url, init) => { requests.push({ url, init }); return response(summary()); },
   });
@@ -45,7 +45,7 @@ test("runtime monitor performs one authenticated loopback GET and publishes cano
   assert.equal(requests[0].url, `${REAL_READ_ONLY_RELAY_ORIGIN}/api/v1/account/summary`);
   assert.equal(requests[0].init.method, "GET");
   assert.equal(requests[0].init.redirect, "error");
-  assert.equal(requests[0].init.headers.authorization, "Bearer bridge-token-fixture");
+  assert.equal(requests[0].init.headers.authorization, "Bearer test");
   const snapshot = validateRealReadOnlyObservabilitySnapshot(monitor.getObservabilitySnapshot(eventRecorder.replay()));
   assert.equal(snapshot.connection.code, "CONNECTED");
   assert.equal(snapshot.freshness, "FRESH");
@@ -64,7 +64,7 @@ test("runtime monitor performs one authenticated loopback GET and publishes cano
   assert.equal(readiness.realAccountMonitor.freshness, "FRESH");
   assert.equal(readiness.accountFingerprint.value, "a".repeat(64));
   assert.equal(readiness.accountFingerprint.freshness, "FRESH");
-  assert.equal(JSON.stringify(snapshot).includes("bridge-token-fixture"), false);
+  assert.equal(JSON.stringify(snapshot).includes("test"), false);
   monitor.stop();
   eventRecorder.close();
 });
@@ -124,7 +124,7 @@ test("production composition serves the same fresh account source through readin
   const dashboardToken = "real-readonly-runtime-monitor-test-token-32bytes";
   const requests = [];
   const monitor = new RealReadOnlyRuntimeMonitor({
-    token: "bridge-token-fixture",
+    token: "test",
     now: () => NOW,
     fetchImpl: async (url, init) => { requests.push({ url, init }); return response(summary()); },
   });

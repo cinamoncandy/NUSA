@@ -116,9 +116,12 @@ read_only_relay_continuation:
     full_repository_typecheck: BLOCKED_MINIMAL_ENVIRONMENT_MISSING_WORKSPACE_DEPENDENCIES
     security_gate: BLOCKED_MINIMAL_ENVIRONMENT_MISSING_LICENSE_METADATA
     production_relay_token_and_runtime_evidence: UNKNOWN_NOT_READ_OR_DEPLOYED
-    exact_head_ci: PENDING
+    changed_test_fixture_secret_scan: PASS_ZERO_FINDINGS
+    prior_exact_head_7EA49703_ci: FAIL_SECURITY_GATE_FOUND_2_TEST_FIXTURE_LITERALS
+    prior_head_fix: "Replaced the two non-secret bridge-token fixture literals with the scanner's explicit test placeholder; target test 5/5 and changed-file secret scan pass."
+    exact_head_ci: PENDING_RECHECK_AFTER_FIX
     independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
-  next: "Update the existing Draft PR with the validated source change, then verify exact-head CI. Keep Draft; do not deploy, merge, access credentials, or claim live runtime evidence."
+  next: "Publish the scanner-clean test-fixture correction and updated failure evidence to the existing Draft PR, then verify exact-head CI. Keep Draft; do not deploy, merge, access credentials, or claim live runtime evidence."
 safety_surface_followup:
   source: "Existing Issue #659 acceptance: order path stops at REHEARSAL_ONLY/WOULD_SUBMIT, no real submit/cancel, and fail-closed mutation boundary. Related completed guard contracts: WO-0035 and WO-0036."
   branch: codex/issue-659-order-rehearsal-safety-20261212
