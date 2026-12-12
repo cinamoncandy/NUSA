@@ -324,7 +324,7 @@ const ORB=[{t:.30,r:.25,s:'p'},{t:-.55,r:1.15,s:'b'},{t:.95,r:2.05,s:'a'},{t:-1.
 const TILT=.38;
 function rot(v,a){let x=v[0]*Math.cos(a)+v[2]*Math.sin(a),z=-v[0]*Math.sin(a)+v[2]*Math.cos(a),y=v[1];return [x,y*Math.cos(TILT)-z*Math.sin(TILT),y*Math.sin(TILT)+z*Math.cos(TILT)]}
 function rgba(hex,al){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${al})`}
-function sphere(t){const W=C.width,H=C.height,cx=W/2,cy=H*.5,R=H*.43,a=t*.05;X.clearRect(0,0,W,H);
+function sphere(t){{const dw=Math.round(C.clientWidth*2),dh=Math.round(C.clientHeight*2);if(dw&&dh&&(C.width!==dw||C.height!==dh)){C.width=dw;C.height=dh}}const W=C.width,H=C.height,cx=W/2,cy=H*.5,R=H*.43,a=t*.05;X.clearRect(0,0,W,H);
  const P=v=>{const q=rot(v,a);return [cx+q[0]*R,cy+q[1]*R,q[2]]};
  // outer orbits (thin, extend past the sphere)
  ORB.forEach((o,i)=>{X.save();X.translate(cx,cy);X.rotate(o.r+t*.012*(i%2?-1:1));X.strokeStyle=o.s=='p'?'rgba(196,245,74,.7)':'rgba(244,244,242,'+(o.s=='b'?.55:.22)+')';X.lineWidth=o.s=='b'?1.4:1;if(o.s=='a')X.setLineDash([2,6]);X.beginPath();X.ellipse(0,0,R*1.42,R*Math.abs(Math.sin(o.t))*1.1+8,0,0,6.3);X.stroke();X.setLineDash([]);X.restore()});
