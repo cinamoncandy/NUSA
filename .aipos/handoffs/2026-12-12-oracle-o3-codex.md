@@ -7,14 +7,14 @@
 - Branch: `codex/wo-ops-20261212-oracle-o3`.
 - Base branch: `codex/wo-ops-20261212-oracle-o2`, exact base SHA `6be4f8a68198b3767014a9a164c1c45ab98c0688` (current head of PR #3525 at O3 start).
 - Draft PR: [#3527](https://github.com/cinamoncandy/NUSA/pull/3527), opened on the GitHub branch, initial head `dcbc0d790301e1adf5ff1f4f5e7051266db3a4cf`.
-- Parent PR #3525 remains `OPEN / DRAFT`; GitHub reported `mergeable=false` for both the parent and O3 PR at creation. No reviewer was requested.
+- O2 PR [#3525](https://github.com/cinamoncandy/NUSA/pull/3525) merged at 2026-12-12T11:50:58Z as `cda8d0520f9f1b7e0f20c9718d0c3e0d33fe5dfb`; the renamed PAPER Host workflows are on main. O3 PR #3527 remains Draft. The latest main readback was `3add88b3127d23defc487839835f7162617e5be9`; the PR head observed before this status update was `6555f8f5fa7746bbe8a658c999a52067c1aa7997`, with no required status checks returned.
 - The local push failed because the environment proxy on port 8080 was unreachable. The branch was created at the exact O2 head through the GitHub connector and the validated file tree `debdfb8d8309c3b0870f9c25bfe2025e6fb5bedf` was mirrored as the PR-head commit. Local source commit: `07b8d5223d2d070f50753d52014b07da78f224b7`.
 
 ## Implemented
 
 - Renamed `docs/operations/oracle-p1-008-runbook.md` to `docs/operations/paper-host-operations-runbook.md` and `docs/operations/oracle-health-guard.md` to `docs/operations/paper-host-health-guard.md`.
 - Updated the runbook titles/current host descriptions, the affected tests' documentation paths, and the health-guard test title. Kept `deploy/oracle/` and helper filenames as legacy repository paths.
-- Updated the dated inventory with the verified O2 PR status and an O3 record. The four deleted diagnostic workflow registrations remain for an OWNER UI action; no registration or run history was deleted.
+- Updated the dated inventory with O2 and O3 status. The OWNER reported UI deletion actions. Readbacks show Oracle SSH Noauth Diagnostic at 0 runs and Oracle Cloudflare Tunnel Diagnostic as Not found. Oracle Connectivity Diagnostic showed 3 runs before the owner action and has no after-action readback; Oracle OCI Credential Diagnostic also lacks a readback.
 
 ## Validation
 
@@ -30,8 +30,8 @@
 ## Review and next action
 
 - Follow the OWNER direction to skip independent non-author review when no eligible reviewer is available. Do not request a reviewer; any PR stays Draft.
-- Keep PR #3527 Draft. Its comparison is one commit above the exact O2 base head and includes only O3 changes. Recheck O2 PR #3525 before any later integration; it is still open, Draft, and reported `mergeable=false` at O3 creation.
-- Keep the stale GitHub registration and old-run cleanup pending the OWNER's action in the GitHub UI. Do not access or change the PAPER host, dispatch workflows, read secrets, work on Cloudflare, merge, release, or deploy.
+- Keep PR #3527 Draft. O2 PR #3525 is merged; #3527 targets main. The exact current head has no combined status checks and its available pull_request_target bridge run ended in startup_failure, so no exact-head test result is claimed. Re-evaluate the branch against current main and obtain exact-head CI before any Ready decision.
+- O3 owner UI cleanup is only partially evidenced. Verify the Oracle OCI Credential and Oracle Connectivity registrations/run histories are absent before marking O3 complete. No host, workflow dispatch, secret, release, merge, or deployment action was performed by Codex.
 
 ## Safety
 
