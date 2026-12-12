@@ -20,7 +20,7 @@ const request = (overrides = {}) => ({
 const fixture = () => {
   const db = new SqliteDatabase(":memory:");
   const store = new SqliteControlPlaneStore(db);
-  const service = new TransactionalControlCommandService(store);
+  const service = new TransactionalControlCommandService(store, () => ({ healthy: true, observedAt: 150 }));
   service.initialize(runtime());
   return { db, store, service };
 };
@@ -112,4 +112,33 @@ test("PAPER control veto survives feed recovery, process restart and invalid led
     assert.equal(read(fresh).headline, "CONTROL_UNVERIFIABLE");
     assert.equal(read(fresh).killSwitchActive, true);
   } finally { db.close(); }
+});
+
+test("tampering with stored health cannot authorize resume without current independent health", () => {
+  const db = new SqliteDatabase(":memory:");
+  try {
+    const store = new SqliteControlPlaneStore(db);
+    const service = new TransactionalControlCommandService(store);
+    service.initialize(runtime({ healthy: false }));
+    db.connection.exec("UPDATE control_runtime_state SET healthy=1");
+    assert.equal(service.execute(150, request()).status, "REJECTED");
+    assert.equal(store.load().runtime.mode, "STOPPED");
+  } finally { db.close(); }
+});
+
+test("stale, future, failing or unhealthy runtime samples veto resume without corrupting stored health", () => {
+  for (const read of [
+    () => ({ healthy: true, observedAt: 99 }),
+    () => ({ healthy: true, observedAt: 151 }),
+    () => ({ healthy: false, observedAt: 150 }),
+    () => { throw new Error("unavailable"); },
+  ]) {
+    const { db, store } = fixture();
+    try {
+      const service = new TransactionalControlCommandService(store, read);
+      assert.equal(service.execute(150, request()).status, "REJECTED");
+      assert.equal(store.load().runtime.healthy, true);
+      service.verifyPersistedState();
+    } finally { db.close(); }
+  }
 });

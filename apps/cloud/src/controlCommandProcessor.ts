@@ -14,6 +14,7 @@ export interface ProcessControlCommandInput {
   readonly now: number;
   readonly request: ControlCommandRequest;
   readonly state: ControlCommandProcessorState;
+  readonly resumeVeto?: boolean;
 }
 
 const assertText = (value: string, field: string): void => {
@@ -49,7 +50,7 @@ const audit = (
   cancelOpenOrders
 });
 
-export const processControlCommand = ({ now, request, state }: ProcessControlCommandInput): ControlCommandResult => {
+export const processControlCommand = ({ now, request, state, resumeVeto }: ProcessControlCommandInput): ControlCommandResult => {
   assertTimestamp(now, "now");
   assertText(request.id, "request.id");
   assertText(request.userId, "request.userId");
@@ -108,7 +109,7 @@ export const processControlCommand = ({ now, request, state }: ProcessControlCom
           audit: audit(request, now, "REJECTED", "strong authentication required", current, false)
         });
       }
-      if (!current.healthy || current.killSwitchActive || current.mode === "FAULTED") {
+      if (resumeVeto || !current.healthy || current.killSwitchActive || current.mode === "FAULTED") {
         return Object.freeze({
           status: "REJECTED",
           runtime: current,
