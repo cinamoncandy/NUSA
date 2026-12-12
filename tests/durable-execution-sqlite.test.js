@@ -69,3 +69,63 @@ test("SQLite repository rejects illegal state jumps like the in-memory repositor
     );
   } finally { db.close(); }
 });
+
+test("SQLite recovery preserves a partial fill followed by cancellation", async () => {
+  const db = new SqliteDatabase(":memory:");
+  const repo = new SqliteDurableExecutionRepository(db);
+  const port = {
+    async submitOrder() { return { status: "ACCEPTED", exchangeOrderId: "sqlite-order" }; },
+    async cancelOrder(request) {
+      return { status: "CANCELED", fills: [{ fillId: "sqlite-fill", executionId: request.executionId, exchangeTradeId: "sqlite-trade", quantity: "0.4", price: "100", fee: "0.01", feeCurrency: "KRW", executedAt: "2026-12-12T00:00:00Z" }], totalFee: "0.01", feeCurrency: "KRW" };
+    },
+    async getOrder() { throw new Error("unexpected lookup"); },
+  };
+  try {
+    const service = new ExecutionService(repo, port, true);
+    let record = await service.createIntent(intent({ side: "SELL", orderType: "LIMIT", requestedQuantity: "1", limitPrice: "100" }));
+    record = await service.approveRisk(record.executionId, "risk-sqlite-cancel");
+    record = await service.queue(record.executionId);
+    record = await service.submit(record.executionId);
+    record = await service.requestCancel(record.executionId);
+    record = await service.cancel(record.executionId);
+    assert.equal(record.state, "CANCELED");
+    assert.equal(record.filledQuantity, "0.4");
+    assert.equal(record.totalFee, "0.01");
+    assert.equal(repo.fills(record.executionId).length, 1);
+
+    const restarted = new ExecutionService(new SqliteDurableExecutionRepository(db), new DisabledExchangeExecutionPort());
+    const recovered = await restarted.getExecution(record.executionId);
+    assert.equal(recovered.state, "CANCELED");
+    assert.equal(recovered.feeCurrency, "KRW");
+    assert.equal((await restarted.listActiveExecutions()).length, 0);
+  } finally { db.close(); }
+});
+
+test("SQLite restart resumes cancellation when the exchange first confirms an open partial order", async () => {
+  const db = new SqliteDatabase(":memory:");
+  let cancelCalls = 0;
+  const fill = { fillId: "sqlite-open-partial-fill", exchangeTradeId: "sqlite-open-partial-trade", quantity: "0.4", price: "100", fee: "0.01", feeCurrency: "KRW", executedAt: "2026-12-12T00:00:00Z" };
+  const port = {
+    async submitOrder() { return { status: "ACCEPTED", exchangeOrderId: "sqlite-open-partial-order" }; },
+    async cancelOrder(request) { cancelCalls += 1; return { status: cancelCalls === 1 ? "PARTIALLY_FILLED" : "CANCELED", fills: [{ ...fill, executionId: request.executionId }], totalFee: "0.01", feeCurrency: "KRW" }; },
+    async getOrder() { throw new Error("unexpected lookup"); },
+  };
+  try {
+    let service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true);
+    let record = await service.createIntent(intent({ side: "SELL", orderType: "LIMIT", requestedQuantity: "1", limitPrice: "100" }));
+    record = await service.approveRisk(record.executionId, "risk-sqlite-open-partial");
+    record = await service.queue(record.executionId);
+    record = await service.submit(record.executionId);
+    record = await service.requestCancel(record.executionId);
+    record = await service.cancel(record.executionId);
+    assert.equal(record.state, "CANCEL_REQUESTED");
+    assert.equal(record.filledQuantity, "0.4");
+
+    service = new ExecutionService(new SqliteDurableExecutionRepository(db), port, true);
+    [record] = await service.replayRecovery();
+    assert.equal(record.state, "CANCELED");
+    assert.equal(record.filledQuantity, "0.4");
+    assert.equal((await service.listActiveExecutions()).length, 0);
+    assert.equal(cancelCalls, 2);
+  } finally { db.close(); }
+});

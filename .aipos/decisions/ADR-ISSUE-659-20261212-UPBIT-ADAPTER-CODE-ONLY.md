@@ -26,6 +26,21 @@ make the default factory return it, or connect its transport during this work.
 Ambiguous submit/cancel outcomes must remain UNKNOWN and reconcile through
 existing query/idempotency paths; never blindly resend a mutation.
 
+The implementation may also map an explicitly complete, already-read Upbit
+account/order snapshot into NUSA's existing balance, position, and fill
+reconciliation provider interfaces. That bridge is pure and performs no I/O;
+incomplete or incompatible evidence remains unavailable. It must not start a
+snapshot schedule or create a second reconciliation evaluator.
+
+This is a later, human-only policy transition from the earlier PR #1085 decision
+that rejected repository-controlled `POST /v1/orders` and `DELETE /v1/order`
+source paths until a separate transition. The OWNER's subsequent P0 instruction
+specifically requests implementation of the create/cancel/query contracts,
+requires isolated mock validation, and excludes LIVE activation. This transition
+supersedes only the earlier prohibition on dormant source implementation. It
+does not authorize a transport connection, production composition, real
+credentials, or any exchange mutation.
+
 ## Boundaries that remain unchanged
 
 - `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and

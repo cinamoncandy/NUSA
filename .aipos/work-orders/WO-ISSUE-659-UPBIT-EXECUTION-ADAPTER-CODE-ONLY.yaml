@@ -31,6 +31,7 @@ scope:
   - map full, partial, canceled, rejected, and unresolved exchange states without duplicate fills
   - classify ambiguous mutation outcomes as UNKNOWN and reconcile only through existing lookup paths
   - validate only against injected fake transports and synthetic credentials
+  - bridge explicitly complete Upbit account and order snapshots to the existing balance, position, and fill reconciliation provider contracts using configured currency precision
 prohibited:
   - production composition or default factory registration of the mutating adapter
   - default or test transport connection to api.upbit.com
@@ -43,18 +44,24 @@ acceptance:
   - create/cancel/query requests are authenticated and bounded, with no mutation retries
   - identifier-based duplicate prevention and post-restart unknown-result lookup are covered by synthetic tests
   - Upbit partial/full fill and cancel-race states map into the existing execution state machine without duplicate ledger fills
+  - incomplete or account-mismatched fill evidence is unavailable; malformed or precision-incompatible account snapshots are rejected rather than rounded into a match
   - default execution port and production factory remain disabled and cannot select the adapter through environment flags alone
   - no withdrawal, transfer, cash/position mutation method, or production call site is added
   - balance/order reconciliation continues to reuse existing canonical contracts and remains UNKNOWN where no external runtime evidence exists
-  - `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain invariant
+  - "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, and aiAuthority=ZERO_AUTHORITY remain invariant"
   - focused tests, work-order checks, preflight, and exact-head CI pass
 validation:
-  focused: PENDING
-  full_typecheck: PENDING
-  preflight: PENDING
-  safety_and_capability_guards: PENDING
+  focused_upbit_execution_tests: PASS_46_OF_46
+  upbit_readonly_reconciliation_adapter_tests: PASS_3_OF_3
+  reconciliation_and_restricted_live_tests: PASS_108_OF_108
+  changed_source_typecheck: PASS_STRICT_NO_UNUSED
+  full_typecheck: BLOCKED_ENVIRONMENT_ENOSPC_MISSING_WORKSPACE_DEPENDENCIES
+  preflight_components: PASS_5_OF_5
+  safety_and_capability_guards: PASS
+  aipos_yaml_drift_conformance_provenance: PASS
+  architecture_lifecycle: PASS
   exact_head_ci: PENDING
-  external_account_reconciliation: UNKNOWN_NOT_AUTHORIZED_OR_OBSERVED
+  external_account_reconciliation: UNKNOWN_NO_LIVE_SNAPSHOT_OR_ACCOUNT_LEDGER_EVIDENCE
   actual_exchange_outage_restart: UNKNOWN_NOT_CONNECTED_OR_OBSERVED
 safety:
   mode: PAPER_ONLY
@@ -66,4 +73,4 @@ safety:
   real_credentials: prohibited
   actual_order_mutation: prohibited
   deployment: prohibited
-next: "Implement and test the dormant adapter through fake transports only; verify that the current production path remains fail-closed."
+next: "Commit the locally validated implementation, open one Draft PR, and use exact-head CI for the full workspace typecheck; keep the production path disconnected and fail-closed."
