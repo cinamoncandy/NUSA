@@ -209,6 +209,9 @@ test("a separate writer emergency stop invalidates replay across SQLite connecti
   const writer = new SqliteDatabase(file);
   const reader = new SqliteDatabase(file);
   try {
+    const { initializeStopped } = require("../scripts/paper-control-bootstrap-rehearsal.js");
+    assert.throws(() => initializeStopped(writer), /MEMORY_ONLY/);
+    assert.equal(writer.connection.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name GLOB 'control_*'").get().n, 0);
     const service = new TransactionalControlCommandService(new SqliteControlPlaneStore(writer), () => ({ healthy: true, observedAt: 150 }));
     service.initialize(runtime());
     service.execute(150, request());
@@ -288,5 +291,51 @@ test("legacy PAPER can transition only to a durable emergency stop after the las
     assert.equal(restarted.execute(155, stop).status, "DUPLICATE");
     assert.equal(restarted.execute(155, request({ id: "resume", issuedAt: 151 })).status, "REJECTED");
     assert.equal(restarted.verifyPersistedState().killSwitchActive, true);
+  } finally { db.close(); }
+});
+
+test("isolated missing-control rehearsal stops at verified genesis and never resets accepted stops", () => {
+  const { initializeStopped } = require("../scripts/paper-control-bootstrap-rehearsal.js");
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const db = new SqliteDatabase(":memory:");
+  try {
+    const read = createPaperControlOverlay(db);
+    const fresh = { mode: "PAPER", issues: [], killSwitchActive: false };
+    assert.equal(read(fresh).headline, "CONTROL_UNVERIFIABLE");
+    assert.deepEqual(initializeStopped(db), runtime({ healthy: false }));
+    const store = new SqliteControlPlaneStore(db, "existing");
+    assert.equal(store.listAuditRecords().length, 0);
+    assert.equal(read(fresh).killSwitchActive, true);
+    const service = new TransactionalControlCommandService(store, () => ({ healthy: true, observedAt: 150 }));
+    assert.equal(service.execute(150, request()).status, "REJECTED");
+    assert.equal(service.execute(160, request({ id: "stop", type: "EMERGENCY_STOP", issuedAt: 155 })).status, "ACCEPTED");
+    const before = store.listAuditRecords();
+    assert.throws(() => initializeStopped(db), /CONTROL_HISTORY/);
+    assert.deepEqual(store.listAuditRecords(), before);
+    assert.equal(new TransactionalControlCommandService(store).verifyPersistedState().killSwitchActive, true);
+    assert.equal(read(fresh).headline, "CONTROL_EMERGENCY_STOP");
+  } finally { db.close(); }
+});
+
+test("rehearsal refuses residual schema and rolls back failed DDL", () => {
+  const { initializeStopped } = require("../scripts/paper-control-bootstrap-rehearsal.js");
+  const db = new SqliteDatabase(":memory:");
+  try {
+    for (const name of ["control_plane_required_v1", "control_runtime_state", "control_audit_records"]) {
+      db.connection.exec(`CREATE TABLE ${name}(id INTEGER)`);
+      assert.throws(() => initializeStopped(db), /CONTROL_HISTORY/);
+      db.connection.exec(`DROP TABLE ${name}`);
+    }
+    const sql = db.connection;
+    const afterSchema = new Proxy(sql, { get(target, key) {
+      if (key === "prepare") return (query) => {
+        if (query.includes("INSERT INTO control_runtime_state")) throw new Error("interrupted genesis");
+        return target.prepare(query);
+      };
+      const value = target[key];
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    assert.throws(() => initializeStopped({ connection: afterSchema, transaction: db.transaction.bind(db) }), /interrupted genesis/);
+    assert.equal(sql.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name GLOB 'control_*'").get().n, 0);
   } finally { db.close(); }
 });

@@ -25,3 +25,7 @@ control_verification:
   - "node --test tests/cloud-runtime-order-path-switch-e2e.test.js tests/nusa-control.test.js tests/paper-run-mode-workflow.test.js"
   - "Operator-only schema check as nusa with scripts/paper-control-preflight.py. BLOCKED or UNVERIFIABLE holds deployment. REPLAY_REQUIRED still needs canonical replay."
   - "No host command, control writer, migration or remote endpoint authorized by this evidence."
+missing_schema_followup:
+  - "Operator observed BLOCKED with matching dashboard DB and absent control state, audit and marker. Never infer initial installation."
+  - "Inspect only offline snapshot schema names with scripts/paper-control-backup-inventory.py. No result authorizes a migration."
+  - "node scripts/paper-control-bootstrap-rehearsal.js uses isolated memory only. No deployment wiring. Verify unknown health, empty genesis, stop, rollback and refusal to reset."
