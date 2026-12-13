@@ -2,9 +2,13 @@ name: GitHub WIP Lease
 
 # Manual owner-controlled coordination only. This is not a scheduler and does not dispatch work.
 # Mutation stays disabled until the owner has verified repository protections and explicitly sets
-# NUSA_GITHUB_WIP_LEASE_ENABLED=true. It does not replace or disable the existing Worker path.
+# NUSA_GITHUB_WIP_LEASE_ENABLED=true and NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true. It does not replace
+# or disable the existing Worker path.
 # A missing state ref fails closed; only an explicit first-claim bootstrap variable may initialize it.
-# The owner must remove NUSA_GITHUB_WIP_LEASE_BOOTSTRAP immediately after verifying the initial ref.
+# The first claim also creates the nusa-wip-lease-bootstrap marker, so deleting the state ref later
+# fails closed instead of silently reopening bootstrap. The owner must remove
+# NUSA_GITHUB_WIP_LEASE_BOOTSTRAP immediately after verifying the initial ref and marker.
+# Claim receipts stop at 7,680 of 8,192 so renew/release always keep reserved capacity.
 # The environment encryption key is configured separately by the owner. Inputs, state, and receipts
 # are ciphertext only; timing, actor, ref activity, commit count, and approximate payload size remain public.
 on:
@@ -34,6 +38,7 @@ jobs:
       GITHUB_RUN_ID: ${{ github.run_id }}
       INPUT_REQUEST_ENVELOPE: ${{ inputs.request_envelope }}
       NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
+      NUSA_GITHUB_WIP_LEASE_PREFLIGHT: ${{ vars.NUSA_GITHUB_WIP_LEASE_PREFLIGHT }}
       NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: ${{ vars.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP }}
     steps:
       - name: Require owner, canonical repository, and main ref

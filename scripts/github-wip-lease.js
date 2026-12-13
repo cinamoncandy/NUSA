@@ -4,6 +4,7 @@
 const {
   STATE_BRANCH,
   STATE_PATH,
+  BOOTSTRAP_MARKER_BRANCH,
   MAX_ENCRYPTED_TEXT_BYTES,
   ENCRYPTION_SECRET_NAME,
   emptyState,
@@ -74,12 +75,22 @@ function makeGithubStore({ token, repository, encryptionKey, fetchImpl = fetch }
     async read({ allowUninitialized = false } = {}) {
       const { response, value } = await call(`/git/ref/heads/${STATE_BRANCH}`);
       const serverNow = parseServerTime(response);
+      async function markerPresent() {
+        const marker = await call(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`);
+        if (marker.response.status === 404) return false;
+        if (!marker.response.ok
+          || marker.value?.ref !== `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`
+          || !/^[a-f0-9]{40}$/.test(marker.value?.object?.sha ?? "")) fail(`STATE_MARKER_READ_FAILED_${marker.response.status}`);
+        return true;
+      }
       if (response.status === 404) {
+        if (await markerPresent()) fail("STATE_REF_MISSING_AFTER_BOOTSTRAP");
         if (!allowUninitialized) fail("STATE_REF_MISSING");
         return { sha: null, treeSha: null, state: emptyState(), serverNow };
       }
       if (!response.ok || !value?.object?.sha || !/^[a-f0-9]{40}$/.test(value.object.sha)) fail(`STATE_REF_READ_FAILED_${response.status}`);
       if (value.ref !== `refs/heads/${STATE_BRANCH}`) fail("STATE_REF_IDENTITY_INVALID");
+      if (!(await markerPresent())) fail("STATE_BOOTSTRAP_MARKER_MISSING");
       const sha = value.object.sha;
       const commit = await requiredJson(`/git/commits/${sha}`);
       const treeSha = commit?.tree?.sha;
@@ -120,6 +131,16 @@ function makeGithubStore({ token, repository, encryptionKey, fetchImpl = fetch }
         const { response, value } = await call("/git/refs", "POST", { ref: `refs/heads/${STATE_BRANCH}`, sha: commit.sha });
         if (response.status === 422) return false;
         if (!response.ok || value?.object?.sha !== commit.sha) fail(`STATE_REF_CREATE_FAILED_${response.status}`);
+        const marker = await call("/git/refs", "POST", { ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, sha: commit.sha });
+        const markerOk = marker.response.ok
+          && marker.value?.ref === `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`
+          && marker.value?.object?.sha === commit.sha;
+        if (!markerOk) {
+          const rollback = await call(`/git/refs/heads/${STATE_BRANCH}`, "DELETE");
+          if (!rollback.response.ok) fail("BOOTSTRAP_MARKER_WRITE_FAILED_ROLLBACK_FAILED");
+          if (marker.response.status === 422) fail("STATE_REF_MISSING_AFTER_BOOTSTRAP");
+          fail(`BOOTSTRAP_MARKER_WRITE_FAILED_${marker.response.status}`);
+        }
         return true;
       }
 
@@ -146,6 +167,7 @@ async function run(env = process.env, fetchImpl = fetch) {
   const encryptionKey = env.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY;
   const request = openRequest(env.INPUT_REQUEST_ENVELOPE, encryptionKey, env.GITHUB_ACTOR);
   if (request.operation !== "status" && env.NUSA_GITHUB_WIP_LEASE_ENABLED !== "true") fail("MUTATION_DISABLED");
+  if (request.operation !== "status" && env.NUSA_GITHUB_WIP_LEASE_PREFLIGHT !== "true") fail("ACTIVATION_PREFLIGHT_REQUIRED");
   const store = makeGithubStore({ token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, encryptionKey, fetchImpl });
   if (request.operation === "status") {
     const snapshot = await store.read({ allowUninitialized: true });

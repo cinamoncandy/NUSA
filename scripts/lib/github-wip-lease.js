@@ -4,6 +4,8 @@ const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("n
 
 const STATE_BRANCH = "nusa-wip-lease-state";
 const STATE_PATH = "state.json";
+const BOOTSTRAP_MARKER_BRANCH = "nusa-wip-lease-bootstrap";
+const STATE_SCHEMA_VERSION = 2;
 const LEASE_TTL_MS = 60 * 60 * 1000;
 const MAX_ACTIVE_CLAIMS = 2;
 const MAX_CAS_ATTEMPTS = 5;
@@ -11,7 +13,10 @@ const MAX_STATE_BYTES = 4 * 1024 * 1024;
 const MAX_ENCRYPTED_TEXT_BYTES = Math.ceil(MAX_STATE_BYTES * 4 / 3) + 4_096;
 const MAX_REQUEST_ENVELOPE_BYTES = 16 * 1024;
 const MAX_RECEIPTS = 8_192;
-const RECEIPT_WARNING_THRESHOLD = 7_500;
+const CLAIM_RECEIPT_LIMIT = 7_680;
+const RECEIPT_RESERVED_SLOTS = MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT;
+const RECEIPT_WARNING_THRESHOLD = 7_000;
+const RECEIPT_COMPACTION_MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CANONICAL_OWNER = "cinamoncandy";
 const ENCRYPTION_SECRET_NAME = "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY";
 const ENVELOPE_VERSION = 1;
@@ -52,7 +57,7 @@ function validTimestamp(value) {
 }
 
 function emptyState() {
-  return { schemaVersion: 1, generation: 0, updatedAt: 0, activeLeases: [], receipts: [] };
+  return { schemaVersion: STATE_SCHEMA_VERSION, generation: 0, updatedAt: 0, activeLeases: [], receipts: [], compactedReceipts: 0 };
 }
 
 function serializeState(state) {
@@ -190,12 +195,32 @@ function normalizeConflictKeys(value) {
   return unique;
 }
 
+function receiptIsEvictable(receipt, activeLeaseIds, now) {
+  return !activeLeaseIds.has(receipt.leaseId)
+    && now - receipt.recordedAt >= RECEIPT_COMPACTION_MIN_AGE_MS;
+}
+
+function compactOldestTerminalReceipts(receipts, activeLeaseIds, now, required) {
+  if (required <= 0) return { receipts, evicted: 0 };
+  const kept = [];
+  let evicted = 0;
+  for (const receipt of receipts) {
+    if (evicted < required && receiptIsEvictable(receipt, activeLeaseIds, now)) {
+      evicted += 1;
+      continue;
+    }
+    kept.push(receipt);
+  }
+  return { receipts: kept, evicted };
+}
+
 function validateState(value, now) {
   if (!validTimestamp(now)) fail("TRUSTED_CLOCK_INVALID");
-  if (!hasExactKeys(value, ["schemaVersion", "generation", "updatedAt", "activeLeases", "receipts"])) fail("STATE_SCHEMA_INVALID");
-  if (value.schemaVersion !== 1 || !Number.isSafeInteger(value.generation) || value.generation < 0
+  if (!hasExactKeys(value, ["schemaVersion", "generation", "updatedAt", "activeLeases", "receipts", "compactedReceipts"])) fail("STATE_SCHEMA_INVALID");
+  if (value.schemaVersion !== STATE_SCHEMA_VERSION || !Number.isSafeInteger(value.generation) || value.generation < 0
     || !validTimestamp(value.updatedAt) || value.updatedAt > now || !Array.isArray(value.activeLeases) || value.activeLeases.length > 64
-    || !Array.isArray(value.receipts) || value.receipts.length > MAX_RECEIPTS) fail("STATE_SCHEMA_INVALID");
+    || !Array.isArray(value.receipts) || value.receipts.length > MAX_RECEIPTS
+    || !Number.isSafeInteger(value.compactedReceipts) || value.compactedReceipts < 0) fail("STATE_SCHEMA_INVALID");
 
   const leaseIds = new Set();
   const workItems = new Set();
@@ -227,6 +252,7 @@ function validateState(value, now) {
   if (currentCount > MAX_ACTIVE_CLAIMS) fail("STATE_CAPACITY_EXCEEDED");
 
   const requestIds = new Set();
+  let previousRecordedAt = -1;
   for (const receipt of value.receipts) {
     if (!hasExactKeys(receipt, ["requestId", "requestHash", "operation", "leaseId", "result", "recordedAt"])) fail("STATE_RECEIPT_INVALID");
     if (typeof receipt.requestId !== "string" || !REQUEST_ID.test(receipt.requestId)
@@ -235,7 +261,9 @@ function validateState(value, now) {
       || typeof receipt.leaseId !== "string" || !REQUEST_ID.test(receipt.leaseId)
       || (receipt.operation === "claim" && receipt.leaseId !== receipt.requestId)
       || !RECEIPT_RESULTS.has(receipt.result) || !validTimestamp(receipt.recordedAt) || receipt.recordedAt > value.updatedAt
+      || receipt.recordedAt < previousRecordedAt
       || requestIds.has(receipt.requestId)) fail("STATE_RECEIPT_INVALID");
+    previousRecordedAt = receipt.recordedAt;
     requestIds.add(receipt.requestId);
   }
   return value;
@@ -262,6 +290,9 @@ function stateView(state, now) {
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
     receiptCount: state.receipts.length,
     receiptCapacity: MAX_RECEIPTS,
+    claimReceiptLimit: CLAIM_RECEIPT_LIMIT,
+    reservedRenewReleaseSlots: RECEIPT_RESERVED_SLOTS,
+    receiptsCompacted: state.compactedReceipts,
     receiptCapacityWarning: state.receipts.length >= RECEIPT_WARNING_THRESHOLD,
     leases: activeLeases.map((lease) => ({ ...lease, conflictKeys: [...lease.conflictKeys] })),
     observedAt: now,
@@ -344,7 +375,18 @@ function applyOperation(state, input, now, expectedOwner) {
     const next = pruned ? { ...state, generation: state.generation + 1, updatedAt: now, activeLeases } : state;
     return { changed: pruned, state: next, receipt: previous, replayed: true };
   }
-  if (state.receipts.length >= MAX_RECEIPTS) fail("RECEIPT_CAPACITY_REACHED");
+
+  if (request.operation === "claim" && state.receipts.length >= CLAIM_RECEIPT_LIMIT) fail("RECEIPT_CAPACITY_REACHED");
+  let retainedReceipts = state.receipts;
+  let compactedReceipts = state.compactedReceipts;
+  if (retainedReceipts.length >= MAX_RECEIPTS) {
+    const activeLeaseIds = new Set(activeLeases.map((lease) => lease.leaseId));
+    const required = retainedReceipts.length - MAX_RECEIPTS + 1;
+    const compaction = compactOldestTerminalReceipts(retainedReceipts, activeLeaseIds, now, required);
+    if (compaction.evicted < required) fail("RECEIPT_CAPACITY_REACHED");
+    retainedReceipts = compaction.receipts;
+    compactedReceipts += compaction.evicted;
+  }
 
   let nextLeases = activeLeases;
   let result = "REFUSED_EXPIRED_OR_UNKNOWN";
@@ -389,11 +431,12 @@ function applyOperation(state, input, now, expectedOwner) {
 
   const receipt = { requestId: request.requestId, requestHash: fingerprint, operation: request.operation, leaseId, result, recordedAt: now };
   const next = {
-    schemaVersion: 1,
+    schemaVersion: STATE_SCHEMA_VERSION,
     generation: state.generation + 1,
     updatedAt: now,
     activeLeases: nextLeases,
-    receipts: addReceipt(state.receipts, receipt),
+    receipts: addReceipt(retainedReceipts, receipt),
+    compactedReceipts,
   };
   validateState(next, now);
   if (Buffer.byteLength(serializeState(next), "utf8") > MAX_STATE_BYTES) fail("STATE_TOO_LARGE_OR_INVALID");
@@ -421,11 +464,17 @@ module.exports = {
   MAX_ACTIVE_CLAIMS,
   MAX_CAS_ATTEMPTS,
   MAX_RECEIPTS,
+  CLAIM_RECEIPT_LIMIT,
+  RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
+  RECEIPT_COMPACTION_MIN_AGE_MS,
   MAX_STATE_BYTES,
   STATE_BRANCH,
   STATE_PATH,
+  BOOTSTRAP_MARKER_BRANCH,
+  STATE_SCHEMA_VERSION,
   applyOperation,
+  compactOldestTerminalReceipts,
   decryptJson,
   encryptJson,
   emptyState,

@@ -6,14 +6,19 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
 const {
+  BOOTSTRAP_MARKER_BRANCH,
+  CLAIM_RECEIPT_LIMIT,
   ENCRYPTION_SECRET_NAME,
   LEASE_TTL_MS,
   MAX_ACTIVE_CLAIMS,
   MAX_ENCRYPTED_TEXT_BYTES,
   MAX_RECEIPTS,
+  RECEIPT_COMPACTION_MIN_AGE_MS,
+  RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
   STATE_BRANCH,
   STATE_PATH,
+  STATE_SCHEMA_VERSION,
   applyOperation,
   decryptJson,
   encryptJson,
@@ -30,6 +35,7 @@ const {
   validateState,
 } = require("../scripts/lib/github-wip-lease");
 const { assertInvocation, makeGithubStore, parseServerTime, run } = require("../scripts/github-wip-lease");
+const { runPreflight } = require("../scripts/github-wip-lease-preflight");
 
 const OWNER = "cinamoncandy";
 const BASE_TIME = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -38,6 +44,35 @@ const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
 function claim(requestId, workItem, branch, conflictKeys = [`task:${workItem}`]) {
   return { operation: "claim", requestId: String(requestId), actor: OWNER, workItem, branch, conflictKeys };
+}
+
+function oldTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
+  const recordedAt = BASE_TIME - RECEIPT_COMPACTION_MIN_AGE_MS - 1;
+  return Array.from({ length: count }, (_, index) => ({
+    requestId: String(index + 1),
+    requestHash: "a".repeat(64),
+    operation: "release",
+    leaseId: leaseIdFor(index),
+    result: "REFUSED_EXPIRED_OR_UNKNOWN",
+    recordedAt,
+  }));
+}
+
+function capacityState(receipts) {
+  const state = emptyState();
+  state.updatedAt = BASE_TIME;
+  state.activeLeases = [{
+    leaseId: "90000",
+    workItem: "WO-OPS-CAPACITY",
+    branch: "codex/capacity",
+    conflictKeys: ["task:capacity"],
+    owner: OWNER,
+    acquiredAt: BASE_TIME,
+    lastTouchedAt: BASE_TIME,
+    expiresAt: BASE_TIME + LEASE_TTL_MS,
+  }];
+  state.receipts = receipts;
+  return state;
 }
 
 function memoryStore(initial = emptyState(), now = BASE_TIME) {
@@ -197,7 +232,7 @@ test("state schema rejects extra fields, invalid timestamps, and more than the c
   assert.throws(() => validateState(extra, BASE_TIME), /STATE_SCHEMA_INVALID/);
   assert.throws(() => validateState({ ...emptyState(), updatedAt: BASE_TIME + 1 }, BASE_TIME), /STATE_SCHEMA_INVALID/);
   assert.throws(() => parseState("{\"schemaVersion\":1,}", BASE_TIME), /STATE_JSON_INVALID/);
-  const duplicateKeyState = serializeState(emptyState()).replace('"schemaVersion": 1,', '"schemaVersion": 1,\n  "schemaVersion": 1,');
+  const duplicateKeyState = serializeState(emptyState()).replace('"schemaVersion": 2,', '"schemaVersion": 2,\n  "schemaVersion": 2,');
   assert.throws(() => parseState(duplicateKeyState, BASE_TIME), /STATE_JSON_NONCANONICAL/);
   const overCap = emptyState();
   overCap.updatedAt = BASE_TIME;
@@ -213,38 +248,54 @@ test("state schema rejects extra fields, invalid timestamps, and more than the c
   assert.throws(() => validateState(wrongOwner, BASE_TIME), /STATE_LEASE_INVALID/);
 });
 
-test("receipt capacity refuses claims, renewals, and releases without evicting idempotency records", () => {
-  const state = emptyState();
-  state.updatedAt = BASE_TIME;
-  state.activeLeases = [{
-    leaseId: "90000",
-    workItem: "WO-OPS-CAPACITY",
-    branch: "codex/capacity",
-    conflictKeys: ["task:capacity"],
-    owner: OWNER,
-    acquiredAt: BASE_TIME,
-    lastTouchedAt: BASE_TIME,
-    expiresAt: BASE_TIME + LEASE_TTL_MS,
-  }];
-  state.receipts = Array.from({ length: MAX_RECEIPTS }, (_, index) => ({
-    requestId: String(index + 1),
-    requestHash: "a".repeat(64),
-    operation: "release",
-    leaseId: String(index + 1),
-    result: "REFUSED_EXPIRED_OR_UNKNOWN",
-    recordedAt: BASE_TIME,
-  }));
-  const operations = [
-    { operation: "claim", requestId: "90001", actor: OWNER, workItem: "WO-OPS-NEW", branch: "codex/new", conflictKeys: ["task:new"] },
-    { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" },
-    { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" },
+test("claims stop at the reserved boundary so renew and release keep guaranteed slots", () => {
+  const state = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+  assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
+  assert.throws(() => applyOperation(state, claim(90001, "WO-OPS-NEW", "codex/new", ["task:new"]), BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+  const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
+  assert.equal(renewed.receipt.result, "RENEWED");
+  assert.equal(renewed.state.receipts.length, CLAIM_RECEIPT_LIMIT + 1);
+  assert.equal(renewed.state.compactedReceipts, 0);
+  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
+  assert.equal(released.receipt.result, "RELEASED");
+  assert.equal(released.state.activeLeases.length, 0);
+});
+
+test("hard-cap renew and release compact only old terminal receipts and count them", () => {
+  const receipts = oldTerminalReceipts(MAX_RECEIPTS);
+  receipts[0] = { requestId: "99999", requestHash: "a".repeat(64), operation: "renew", leaseId: "90000", result: "RENEWED", recordedAt: receipts[0].recordedAt };
+  const state = capacityState(receipts);
+  const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
+  assert.equal(renewed.receipt.result, "RENEWED");
+  assert.equal(renewed.state.receipts.length, MAX_RECEIPTS);
+  assert.equal(renewed.state.compactedReceipts, 1);
+  assert.equal(renewed.state.receipts[0].requestId, "99999");
+  assert.equal(renewed.state.receipts.some((receipt) => receipt.requestId === "1"), false);
+  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
+  assert.equal(released.receipt.result, "RELEASED");
+  assert.equal(released.state.compactedReceipts, 2);
+  assert.equal(released.state.receipts.length, MAX_RECEIPTS);
+});
+
+test("hard-cap mutation fails closed when no receipt is safely evictable", () => {
+  const state = capacityState(oldTerminalReceipts(MAX_RECEIPTS, () => "90000"));
+  assert.throws(() => applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+  assert.throws(() => applyOperation(state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+});
+
+test("state schema requires the compaction counter and non-decreasing receipt time", () => {
+  const state = applyOperation(emptyState(), claim(90501, "WO-OPS-SCHEMA", "codex/schema"), BASE_TIME, OWNER).state;
+  assert.equal(state.schemaVersion, STATE_SCHEMA_VERSION);
+  assert.equal(state.compactedReceipts, 0);
+  const { compactedReceipts, ...withoutCounter } = state;
+  assert.throws(() => validateState(withoutCounter, BASE_TIME), /STATE_SCHEMA_INVALID/);
+  assert.throws(() => validateState({ ...state, compactedReceipts: -1 }, BASE_TIME), /STATE_SCHEMA_INVALID/);
+  const outOfOrder = structuredClone(state);
+  outOfOrder.receipts = [
+    { ...state.receipts[0], requestId: "90502", recordedAt: BASE_TIME },
+    { ...state.receipts[0], requestId: "90503", recordedAt: BASE_TIME - 1 },
   ];
-  for (const request of operations) {
-    assert.throws(() => applyOperation(state, request, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
-  }
-  assert.equal(state.receipts.length, MAX_RECEIPTS);
-  assert.equal(state.receipts[0].requestId, "1");
-  assert.equal(state.activeLeases.length, 1);
+  assert.throws(() => validateState(outOfOrder, BASE_TIME), /STATE_RECEIPT_INVALID/);
 });
 
 test("status warns before receipt capacity and reports the exact count", () => {
@@ -264,6 +315,9 @@ test("status warns before receipt capacity and reports the exact count", () => {
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
     receiptCount: RECEIPT_WARNING_THRESHOLD - 1,
     receiptCapacity: MAX_RECEIPTS,
+    claimReceiptLimit: CLAIM_RECEIPT_LIMIT,
+    reservedRenewReleaseSlots: RECEIPT_RESERVED_SLOTS,
+    receiptsCompacted: 0,
     receiptCapacityWarning: false,
     leases: [],
     observedAt: BASE_TIME,
@@ -308,6 +362,9 @@ test("workflow invocation and mutation gate fail closed outside the owner, repos
   await assert.rejects(run({ ...valid, GITHUB_TOKEN: fakeAuthValue, INPUT_REQUEST_ENVELOPE: privateClaim, NUSA_GITHUB_WIP_LEASE_ENABLED: "false" }, async () => {
     throw new Error("network must not be called when mutations are disabled");
   }), /MUTATION_DISABLED/);
+  await assert.rejects(run({ ...valid, GITHUB_TOKEN: fakeAuthValue, INPUT_REQUEST_ENVELOPE: privateClaim, NUSA_GITHUB_WIP_LEASE_ENABLED: "true", NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "false" }, async () => {
+    throw new Error("network must not be called before the activation preflight is recorded");
+  }), /ACTIVATION_PREFLIGHT_REQUIRED/);
 });
 
 test("workflow status returns only an encrypted receipt", async () => {
@@ -332,6 +389,9 @@ test("workflow status returns only an encrypted receipt", async () => {
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
     receiptCount: 0,
     receiptCapacity: MAX_RECEIPTS,
+    claimReceiptLimit: CLAIM_RECEIPT_LIMIT,
+    reservedRenewReleaseSlots: RECEIPT_RESERVED_SLOTS,
+    receiptsCompacted: 0,
     receiptCapacityWarning: false,
     leases: [],
     observedAt: BASE_TIME,
@@ -347,6 +407,7 @@ test("missing state ref refuses mutation unless the owner explicitly bootstraps 
     GITHUB_REF: "refs/heads/main",
     GITHUB_RUN_ID: "1610",
     NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "true",
     NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     GITHUB_TOKEN: fakeAuthValue,
   };
@@ -355,12 +416,13 @@ test("missing state ref refuses mutation unless the owner explicitly bootstraps 
   }, TEST_ENCRYPTION_KEY, "1611");
   const missingRef = async () => new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
   const calls = [];
-  await assert.rejects(run({ ...valid, INPUT_REQUEST_ENVELOPE: claimEnvelope }, async (url, init) => {
-    calls.push({ url: new URL(url), init });
+  await assert.rejects(run({ ...valid, INPUT_REQUEST_ENVELOPE: claimEnvelope }, async (url) => {
+    calls.push(new URL(url));
     return missingRef();
   }), /STATE_REF_MISSING/);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].init.method, "GET");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].pathname.endsWith(`/git/ref/heads/${STATE_BRANCH}`));
+  assert.ok(calls[1].pathname.endsWith(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`));
 
   const releaseEnvelope = prepareRequest({ operation: "release", leaseId: "1612" }, TEST_ENCRYPTION_KEY, "1613");
   await assert.rejects(run({
@@ -368,6 +430,68 @@ test("missing state ref refuses mutation unless the owner explicitly bootstraps 
     INPUT_REQUEST_ENVELOPE: releaseEnvelope,
     NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
   }, missingRef), /STATE_REF_MISSING/);
+});
+
+test("a deleted state ref with an existing bootstrap marker never reopens bootstrap", async () => {
+  const deletionFetch = async (url) => {
+    const pathname = new URL(url).pathname;
+    if (pathname.endsWith(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`)) {
+      return new Response(JSON.stringify({ ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, object: { sha: "f".repeat(40) } }), {
+        status: 200, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" },
+      });
+    }
+    return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  };
+  const bootstrapEnv = {
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1614",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({
+      operation: "claim", workItem: "WO-OPS-REENTRY", branch: "codex/reentry", conflictKeys: ["task:reentry"],
+    }, TEST_ENCRYPTION_KEY, "1615"),
+    NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "true",
+    NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  };
+  await assert.rejects(run(bootstrapEnv, deletionFetch), /STATE_REF_MISSING_AFTER_BOOTSTRAP/);
+  await assert.rejects(run({
+    ...bootstrapEnv,
+    GITHUB_RUN_ID: "1616",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY, "1617"),
+    NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: undefined,
+  }, deletionFetch), /STATE_REF_MISSING_AFTER_BOOTSTRAP/);
+});
+
+test("an existing state ref without its bootstrap marker fails closed before reading commits", async () => {
+  const calls = [];
+  await assert.rejects(run({
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1618",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY, "1619"),
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  }, async (url) => {
+    const pathname = new URL(url).pathname;
+    calls.push(pathname);
+    if (pathname.endsWith(`/git/ref/heads/${STATE_BRANCH}`)) {
+      return new Response(JSON.stringify({ ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "a".repeat(40) } }), {
+        status: 200, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" },
+      });
+    }
+    return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  }), /STATE_BOOTSTRAP_MARKER_MISSING/);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].endsWith(`/git/ref/heads/${STATE_BRANCH}`));
+  assert.ok(calls[1].endsWith(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`));
 });
 
 test("explicit bootstrap creates only the initial state for a first claim", async () => {
@@ -384,6 +508,7 @@ test("explicit bootstrap creates only the initial state for a first claim", asyn
     GITHUB_RUN_ID: "1621",
     INPUT_REQUEST_ENVELOPE: requestEnvelope,
     NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "true",
     NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
     NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     GITHUB_TOKEN: fakeAuthValue,
@@ -393,13 +518,15 @@ test("explicit bootstrap creates only the initial state for a first claim", asyn
     const body = init.body ? JSON.parse(init.body) : null;
     const key = `${init.method} ${parsed.pathname}`;
     calls.push({ key, body });
+    if (key.endsWith(`/git/ref/heads/${STATE_BRANCH}`) || key.endsWith(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`)) {
+      return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    }
     const value = key.endsWith("/git/blobs") ? { sha: "d".repeat(40) }
       : key.endsWith("/git/trees") ? { sha: "e".repeat(40) }
         : key.endsWith("/git/commits") ? { sha: "f".repeat(40) }
-          : key.endsWith("/git/refs") ? { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "f".repeat(40) } }
+          : key.endsWith("/git/refs") ? { ref: body.ref, object: { sha: "f".repeat(40) } }
             : {};
-    const status = key.endsWith(`/git/ref/heads/${STATE_BRANCH}`) ? 404
-      : (init.method === "POST" ? 201 : 200);
+    const status = init.method === "POST" ? 201 : 200;
     return new Response(JSON.stringify(value), { status, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
   });
   const receipt = decryptJson(result.envelope, TEST_ENCRYPTION_KEY, "receipt");
@@ -408,15 +535,60 @@ test("explicit bootstrap creates only the initial state for a first claim", asyn
   assert.equal(receipt.stateBranchInitialized, true);
   assert.equal(receipt.state.generation, 1);
   assert.equal(receipt.state.activeCount, 1);
-  assert.equal(calls.filter(({ key }) => key === "POST /repos/cinamoncandy/NUSA/git/refs").length, 1);
+  const refCreates = calls.filter(({ key }) => key === "POST /repos/cinamoncandy/NUSA/git/refs");
+  assert.deepEqual(refCreates.map(({ body }) => body.ref), [
+    `refs/heads/${STATE_BRANCH}`,
+    `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`,
+  ]);
+  assert.ok(refCreates.every(({ body }) => body.sha === "f".repeat(40)));
 
   const replayCalls = [];
   await assert.rejects(run({ ...env, NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: undefined }, async (url, init) => {
     replayCalls.push({ url: new URL(url), init });
     return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
   }), /STATE_REF_MISSING/);
-  assert.equal(replayCalls.length, 1);
-  assert.equal(replayCalls[0].init.method, "GET");
+  assert.equal(replayCalls.length, 2);
+  assert.ok(replayCalls.every(({ init }) => init.method === "GET"));
+});
+
+test("a failed bootstrap marker write rolls back the new state ref and fails closed", async () => {
+  const calls = [];
+  const env = {
+    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+    GITHUB_REPOSITORY_OWNER: OWNER,
+    GITHUB_ACTOR: OWNER,
+    GITHUB_TRIGGERING_ACTOR: OWNER,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "1622",
+    INPUT_REQUEST_ENVELOPE: prepareRequest({
+      operation: "claim", workItem: "WO-OPS-MARKER-FAIL", branch: "codex/marker-fail", conflictKeys: ["task:marker-fail"],
+    }, TEST_ENCRYPTION_KEY, "1623"),
+    NUSA_GITHUB_WIP_LEASE_ENABLED: "true",
+    NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "true",
+    NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: "true",
+    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    GITHUB_TOKEN: fakeAuthValue,
+  };
+  await assert.rejects(run(env, async (url, init) => {
+    const parsed = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    const key = `${init.method} ${parsed.pathname}`;
+    calls.push({ key, body });
+    if (key.endsWith(`/git/ref/heads/${STATE_BRANCH}`) || key.endsWith(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`)) {
+      return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    }
+    if (key.endsWith("/git/blobs")) return new Response(JSON.stringify({ sha: "d".repeat(40) }), { status: 201, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    if (key.endsWith("/git/trees")) return new Response(JSON.stringify({ sha: "e".repeat(40) }), { status: 201, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    if (key.endsWith("/git/commits")) return new Response(JSON.stringify({ sha: "f".repeat(40) }), { status: 201, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    if (key.endsWith("/git/refs") && body.ref === `refs/heads/${STATE_BRANCH}`) {
+      return new Response(JSON.stringify({ ref: body.ref, object: { sha: "f".repeat(40) } }), { status: 201, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    }
+    if (key.endsWith("/git/refs")) return new Response("{}", { status: 500, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    if (init.method === "DELETE") return new Response(null, { status: 204, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+  }), /BOOTSTRAP_MARKER_WRITE_FAILED_500/);
+  const rollback = calls.find(({ key }) => key === `DELETE /repos/cinamoncandy/NUSA/git/refs/heads/${STATE_BRANCH}`);
+  assert.ok(rollback);
 });
 
 test("workflow exposes only an encrypted request input and an environment-scoped key", () => {
@@ -426,6 +598,8 @@ test("workflow exposes only an encrypted request input and an environment-scoped
   assert.ok(workflow.includes("github.triggering_actor == github.repository_owner"));
   assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: \$\{\{ secrets\.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY \}\}/);
   assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: \$\{\{ vars\.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP \}\}/);
+  assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_PREFLIGHT: \$\{\{ vars\.NUSA_GITHUB_WIP_LEASE_PREFLIGHT \}\}/);
+  assert.match(workflow, /nusa-wip-lease-bootstrap/);
   assert.doesNotMatch(workflow, /inputs\.(?:operation|work_item|branch|lease_id|conflict_keys)/);
   assert.match(workflow, /run: node scripts\/github-wip-lease\.js/);
 });
@@ -458,6 +632,7 @@ test("GitHub adapter reads only encrypted state from the exact state branch", as
   const empty = serializeEncryptedState(emptyState(), TEST_ENCRYPTION_KEY);
   const routes = new Map([
     [`GET /repos/cinamoncandy/NUSA/git/ref/heads/${STATE_BRANCH}`, { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "a".repeat(40) } }],
+    [`GET /repos/cinamoncandy/NUSA/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`, { ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, object: { sha: "a".repeat(40) } }],
     [`GET /repos/cinamoncandy/NUSA/git/commits/${"a".repeat(40)}`, { sha: "a".repeat(40), tree: { sha: "b".repeat(40) } }],
     [`GET /repos/cinamoncandy/NUSA/git/trees/${"b".repeat(40)}?recursive=1`, { tree: [{ path: STATE_PATH, type: "blob", mode: "100644", sha: "c".repeat(40) }] }],
     [`GET /repos/cinamoncandy/NUSA/git/blobs/${"c".repeat(40)}`, { encoding: "base64", content: Buffer.from(empty).toString("base64") }],
@@ -478,7 +653,7 @@ test("GitHub adapter reads only encrypted state from the exact state branch", as
   assert.equal(snapshot.sha, "a".repeat(40));
   assert.equal(snapshot.serverNow, BASE_TIME);
   assert.equal(snapshot.state.generation, 0);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.ok(calls.every((call) => call.init.headers.authorization === "Bearer fake-token-for-test-only-123456"));
 });
 
@@ -515,12 +690,6 @@ test("GitHub adapter updates only the fixed state ref without force", async () =
 });
 
 test("initial state creates only an orphaned dedicated branch, never a main commit", async () => {
-  const responses = new Map([
-    ["POST /repos/cinamoncandy/NUSA/git/blobs", { sha: "d".repeat(40) }],
-    ["POST /repos/cinamoncandy/NUSA/git/trees", { sha: "e".repeat(40) }],
-    ["POST /repos/cinamoncandy/NUSA/git/commits", { sha: "f".repeat(40) }],
-    ["POST /repos/cinamoncandy/NUSA/git/refs", { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "f".repeat(40) } }],
-  ]);
   const calls = [];
   const store = makeGithubStore({
     token: fakeAuthValue,
@@ -531,7 +700,11 @@ test("initial state creates only an orphaned dedicated branch, never a main comm
       const key = `${init.method} ${parsed.pathname}`;
       const body = init.body ? JSON.parse(init.body) : null;
       calls.push({ key, body });
-      const value = responses.get(key);
+      const value = key.endsWith("/git/blobs") ? { sha: "d".repeat(40) }
+        : key.endsWith("/git/trees") ? { sha: "e".repeat(40) }
+          : key.endsWith("/git/commits") ? { sha: "f".repeat(40) }
+            : key.endsWith("/git/refs") ? { ref: body.ref, object: { sha: "f".repeat(40) } }
+              : null;
       return new Response(JSON.stringify(value ?? {}), { status: value ? (init.method === "POST" ? 201 : 200) : 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
     },
   });
@@ -539,8 +712,12 @@ test("initial state creates only an orphaned dedicated branch, never a main comm
   assert.equal(await store.compareAndSwap(null, null, nextState), true);
   const commit = calls.find((call) => call.key === "POST /repos/cinamoncandy/NUSA/git/commits");
   assert.deepEqual(commit.body.parents, []);
-  const ref = calls.find((call) => call.key === "POST /repos/cinamoncandy/NUSA/git/refs");
-  assert.deepEqual(ref.body, { ref: `refs/heads/${STATE_BRANCH}`, sha: "f".repeat(40) });
+  const refs = calls.filter((call) => call.key === "POST /repos/cinamoncandy/NUSA/git/refs");
+  assert.deepEqual(refs.map((call) => call.body.ref), [
+    `refs/heads/${STATE_BRANCH}`,
+    `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`,
+  ]);
+  assert.ok(refs.every((call) => call.body.sha === "f".repeat(40)));
   assert.ok(calls.every((call) => !call.key.includes("refs/heads/main")));
 });
 
