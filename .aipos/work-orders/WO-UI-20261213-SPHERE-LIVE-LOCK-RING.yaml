@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-LIVE-LOCK-RING
+title: "실거래: padlock in a slowly turning ring (구체B doc section 8, step 5, part 1)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: apply the full 구체B design."
+scope:
+  - apps/mobile/src/lockRing.tsx
+  - apps/mobile/src/liveReadinessMonitorView.tsx
+  - tests/mobile-lock-ring.test.js
+  - tests/mobile-island-core.test.js
+change: "The decorative sphere above the LIVE readiness rows is replaced by a padlock inside a metal ring that turns once per 14 s only when the OS allows motion. The gate list and every value are unchanged."
+verification: "tsc build; tests/mobile-*.test.js 1009 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; grants nothing."
