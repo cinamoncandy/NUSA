@@ -26,3 +26,6 @@ current_financial_boundary_659:
     reviewed_head: 9bb4980f5b8327e639c5473a22fb068084c9a4a3
     evidence: "Opening boundary, uncovered gap and prior tied reentry failed before repair. 215 synthetic tests passed after repair."
     scope: "Only count candidate fills inside covered (start, end] windows. Return unknown for ambiguous prior tied sell and buy until a clean flat boundary."
+  runtime_boundary:
+    evidence: "216 synthetic tests plus 58 host-controller/workflow tests and 2 Linux probe tests. Separate SQLite writer stop vetoes a previously filling synthetic PAPER ticker and persists on restart."
+    limits: "No runtime command ingress established. Host stop is separate from the SQLite latch. No host DB access. Never interpret schema evidence as ledger integrity."

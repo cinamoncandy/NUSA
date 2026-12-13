@@ -20,3 +20,8 @@ acceptance_criteria:
   - Verified manual stops survive fresh market data and replay.
   - Partial fills stay distinct from closed trades and gross costs reconcile.
   - Independent validation and CI before integration.
+control_verification:
+  - "python3 -IB tests/paper-control-preflight.test.py"
+  - "node --test tests/cloud-runtime-order-path-switch-e2e.test.js tests/nusa-control.test.js tests/paper-run-mode-workflow.test.js"
+  - "Operator-only schema check as nusa with scripts/paper-control-preflight.py. BLOCKED or UNVERIFIABLE holds deployment. REPLAY_REQUIRED still needs canonical replay."
+  - "No host command, control writer, migration or remote endpoint authorized by this evidence."
