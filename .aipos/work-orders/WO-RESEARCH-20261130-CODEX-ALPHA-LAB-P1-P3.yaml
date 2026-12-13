@@ -392,3 +392,18 @@ progress_2026_12_14_x4_prereg_preparation_blocker:
   x3_validation: "PR #3511 remains OPEN/Draft at exact HEAD 00599bae09cd3be3fdff68a19fd7d6a0d42b5e01; no pull_request workflow runs and no formal reviews are present at this head. The exact-head validation/review gate is incomplete."
   safety: "No confirmatory data read, additional study, TimesFM weight download, registration, promotion, or trading authority. Preserve X3b's exploratory classification."
   resume: "Proceed with a separate MDE/planning analysis only after its exact data-use/look scope is authorized and preregistered; validate the X3 exact head before any Ready transition."
+
+
+owner_approved_2026_12_14_x3b_power_planning_descriptives:
+  status: APPROVED_ONE_RUN_PREREGISTERED
+  approval_evidence: "OWNER authorized: X3b 자료로 기술통계 1회 승인."
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  preregistration_commit: dc44feb0fb859bc29e00264b8c04526dda05620e
+  input: "Existing X3b aggregate only; aggregation summary sha256=f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee; no fetch/new source."
+  diagnostic_script_sha256: 7e9879464a707fa9b9c9a878be36ef56bcde806214acfe90b7d722d9ef5ce0dd
+  parent_evaluator: "PR #3511 exact HEAD 31f9d9b2ee6521f1e920c8213e8362aa5aba343e; telemetry-only sample export, no signal/rule/cost/missingness changes."
+  one_time_metrics: "Candidate/evaluated/overlap/incomplete/benchmark-missing counts; event net-excess count/mean/median/sample SD/q05/q95; descriptive market summaries; UTC dates with candidate/evaluated counts; linear projections to 250 24h market-day equivalents marked exploratory/non-predictive."
+  forbidden: "No p-values, winner selection, threshold/parameter changes, repeat/tuning, confirmatory inference, or strategy eligibility."
+  inference_limit: "No account-level P&L or initial risk unit; dependence not established. No valid MDE/power conclusion may be inferred from return dispersion alone."
+  look_count: "Existing ten strategy-market looks remain; this adds two descriptive hypothesis-level planning summaries, no additional strategy candidates and no formal alpha spending."
+  execution_status: NOT_RUN
