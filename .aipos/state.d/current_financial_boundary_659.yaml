@@ -22,3 +22,7 @@ current_financial_boundary_659:
     baseline: 74e1817f8ba56b5edb29cda7283686d027dc7159
     evidence: "Legacy emergency stop failed before insert. 211 synthetic tests passed after repair including rollback, restart, duplicate and resume veto."
     boundary: "Only execute may append a fresh emergency stop after the last legacy decision with a present plausible stored time. No automatic migration. Initialization reports EMERGENCY_STOP_ONLY for eligible legacy history. Overlay blocks until sealed. Pre-stop restart failed before follow-up and passed after it. No production command wiring verified."
+  period_followup:
+    reviewed_head: 9bb4980f5b8327e639c5473a22fb068084c9a4a3
+    evidence: "Opening boundary, uncovered gap and prior tied reentry failed before repair. 215 synthetic tests passed after repair."
+    scope: "Only count candidate fills inside covered (start, end] windows. Return unknown for ambiguous prior tied sell and buy until a clean flat boundary."

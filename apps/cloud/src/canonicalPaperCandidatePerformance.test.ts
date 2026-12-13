@@ -129,3 +129,15 @@ describe("buildCanonicalPaperCandidatePerformance", () => {
     assert.throws(() => buildCanonicalPaperCandidatePerformance({ candidateId: "candidate-a", periods: [period(0, 0.02), bad], account: account(), executionQualityPolicy: quality }), /provenance mismatch/);
   });
 });
+
+for (const [at, expected] of [[1200, 1], [2500, 1], [2000, 2]] as const) {
+  it(`counts only covered fills in (start, end] at ${at}`, () => {
+    const base = account();
+    const result = buildCanonicalPaperCandidatePerformance({
+      candidateId: "candidate-a", periods: [{ ...period(0, 0.02), periodStartAt: 1200 }, period(1, -0.01), period(2, 0.03)],
+      account: { ...base, fills: [{ ...base.fills[0]!, filledAt: at }, base.fills[1]!] }, executionQualityPolicy: quality
+    });
+    assert.equal(result?.fillCount, expected);
+    assert.equal(result?.filledOrderCount, expected);
+  });
+}
