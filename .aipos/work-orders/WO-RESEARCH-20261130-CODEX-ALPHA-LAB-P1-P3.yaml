@@ -382,3 +382,13 @@ owner_decisions_2026_12_14_E1_E4:
   E4: "Allow historical screening only as declared non-confirmatory exploration with look counts recorded; X3b declared ten fixed hypothesis-market looks and does not count as confirmation."
   scope: "Unblocks X4 preregistration preparation only. Not itself registration, additional data access, an MDE choice, or permission to read forward data before 2027-01-02."
   next: "Prepare the X4 preregistration under its own draft PR; do not begin confirmatory collection or evaluation until registered and all required statistical design values are frozen."
+
+
+progress_2026_12_14_x4_prereg_preparation_blocker:
+  status: BLOCKED_POWER_DESIGN_INPUT_AND_X3_EXACT_HEAD_VALIDATION
+  owner_decisions: "E1-E4 accepted by OWNER and recorded in progress_2026_12_14 decisions above."
+  next_step: "X4 requires expected independent/evaluable signal counts, minimum detectable net edge/power, and a preregistered futility boundary before forward data begins on 2027-01-02."
+  current_x3b_output_limit: "The one-shot X3b artifact stores aggregate means/counts, not return dispersion or an MDE. Its one-run/no-rerun restriction remains in force, so an MDE cannot be estimated from that study without a separately authorized, declared historical planning analysis; do not infer a numeric MDE."
+  x3_validation: "PR #3511 remains OPEN/Draft at exact HEAD 00599bae09cd3be3fdff68a19fd7d6a0d42b5e01; no pull_request workflow runs and no formal reviews are present at this head. The exact-head validation/review gate is incomplete."
+  safety: "No confirmatory data read, additional study, TimesFM weight download, registration, promotion, or trading authority. Preserve X3b's exploratory classification."
+  resume: "Proceed with a separate MDE/planning analysis only after its exact data-use/look scope is authorized and preregistered; validate the X3 exact head before any Ready transition."
