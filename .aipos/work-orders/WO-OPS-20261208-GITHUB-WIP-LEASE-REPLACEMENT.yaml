@@ -11,7 +11,7 @@ base_branch: main
 base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
 implementation_branch: codex/github-wip-lease-replacement-20261208
 pull_request: 3492
-implementation_commit: 24eaa2dc3671450df2912693f2e2e55fb86d1fa6
+implementation_commit: e48b337eb5b1bb9220210b02882c3ca1fbdddffd
 test_integrity_commit: 146e143e8b2d239a5728ea7b7fc1d72f352f0db9
 created: 2026-12-08
 owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
@@ -116,9 +116,9 @@ verification:
   - node scripts/github-wip-lease-preflight.js
   - pnpm run preflight
   - git diff --check
-next_action: "Commit the locally validated non-evicting receipt and fail-closed ref-read corrections to the current PR head, obtain exact-head CI, then obtain a fresh non-author review. Keep PR #3492 Draft and mutation disabled. Any official coordination activation still requires the separate owner steps recorded above."
+next_action: "Obtain fresh non-author validation of exact implementation HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Keep PR #3492 Draft and mutation disabled. Any official coordination activation still requires the separate owner steps recorded above."
 validation_results:
-  recovery_follow_up: "Local recovery patch prepared under OWNER approval #7670629270 and implementer update #7671046542. Baseline 1a118dc reproductions confirmed preflight false PASS on HTTP 500/malformed refs and receipt eviction at both capacity boundaries. Updated isolated tests pass: lease receipt-capacity regressions 2/2, preflight suite 19/19, Node syntax checks and YAML parsing PASS. Full local suite is limited by sandbox EPERM when a test spawns the Node executable; exact-head CI is pending."
+  recovery_follow_up: "Recovery code is on HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Baseline 1a118dc reproduced preflight false PASS on HTTP 500/malformed refs and receipt eviction at both capacity boundaries. Isolated tests: receipt-capacity 2/2 and preflight 19/19 pass; syntax/YAML checks pass. Exact implementation-head CI run 49104779771: 8 success, 2 skipped, 0 failed. Actual PAPER public-market rehearsal run 49104779638 passed. Fresh non-author review remains pending."
   focused_tests: "Historical baseline only: 43/43 PASS on Node 24.18.0 at the pre-recovery implementation. That baseline included seven-day receipt eviction and is superseded by the current owner-approved non-evicting recovery contract."
   secret_scan: "The repository secret scanner flagged a token-named test constant with a credential-shaped literal in the new preflight test. It was renamed to the existing fakeAuthValue convention (test_integrity_commit 146e143e8b2d239a5728ea7b7fc1d72f352f0db9), and scripts/security-gate.js scanText now reports no finding for the changed files."
   syntax_and_diff: "Node syntax checks and git diff --check PASS on the encrypted candidate worktree."
@@ -128,7 +128,7 @@ validation_results:
   safety: "No PAPER, risk, TradePermission, order, capital, host, Cloudflare, or live state-ref paths changed. Mutation remains disabled."
   not_run: "pnpm run validate:full, full repository build/test, live GitHub state-ref rehearsal, and the activation preflight against the real repository were not run."
   independent_review: "Pending. Prior review covered d84444075f0db45ea5ec35916202525f6db23734; all 2026-12-13 recovery changes require fresh non-author review at their final exact head."
-  exact_head_ci: "Historical PASS at 60f180c43b339e66f12370116d8fdeca41d59f7a: 14 success, 3 skipped, 0 failures. This result predates the current recovery patch and is not exact-head verification for the recovery changes."
+  exact_head_ci: "PASS at `e48b337eb5b1bb9220210b02882c3ca1fbdddffd`, GitHub CI run 49104779771: 8 jobs success, 2 skipped, 0 failed; validation, build, test, and coverage jobs passed. Actual PAPER Public-Market Runtime Evidence run 49104779638 passed as isolated public-market rehearsal, not production/PAPER activation evidence."
 review_status: "Fresh non-author review is required at the new PR head. This review cannot be supplied by the author account."
 activation_status: "DISABLED. No state branch, marker, environment, secret, or claim exists. No protection settings were verified or changed."
 safety:
