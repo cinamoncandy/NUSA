@@ -220,11 +220,18 @@ test("verify-only drill checks read-only SQLite integrity on the copied snapshot
     const drillLog = path.join(root, "integrity-drill-log.json");
     const result = runDrill({ snapshot: backup.snapshot, "drill-target": drillTarget, "drill-log": drillLog, keep: "true" });
 
-    assert.deepEqual(result.databaseIntegrityChecks, [{
+    assert.equal(result.databaseIntegrityChecks.length, 1);
+    const check = result.databaseIntegrityChecks[0];
+    assert.deepEqual({ path: check.path, quickCheck: check.quickCheck, integrityCheck: check.integrityCheck, foreignKeyCheck: check.foreignKeyCheck }, {
       path: backup.manifest.entries[0].path,
       quickCheck: "PASS",
-      integrityCheck: "PASS"
-    }]);
+      integrityCheck: "PASS",
+      foreignKeyCheck: "PASS"
+    });
+    assert.deepEqual(check.tableRowCounts, { recovery_probe: 1 }, "per-table row counts of the restored copy");
+    assert.equal(check.tableCount, 1);
+    assert.equal(check.totalRows, 1);
+    assert.match(check.schemaSha256, /^[a-f0-9]{64}$/);
     const log = JSON.parse(fs.readFileSync(drillLog, "utf8"));
     assert.deepEqual(log.databaseIntegrityChecks, result.databaseIntegrityChecks);
     assert.equal(hashFile(databasePath), sourceDigest);
@@ -263,11 +270,10 @@ test("verify-only drill checks SQLite databases and skips their verified SHA-256
     assert.ok(sidecarEntry);
 
     const result = runDrill({ snapshot: backup.snapshot, "drill-target": target, "drill-log": drillLog, keep: "true" });
-    assert.deepEqual(result.databaseIntegrityChecks, [{
-      path: databaseEntry.path,
-      quickCheck: "PASS",
-      integrityCheck: "PASS"
-    }]);
+    assert.equal(result.databaseIntegrityChecks.length, 1);
+    assert.equal(result.databaseIntegrityChecks[0].path, databaseEntry.path);
+    assert.equal(result.databaseIntegrityChecks[0].integrityCheck, "PASS");
+    assert.equal(result.databaseIntegrityChecks[0].foreignKeyCheck, "PASS");
     assert.equal(fs.readFileSync(path.join(target, ...sidecarEntry.path.split("/")), "utf8"), `${databaseEntry.sha256}  ${path.basename(databaseEntry.path)}\n`);
     assert.equal(fs.readFileSync(path.join(target, ...databaseEntry.path.split("/"))).subarray(0, 16).toString("utf8"), "SQLite format 3\0");
   } finally {
@@ -403,6 +409,40 @@ test("verify-only drill passes a real WAL-mode snapshot whose -wal holds un-chec
     assert.equal(result.databaseIntegrityChecks.length, 1);
   } finally {
     database.close();
+    cleanup(root);
+  }
+});
+
+test("verify-only drill fails closed when the restored ledger has a broken reference (foreign_key_check)", () => {
+  const { root, source, destination } = fixture();
+  const databasePath = path.join(source, "ledger.sqlite");
+  const database = new DatabaseSync(databasePath);
+  database.exec("PRAGMA foreign_keys = OFF; CREATE TABLE accounts (id INTEGER PRIMARY KEY); CREATE TABLE fills (id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id)); INSERT INTO fills(account_id) VALUES (42);");
+  database.close();
+  try {
+    const backup = createBackup({ include: [`DATABASE_SNAPSHOT:${databasePath}`], destination, "snapshot-id": "snapshot-broken-ledger" });
+    assert.throws(() => runDrill({ snapshot: backup.snapshot, "drill-target": path.join(root, "t"), "drill-log": path.join(root, "l.json") }), /foreign_key_check found 1 broken reference/);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test("the restored copy reports the same schema fingerprint and row counts as its source, so a drill can prove it got back this snapshot", () => {
+  const { root, source, destination } = fixture();
+  const databasePath = path.join(source, "facts.sqlite");
+  const database = new DatabaseSync(databasePath);
+  database.exec("CREATE TABLE a (id INTEGER PRIMARY KEY); CREATE TABLE b (id INTEGER PRIMARY KEY, v TEXT); INSERT INTO a DEFAULT VALUES; INSERT INTO a DEFAULT VALUES; INSERT INTO b(v) VALUES ('x');");
+  database.close();
+  try {
+    const first = runDrill({ snapshot: createBackup({ include: [`DATABASE_SNAPSHOT:${databasePath}`], destination, "snapshot-id": "facts-1" }).snapshot, "drill-target": path.join(root, "t1"), "drill-log": path.join(root, "l1.json") }).databaseIntegrityChecks[0];
+    assert.deepEqual(first.tableRowCounts, { a: 2, b: 1 });
+    const again = new DatabaseSync(databasePath);
+    again.exec("INSERT INTO b(v) VALUES ('y');");
+    again.close();
+    const second = runDrill({ snapshot: createBackup({ include: [`DATABASE_SNAPSHOT:${databasePath}`], destination, "snapshot-id": "facts-2" }).snapshot, "drill-target": path.join(root, "t2"), "drill-log": path.join(root, "l2.json") }).databaseIntegrityChecks[0];
+    assert.equal(second.schemaSha256, first.schemaSha256, "same schema");
+    assert.deepEqual(second.tableRowCounts, { a: 2, b: 2 }, "a changed row count shows up");
+  } finally {
     cleanup(root);
   }
 });
