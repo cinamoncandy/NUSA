@@ -1,11 +1,12 @@
 id: WO-RESEARCH-20261013-FAMILY-SCREEN
 title: "Pre-registered offline screen of three more signal families and a forward SHADOW plan for the learning loop"
-status: DAILY_SURVIVOR_FOUND_FORWARD_TEST_FROZEN
+status: COMPLETED
 priority: P1
 authority_impact: none
 repository: cinamoncandy/NUSA
 base_branch: main
-branch: claude/research-family-screen
+screen_branch: claude/research-family-screen
+verdict_branch: claude/forward-regime-breakout-verdict
 owner_approval: "2026-10-13 in chat: owner chose options 1 and 2 (pre-register a new candidate for a forward test; screen other signal families) to unblock the closed learning loop."
 objective: "Find a candidate that could genuinely pass Research qualification, without lowering any threshold, risk limit or the consecutive-loss limit of 3."
 pre_registration:
@@ -26,7 +27,7 @@ safety:
   productionMutationAllowed: false
   aiAuthority: ZERO_AUTHORITY
 result: "0 of 6 settings survive (none passes on either file). Regime filter shrinks DOWN-window losses but they stay negative. No candidate is proposed for the learning loop."
-forward_shadow: "Not started: no setting passed the historical screen. Optional only on owner request: freeze REGIME_BREAKOUT N=50 and evaluate on data after 2026-10-14."
+forward_shadow: "Completed 2026-12-13; FAIL. The unchanged REGIME_BREAKOUT N=50 gate was not met; PAPER promotion is blocked."
 note: docs/RESEARCH_NOTE_2026-10-13_FAMILY_SCREEN.md
 verification_commands:
   - "node scripts/offline-family-screen.js"
@@ -38,12 +39,43 @@ forward_test:
   start: "2026-10-14T00:00:00Z"
   verdict_rule: "INCOMPLETE before 60 forward days; then PASS only if 5-market mean net > 0 after base costs and under 2x costs, >= 20 round trips, >= 3 of 5 markets positive."
   earliest_verdict: "2026-12-13"
+  result:
+    verdict: FAIL
+    baseline_commit: "7907b44dd249196d3c96753934a561be01b3e55c"
+    frozen_commit: "d915e5afedf48f6732f19e16c5d1d2bb8d55ae4"
+    script_sha256: "b0b495b52d5317d93d7bdd914f0afbb2fe3342ca12d4b801bbb444854ac3a9e3"
+    result_record: ".aipos/evidence/2026-12-13-regime-breakout-forward-fail.json"
+    result_record_sha256: "7fb7170a0ad1b1949c77c0a02b8e331b0b17cdec71a60a50c8a9dd6a79173fcf"
+    original_run_utc: "2026-12-13T01:00:00Z"
+    original_run_source: "Pre-existing Draft PR #3550 summary; exact stdout was not retained."
+    original_stdout_sha256: null
+    forward_days: 60.0
+    data_source: "Upbit public 60m candles from 2026-10-14T00:00:00Z through the run; payload not retained."
+    costs: "Base per side: 0.05% fee + 5 bp slippage; 2x stress."
+    mean_base_net_pct: -4.32
+    mean_2x_net_pct: -4.58
+    round_trips_total: 7
+    positive_markets: 0
+    per_market:
+      KRW-BTC: {roundTrips: 0, baseNetPct: 0.00, stressNetPct: null}
+      KRW-ETH: {roundTrips: null, baseNetPct: -6.06, stressNetPct: null}
+      KRW-XRP: {roundTrips: null, baseNetPct: -9.87, stressNetPct: null}
+      KRW-SOL: {roundTrips: null, baseNetPct: -5.09, stressNetPct: null}
+      KRW-DOGE: {roundTrips: null, baseNetPct: -0.58, stressNetPct: null}
+    missing_source_detail: "Original stdout, exact non-BTC per-market trade counts and per-market 2x-cost returns were not retained; null means unavailable, not zero."
+    failure_causes:
+      trade_scarcity: "7 round trips versus 20 required; BTC had no trade."
+      costs: "Already negative at base costs; 2x costs lower the mean by another 0.26 percentage points. Gross return contribution cannot be recovered."
+      market_losses: "0/5 positive; ETH, XRP, SOL and DOGE were negative after base costs."
+      execution_assumptions: "Same 60m close for signal and fill; current partial candle is not explicitly filtered; open terminal position is force-closed at the last close."
+    paper_promotion: BLOCKED
+    eligible_strategy_status: NO_ELIGIBLE_STRATEGY
 daily_screen_pre_registration:
   script: scripts/offline-daily-screen.js
   committed_before_data_fetch: true
   families: ["DONCHIAN_D N=20/55", "REGIME_DONCHIAN_D N=20/55", "GOLDEN_CROSS_D", "TSMOM_D"]
 daily_screen_result: "DONCHIAN_D N=20 passes (5/6 windows, 2x 5/6, DOWN mean +7.95%); REGIME_DONCHIAN_D N=20 passes narrowly; 4 others fail. Data sha256 c813b78d1b05b318a1c7cf85ac892172ce4362e2ba6a25f77aa2cdc9e653a94c."
-next: "Owner decides whether to register a daily Donchian family in Research for a formal experiment (code work plus owner approval). Forward 60m test verdict earliest 2026-12-13. No threshold, risk or runtime change."
+next: "NO_ELIGIBLE_STRATEGY. Do not promote REGIME_BREAKOUT N=50, tune it, add a new family, or reuse this holdout. A new research direction requires separate authorization and preregistration."
 registration_feasibility:
   owner_request: "2026-10-13 in chat: register the daily 20-day breakout in Research."
   finding: "Not registrable as-is without a rule change. Research windows are 7/2/2 days built from stored 1m candles (RESEARCH_INTERVAL_MINUTES max 240); the candidate gate requires >= 50 trades (researchCandidateGate.ts minimumTradeCount 50) on a single market; the daily rule made about 34 trades per market in five years. A daily experiment would end INSUFFICIENT_TRADES. PAPER Donchian also exits at the N-bar low, not the N/2 low the screen used."

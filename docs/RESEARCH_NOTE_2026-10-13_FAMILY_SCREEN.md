@@ -69,3 +69,39 @@
 - 구간 6개, 하락 구간 2개뿐이라 통계적 결론이 아닙니다. 20일 돌파는 널리 알려진 규칙이라 이 데이터에 맞춰 고른 것은 아니지만, 여러 설정 중 하나가 통과한 것이라 우연 가능성이 있습니다(6개 중 2개 통과).
 - **승격 근거가 아닙니다.** 다음 단계는 Research 파이프라인의 정식 실험(독립 Audit 포함)입니다. 그 결과가 QUALIFIED_FOR_LEAGUE여야 학습 루프에 들어갑니다.
 - 지금 PAPER 런타임은 1분봉 시세로 1시간 주기 평가를 합니다. 일봉 전략은 거래가 몇 주에 한 번이라 학습 루프 한 바퀴의 증거가 쌓이는 데 오래 걸립니다. 일봉 후보를 넣으려면 Research와 PAPER에 일봉 전략 계열을 등록하는 코드 작업과 소유자 승인이 필요합니다.
+
+
+## Forward test final verdict — 2026-12-13
+
+**Verdict: FAIL.** This is the pre-existing recorded 60.0-day verdict for the frozen REGIME_BREAKOUT N=50 shadow test. Its PAPER promotion is blocked. No rule, start date, cost, minimum period, or pass criterion was changed.
+
+- Baseline: `7907b44dd249196d3c96753934a561be01b3e55c`
+- Original run time reported in pre-existing Draft PR #3550: `2026-12-13T01:00:00Z`; the frozen script does not persist its internal clock.
+- Frozen script commit: `d915e5afedf48f6732f19e16c5d1d2bb8d55ae4`
+- Frozen script SHA-256: `b0b495b52d5317d93d7bdd914f0afbb2fe3342ca12d4b801bbb444854ac3a9e3`
+- Original stdout hash: not preserved. Result-record SHA-256: `7fb7170a0ad1b1949c77c0a02b8e331b0b17cdec71a60a50c8a9dd6a79173fcf` (hash of the JSON summary below, not a run transcript).
+- Source: public Upbit 60-minute candles from 2026-10-14T00:00:00Z; the exact candle payload was not retained.
+- Costs: base per side is 0.05% fee plus 5 bp slippage; stress uses 2x costs.
+- Preregistered PASS criteria after at least 60 forward days: mean net > 0 in both base and 2x costs, at least 20 round trips, and at least 3/5 markets positive at base costs.
+
+| Market | Base net | Round trips preserved? | 2x-cost net preserved? |
+|---|---:|---|---|
+| KRW-BTC | 0.00% | Yes: 0 | No |
+| KRW-ETH | -6.06% | No | No |
+| KRW-XRP | -9.87% | No | No |
+| KRW-SOL | -5.09% | No | No |
+| KRW-DOGE | -0.58% | No | No |
+| **Mean / total** | **-4.32%** | **7 total** | **-4.58% mean** |
+
+The original record lacks non-BTC per-market trade counts, per-market 2x-cost returns, and raw output. Missing values are left unknown rather than inferred. The 2x-cost mean is another 0.26 percentage points lower than base; gross-to-net cost contribution is unavailable.
+
+### Failure causes and limits
+
+1. **Trade scarcity:** 7 round trips versus 20 required; BTC had no trade.
+2. **Costs:** the mean is negative after base costs and falls further under the 2x stress. The frozen output does not retain gross returns, so the precise gross-to-net cost contribution is unknown.
+3. **Market losses:** 0/5 markets were positive. ETH, XRP, SOL, and DOGE were negative after base costs.
+4. **Execution assumptions:** the frozen script uses the signal candle's 60-minute close as its fill price, does not explicitly exclude the current partial candle, and forces any terminal open position closed at the last close. These assumptions do not establish an executable fill.
+
+The pinned-main candidate records show no eligible `QUALIFIED_FOR_LEAGUE` strategy. The historical daily Donchian screen is not formal Research qualification; merged Alpha Gauntlet PR #3456 added evaluator/diagnostic tooling and did not select or promote a candidate. Result: **NO_ELIGIBLE_STRATEGY**. Do not promote, tune, or reuse this candidate's forward period.
+
+Machine-readable summary: `.aipos/evidence/2026-12-13-regime-breakout-forward-fail.json`.

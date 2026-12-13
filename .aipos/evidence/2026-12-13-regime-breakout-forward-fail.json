@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "workOrderId": "WO-RESEARCH-20261013-FAMILY-SCREEN",
+  "baselineMain": "7907b44dd249196d3c96753934a561be01b3e55c",
+  "pullRequest": "https://github.com/cinamoncandy/NUSA/pull/3550",
+  "originalRun": {
+    "reportedAtUtc": "2026-12-13T01:00:00Z",
+    "forwardDays": 60,
+    "source": "Pre-existing Draft PR #3550 summary; exact raw stdout was not retained."
+  },
+  "frozenEvaluation": {
+    "commit": "d915e5afedf48f6732f19e16c5d1d2bb8d55ae4",
+    "script": "scripts/forward-regime-breakout.js",
+    "scriptSha256": "b0b495b52d5317d93d7bdd914f0afbb2fe3342ca12d4b801bbb444854ac3a9e3",
+    "forwardStartUtc": "2026-10-14T00:00:00Z",
+    "minimumForwardDays": 60,
+    "passCriteria": "5-market mean net > 0 at base and 2x costs; >=20 round trips; >=3/5 markets positive at base costs.",
+    "costsPerSide": {
+      "baseFeePct": 0.05,
+      "baseSlippageBps": 5,
+      "stressMultiplier": 2
+    },
+    "dataSource": "Upbit public 60-minute candles; raw candle payload not retained."
+  },
+  "result": {
+    "verdict": "FAIL",
+    "totalRoundTrips": 7,
+    "meanBaseNetPct": -4.32,
+    "meanTwoTimesCostNetPct": -4.58,
+    "positiveMarkets": 0,
+    "perMarket": [
+      {
+        "market": "KRW-BTC",
+        "roundTrips": 0,
+        "baseNetPct": 0,
+        "twoTimesCostNetPct": null
+      },
+      {
+        "market": "KRW-ETH",
+        "roundTrips": null,
+        "baseNetPct": -6.06,
+        "twoTimesCostNetPct": null
+      },
+      {
+        "market": "KRW-XRP",
+        "roundTrips": null,
+        "baseNetPct": -9.87,
+        "twoTimesCostNetPct": null
+      },
+      {
+        "market": "KRW-SOL",
+        "roundTrips": null,
+        "baseNetPct": -5.09,
+        "twoTimesCostNetPct": null
+      },
+      {
+        "market": "KRW-DOGE",
+        "roundTrips": null,
+        "baseNetPct": -0.58,
+        "twoTimesCostNetPct": null
+      }
+    ],
+    "causeAssessment": {
+      "tradeScarcity": "7 total vs 20 required; BTC had zero.",
+      "costs": "Mean net is already negative at base costs; 2x costs reduce it by another 0.26 percentage points. Original summary did not retain gross returns or per-market 2x-cost values.",
+      "marketLosses": "0/5 positive; the four traded markets' base-cost net returns are all negative.",
+      "executionAssumptions": "Same 60-minute close is used to generate a signal and fill; latest partial candle is not explicitly excluded; a terminal open position is closed at the last close."
+    }
+  },
+  "provenance": {
+    "originalStdoutSha256": null,
+    "stdoutHashStatus": "NOT_PRESERVED_IN_ORIGINAL_RECORD",
+    "exactNonBTCTradeCounts": "NOT_PRESERVED_IN_ORIGINAL_RECORD",
+    "perMarketStressReturns": "NOT_PRESERVED_IN_ORIGINAL_RECORD",
+    "fullRunOutput": "NOT_PRESERVED_IN_ORIGINAL_RECORD"
+  },
+  "disposition": {
+    "paperPromotion": "BLOCKED",
+    "eligibleStrategy": "NO_ELIGIBLE_STRATEGY",
+    "notes": "Do not tune this candidate, reuse this forward period, or add a strategy without a separate authorized preregistration."
+  },
+  "candidateReview": {
+    "sources": [
+      ".aipos/work-orders/WO-LEARNING-20261112-QUALIFICATION-BREAKDOWN.yaml",
+      ".aipos/work-orders/WO-LEARNING-20261021-ROOT-CAUSE.yaml"
+    ],
+    "finding": "No eligible QUALIFIED_FOR_LEAGUE lineage. Daily Donchian historical screen is not formal Research qualification.",
+    "alphaGauntletPr3456": "Evaluator/diagnostic tooling only; it does not select or promote a strategy."
+  }
+}
