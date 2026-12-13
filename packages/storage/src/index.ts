@@ -80,7 +80,7 @@ export { SqlitePersistedPaperPeriodStore, PersistedPaperPeriodStoreError } from 
 export type { PersistedPaperCandidateProvenance, PersistedPaperPeriodEnvelope, PersistedPaperPeriodRecord, PaperPeriodCostEvidence, PaperPeriodCostEvidenceKind, PaperPeriodLifecycleStatus, PersistedPaperPendingPeriod } from "./persistedPaperPeriodStore";
 export { SqlitePaperMarketObservationRepository, PaperMarketObservationStoreError, normalizePaperPublicMarketObservation } from "./paperMarketObservationRepository";
 export type { PaperPublicMarketObservation, PaperPublicMarketObservationInput } from "./paperMarketObservationRepository";
-export { SqliteResearchCandleStore, ResearchCandleStoreError } from "./researchCandleStore";
+export { SqliteResearchCandleStore, ResearchCandleStoreError, classifyCandleSlots, CANDLE_SLOT_KINDS, type CandleSlotKind, type CandleSlotCoverage } from "./researchCandleStore";
 export { SqliteResearchDatasetManifestStore, ResearchDatasetManifestStoreError } from "./researchDatasetManifest";
 export { SqliteResearchGapFillProgressStore, SqliteResearchManifestRetryStore, ResearchGapFillProgressError } from "./researchGapFillProgress";
 export type { ResearchGapFillProgress, ResearchGapFillPassState, ResearchGapFillNextPass } from "./researchGapFillProgress";

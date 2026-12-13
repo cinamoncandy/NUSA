@@ -1,0 +1,24 @@
+id: WO-OPS-20261212-VOLUME-ABSENCE-CONTRACT
+title: "Data contract: no trades vs real zero volume vs unknown (18.3-3)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/volume-absence-contract-18-3
+authority_impact: none
+owner_approval: "2026-12-12 owner directive 18.3 (Claude): 'provide a data contract that tells missing volume from a real 0'"
+objective: "Upbit omits a minute that had no trades, the store keeps a candle's volume as optional (ticker-derived candles have none), and exchange-confirmed absence runs are stored separately. Nothing combined these into one answer, so a reader could take 'no candle' or 'no volume' for a zero. Define five mutually exclusive slot kinds (TRADED, ZERO_VOLUME, VOLUME_NOT_STORED, CONFIRMED_NO_TRADES, UNKNOWN_MISSING) and a coverage report of any window by kind; unknown is never counted as zero."
+scope:
+  - "packages/storage/src/researchCandleStore.ts: exported CandleSlotKind, CandleSlotCoverage, CANDLE_SLOT_KINDS, pure classifyCandleSlots(...) and SqliteResearchCandleStore.slotCoverage(...)."
+  - "packages/storage/src/index.ts: exports them."
+  - "tests/research-candle-slot-coverage.test.js (new)."
+exclusions:
+  - "No storage schema, write path, backfill, materialization, manifest or runtime change; slotCoverage is not called from any runtime path. The mobile chart wording is a separate change (WO 18.3-6). No release or restart."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change."
+verification_commands:
+  - node --test tests/research-candle-slot-coverage.test.js tests/research-candle-store.test.js tests/research-candle-aggregation.test.js tests/research-candle-backfill.test.js tests/research-candle-material.test.js
+residual: "Nothing reads the new coverage yet: it is the contract and a tested helper. slotCoverage does one candle read and one absence read synchronously, which on a production-sized window can add event-loop time, so it must not be called on the hot path until the work-timing measurement (WO-OPS-20261212-EVENT-LOOP-WORK-TIMINGS) shows its cost."
