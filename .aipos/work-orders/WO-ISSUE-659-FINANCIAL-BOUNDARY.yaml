@@ -29,3 +29,7 @@ missing_schema_followup:
   - "Operator observed BLOCKED with matching dashboard DB and absent control state, audit and marker. Never infer initial installation."
   - "Inspect only offline snapshot schema names with scripts/paper-control-backup-inventory.py. No result authorizes a migration."
   - "node scripts/paper-control-bootstrap-rehearsal.js uses isolated memory only. No deployment wiring. Verify unknown health, empty genesis, stop, rollback and refusal to reset."
+offline_candidate:
+  - "Datascale preflight showed no recognized control objects in nine inspected snapshots. This cannot prove absence before retention."
+  - "node --test tests/paper-control-offline.test.js tests/transactional-control-command-service.test.js"
+  - "scripts/paper-control-offline.js prepares a private copy only. Do not install, replace a runtime DB, run on protected data, start a service or resume PAPER under this work order."
