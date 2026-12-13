@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { latticePalette, spherePalette } from "./designSystem";
 import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3 } from "./dotSphereModel";
@@ -50,10 +50,12 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
     previousFill.current = fillCount;
     // The fill chip (구체B step 6) names a real rise of the fill count for a few seconds, also when motion is reduced.
     if (rose && fillCount != null) setChip(fillCount);
+    // One short tap for a real fill, only when the OS allows motion (reduced motion = no haptics).
+    if (rose && moving) Vibration.vibrate(FILL_HAPTIC_MS);
     if (!rose || !animate) return;
     fills.current = pushFill(fills.current, fillFor(Date.now()));
     setKick((n) => n + 1);
-  }, [fillCount, animate]);
+  }, [fillCount, animate, moving]);
   useEffect(() => {
     if (chip == null) return undefined;
     const timer = setTimeout(() => setChip(null), FILL_CHIP_MS);
@@ -180,6 +182,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   </View>;
 }
 
+/** Length of the fill haptic tap (ms). */
+export const FILL_HAPTIC_MS = 30;
 /** How long the fill chip stays (ms). */
 export const FILL_CHIP_MS = 6500;
 const styles = StyleSheet.create({
