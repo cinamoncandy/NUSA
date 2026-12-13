@@ -4,8 +4,8 @@
 
 Manual, owner-controlled GitHub Actions candidate on branch `codex/github-wip-lease-replacement-20261208`. PR #3492 is Draft. The PR base is `0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf`; the 2026-12-13 reconvergence check against current `main` `1fb70548489e0980fbee70a15ddf86f3dbd965fd` produced no merge conflicts and no overlapping contract change.
 
-- Code hardening commit: `24eaa2dc3671450df2912693f2e2e55fb86d1fa6`.
-- Superseded heads: `20510f0f2c0dd860faf6202e8ff9feb81c81215f` and `dbcee285df07e7a5f7121968bdf0cd5392544904` (first hardening pass), `ee9a50a22b26180fa59d6e9aa50f8df2b1e2d179` (prior evidence head), and `621efa434b5713ea507f6614af8ab259ee501003` (original remediation code).
+- Code hardening commit: `24eaa2dc3671450df2912693f2e2e55fb86d1fa6`; test-integrity commit: `146e143e8b2d239a5728ea7b7fc1d72f352f0db9`.
+- Superseded heads: `20dd0eedb7a535a3e4028872b59f4a59ffc2245f` and `20510f0f2c0dd860faf6202e8ff9feb81c81215f` (evidence/doc heads), `dbcee285df07e7a5f7121968bdf0cd5392544904` (first hardening pass), `ee9a50a22b26180fa59d6e9aa50f8df2b1e2d179` (prior evidence head), and `621efa434b5713ea507f6614af8ab259ee501003` (original remediation code).
 - The following AIPOS update is documentation-only. Resolve the actual PR head and its exact-head checks directly from GitHub after pushing.
 
 This is a review candidate, not an activated replacement. Mutation stays disabled. The existing Cloudflare coordinator and its callers are unchanged. No live lease, state ref, marker, environment, secret, or claim was created.
@@ -37,9 +37,10 @@ This is a review candidate, not an activated replacement. Mutation stays disable
 - Node syntax checks and `git diff --check` passed.
 - Workflow authority-map validator passed (58 workflows); action-pin validator passed.
 - All five preflight constituent scripts were run directly on Node 24.18.0 and passed, including strict AIPOS YAML validation over 942 files.
-- `git merge-tree --write-tree origin/main origin/pr3492` reported no conflicts before the hardening commit.
+- `git merge-tree --write-tree origin/main origin/pr3492` reported no conflicts before the hardening commit; re-run against `main` `208145790e176a14c17f3f033e9d92ba3fd564c7` was also clean.
+- Exact-head CI at `20dd0eedb7a535a3e4028872b59f4a59ffc2245f` passed guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, and coverage-ui-e2e; `validation` failed only on the security gate's "1 secret findings" (a token-named test constant holding a credential-shaped literal), and the dependent `test` job failed only because it requires validation success. The finding is fixed in `146e143e8b2d239a5728ea7b7fc1d72f352f0db9` and the scanner now reports nothing for the changed files.
 - Not run: `validate:full`, full repository build/test, live GitHub state-ref rehearsal, and the activation preflight against the real repository.
-- Exact-head GitHub CI is pending for the pushed hardening commit. Earlier checks are historical evidence only.
+- Exact-head GitHub CI is required on the final pushed head; results from earlier heads are historical evidence only.
 - No production state, key, live lease, or trading data was accessed.
 
 ## Remaining gates
