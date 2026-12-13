@@ -257,13 +257,16 @@ test("legacy accepted event remains readable but cannot authorize commands even 
 test("legacy PAPER can transition only to a durable emergency stop after the last decision", () => {
   const { appendControlAuditEvent } = require("../dist/apps/cloud/src/controlAuditLedger.js");
   const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
-  const { db, store, service } = fixture();
+  const { db, store } = fixture();
   try {
     const [old] = appendControlAuditEvent([], {
       commandId: "old", userId: "owner", deviceId: "device", type: "RESUME_PAPER", status: "ACCEPTED",
       decidedAt: 145, reason: "command accepted", resultingMode: "PAPER", cancelOpenOrders: false
     });
     store.appendAndSave(old, runtime({ mode: "PAPER", lastAcceptedCommandAt: 100 }));
+    const service = new TransactionalControlCommandService(new SqliteControlPlaneStore(db), () => ({ healthy: true, observedAt: 150 }));
+    assert.equal(service.initialize(runtime()), "EMERGENCY_STOP_ONLY");
+    assert.throws(() => service.verifyPersistedState(), /legacy command timestamp/);
     const read = createPaperControlOverlay(db);
     const dashboard = { mode: "PAPER", issues: [] };
     assert.equal(read(dashboard).headline, "CONTROL_UNVERIFIABLE");
@@ -280,7 +283,7 @@ test("legacy PAPER can transition only to a durable emergency stop after the las
     assert.equal(read(dashboard).headline, "CONTROL_EMERGENCY_STOP");
     assert.equal(store.listAuditRecords()[1].previousHash, old.hash);
     const restarted = new TransactionalControlCommandService(new SqliteControlPlaneStore(db), () => ({ healthy: true, observedAt: 155 }));
-    restarted.initialize(runtime());
+    assert.equal(restarted.initialize(runtime()), "VERIFIED");
     assert.equal(restarted.verifyPersistedState().lastAcceptedCommandAt, 146);
     assert.equal(restarted.execute(155, stop).status, "DUPLICATE");
     assert.equal(restarted.execute(155, request({ id: "resume", issuedAt: 151 })).status, "REJECTED");

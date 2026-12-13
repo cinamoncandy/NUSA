@@ -16,9 +16,10 @@ export class TransactionalControlCommandService {
     catch { return undefined; }
   }
 
-  public initialize(runtime: ControlRuntimeSnapshot): void {
+  public initialize(runtime: ControlRuntimeSnapshot): "VERIFIED" | "EMERGENCY_STOP_ONLY" {
     this.store.initialize(runtime);
-    this.verifyPersistedState();
+    const { replayed } = this.verifiedState("INITIALIZE");
+    return replayed.lastAcceptedCommandAt === null ? "EMERGENCY_STOP_ONLY" : "VERIFIED";
   }
 
   public execute(now: number, request: ControlCommandRequest): ControlCommandResult {
@@ -50,7 +51,7 @@ export class TransactionalControlCommandService {
     return this.verifiedState().persisted.runtime;
   }
 
-  private verifiedState(request?: ControlCommandRequest) {
+  private verifiedState(request?: ControlCommandRequest | "INITIALIZE") {
     const persisted = this.store.load();
     if (persisted == null) throw new Error("control plane is not initialized");
     const records = this.store.listAuditRecords();
@@ -62,8 +63,8 @@ export class TransactionalControlCommandService {
     if (replayed.lastAcceptedCommandAt === null) {
       // No snapshot is trusted for reads or resume. Only a fresh stop may
       // append to an otherwise verified legacy chain, inside execute's transaction.
-      if (request?.type !== "EMERGENCY_STOP" || replayed.lastDecidedAt === undefined
-        || stored === undefined || stored > replayed.lastDecidedAt || request.issuedAt <= replayed.lastDecidedAt) {
+      if (replayed.lastDecidedAt === undefined || stored === undefined || stored > replayed.lastDecidedAt
+        || (request !== "INITIALIZE" && (request?.type !== "EMERGENCY_STOP" || request.issuedAt <= replayed.lastDecidedAt))) {
         throw new Error("legacy command timestamp unverifiable");
       }
     } else if (replayed.lastAcceptedCommandAt !== stored) {
