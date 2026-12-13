@@ -207,3 +207,17 @@ test("same-time sell and reopen are unknown in either ID order", () => {
     assert.equal(periodCloseIds({ fills, projection: projectPaperAccounting(1000, fills) }, [exit, reopen], candidateId), null);
   }
 });
+
+test("an earlier tied exit and reentry cannot determine the next period's closing identity", () => {
+  for (const id of ["aaa", "zzz"]) {
+    const exit = { ...fill, id: "exit", orderId: "close", side: "SELL" as const, filledAt: 1600 };
+    const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
+    const last = { ...exit, id: "last", orderId: "final", filledAt: 1700 };
+    const fills = [{ ...fill, candidateProvenance: undefined }, exit, reopen, last];
+    assert.equal(periodCloseIds({ fills, projection: projectPaperAccounting(1000, fills) }, [last], candidateId), null);
+    const next = { ...fill, id: "next", filledAt: 1800 };
+    const done = { ...last, id: "done", filledAt: 1900 };
+    const clean = [...fills, next, done];
+    assert.deepEqual(periodCloseIds({ fills: clean, projection: projectPaperAccounting(1000, clean) }, [done], candidateId), ["done"]);
+  }
+});

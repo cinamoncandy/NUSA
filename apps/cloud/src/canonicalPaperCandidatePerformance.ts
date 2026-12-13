@@ -70,10 +70,20 @@ function cumulativeReturn(returns: readonly number[]): number {
   return finite(returns.reduce((equity, value) => equity * (1 + value), 1) - 1, "candidate PAPER cumulative return");
 }
 
-function candidateFills(candidateId: string, datasetId: string, startAt: number, endAt: number, account: PaperAccountState): readonly PaperFillRecord[] {
+function candidateFills(candidateId: string, datasetId: string, periods: readonly PaperForwardPeriodEvidence[], account: PaperAccountState): readonly PaperFillRecord[] {
   return Object.freeze(account.fills.filter((fill) => {
     const binding = fill.candidateProvenance?.binding;
-    return fill.filledAt >= startAt && fill.filledAt <= endAt && binding?.candidateId === candidateId && binding.datasetId === datasetId;
+    if (binding?.candidateId !== candidateId || binding.datasetId !== datasetId) return false;
+    // Periods are sorted and non-overlapping. Find the first inclusive end
+    // and exclude the opening snapshot as well as gaps between periods.
+    let low = 0;
+    let high = periods.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (periods[mid]!.periodEndAt < fill.filledAt) low = mid + 1;
+      else high = mid;
+    }
+    return low < periods.length && fill.filledAt > periods[low]!.periodStartAt;
   }));
 }
 
@@ -149,7 +159,7 @@ export function buildCanonicalPaperCandidatePerformance(input: CanonicalPaperCan
 
   const startedAt = periods[0]!.periodStartAt;
   const endedAt = periods.at(-1)!.periodEndAt;
-  const fills = candidateFills(candidateId, datasetId, startedAt, endedAt, input.account);
+  const fills = candidateFills(candidateId, datasetId, periods, input.account);
   const executionQuality = executionQualityScore(fills, input.account, input.executionQualityPolicy);
   if (fills.length === 0 || executionQuality == null) return undefined;
 
