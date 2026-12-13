@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261213-NOW-TOP-LAYOUT
+title: "지금: sphere first, then the big market number and stage line (구체B mock order)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner sent the 구체B mock on the phone and asked why the app does not look like it."
+cause: "Only the bottom of 지금 had been replaced step by step. The top still held the old headline, the 판단·오늘 number with its sparkline and the dim sphere below them, so the app never matched the mock order."
+scope:
+  - apps/mobile/src/instrumentNow.tsx
+  - apps/mobile/src/nowStageLine.tsx
+  - tests (7 source pins moved to the new order)
+change: "지금 = status chip, optional banner (only when stale, connecting or halted), larger sphere (max 340), the stage line. The big headline, the 판단·오늘 odometer, the count note and its sparkline are removed (the stage line already shows 판단 0 · 막힘). The lit line of the stage line now runs up to the stopped stage."
+verification: "tsc build; tests/mobile-*.test.js 1013 pass; lint:mobile PASS. Device rendering NOT verified. Not done: the mock's logo row and the thin numeral weight."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no value is invented, unknown stays unknown."
