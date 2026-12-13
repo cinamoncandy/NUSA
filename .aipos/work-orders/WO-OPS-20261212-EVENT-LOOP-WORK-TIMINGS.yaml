@@ -1,0 +1,26 @@
+id: WO-OPS-20261212-EVENT-LOOP-WORK-TIMINGS
+title: "Measure synchronous SQLite work per label and per active operation (18.3-2, 18.3-4)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/runtime-hardening-18-3
+authority_impact: none
+owner_approval: "2026-12-12 owner directive 18.3 (Claude): 'measure the real synchronous SQLite bottleneck per job' and 'compare the resource use of collection, materialize and manifest work'"
+objective: "The 2026-12-12 /health evidence shows every steady-state stall happened during a gap-fill run, 66 of 78 inside a synchronous research-store read, but not how long reads take or how gap-fill reads compare with manifest or experiment reads. Record cumulative timings of every measured synchronous segment (count, total, max, and counts over 50/250/1000 ms), split by its own fixed label and by the async operation active around it, and expose them on /health as whole numbers under fixed labels."
+scope:
+  - "apps/cloud/src/eventLoopStallMonitor.ts: EventLoopWorkTracker.workTimings() (cumulative, bounded to 5 x 6 fixed label pairs); per-sample stall attribution unchanged."
+  - "apps/cloud/src/runtime.ts: adds eventLoopWorkTimings to the runtime liveness snapshot."
+  - "apps/cloud/src/server.ts: /health keeps only fixed label pairs with six non-negative safe integers each; anything else is dropped."
+  - "tests/cloud-event-loop-work-timings.test.js (new)."
+exclusions:
+  - "No change to what is measured as a stall, to labels, to research, gap-fill, manifest or trading behaviour, or to any timer. No market, time or identifier data is exposed. No release or restart is requested here."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change; /health loses eventLoopWorkTimings."
+verification_commands:
+  - node --test tests/cloud-event-loop-work-timings.test.js tests/cloud-event-loop-stall-monitor.test.js tests/cloud-runtime-liveness-health.test.js
+  - node --test tests/cloud-*.test.js
+residual: "Numbers appear only after a release, which is owner-run. Overlaps the stale Codex draft #3512 (a revert of #3509) in eventLoopStallMonitor.ts; if #3512 is ever merged this change must be rebased."
