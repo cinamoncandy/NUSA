@@ -244,7 +244,7 @@ test("external committed control stop vetoes the same executable BUY through hyd
   const { SqliteControlPlaneStore } = require("../dist/packages/storage/src/controlPlaneStore.js");
   const { TransactionalControlCommandService } = require("../dist/apps/cloud/src/transactionalControlCommandService.js");
   const { directory, filename } = tempDbPath();
-  const token = "control-stop-isolated-paper-runtime-test-token-padding";
+  const token = require("node:crypto").randomBytes(32).toString("hex");
   const writer = new SqliteDatabase(filename);
   const service = new TransactionalControlCommandService(new SqliteControlPlaneStore(writer),
     () => ({ healthy: true, observedAt: 100 }));
