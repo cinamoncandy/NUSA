@@ -112,3 +112,14 @@ test("source pin (구체B, 2026-12-13): 지금 is banner (attention only) -> sph
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
   assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; every stage unknown (—) while blocked");
 });
+
+test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {
+  const { buildNowScreen } = require("../dist/apps/mobile/src/nowScreenModel.js");
+  const base = { phase: "RECOVERING", phaseHeadline: "x", phaseDetail: "y", staleLabel: "마지막 확인 19분 전", equity: null, totalPnl: null, startingEquity: null, orderReasonText: null, whyLines: [], decisionCount: null, paperOrderCount: null, fillCount: null };
+  const reconnecting = buildNowScreen({ ...base, reconnecting: true });
+  assert.equal(reconnecting.headline, "다시 연결하는 중이에요");
+  assert.match(reconnecting.sub, /곧 새 값으로 바뀌어요/);
+  assert.equal(reconnecting.dim, true, "the values stay dimmed; they are still old");
+  const plain = buildNowScreen({ ...base });
+  assert.equal(plain.headline, "최근 값을 보여주고 있어요");
+});
