@@ -23,14 +23,7 @@ export class TransactionalControlCommandService {
 
   public execute(now: number, request: ControlCommandRequest): ControlCommandResult {
     return this.store.transaction(() => {
-      const persisted = this.store.load();
-      if (persisted == null) throw new Error("control plane is not initialized");
-
-      const records = this.store.listAuditRecords();
-      const replayed = replayControlAuditLedger(records);
-      if (replayed.ledgerHash !== persisted.ledgerHash) throw new Error("control audit ledger hash does not match runtime state");
-      if (replayed.mode !== persisted.runtime.mode) throw new Error("control audit mode does not match runtime state");
-      if (replayed.killSwitchActive !== persisted.runtime.killSwitchActive) throw new Error("control audit kill-switch state does not match runtime state");
+      const { persisted, records, replayed } = this.verifiedState();
 
       const result = processControlCommand({
         now,
@@ -50,12 +43,20 @@ export class TransactionalControlCommandService {
   }
 
   public verifyPersistedState(): ControlRuntimeSnapshot {
+    return this.verifiedState().persisted.runtime;
+  }
+
+  private verifiedState() {
     const persisted = this.store.load();
     if (persisted == null) throw new Error("control plane is not initialized");
-    const replayed = replayControlAuditLedger(this.store.listAuditRecords());
+    const records = this.store.listAuditRecords();
+    const replayed = replayControlAuditLedger(records);
     if (replayed.ledgerHash !== persisted.ledgerHash) throw new Error("control audit ledger hash does not match runtime state");
     if (replayed.mode !== persisted.runtime.mode) throw new Error("control audit mode does not match runtime state");
     if (replayed.killSwitchActive !== persisted.runtime.killSwitchActive) throw new Error("control audit kill-switch state does not match runtime state");
-    return persisted.runtime;
+    if (replayed.lastAcceptedCommandAt === null || replayed.lastAcceptedCommandAt !== persisted.runtime.lastAcceptedCommandAt) {
+      throw new Error("control audit command timestamp unverifiable or inconsistent with runtime state");
+    }
+    return { persisted, records, replayed };
   }
 }

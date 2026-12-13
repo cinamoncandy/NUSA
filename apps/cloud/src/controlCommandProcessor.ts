@@ -46,6 +46,7 @@ const audit = (
   deviceId: request.deviceId.trim(),
   type: request.type,
   status,
+  issuedAt: request.issuedAt,
   decidedAt: now,
   reason,
   resultingMode: runtime.mode,
