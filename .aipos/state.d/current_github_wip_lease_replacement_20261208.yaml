@@ -1,0 +1,27 @@
+current_github_wip_lease_replacement_20261208:
+  work_order: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
+  status: READY_FOR_REVIEW_CANDIDATE_DISABLED
+  branch: codex/github-wip-lease-replacement-20261208
+  pull_request: 3492
+  implementation_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a
+  test_integrity_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a
+  base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
+  base_reconvergence: "2026-12-13: merge-tree against main 1fb70548489e0980fbee70a15ddf86f3dbd965fd is clean; no conflict and no overlapping contract change."
+  owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
+  recovery_scope_approval: "2026-12-13: OWNER approved limited recovery at PR #3492 HEAD d69cccdabb8e2645522459e6bb1c75ec52a58733, comment #7670629270; scope remains limited, with no merge, activation, deployment, or PAPER operation; expires 2026-12-14T10:33:21Z."
+  recovery_implementer: "Codex is the sole active implementer per OWNER comment #7671046542, superseding Claude; no concurrent recovery edits; expires 2026-12-14T10:33:21Z."
+  recovery_base_head: 1a118dc925407f36afd09ffe08b958477820df04
+  scope: "Manual GitHub Actions status/claim/renew/release with one-time bootstrap plus marker ref, fixed 2-slot cap, 1-hour TTL, AES-256-GCM request-ID idempotency bounded by encrypted issuedAt (7-day max age, 5-minute future skew), non-force Git-ref compare-and-swap, 7000 warning / 7680 claim limit / 8192 hard cap with 512 renew-release-reserved slots, expired-receipt compaction, and read-only activation preflight. Requests past their validity window fail closed before receipt lookup or execution. Existing Cloudflare coordinator and callers remain unchanged."
+  validation: "Historical baseline at implementation commit 24eaa2dc3671450df2912693f2e2e55fb86d1fa6 and test-integrity commit 146e143e8b2d239a5728ea7b7fc1d72f352f0db9: 43/43 focused tests and listed validators passed. It predates the current request-expiry and safe-compaction revision; it is not current-head verification."
+  ci_failure_recovered: "Exact-head CI at 20dd0eedb7a535a3e4028872b59f4a59ffc2245f failed only in validation's security gate: '1 secret findings' from a token-named test constant holding a credential-shaped literal. The gate is otherwise green (guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, coverage-ui-e2e PASS); the dependent test job failed solely because it requires validation success. Fixed in 146e143e8b2d239a5728ea7b7fc1d72f352f0db9 without weakening the scanner."
+  hardening: "Adds a nusa-wip-lease-bootstrap marker ref so deleting the state ref fails closed, rolls back a partial bootstrap, reserves up to 512 receipt slots for renew/release, bounds encrypted request validity to seven days with five-minute future skew, compacts receipts only after every corresponding request has expired, rejects out-of-order receipts, and requires PASS from the activation preflight to verify rulesets, non-owner environment reviewer with self-review prevented/no admin bypass, exact-main custom policy, secret name, no bootstrap variable, workflow on main, and exact ref-pair status/identity before mutation."
+  independent_review: "Pending. Prior review covered d84444075f0db45ea5ec35916202525f6db23734 only; the current hardening is unreviewed. The author account cannot supply the required non-author review."
+  exact_head_ci: "Historical PASS at `e48b337eb5b1bb9220210b02882c3ca1fbdddffd`, GitHub CI run 49104779771: 8 jobs success, 2 skipped, 0 failed. It does not validate the current receipt-expiry implementation commit 19c53bfcbd12ff73ccd494f278c53cc14299b23a; exact-head CI is pending."
+  recovery_follow_up: "Implementation commit 19c53bfcbd12ff73ccd494f278c53cc14299b23a adds bounded request expiry and expiry-safe receipt compaction. Local focused tests: 37/37 PASS; syntax, action pin, workflow authority-map, YAML parsing, and diff checks pass. Exact-head CI and fresh non-author review remain pending. PR remains Draft and mutation disabled."
+  mutation_enabled: false
+  live_claim_created: false
+  state_ref_created: false
+  bootstrap_marker_created: false
+  activation_preflight_run: false
+  next: "Push the current implementation to PR #3492, confirm exact-head CI, then obtain fresh non-author validation. Keep Draft and mutation disabled; activation, bootstrap, claims, and PAPER use remain separately gated."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
