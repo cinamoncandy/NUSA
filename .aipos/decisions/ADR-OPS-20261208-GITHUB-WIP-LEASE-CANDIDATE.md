@@ -1,6 +1,6 @@
 # ADR-OPS-20261208: GitHub-native WIP/Lease candidate
 
-**Status:** OWNER-APPROVED IMPLEMENTATION CANDIDATE, 2026-12-08. This does not authorize activation, shadow use, cutover, merge, release, deployment, or branch-protection changes. A 2026-12-13 owner decision limited further work to hardening this candidate on PR #3492: bootstrap re-entry, receipt saturation, state-ref deletion and force-update preconditions, environment preflight, and work-order/HEAD alignment.
+**Status:** OWNER-APPROVED IMPLEMENTATION CANDIDATE, 2026-12-08. The limited recovery on PR #3492 is assigned to Codex as sole implementer by OWNER comment #7671046542, superseding the earlier Claude assignment. Scope and expiry remain those of approval #7670629270 (through 2026-12-14T10:33:21Z). This does not authorize activation, shadow use, cutover, merge, release, deployment, or branch-protection changes.
 
 ## Decision
 
@@ -26,14 +26,14 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 ## Receipt capacity and recovery
 
 - Status exposes the receipt count and an early warning beginning at 7,000 of 8,192 records.
-- Claims may append only while at least 512 slots stay free. At the 7,680 boundary a claim first reclaims old inactive receipts down to the boundary and fails closed if none are safely reclaimable. A full claim history can therefore never prevent an owner from renewing or releasing a live lease, and claims are not permanently blocked once receipts age out.
-- At the 8,192 hard cap, renew/release reclaim only the oldest receipts whose lease is not active and that are at least seven days old, and increment the persisted `compactedReceipts` counter. If no receipt is safely reclaimable, the mutation fails closed with `RECEIPT_CAPACITY_REACHED`.
-- The idempotency window is therefore the retained receipts. The status view discloses how many receipts were compacted, so the loss is never silent. Active-lease receipts are never evicted.
+- Claims stop at 7,680 receipts, reserving up to 512 slots for renew and release. No receipt is evicted or compacted. Once the 8,192 hard cap is reached, every new mutation fails closed with `RECEIPT_CAPACITY_REACHED`.
+- Preserving every request-ID receipt keeps idempotency history intact; it never silently expires. Recovery from capacity exhaustion requires a separately reviewed, owner-approved migration and must not reset or compact the live state in place.
+- Status reports receipt count and capacity; `compactedReceipts` remains zero for this non-evicting contract.
 - Recovery still must not delete or reset the state ref. A separately reviewed migration must disable mutation, capture the exact ref SHA, decrypt and validate state with the old key, retain still-active leases, create a new key, re-encrypt state, and update by non-force compare-and-swap. Verify the new state before replacing the environment secret; retire the old key so old request envelopes cannot be replayed. This candidate does not include or authorize that migration tool.
 
 ## Activation preflight
 
-- `scripts/github-wip-lease-preflight.js` is read-only and run by the owner before activation. It verifies an active branch ruleset covering both coordination refs with `deletion` and `non_fast_forward` rules, an environment with required reviewers, `can_admins_bypass=false`, and a main-only deployment policy, the environment key secret name, the absence of a leftover bootstrap variable, the workflow on `main`, and state/marker ref consistency.
+- `scripts/github-wip-lease-preflight.js` is read-only and run by the owner before activation. It verifies an active branch ruleset covering both coordination refs with `deletion` and `non_fast_forward` rules, an environment with at least one non-owner user or team reviewer, `prevent_self_review=true`, `can_admins_bypass=false`, and a custom deployment allowlist containing exactly the `main` branch, the environment key secret name, the absence of a leftover bootstrap variable, the workflow on `main`, and state/marker refs only when each read returns a valid matching ref plus SHA (present) or explicit 404 (absent). API errors, malformed identities, and one-sided refs fail closed.
 - It runs locally with a repository-admin read token supplied in `GITHUB_TOKEN`. That token is more privileged than the workflow token and must never be committed, logged, or echoed. The workflow token cannot read rulesets or environment secrets, which is why the check is owner-run rather than an in-workflow step.
 - Mutation additionally requires `NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true`, set only after the preflight returns PASS. A missing or false value fails closed with `ACTIVATION_PREFLIGHT_REQUIRED`.
 - Because a workflow that references a missing environment makes GitHub create it implicitly without protection, no dispatch, not even `status`, may occur before the protected environment exists and the preflight passes.
@@ -41,7 +41,7 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 
 ## Key lifecycle and confidentiality
 
-- Before any later rehearsal or activation, the owner must generate a random 32-byte key locally, keep a protected backup, create an active branch ruleset covering both coordination refs with deletion and non-fast-forward rules, create the nusa-wip-lease-state environment with required reviewers, `can_admins_bypass=false`, and a main-only deployment policy, configure the environment secret, run the activation preflight to PASS, then set NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true. None of these setup actions occur in this implementation candidate.
+- Before any later rehearsal or activation, the owner must generate a random 32-byte key locally, keep a protected backup, create an active branch ruleset covering both coordination refs with deletion and non-fast-forward rules, create the nusa-wip-lease-state environment with a non-triggering user/team reviewer, `prevent_self_review=true`, `can_admins_bypass=false`, and a custom deployment allowlist containing only `main`, configure the environment secret, run the activation preflight to PASS, then set NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true. None of these setup actions occur in this implementation candidate.
 - Required environment reviewers who are not the triggering actor are mandatory, and GitHub forbids the actor that started a run from approving its own deployment. With only one maintainer identity, activation cannot complete; a second trusted maintainer identity is required both for the non-author review and for environment approval. Admin bypass must stay disabled, or that identity check is meaningless.
 - Never put the key or plaintext lease details in source control, PR text, issues, workflow inputs, or public logs. Prepare and decrypt envelopes locally with the CLI helper; only the ciphertext crosses the GitHub Actions interface.
 - Key loss makes existing state unreadable. Key rotation requires a separately reviewed owner-controlled decrypt/re-encrypt migration; replacing the secret in place is not a recovery procedure.

@@ -131,12 +131,22 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
   // 6. The state ref and its bootstrap marker must be consistently absent or present.
   const stateRef = await request(`/git/ref/heads/${STATE_BRANCH}`);
   const markerRef = await request(`/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`);
-  const statePresent = stateRef.status === 200;
-  const markerPresent = markerRef.status === 200;
-  record("state-ref-pair", statePresent === markerPresent,
-    statePresent === markerPresent
-      ? (statePresent ? "state ref and bootstrap marker both present" : "neither ref exists yet; first claim must bootstrap")
-      : `one-sided refs: state=${stateRef.status} marker=${markerRef.status}`);
+  function verifiedRef(response, expectedRef) {
+    if (response.status === 404) return "ABSENT";
+    if (response.status !== 200
+      || response.value?.ref !== expectedRef
+      || !/^[a-f0-9]{40}$/.test(response.value?.object?.sha ?? "")) return null;
+    return "PRESENT";
+  }
+  const stateStatus = verifiedRef(stateRef, `refs/heads/${STATE_BRANCH}`);
+  const markerStatus = verifiedRef(markerRef, `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`);
+  const pairVerified = stateStatus !== null && markerStatus !== null && stateStatus === markerStatus;
+  const pairDetail = stateStatus === null || markerStatus === null
+    ? `ref status or identity unverified: state=${stateRef.status}, marker=${markerRef.status}`
+    : pairVerified
+      ? (stateStatus === "PRESENT" ? "state ref and bootstrap marker both present" : "neither ref exists yet; first claim must bootstrap")
+      : `one-sided refs: state=${stateStatus}, marker=${markerStatus}`;
+  record("state-ref-pair", pairVerified, pairDetail);
 
   const status = checks.every((check) => check.status === "PASS") ? "PASS" : "FAIL";
   return { status, environment, checks };

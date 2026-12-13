@@ -203,3 +203,32 @@ for (const [label, change] of [
     assert.equal(result.status, "FAIL");
   });
 }
+
+test("preflight fails closed when ref reads are unavailable or malformed", async () => {
+  const normalFetch = preflightFetch(preflightRoutes());
+  const unavailable = async (url, init) => {
+    const parsed = new URL(url);
+    const key = `${init.method} ${parsed.pathname}${parsed.search}`;
+    if (key === STATE_REF || key === MARKER_REF) {
+      return new Response("{}", { status: 500, headers: { date: DATE } });
+    }
+    return normalFetch(url, init);
+  };
+  const unavailableResult = await runPreflight({ token: fakeAuthValue, fetchImpl: unavailable });
+  assert.equal(unavailableResult.status, "FAIL");
+  assert.equal(unavailableResult.checks.find((check) => check.id === "state-ref-pair").status, "FAIL");
+
+  const malformedRef = async (url, init) => {
+    const parsed = new URL(url);
+    const key = `${init.method} ${parsed.pathname}${parsed.search}`;
+    if (key === STATE_REF) {
+      return new Response(JSON.stringify({ ref: "refs/heads/unexpected", object: { sha: "a".repeat(40) } }), {
+        status: 200, headers: { date: DATE },
+      });
+    }
+    return normalFetch(url, init);
+  };
+  const malformedResult = await runPreflight({ token: fakeAuthValue, fetchImpl: malformedRef });
+  assert.equal(malformedResult.status, "FAIL");
+  assert.equal(malformedResult.checks.find((check) => check.id === "state-ref-pair").status, "FAIL");
+});

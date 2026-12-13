@@ -16,7 +16,6 @@ const MAX_RECEIPTS = 8_192;
 const CLAIM_RECEIPT_LIMIT = 7_680;
 const RECEIPT_RESERVED_SLOTS = MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT;
 const RECEIPT_WARNING_THRESHOLD = 7_000;
-const RECEIPT_COMPACTION_MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CANONICAL_OWNER = "cinamoncandy";
 const ENCRYPTION_SECRET_NAME = "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY";
 const ENVELOPE_VERSION = 1;
@@ -195,25 +194,6 @@ function normalizeConflictKeys(value) {
   return unique;
 }
 
-function receiptIsEvictable(receipt, activeLeaseIds, now) {
-  return !activeLeaseIds.has(receipt.leaseId)
-    && now - receipt.recordedAt >= RECEIPT_COMPACTION_MIN_AGE_MS;
-}
-
-function compactOldestTerminalReceipts(receipts, activeLeaseIds, now, required) {
-  if (required <= 0) return { receipts, evicted: 0 };
-  const kept = [];
-  let evicted = 0;
-  for (const receipt of receipts) {
-    if (evicted < required && receiptIsEvictable(receipt, activeLeaseIds, now)) {
-      evicted += 1;
-      continue;
-    }
-    kept.push(receipt);
-  }
-  return { receipts: kept, evicted };
-}
-
 function validateState(value, now) {
   if (!validTimestamp(now)) fail("TRUSTED_CLOCK_INVALID");
   if (!hasExactKeys(value, ["schemaVersion", "generation", "updatedAt", "activeLeases", "receipts", "compactedReceipts"])) fail("STATE_SCHEMA_INVALID");
@@ -376,26 +356,8 @@ function applyOperation(state, input, now, expectedOwner) {
     return { changed: pruned, state: next, receipt: previous, replayed: true };
   }
 
-  let retainedReceipts = state.receipts;
-  let compactedReceipts = state.compactedReceipts;
-  if (request.operation === "claim" && retainedReceipts.length >= CLAIM_RECEIPT_LIMIT) {
-    // A claim may reclaim old inactive receipts, but it may never borrow the slots reserved
-    // for renew and release. If nothing is old enough to evict, the claim fails closed.
-    const activeLeaseIds = new Set(activeLeases.map((lease) => lease.leaseId));
-    const required = retainedReceipts.length - CLAIM_RECEIPT_LIMIT + 1;
-    const compaction = compactOldestTerminalReceipts(retainedReceipts, activeLeaseIds, now, required);
-    if (compaction.evicted < required) fail("RECEIPT_CAPACITY_REACHED");
-    retainedReceipts = compaction.receipts;
-    compactedReceipts += compaction.evicted;
-  }
-  if (retainedReceipts.length >= MAX_RECEIPTS) {
-    const activeLeaseIds = new Set(activeLeases.map((lease) => lease.leaseId));
-    const required = retainedReceipts.length - MAX_RECEIPTS + 1;
-    const compaction = compactOldestTerminalReceipts(retainedReceipts, activeLeaseIds, now, required);
-    if (compaction.evicted < required) fail("RECEIPT_CAPACITY_REACHED");
-    retainedReceipts = compaction.receipts;
-    compactedReceipts += compaction.evicted;
-  }
+  if (request.operation === "claim" && state.receipts.length >= CLAIM_RECEIPT_LIMIT) fail("RECEIPT_CAPACITY_REACHED");
+  if (state.receipts.length >= MAX_RECEIPTS) fail("RECEIPT_CAPACITY_REACHED");
 
   let nextLeases = activeLeases;
   let result = "REFUSED_EXPIRED_OR_UNKNOWN";
@@ -444,8 +406,8 @@ function applyOperation(state, input, now, expectedOwner) {
     generation: state.generation + 1,
     updatedAt: now,
     activeLeases: nextLeases,
-    receipts: addReceipt(retainedReceipts, receipt),
-    compactedReceipts,
+    receipts: addReceipt(state.receipts, receipt),
+    compactedReceipts: state.compactedReceipts,
   };
   validateState(next, now);
   if (Buffer.byteLength(serializeState(next), "utf8") > MAX_STATE_BYTES) fail("STATE_TOO_LARGE_OR_INVALID");
@@ -476,14 +438,12 @@ module.exports = {
   CLAIM_RECEIPT_LIMIT,
   RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
-  RECEIPT_COMPACTION_MIN_AGE_MS,
   MAX_STATE_BYTES,
   STATE_BRANCH,
   STATE_PATH,
   BOOTSTRAP_MARKER_BRANCH,
   STATE_SCHEMA_VERSION,
   applyOperation,
-  compactOldestTerminalReceipts,
   decryptJson,
   encryptJson,
   emptyState,

@@ -13,7 +13,6 @@ const {
   MAX_ACTIVE_CLAIMS,
   MAX_ENCRYPTED_TEXT_BYTES,
   MAX_RECEIPTS,
-  RECEIPT_COMPACTION_MIN_AGE_MS,
   RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
   STATE_BRANCH,
@@ -46,8 +45,7 @@ function claim(requestId, workItem, branch, conflictKeys = [`task:${workItem}`])
   return { operation: "claim", requestId: String(requestId), actor: OWNER, workItem, branch, conflictKeys };
 }
 
-function oldTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
-  const recordedAt = BASE_TIME - RECEIPT_COMPACTION_MIN_AGE_MS - 1;
+function terminalReceipts(count, leaseIdFor = (index) => String(index + 1), recordedAt = BASE_TIME) {
   return Array.from({ length: count }, (_, index) => ({
     requestId: String(index + 1),
     requestHash: "a".repeat(64),
@@ -58,8 +56,9 @@ function oldTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
   }));
 }
 
-function recentTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
-  return oldTerminalReceipts(count, leaseIdFor).map((receipt) => ({ ...receipt, recordedAt: BASE_TIME }));
+function oldTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
+  const olderThanSevenDays = BASE_TIME - 8 * 24 * 60 * 60 * 1000;
+  return terminalReceipts(count, leaseIdFor, olderThanSevenDays);
 }
 
 function capacityState(receipts) {
@@ -253,7 +252,7 @@ test("state schema rejects extra fields, invalid timestamps, and more than the c
 });
 
 test("claims never borrow the receipt slots reserved for renew and release", () => {
-  const state = capacityState(recentTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+  const state = capacityState(terminalReceipts(CLAIM_RECEIPT_LIMIT));
   assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
   assert.throws(() => applyOperation(state, claim(90001, "WO-OPS-NEW", "codex/new", ["task:new"]), BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
   const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
@@ -265,40 +264,40 @@ test("claims never borrow the receipt slots reserved for renew and release", () 
   assert.equal(released.state.activeLeases.length, 0);
 });
 
-test("a claim at the reserved boundary reclaims only old inactive receipts", () => {
-  const state = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
-  const claimed = applyOperation(state, claim(90004, "WO-OPS-RECLAIM", "codex/reclaim", ["task:reclaim"]), BASE_TIME, OWNER);
-  assert.equal(claimed.receipt.result, "CLAIMED");
-  assert.equal(claimed.state.compactedReceipts, 1);
-  assert.equal(claimed.state.receipts.length, CLAIM_RECEIPT_LIMIT);
-  assert.equal(claimed.state.receipts[0].requestId, "2");
-  assert.equal(claimed.state.receipts.at(-1).requestId, "90004");
-  assert.equal(MAX_RECEIPTS - claimed.state.receipts.length, RECEIPT_RESERVED_SLOTS);
+test("claims fail at the reserve boundary without evicting old receipt history", () => {
+  const claimBoundary = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+  const beforeClaim = structuredClone(claimBoundary);
+  assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
+  assert.throws(
+    () => applyOperation(claimBoundary, claim(90004, "WO-OPS-BOUNDARY", "codex/boundary", ["task:boundary"]), BASE_TIME, OWNER),
+    /RECEIPT_CAPACITY_REACHED/,
+  );
+  assert.deepEqual(claimBoundary, beforeClaim);
 });
 
-test("hard-cap renew and release compact only old terminal receipts and count them", () => {
-  const receipts = oldTerminalReceipts(MAX_RECEIPTS);
-  receipts[0] = { requestId: "99999", requestHash: "a".repeat(64), operation: "renew", leaseId: "90000", result: "RENEWED", recordedAt: receipts[0].recordedAt };
-  const state = capacityState(receipts);
-  const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
-  assert.equal(renewed.receipt.result, "RENEWED");
-  assert.equal(renewed.state.receipts.length, MAX_RECEIPTS);
-  assert.equal(renewed.state.compactedReceipts, 1);
-  assert.equal(renewed.state.receipts[0].requestId, "99999");
-  assert.equal(renewed.state.receipts.some((receipt) => receipt.requestId === "1"), false);
-  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
-  assert.equal(released.receipt.result, "RELEASED");
-  assert.equal(released.state.compactedReceipts, 2);
-  assert.equal(released.state.receipts.length, MAX_RECEIPTS);
+test("renew and release fail closed at hard cap without evicting old receipt history", () => {
+  const hardCap = capacityState(oldTerminalReceipts(MAX_RECEIPTS));
+  const beforeHardCap = structuredClone(hardCap);
+  assert.throws(
+    () => applyOperation(hardCap, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER),
+    /RECEIPT_CAPACITY_REACHED/,
+  );
+  assert.throws(
+    () => applyOperation(hardCap, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER),
+    /RECEIPT_CAPACITY_REACHED/,
+  );
+  assert.deepEqual(hardCap, beforeHardCap);
+  assert.equal(hardCap.receipts.length, MAX_RECEIPTS);
+  assert.equal(hardCap.compactedReceipts, 0);
 });
 
-test("hard-cap mutation fails closed when no receipt is safely evictable", () => {
-  const state = capacityState(oldTerminalReceipts(MAX_RECEIPTS, () => "90000"));
+test("hard-cap mutation fails closed without evicting terminal receipts", () => {
+  const state = capacityState(terminalReceipts(MAX_RECEIPTS, () => "90000"));
   assert.throws(() => applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
   assert.throws(() => applyOperation(state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
 });
 
-test("state schema requires the compaction counter and non-decreasing receipt time", () => {
+test("state schema keeps the compaction compatibility counter and non-decreasing receipt time", () => {
   const state = applyOperation(emptyState(), claim(90501, "WO-OPS-SCHEMA", "codex/schema"), BASE_TIME, OWNER).state;
   assert.equal(state.schemaVersion, STATE_SCHEMA_VERSION);
   assert.equal(state.compactedReceipts, 0);
