@@ -8,7 +8,7 @@ import {
 } from "./navigationContract";
 import { useTheme } from "./ThemeProvider";
 import { visualSystem } from "./visualSystem";
-import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
+import { aiIslandPalette, readableFont, spherePalette } from "./designSystem";
 import { TabIcon } from "./tabIcons";
 import { GlassBlur } from "./glassBlur";
 import { GlassEdge } from "./aiKit";
@@ -54,13 +54,12 @@ export function PrimaryNavigation({
             onPress={() => onNavigate(destination)}
             style={({ pressed }) => [
               styles.item,
-              { backgroundColor: active ? aiIslandPalette.navActive : "transparent", borderColor: active ? aiIslandPalette.navEdge : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
+              { backgroundColor: active ? spherePalette.white : "transparent", borderColor: "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
             ]}
             testID={`tab-${destination}`}
           >
-            <View style={[styles.indicator, { backgroundColor: active ? latticePalette.ice : ui.color.border, opacity: active ? 1 : 0 }]} />
-            <TabIcon destination={destination} active={active} muted={ui.color.textMuted} />
-            <Text numberOfLines={1} style={[styles.label, { color: active ? ui.color.text : ui.color.textMuted }, active && styles.activeLabel]}>
+            <TabIcon destination={destination} active={active} muted={active ? spherePalette.ink : ui.color.textMuted} />
+            <Text numberOfLines={1} style={[styles.label, { color: active ? spherePalette.ink : ui.color.textMuted }, active && styles.activeLabel]}>
               {primaryDestinationDisplayLabels[destination]}
             </Text>
           </Pressable>;
@@ -77,8 +76,6 @@ const styles = StyleSheet.create({
   navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: NAV_RADIUS, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
   item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: NAV_RADIUS - 8, borderWidth: StyleSheet.hairlineWidth },
-  // The selected tab is marked by one lit node (a small ice dot), like a node of the sphere.
-  indicator: { height: 5, width: 5, borderRadius: 999 },
   label: { fontSize: readableFont(11), fontWeight: "600" },
   activeLabel: { fontWeight: "700" },
 });
