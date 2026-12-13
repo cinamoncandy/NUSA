@@ -3,14 +3,14 @@ current_github_wip_lease_replacement_20261208:
   status: READY_FOR_REVIEW_CANDIDATE_DISABLED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
-  implementation_commit: dbcee285df07e7a5f7121968bdf0cd5392544904
+  implementation_commit: 24eaa2dc3671450df2912693f2e2e55fb86d1fa6
   base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
   base_reconvergence: "2026-12-13: merge-tree against main 1fb70548489e0980fbee70a15ddf86f3dbd965fd is clean; no conflict and no overlapping contract change."
   owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
   recovery_scope_approval: "2026-12-13: owner selected the formal independent-verification path and limited recovery work to PR #3492 hardening; no merge, activation, deployment, or PAPER operation."
   scope: "Manual GitHub Actions status/claim/renew/release with a one-time bootstrap plus marker ref, fixed 2-slot cap, 1-hour TTL, encrypted request-ID idempotency, non-force Git-ref compare-and-swap, AES-256-GCM payloads, 7000 warning / 7680 claim limit / 8192 hard cap with 512 renew-release-reserved slots and bounded seven-day compaction, plus a read-only activation preflight. Existing Cloudflare coordinator and callers remain unchanged."
-  validation: "Implementation commit dbcee285df07e7a5f7121968bdf0cd5392544904: focused tests 41/41 PASS on Node 24.18.0; all five preflight constituent scripts PASS directly; AIPOS strict YAML 942 files, workflow authority map (58), action pins, syntax, and diff checks PASS. Full validate:full/build/full tests not run."
-  hardening: "Adds a nusa-wip-lease-bootstrap marker ref so deleting the state ref fails closed, rolls back a partial bootstrap, reserves 512 receipt slots for renew/release, compacts only inactive receipts older than seven days at the hard cap, rejects out-of-order receipts, and requires a PASS activation preflight before mutation."
+  validation: "Implementation commit 24eaa2dc3671450df2912693f2e2e55fb86d1fa6: focused tests 43/43 PASS on Node 24.18.0; all five preflight constituent scripts PASS directly; AIPOS strict YAML 942 files, workflow authority map (58), action pins, syntax, and diff checks PASS. Full validate:full/build/full tests not run."
+  hardening: "Adds a nusa-wip-lease-bootstrap marker ref so deleting the state ref fails closed, rolls back a partial bootstrap, reserves 512 receipt slots for renew/release while letting claims reclaim only old inactive receipts, reclaims only inactive receipts older than seven days at the hard cap, rejects out-of-order receipts, and requires a PASS activation preflight (ruleset, environment reviewers with no admin bypass, main-only policy, secret name, no leftover bootstrap variable, workflow on main, ref pair) before mutation."
   independent_review: "Pending. Prior review covered d84444075f0db45ea5ec35916202525f6db23734 only; the current hardening is unreviewed. The author account cannot supply the required non-author review."
   exact_head_ci: "Pending on the pushed hardening head; earlier checks at ee9a50a22b26180fa59d6e9aa50f8df2b1e2d179 are superseded."
   mutation_enabled: false
