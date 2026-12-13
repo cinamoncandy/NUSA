@@ -40,6 +40,22 @@ export type EventLoopStallWorkName = typeof EVENT_LOOP_STALL_WORK_NAMES[number];
 export type EventLoopActiveWorkName = typeof EVENT_LOOP_ACTIVE_WORK_NAMES[number];
 const isEventLoopWorkName = (value: unknown): value is EventLoopWorkName => typeof value === "string" && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(value);
 
+/**
+ * Cumulative timing of measured synchronous segments since start, split by the segment's own label and by the async operation that was
+ * active when it ran (so a research-store read during a gap-fill run is told apart from one during a manifest build). Whole numbers only;
+ * the label sets are fixed, so this is bounded (5 x 6 entries) and safe to expose on /health.
+ */
+export interface EventLoopWorkTiming {
+  readonly count: number;
+  readonly totalMs: number;
+  readonly maxMs: number;
+  /** Segments that took at least 50 ms, 250 ms and 1 000 ms. */
+  readonly over50Ms: number;
+  readonly over250Ms: number;
+  readonly over1000Ms: number;
+}
+export type EventLoopWorkTimings = Readonly<Partial<Record<EventLoopWorkName, Readonly<Partial<Record<EventLoopActiveWorkName, EventLoopWorkTiming>>>>>>;
+
 export interface EventLoopSynchronousWorkSample {
   readonly workName: EventLoopWorkName;
   readonly durationMs: number;
@@ -54,6 +70,8 @@ export interface EventLoopWorkTracker {
   withSynchronousWork<T>(workName: EventLoopWorkName, work: () => T): T;
   /** Returns the longest single synchronous segment since the previous monitor sample and resets the bounded counters. */
   takeSynchronousWorkSample(): EventLoopSynchronousWorkSample | null;
+  /** Cumulative per-label timings since the tracker was created (never reset by samples). */
+  workTimings(): EventLoopWorkTimings;
 }
 
 export function createEventLoopWorkTracker(now: () => number = () => performance.now()): EventLoopWorkTracker {
@@ -66,6 +84,19 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     GAP_FILL_WRITE: 0,
     RESEARCH_STORE_READ: 0,
     OBSERVATION_WRITE: 0,
+  };
+
+  const timings = new Map<string, { count: number; totalMs: number; maxMs: number; over50Ms: number; over250Ms: number; over1000Ms: number }>();
+  const recordTiming = (workName: EventLoopWorkName, activeName: EventLoopActiveWorkName, elapsed: number): void => {
+    const key = `${workName}|${activeName}`;
+    let t = timings.get(key);
+    if (t == null) { t = { count: 0, totalMs: 0, maxMs: 0, over50Ms: 0, over250Ms: 0, over1000Ms: 0 }; timings.set(key, t); }
+    t.count += 1;
+    t.totalMs += elapsed;
+    if (elapsed > t.maxMs) t.maxMs = elapsed;
+    if (elapsed >= 50) t.over50Ms += 1;
+    if (elapsed >= 250) t.over250Ms += 1;
+    if (elapsed >= 1000) t.over1000Ms += 1;
   };
 
   const enter = (workName: EventLoopWorkName): (() => void) => {
@@ -94,6 +125,8 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     withSynchronousWork<T>(workName: EventLoopWorkName, work: () => T): T {
       if (!isEventLoopWorkName(workName)) return work();
       const previousSynchronousWorkName = synchronousWorkName;
+      // The async operation active around this segment (the enclosing synchronous label wins when nested).
+      const activeName: EventLoopActiveWorkName = previousSynchronousWorkName ?? activeWorkName ?? "IDLE";
       synchronousWorkName = workName;
       let startedAt = 0;
       try {
@@ -103,6 +136,7 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
         try {
           const elapsed = now() - startedAt;
           if (Number.isFinite(elapsed) && elapsed > synchronousWorkMs[workName]) synchronousWorkMs[workName] = elapsed;
+          if (Number.isFinite(elapsed) && elapsed >= 0) recordTiming(workName, activeName, elapsed);
         } finally {
           synchronousWorkName = previousSynchronousWorkName;
         }
@@ -119,6 +153,14 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
         synchronousWorkMs[name] = 0;
       }
       return workName == null ? null : Object.freeze({ workName, durationMs });
+    },
+    workTimings() {
+      const out: Partial<Record<EventLoopWorkName, Partial<Record<EventLoopActiveWorkName, EventLoopWorkTiming>>>> = {};
+      for (const [key, t] of timings) {
+        const [workName, activeName] = key.split("|") as [EventLoopWorkName, EventLoopActiveWorkName];
+        (out[workName] ??= {})[activeName] = Object.freeze({ count: t.count, totalMs: Math.round(t.totalMs), maxMs: Math.round(t.maxMs), over50Ms: t.over50Ms, over250Ms: t.over250Ms, over1000Ms: t.over1000Ms });
+      }
+      return Object.freeze(out);
     },
   };
 }
