@@ -18,3 +18,7 @@ current_financial_boundary_659:
     reviewed_head: 68885a8e7edc112c5cc2c8f3b1d9e3edd7f75ba5
     evidence: "Both restored-time and NULL rollback regressions failed before repair. 209 synthetic tests passed after repair."
     boundary: "Hash issuedAt and compare accepted ordering on verification and command execution. Legacy acceptances without issuance block commands. Confirm deployment database history before rollout."
+  legacy_stop:
+    baseline: 74e1817f8ba56b5edb29cda7283686d027dc7159
+    evidence: "Legacy emergency stop failed before insert. 211 synthetic tests passed after repair including rollback, restart, duplicate and resume veto."
+    boundary: "Only execute may append a fresh emergency stop after the last legacy decision with a present plausible stored time. No automatic migration. Initialization and overlay still reject unreconciled history. No production command wiring verified."

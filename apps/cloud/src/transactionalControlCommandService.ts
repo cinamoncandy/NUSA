@@ -23,7 +23,7 @@ export class TransactionalControlCommandService {
 
   public execute(now: number, request: ControlCommandRequest): ControlCommandResult {
     return this.store.transaction(() => {
-      const { persisted, records, replayed } = this.verifiedState();
+      const { persisted, records, replayed } = this.verifiedState(request);
 
       const result = processControlCommand({
         now,
@@ -35,6 +35,10 @@ export class TransactionalControlCommandService {
         }
       });
 
+      if (replayed.lastAcceptedCommandAt === null && (result.status !== "ACCEPTED"
+        || result.audit.type !== "EMERGENCY_STOP" || !result.runtime.killSwitchActive || result.runtime.mode !== "STOPPED")) {
+        throw new Error("legacy control requires an accepted emergency stop");
+      }
       const nextRecords = appendControlAuditEvent(records, result.audit);
       const nextRecord = nextRecords[nextRecords.length - 1];
       this.store.appendAndSave(nextRecord, result.runtime);
@@ -46,7 +50,7 @@ export class TransactionalControlCommandService {
     return this.verifiedState().persisted.runtime;
   }
 
-  private verifiedState() {
+  private verifiedState(request?: ControlCommandRequest) {
     const persisted = this.store.load();
     if (persisted == null) throw new Error("control plane is not initialized");
     const records = this.store.listAuditRecords();
@@ -54,7 +58,15 @@ export class TransactionalControlCommandService {
     if (replayed.ledgerHash !== persisted.ledgerHash) throw new Error("control audit ledger hash does not match runtime state");
     if (replayed.mode !== persisted.runtime.mode) throw new Error("control audit mode does not match runtime state");
     if (replayed.killSwitchActive !== persisted.runtime.killSwitchActive) throw new Error("control audit kill-switch state does not match runtime state");
-    if (replayed.lastAcceptedCommandAt === null || replayed.lastAcceptedCommandAt !== persisted.runtime.lastAcceptedCommandAt) {
+    const stored = persisted.runtime.lastAcceptedCommandAt;
+    if (replayed.lastAcceptedCommandAt === null) {
+      // No snapshot is trusted for reads or resume. Only a fresh stop may
+      // append to an otherwise verified legacy chain, inside execute's transaction.
+      if (request?.type !== "EMERGENCY_STOP" || replayed.lastDecidedAt === undefined
+        || stored === undefined || stored > replayed.lastDecidedAt || request.issuedAt <= replayed.lastDecidedAt) {
+        throw new Error("legacy command timestamp unverifiable");
+      }
+    } else if (replayed.lastAcceptedCommandAt !== stored) {
       throw new Error("control audit command timestamp unverifiable or inconsistent with runtime state");
     }
     return { persisted, records, replayed };
