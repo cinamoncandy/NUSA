@@ -14,9 +14,9 @@ test("기록 and 실거래 sit on the same backdrop as the other tabs (owner scr
   assert.match(read("apps/mobile/src/aiKit.tsx"), /export function AiBackdropFrame/);
 });
 
-test("menu upgrade: lit selected cell, lit top edge, 11 px labels, 56 px cells", () => {
+test("menu bar (구체B): one hairline, 11 px labels, 56 px cells", () => {
   const nav = read("apps/mobile/src/primaryNavigation.tsx");
-  assert.match(nav, /borderTopColor: aiIslandPalette\.navEdge/);
+  assert.match(nav, /borderColor: spherePalette\.navLine/);
   assert.match(nav, /minHeight: 56/);
   assert.match(nav, /fontSize: readableFont\(11\)/);
 });
@@ -37,20 +37,12 @@ test("app icon (구체B): soft lime spot, dot sphere and one lime landing point,
   assert.doesNotMatch(read(`${res}/drawable/ic_nusa_logo_monochrome.xml`), /radial/);
 });
 
-test("glass menu (option B): translucent bar pulled up over the end of the screen, with a real blur layer behind its tint", () => {
+test("menu bar (구체B, owner 2026-12-13): a nearly opaque dark bar, no blur layer, no overlap over the screen above", () => {
   const nav = read("apps/mobile/src/primaryNavigation.tsx");
-  assert.match(nav, /export const NAV_OVERLAP = 30;/);
-  assert.match(nav, /marginTop: -NAV_OVERLAP, zIndex: 2/);
-  assert.doesNotMatch(nav, /frame: \{[^}]*backgroundColor/, "the frame no longer paints an opaque ground");
-  assert.match(nav, /overflow: "hidden"/, "the blur is clipped to the rounded bar");
-  assert.match(nav, /<GlassBlur \/>\n\s*<GlassEdge radius=\{NAV_RADIUS\} \/>\n\s*<View accessibilityRole="tablist"/, "the blur sits behind the tabs");
+  assert.match(nav, /export const NAV_OVERLAP = 0;/);
+  assert.doesNotMatch(nav, /GlassBlur|GlassEdge|navFrost/);
+  assert.match(nav, /backgroundColor: spherePalette\.navBar/);
   const ds = read("apps/mobile/src/designSystem.ts");
-  const m = /navFrost: "rgba\(\d+,\d+,\d+,([0-9.]+)\)"/.exec(ds);
-  assert.ok(m && Number(m[1]) >= 0.4 && Number(m[1]) <= 0.8, "translucent but still readable");
-  const blur = read("apps/mobile/src/glassBlur.tsx");
-  assert.match(blur, /GLASS_BLUR_RADIUS = 16/);
-  assert.match(blur, /pointerEvents="none"/, "the blur never takes touches");
-  assert.ok(16 <= 25, "Android blur radius limit");
-  const pkg = JSON.parse(read("apps/mobile/package.json"));
-  assert.equal(pkg.dependencies["@react-native-community/blur"], "4.4.1", "pinned exactly, owner approved the new native dependency 2026-12-08");
+  const m = /navBar: "rgba\(\d+,\d+,\d+,([0-9.]+)\)"/.exec(ds);
+  assert.ok(m && Number(m[1]) >= 0.9, "nearly opaque, no see-through");
 });
