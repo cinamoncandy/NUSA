@@ -38,6 +38,7 @@ forward_test:
   start: "2026-10-14T00:00:00Z"
   verdict_rule: "INCOMPLETE before 60 forward days; then PASS only if 5-market mean net > 0 after base costs and under 2x costs, >= 20 round trips, >= 3 of 5 markets positive."
   earliest_verdict: "2026-12-13"
+  verdict_2026_12_13: "FAIL. Run 2026-12-13T01:00Z, forward days 60.0, trades 7 (< 20), 5-market mean net -4.32% base and -4.58% under 2x costs, positive markets 0/5 (BTC 0 trades, ETH -6.06%, XRP -9.87%, SOL -5.09%, DOGE -0.58%). Rule, costs and criteria unchanged. REGIME_BREAKOUT N=50 is not eligible for a formal Research experiment. No threshold, risk or runtime change."
 daily_screen_pre_registration:
   script: scripts/offline-daily-screen.js
   committed_before_data_fetch: true
