@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-FILL-CHIP
+title: "체결 chip under the sphere (구체B doc section 8, step 6, part 1)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: apply the full 구체B design."
+scope:
+  - apps/mobile/src/dotSphere.tsx
+  - tests/mobile-fill-chip.test.js
+change: "When the real PAPER fill count rises, a mint chip '체결 N건' shows under the sphere for 6.5 s (also with reduced motion). No rise, no chip."
+verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering NOT verified. Not done: drag-to-rotate and haptics (Android VIBRATE permission needs an owner decision)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."
