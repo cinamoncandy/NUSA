@@ -1,0 +1,27 @@
+id: WO-UI-20261212-FINANCE-STATES
+title: "Honest money, gap and error states in the chart and portfolio (18.3-6)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/mobile-finance-states-18-3
+authority_impact: none
+owner_approval: "2026-12-12 owner directive 18.3 (Claude): 'improve how financial data and error states are expressed, inside the existing UI design system'"
+objective: "The chart skipped incomplete 5m/15m/1h groups without a word, drew a 3 px stub for a real zero volume, and showed English or raw codes as errors. The portfolio swallowed every failed snapshot into one 'unknown' and showed server totals that do not add up without a warning. Say what is not drawn, draw a real zero as zero, show Korean reasons, and tell an unavailable account from one whose numbers do not reconcile."
+scope:
+  - "apps/mobile/src/chartViewModel.ts: gapMinutes, skippedBuckets (counts of what is NOT drawn), describeChartGaps, chartErrorMessage (Korean sentences)."
+  - "apps/mobile/src/chartView.tsx: a zero-volume candle draws no volume bar; notes for missing minutes (Upbit omits a minute with no trades, a missed candle looks the same, so both are said and nothing is filled with 0) and for left-out groups; errors via chartErrorMessage."
+  - "apps/mobile/src/portfolioViewModel.ts: explainPortfolioFailure and buildPortfolioViewState (UNAVAILABLE, INCONSISTENT, INVALID, with Korean text that repeats no response value)."
+  - "apps/mobile/src/portfolioView.tsx: the summary notice says why the snapshot could not be read; a consistency notice is shown when the server's totals do not reconcile; the server's own numbers are not hidden."
+  - "tests/mobile-finance-states.test.js (new)."
+exclusions:
+  - "No change to buildPortfolioViewModel's checks, to what the server sends, to the chart's data fetching, candle parsing or aggregation rules, or to colours and layout beyond two short notes. No trading, risk, credential or AI authority change."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change."
+verification_commands:
+  - node --test tests/mobile-finance-states.test.js tests/mobile-chart-ui.test.js tests/mobile-portfolio-ui.test.js
+  - node scripts/lint-mobile.js
+residual: "Not run on a device. The two chart notes add lines under the plot; their wording and length on a real phone are HUMAN_ENVIRONMENT_ONLY. The consistency notice appears only when the same checks the local ledger already uses fail on a server snapshot; if a real server snapshot trips it by design (for example reserved cash), the check, not the notice, needs the owner's review."
