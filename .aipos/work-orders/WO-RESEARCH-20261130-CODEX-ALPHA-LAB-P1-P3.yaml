@@ -449,3 +449,15 @@ handoff_to_main_2026_12_14_x4_economic_measurement_contract:
   requested_contract: "Provide the canonical research-consumer contract/version for mapping signal, entry/exit, official fees/spread/slippage/fill assumptions, initial risk denominator where defined, cash/no-trade periods, and time-aligned portfolio/account return into the existing evaluation/e-process path; include missing-data and dependence assumptions plus a minimal synthetic example. Preserve PAPER_ONLY and do not grant order authority."
   evidence: "X3b planning artifact docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json; MDE/power remains UNAVAILABLE."
   next: "Apply the supplied official contract in an X4 preregistration draft; no new data or confirmatory evaluation until exact registered parameters and MDE/power/futility are frozen."
+
+
+progress_2026_12_14_x3_exact_source_synthetic_validation:
+  status: FOCUSED_X3_SYNTHETIC_PASS_FULL_EXACT_HEAD_GATES_PENDING
+  pr_head_at_validation: 6cd358965b4ab361d8fa513e07fb243d4bd93e84
+  evaluator_git_blob_sha: 8c3507d1a663f20ada98dfca44bbd9c603e97180
+  detector_git_blob_sha: 6a42f69a1b52eed5013d8e2293cd10fa70f52457
+  test_git_blob_sha: 1e7162fadaa29dd4595b06dae3c6f69f4365c76d
+  command: "node --test tests/alpha-lab-x3-exploration.test.js"
+  result: "PASS; 1 top-level suite, 0 failed. Exact PR-head source/test bytes were fetched into an isolated temporary directory and run against synthetic fixtures only."
+  changes: "No source changes; no X3b dataset read or evaluation rerun."
+  remaining: "PR #3511 remains OPEN/Draft. No exact-head GitHub Actions runs or formal review were present at the current PR head check; this focused test does not substitute for full CI, independent review, or official acceptance."
