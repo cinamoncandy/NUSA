@@ -33,3 +33,7 @@ current_financial_boundary_659:
     evidence: "Operator probe returned BLOCKED on matching dashboard DB. Release 48986063136 backup step succeeded. Current retention and historical control data unknown."
     tests: "218 synthetic Node tests and one Python inventory test passed. In-memory STOPPED genesis refuses resume and repeated initialization. No production writes."
     limits: "Inspect retained backups and establish authoritative history before any separate owner-approved migration. No controller ingress added."
+  offline_candidate:
+    host: Datascale
+    evidence: "Nine inspected backups had no recognized control objects. Synthetic tests cover actual backup helper output, damaged digest, FK violations, old control objects, single-file close/reopen and retry refusal."
+    limits: "Private offline copy only. Production mutation disabled. No automatic history inference, cutover, service action or resume."
