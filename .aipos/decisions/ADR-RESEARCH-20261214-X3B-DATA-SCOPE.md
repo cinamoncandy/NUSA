@@ -80,3 +80,14 @@ Descriptive signal-return summaries (simple means; not compounded portfolio retu
 - H-CANDLE: 478 candidates, 178 evaluated, 67 overlap skips, 44 incomplete holds, 189 benchmark-missing exclusions. Mean net return -0.6635%; benchmark net -0.6529%; net excess -0.0106 percentage points. By-market mean net returns: BTC -0.6057%, ETH -0.6597%, NEAR -0.8961%, SOL -0.6883%, XRP -0.4767%.
 
 The frozen evaluator records EXPLORATION_ONLY, significance NOT_TESTED, profitability NOT_ESTABLISHED, execution realism NOT_ESTABLISHED, and trade authority NONE. These are modeled theoretical OHLC returns with fixed 15 bps per-side costs; no actual feed receipt latency, spread/impact, queue, fills, or account return is measured. Public API fingerprints establish reproducibility, not signed source authenticity. The fetcher source hash was not captured. No strategy qualification, promotion, or trading change follows from this run.
+
+
+## Owner decisions E1–E4 (2026-12-14)
+
+OWNER accepted all four design recommendations in chat:
+- E1: retain the 0.05 annual family-wise alpha budget; register H-CRT and H-CANDLE on 2027-01-02 under the fresh annual budget at 0.0125 alpha each (0.025 total allocated to these two hypotheses).
+- E2: adopt gatekeeping; H-COMBO and H-TFM may be registered only after an earlier hypothesis passes or reaches its separately predeclared milestone/futility decision.
+- E3: TimesFM uses offline pinned weights on the isolated research runner only; CORE must verify licence and exact weight hash first. This does not authorize a model download or external connection.
+- E4: historical screening before registration is allowed only as declared, non-confirmatory exploration with the family look count recorded. X3b recorded ten fixed hypothesis-market looks; its results remain descriptive and cannot count as confirmation.
+
+These decisions unblock preparation of the separate X4 preregistration. They do not themselves constitute X4 registration, authorize additional data access, choose an unrecorded minimum detectable effect, or permit a forward-data read before the Jan 2 registration.
