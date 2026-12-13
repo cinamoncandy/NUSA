@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 "use strict";
 /**
- * Writes the Android vector icons for the NUSA orbit sphere mark (궤도B, owner 2026-12-12 "다 해": the app icon follows the 궤도B
- * design): a white sphere outline with faint great circles, one cluster whose lines fan out across the front (a decision forming),
- * a lime orbit ring crossing the sphere, and an indigo glow behind it, on near-black.
+ * Writes the Android vector icons for the NUSA sphere-B mark (구체B, owner 2026-12-12, who named the design "구체B"): a calm dot sphere with a thin
+ * white rim, the letter N lit in white dots and one lime landing point (a market tick touching down), on near-black.
+ * No orbit rings, no glow outside the ball, no trails, no rings around the point (the 궤도 version looked like a game). Dots are the same evenly spread
+ * Fibonacci points as the in-app sphere. Monochrome and notification versions use white only.
  * Usage: node scripts/generate-lattice-icon.js  (rewrites the drawables listed below; minSdk 24 uses these vectors, not the PNGs).
  */
 const { writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const RES = join(__dirname, "..", "apps", "mobile", "android", "app", "src", "main", "res");
-const COMMENT = "NUSA orbit sphere mark (궤도B, 2026-12-12): white outline, faint great circles, one fanned cluster and a lime orbit (#C4F54A) over an indigo glow (#3B3BFF)";
+const COMMENT = "NUSA sphere-B mark (구체B, 2026-12-12): a dot sphere with a thin white rim, the letter N lit in white dots and one lime (#C4F54A) landing point, on near-black";
 const f = (n) => n.toFixed(2);
 const D = Math.PI / 180;
 
@@ -22,30 +23,44 @@ const ellipse = (cx, cy, rx, ry, rot) => {
 const circle = (x, y, r) => `M${f(x - r)},${f(y)} a${f(r)},${f(r)} 0 1,0 ${f(2 * r)},0 a${f(r)},${f(r)} 0 1,0 ${f(-2 * r)},0z`;
 const hexA = (a) => Math.round(a * 255).toString(16).padStart(2, "0").toUpperCase();
 
-/** The 궤도B mark in a square of side s at (ox, oy). `simple` is the 24 dp notification version: outline, orbit and hub only. */
+/** Dot sphere points that face the viewer (Fibonacci lattice, seen straight on), as unit-disc coordinates. */
+function frontDots(n) {
+  const out = [], g = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i += 1) {
+    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), th = g * i;
+    const z = Math.sin(th) * r;
+    if (z > 0.05) out.push({ x: Math.cos(th) * r, y, z });
+  }
+  return out;
+}
+/** The letter N in unit-disc coordinates: two stems and a diagonal. */
+const inN = (x, y) => (Math.abs(x + 0.4) < 0.14 && Math.abs(y) < 0.66) || (Math.abs(x - 0.4) < 0.14 && Math.abs(y) < 0.66) || (Math.abs(y + x * 1.6) < 0.2 && Math.abs(x) < 0.45 && Math.abs(y) < 0.66);
+/** The sphere-B mark with the N lit in white dots, in a square of side s at (ox, oy). `simple` is the 24 dp notification version: rim and a plain N stroke. */
 function mark(ox, oy, s, weight, simple = false) {
-  const c = { x: ox + s / 2, y: oy + s / 2 }, R = s * (simple ? 0.26 : 0.3);
-  const hub = { x: c.x - R * 0.36, y: c.y - R * 0.26 };
-  const fan = [[-0.62, -0.5, "L"], [-0.78, 0.02, "L"], [-0.58, 0.48, "W"], [-0.1, -0.78, "W"], [0.18, -0.62, "L"], [0.2, 0.18, "W"], [-0.2, 0.36, "W"]]
-    .map(([x, y, k]) => ({ x: c.x + x * R, y: c.y + y * R, lime: k === "L" }));
+  const c = { x: ox + s / 2, y: oy + s / 2 }, R = s * (simple ? 0.42 : 0.42);
+  const land = { x: c.x + R * 0.74, y: c.y - R * 0.74 };
+  const back = simple ? [] : frontDots(520).filter((d) => !inN(d.x, d.y)).map((d) => ({ x: c.x + d.x * R * 0.96, y: c.y - d.y * R * 0.96, r: s * (0.0045 + 0.004 * d.z) * weight, z: d.z }));
+  const letter = [];
+  if (!simple) for (let gx = -0.6; gx <= 0.6; gx += 0.085) for (let gy = -0.68; gy <= 0.68; gy += 0.085) if (inN(gx, gy)) letter.push({ x: c.x + gx * R * 0.96, y: c.y - gy * R * 0.96, r: s * 0.0125 * weight });
+  const buckets = [0.3, 0.55].map((alpha, i) => ({ alpha, d: back.filter((d) => (i === 0 ? d.z < 0.5 : d.z >= 0.5)).map((d) => circle(d.x, d.y, d.r)).join(" ") }));
+  const nStroke = `M${f(c.x - R * 0.42)},${f(c.y + R * 0.5)} L${f(c.x - R * 0.42)},${f(c.y - R * 0.5)} L${f(c.x + R * 0.42)},${f(c.y + R * 0.5)} L${f(c.x + R * 0.42)},${f(c.y - R * 0.5)}`;
   return {
-    glow: simple ? null : { x: c.x, y: c.y, r: R * 1.5 },
-    greats: simple ? [] : [ellipse(c.x, c.y, R, R * 0.36, -24), ellipse(c.x, c.y, R * 0.4, R, 18), ellipse(c.x, c.y, R * 0.76, R, -50)],
-    outline: { d: circle(c.x, c.y, R), w: s * (simple ? 0.04 : 0.034) * weight },
-    orbit: { d: ellipse(c.x, c.y, R * 1.42, R * 0.38, -18), w: s * (simple ? 0.032 : 0.024) * weight },
-    fan: simple ? [] : fan, hub: { x: hub.x, y: hub.y, r: s * (simple ? 0.06 : 0.03) }, lineW: s * 0.011 * weight, sq: s * 0.026,
+    glow: simple ? null : { x: land.x, y: land.y, r: R * 0.32 },
+    outline: { d: circle(c.x, c.y, R), w: s * (simple ? 0.07 : 0.032) * weight },
+    buckets, letter: { d: letter.map((d) => circle(d.x, d.y, d.r)).join(" ") }, nStroke: { d: nStroke, w: s * 0.09 },
+    land, dot: { r: s * (simple ? 0.08 : 0.044) },
   };
 }
 const sq = (x, y, a) => `M${f(x - a / 2)},${f(y - a / 2)}h${f(a)}v${f(a)}h${f(-a)}z`;
 function glowPath(g) {
   if (g == null) return "";
-  // A soft indigo glow behind the ball, as in the 궤도B hero background.
+  // A soft lime spot under the landing point, inside the ball (no bloom outside the rim).
   return `    <path android:pathData="${circle(g.x, g.y, g.r)}">
         <aapt:attr name="android:fillColor">
             <gradient android:type="radial" android:centerX="${f(g.x)}" android:centerY="${f(g.y)}" android:gradientRadius="${f(g.r)}">
-                <item android:offset="0" android:color="#B33B3BFF" />
-                <item android:offset="0.55" android:color="#403B3BFF" />
-                <item android:offset="1" android:color="#003B3BFF" />
+                <item android:offset="0" android:color="#47C4F54A" />
+                <item android:offset="0.6" android:color="#14C4F54A" />
+                <item android:offset="1" android:color="#00C4F54A" />
             </gradient>
         </aapt:attr>
     </path>
@@ -54,20 +69,17 @@ function glowPath(g) {
 const strokePath = (d, w, colour) => `    <path android:strokeColor="${colour}" android:strokeWidth="${f(w)}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="${d}" />`;
 function colourPaths(m) {
   const out = [];
-  for (const g of m.greats) out.push(strokePath(g, m.lineW, "#52F4F4F2"));
-  if (m.fan.length) out.push(strokePath(m.fan.map((p) => `M${f(m.hub.x)},${f(m.hub.y)} L${f(p.x)},${f(p.y)}`).join(" "), m.lineW * 1.2, "#CCF4F4F2"));
-  const lime = m.fan.filter((p) => p.lime), white = m.fan.filter((p) => !p.lime);
-  if (lime.length) out.push(`    <path android:fillColor="#FF${LIME}" android:pathData="${lime.map((p) => sq(p.x, p.y, m.sq)).join(" ")}" />`);
-  if (white.length) out.push(`    <path android:fillColor="#FFF4F4F2" android:pathData="${white.map((p) => sq(p.x, p.y, m.sq)).join(" ")}" />`);
+  for (const b of m.buckets) if (b.d) out.push(`    <path android:fillColor="#${hexA(b.alpha)}E1EBD7" android:pathData="${b.d}" />`);
+  out.push(`    <path android:fillColor="#FFF4F4F2" android:pathData="${m.letter.d}" />`);
   out.push(strokePath(m.outline.d, m.outline.w, "#FFF4F4F2"));
-  out.push(strokePath(m.orbit.d, m.orbit.w, `#FF${LIME}`));
-  out.push(`    <path android:fillColor="#FFFFFFFF" android:pathData="${circle(m.hub.x, m.hub.y, m.hub.r)}" />`);
+  out.push(`    <path android:fillColor="#FF${LIME}" android:pathData="${circle(m.land.x, m.land.y, m.dot.r)}" />`);
   return glowPath(m.glow) + out.join("\n");
 }
 const monoPaths = (m) => [
-  ...(m.fan.length ? [strokePath(m.fan.map((p) => `M${f(m.hub.x)},${f(m.hub.y)} L${f(p.x)},${f(p.y)}`).join(" "), m.lineW * 1.4, "#FFFFFFFF")] : []),
-  strokePath(m.outline.d, m.outline.w, "#FFFFFFFF"), strokePath(m.orbit.d, m.orbit.w, "#FFFFFFFF"),
-  `    <path android:fillColor="#FFFFFFFF" android:pathData="${circle(m.hub.x, m.hub.y, m.hub.r)}" />`,
+  ...m.buckets.filter((b) => b.d).map((b) => `    <path android:fillColor="#FFFFFFFF" android:fillAlpha="${b.alpha}" android:pathData="${b.d}" />`),
+  ...(m.letter.d ? [`    <path android:fillColor="#FFFFFFFF" android:pathData="${m.letter.d}" />`] : [strokePath(m.nStroke.d, m.nStroke.w, "#FFFFFFFF")]),
+  strokePath(m.outline.d, m.outline.w, "#FFFFFFFF"),
+  `    <path android:fillColor="#FFFFFFFF" android:pathData="${circle(m.land.x, m.land.y, m.dot.r)}" />`,
 ].join("\n");
 const vector = (size, view, body, aapt) => `<vector xmlns:android="http://schemas.android.com/apk/res/android"${aapt ? '\n    xmlns:aapt="http://schemas.android.com/aapt"' : ""}
     android:width="${size}dp"

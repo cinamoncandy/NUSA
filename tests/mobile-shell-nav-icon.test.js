@@ -21,10 +21,11 @@ test("menu upgrade: lit selected cell, lit top edge, 11 px labels, 56 px cells",
   assert.match(nav, /fontSize: readableFont\(11\)/);
 });
 
-test("app icon (궤도B): indigo glow, fanned cluster and lime orbit, and every icon file is still well-formed", () => {
+test("app icon (구체B): soft lime spot, dot sphere and one lime landing point, no orbit ring, and every icon file is still well-formed", () => {
   const gen = read("scripts/generate-lattice-icon.js");
   assert.match(gen, /function glowPath/);
-  assert.match(gen, /lime orbit ring crossing the sphere/);
+  assert.match(gen, /one lime landing point/);
+  assert.doesNotMatch(gen, /orbit\b.*ellipse|ellipse\(c\.x, c\.y, R \* 1\.42/, "no orbit ring around the ball");
   const res = "apps/mobile/android/app/src/main/res";
   for (const f of ["drawable/ic_nusa_logo_foreground.xml", "drawable/ic_nusa_splash.xml", "drawable/ic_nusa_logo.xml", "mipmap-anydpi-v24/ic_launcher.xml", "mipmap-anydpi-v24/ic_launcher_round.xml"]) {
     const x = read(`${res}/${f}`);
