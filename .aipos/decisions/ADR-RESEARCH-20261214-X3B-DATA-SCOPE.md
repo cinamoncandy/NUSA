@@ -104,3 +104,8 @@ After the X4 MDE blocker was explained, OWNER authorized: “X3b 자료로 기�
 - The previous ten strategy-market historical looks remain disclosed; this adds two descriptive hypothesis-level planning summaries, not new strategy candidates or confirmatory alpha spending.
 
 This planning authorization does not register H-CRT/H-CANDLE, authorize post-2027-01-02 forward data collection, or change the adopted alpha/gatekeeping decisions.
+
+
+## Pre-run diagnostic instrumentation amendment
+
+Before execution, the one-time planning diagnostic was amended to include UTC signal-close timestamps for all frozen candidate events, including skipped/unmatched ones, so candidate-date counts are reproducible. This only exports existing event metadata and does not change signal rules or outcomes. The prior diagnostic SHA in the earlier preregistration is superseded before execution: new SHA-256 `00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556`. Added predeclared outputs: number of dates with candidate/evaluable events and candidate/evaluable counts per UTC date. No other metric or protocol changed.
