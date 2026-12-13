@@ -8,14 +8,15 @@ export interface PerformanceInput {
   readonly winRate: number | null; readonly expectancy: number | null; readonly maxDrawdown: number;
 }
 export interface PerformanceRow { readonly label: string; readonly value: string; readonly tone: "neutral" | "pos" | "neg" }
-export interface PerformanceScreen { readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[]; /** Daily, weekly and monthly change of the account value; each row is honest about missing history. */ readonly periods: readonly PerformanceRow[]; /** One row per strategy that appears in the server events; empty only when there are no events. */ readonly strategies: readonly PerformanceRow[] }
+export type HourDotState = "up" | "down" | "flat" | "empty";
+export interface PerformanceScreen { /** 24 hourly dots, oldest first (구체B): an hour with no recorded account value is "empty", never a made-up 0. */ readonly hours: readonly HourDotState[]; readonly available: boolean; readonly headline: string; readonly rows: readonly PerformanceRow[]; /** Daily, weekly and monthly change of the account value; each row is honest about missing history. */ readonly periods: readonly PerformanceRow[]; /** One row per strategy that appears in the server events; empty only when there are no events. */ readonly strategies: readonly PerformanceRow[] }
 
 const won = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₩${Math.abs(Math.round(v)).toLocaleString("ko-KR")}`;
 const plain = (v: number) => `₩${Math.round(v).toLocaleString("ko-KR")}`;
 const tone = (v: number): PerformanceRow["tone"] => (v > 0 ? "pos" : v < 0 ? "neg" : "neutral");
 
 export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0, events: readonly StrategyEventInput[] = []): PerformanceScreen {
-  if (!serverSourced) return Object.freeze({ available: false, headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]), strategies: Object.freeze([]) });
+  if (!serverSourced) return Object.freeze({ available: false, hours: buildHourDots([], nowMs), headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]), strategies: Object.freeze([]) });
   const total = performance.realizedPnL + performance.unrealizedPnL;
   const rows: PerformanceRow[] = [
     { label: "총 손익", value: won(total), tone: tone(total) },
@@ -29,7 +30,7 @@ export function buildPerformanceScreen(performance: PerformanceInput, serverSour
     { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
   const headline = performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
-  return Object.freeze({ available: true, headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
+  return Object.freeze({ available: true, hours: buildHourDots(equity, nowMs), headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
 }
 
 /** Equity points from server PAPER events that carry an account snapshot, oldest first, last 7 days. */
@@ -100,4 +101,22 @@ export function buildStrategyPerformance(events: readonly StrategyEventInput[]):
   for (let i = 1; i < ordered.length; i += 1) entry(ordered[i].strategy ?? "미지정").realized += (ordered[i].realized as number) - (ordered[i - 1].realized as number);
   return Object.freeze([...byStrategy.entries()].sort((a, b) => b[1].cycles - a[1].cycles || a[0].localeCompare(b[0])).slice(0, 6).map(([name, e]) =>
     Object.freeze({ label: `전략 ${name}`, value: `실현 ${won(e.realized)} · 체결 ${e.fills.toLocaleString("ko-KR")}회 · 수수료 ${plain(e.fees)}`, tone: tone(e.realized) })));
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+/** 24 hourly dots ending at nowMs. A dot compares the last recorded account value inside the hour with the previous recorded value; no point in the hour means "empty". */
+export function buildHourDots(points: readonly EquityPoint[], nowMs: number): readonly HourDotState[] {
+  const out: HourDotState[] = [];
+  const start = nowMs - 24 * HOUR_MS;
+  let previous: number | null = null;
+  for (const point of points) if (point.at < start) previous = point.equity;
+  for (let i = 0; i < 24; i += 1) {
+    const from = start + i * HOUR_MS;
+    const inHour = points.filter((point) => point.at >= from && point.at < from + HOUR_MS);
+    if (inHour.length === 0) { out.push("empty"); continue; }
+    const last = inHour[inHour.length - 1].equity;
+    out.push(previous == null || last === previous ? "flat" : last > previous ? "up" : "down");
+    previous = last;
+  }
+  return Object.freeze(out);
 }

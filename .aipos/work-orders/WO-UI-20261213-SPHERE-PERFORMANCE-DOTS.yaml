@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-PERFORMANCE-DOTS
+title: "성과: 24 hourly dots (구체B doc section 8, step 4, part 1)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: apply the full 구체B design."
+scope:
+  - apps/mobile/src/performanceModel.ts
+  - apps/mobile/src/performanceView.tsx
+  - apps/mobile/src/hourDots.tsx
+  - tests/mobile-hour-dots.test.js
+change: "buildHourDots: 24 hourly dots from recorded account values (up/down/flat/empty). An hour without a recorded value is empty, never 0. Drawn above the 성과 rows."
+verification: "tsc build; tests/mobile-*.test.js 1011 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no fake data."
