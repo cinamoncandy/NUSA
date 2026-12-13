@@ -300,3 +300,14 @@ progress_2026_12_14_x3b_source_preflight:
   source_limit: "The code-level fingerprint identifies the collector contract, not any dataset rows or snapshot. The tracked 1m closes artifact found is dated 2026-10-08 and does not cover the approved X3b interval. No exact existing non-Oracle snapshot/manifest for 2026-11-05 through 2026-12-05 was identified."
   access: "No OHLCV rows, SQLite database, Oracle host, or external source accessed. No fetch, aggregation, or experiment run."
   next: "Resume only when an existing non-Oracle 1m snapshot covers the approved markets and exact interval, and its dataset ID/version/fingerprint/provenance/metadata-only coverage are recorded before OHLCV access. Otherwise remain blocked."
+
+progress_2026_12_14_x3b_metadata_source_check:
+  status: BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  metadata_checked:
+    - "docs/research-data/broad-universe-fetch-manifests-2026-11-24.json: explicitly states hosted-run artifacts are public Upbit 60m candles only; fingerprints do not identify a 1m dataset."
+    - "docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json: explicitly identifies a 60m source."
+    - "docs/research-data/2026-10-08-upbit-1m-closes.json: tracked 1m closes artifact is outside the approved X3b interval."
+  result: "No matching existing non-Oracle 1m snapshot/manifest for the five approved markets and [2026-11-05T00:00Z, 2026-12-05T00:00Z) was found in repository metadata."
+  access: "Metadata-only files were read; no candle values, SQLite/Oracle database, or workflow artifact ZIP was opened; no network fetch, aggregation, or experiment."
+  resume_condition: "Require an exact pre-existing non-Oracle 1m snapshot covering the approved scope plus its dataset fingerprint and provenance in the work order. Otherwise remain blocked."
