@@ -57,3 +57,11 @@ test("the Now screen shows the line only when the data is live, from the heartbe
   assert.ok(view.indexOf("const gate =") < view.indexOf("const brokenStage ="), "the risk-gate flow is decided before the stage line");
   assert.match(view, /testID="now-first-broken-stage"/);
 });
+
+test("구체B (owner 2026-12-13 합쳐): the 막힌 곳 card no longer repeats the stage line; it keeps the label, the reason and the detail toggle", () => {
+  const view = require("node:fs").readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.doesNotMatch(view, /단계에서 멈췄어요/);
+  assert.doesNotMatch(view, /<StageTrace/);
+  assert.match(view, /<Text style=\{styles\.panelNote\}>\{brokenStage\.text\}<\/Text>/);
+  assert.match(view, /단계별 숫자 보기/);
+});
