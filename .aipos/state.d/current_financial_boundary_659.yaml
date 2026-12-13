@@ -21,4 +21,4 @@ current_financial_boundary_659:
   legacy_stop:
     baseline: 74e1817f8ba56b5edb29cda7283686d027dc7159
     evidence: "Legacy emergency stop failed before insert. 211 synthetic tests passed after repair including rollback, restart, duplicate and resume veto."
-    boundary: "Only execute may append a fresh emergency stop after the last legacy decision with a present plausible stored time. No automatic migration. Initialization and overlay still reject unreconciled history. No production command wiring verified."
+    boundary: "Only execute may append a fresh emergency stop after the last legacy decision with a present plausible stored time. No automatic migration. Initialization reports EMERGENCY_STOP_ONLY for eligible legacy history. Overlay blocks until sealed. Pre-stop restart failed before follow-up and passed after it. No production command wiring verified."
