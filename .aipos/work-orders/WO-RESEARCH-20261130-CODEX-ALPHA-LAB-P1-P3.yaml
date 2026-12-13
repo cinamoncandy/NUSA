@@ -279,3 +279,16 @@ progress_2026_12_12_x3_data_approver_designation: >-
   remains separately required where applicable. Sealed/blind data and Actual
   PAPER artifacts are excluded. Decision-record owner: Codex, the assignee in
   this work order. State: APPROVER_DESIGNATED; DATA_USE_NOT_APPROVED.
+
+owner_scope_amendment_2026_12_14_x3b:
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  approval_evidence: "OWNER instructed X3 to proceed, then replied affirmative to the exact X3b scope approval request in chat."
+  status: APPROVED_SCOPE_SOURCE_FINGERPRINT_PENDING
+  applies_to: "One new exploratory X3b run only. The prior frozen X3 protocol and its pre-fix output remain unchanged and are not reused."
+  data_route: "Existing NUSA 1-minute material only; derive both 5-minute signal bars and 1-hour reference bars in memory. No network fetch, external source, or data substitution."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_interval: "[2026-11-05T00:00:00Z, 2026-12-05T00:00:00Z)"
+  temporal_rules: "UTC epoch-aligned buckets; 5m requires exactly five ordered contiguous 1m rows and 1h requires sixty; OHLC=open first/high max/low min/close last; volume=sum; duplicates, gaps, and incomplete buckets are rejected/excluded without interpolation or fill; only fully closed bars are available; an hourly reference is eligible only when its close time is no later than signal close; entry remains the first 5m open strictly after signal close."
+  x3b_limits: "Exploratory descriptive output only; retain frozen signal rules, 15 bps per-side cost, 12 contiguous 5m hold, same-time equal-weight benchmark, and declared 10 looks. No p-values, winner selection, pass/fail, eligibility, promotion, or trade authority."
+  source_gate: "Before OHLCV rows are read, record exact existing dataset/source ID, version, manifest/database fingerprint, provenance limitations, and metadata-only coverage check. If no pre-existing snapshot exactly matches the approved markets and interval, or coverage is incomplete, stop. Do not fetch."
+  scope_amendment: "For this single X3b study, OWNER explicitly authorizes the exact post-cutoff interval above; this supersedes the prior pre-2026-11-05 date bound only for X3b. It does not alter the earlier X3 protocol."
