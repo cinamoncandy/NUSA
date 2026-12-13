@@ -3,8 +3,8 @@ current_github_wip_lease_replacement_20261208:
   status: READY_FOR_REVIEW_CANDIDATE_DISABLED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
-  implementation_commit: e48b337eb5b1bb9220210b02882c3ca1fbdddffd
-  test_integrity_commit: 146e143e8b2d239a5728ea7b7fc1d72f352f0db9
+  implementation_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a
+  test_integrity_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a
   base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
   base_reconvergence: "2026-12-13: merge-tree against main 1fb70548489e0980fbee70a15ddf86f3dbd965fd is clean; no conflict and no overlapping contract change."
   owner_approval: "2026-12-08: GitHub WIP/Lease replacement implementation approved, limited to the manual owner-controlled candidate; no activation or cutover."
@@ -16,12 +16,12 @@ current_github_wip_lease_replacement_20261208:
   ci_failure_recovered: "Exact-head CI at 20dd0eedb7a535a3e4028872b59f4a59ffc2245f failed only in validation's security gate: '1 secret findings' from a token-named test constant holding a credential-shaped literal. The gate is otherwise green (guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, coverage-ui-e2e PASS); the dependent test job failed solely because it requires validation success. Fixed in 146e143e8b2d239a5728ea7b7fc1d72f352f0db9 without weakening the scanner."
   hardening: "Adds a nusa-wip-lease-bootstrap marker ref so deleting the state ref fails closed, rolls back a partial bootstrap, reserves up to 512 receipt slots for renew/release, bounds encrypted request validity to seven days with five-minute future skew, compacts receipts only after every corresponding request has expired, rejects out-of-order receipts, and requires PASS from the activation preflight to verify rulesets, non-owner environment reviewer with self-review prevented/no admin bypass, exact-main custom policy, secret name, no bootstrap variable, workflow on main, and exact ref-pair status/identity before mutation."
   independent_review: "Pending. Prior review covered d84444075f0db45ea5ec35916202525f6db23734 only; the current hardening is unreviewed. The author account cannot supply the required non-author review."
-  exact_head_ci: "PASS at `e48b337eb5b1bb9220210b02882c3ca1fbdddffd`, GitHub CI run 49104779771: 8 jobs success, 2 skipped, 0 failed; validation, build, test, and coverage jobs passed. Actual PAPER Public-Market Runtime Evidence run 49104779638 passed as isolated public-market rehearsal, not production/PAPER activation evidence."
-  recovery_follow_up: "Recovery code is on HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd; exact-head CI run 49104779771 passed (8 success, 2 skipped, 0 failed), and isolated public-market PAPER rehearsal run 49104779638 passed. Fresh non-author review is pending; PR remains Draft and mutation disabled."
+  exact_head_ci: "Historical PASS at `e48b337eb5b1bb9220210b02882c3ca1fbdddffd`, GitHub CI run 49104779771: 8 jobs success, 2 skipped, 0 failed. It does not validate the current receipt-expiry implementation commit 19c53bfcbd12ff73ccd494f278c53cc14299b23a; exact-head CI is pending."
+  recovery_follow_up: "Implementation commit 19c53bfcbd12ff73ccd494f278c53cc14299b23a adds bounded request expiry and expiry-safe receipt compaction. Local focused tests: 37/37 PASS; syntax, action pin, workflow authority-map, YAML parsing, and diff checks pass. Exact-head CI and fresh non-author review remain pending. PR remains Draft and mutation disabled."
   mutation_enabled: false
   live_claim_created: false
   state_ref_created: false
   bootstrap_marker_created: false
   activation_preflight_run: false
-  next: "Obtain fresh non-author validation of PR #3492 implementation HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Keep Draft and mutation disabled; activation, bootstrap, claims, and PAPER use remain separately gated."
+  next: "Push the current implementation to PR #3492, confirm exact-head CI, then obtain fresh non-author validation. Keep Draft and mutation disabled; activation, bootstrap, claims, and PAPER use remain separately gated."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
