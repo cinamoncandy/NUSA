@@ -81,10 +81,17 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
   //    main-only branch policy. An implicitly created environment has none of these.
   const environmentResponse = await request(`/environments/${environment}`);
   const protection = environmentResponse.value?.protection_rules ?? [];
-  const hasReviewers = protection.some((rule) => rule.type === "required_reviewers");
+  const hasReviewers = Array.isArray(protection) && protection.some((rule) =>
+    rule?.type === "required_reviewers" && rule.prevent_self_review === true
+    && Array.isArray(rule.reviewers) && rule.reviewers.some(entry => {
+      const reviewer = entry?.reviewer;
+      if (entry?.type === "Team") return typeof reviewer?.slug === "string" && reviewer.slug.trim() !== "";
+      return entry?.type === "User" && typeof reviewer?.login === "string"
+        && reviewer.login.trim() !== "" && reviewer.login.trim().toLowerCase() !== owner.toLowerCase();
+    }));
   record(`environment:${environment}`, environmentResponse.status === 200 && hasReviewers,
     environmentResponse.status !== 200 ? `environment read failed ${environmentResponse.status}`
-      : hasReviewers ? "environment exists with required reviewers" : "environment exists without required_reviewers");
+      : hasReviewers ? "environment exists with required reviewers" : "independent reviewer or self-review protection missing");
   record(`environment-admin-bypass:${environment}`, environmentResponse.value?.can_admins_bypass === false,
     environmentResponse.value?.can_admins_bypass === false
       ? "administrators cannot bypass environment protection"
@@ -92,11 +99,12 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
 
   let mainOnly = false;
   const branchPolicy = environmentResponse.value?.deployment_branch_policy;
-  if (branchPolicy?.protected_branches === true) mainOnly = true;
-  else if (branchPolicy?.custom_branch_policies === true) {
+  if (branchPolicy?.protected_branches === false && branchPolicy.custom_branch_policies === true) {
     const policies = await request(`/environments/${environment}/deployment-branch-policies`);
-    mainOnly = Array.isArray(policies.value?.branch_policies)
-      && policies.value.branch_policies.some((policy) => policy.name === "main");
+    const entries = policies.value?.branch_policies;
+    mainOnly = policies.status === 200 && policies.value?.total_count === 1
+      && Array.isArray(entries) && entries.length === 1
+      && entries[0]?.type === "branch" && entries[0].name === "main";
   }
   record(`environment-branch-policy:${environment}`, mainOnly,
     mainOnly ? "environment deployment is restricted to main" : "environment deployment is not restricted to main");

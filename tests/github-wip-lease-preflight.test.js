@@ -13,6 +13,9 @@ const MARKER_REF = `GET /repos/${OWNER}/NUSA/git/ref/heads/${BOOTSTRAP_MARKER_BR
 
 function preflightRoutes(overrides = {}) {
   const routes = new Map([
+    [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/deployment-branch-policies`, {
+      total_count: 1, branch_policies: [{ name: "main", type: "branch" }],
+    }],
     [`GET /repos/${OWNER}/NUSA/rulesets?includes_parents=true&per_page=100`, [{ id: 7, target: "branch", enforcement: "active" }]],
     [`GET /repos/${OWNER}/NUSA/rulesets/7`, {
       id: 7,
@@ -22,8 +25,8 @@ function preflightRoutes(overrides = {}) {
       rules: [{ type: "deletion" }, { type: "non_fast_forward" }],
     }],
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`, {
-      protection_rules: [{ type: "required_reviewers" }],
-      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+      protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User", reviewer: { login: "second-maintainer" } }] }],
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
       can_admins_bypass: false,
     }],
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/secrets`, {
@@ -96,7 +99,7 @@ test("preflight fails without a protected environment, secret, or main-only depl
   const unprotected = preflightRoutes({
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
       protection_rules: [],
-      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
     },
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/secrets`]: { secrets: [] },
   });
@@ -107,7 +110,7 @@ test("preflight fails without a protected environment, secret, or main-only depl
 
   const wrongBranch = preflightRoutes({
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
-      protection_rules: [{ type: "required_reviewers" }],
+      protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User", reviewer: { login: "second-maintainer" } }] }],
       deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
       can_admins_bypass: false,
     },
@@ -123,8 +126,8 @@ test("preflight fails without a protected environment, secret, or main-only depl
 test("preflight fails when administrators can bypass environment protection", async () => {
   const routes = preflightRoutes({
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
-      protection_rules: [{ type: "required_reviewers" }],
-      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+      protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User", reviewer: { login: "second-maintainer" } }] }],
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
       can_admins_bypass: true,
     },
   });
@@ -136,12 +139,12 @@ test("preflight fails when administrators can bypass environment protection", as
 test("preflight accepts a custom deployment policy that allows only main", async () => {
   const routes = preflightRoutes({
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
-      protection_rules: [{ type: "required_reviewers" }],
+      protection_rules: [{ type: "required_reviewers", prevent_self_review: true, reviewers: [{ type: "User", reviewer: { login: "second-maintainer" } }] }],
       deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
       can_admins_bypass: false,
     },
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/deployment-branch-policies`]: {
-      branch_policies: [{ name: "main" }],
+      total_count: 1, branch_policies: [{ name: "main", type: "branch" }],
     },
   });
   const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
@@ -180,3 +183,23 @@ test("preflight refuses a non-allowlisted repository or missing token", async ()
   await assert.rejects(runPreflight({ token: "short", fetchImpl: preflightFetch(preflightRoutes()) }), /GITHUB_TOKEN_MISSING/);
   await assert.rejects(runPreflight({ token: fakeAuthValue, repository: "other/NUSA", fetchImpl: preflightFetch(preflightRoutes()) }), /REPOSITORY_NOT_ALLOWED/);
 });
+
+for (const [label, change] of [
+  ["self approval", rule => { rule.prevent_self_review = false; }],
+  ["missing self-review setting", rule => { delete rule.prevent_self_review; }],
+  ["empty reviewers", rule => { rule.reviewers = []; }],
+  ["only the triggering owner", rule => { rule.reviewers[0].reviewer.login = OWNER.toUpperCase(); }],
+  ["all protected branches", (_, env) => { env.deployment_branch_policy = { protected_branches: true, custom_branch_policies: false }; }],
+  ["additional branch", (_, env, list) => { list.branch_policies.push({ type: "branch", name: "other" }); list.total_count++; }],
+  ["main tag", (_, env, list) => { list.branch_policies[0].type = "tag"; }],
+  ["incomplete page", (_, env, list) => { list.total_count++; }],
+]) {
+  test("preflight rejects " + label, async () => {
+    const routes = preflightRoutes();
+    const key = `GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`;
+    const env = routes.get(key);
+    change(env.protection_rules[0], env, routes.get(key + "/deployment-branch-policies"));
+    const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
+    assert.equal(result.status, "FAIL");
+  });
+}
