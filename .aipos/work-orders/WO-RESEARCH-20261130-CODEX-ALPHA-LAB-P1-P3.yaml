@@ -417,3 +417,13 @@ pre_run_amendment_2026_12_14_x3b_planning_diagnostic:
   diagnostic_script_sha256: 00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556
   added_predeclared_fields: "UTC signal-close timestamps for frozen candidate events, including skipped/unmatched candidates; number of UTC dates with candidates/evaluable events and event counts per UTC date. No signal rules or return calculations changed."
   execution_status: NOT_RUN
+
+
+final_pre_run_amendment_2026_12_14_x3b_planning_timestamps:
+  status: PREREGISTRATION_AMENDED_BEFORE_EXECUTION
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  amendment_commit: 29505416d3903df740f90363e90fce12d9047fee
+  supersedes_unexecuted_script_sha256: 00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556
+  diagnostic_script_sha256: 821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50
+  added_field: "Signal-close timestamp attached to each already-computed outcome sample; timestamp metadata only, no change to signals, metrics, inclusion, or costs."
+  execution_status: NOT_RUN
