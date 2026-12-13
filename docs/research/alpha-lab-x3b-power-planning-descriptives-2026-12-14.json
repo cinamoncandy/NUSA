@@ -1,0 +1,409 @@
+{
+  "analysis": "ONE_TIME_DESCRIPTIVE_POWER_PLANNING_ONLY",
+  "datasetSha256": "e46bfe8c55e4330a5af6baf72733d582b2c8fc080eb5ae2367c61586287b3eb1",
+  "aggregationSummarySha256": "f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee",
+  "diagnosticCodeSha256": "821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50",
+  "dailyEquivalentProjection": 250,
+  "calendarDaysObserved": 30,
+  "hypotheses": {
+    "H_CRT": {
+      "candidateCount": 11,
+      "evaluatedCount": 4,
+      "meanCandidatesPer24hDay": 0.36666666666666664,
+      "projectedCandidates250d": 91.66666666666667,
+      "meanEvaluatedPer24hDay": 0.13333333333333333,
+      "projectedEvaluated250d": 33.333333333333336,
+      "netExcess": {
+        "n": 4,
+        "mean": -0.0007560087056940222,
+        "median": -0.001656286727418143,
+        "sampleSd": 0.0022789078046962148,
+        "q05": -0.0022397828325342343,
+        "q95": 0.0019881546515599577
+      },
+      "perMarket": {
+        "KRW-BTC": {
+          "netExcess": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "sampleSd": null,
+            "q05": null,
+            "q95": null
+          },
+          "candidateCount": 3
+        },
+        "KRW-ETH": {
+          "netExcess": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "sampleSd": null,
+            "q05": null,
+            "q95": null
+          },
+          "candidateCount": 1
+        },
+        "KRW-NEAR": {
+          "netExcess": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "sampleSd": null,
+            "q05": null,
+            "q95": null
+          },
+          "candidateCount": 0
+        },
+        "KRW-SOL": {
+          "netExcess": {
+            "n": 4,
+            "mean": -0.0007560087056940222,
+            "median": -0.001656286727418143,
+            "sampleSd": 0.0022789078046962148,
+            "q05": -0.0022397828325342343,
+            "q95": 0.0019881546515599577
+          },
+          "candidateCount": 4
+        },
+        "KRW-XRP": {
+          "netExcess": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "sampleSd": null,
+            "q05": null,
+            "q95": null
+          },
+          "candidateCount": 3
+        }
+      },
+      "daysWithCandidates": 10,
+      "daysWithEvaluatedSignals": 4,
+      "dailyCountMean": 0.13333333333333333,
+      "dailyCountMedian": 0,
+      "dailyCounts": {
+        "2026-11-05": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-06": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-07": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-08": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-09": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-10": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-11": {
+          "candidates": 1,
+          "evaluated": 1
+        },
+        "2026-11-12": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-13": {
+          "candidates": 1,
+          "evaluated": 1
+        },
+        "2026-11-14": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-15": {
+          "candidates": 1,
+          "evaluated": 0
+        },
+        "2026-11-16": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-17": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-18": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-19": {
+          "candidates": 1,
+          "evaluated": 0
+        },
+        "2026-11-20": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-21": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-22": {
+          "candidates": 1,
+          "evaluated": 0
+        },
+        "2026-11-23": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-24": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-25": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-26": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-27": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-28": {
+          "candidates": 1,
+          "evaluated": 0
+        },
+        "2026-11-29": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-30": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-12-01": {
+          "candidates": 2,
+          "evaluated": 0
+        },
+        "2026-12-02": {
+          "candidates": 1,
+          "evaluated": 0
+        },
+        "2026-12-03": {
+          "candidates": 1,
+          "evaluated": 1
+        },
+        "2026-12-04": {
+          "candidates": 1,
+          "evaluated": 1
+        }
+      }
+    },
+    "H_CANDLE": {
+      "candidateCount": 478,
+      "evaluatedCount": 178,
+      "meanCandidatesPer24hDay": 15.933333333333334,
+      "projectedCandidates250d": 3983.3333333333335,
+      "meanEvaluatedPer24hDay": 5.933333333333334,
+      "projectedEvaluated250d": 1483.3333333333333,
+      "netExcess": {
+        "n": 178,
+        "mean": -0.0001064863647894133,
+        "median": 0.00016906097676089337,
+        "sampleSd": 0.00591696041601878,
+        "q05": -0.00984655288827321,
+        "q95": 0.006932954245881486
+      },
+      "perMarket": {
+        "KRW-BTC": {
+          "netExcess": {
+            "n": 28,
+            "mean": 0.0010445970857621075,
+            "median": 0.002335448427170727,
+            "sampleSd": 0.005314254997398216,
+            "q05": -0.009306220530462336,
+            "q95": 0.008646176540234392
+          },
+          "candidateCount": 97
+        },
+        "KRW-ETH": {
+          "netExcess": {
+            "n": 47,
+            "mean": 0.00006976563181477348,
+            "median": 0.00023586279575287233,
+            "sampleSd": 0.004614936058486728,
+            "q05": -0.009031097051058506,
+            "q95": 0.0067718183767174304
+          },
+          "candidateCount": 124
+        },
+        "KRW-NEAR": {
+          "netExcess": {
+            "n": 30,
+            "mean": -0.0004911693461661649,
+            "median": -0.000818020289375776,
+            "sampleSd": 0.010684602083395044,
+            "q05": -0.015603624239390816,
+            "q95": 0.018816871882199562
+          },
+          "candidateCount": 72
+        },
+        "KRW-SOL": {
+          "netExcess": {
+            "n": 40,
+            "mean": -0.0009256243648184363,
+            "median": -0.00046269440660249303,
+            "sampleSd": 0.0033712183685466,
+            "q05": -0.005460451661585937,
+            "q95": 0.003129338957135141
+          },
+          "candidateCount": 90
+        },
+        "KRW-XRP": {
+          "netExcess": {
+            "n": 33,
+            "mean": 0.000008417543896165994,
+            "median": -0.0006188111547556167,
+            "sampleSd": 0.004438690561434098,
+            "q05": -0.007554407374546921,
+            "q95": 0.006003424212823472
+          },
+          "candidateCount": 95
+        }
+      },
+      "daysWithCandidates": 28,
+      "daysWithEvaluatedSignals": 23,
+      "dailyCountMean": 5.933333333333334,
+      "dailyCountMedian": 4,
+      "dailyCounts": {
+        "2026-11-05": {
+          "candidates": 20,
+          "evaluated": 8
+        },
+        "2026-11-06": {
+          "candidates": 2,
+          "evaluated": 0
+        },
+        "2026-11-07": {
+          "candidates": 3,
+          "evaluated": 0
+        },
+        "2026-11-08": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-09": {
+          "candidates": 17,
+          "evaluated": 11
+        },
+        "2026-11-10": {
+          "candidates": 15,
+          "evaluated": 4
+        },
+        "2026-11-11": {
+          "candidates": 11,
+          "evaluated": 4
+        },
+        "2026-11-12": {
+          "candidates": 13,
+          "evaluated": 6
+        },
+        "2026-11-13": {
+          "candidates": 26,
+          "evaluated": 15
+        },
+        "2026-11-14": {
+          "candidates": 29,
+          "evaluated": 16
+        },
+        "2026-11-15": {
+          "candidates": 30,
+          "evaluated": 12
+        },
+        "2026-11-16": {
+          "candidates": 18,
+          "evaluated": 5
+        },
+        "2026-11-17": {
+          "candidates": 15,
+          "evaluated": 6
+        },
+        "2026-11-18": {
+          "candidates": 20,
+          "evaluated": 5
+        },
+        "2026-11-19": {
+          "candidates": 14,
+          "evaluated": 4
+        },
+        "2026-11-20": {
+          "candidates": 26,
+          "evaluated": 13
+        },
+        "2026-11-21": {
+          "candidates": 21,
+          "evaluated": 14
+        },
+        "2026-11-22": {
+          "candidates": 8,
+          "evaluated": 1
+        },
+        "2026-11-23": {
+          "candidates": 20,
+          "evaluated": 3
+        },
+        "2026-11-24": {
+          "candidates": 13,
+          "evaluated": 1
+        },
+        "2026-11-25": {
+          "candidates": 27,
+          "evaluated": 6
+        },
+        "2026-11-26": {
+          "candidates": 6,
+          "evaluated": 0
+        },
+        "2026-11-27": {
+          "candidates": 15,
+          "evaluated": 1
+        },
+        "2026-11-28": {
+          "candidates": 0,
+          "evaluated": 0
+        },
+        "2026-11-29": {
+          "candidates": 7,
+          "evaluated": 0
+        },
+        "2026-11-30": {
+          "candidates": 6,
+          "evaluated": 0
+        },
+        "2026-12-01": {
+          "candidates": 10,
+          "evaluated": 1
+        },
+        "2026-12-02": {
+          "candidates": 11,
+          "evaluated": 2
+        },
+        "2026-12-03": {
+          "candidates": 36,
+          "evaluated": 23
+        },
+        "2026-12-04": {
+          "candidates": 39,
+          "evaluated": 17
+        }
+      }
+    }
+  },
+  "frozenX3bSummaryParity": "PASS_EXACT_JSON_OBJECT_EQUAL"
+}
