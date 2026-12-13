@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { DataRow, MotionReveal, NusaButton, NusaCard, SectionHeading, StatusChip } from "./components";
 import { useTheme } from "./ThemeProvider";
-import { buildChartViewModel, formatChartMove, formatChartPrice, latestCandleCloseMs, type ChartInterval, type ChartViewModel } from "./chartViewModel";
+import { buildChartViewModel, chartErrorMessage, formatChartMove, formatChartPrice, latestCandleCloseMs, type ChartInterval, type ChartViewModel } from "./chartViewModel";
 import { formatFeedAgeMs } from "./watchlist";
 import type { PublicQuotationDiagnostic } from "./upbitPublicQuotationClient";
 import { fieldRadii, labelFont } from "./designSystem";
@@ -57,7 +57,7 @@ export function CandlePlot({ model }: Readonly<{ model: ChartViewModel }>) {
     <View style={styles.candleRow}>{model.bars.map((bar) => <View key={`${bar.openTime}-${bar.interval}`} style={styles.candleColumn} testID="chart-candle">
       <View style={[styles.wick, { backgroundColor: bar.up ? theme.colors.success : theme.colors.danger, top: `${bar.wickTop}%`, height: `${bar.wickHeight}%` }]} />
       <View style={[styles.body, { backgroundColor: bar.up ? theme.colors.success : theme.colors.danger, top: `${bar.bodyTop}%`, height: `${bar.bodyHeight}%` }]} />
-      <View style={styles.volumeTrack}><View style={[styles.volumeBar, { backgroundColor: bar.up ? theme.colors.success : theme.colors.danger, height: Math.max(3, (bar.volume / maxVolume) * 42) }]} /></View>
+      <View style={styles.volumeTrack}><View style={[styles.volumeBar, { backgroundColor: bar.up ? theme.colors.success : theme.colors.danger, height: bar.volume > 0 ? Math.max(3, (bar.volume / maxVolume) * 42) : 0 }]} /></View>
     </View>)}</View>
   </View>;
 }
@@ -98,7 +98,7 @@ export function ChartView({ market, rawCandles, currentPrice, changeRate = null,
     {diagnostic ? <NetworkDiagnosticsPanel diagnostic={diagnostic} /> : null}
   </>;
   if (model.state === "LOADING") return <View style={styles.state} testID="chart-loading"><ActivityIndicator color={theme.colors.primary} /><Text style={[styles.stateTitle, { color: theme.colors.text }]}>차트를 불러오는 중</Text></View>;
-  if (model.state === "ERROR") return <StateCard color={theme.colors.warning} message={model.error ?? "Market data is unavailable."} onRetry={onRefresh} testID="chart-error" title="차트 데이터 오류" />;
+  if (model.state === "ERROR") return <StateCard color={theme.colors.warning} message={chartErrorMessage(model.error)} onRetry={onRefresh} testID="chart-error" title="차트 데이터 오류" />;
   if (model.state === "EMPTY") return <StateCard color={theme.colors.text} message="아직 완성된 공개 캔들 데이터가 없습니다." onRetry={onRefresh} testID="chart-empty" title="차트 데이터 없음" />;
 
   return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={theme.colors.primary} refreshing={refreshing} onRefresh={onRefresh} />} testID="chart-screen">
@@ -113,7 +113,9 @@ export function ChartView({ market, rawCandles, currentPrice, changeRate = null,
       <NusaCard testID="chart-plot-card">
         <Text style={[styles.plotEyebrow, { color: theme.colors.textMuted }]}>REAL CANDLES</Text>
         <CandlePlot model={model} />
-        <Text style={[styles.legend, { color: theme.colors.textMuted }]}>캔들 {model.candles.length}개 · 실제 거래량은 하단에 표시</Text>
+        <Text style={[styles.legend, { color: theme.colors.textMuted }]}>캔들 {model.candles.length}개 · 거래량은 하단에 표시(거래량이 0인 캔들은 막대가 없어요)</Text>
+        {model.gapMinutes > 0 ? <Text style={[styles.legend, { color: theme.colors.warning }]} testID="chart-gap-note">1분 구간 {model.gapMinutes}개는 캔들이 없어요. 업비트는 거래가 없던 분의 캔들을 주지 않아요. 받지 못한 것일 수도 있어서 0으로 채우지 않았어요.</Text> : null}
+        {model.skippedBuckets > 0 ? <Text style={[styles.legend, { color: theme.colors.warning }]} testID="chart-skipped-note">{interval} 막대 {model.skippedBuckets}개는 1분 캔들이 모두 모이지 않아 그리지 않았어요.</Text> : null}
       </NusaCard>
     </MotionReveal>
   </ScrollView>;
