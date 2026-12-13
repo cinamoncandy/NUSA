@@ -109,3 +109,8 @@ This planning authorization does not register H-CRT/H-CANDLE, authorize post-202
 ## Pre-run diagnostic instrumentation amendment
 
 Before execution, the one-time planning diagnostic was amended to include UTC signal-close timestamps for all frozen candidate events, including skipped/unmatched ones, so candidate-date counts are reproducible. This only exports existing event metadata and does not change signal rules or outcomes. The prior diagnostic SHA in the earlier preregistration is superseded before execution: new SHA-256 `00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556`. Added predeclared outputs: number of dates with candidate/evaluable events and candidate/evaluable counts per UTC date. No other metric or protocol changed.
+
+
+## Final pre-run diagnostic timestamp amendment
+
+To report evaluated dates accurately, the telemetry-only diagnostic now attaches the frozen candidate's signal-close UTC timestamp to each already-computed sample as well as exporting all candidate timestamps. This metadata-only change does not alter any return, inclusion, or signal rule. The prior diagnostic SHA `00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556` was not executed and is superseded before execution by SHA-256 `821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50`. Predeclared UTC date counts remain included.
