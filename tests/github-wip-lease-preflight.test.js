@@ -6,7 +6,7 @@ const { refMatches, ruleTypesFor, runPreflight } = require("../scripts/github-wi
 const { BOOTSTRAP_MARKER_BRANCH, STATE_BRANCH } = require("../scripts/lib/github-wip-lease");
 
 const OWNER = "cinamoncandy";
-const TOKEN = "fake-token-for-test-only-123456";
+const fakeAuthValue = "fake-token-for-test-only-123456";
 const DATE = "Tue, 08 Dec 2026 12:00:00 GMT";
 const STATE_REF = `GET /repos/${OWNER}/NUSA/git/ref/heads/${STATE_BRANCH}`;
 const MARKER_REF = `GET /repos/${OWNER}/NUSA/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`;
@@ -69,7 +69,7 @@ test("a ruleset is ignored unless it is active and targets branches", () => {
 
 test("preflight passes only when protections, environment, secret, variables, workflow, and refs all agree", async () => {
   const calls = [];
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(preflightRoutes(), calls) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(preflightRoutes(), calls) });
   assert.equal(result.status, "PASS");
   assert.equal(result.checks.every((check) => check.status === "PASS"), true);
   assert.ok(result.checks.some((check) => check.id === `ruleset:refs/heads/${STATE_BRANCH}`));
@@ -87,7 +87,7 @@ test("preflight fails when the state ref is not protected against deletion and f
       rules: [{ type: "deletion" }],
     },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
   assert.equal(result.status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === `ruleset:refs/heads/${STATE_BRANCH}`).status, "FAIL");
 });
@@ -100,7 +100,7 @@ test("preflight fails without a protected environment, secret, or main-only depl
     },
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/secrets`]: { secrets: [] },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(unprotected) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(unprotected) });
   assert.equal(result.status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "environment:nusa-wip-lease-state").status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "environment-secret").status, "FAIL");
@@ -115,7 +115,7 @@ test("preflight fails without a protected environment, secret, or main-only depl
       branch_policies: [{ name: "release" }],
     },
   });
-  const branchResult = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(wrongBranch) });
+  const branchResult = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(wrongBranch) });
   assert.equal(branchResult.status, "FAIL");
   assert.equal(branchResult.checks.find((check) => check.id === "environment-branch-policy:nusa-wip-lease-state").status, "FAIL");
 });
@@ -128,7 +128,7 @@ test("preflight fails when administrators can bypass environment protection", as
       can_admins_bypass: true,
     },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
   assert.equal(result.status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "environment-admin-bypass:nusa-wip-lease-state").status, "FAIL");
 });
@@ -144,7 +144,7 @@ test("preflight accepts a custom deployment policy that allows only main", async
       branch_policies: [{ name: "main" }],
     },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
   assert.equal(result.status, "PASS");
 });
 
@@ -159,7 +159,7 @@ test("preflight fails on one-sided refs or a leftover bootstrap variable", async
       ],
     },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
   assert.equal(result.status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "state-ref-pair").status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "bootstrap-variable-absent").status, "FAIL");
@@ -170,7 +170,7 @@ test("preflight fails when the workflow is absent from main or the state ref pai
     [`GET /repos/${OWNER}/NUSA/contents/.github/workflows/github-wip-lease.yml?ref=main`]: undefined,
     [MARKER_REF]: { ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, object: { sha: "b".repeat(40) } },
   });
-  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
   assert.equal(result.status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "workflow-on-main").status, "FAIL");
   assert.equal(result.checks.find((check) => check.id === "state-ref-pair").status, "FAIL");
@@ -178,5 +178,5 @@ test("preflight fails when the workflow is absent from main or the state ref pai
 
 test("preflight refuses a non-allowlisted repository or missing token", async () => {
   await assert.rejects(runPreflight({ token: "short", fetchImpl: preflightFetch(preflightRoutes()) }), /GITHUB_TOKEN_MISSING/);
-  await assert.rejects(runPreflight({ token: TOKEN, repository: "other/NUSA", fetchImpl: preflightFetch(preflightRoutes()) }), /REPOSITORY_NOT_ALLOWED/);
+  await assert.rejects(runPreflight({ token: fakeAuthValue, repository: "other/NUSA", fetchImpl: preflightFetch(preflightRoutes()) }), /REPOSITORY_NOT_ALLOWED/);
 });
