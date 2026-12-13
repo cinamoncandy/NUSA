@@ -12,6 +12,9 @@ import type { StageLine } from "./stageLineModel";
  */
 export function NowStageLine({ model }: { readonly model: StageLine }) {
   const label = `들어온 시세 ${model.marketCount ?? "알 수 없음"}건. ${model.stages.map((s) => `${s.label} ${s.value}`).join(", ")}`;
+  // The lit line runs up to the stage where the flow stopped (구체B), not only to the last passed one.
+  const stoppedAt = model.stages.findIndex((s) => s.state === "stopped");
+  const litSteps = stoppedAt >= 0 ? stoppedAt : model.reached;
   return <View style={styles.wrap} testID="now-stage-line" accessible accessibilityLabel={label}>
     <Text style={styles.label}>들어온 시세 · 서버 시작 후</Text>
     <View style={styles.bigRow}>
@@ -20,7 +23,7 @@ export function NowStageLine({ model }: { readonly model: StageLine }) {
     </View>
     <View style={styles.line}>
       <View style={styles.track} />
-      {model.reached > 0 ? <View style={[styles.lit, { width: `${(model.reached / 3) * 100}%` }]} /> : null}
+      {litSteps > 0 ? <View style={[styles.lit, { width: `${(litSteps / 3) * 100}%` }]} /> : null}
       {model.stages.map((s) => <View key={s.key} style={styles.stage}>
         <View style={[styles.dot, s.state === "passed" && (s.key === "fill" ? styles.dotFill : styles.dotPassed), s.state === "stopped" && styles.dotStopped]} />
         <Text style={styles.name}>{s.label}</Text>

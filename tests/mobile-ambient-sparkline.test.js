@@ -57,8 +57,8 @@ test("source pins: glow tone follows the state and sparklines sit under the numb
   assert.match(read("aiKit.tsx"), /glow\?: AmbientTone/);
   assert.match(read("nowView.tsx"), /glow=\{blocked \|\| heartbeat == null \? "neutral" : ambientToneFor\(field\.tone\)\}/);
   const inst = read("instrumentNow.tsx");
-  assert.match(inst, /<MiniSpark line=\{sparklines\.decisions\}/);
-  assert.ok(inst.indexOf("MiniSpark line={sparklines.decisions}") < inst.indexOf("<DotSphere"));
+  // 구체B (owner 2026-12-13): the 판단·오늘 number block and its sparkline are gone from 지금; the stage line carries 판단.
+  assert.doesNotMatch(inst, /<MiniSpark line=\{sparklines\.decisions\}/);
 });
 
 test("source pin: with no record at all no bars or dashes are drawn, only the note", () => {
