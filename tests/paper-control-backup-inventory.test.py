@@ -24,6 +24,10 @@ class Inventory(unittest.TestCase):
             second.unlink()
             second.write_bytes(original)
             with closing(sqlite3.connect(second)) as db:
+                db.execute("CREATE TABLE CONTROL_archived_v0(x)")
+            self.assertEqual(inventory(root)["result"], "CONTROL_HISTORY_FOUND")
+            with closing(sqlite3.connect(second)) as db:
+                db.execute("DROP TABLE CONTROL_archived_v0")
                 db.execute("CREATE TABLE control_plane_required_v1(x)")
             self.assertEqual(inventory(root)["result"], "CONTROL_HISTORY_FOUND")
             pathlib.Path(str(second) + "-wal").touch()
