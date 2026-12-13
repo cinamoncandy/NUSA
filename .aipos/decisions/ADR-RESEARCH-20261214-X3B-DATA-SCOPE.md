@@ -48,3 +48,22 @@ After the source blocker was explained, OWNER instructed: “새 수집” (“n
 - Preserve untouched response rows and request metadata outside the repository working tree; record acquisition time, endpoint/parameters, response/page counts, coverage and gap counts, transformation/script SHA-256, and final dataset SHA-256 before reading rows for the X3b evaluation. No interpolation, forward fill, or synthetic values.
 - The existing one-shot X3b evaluation rules remain unchanged and exploratory only. Raw collection is not a trading signal or strategy eligibility evidence.
 - Authorization status: `OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH`.
+
+
+## X3b collection receipt and preregistration (2026-12-14)
+
+One bounded retrieval completed from the approved public source. No evaluation/strategy results have been computed. Collection was saved under `/tmp/nusa-x3b-upbit-public`, outside the repository. The raw responses are not signed by the provider; SHA-256 is reproducibility/integrity evidence, not source authentication. The fetch client was invoked inline and its source-code SHA was not captured; this provenance limitation is retained.
+
+- Acquisition time: 2026-12-13T16:12:28.333454Z (2026-12-14 KST).
+- Raw dataset combined SHA-256: `e46bfe8c55e4330a5af6baf72733d582b2c8fc080eb5ae2367c61586287b3eb1`.
+- Manifest SHA-256: `f2579e3e7340184c7233e6dd5f87eba99b000bc42a4343e92377b27d14094bba`.
+- Per-market rows / absent minute slots from 43,200 requested minute slots: BTC 42,891 / 309; ETH 42,783 / 417; NEAR 39,615 / 3,585; SOL 42,109 / 1,091; XRP 42,896 / 304. First and last returned opens are 2026-11-05T00:00Z and 2026-12-04T23:59Z in all five markets. Missing minutes are not imputed; absence cannot distinguish no-trade minutes from provider omissions.
+- Raw file SHA-256s are in the adjacent acquisition manifest; no raw data is committed to Git.
+
+Before reading raw OHLCV for X3b, preregistered transformation/evaluator:
+- Aggregation program: `aggregate_x3b.py`, SHA-256 `dff6ca5b1e5dcbac7a3c4773bc59a0504872c83a57875619fbe20f096342a2d5`.
+- Evaluator: derived from frozen X3 evaluator at PR #3511 head `8210ee10cebf4c96bbce1cf6727c048fb82f8d45`; only distinct X3b rule/study identity and exclusive end constant changed. X3b evaluator SHA-256 `5964edcc4013c9f9fefcbe38a533c7c873230cf465d11d6f46d0e9581dd3d5e3`; inherited detector SHA-256 `11783e360adfe7337947a8e7a195dcaec70e3351fa8e9b204ced83fdb2cb8a39`.
+- Expected buckets per market: 8,640 5m and 720 1h. Use exact UTC epoch-aligned contiguous constituent minutes only. Open=first, high=max, low=min, close=last, volume=sum. Reject duplicate, malformed, unsorted or out-of-period rows. Incomplete 5m/1h buckets are excluded, never filled. Evaluator retains its strict close-before-end boundary; bars closing exactly at 2026-12-05T00:00Z are excluded. No data before interval start is used for warmup.
+- Frozen signals, 15 bps/side, 12 contiguous 5m hold, same-time equal-weight baseline, ten fixed looks, and descriptive-only/no-pass/no-promotion rules are unchanged. No tuning or route comparison.
+
+Status: `OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH_COMPLETE; X3B_EVALUATION_NOT_YET_RUN`. Source/provenance limitations remain explicit.
