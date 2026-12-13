@@ -35,6 +35,7 @@ function ruleTypesFor(ruleset, ref) {
 async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environment = "nusa-wip-lease-state", fetchImpl = fetch }) {
   if (typeof token !== "string" || token.length < 20) throw new Error("GITHUB_TOKEN_MISSING");
   if (repository !== EXPECTED_REPOSITORY) throw new Error("REPOSITORY_NOT_ALLOWED");
+  if (environment !== "nusa-wip-lease-state") throw new Error("ENVIRONMENT_NOT_ALLOWED");
   const [owner, repo] = repository.split("/");
   const checks = [];
 
@@ -122,11 +123,24 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
   // 5. The temporary bootstrap variable must be gone before normal coordination use.
   //    Enablement variables are deliberately not required here: the preflight is the
   //    prerequisite for setting them, so requiring them would be circular.
-  const variables = await request("/actions/variables?per_page=100");
-  const variableNames = Array.isArray(variables.value?.variables) ? variables.value.variables.map((variable) => variable.name) : [];
-  record("bootstrap-variable-absent", variables.ok && !variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP"),
-    !variables.ok ? `variables read failed ${variables.status}`
-      : variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP") ? "bootstrap variable still set" : "bootstrap variable absent");
+  let expected;
+  let scanned = 0;
+  let bootstrapFound = false;
+  for (let page = 1; ; page++) {
+    const response = await request("/actions/variables?per_page=100" + (page === 1 ? "" : "&page=" + page));
+    const { total_count: total, variables } = response.value ?? {};
+    if (response.status !== 200 || !Number.isSafeInteger(total) || total < 0
+      || (expected !== undefined && expected !== total) || !Array.isArray(variables)
+      || variables.length !== Math.min(100, total - scanned)
+      || variables.some(item => typeof item?.name !== "string" || !item.name.trim())) break;
+    expected = total;
+    scanned += variables.length;
+    bootstrapFound = variables.some(item => item.name.toUpperCase() === "NUSA_GITHUB_WIP_LEASE_BOOTSTRAP");
+    if (bootstrapFound || scanned === expected) break;
+  }
+  const complete = expected !== undefined && scanned === expected;
+  record("bootstrap-variable-absent", complete && !bootstrapFound,
+    bootstrapFound ? "bootstrap variable still set" : complete ? "bootstrap variable absent" : "variable list incomplete");
 
   // 6. The state ref and its bootstrap marker must be consistently absent or present.
   const stateRef = await request(`/git/ref/heads/${STATE_BRANCH}`);

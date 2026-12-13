@@ -34,7 +34,7 @@ function preflightRoutes(overrides = {}) {
     }],
     [`GET /repos/${OWNER}/NUSA/contents/.github/workflows/github-wip-lease.yml?ref=main`, { type: "file" }],
     [`GET /repos/${OWNER}/NUSA/actions/variables?per_page=100`, {
-      variables: [{ name: "NUSA_GITHUB_WIP_LEASE_ENABLED" }, { name: "NUSA_GITHUB_WIP_LEASE_PREFLIGHT" }],
+      total_count: 2, variables: [{ name: "NUSA_GITHUB_WIP_LEASE_ENABLED" }, { name: "NUSA_GITHUB_WIP_LEASE_PREFLIGHT" }],
     }],
   ]);
   for (const [key, value] of Object.entries(overrides)) {
@@ -155,7 +155,7 @@ test("preflight fails on one-sided refs or a leftover bootstrap variable", async
   const routes = preflightRoutes({
     [STATE_REF]: { ref: `refs/heads/${STATE_BRANCH}`, object: { sha: "a".repeat(40) } },
     [`GET /repos/${OWNER}/NUSA/actions/variables?per_page=100`]: {
-      variables: [
+      total_count: 3, variables: [
         { name: "NUSA_GITHUB_WIP_LEASE_ENABLED" },
         { name: "NUSA_GITHUB_WIP_LEASE_PREFLIGHT" },
         { name: "NUSA_GITHUB_WIP_LEASE_BOOTSTRAP" },
@@ -231,4 +231,35 @@ test("preflight fails closed when ref reads are unavailable or malformed", async
   const malformedResult = await runPreflight({ token: fakeAuthValue, fetchImpl: malformedRef });
   assert.equal(malformedResult.status, "FAIL");
   assert.equal(malformedResult.checks.find((check) => check.id === "state-ref-pair").status, "FAIL");
+});
+
+test("rejects an environment override before any request", async () => {
+  const calls = [];
+  await assert.rejects(runPreflight({ token: fakeAuthValue, environment: "other",
+    fetchImpl: preflightFetch(preflightRoutes(), calls) }), /ENVIRONMENT_NOT_ALLOWED/);
+  assert.equal(calls.length, 0);
+});
+
+test("a truncated repository variable list cannot prove bootstrap absence", async () => {
+  const routes = preflightRoutes();
+  routes.set(`GET /repos/${OWNER}/NUSA/actions/variables?per_page=100`, {
+    total_count: 101, variables: Array.from({ length: 100 }, (_, i) => ({ name: "VAR_" + i })),
+  });
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
+  assert.equal(result.status, "FAIL");
+  for (const [name, status] of [["NUSA_GITHUB_WIP_LEASE_BOOTSTRAP", "FAIL"], ["OTHER", "PASS"]]) {
+    routes.set(`GET /repos/${OWNER}/NUSA/actions/variables?per_page=100&page=2`, {
+      total_count: 101, variables: [{ name }],
+    });
+    const next = await runPreflight({ token: fakeAuthValue, fetchImpl: preflightFetch(routes) });
+    assert.equal(next.status, status);
+  }
+});
+
+test("two 503 responses cannot establish first bootstrap", async () => {
+  const normal = preflightFetch(preflightRoutes());
+  const fetchImpl = (url, init) => new URL(url).pathname.includes("/git/ref/")
+    ? new Response("{}", { status: 503 }) : normal(url, init);
+  const result = await runPreflight({ token: fakeAuthValue, fetchImpl });
+  assert.equal(result.checks.find(check => check.id === "state-ref-pair").status, "FAIL");
 });
