@@ -61,6 +61,52 @@ export interface ResearchCandleAbsence {
 
 const absenceDigest = (a: ResearchCandleAbsence): string => createHash("sha256").update(JSON.stringify([a.market, a.intervalMs, a.firstAbsentCloseMs, a.lastAbsentCloseMs, a.beforeCloseMs, a.afterCloseMs, a.evidenceFingerprintSha256, a.observedAt]), "utf8").digest("hex");
 
+/**
+ * Volume contract (18.3): every close slot of a window is exactly one of five kinds, so "no trades" and "we do not know" are never
+ * both reported as zero.
+ *  - TRADED: a stored candle with volume above zero.
+ *  - ZERO_VOLUME: a stored candle whose volume is a real, stored 0.
+ *  - VOLUME_NOT_STORED: a stored candle without a volume (ticker-derived); its volume is unknown, not 0.
+ *  - CONFIRMED_NO_TRADES: no candle, and an exchange-confirmed absence run covers the slot (Upbit omits a minute with no trades).
+ *  - UNKNOWN_MISSING: no candle and no confirmation; our own gap or not yet fetched. Never counted as zero volume.
+ */
+export type CandleSlotKind = "TRADED" | "ZERO_VOLUME" | "VOLUME_NOT_STORED" | "CONFIRMED_NO_TRADES" | "UNKNOWN_MISSING";
+export interface CandleSlotCoverage {
+  readonly fromCloseMs: number;
+  readonly toCloseMs: number;
+  readonly intervalMs: number;
+  readonly slots: number;
+  readonly counts: Readonly<Record<CandleSlotKind, number>>;
+  /** Closes of the unknown slots, capped, oldest first. */
+  readonly unknownSample: readonly number[];
+  readonly unknownSampleTruncated: boolean;
+}
+export const CANDLE_SLOT_KINDS: readonly CandleSlotKind[] = Object.freeze(["TRADED", "ZERO_VOLUME", "VOLUME_NOT_STORED", "CONFIRMED_NO_TRADES", "UNKNOWN_MISSING"]);
+const UNKNOWN_SAMPLE_CAP = 20;
+const MAX_COVERAGE_SLOTS = 1_000_000;
+
+/** Pure: classifies every aligned close in [fromCloseMs, toCloseMs] from already-read candles and absence runs. */
+export function classifyCandleSlots(intervalMs: number, fromCloseMs: number, toCloseMs: number, candles: readonly StoredResearchCandle[], absences: readonly Pick<ResearchCandleAbsence, "firstAbsentCloseMs" | "lastAbsentCloseMs">[]): CandleSlotCoverage {
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1_000 || !Number.isSafeInteger(fromCloseMs) || !Number.isSafeInteger(toCloseMs) || toCloseMs < fromCloseMs
+    || fromCloseMs % intervalMs !== 0 || toCloseMs % intervalMs !== 0) throw new ResearchCandleStoreError("INVALID_WINDOW", "candle coverage window is invalid");
+  const slots = (toCloseMs - fromCloseMs) / intervalMs + 1;
+  if (slots > MAX_COVERAGE_SLOTS) throw new ResearchCandleStoreError("INVALID_WINDOW", "candle coverage window is too large");
+  const byClose = new Map(candles.map((candle) => [candle.closeTimeMs, candle] as const));
+  const counts: Record<CandleSlotKind, number> = { TRADED: 0, ZERO_VOLUME: 0, VOLUME_NOT_STORED: 0, CONFIRMED_NO_TRADES: 0, UNKNOWN_MISSING: 0 };
+  const unknown: number[] = [];
+  let truncated = false;
+  for (let close = fromCloseMs; close <= toCloseMs; close += intervalMs) {
+    const candle = byClose.get(close);
+    let kind: CandleSlotKind;
+    if (candle != null) kind = candle.volume == null ? "VOLUME_NOT_STORED" : candle.volume > 0 ? "TRADED" : "ZERO_VOLUME";
+    else if (absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs)) kind = "CONFIRMED_NO_TRADES";
+    else kind = "UNKNOWN_MISSING";
+    counts[kind] += 1;
+    if (kind === "UNKNOWN_MISSING") { if (unknown.length < UNKNOWN_SAMPLE_CAP) unknown.push(close); else truncated = true; }
+  }
+  return Object.freeze({ fromCloseMs, toCloseMs, intervalMs, slots, counts: Object.freeze(counts), unknownSample: Object.freeze(unknown), unknownSampleTruncated: truncated });
+}
+
 export class ResearchCandleStoreError extends Error {
   public constructor(readonly code: string, message: string) {
     super(message);
@@ -258,6 +304,13 @@ export class SqliteResearchCandleStore {
       for (const candle of receiptCandles) if (candle.closeTimeMs >= fromCloseTimeMs && candle.closeTimeMs <= toCloseTimeMs) covered.add(candle.closeTimeMs);
     }
     return requested.every((candle) => covered.has(candle.closeTimeMs));
+  }
+
+  /** Coverage of a window by slot kind (see CandleSlotKind). One candle read plus one absence read; not for a hot path. */
+  public slotCoverage(market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number): CandleSlotCoverage {
+    const candles = this.read(market, intervalMs, fromCloseMs, toCloseMs);
+    const absences = this.listAbsence(market, intervalMs, fromCloseMs, toCloseMs);
+    return classifyCandleSlots(intervalMs, fromCloseMs, toCloseMs, candles, absences);
   }
 
   /** Earliest stored close time for a market/interval, or undefined when empty. */
