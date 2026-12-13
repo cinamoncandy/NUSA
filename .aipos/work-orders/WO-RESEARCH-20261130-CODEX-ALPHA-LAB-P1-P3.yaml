@@ -427,3 +427,17 @@ final_pre_run_amendment_2026_12_14_x3b_planning_timestamps:
   diagnostic_script_sha256: 821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50
   added_field: "Signal-close timestamp attached to each already-computed outcome sample; timestamp metadata only, no change to signals, metrics, inclusion, or costs."
   execution_status: NOT_RUN
+
+
+progress_2026_12_14_x3b_power_planning_result:
+  status: DESCRIPTIVES_COMPLETE_MDE_POWER_UNAVAILABLE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  result_artifact: docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json
+  result_sha256: f1c814f7dccc20be8f1a727d1663a9312c6e1685171179fd5eef3e14d6f9619e
+  result_commit: 8b90e845eb0599669de1a5298d2d3cd88af68cc8
+  parity: "Exact equality with prior X3b byHypothesis summaries."
+  H_CRT: "11 candidates/30d; 4 evaluated (all SOL); projected 92 candidates/33 eval per 250d; net excess mean -0.0756 pp, sample SD 0.2279 pp, n=4, q05 -0.2240 pp, q95 +0.1988 pp."
+  H_CANDLE: "478 candidates/30d; 178 evaluated; candidate days 28/30, evaluated days 23/30; projected 3983 candidates/1483 eval per 250d; net excess mean -0.01065 pp, sample SD 0.5917 pp, n=178, q05 -0.9847 pp, q95 +0.6933 pp."
+  projection_limit: "Linear persistence assumption only; descriptive, not a forecast or power estimate."
+  x4_gate: "No account-level P&L or valid initial-risk unit; serial/cross-market dependence unestablished. Thus valid MDE/power unavailable from these data; cannot yet complete X4 preregistration."
+  additional_data_or_analysis: prohibited_without_new_scope
