@@ -22,8 +22,8 @@ def inspect(path):
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
         names = dict(db.execute(
-            "SELECT lower(name), type FROM sqlite_schema WHERE lower(name) IN "
-            "('control_runtime_state','control_audit_records','control_plane_required_v1','cloud_dashboard_snapshots')"))
+            "SELECT lower(name), type FROM sqlite_schema WHERE lower(name) GLOB 'control_*' "
+            "OR lower(name)='cloud_dashboard_snapshots'"))
     after = path.stat()
     if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
         raise ValueError()
