@@ -110,7 +110,7 @@ test("source pin: the note is hidden while blocked and the big number is 64 px",
 test("source pin: on 지금 the decision number comes before the sphere, and the label says the server counts (not 'LIVE')", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
   assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<DotSphere "), "number first, above the fold");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"));
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine model={stageLine} />"));
   assert.match(inst, /right=\{live \? "서버 집계" : "—"\}/);
   assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
@@ -118,13 +118,14 @@ test("source pin: on 지금 the decision number comes before the sphere, and the
   assert.match(inst, /empty: \{ color: calmColors\.muted, fontSize: 40, lineHeight: 48 \}/, "the no-count dash is small");
 });
 
-test("source pin (UI/UX 2026-12-08): the order and fill counts sit side by side in one short row, so the account value below comes up into view; the order of the sections is unchanged", () => {
+test("source pin (구체B, 2026-12-12): under the sphere sits the stage line (big market number, 시세 → 판단 → 주문 → 체결) in place of the order/fill ledger; number first is kept", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.match(inst, /ledger: \{ marginHorizontal: 14, marginTop: 16, paddingVertical: 2, flexDirection: "row" \}/, "the ledger is one row");
-  assert.match(inst, /row: \{ flex: 1, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: StyleSheet\.hairlineWidth/, "each count is a cell with a divider");
-  assert.match(inst, /rowValue: \{ fontSize: readableFont\(24\), marginTop: 4 \}/, "the value sits under its label and is easier to read");
+  assert.doesNotMatch(inst, /styles\.ledger/, "the old one-row ledger is gone");
+  assert.match(inst, /\{stageLine == null \? null : <NowStageLine model=\{stageLine\} \/>\}/);
   assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<DotSphere "), "number first (owner's earlier choice) is kept");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"), "sphere before the ledger is kept");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine "), "sphere before the stage line");
+  const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
+  assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? null : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; nothing while blocked");
 });
 
 test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only it asks for a smaller hero (80%); other screens keep the full title size", () => {
