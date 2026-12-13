@@ -350,3 +350,23 @@ progress_2026_12_14_x3b_collection_receipt_preregistration:
   evaluation_contract: "Frozen signals, 15 bps per side, 12 contiguous 5m hold, same-time equal-weight baseline, ten fixed looks; descriptive-only, no tuning/p-values/pass-fail/winner selection/promotion/trade authority."
   raw_data_read_for_evaluation: false
   next: "Only run the preregistered one-shot X3b aggregation and descriptive evaluation; do not rerun or tune."
+
+
+progress_2026_12_14_x3b_one_shot_result:
+  status: EXPLORATION_ONLY_PROFITABILITY_NOT_ESTABLISHED
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  result_artifact: docs/research/alpha-lab-x3b-exploration-result-2026-12-14.json
+  result_artifact_sha256: 5d176bf90c42b2781e5c45f01f74cbb9684e36eda8418a81c15a6ab5f793918c
+  result_artifact_commit: aa7f5e7cb690f1ed49b17748637c69d26161e9c4
+  aggregation_summary_sha256: f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee
+  complete_buckets:
+    KRW-BTC: "5m 8571/8640; 1h 707/720"
+    KRW-ETH: "5m 8468/8640; 1h 648/720"
+    KRW-NEAR: "5m 6484/8640; 1h 234/720"
+    KRW-SOL: "5m 7936/8640; 1h 438/720"
+    KRW-XRP: "5m 8575/8640; 1h 710/720"
+  H_CRT: "11 candidates; 4 evaluated; 7 benchmark-missing; mean net -0.6302%; benchmark net -0.5546%; excess -0.0756 pp; all evaluated samples from SOL."
+  H_CANDLE: "478 candidates; 178 evaluated; 67 overlap skips; 44 incomplete holds; 189 benchmark-missing; mean net -0.6635%; benchmark net -0.6529%; excess -0.0106 pp; all five market mean net returns negative (BTC -0.6057%, ETH -0.6597%, NEAR -0.8961%, SOL -0.6883%, XRP -0.4767%)."
+  claims: "EXPLORATION_ONLY; significance NOT_TESTED; profitability NOT_ESTABLISHED; execution realism NOT_ESTABLISHED; tradeAuthority NONE. Arithmetic signal averages, not compounded account returns."
+  limitations: "Modeled OHLC and fixed 15 bps/side only; no measured feed-receipt latency, spread/impact, queues, fills or account returns. API source is not cryptographically signed; fetcher source hash not captured. Missing minutes and buckets were not imputed. This result does not qualify or promote a strategy."
+  rerun_or_tune: prohibited
