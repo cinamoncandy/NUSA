@@ -15,9 +15,9 @@
         "okDays": 0,
         "noDataDays": 0,
         "interruption": {
-          "sinceDay": "2026-12-12",
+          "sinceDay": "2026-12-13",
           "reasonCode": "RUN_FAILED",
-          "runId": 48988955369
+          "runId": 49117520187
         }
       },
       "evaluation": {
@@ -41,9 +41,9 @@
         "okDays": 0,
         "noDataDays": 0,
         "interruption": {
-          "sinceDay": "2026-12-12",
+          "sinceDay": "2026-12-13",
           "reasonCode": "RUN_FAILED",
-          "runId": 48988955369
+          "runId": 49117520187
         }
       },
       "evaluation": {
@@ -67,9 +67,9 @@
         "okDays": 0,
         "noDataDays": 0,
         "interruption": {
-          "sinceDay": "2026-12-12",
+          "sinceDay": "2026-12-13",
           "reasonCode": "RUN_FAILED",
-          "runId": 48988955369
+          "runId": 49117520187
         }
       },
       "evaluation": {
