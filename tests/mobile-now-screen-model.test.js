@@ -125,7 +125,7 @@ test("source pin (구체B, 2026-12-12): under the sphere sits the stage line (bi
   assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<DotSphere "), "number first (owner's earlier choice) is kept");
   assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine "), "sphere before the stage line");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
-  assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? null : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; nothing while blocked");
+  assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; every stage unknown (—) while blocked");
 });
 
 test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only it asks for a smaller hero (80%); other screens keep the full title size", () => {

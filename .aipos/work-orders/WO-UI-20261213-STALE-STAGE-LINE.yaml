@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-UI-20261213-STALE-STAGE-LINE
+title: "지금: keep the stage line in the stale or blocked state, every stage unknown"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner phone screenshot (stale state, 36 min): the screen lost the stage line and left an empty gap."
+scope:
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-stage-line.test.js
+  - tests/mobile-now-screen-model.test.js
+change: "When the screen is stale, blocked or has no heartbeat, the stage line is drawn with every stage as unknown (—) instead of being hidden. No count is shown as 0."
+verification: "tsc build; tests/mobile-*.test.js 1014 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; unknown stays unknown."
