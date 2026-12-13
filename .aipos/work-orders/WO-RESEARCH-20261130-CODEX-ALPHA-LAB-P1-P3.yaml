@@ -292,3 +292,11 @@ owner_scope_amendment_2026_12_14_x3b:
   x3b_limits: "Exploratory descriptive output only; retain frozen signal rules, 15 bps per-side cost, 12 contiguous 5m hold, same-time equal-weight benchmark, and declared 10 looks. No p-values, winner selection, pass/fail, eligibility, promotion, or trade authority."
   source_gate: "Before OHLCV rows are read, record exact existing dataset/source ID, version, manifest/database fingerprint, provenance limitations, and metadata-only coverage check. If no pre-existing snapshot exactly matches the approved markets and interval, or coverage is incomplete, stop. Do not fetch."
   scope_amendment: "For this single X3b study, OWNER explicitly authorizes the exact post-cutoff interval above; this supersedes the prior pre-2026-11-05 date bound only for X3b. It does not alter the earlier X3 protocol."
+
+progress_2026_12_14_x3b_source_preflight:
+  status: BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  source_contract: "UPBIT_PUBLIC_CANDLES:minute:1:v1; code-level source fingerprint sha256(UPBIT_PUBLIC_CANDLES:minute:1:v1); expected existing durable SQLite store NUSA_CLOUD_STATE_DB_PATH, table research_dataset_material."
+  source_limit: "The code-level fingerprint identifies the collector contract, not any dataset rows or snapshot. The tracked 1m closes artifact found is dated 2026-10-08 and does not cover the approved X3b interval. No exact existing non-Oracle snapshot/manifest for 2026-11-05 through 2026-12-05 was identified."
+  access: "No OHLCV rows, SQLite database, Oracle host, or external source accessed. No fetch, aggregation, or experiment run."
+  next: "Resume only when an existing non-Oracle 1m snapshot covers the approved markets and exact interval, and its dataset ID/version/fingerprint/provenance/metadata-only coverage are recorded before OHLCV access. Otherwise remain blocked."
