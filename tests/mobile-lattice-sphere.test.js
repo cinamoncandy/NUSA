@@ -66,7 +66,7 @@ test("nodes are dimmer and greyer without data; back nodes are small and faint",
 
 test("source pin: 지금 draws the sphere from the counts it has, never for the still islands, and the sphere reads no data of its own", () => {
   const now = read("instrumentNow.tsx");
-  assert.match(now, /<LatticeSphere decisionCount=\{live \? decisionCount : null\} orderCount=\{live \? orderCount : null\} fillCount=\{live \? fillCount : null\} live=\{live && tone === "NORMAL"\}/);
+  assert.match(now, /<DotSphere live=\{live && tone === "NORMAL"\} lastMarketEventAt=\{lastMarketEventAt\}/);
   assert.doesNotMatch(now, /IslandCore/, "the island is gone from 지금");
   const sphere = read("latticeSphere.tsx");
   assert.doesNotMatch(sphere, /fetch\(|decisionTrace|Math\.random/);
@@ -268,11 +268,11 @@ test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fi
   assert.doesNotMatch(read("latticeSphere.tsx"), /calmPalette\.loss/, "red is no longer used for a fill ring");
 });
 
-test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is filled softly", () => {
+test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is a plain line on the white pill", () => {
   const kit = read("aiKit.tsx"), icons = read("tabIcons.tsx");
   assert.match(kit, /<Points points=\{dots\} mode="points" style="stroke" strokeCap="round" strokeWidth=\{1\.6\}/, "dots, not lines");
   assert.doesNotMatch(kit, /p\.moveTo\(x, 0\)/, "the line grid is gone");
-  assert.match(icons, /active && paths\[0\]\?\.path != null \? <Path path=\{paths\[0\]\.path\} style="fill"/, "the selected icon has a soft fill");
+  assert.doesNotMatch(icons, /style="fill"/, "구체B: the selected icon is a dark line on the white pill, no soft fill");
   assert.match(icons, /strokeWidth=\{1\.8\}/);
 });
 

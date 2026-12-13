@@ -1,4 +1,4 @@
-name: Oracle PAPER Release
+name: PAPER Host Release
 
 # Deploys the Cloud PAPER runtime to the Oracle host by running the procedure that
 # docs/operations/oracle-p1-008-runbook.md already defines. Every step it performs already
@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: oracle-paper-release
+  group: paper-host-release
   cancel-in-progress: false
 
 jobs:

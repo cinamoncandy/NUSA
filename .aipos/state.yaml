@@ -1224,14 +1224,16 @@ latest_event_bridge_oidc_slice:
 
 current_research_family_screen_20261013:
   work_order: WO-RESEARCH-20261013-FAMILY-SCREEN
-  status: DAILY_SURVIVOR_FOUND_FORWARD_TEST_FROZEN
-  branch: claude/research-family-screen
-  finding: "Pre-registered Bollinger, squeeze and regime-filtered breakout screens on 250d and prior 383d 60m data: 0 of 6 settings survive. Learning loop still has no Research-qualifiable candidate; no threshold or risk change."
-  daily: "Pre-registered daily screen (1824 days): DONCHIAN_D N=20 passes, REGIME_DONCHIAN_D N=20 narrowly; not promotion evidence."
-  forward: "REGIME_BREAKOUT N=50 frozen for forward 60m data from 2026-10-14; verdict earliest 2026-12-13."
-  next: "Owner decides on registering a daily Donchian family for a formal Research experiment."
+  status: COMPLETED_FORWARD_FAIL
+  baseline_commit: 7907b44dd249196d3c96753934a561be01b3e55c
+  finding: "The original recorded 60.0-day REGIME_BREAKOUT N=50 forward run failed: mean net -4.32% base, -4.58% at 2x costs, 7 round trips, 0/5 positive. PAPER promotion is blocked."
+  forward: "Original run reported at 2026-12-13T01:00:00Z in pre-existing Draft PR #3550. Frozen script SHA-256 b0b495b52d5317d93d7bdd914f0afbb2fe3342ca12d4b801bbb444854ac3a9e3; result-record SHA-256 7fb7170a0ad1b1949c77c0a02b8e331b0b17cdec71a60a50c8a9dd6a79173fcf; original stdout hash unavailable."
+  candidate_status: PAPER_PROMOTION_BLOCKED
+  eligible_strategy_status: NO_ELIGIBLE_STRATEGY
+  existing_candidates: "WO-LEARNING-20261112-QUALIFICATION-BREAKDOWN.yaml and WO-LEARNING-20261021-ROOT-CAUSE.yaml report no eligible QUALIFIED_FOR_LEAGUE lineage; daily screens are not formal qualification. Alpha Gauntlet PR #3456 adds evaluator/diagnostic tooling only."
+  next: "Do not retest this holdout, tune REGIME_BREAKOUT N=50, or register a new family. Wait for a separately authorized hypothesis and preregistration."
+  evidence: .aipos/evidence/2026-12-13-regime-breakout-forward-fail.json
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
-
 current_research_follow_up:
   work_order: WO-ISSUE-1094-RESEARCH-FACTORY
   status: REVIEW_CORRECTIONS_APPLIED_PENDING_FRESH_CI

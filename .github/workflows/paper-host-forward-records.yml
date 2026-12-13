@@ -1,4 +1,4 @@
-name: Oracle Host Forward Records Export
+name: PAPER Host Forward Records Export
 
 # READ-ONLY export of the RET48 forward-confirmation lines from the PAPER host's research journal (prereg 7a, #3283 phase).
 # Why: the host research service prints FORWARD_QUARTER_HASH_PART lines of up to 30,000 characters and one FORWARD_DECISION line.
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: oracle-host-forward-records
+  group: paper-host-forward-records
   cancel-in-progress: false
 
 jobs:

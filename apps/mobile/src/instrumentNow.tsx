@@ -3,8 +3,9 @@ import { StyleSheet, Text, View } from "react-native";
 import { HeartbeatPulse } from "./heartbeatPulse";
 import { splitHeroLines } from "./learningScreenModel";
 import { InstrumentHero, Odometer, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
-import { LatticeSphere } from "./latticeSphere";
-import { GlassPanel } from "./aiKit";
+import { DotSphere } from "./dotSphere";
+import { NowStageLine } from "./nowStageLine";
+import type { StageLine } from "./stageLineModel";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 import { fieldFonts } from "./fieldFonts";
@@ -28,10 +29,14 @@ interface Props {
   readonly stats: readonly { readonly label: string; readonly value: string; readonly tone: CalmTone }[];
   /** Server-reported time of its last heartbeat (ms). The scan line sweeps when this advances. */
   readonly lastHeartbeatAt?: number | null;
+  /** Server-reported time of the last market event (ms). The 시세 mark flashes when this advances. */
+  readonly lastMarketEventAt?: number | null;
+  /** 구체B stage line under the sphere (counts since the server started). Null draws nothing. */
+  readonly stageLine?: StageLine | null;
 }
 
-/** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the lattice sphere, ledger. Presentation only. */
-export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null }: Props) {
+/** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the dot sphere (구체B), the stage line (big market number and 시세 → 판단 → 주문 → 체결). Presentation only. */
+export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, stageLine = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
@@ -45,16 +50,10 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
       {sparklines == null ? null : <MiniSpark line={sparklines.decisions} color={latticePalette.ice} label="판단" />}
     </Reveal>
     <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
-      {width > 0 ? <LatticeSphere decisionCount={live ? decisionCount : null} orderCount={live ? orderCount : null} fillCount={live ? fillCount : null} live={live && tone === "NORMAL"} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
-      {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} width={width} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+      {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
-    <GlassPanel style={styles.ledger}>
-      {stats.filter((s) => s.label !== "판단").map((s, i) => <Reveal key={s.label} index={3 + i} reducedMotion={reduced} style={[styles.row, i === 0 && styles.firstRow]}>
-        <Text style={styles.rowLabel}>{s.label}</Text>
-        <Text style={[fieldFonts.mono, styles.rowValue, { color: calmToneColor(s.tone) }]}>{s.value}</Text>
-        {sparklines == null || sparkFor(sparklines, s.label) == null ? null : <MiniSpark line={sparkFor(sparklines, s.label)!} color={s.label === "체결" ? latticePalette.fill : calmPalette.order} label={s.label} />}
-      </Reveal>)}
-    </GlassPanel>
+    {stageLine == null ? null : <NowStageLine model={stageLine} />}
   </View>;
 }
 
@@ -65,24 +64,21 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
   return <View style={dim ? styles.dim : undefined}>
     <Reveal index={6} reducedMotion={reduced} style={styles.equity}>
       <SectionLabel left="평가금액" right="모의투자" />
-      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header">{value}</Text>
+      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {caption ? <Text style={[styles.equityCaption, { color: calmToneColor(tone) }]}>{caption}</Text> : null}
     </Reveal>
   </View>;
 }
 
-function sparkFor(set: SparklineSet, label: string): Sparkline | null {
-  return label === "주문" ? set.orders : label === "체결" ? set.fills : null;
-}
 
-/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar. */
+/** 12 hourly bars, oldest first. An hour without a server record is a thin dash, never a zero-height bar; with no record at all only the note is drawn. */
 export function MiniSpark({ line, color, label }: { readonly line: Sparkline; readonly color: string; readonly label: string }) {
   return <View style={styles.sparkWrap} accessible accessibilityLabel={`${label} 최근 12시간, ${line.note}`} testID={`spark-${label}`}>
-    <View style={styles.sparkBars}>
+    {line.recorded === 0 ? null : <View style={styles.sparkBars}>
       {line.heights.map((h, i) => h == null
         ? <View key={i} style={styles.sparkGap} />
         : <View key={i} style={[styles.sparkBar, { height: Math.max(2, Math.round(h * 18)), backgroundColor: color }]} />)}
-    </View>
+    </View>}
     <Text style={styles.sparkNote}>{line.note}</Text>
   </View>;
 }
@@ -105,12 +101,6 @@ const styles = StyleSheet.create({
   // No count yet: a small dash, not a 64 px one that leaves a large empty gap above the sphere (emulator capture).
   empty: { color: calmColors.muted, fontSize: 40, lineHeight: 48 },
   countNote: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
-  // Order and fill sit side by side (one short row instead of two stacked ones), so the account value below comes up into view.
-  ledger: { marginHorizontal: 14, marginTop: 16, paddingVertical: 2, flexDirection: "row" },
-  row: { flex: 1, paddingVertical: 12, paddingHorizontal: 16, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: aiIslandPalette.glassEdge },
-  firstRow: { borderLeftWidth: 0 },
-  rowLabel: { color: aiIslandPalette.label, fontSize: readableFont(13), fontWeight: "500" },
-  rowValue: { fontSize: readableFont(24), marginTop: 4 },
   sparkWrap: { width: "100%", marginTop: 8 },
   sparkBars: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 18 },
   sparkBar: { width: 8, borderRadius: 2, opacity: 0.85 },

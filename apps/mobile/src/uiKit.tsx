@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { fieldFonts } from "./fieldFonts";
 import { glassSurface, labelFont, readableFont } from "./designSystem";
+import { GlassEdge } from "./aiKit";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 
 /** One status sentence with a single dot. Replaces banners, chips and status cards. */
@@ -43,7 +44,7 @@ export function CalmRow({ label, hint, value, tone = "NORMAL" }: Readonly<{ labe
 export function CalmTiles({ rows, testID }: Readonly<{ rows: readonly { label: string; hint?: string; value: string; tone?: CalmTone }[]; testID?: string }>) {
   return <View style={styles.tiles} testID={testID}>
     {rows.map((row, i) => <View key={`${i}-${row.label}`} style={[styles.tileCell, rows.length % 2 === 1 && i === rows.length - 1 && styles.tileFull]}>
-      <View style={styles.tile} accessible accessibilityLabel={`${row.label}. ${row.value}.${row.hint ? ` ${row.hint}` : ""}`}>
+      <View style={styles.tile} accessible accessibilityLabel={`${row.label}. ${row.value}.${row.hint ? ` ${row.hint}` : ""}`}><GlassEdge radius={glassSurface.radius} />
         <Text style={styles.tileLabel}>{row.label}</Text>
         <Text style={[styles.tileValue, fieldFonts.display, { color: calmToneColor(row.tone ?? "NORMAL") }]}>{row.value}</Text>
         {row.hint ? <Text style={styles.tileHint}>{row.hint}</Text> : null}
@@ -78,7 +79,7 @@ const styles = StyleSheet.create({
   tileCell: { width: "48%", flexGrow: 1 },
   tileFull: { width: "100%" },
   // Glass tile (UI v9): a faint lit surface, a thin ice border and a brighter top edge give depth without a gradient library.
-  tile: { minHeight: 104, padding: 16, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius },
+  tile: { minHeight: 104, padding: 16, gap: 4, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius, overflow: "hidden" },
   tileLabel: { color: calmColors.muted, fontSize: readableFont(12) },
   // Display face with tabular figures: the mono face spread the comma of a amount like ₩6,925 too wide.
   tileValue: { fontSize: readableFont(24), lineHeight: 32, letterSpacing: -0.4, fontVariant: ["tabular-nums"] },

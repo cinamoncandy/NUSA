@@ -31,3 +31,16 @@ export const RECORDS_GROUPS: readonly RecordsGroup[] = Object.freeze([
 export function recordsDestinations(): readonly MoreDestination[] {
   return RECORDS_GROUPS.flatMap((group) => group.items.map((item) => item.destination));
 }
+
+/**
+ * Display-only count for a record tile, from the live heartbeat's own counters (counted since the server started, which the text says).
+ * Only the order and decision tiles have a counter; every other tile, a stale snapshot (heartbeat null) and a missing or malformed
+ * counter show nothing, never a 0 that was not reported.
+ */
+export function recordsTileCount(destination: MoreDestination, heartbeat: unknown): string | null {
+  if (heartbeat == null || typeof heartbeat !== "object") return null;
+  const source = heartbeat as { readonly paperOrderCount?: unknown; readonly decisionCount?: unknown };
+  const value = destination === "OrderHistory" ? source.paperOrderCount : destination === "PaperEvidence" ? source.decisionCount : undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
+  return `${value.toLocaleString("ko-KR")}건`;
+}

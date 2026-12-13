@@ -121,7 +121,7 @@ const BACKTEST_CONFIG = {
   initialCash: 10_000_000,
   feeRate: 0.0005,
   orderQuantity: 0.001,
-  executionCosts: { spreadBps: 5, slippageBps: 5 }
+  executionCosts: { spreadBps: 5, slippageBps: 7.5 }
 };
 
 // Fixed before the dataset is observed: the existing cost-stress engine reruns the same

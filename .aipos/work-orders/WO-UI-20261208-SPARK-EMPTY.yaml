@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPARK-EMPTY
+title: "지금 화면: no dashes under the number when the server has no hourly record"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-spark-empty
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for UI/UX design improvement (NUSA CLAUDE master instruction, section 6)."
+objective: "Phone screenshot 2026-12-08 (collect-only mode, 0 decisions): the mini trend line drew a row of dashes and a lone dash that looked broken. With no recorded hour at all only the note 기록 없음 is drawn."
+change:
+  - "sparklineModel.ts: empty note is 기록 없음."
+  - "instrumentNow.tsx: MiniSpark draws no bars when nothing is recorded."
+  - "tests/mobile-ambient-sparkline.test.js: note and source pins."
+not_changed:
+  - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected after the change."

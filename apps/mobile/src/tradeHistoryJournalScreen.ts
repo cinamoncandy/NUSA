@@ -1,3 +1,5 @@
+import type { PersonalPaperClosedTradeProjection } from "../../../packages/contracts/src/personalPaperOperations";
+
 export type HistoryPeriod = "TODAY" | "7D" | "30D" | "90D" | "CUSTOM";
 export type TradeResult = "PROFIT" | "LOSS" | "BREAK_EVEN";
 
@@ -60,6 +62,39 @@ export interface TradeHistoryJournalState extends TradeHistoryJournalInput {
   readonly patterns: Readonly<{ repeatedMistakes: readonly string[]; bestEntryConditions: readonly string[]; bestExitConditions: readonly string[]; bestTradingHours: readonly number[]; bestHoldingTimeMs: number | null; worstHabits: readonly string[] }>;
   readonly export: Readonly<{ csv: string; json: string; pdf: null }>;
   readonly journalMutation: Readonly<{ requiresTradeId: true; affectsLedger: false; affectsOrderState: false }>;
+}
+
+/** Maps only server-owned closed-trade values into the existing display shape. It deliberately
+ * does not call the journal builder, which derives aggregate performance and review summaries. */
+export function mapPersonalPaperClosedTrades(trades: readonly PersonalPaperClosedTradeProjection[]): readonly HistoryTrade[] {
+  return Object.freeze(trades.map((trade) => Object.freeze({
+    id: trade.id,
+    timestamp: trade.timestamp,
+    symbol: trade.symbol,
+    strategy: trade.strategy,
+    direction: trade.direction,
+    entryPrice: trade.entryPrice,
+    exitPrice: trade.exitPrice,
+    quantity: trade.quantity,
+    holdingTimeMs: trade.holdingTimeMs,
+    pnl: trade.pnl,
+    rMultiple: trade.rMultiple ?? null,
+    fees: trade.fees,
+    slippage: trade.slippage ?? null,
+    status: "FILLED" as const,
+    mae: trade.mae ?? null,
+    mfe: trade.mfe ?? null,
+    maximumProfit: null,
+    maximumLoss: null,
+    exitEfficiency: trade.exitEfficiency ?? null,
+    ruleViolations: Object.freeze([...(trade.ruleViolations ?? [])]),
+    entryCondition: null,
+    exitCondition: null,
+    executionTimeline: Object.freeze([]),
+    fillTimeline: Object.freeze([]),
+    riskTimeline: Object.freeze([]),
+    ledgerEvents: Object.freeze([])
+  })));
 }
 
 const periods: readonly HistoryPeriod[] = ["TODAY", "7D", "30D", "90D", "CUSTOM"];

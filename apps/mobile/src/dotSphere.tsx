@@ -1,0 +1,197 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
+import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
+import { latticePalette, spherePalette } from "./designSystem";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3 } from "./dotSphereModel";
+
+const DOTS = fibonacciDots();
+
+/**
+ * The dot sphere of "지금" (구체B, owner-named 2026-12-12). Idle motion (turning, dim twinkle, a thin scan band) runs only while live data is
+ * present and the OS allows motion. Two events, both tied to real server values: a market tick when the last-market-event timestamp
+ * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
+ * No event, no effect. Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
+ */
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, reducedMotion, testID = "now-sphere" }: {
+  readonly live: boolean;
+  readonly lastMarketEventAt: number | null;
+  readonly fillCount?: number | null;
+  readonly width: number;
+  readonly reducedMotion: boolean | null;
+  readonly testID?: string;
+}) {
+  const size = Math.max(0, Math.min(width, 360));
+  const moving = reducedMotion === false;
+  const animate = moving && live;
+  const ticks = useRef<readonly Tick[]>([]);
+  const fills = useRef<readonly FillFx[]>([]);
+  const previousMarket = useRef<number | null>(lastMarketEventAt);
+  const previousFill = useRef<number | null>(fillCount);
+  const startedAt = useRef(Date.now());
+  const [frame, setFrame] = useState(0);
+  const [kick, setKick] = useState(0);
+  const [chip, setChip] = useState<number | null>(null);
+  const [active, setActive] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => setActive(s === "active"));
+    return () => sub.remove();
+  }, []);
+  // A real new market event starts one tick. The first value seen, and a value that did not advance, never does.
+  useEffect(() => {
+    const advanced = marketTickAdvanced(previousMarket.current, lastMarketEventAt);
+    previousMarket.current = lastMarketEventAt;
+    if (!advanced || !animate || lastMarketEventAt == null) return;
+    ticks.current = pushTick(ticks.current, tickFor(lastMarketEventAt, Date.now()));
+    setKick((n) => n + 1);
+  }, [lastMarketEventAt, animate]);
+  // A real rise of the PAPER fill count starts the fill effect.
+  useEffect(() => {
+    const rose = fillAdvanced(previousFill.current, fillCount);
+    previousFill.current = fillCount;
+    // The fill chip (구체B step 6) names a real rise of the fill count for a few seconds, also when motion is reduced.
+    if (rose && fillCount != null) setChip(fillCount);
+    // One short tap for a real fill, only when the OS allows motion (reduced motion = no haptics).
+    if (rose && moving) Vibration.vibrate(FILL_HAPTIC_MS);
+    if (!rose || !animate) return;
+    fills.current = pushFill(fills.current, fillFor(Date.now()));
+    setKick((n) => n + 1);
+  }, [fillCount, animate, moving]);
+  useEffect(() => {
+    if (chip == null) return undefined;
+    const timer = setTimeout(() => setChip(null), FILL_CHIP_MS);
+    return () => clearTimeout(timer);
+  }, [chip]);
+  useEffect(() => {
+    if (!active || !animate) { setFrame((n) => n + 1); return undefined; }
+    let alive = true, handle = 0, last = 0;
+    const loop = (ts: number) => {
+      if (!alive) return;
+      if (ts - last >= 33) { last = ts; setFrame((n) => n + 1); }
+      handle = requestAnimationFrame(loop);
+    };
+    handle = requestAnimationFrame(loop);
+    return () => { alive = false; cancelAnimationFrame(handle); };
+  }, [active, animate, kick]);
+
+  const scene = useMemo(() => {
+    const now = Date.now();
+    const seconds = (now - startedAt.current) / 1000;
+    const yaw = dotYaw(seconds, live, moving);
+    const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
+    const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
+    const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
+    const back: { x: number; y: number }[] = [];
+    const groups: { x: number; y: number }[][] = [[], [], []];
+    const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
+    DOTS.forEach((d, i) => {
+      const q = project(d, yaw, cx, cy, S);
+      let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
+      for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
+      for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
+      const sc = animate ? scanLight(q.ry, seconds) : 0;
+      if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
+      if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
+      if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
+      if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
+      groups[i % 3]!.push({ x: q.x, y: q.y });
+    });
+    // Market ticks: the dropping dot, the landing ring (sweep gradient), echo ring, reticle ticks and the variant's extra.
+    const drops: { x: number; y: number; a: number }[] = [];
+    const rings: { x: number; y: number; r: number; fade: number; rot: number; r2: number | null }[] = [];
+    const reticles = Skia.Path.Make(), arcs = Skia.Path.Make(), triad = Skia.Path.Make();
+    const triadDots: { x: number; y: number; a: number }[] = [];
+    for (const { t, p } of tickState) {
+      if (p!.kind === "drop") {
+        const e = p!.t * p!.t, q = project([t.target[0] * (1 + 0.35 * (1 - e)), t.target[1] * (1 + 0.35 * (1 - e)), t.target[2] * (1 + 0.35 * (1 - e))], yaw, cx, cy, S);
+        if (q.z >= 0) drops.push({ x: q.x, y: q.y, a: 0.3 + 0.7 * p!.t });
+        continue;
+      }
+      const age = p!.t * TICK_RING_S, q = project(t.target, yaw, cx, cy, S);
+      if (q.z <= 0) continue;
+      const e = 1 - Math.pow(1 - Math.min(1, age / 1.2), 3), fade = Math.max(0, 1 - age / TICK_RING_S), r = (4 + 24 * e) * q.k, rot = age * 2.2;
+      const e2 = Math.max(0, age - 0.18) / 1.2;
+      rings.push({ x: q.x, y: q.y, r, fade, rot, r2: t.kind === 3 || e2 > 0 ? (4 + 40 * (1 - Math.pow(1 - Math.min(1, e2), 3))) * q.k : null });
+      for (let k = 0; k < 4; k += 1) { const a = rot + (k * Math.PI) / 2; reticles.moveTo(q.x + Math.cos(a) * (r + 3), q.y + Math.sin(a) * (r + 3)); reticles.lineTo(q.x + Math.cos(a) * (r + 7), q.y + Math.sin(a) * (r + 7)); }
+      if (t.kind === 1) {
+        const axis = norm(cross(t.target, t.dir)), w = cross(axis, t.target), len = Math.min(1, age / 0.7) * Math.PI * 1.2;
+        let on = false;
+        for (let k = 0; k <= 48; k += 1) {
+          const th = (k / 48) * len, v: V3 = [t.target[0] * Math.cos(th) + w[0] * Math.sin(th), t.target[1] * Math.cos(th) + w[1] * Math.sin(th), t.target[2] * Math.cos(th) + w[2] * Math.sin(th)];
+          const pq = project(v, yaw, cx, cy, S);
+          if (pq.z < 0) { on = false; continue; }
+          if (on) arcs.lineTo(pq.x, pq.y); else arcs.moveTo(pq.x, pq.y);
+          on = true;
+        }
+      } else if (t.kind === 2) {
+        const near = DOTS.filter((d) => { const c = dot(d, t.target); return c > 0.93 && c < 0.995; }).slice(0, 3).map((d) => project(d, yaw, cx, cy, S)).filter((pq) => pq.z > 0);
+        if (near.length === 3) {
+          const a = Math.min(1, age / 0.3) * (1 - Math.max(0, (age - 1.2) / 0.3));
+          near.forEach((pq, i) => { if (i === 0) triad.moveTo(pq.x, pq.y); else triad.lineTo(pq.x, pq.y); triadDots.push({ x: pq.x, y: pq.y, a }); });
+          triad.close();
+        }
+      }
+    }
+    // Fill effect: lock-on ring and converging dots, flash, three shockwaves, check marker.
+    const fx: { x: number; y: number; k: "lock" | "burst"; t: number; k3: number; a: number }[] = [];
+    for (const { f, p } of fillState) {
+      const q = project(f.target, yaw, cx, cy, S);
+      fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
+    }
+    const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
+    return { cx, cy, Rs, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame, size, live, moving, animate]);
+
+  const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 서버 신호를 받지 못해 멈춰 있어요";
+  const tw = scene.groups.map((_, g) => (animate ? 0.3 + 0.35 * twinkle(g, scene.seconds) : 0.45));
+  return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
+    <Canvas style={{ width: size, height: size }} pointerEvents="none">
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
+      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
+      {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
+      {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
+      {scene.triadDots.map((d, i) => <Circle key={`t${i}`} cx={d.x} cy={d.y} r={2.2} color={spherePalette.lime} opacity={d.a} />)}
+      {scene.arcs.isEmpty() ? null : <Path path={scene.arcs} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.5} />}
+      {scene.rings.map((r, i) => <Group key={`r${i}`} opacity={r.fade}>
+        <Circle cx={r.x} cy={r.y} r={r.r} opacity={0.25}><RadialGradient c={vec(r.x, r.y)} r={r.r} colors={["rgba(196,245,74,0.9)", "rgba(196,245,74,0)"]} /></Circle>
+        <Circle cx={r.x} cy={r.y} r={r.r + 1.6} style="stroke" strokeWidth={1} color={spherePalette.aqua} opacity={0.45} />
+        <Circle cx={r.x} cy={r.y} r={Math.max(1, r.r - 1.6)} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.35} />
+        <Group origin={vec(r.x, r.y)} transform={[{ rotate: r.rot }]}>
+          <Circle cx={r.x} cy={r.y} r={r.r} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(r.x, r.y)} colors={[spherePalette.lime, spherePalette.aqua, spherePalette.white, spherePalette.lime]} /></Circle>
+        </Group>
+        {r.r2 == null ? null : <Circle cx={r.x} cy={r.y} r={r.r2} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.5} />}
+        <Circle cx={r.x} cy={r.y} r={2.4} color={spherePalette.lime} />
+      </Group>)}
+      {scene.reticles.isEmpty() ? null : <Path path={scene.reticles} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.7} />}
+      {scene.drops.map((d, i) => <Circle key={`d${i}`} cx={d.x} cy={d.y} r={2.8} color={spherePalette.lime} opacity={d.a} />)}
+      {scene.fx.map((f, i) => f.k === "lock"
+        ? <Group key={`f${i}`}>
+            <Circle cx={f.x} cy={f.y} r={(2.6 - 1.6 * f.t * f.t) * scene.Rs * 0.26 * f.k3 + 6} style="stroke" strokeWidth={1.6} color={latticePalette.fill} opacity={0.35 + 0.65 * f.t} />
+          </Group>
+        : <Group key={`f${i}`}>
+            {f.t < 0.25 ? <Circle cx={f.x} cy={f.y} r={scene.Rs * 0.55} opacity={1 - f.t / 0.25}><RadialGradient c={vec(f.x, f.y)} r={scene.Rs * 0.55} colors={["rgba(255,255,255,0.95)", "rgba(124,227,176,0.6)", "rgba(124,227,176,0)"]} positions={[0, 0.35, 1]} /></Circle> : null}
+            {[0, 1, 2].map((k) => { const b = f.t - k * 0.14; if (b <= 0 || b > 1.6) return null; const e = 1 - Math.pow(1 - b / 1.6, 3); return <Circle key={k} cx={f.x} cy={f.y} r={e * scene.Rs * 2.1} style="stroke" strokeWidth={(4 - k * 1.2) * (1 - (0.6 * b) / 1.6)} color={k === 0 ? spherePalette.white : latticePalette.fill} opacity={(1 - b / 1.6) * (k === 0 ? 0.9 : 0.7)} />; })}
+            {f.a > 0 && f.t > 0.1 ? <Circle cx={f.x} cy={f.y} r={11 * f.k3} style="stroke" strokeWidth={2} color={latticePalette.fill} opacity={Math.min(1, (f.t - 0.1) / 0.3) * (1 - Math.max(0, (f.t - 5) / 1.5))} /> : null}
+          </Group>)}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={scene.flash ? 3 : 1.2} color={scene.flash ? latticePalette.fill : spherePalette.white} opacity={live ? 0.85 : 0.35} />
+    </Canvas>
+    {chip == null ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
+      <View style={styles.chipDot} /><Text style={styles.chipText}>체결 {chip.toLocaleString("ko-KR")}건</Text>
+    </View>}
+  </View>;
+}
+
+/** Length of the fill haptic tap (ms). */
+export const FILL_HAPTIC_MS = 30;
+/** How long the fill chip stays (ms). */
+export const FILL_CHIP_MS = 6500;
+const styles = StyleSheet.create({
+  chip: { position: "absolute", left: 0, right: 0, bottom: 4, alignSelf: "center", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  chipDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: latticePalette.fill },
+  chipText: { color: latticePalette.fill, fontSize: 14, fontWeight: "700" },
+});
+
+/** Total seconds a market tick stays on screen, and the fill lock-on length; exported so tests and the screen agree on them. */
+export const DOT_TICK_TOTAL_S = TICK_DROP_S + TICK_RING_S;
+export const DOT_FILL_LOCK_S = FILL_LOCK_S;

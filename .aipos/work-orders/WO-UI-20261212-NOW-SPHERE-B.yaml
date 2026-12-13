@@ -1,0 +1,27 @@
+id: WO-UI-20261212-NOW-SPHERE-B
+title: "Draw the 지금 sphere as the 구체B dot sphere (part 1: the sphere)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/now-orbit-b
+authority_impact: none
+owner_approval: "2026-12-12 in chat: the owner settled the design after many rounds, named it '구체B' (a calm dot sphere without orbit rings, after calling the orbit version game-like), asked for a strong fill effect and then said '어' to redoing the app sphere in that design"
+objective: "Replace the lattice sphere on 지금 with the 구체B dot sphere. Idle motion (slow turning, dim twinkle, a thin scan band) only while live data is present and motion is allowed. Two events, both tied to real server values: a market tick when the server's last-market-event timestamp advances (a lime dot lands, a ring spreads, nearby dots light; four variants chosen from the event's own timestamp) and a strong mint fill effect when the PAPER fill count rises (lock-on, flash, three shockwaves, the whole sphere lights mint, a check marker). No event, no effect."
+scope:
+  - "apps/mobile/src/dotSphereModel.ts (new, pure): dots, projection, tick and fill timing, wave light and colour ramp, yaw, twinkle, scan band."
+  - "apps/mobile/src/dotSphere.tsx (new, Skia): the drawing; nothing moves under reduce-motion or without live data."
+  - "apps/mobile/src/designSystem.ts: spherePalette (lime #C4F54A market tick, aqua wave edge, white, dot tone). The fill effect uses the existing latticePalette.fill (mint) so the colour-meaning rule (ice = decision, pink = order, mint = fill) holds."
+  - "apps/mobile/src/instrumentNow.tsx: DotSphere replaces LatticeSphere on 지금 and receives lastMarketEventAt and fillCount. HeartbeatPulse, the decision odometer and the ledger are unchanged."
+  - "Tests: new tests/mobile-dot-sphere.test.js; the pins that named the old sphere on 지금 now name DotSphere (mobile-decision-core, mobile-lattice-sphere, mobile-now-screen-model, mobile-ambient-sparkline, mobile-island-core)."
+exclusions:
+  - "LatticeSphere stays in small screen heads, futures and learning. Not in this change: dragging the sphere by hand, the 지금 bottom section (big number and progress line), other screens, a haptic on fills. No data, API, runtime, trading, risk, credential or AI authority change."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change; LatticeSphere returns on 지금."
+verification_commands:
+  - node --test tests/mobile-dot-sphere.test.js tests/mobile-decision-core.test.js tests/mobile-lattice-sphere.test.js tests/mobile-now-screen-model.test.js tests/mobile-ambient-sparkline.test.js tests/mobile-island-core.test.js
+  - node scripts/lint-mobile.js
+residual: "Not run on a device. Frame rate (900 dots, about 30 frames a second) and the look on a real phone are HUMAN_ENVIRONMENT_ONLY and need the next Android build; if it drops frames the dot count or the frame cap is the first thing to lower. The design mock-up draws a constant fake tick stream; the app draws ticks only for real market timestamps, so a quiet market is calmer than the mock-up."

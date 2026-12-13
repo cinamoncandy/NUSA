@@ -301,6 +301,66 @@ export interface PersonalPaperOrderProjection {
   }>[];
 }
 
+/** Optional, server-sourced fields for the read-only PAPER account screens. */
+export const MAX_PERSONAL_PAPER_CLOSED_TRADES = 200;
+export const MAX_PERSONAL_PAPER_POSITIONS = 50;
+export const MAX_PERSONAL_PAPER_STRATEGY_STATS = 100;
+// Existing order history can contain 1,000 compact order/fill rows; 512 KiB bounds the whole
+// response without rejecting that existing projection while leaving room for 200 closed trades.
+export const MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES = 512 * 1024;
+
+export interface PersonalPaperClosedTradeProjection {
+  readonly id: string;
+  /** Close time in epoch milliseconds. */
+  readonly timestamp: number;
+  readonly symbol: string;
+  readonly strategy: string | null;
+  readonly direction: "LONG";
+  readonly entryPrice: number;
+  readonly exitPrice: number;
+  readonly quantity: number;
+  readonly holdingTimeMs: number;
+  /** Net realized P&L in KRW, after recorded fees. */
+  readonly pnl: number;
+  readonly fees: number;
+  readonly status: "FILLED";
+  readonly rMultiple?: number | null;
+  readonly slippage?: number | null;
+  readonly mae?: number | null;
+  readonly mfe?: number | null;
+  readonly exitEfficiency?: number | null;
+  readonly ruleViolations?: readonly string[];
+}
+
+export interface PersonalPaperSpotPositionProjection {
+  readonly symbol: string;
+  readonly quantity: number;
+  readonly averagePrice: number;
+  readonly markPrice: number;
+  readonly unrealizedPnl: number;
+  /** Omitted when the canonical account state has no position-open timestamp. */
+  readonly openedAt?: number;
+}
+
+export interface PersonalPaperRiskSummaryProjection {
+  /** Time of the source Risk evaluation; values are not presented as newer than this. */
+  readonly evaluatedAt: number;
+  readonly exposure?: number;
+  readonly availableCapital?: number;
+  readonly currentDrawdown?: number;
+  readonly maxDrawdown?: number;
+  readonly dailyLoss?: number;
+  readonly consecutiveLosses?: number;
+}
+
+export interface PersonalPaperStrategyStatsProjection {
+  readonly strategyId: string;
+  readonly closedTrades: number;
+  readonly winRate: number;
+  readonly netPnl: number;
+  readonly maxDrawdown: number;
+}
+
 export interface PersonalPaperMarketProjection {
   readonly market: string;
   readonly price: number;
@@ -323,6 +383,14 @@ export interface PersonalPaperOperationsSnapshot {
   readonly portfolio: PersonalPaperPortfolioProjection | null;
   readonly orders: readonly PersonalPaperOrderProjection[];
   readonly markets: readonly PersonalPaperMarketProjection[];
+  /** Omitted unless complete server-owned closed-trade records are available. */
+  readonly closedTrades?: readonly PersonalPaperClosedTradeProjection[];
+  /** All currently open spot positions when a canonical PAPER loop is available. */
+  readonly positions?: readonly PersonalPaperSpotPositionProjection[];
+  /** Only fields already supplied by the canonical Risk source are present. */
+  readonly riskSummary?: PersonalPaperRiskSummaryProjection;
+  /** Omitted unless computed from server-owned closed-trade records. */
+  readonly strategyStats?: readonly PersonalPaperStrategyStatsProjection[];
   /** Bounded, canonical PAPER learning evidence; observation only. */
   readonly paperLearning?: PaperLearningReadOnlySnapshot | null;
   readonly liveAuthority: "NONE";
@@ -337,6 +405,10 @@ export interface PersonalPaperOperationsInput {
   readonly portfolio?: PersonalPaperPortfolioProjection | null;
   readonly orders?: readonly PersonalPaperOrderProjection[];
   readonly markets?: readonly PersonalPaperMarketProjection[];
+  readonly closedTrades?: readonly PersonalPaperClosedTradeProjection[];
+  readonly positions?: readonly PersonalPaperSpotPositionProjection[];
+  readonly riskSummary?: PersonalPaperRiskSummaryProjection;
+  readonly strategyStats?: readonly PersonalPaperStrategyStatsProjection[];
   readonly paperLearning?: PaperLearningReadOnlySnapshot | null;
 }
 
@@ -350,11 +422,97 @@ const nonNegativeInteger = (value: number, name: string): number => {
   return value;
 };
 
+const epochMilliseconds = (value: number, name: string): number => {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 8_640_000_000_000_000) throw new Error(`${name} must be a valid epoch millisecond value`);
+  return value;
+};
+
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else bytes += 3;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function validatePayloadSize(snapshot: PersonalPaperOperationsSnapshot): void {
+  if (utf8ByteLength(JSON.stringify(snapshot)) > MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) {
+    throw new Error("personal PAPER operations response exceeds 512 KiB");
+  }
+}
+
+const OPTIONAL_PAPER_PROJECTION_FIELDS = ["closedTrades", "positions", "riskSummary", "strategyStats"] as const;
+
+function retainMostRecentOrders(orders: readonly PersonalPaperOrderProjection[], count: number): readonly PersonalPaperOrderProjection[] {
+  if (count <= 0) return [];
+  if (count >= orders.length) return orders;
+  const indexed = orders.map((order, index) => ({ order, index, filledAt: Date.parse(order.filledAt) }));
+  // The server keeps source recency order among equal timestamps (newest first).
+  // For selection, put older source rows first so the newest tied rows are in the suffix.
+  const retained = indexed
+    .sort((left, right) => left.filledAt - right.filledAt || right.index - left.index)
+    .slice(-count)
+    // Restore the presentation order after choosing the retained rows.
+    .sort((left, right) => left.filledAt - right.filledAt || left.index - right.index)
+    .map(({ order }) => order);
+  return retained;
+}
+
+function omitOptionalPaperProjections(snapshot: PersonalPaperOperationsSnapshot): PersonalPaperOperationsSnapshot {
+  const compact = { ...snapshot } as unknown as Record<string, unknown>;
+  for (const field of OPTIONAL_PAPER_PROJECTION_FIELDS) delete compact[field];
+  return compact as unknown as PersonalPaperOperationsSnapshot;
+}
+
+/** Keep the read-only endpoint available when optional history grows over time. */
+function fitPersonalPaperOperationsPayload(snapshot: PersonalPaperOperationsSnapshot): PersonalPaperOperationsSnapshot {
+  if (utf8ByteLength(JSON.stringify(snapshot)) <= MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) return snapshot;
+
+  // Newly added projections are optional. Drop them before reducing the existing order history.
+  const withoutOptionalProjections = omitOptionalPaperProjections(snapshot);
+  if (utf8ByteLength(JSON.stringify(withoutOptionalProjections)) <= MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) return withoutOptionalProjections;
+
+  // Preserve the newest orders, removing the oldest only as far as needed to fit the response.
+  let minimum = 0;
+  let maximum = withoutOptionalProjections.orders.length;
+  while (minimum < maximum) {
+    const count = Math.ceil((minimum + maximum) / 2);
+    const candidate = { ...withoutOptionalProjections, orders: retainMostRecentOrders(withoutOptionalProjections.orders, count) };
+    if (utf8ByteLength(JSON.stringify(candidate)) <= MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) minimum = count;
+    else maximum = count - 1;
+  }
+  const fitted = { ...withoutOptionalProjections, orders: retainMostRecentOrders(withoutOptionalProjections.orders, minimum) };
+  if (utf8ByteLength(JSON.stringify(fitted)) > MAX_PERSONAL_PAPER_OPERATIONS_RESPONSE_BYTES) {
+    throw new Error("personal PAPER operations response exceeds 512 KiB after optional history was omitted");
+  }
+  return fitted;
+}
+
+function assertOnlyKeys<T>(value: T, allowedKeys: readonly string[], label: string): asserts value is T {
+  if (value == null || typeof value !== "object" || Array.isArray(value) || Object.keys(value as object).some((key) => !allowedKeys.includes(key))) {
+    throw new Error(`${label} contains an invalid object or unsupported field`);
+  }
+}
+
 function validateDashboard(dashboard: MobileDashboardResponse): void {
   if (dashboard.apiVersion !== "1") throw new Error("unsupported dashboard apiVersion");
   finite(dashboard.generatedAt, "dashboard.generatedAt");
   if (dashboard.mode !== "PAPER" && dashboard.mode !== "STOPPED" && dashboard.mode !== "FAULTED") throw new Error("invalid dashboard mode");
   if (dashboard.overallHealth !== "HEALTHY" && dashboard.overallHealth !== "DEGRADED" && dashboard.overallHealth !== "DOWN") throw new Error("invalid dashboard health");
+}
+
+function validateFreshTimestamp(timestamp: number, now: number, maximumAgeMs: number, label: string): void {
+  if (timestamp - now > maximumAgeMs) throw new Error(`${label} is from the future`);
+  if (now - timestamp > maximumAgeMs) throw new Error(`${label} is stale`);
 }
 
 function validateResearch(research: ResearchStatusProjection | null): void {
@@ -401,7 +559,7 @@ function validateOperations(operations: PersonalPaperRuntimeProjection): void {
   }
 }
 
-function validateReadOnlyProjections(input: Pick<PersonalPaperOperationsSnapshot, "portfolio" | "orders" | "markets">): void {
+function validateReadOnlyProjections(input: Pick<PersonalPaperOperationsSnapshot, "portfolio" | "orders" | "markets" | "closedTrades" | "positions" | "riskSummary" | "strategyStats">, generatedAt = Number.MAX_SAFE_INTEGER): void {
   if (input.portfolio != null) {
     const account = input.portfolio.account;
     if (input.portfolio.mode !== "PAPER" || account.available !== true || input.portfolio.openOrderCount !== 0 || !Number.isFinite(Date.parse(input.portfolio.observedAt))) throw new Error("invalid PAPER portfolio projection");
@@ -425,6 +583,71 @@ function validateReadOnlyProjections(input: Pick<PersonalPaperOperationsSnapshot
     if (!market.market.trim() || !Number.isFinite(market.price) || market.price <= 0 || !Number.isFinite(Date.parse(market.observedAt)) || market.source !== "UPBIT_PUBLIC_TICKER") throw new Error("invalid PAPER market projection");
     if (market.changeRate != null) finite(market.changeRate, "market.changeRate");
     if (market.volume != null && (!Number.isFinite(market.volume) || market.volume < 0)) throw new Error("invalid PAPER market volume");
+  }
+  if (input.closedTrades !== undefined) {
+    if (!Array.isArray(input.closedTrades) || input.closedTrades.length > MAX_PERSONAL_PAPER_CLOSED_TRADES) throw new Error("invalid or oversized PAPER closed-trade history");
+    const tradeIds = new Set<string>();
+    for (const trade of input.closedTrades) {
+      assertOnlyKeys(trade, ["id", "timestamp", "symbol", "strategy", "direction", "entryPrice", "exitPrice", "quantity", "holdingTimeMs", "pnl", "fees", "status", "rMultiple", "slippage", "mae", "mfe", "exitEfficiency", "ruleViolations"], "closedTrade");
+      if (!trade.id.trim() || trade.id.length > 160 || tradeIds.has(trade.id) || !trade.symbol.trim() || trade.symbol.length > 80 || trade.status !== "FILLED" || trade.direction !== "LONG") throw new Error("invalid PAPER closed trade identity");
+      tradeIds.add(trade.id);
+      if (trade.strategy !== null && (!trade.strategy.trim() || trade.strategy.length > 120)) throw new Error("invalid PAPER closed-trade strategy");
+      epochMilliseconds(trade.timestamp, "closedTrade.timestamp");
+      if (trade.timestamp > generatedAt) throw new Error("PAPER closed trade cannot be newer than its snapshot");
+      for (const [name, value] of [["entryPrice", trade.entryPrice], ["exitPrice", trade.exitPrice], ["quantity", trade.quantity], ["pnl", trade.pnl], ["fees", trade.fees]] as const) finite(value, `closedTrade.${name}`);
+      if (trade.entryPrice <= 0 || trade.exitPrice <= 0 || trade.quantity <= 0 || trade.fees < 0) throw new Error("invalid PAPER closed-trade value");
+      nonNegativeInteger(trade.holdingTimeMs, "closedTrade.holdingTimeMs");
+      for (const [name, value] of [["rMultiple", trade.rMultiple], ["slippage", trade.slippage], ["mae", trade.mae], ["mfe", trade.mfe], ["exitEfficiency", trade.exitEfficiency]] as const) {
+        if (value != null) finite(value, `closedTrade.${name}`);
+      }
+      if (trade.exitEfficiency != null && (trade.exitEfficiency < 0 || trade.exitEfficiency > 1)) throw new Error("closedTrade.exitEfficiency must be between zero and one");
+      if (trade.ruleViolations !== undefined && (!Array.isArray(trade.ruleViolations) || trade.ruleViolations.length > 32 || trade.ruleViolations.some((item: unknown) => typeof item !== "string" || !/^[A-Z0-9_:-]{1,80}$/.test(item)))) throw new Error("invalid PAPER closed-trade rule violations");
+    }
+  }
+  if (input.positions !== undefined) {
+    if (!Array.isArray(input.positions) || input.positions.length > MAX_PERSONAL_PAPER_POSITIONS) throw new Error("invalid or oversized PAPER spot positions");
+    const symbols = new Set<string>();
+    for (const position of input.positions) {
+      assertOnlyKeys(position, ["symbol", "quantity", "averagePrice", "markPrice", "unrealizedPnl", "openedAt"], "position");
+      if (!/^[A-Z0-9._-]{1,80}$/.test(position.symbol) || symbols.has(position.symbol)) throw new Error("invalid PAPER spot position symbol");
+      symbols.add(position.symbol);
+      for (const [name, value] of [["quantity", position.quantity], ["averagePrice", position.averagePrice], ["markPrice", position.markPrice], ["unrealizedPnl", position.unrealizedPnl]] as const) finite(value, `position.${name}`);
+      if (position.quantity <= 0 || position.averagePrice <= 0 || position.markPrice <= 0) throw new Error("invalid PAPER spot position value");
+      if (position.openedAt !== undefined) {
+        epochMilliseconds(position.openedAt, "position.openedAt");
+        if (position.openedAt > generatedAt) throw new Error("PAPER position cannot open after its snapshot");
+      }
+    }
+  }
+  if (input.riskSummary !== undefined) {
+    const summary = input.riskSummary;
+    assertOnlyKeys(summary, ["evaluatedAt", "exposure", "availableCapital", "currentDrawdown", "maxDrawdown", "dailyLoss", "consecutiveLosses"], "riskSummary");
+    epochMilliseconds(summary.evaluatedAt, "riskSummary.evaluatedAt");
+    if (summary.evaluatedAt > generatedAt) throw new Error("PAPER Risk summary cannot be newer than its snapshot");
+    const fields = [summary.exposure, summary.availableCapital, summary.currentDrawdown, summary.maxDrawdown, summary.dailyLoss, summary.consecutiveLosses];
+    if (fields.every((value) => value === undefined)) throw new Error("empty PAPER Risk summary is not useful evidence");
+    for (const [name, value] of [["exposure", summary.exposure], ["availableCapital", summary.availableCapital], ["currentDrawdown", summary.currentDrawdown], ["maxDrawdown", summary.maxDrawdown], ["dailyLoss", summary.dailyLoss]] as const) {
+      if (value !== undefined) finite(value, `riskSummary.${name}`);
+    }
+    if (summary.exposure !== undefined && summary.exposure < 0) throw new Error("riskSummary.exposure must be non-negative");
+    if (summary.availableCapital !== undefined && summary.availableCapital < 0) throw new Error("riskSummary.availableCapital must be non-negative");
+    if (summary.currentDrawdown !== undefined && (summary.currentDrawdown < 0 || summary.currentDrawdown > 1)) throw new Error("riskSummary.currentDrawdown must be between zero and one");
+    if (summary.maxDrawdown !== undefined && (summary.maxDrawdown < 0 || summary.maxDrawdown > 1)) throw new Error("riskSummary.maxDrawdown must be between zero and one");
+    if (summary.dailyLoss !== undefined && summary.dailyLoss < 0) throw new Error("riskSummary.dailyLoss must be non-negative");
+    if (summary.consecutiveLosses !== undefined) nonNegativeInteger(summary.consecutiveLosses, "riskSummary.consecutiveLosses");
+    if (summary.currentDrawdown !== undefined && summary.maxDrawdown !== undefined && summary.currentDrawdown > summary.maxDrawdown) throw new Error("riskSummary.currentDrawdown exceeds maxDrawdown");
+  }
+  if (input.strategyStats !== undefined) {
+    if (!Array.isArray(input.strategyStats) || input.strategyStats.length > MAX_PERSONAL_PAPER_STRATEGY_STATS) throw new Error("invalid or oversized PAPER strategy stats");
+    const seen = new Set<string>();
+    for (const stats of input.strategyStats) {
+      assertOnlyKeys(stats, ["strategyId", "closedTrades", "winRate", "netPnl", "maxDrawdown"], "strategyStats");
+      if (!stats.strategyId.trim() || stats.strategyId.length > 120 || seen.has(stats.strategyId)) throw new Error("invalid PAPER strategy stats identity");
+      seen.add(stats.strategyId);
+      nonNegativeInteger(stats.closedTrades, "strategyStats.closedTrades");
+      for (const [name, value] of [["winRate", stats.winRate], ["netPnl", stats.netPnl], ["maxDrawdown", stats.maxDrawdown]] as const) finite(value, `strategyStats.${name}`);
+      if (stats.winRate < 0 || stats.winRate > 1 || stats.maxDrawdown < 0 || stats.maxDrawdown > 1) throw new Error("invalid PAPER strategy stats ratio");
+    }
   }
 }
 
@@ -482,12 +705,17 @@ export function buildPersonalPaperOperationsSnapshot(input: PersonalPaperOperati
     portfolio: input.portfolio ?? null,
     orders: input.orders ?? [],
     markets: input.markets ?? [],
+    ...(input.closedTrades === undefined ? {} : { closedTrades: input.closedTrades }),
+    ...(input.positions === undefined ? {} : { positions: input.positions }),
+    ...(input.riskSummary === undefined ? {} : { riskSummary: input.riskSummary }),
+    ...(input.strategyStats === undefined ? {} : { strategyStats: input.strategyStats }),
     paperLearning: input.paperLearning ?? null,
     liveAuthority: "NONE" as const,
     productionMutationAllowed: false as const
   };
-  validateReadOnlyProjections(snapshot);
-  return deepFreeze(cloneJsonProjection(snapshot));
+  const normalized = cloneJsonProjection(snapshot);
+  validateReadOnlyProjections(normalized, generatedAt);
+  return deepFreeze(fitPersonalPaperOperationsPayload(normalized));
 }
 
 const DISPLAY_ONLY_COUNTERS = ["buySignalCount", "buyBlockedCount", "buyCountsSince", "windowDecisionCount", "windowOrderCount", "feedDisconnectCount", "feedStaleGapCount", "feedMaxGapMs", "feedCountsSince"] as const;
@@ -642,20 +870,27 @@ export function validatePersonalPaperOperationsSnapshot(snapshot: PersonalPaperO
   finite(snapshot.generatedAt, "generatedAt");
   finite(now, "now");
   if (!Number.isFinite(maximumAgeMs) || maximumAgeMs < 0) throw new Error("maximumAgeMs must be non-negative");
-  if (snapshot.generatedAt - now > maximumAgeMs) throw new Error("personal PAPER operations snapshot is from the future");
-  if (now - snapshot.generatedAt > maximumAgeMs) throw new Error("personal PAPER operations snapshot is stale");
+  validateFreshTimestamp(snapshot.generatedAt, now, maximumAgeMs, "personal PAPER operations snapshot");
   validateDashboard(snapshot.dashboard);
+  validateFreshTimestamp(snapshot.dashboard.generatedAt, now, maximumAgeMs, "personal PAPER dashboard");
   validateResearch(snapshot.research);
   validateAi(snapshot.ai);
   validateOperations(snapshot.operations);
   if (snapshot.paperLearning != null) {
     validatePaperLearningReadOnlySnapshot(snapshot.paperLearning);
   }
-  validateReadOnlyProjections(snapshot);
+  validateReadOnlyProjections(snapshot, snapshot.generatedAt);
   const expectedHealth = deriveHealth(snapshot);
   if (snapshot.health !== expectedHealth) throw new Error("personal PAPER operations health mismatch");
   if (snapshot.mode !== snapshot.dashboard.mode) throw new Error("personal PAPER operations mode mismatch");
-  const validated = cloneJsonProjection(snapshot);
+  let validated = cloneJsonProjection(snapshot);
+  if (validated.riskSummary !== undefined && now - validated.riskSummary.evaluatedAt > maximumAgeMs) {
+    // Risk is an optional point-in-time projection, not the snapshot heartbeat. Keep a fresh
+    // dashboard usable while refusing to present an old Risk observation as current.
+    const { riskSummary: _staleRiskSummary, ...withoutStaleRiskSummary } = validated;
+    validated = withoutStaleRiskSummary;
+  }
+  validatePayloadSize(validated);
   dropMalformedDisplayCounters(validated.operations.heartbeat);
   return deepFreeze(validated);
 }

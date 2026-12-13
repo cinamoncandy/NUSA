@@ -5,7 +5,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const read = (f) => fs.readFileSync(path.join(root, ".github/workflows", f), "utf8");
 test("stale exact-main release races become SUPERSEDED no-ops, not terminal failures", () => {
-  for (const f of ["oracle-paper-release.yml", "windows-desktop-stable-release.yml", "android-stable-release.yml"]) {
+  for (const f of ["paper-host-release.yml", "windows-desktop-stable-release.yml", "android-stable-release.yml"]) {
     const y = read(f);
     assert.match(y, /id: source_fresh/);
     assert.match(y, /fresh=false/);

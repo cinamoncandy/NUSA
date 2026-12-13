@@ -1,8 +1,8 @@
-# Oracle PAPER health guard
+# PAPER Host Health Guard
 
-> **Naming note (2026-11-23):** The PAPER host now runs on Datascale (runner `nusa-paper-host-datascale`). The word "Oracle" in this document, in `deploy/oracle/`, in script names and in the workflow names `Oracle PAPER Release` and `Oracle Host Diagnose` is a legacy name kept on purpose: workflows and receipts find each other by these names, so they are not renamed. Read "Oracle host" as "the PAPER host".
+> **Naming note (2026-12-12):** The PAPER host runs on Datascale (runner label `nusa-paper-host`). Active workflows are `PAPER Host Release`, `PAPER Host Diagnose` and `PAPER Host Forward Records Export`; their files are under `.github/workflows/paper-host-*.yml`. The `deploy/oracle/` directory and helper filenames remain legacy repository identifiers; this runbook uses provider-neutral names for the current host.
 
-This document is the source-controlled recovery contract for the existing Oracle PAPER health watchdog. It does not create a second scheduler or control plane. The owner remains the single `nusa-health-guard.timer` / `nusa-health-guard.service` pair.
+This document is the source-controlled recovery contract for the existing PAPER host health watchdog. It does not create a second scheduler or control plane. The owner remains the single `nusa-health-guard.timer` / `nusa-health-guard.service` pair.
 
 ## Why this guard exists
 

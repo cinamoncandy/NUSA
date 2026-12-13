@@ -78,7 +78,8 @@ test("Portfolio and AI use decision-first v3 information hierarchy", () => {
   assert.match(portfolio, /testID="portfolio-supervisor-summary"/);
   assert.match(portfolio, /label: "PAPER 자산"/);
   assert.match(portfolio, /testID="portfolio-upbit-read-only"/);
-  assert.match(portfolio, /testID="portfolio-allocation-rail"/);
+  assert.match(portfolio, /testID="portfolio-server-positions"/);
+  assert.match(portfolio, /testID="portfolio-server-risk-summary"/);
   assert.match(portfolio, /실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다/);
   assert.doesNotMatch(portfolio, /testID="portfolio-summary"/);
   assert.doesNotMatch(portfolio, /<MetricTile/);

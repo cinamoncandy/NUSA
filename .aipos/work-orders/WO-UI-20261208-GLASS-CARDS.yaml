@@ -1,0 +1,28 @@
+id: WO-UI-20261208-GLASS-CARDS
+title: "Glass cards on every screen: lit top edge and faint sheen"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-glass-all
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked to apply glassmorphism to the whole app and chose the recommended two-step plan (visual glass for cards, real blur only where content scrolls under)."
+objective: "GlassPanel lacked the lit top edge the tiles already had, and none had a sheen. All glass cards now share the top edge and a faint sheen. No blur is added to cards (performance, and nothing scrolls under them); the menu bar keeps the real blur."
+change:
+  - "aiKit.tsx GlassSheen and GlassPanel; designSystem.ts glassTopEdge and glassSheen."
+  - "recordsView.tsx and uiKit.tsx tiles: sheen child, overflow hidden."
+  - "tests/mobile-glass-cards.test.js; mobile-futures-v9 pin updated for overflow hidden."
+not_changed:
+  - "Data, PAPER paths, Risk, permissions, capital, limits, host or deployment; no new dependency."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering inspected. The status line and the tools tray are in normal flow with nothing scrolling under them, so they get no blur."
