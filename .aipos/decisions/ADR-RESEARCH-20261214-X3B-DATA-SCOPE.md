@@ -114,3 +114,13 @@ Before execution, the one-time planning diagnostic was amended to include UTC si
 ## Final pre-run diagnostic timestamp amendment
 
 To report evaluated dates accurately, the telemetry-only diagnostic now attaches the frozen candidate's signal-close UTC timestamp to each already-computed sample as well as exporting all candidate timestamps. This metadata-only change does not alter any return, inclusion, or signal rule. The prior diagnostic SHA `00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556` was not executed and is superseded before execution by SHA-256 `821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50`. Predeclared UTC date counts remain included.
+
+
+## One-time X3b power-planning descriptive result (2026-12-14)
+
+The single OWNER-approved planning diagnostic ran once on the existing 5m/1h aggregates and returned exact equality with the prior X3b summary object. Artifact: `docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json`, SHA-256 `f1c814f7dccc20be8f1a727d1663a9312c6e1685171179fd5eef3e14d6f9619e`; commit `8b90e845eb0599669de1a5298d2d3cd88af68cc8`.
+
+- H-CRT: 11 candidate signals in 30 calendar days, 4 evaluable outcomes (all from SOL); linear 250-day projection 92 candidates / 33 evaluable. Net-excess mean -0.0756 percentage points, sample SD 0.2279 pp, n=4; q05 -0.2240 pp and q95 +0.1988 pp.
+- H-CANDLE: 478 candidates, 178 evaluable over 30 days; candidates occurred on 28/30 days and evaluable outcomes on 23/30. Linear 250-day projection 3,983 candidates / 1,483 evaluable. Net-excess mean -0.01065 pp, sample SD 0.5917 pp, n=178; q05 -0.9847 pp and q95 +0.6933 pp. All five market mean net returns in the original result remain negative.
+
+These projections assume the observed 30-day rate persists; they are descriptive only and not forecast or power estimates. No p-values, strategy selection, or parameter change. X3b does not provide account-level returns or a valid initial-risk denominator, and signal outcomes' serial/cross-market dependence is not established. Therefore the one-time analysis does **not** identify a valid MDE or power level and cannot satisfy X4's preregistration gate by itself. No second analysis or fetch is authorized.
