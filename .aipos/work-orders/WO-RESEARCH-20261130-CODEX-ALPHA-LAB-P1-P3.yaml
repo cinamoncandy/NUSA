@@ -311,3 +311,17 @@ progress_2026_12_14_x3b_metadata_source_check:
   result: "No matching existing non-Oracle 1m snapshot/manifest for the five approved markets and [2026-11-05T00:00Z, 2026-12-05T00:00Z) was found in repository metadata."
   access: "Metadata-only files were read; no candle values, SQLite/Oracle database, or workflow artifact ZIP was opened; no network fetch, aggregation, or experiment."
   resume_condition: "Require an exact pre-existing non-Oracle 1m snapshot covering the approved scope plus its dataset fingerprint and provenance in the work order. Otherwise remain blocked."
+
+
+progress_2026_12_14_x3b_owner_public_fetch_authorization:
+  status: OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH
+  approval_evidence: "After the existing-source blocker and proposed public source were explained, OWNER instructed: 새 수집 (new collection)."
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  decision_commit: c8be2e796ff8ee0ef14f9843b47fd1f1f7965309
+  source: "Upbit public REST minute-candle endpoint https://api.upbit.com/v1/candles/minutes/1; public market OHLCV only, unauthenticated."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_interval: "[2026-11-05T00:00:00Z, 2026-12-05T00:00:00Z); request candle open times only in this half-open interval."
+  limits: "One collection for X3b; paginate at most 200 rows/request, cursor strictly decreasing; honor rate-limit headers; reject duplicates and out-of-range rows; stop on errors, cursor stall, or incomplete coverage. No extra markets/dates, no account/order endpoints, credentials, Oracle, runtime DB, interpolation, or fill."
+  retention: "Preserve raw responses and request metadata outside the repository working tree; record acquiredAt, endpoint/parameters, page and response counts, coverage/gaps, script/transformation SHA256, dataset SHA256 before evaluation."
+  scope: "This explicitly supersedes the previous no-network-fetch condition for this single X3b source only. Signal rules, UTC bucket aggregation, missingness, 15 bps/side, 12 contiguous 5m hold, ten declared looks, equal-weight benchmark, exploratory-only/no-promotion limits remain unchanged."
+  data_status: NOT_FETCHED
