@@ -1,6 +1,5 @@
 import { Fragment, useState } from "react";
-import { LatticeSphere } from "./latticeSphere";
-import { IslandWidth } from "./islandWidth";
+import { LockRing } from "./lockRing";
 import { AiShell } from "./aiKit";
 import { liveScreenChip } from "./stageTraceModel";
 import { useReducedMotion } from "./instrumentKit";
@@ -35,7 +34,7 @@ export function LiveReadinessMonitorView({ snapshot, unavailableReason, unavaila
   const runtimeBlocked = snapshot != null && (snapshot.runtimeSafety.killSwitchActive || snapshot.runtimeSafety.exchangeError || snapshot.runtimeSafety.staleMarketData || snapshot.runtimeSafety.riskBudgetBreached || snapshot.runtimeSafety.reconciliationMismatch || snapshot.runtimeSafety.abnormalBalanceDrift || snapshot.runtimeSafety.strategyInvalidated);
   return <AiShell chip={liveScreenChip()}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void onRefresh(); }} />} style={[styles.screen, { backgroundColor: "transparent" }]} testID="live-ready-monitor">
     <View style={styles.fieldBleed}><FieldHeader model={buildLiveFieldHeader(snapshot, unavailableReason, unavailableKind)} testID="live-field-header" /></View>
-    <IslandWidth>{(w) => <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: "center" }}><LatticeSphere decisionCount={null} orderCount={null} live={false} still width={Math.min(w, 220)} reducedMotion={reducedMotion} testID="live-island" /></View>}</IslandWidth>
+    <LockRing reducedMotion={reducedMotion} />
     {snapshot == null || gates == null ? <NusaCard testID="live-ready-unavailable"><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>LIVE 준비 데이터 없음</Text><Text style={[styles.body, { color: theme.colors.textMuted }]}>{liveUnavailableMessage(unavailableKind)}</Text>{unavailableReason ? <Text style={[styles.body, { color: theme.colors.textMuted, fontSize: readableFont(11), opacity: 0.7 }]} testID="live-ready-unavailable-reason">오류 내용: {unavailableReason}</Text> : null}</NusaCard> : <>
       <View style={styles.hero} testID="live-ready-overview">
         <Text style={[styles.heroTitle, { color: runtimeBlocked ? theme.colors.warning : theme.colors.text }]}>{gates.headline}</Text>
