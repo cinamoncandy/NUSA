@@ -138,10 +138,17 @@ export const replayControlAuditLedger = (
     }
 
     if (event.status === "ACCEPTED") {
-      if (event.issuedAt === undefined || lastAcceptedCommandAt === null) {
+      if (event.issuedAt === undefined) {
+        if (typeof lastAcceptedCommandAt === "number") throw new Error("missing command timestamp after timestamped acceptance");
         lastAcceptedCommandAt = null;
       } else {
-        if (lastAcceptedCommandAt !== undefined && event.issuedAt <= lastAcceptedCommandAt) {
+        // A legacy issuance cannot be reconstructed. Its decision is an upper
+        // bound, so only a later irreversible stop can establish a new bound.
+        if (lastAcceptedCommandAt === null && (event.type !== "EMERGENCY_STOP"
+          || lastDecidedAt === undefined || event.issuedAt <= lastDecidedAt)) {
+          throw new Error("invalid legacy control transition");
+        }
+        if (typeof lastAcceptedCommandAt === "number" && event.issuedAt <= lastAcceptedCommandAt) {
           throw new Error("accepted command timestamps must strictly increase");
         }
         lastAcceptedCommandAt = event.issuedAt;

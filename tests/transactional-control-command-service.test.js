@@ -253,3 +253,37 @@ test("legacy accepted event remains readable but cannot authorize commands even 
     assert.throws(() => service.execute(155, request()), /command timestamp/);
   } finally { db.close(); }
 });
+
+test("legacy PAPER can transition only to a durable emergency stop after the last decision", () => {
+  const { appendControlAuditEvent } = require("../dist/apps/cloud/src/controlAuditLedger.js");
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const { db, store, service } = fixture();
+  try {
+    const [old] = appendControlAuditEvent([], {
+      commandId: "old", userId: "owner", deviceId: "device", type: "RESUME_PAPER", status: "ACCEPTED",
+      decidedAt: 145, reason: "command accepted", resultingMode: "PAPER", cancelOpenOrders: false
+    });
+    store.appendAndSave(old, runtime({ mode: "PAPER", lastAcceptedCommandAt: 100 }));
+    const read = createPaperControlOverlay(db);
+    const dashboard = { mode: "PAPER", issues: [] };
+    assert.equal(read(dashboard).headline, "CONTROL_UNVERIFIABLE");
+    const stop = request({ type: "EMERGENCY_STOP", issuedAt: 146 });
+    for (const patch of [{ type: "RESUME_PAPER" }, { type: "PAUSE" }, { issuedAt: 145 }, { id: "old" }, { expiresAt: 149 }]) {
+      assert.throws(() => service.execute(150, { ...stop, ...patch }));
+    }
+    assert.deepEqual(store.listAuditRecords(), [old]);
+    db.connection.exec("CREATE TRIGGER block_stop BEFORE INSERT ON control_audit_records BEGIN SELECT RAISE(ABORT, 'blocked insert'); END;");
+    assert.throws(() => service.execute(150, stop), /blocked insert/);
+    assert.equal(read(dashboard).headline, "CONTROL_UNVERIFIABLE");
+    db.connection.exec("DROP TRIGGER block_stop");
+    assert.equal(service.execute(150, stop).status, "ACCEPTED");
+    assert.equal(read(dashboard).headline, "CONTROL_EMERGENCY_STOP");
+    assert.equal(store.listAuditRecords()[1].previousHash, old.hash);
+    const restarted = new TransactionalControlCommandService(new SqliteControlPlaneStore(db), () => ({ healthy: true, observedAt: 155 }));
+    restarted.initialize(runtime());
+    assert.equal(restarted.verifyPersistedState().lastAcceptedCommandAt, 146);
+    assert.equal(restarted.execute(155, stop).status, "DUPLICATE");
+    assert.equal(restarted.execute(155, request({ id: "resume", issuedAt: 151 })).status, "REJECTED");
+    assert.equal(restarted.verifyPersistedState().killSwitchActive, true);
+  } finally { db.close(); }
+});
