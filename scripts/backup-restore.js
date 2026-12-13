@@ -260,6 +260,20 @@ function copyStableRegularFile(file, root, output, relative) {
   }
 }
 
+/** Read-only facts that let a restored copy be compared with its source: schema fingerprint and per-table row counts. */
+function sqliteSnapshotFacts(database) {
+  const objects = database.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all();
+  const schemaSha256 = sha256Json(objects.map((row) => [row.type, row.name, row.tbl_name, row.sql ?? null]));
+  const tableRowCounts = {};
+  for (const row of objects) {
+    if (row.type !== "table") continue;
+    const quoted = `"${String(row.name).replaceAll('"', '""')}"`;
+    const count = database.prepare(`SELECT COUNT(*) AS n FROM ${quoted}`).get().n;
+    tableRowCounts[row.name] = Number(count);
+  }
+  return Object.freeze({ schemaSha256, tableCount: Object.keys(tableRowCounts).length, totalRows: Object.values(tableRowCounts).reduce((sum, n) => sum + n, 0), tableRowCounts: Object.freeze(tableRowCounts) });
+}
+
 function verifySqliteIntegrity(file) {
   const database = new DatabaseSync(file, { readOnly: true });
   try {
@@ -273,10 +287,13 @@ function verifySqliteIntegrity(file) {
       }
       if (rowCount === 0) throw new Error(`SQLite ${checkName} returned no result for copied recovery database`);
     }
+    // Ledger consistency: a row that points at a missing parent is a broken ledger even when the pages are intact.
+    const violations = database.prepare("PRAGMA foreign_key_check").all();
+    if (violations.length > 0) throw new Error(`SQLite foreign_key_check found ${violations.length} broken reference(s) in copied recovery database`);
+    return Object.freeze({ quickCheck: "PASS", integrityCheck: "PASS", foreignKeyCheck: "PASS", ...sqliteSnapshotFacts(database) });
   } finally {
     database.close();
   }
-  return Object.freeze({ quickCheck: "PASS", integrityCheck: "PASS" });
 }
 
 function isVerifiedSqliteSha256Sidecar(entry, entries, copiedSidecarPath) {
