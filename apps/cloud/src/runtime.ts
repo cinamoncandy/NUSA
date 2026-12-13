@@ -1077,6 +1077,7 @@ export function startCloudRuntime(
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
       ...stallMonitor.snapshot(),
+      eventLoopWorkTimings: workTracker.workTimings(),
       ...researchLiveness(),
       paperFunnel: mergeFunnelSnapshots(paperLearningRecorder.funnelSnapshot(), orderIntentReasonCounters.snapshot()),
       ...lossSessionLiveness(),
