@@ -3,7 +3,7 @@ current_github_wip_lease_replacement_20261208:
   status: READY_FOR_REVIEW_CANDIDATE_DISABLED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
-  implementation_commit: 24eaa2dc3671450df2912693f2e2e55fb86d1fa6
+  implementation_commit: e48b337eb5b1bb9220210b02882c3ca1fbdddffd
   test_integrity_commit: 146e143e8b2d239a5728ea7b7fc1d72f352f0db9
   base_commit: 0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf
   base_reconvergence: "2026-12-13: merge-tree against main 1fb70548489e0980fbee70a15ddf86f3dbd965fd is clean; no conflict and no overlapping contract change."
@@ -16,12 +16,12 @@ current_github_wip_lease_replacement_20261208:
   ci_failure_recovered: "Exact-head CI at 20dd0eedb7a535a3e4028872b59f4a59ffc2245f failed only in validation's security gate: '1 secret findings' from a token-named test constant holding a credential-shaped literal. The gate is otherwise green (guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, coverage-ui-e2e PASS); the dependent test job failed solely because it requires validation success. Fixed in 146e143e8b2d239a5728ea7b7fc1d72f352f0db9 without weakening the scanner."
   hardening: "Adds a nusa-wip-lease-bootstrap marker ref so deleting the state ref fails closed, rolls back a partial bootstrap, reserves up to 512 receipt slots for renew/release, preserves all receipts without eviction or compaction, rejects new mutations at the hard cap, rejects out-of-order receipts, and requires PASS from the activation preflight to verify rulesets, non-owner environment reviewer with self-review prevented/no admin bypass, exact-main custom policy, secret name, no bootstrap variable, workflow on main, and exact ref-pair status/identity before mutation."
   independent_review: "Pending. Prior review covered d84444075f0db45ea5ec35916202525f6db23734 only; the current hardening is unreviewed. The author account cannot supply the required non-author review."
-  exact_head_ci: "Historical PASS at 60f180c43b339e66f12370116d8fdeca41d59f7a: 14 success, 3 skipped, 0 failures; predates the current recovery patch and is not exact-head evidence for it."
-  recovery_follow_up: "Local recovery patch prepared under OWNER comments #7670629270 and #7671046542. Baseline 1a118dc reproduced preflight false PASS on HTTP 500/malformed refs and receipt eviction at both capacity boundaries. Isolated receipt-capacity tests pass 2/2, preflight tests 19/19, syntax checks and YAML parsing pass; full local suite has a sandbox EPERM limitation for its subprocess test. Exact-head CI is pending."
+  exact_head_ci: "PASS at `e48b337eb5b1bb9220210b02882c3ca1fbdddffd`, GitHub CI run 49104779771: 8 jobs success, 2 skipped, 0 failed; validation, build, test, and coverage jobs passed. Actual PAPER Public-Market Runtime Evidence run 49104779638 passed as isolated public-market rehearsal, not production/PAPER activation evidence."
+  recovery_follow_up: "Recovery code is on HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd; exact-head CI run 49104779771 passed (8 success, 2 skipped, 0 failed), and isolated public-market PAPER rehearsal run 49104779638 passed. Fresh non-author review is pending; PR remains Draft and mutation disabled."
   mutation_enabled: false
   live_claim_created: false
   state_ref_created: false
   bootstrap_marker_created: false
   activation_preflight_run: false
-  next: "Commit the locally validated recovery patch to PR #3492, obtain exact-head CI, then request fresh non-author validation. PR must remain Draft and mutation disabled; activation, bootstrap, claim issuance, and PAPER use remain separately gated."
+  next: "Obtain fresh non-author validation of PR #3492 implementation HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Keep Draft and mutation disabled; activation, bootstrap, claims, and PAPER use remain separately gated."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
