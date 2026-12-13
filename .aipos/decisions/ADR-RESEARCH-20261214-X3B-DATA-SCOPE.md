@@ -29,3 +29,10 @@ The authorization covers only the existing one-minute snapshot matching the appr
 - Repository inventory found a tracked 1-minute closes artifact dated 2026-10-08, outside the approved X3b interval; no tracked 1-minute snapshot/manifest for the approved interval was identified.
 - Status: `BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE`. No OHLCV rows, SQLite database, or Oracle host were accessed; no network fetch or experiment was run. The code-level fingerprint must not be represented as authenticating dataset rows.
 - Resume only if an existing, non-Oracle snapshot for the exact approved markets and interval is supplied or made available within the approved workspace. Record its dataset ID, version, exact fingerprint, provenance limits, and metadata-only coverage before reading OHLCV rows.
+
+## Repository metadata-only snapshot check
+
+- `docs/research-data/broad-universe-fetch-manifests-2026-11-24.json` states its artifacts contain public Upbit 60-minute candles only. Its reproduced group manifests/fingerprints therefore do not identify the approved 1-minute source or interval.
+- `docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json` is also explicitly a 60-minute source. The only tracked 1-minute closes artifact found is dated 2026-10-08, outside X3b.
+- No OHLCV values were opened. No SQLite or Oracle database, workflow artifact ZIP, network source, or external store was accessed.
+- Source gate remains `BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE`; no data read, derivation, or X3b experiment is authorized until a matching existing non-Oracle 1-minute snapshot and its dataset fingerprint are supplied or located within the approved workspace.
