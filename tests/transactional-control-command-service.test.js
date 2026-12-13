@@ -223,3 +223,33 @@ test("a separate writer emergency stop invalidates replay across SQLite connecti
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const restored of [10, null]) {
+  test(`restart rejects older resume after restoring accepted time to ${restored}`, () => {
+    const { db, store, service } = fixture();
+    try {
+      assert.equal(service.execute(145, request({ id: "pause", type: "PAUSE", issuedAt: 140 })).status, "ACCEPTED");
+      db.connection.prepare("UPDATE control_runtime_state SET last_accepted_command_at = ?").run(restored);
+      const restarted = new TransactionalControlCommandService(store, () => ({ healthy: true, observedAt: 150 }));
+      assert.throws(() => restarted.execute(155, request({ issuedAt: 120 })), /command timestamp/);
+      assert.throws(() => restarted.verifyPersistedState(), /command timestamp/);
+      assert.equal(store.load().runtime.mode, "STOPPED");
+      assert.equal(store.listAuditRecords().length, 1);
+    } finally { db.close(); }
+  });
+}
+
+test("legacy accepted event remains readable but cannot authorize commands even with a null stored time", () => {
+  const { appendControlAuditEvent, replayControlAuditLedger } = require("../dist/apps/cloud/src/controlAuditLedger.js");
+  const { db, store, service } = fixture();
+  try {
+    const records = appendControlAuditEvent([], {
+      commandId: "legacy", userId: "owner", deviceId: "device", type: "PAUSE", status: "ACCEPTED",
+      decidedAt: 145, reason: "command accepted", resultingMode: "STOPPED", cancelOpenOrders: false
+    });
+    assert.equal(replayControlAuditLedger(records).lastAcceptedCommandAt, null);
+    store.appendAndSave(records[0], runtime());
+    assert.throws(() => service.verifyPersistedState(), /command timestamp/);
+    assert.throws(() => service.execute(155, request()), /command timestamp/);
+  } finally { db.close(); }
+});

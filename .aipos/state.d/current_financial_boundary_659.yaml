@@ -14,3 +14,7 @@ current_financial_boundary_659:
     replay: "Cache verified control only across unchanged SQLite revisions. Unrelated writes can still force full replay."
     tests: "204 local synthetic tests passed. Original two P1 regressions failed before repair. Separate writer emergency stop invalidates cache."
     limits: "Existing unmarked legacy databases cannot prove historical absence. Confirm actual database placement before rollout. New head requires independent review."
+  ordering_followup:
+    reviewed_head: 68885a8e7edc112c5cc2c8f3b1d9e3edd7f75ba5
+    evidence: "Both restored-time and NULL rollback regressions failed before repair. 209 synthetic tests passed after repair."
+    boundary: "Hash issuedAt and compare accepted ordering on verification and command execution. Legacy acceptances without issuance block commands. Confirm deployment database history before rollout."

@@ -81,9 +81,13 @@ export class SqliteControlPlaneStore {
       killSwitchActive: Number(row.kill_switch_active) === 1,
       healthy: Number(row.healthy) === 1
     };
-    const runtime = row.last_accepted_command_at == null
+    const acceptedAt = row.last_accepted_command_at;
+    if (acceptedAt !== null && (typeof acceptedAt !== "number" || !Number.isSafeInteger(acceptedAt) || acceptedAt < 0)) {
+      throw new Error("invalid stored command timestamp");
+    }
+    const runtime = acceptedAt === null
       ? Object.freeze(runtimeBase)
-      : Object.freeze({ ...runtimeBase, lastAcceptedCommandAt: Number(row.last_accepted_command_at) });
+      : Object.freeze({ ...runtimeBase, lastAcceptedCommandAt: acceptedAt });
     return Object.freeze({ runtime, ledgerHash });
   }
 
