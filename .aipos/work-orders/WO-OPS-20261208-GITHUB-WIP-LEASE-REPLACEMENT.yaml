@@ -114,7 +114,7 @@ verification:
   - node scripts/github-wip-lease-preflight.js
   - pnpm run preflight
   - git diff --check
-next_action: "Obtain a fresh non-author review and exact-head CI at the pushed head. Keep PR #3492 Draft and mutation disabled. Before any coordination use, the owner must apply the protected ruleset and environment, run the activation preflight to PASS, and set NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true in a separate owner activation step."
+next_action: "Obtain a fresh non-author review at the pushed head. Exact-head CI is green at 60f180c43b339e66f12370116d8fdeca41d59f7a. Keep PR #3492 Draft and mutation disabled. Before any coordination use, the owner must merge through the official path, apply the protected ruleset and environment, run the activation preflight to PASS, and set NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true in a separate owner activation step."
 validation_results:
   focused_tests: "node --test tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js: 43/43 PASS on Node 24.18.0, including bootstrap marker re-entry refusal, marker-write rollback, reserved renew/release capacity, claim-side receipt reclaim, safe compaction, status disclosure, and preflight pass/fail cases."
   secret_scan: "The repository secret scanner flagged a token-named test constant with a credential-shaped literal in the new preflight test. It was renamed to the existing fakeAuthValue convention (test_integrity_commit 146e143e8b2d239a5728ea7b7fc1d72f352f0db9), and scripts/security-gate.js scanText now reports no finding for the changed files."
@@ -125,7 +125,7 @@ validation_results:
   safety: "No PAPER, risk, TradePermission, order, capital, host, Cloudflare, or live state-ref paths changed. Mutation remains disabled."
   not_run: "pnpm run validate:full, full repository build/test, live GitHub state-ref rehearsal, and the activation preflight against the real repository were not run."
   independent_review: "Pending. The prior Claude review covered d84444075f0db45ea5ec35916202525f6db23734; the 2026-12-13 hardening commits are unreviewed."
-  exact_head_ci: "Pending on the pushed hardening head; historical checks at ee9a50a22b26180fa59d6e9aa50f8df2b1e2d179 are superseded."
+  exact_head_ci: "PASS at 60f180c43b339e66f12370116d8fdeca41d59f7a: 13 success (validation, test, guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, coverage-ui-e2e), 3 skipped (audit-dispatch-fallback, causal-regression-contract, attest-causal-regression), 0 failures. The commit that records this result is documentation-only. Earlier heads failed only on the secret-scan finding described in validation_results.secret_scan."
 review_status: "Fresh non-author review is required at the new PR head. This review cannot be supplied by the author account."
 activation_status: "DISABLED. No state branch, marker, environment, secret, or claim exists. No protection settings were verified or changed."
 safety:

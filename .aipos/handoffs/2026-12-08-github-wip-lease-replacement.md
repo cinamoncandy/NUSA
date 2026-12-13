@@ -40,12 +40,12 @@ This is a review candidate, not an activated replacement. Mutation stays disable
 - `git merge-tree --write-tree origin/main origin/pr3492` reported no conflicts before the hardening commit; re-run against `main` `208145790e176a14c17f3f033e9d92ba3fd564c7` was also clean.
 - Exact-head CI at `20dd0eedb7a535a3e4028872b59f4a59ffc2245f` passed guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, and coverage-ui-e2e; `validation` failed only on the security gate's "1 secret findings" (a token-named test constant holding a credential-shaped literal), and the dependent `test` job failed only because it requires validation success. The finding is fixed in `146e143e8b2d239a5728ea7b7fc1d72f352f0db9` and the scanner now reports nothing for the changed files.
 - Not run: `validate:full`, full repository build/test, live GitHub state-ref rehearsal, and the activation preflight against the real repository.
-- Exact-head GitHub CI is required on the final pushed head; results from earlier heads are historical evidence only.
+- Exact-head CI at `60f180c43b339e66f12370116d8fdeca41d59f7a`: 13 success (validation, test, guard, readiness, verify, rehearsal, actual-paper-runtime, bridge, coverage, coverage-core-0..3, coverage-ui-e2e), 3 skipped (audit-dispatch-fallback, causal-regression-contract, attest-causal-regression), 0 failures. The commit that records this result is documentation-only.
 - No production state, key, live lease, or trading data was accessed.
 
 ## Remaining gates
 
-- Fresh non-author review and exact-head CI are required. The author account cannot supply the required non-author review.
+- Fresh non-author review is the remaining code gate. The author account cannot supply the required non-author review.
 - Environment approval requires a non-triggering reviewer, and GitHub forbids approving your own deployment. With a single maintainer identity activation cannot complete; a second trusted maintainer identity is required for both the review and the environment approval, with admin bypass disabled.
 - The preflight needs a local repository-admin read token; the workflow token cannot read rulesets, environments, or environment secrets.
 - No live GitHub API/state-branch rehearsal was run; adapter and preflight tests use synthetic responses only.
