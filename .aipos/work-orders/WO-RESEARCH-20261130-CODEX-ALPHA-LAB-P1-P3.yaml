@@ -441,3 +441,11 @@ progress_2026_12_14_x3b_power_planning_result:
   projection_limit: "Linear persistence assumption only; descriptive, not a forecast or power estimate."
   x4_gate: "No account-level P&L or valid initial-risk unit; serial/cross-market dependence unestablished. Thus valid MDE/power unavailable from these data; cannot yet complete X4 preregistration."
   additional_data_or_analysis: prohibited_without_new_scope
+
+
+handoff_to_main_2026_12_14_x4_economic_measurement_contract:
+  status: REQUEST_RECORDED_BLOCKING_X4
+  reason: "The approved X3b descriptive planning pass gives per-signal OHLC return/excess only; no account-level return, initial risk unit, or dependence-valid sample process. These are shared contracts owned by MAIN, and SUB must not build a duplicate calculator."
+  requested_contract: "Provide the canonical research-consumer contract/version for mapping signal, entry/exit, official fees/spread/slippage/fill assumptions, initial risk denominator where defined, cash/no-trade periods, and time-aligned portfolio/account return into the existing evaluation/e-process path; include missing-data and dependence assumptions plus a minimal synthetic example. Preserve PAPER_ONLY and do not grant order authority."
+  evidence: "X3b planning artifact docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json; MDE/power remains UNAVAILABLE."
+  next: "Apply the supplied official contract in an X4 preregistration draft; no new data or confirmatory evaluation until exact registered parameters and MDE/power/futility are frozen."
