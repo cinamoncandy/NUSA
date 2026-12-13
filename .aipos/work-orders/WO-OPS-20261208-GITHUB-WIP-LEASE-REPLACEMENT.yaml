@@ -15,7 +15,7 @@ implementation_commit: e48b337eb5b1bb9220210b02882c3ca1fbdddffd
 test_integrity_commit: 146e143e8b2d239a5728ea7b7fc1d72f352f0db9
 created: 2026-12-08
 owner_approval: "2026-12-08: owner approved implementation of a GitHub WIP/Lease replacement. Scope is the manual, owner-controlled candidate in this work order; it does not authorize cutover, release, merge, deployment, branch-protection changes, Cloudflare changes, or PAPER operation."
-recovery_scope_approval: "2026-12-13: OWNER approved PR #3492 limited recovery at HEAD d69cccdabb8e2645522459e6bb1c75ec52a58733 in comment #7670629270; the recovery scope is the listed bootstrap, receipt-capacity, state-ref protection, environment-preflight, and record-alignment work. The approval expires 2026-12-14T10:33:21Z and does not authorize merge, activation, deployment, or PAPER operation."
+recovery_scope_approval: "2026-12-13: OWNER approved PR #3492 limited recovery at HEAD d69cccdabb8e2645522459e6bb1c75ec52a58733 in comment #7670629270; the scope includes bootstrap, receipt-capacity, state-ref protection, environment-preflight, and record-alignment work. OWNER's follow-up instruction on 2026-12-13 directs resolving the receipt-capacity failure while preserving replay safety. The approval expires 2026-12-14T10:33:21Z and does not authorize merge, activation, deployment, or PAPER operation."
 reconvergence_check: "2026-12-13: git merge-tree --write-tree origin/main origin/pr3492 produces no conflicts against main 1fb70548489e0980fbee70a15ddf86f3dbd965fd. The change adds a dedicated script, test, workflow, and AIPOS paths; it does not overlap current main's collection, order, risk, or release contracts."
 objective: "Implement a GitHub-native durable WIP/Lease candidate that fails closed and can be reviewed without using Cloudflare or an autonomous scheduler."
 architecture_impact:
@@ -45,7 +45,7 @@ scope:
     - Git ref compare-and-swap persistence with bounded conflict retries
     - canonical schema-validated state, idempotent operation receipts, duplicate/conflict refusal, fixed two-slot global cap, and one-hour TTL
     - a bootstrap marker ref that makes state-ref deletion fail closed instead of reopening bootstrap
-    - a 512-receipt reserve for renew and release, with non-evicting receipt history and fail-closed behavior at hard capacity
+    - a 512-receipt reserve for renew and release, with encrypted request issue times, a bounded replay window, expiry-safe receipt compaction, and fail-closed behavior when no safe compaction is available
     - a read-only activation preflight for ruleset, environment, secret-name, variable, workflow, and ref-pair prerequisites
     - synthetic tests for expiration, invalid state, idempotency, capacity, bootstrap re-entry, marker rollback, preflight failures, and competing final-slot claims
     - disabled-by-default mutation gate requiring separate owner configuration steps
@@ -76,7 +76,7 @@ state_contract:
   lease_ttl_ms: 3600000
   trusted_clock: GitHub REST Date response header; missing or invalid clock fails closed
   idempotency_key: "Random request ID inside the encrypted envelope; reusing the exact envelope is idempotent across reruns and repeat dispatches. A newly prepared envelope is a new request."
-  idempotency_receipts: "Retain up to 8192 receipts without eviction or compaction. Claims fail closed at 7680 to reserve up to 512 additional receipts for renew and release. Every new mutation fails closed at the 8192 hard cap; exact request-ID receipts remain retained so idempotency does not silently expire. Recovery from capacity exhaustion requires a separately reviewed and owner-approved migration; the live state is never reset or compacted in place. Status discloses receipt count and capacity. Serialized state remains limited to 4 MiB."
+  idempotency_receipts: "Requests carry an encrypted issuedAt timestamp; the trusted GitHub API clock permits at most five minutes of future skew and a seven-day maximum age. Replays within that window are idempotent. Claims reserve 512 of 8192 receipt slots for renew/release. When a mutation needs room, only receipts older than seven days plus the allowed future skew may be compacted, so no still-valid request loses its idempotency receipt. Expired requests are rejected before receipt lookup or operation execution. If no safely expired receipt can be reclaimed, fail closed. Status discloses receipt count, capacity, and compacted count. Serialized state remains limited to 4 MiB."
   transaction: "Build from the observed state-branch commit and update its ref without force; concurrent sibling commits must lose the compare-and-swap and retry against the latest state, with a fixed maximum of five attempts."
   initialization: "A missing state ref is never empty state for mutations. Only an initial claim with NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true may create it, and that same claim creates the nusa-wip-lease-bootstrap marker ref. If the marker exists while the state ref is missing, reads fail STATE_REF_MISSING_AFTER_BOOTSTRAP. If the state ref exists without the marker, reads fail STATE_BOOTSTRAP_MARKER_MISSING. A failed marker write rolls the new state ref back. The marker must be protected against deletion and force-push together with the state ref."
   default_mutation_state: disabled
@@ -104,7 +104,7 @@ acceptance_criteria:
   - concurrent synthetic requests for the last slot cannot both win
   - REST errors, malformed responses, missing trusted Date header, and five unresolved compare-and-swap conflicts fail closed without claiming success
   - "A missing state ref cannot silently initialize from an ordinary claim; only an explicitly authorized first-claim bootstrap may create it, and only together with the marker ref. A deleted state ref with a live marker fails closed."
-  - "Claims stop at 7680 receipts and all new mutations stop at 8192. No receipt is evicted or compacted; capacity recovery requires a separately reviewed, owner-approved migration."
+  - "Claims reserve 512 receipt slots; expired receipts may be compacted only after the seven-day request replay window plus five-minute future clock skew. Active requests retain their receipts; unsafe capacity recovery fails closed."
   - no existing Cloudflare coordinator, release gate, workflow caller, trading permission, risk limit, or host path changes
   - exact focused tests, YAML validation, workflow authority/pinning checks, repository preflight, and diff checks pass where the available environment permits
   - the work order and handoff state explicitly say that equivalence rehearsal, protection review, activation, and cutover remain pending
@@ -118,8 +118,8 @@ verification:
   - git diff --check
 next_action: "Obtain fresh non-author validation of exact implementation HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Keep PR #3492 Draft and mutation disabled. Any official coordination activation still requires the separate owner steps recorded above."
 validation_results:
-  recovery_follow_up: "Recovery code is on HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Baseline 1a118dc reproduced preflight false PASS on HTTP 500/malformed refs and receipt eviction at both capacity boundaries. Isolated tests: receipt-capacity 2/2 and preflight 19/19 pass; syntax/YAML checks pass. Exact implementation-head CI run 49104779771: 8 success, 2 skipped, 0 failed. Actual PAPER public-market rehearsal run 49104779638 passed. Fresh non-author review remains pending."
-  focused_tests: "Historical baseline only: 43/43 PASS on Node 24.18.0 at the pre-recovery implementation. That baseline included seven-day receipt eviction and is superseded by the current owner-approved non-evicting recovery contract."
+  recovery_follow_up: "Current implementation revision adds encrypted request issue times, a seven-day replay limit with five-minute future skew, and receipt compaction only after the full replay window expires. Exact-head CI and fresh non-author review remain pending; no activation preflight or live state-ref rehearsal has run for this revision."
+  focused_tests: "Current isolated implementation worktree: focused GitHub WIP/Lease unit and preflight suites were run after expiry-safe receipt compaction changes; see this revision's reported verification. Exact-head CI is still required."
   secret_scan: "The repository secret scanner flagged a token-named test constant with a credential-shaped literal in the new preflight test. It was renamed to the existing fakeAuthValue convention (test_integrity_commit 146e143e8b2d239a5728ea7b7fc1d72f352f0db9), and scripts/security-gate.js scanText now reports no finding for the changed files."
   syntax_and_diff: "Node syntax checks and git diff --check PASS on the encrypted candidate worktree."
   workflow_guards: "Candidate WIP workflow authority-map validation PASS (58 workflows); SHA-pinned action validation PASS."

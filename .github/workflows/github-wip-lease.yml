@@ -8,8 +8,8 @@ name: GitHub WIP Lease
 # The first claim also creates the nusa-wip-lease-bootstrap marker, so deleting the state ref later
 # fails closed instead of silently reopening bootstrap. The owner must remove
 # NUSA_GITHUB_WIP_LEASE_BOOTSTRAP immediately after verifying the initial ref and marker.
-# Claims may never consume the final 512 of 8,192 receipt slots reserved for renew and release;
-# a claim at that boundary first reclaims old inactive receipts, and fails closed otherwise.
+# Requests are encrypted with an issue time and expire after seven days. Receipts are retained
+# beyond that replay window, then compacted only when capacity is needed; stale envelopes fail closed.
 # The environment encryption key is configured separately by the owner. Inputs, state, and receipts
 # are ciphertext only; timing, actor, ref activity, commit count, and approximate payload size remain public.
 on:

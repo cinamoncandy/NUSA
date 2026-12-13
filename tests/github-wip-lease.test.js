@@ -13,6 +13,9 @@ const {
   MAX_ACTIVE_CLAIMS,
   MAX_ENCRYPTED_TEXT_BYTES,
   MAX_RECEIPTS,
+  REQUEST_MAX_AGE_MS,
+  REQUEST_MAX_FUTURE_SKEW_MS,
+  RECEIPT_COMPACTION_MIN_AGE_MS,
   RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
   STATE_BRANCH,
@@ -27,7 +30,7 @@ const {
   parseEncryptedState,
   parseEncryptionKey,
   parseState,
-  prepareRequest,
+  prepareRequest: prepareRequestImpl,
   serializeEncryptedState,
   serializeState,
   stateView,
@@ -41,8 +44,12 @@ const BASE_TIME = Date.UTC(2026, 11, 8, 12, 0, 0);
 const fakeAuthValue = "fake-token-for-test-only-123456";
 const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
+function prepareRequest(input, key, requestId, issuedAt = BASE_TIME) {
+  return prepareRequestImpl(input, key, requestId, issuedAt);
+}
+
 function claim(requestId, workItem, branch, conflictKeys = [`task:${workItem}`]) {
-  return { operation: "claim", requestId: String(requestId), actor: OWNER, workItem, branch, conflictKeys };
+  return { operation: "claim", requestId: String(requestId), issuedAt: BASE_TIME, actor: OWNER, workItem, branch, conflictKeys };
 }
 
 function terminalReceipts(count, leaseIdFor = (index) => String(index + 1), recordedAt = BASE_TIME) {
@@ -135,9 +142,11 @@ test("request preparation encrypts work details and binds the owner only at exec
   const request = openRequest(envelope, TEST_ENCRYPTION_KEY, OWNER);
   assert.equal(request.actor, OWNER);
   assert.match(request.requestId, /^[1-9][0-9]{0,19}$/);
+  assert.equal(request.issuedAt, BASE_TIME);
   assert.equal(request.workItem, "WO-PRIVATE-REQUEST-SENTINEL");
   assert.throws(() => prepareRequest({ operation: "claim", actor: "spoofed", workItem: "WO-OPS-SPOOF", branch: "codex/spoof", conflictKeys: ["path:spoof"] }, TEST_ENCRYPTION_KEY), /REQUEST_INVALID/);
   assert.throws(() => prepareRequest({ operation: "claim", requestId: "123", workItem: "WO-OPS-SPOOF", branch: "codex/spoof", conflictKeys: ["path:spoof"] }, TEST_ENCRYPTION_KEY), /REQUEST_INVALID/);
+  assert.throws(() => prepareRequest({ operation: "claim", issuedAt: BASE_TIME - 1, workItem: "WO-OPS-SPOOF", branch: "codex/spoof", conflictKeys: ["path:spoof"] }, TEST_ENCRYPTION_KEY), /REQUEST_INVALID/);
   assert.throws(() => openRequest(envelope, Buffer.alloc(32, 8).toString("base64"), OWNER), /ENCRYPTED_PAYLOAD_INVALID/);
   assert.throws(() => openRequest(`${envelope}x`, TEST_ENCRYPTION_KEY, OWNER), /ENCRYPTED_PAYLOAD_INVALID|REQUEST_ENVELOPE_INVALID/);
   const status = openRequest(prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY), TEST_ENCRYPTION_KEY, OWNER);
@@ -176,12 +185,12 @@ test("expired lease is omitted, pruned on mutation, and cannot be renewed or rel
   const now = BASE_TIME + LEASE_TTL_MS;
   assert.equal(stateView(first.state, now).activeCount, 0);
   const renewed = applyOperation(first.state, {
-    operation: "renew", requestId: "1202", actor: OWNER, leaseId: "1201",
+    operation: "renew", requestId: "1202", issuedAt: BASE_TIME, actor: OWNER, leaseId: "1201",
   }, now, OWNER);
   assert.equal(renewed.receipt.result, "REFUSED_EXPIRED_OR_UNKNOWN");
   assert.equal(renewed.state.activeLeases.length, 0);
   const released = applyOperation(first.state, {
-    operation: "release", requestId: "1203", actor: OWNER, leaseId: "1201",
+    operation: "release", requestId: "1203", issuedAt: BASE_TIME, actor: OWNER, leaseId: "1201",
   }, now, OWNER);
   assert.equal(released.receipt.result, "REFUSED_EXPIRED_OR_UNKNOWN");
   assert.equal(released.state.activeLeases.length, 0);
@@ -190,10 +199,10 @@ test("expired lease is omitted, pruned on mutation, and cannot be renewed or rel
 test("renew retry is idempotent and only one hour from the trusted renewal time", () => {
   const first = applyOperation(emptyState(), claim(1301, "WO-OPS-31", "codex/thirty-one"), BASE_TIME, OWNER);
   const renewed = applyOperation(first.state, {
-    operation: "renew", requestId: "1302", actor: OWNER, leaseId: "1301",
+    operation: "renew", requestId: "1302", issuedAt: BASE_TIME, actor: OWNER, leaseId: "1301",
   }, BASE_TIME + 500_000, OWNER);
   const replay = applyOperation(renewed.state, {
-    operation: "renew", requestId: "1302", actor: OWNER, leaseId: "1301",
+    operation: "renew", requestId: "1302", issuedAt: BASE_TIME, actor: OWNER, leaseId: "1301",
   }, BASE_TIME + 900_000, OWNER);
   assert.equal(renewed.receipt.result, "RENEWED");
   assert.equal(replay.replayed, true);
@@ -255,46 +264,82 @@ test("claims never borrow the receipt slots reserved for renew and release", () 
   const state = capacityState(terminalReceipts(CLAIM_RECEIPT_LIMIT));
   assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
   assert.throws(() => applyOperation(state, claim(90001, "WO-OPS-NEW", "codex/new", ["task:new"]), BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
-  const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
+  const renewed = applyOperation(state, { operation: "renew", requestId: "90002", issuedAt: BASE_TIME, actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
   assert.equal(renewed.receipt.result, "RENEWED");
   assert.equal(renewed.state.receipts.length, CLAIM_RECEIPT_LIMIT + 1);
   assert.equal(renewed.state.compactedReceipts, 0);
-  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
+  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", issuedAt: BASE_TIME, actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
   assert.equal(released.receipt.result, "RELEASED");
   assert.equal(released.state.activeLeases.length, 0);
 });
 
-test("claims fail at the reserve boundary without evicting old receipt history", () => {
+test("claim at the reserve boundary reclaims only receipts past the replay window", () => {
   const claimBoundary = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
-  const beforeClaim = structuredClone(claimBoundary);
   assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
-  assert.throws(
-    () => applyOperation(claimBoundary, claim(90004, "WO-OPS-BOUNDARY", "codex/boundary", ["task:boundary"]), BASE_TIME, OWNER),
-    /RECEIPT_CAPACITY_REACHED/,
-  );
-  assert.deepEqual(claimBoundary, beforeClaim);
+  const claimed = applyOperation(claimBoundary, claim(90004, "WO-OPS-BOUNDARY", "codex/boundary", ["task:boundary"]), BASE_TIME, OWNER);
+  assert.equal(claimed.receipt.result, "CLAIMED");
+  assert.equal(claimed.state.compactedReceipts, 1);
+  assert.equal(claimed.state.receipts.length, CLAIM_RECEIPT_LIMIT);
+  assert.equal(claimed.state.receipts[0].requestId, "2");
+  assert.equal(claimed.state.receipts.at(-1).requestId, "90004");
+  assert.equal(MAX_RECEIPTS - claimed.state.receipts.length, RECEIPT_RESERVED_SLOTS);
 });
 
-test("renew and release fail closed at hard cap without evicting old receipt history", () => {
+test("renew and release reclaim receipts only after the maximum request replay window", () => {
   const hardCap = capacityState(oldTerminalReceipts(MAX_RECEIPTS));
-  const beforeHardCap = structuredClone(hardCap);
-  assert.throws(
-    () => applyOperation(hardCap, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER),
-    /RECEIPT_CAPACITY_REACHED/,
-  );
-  assert.throws(
-    () => applyOperation(hardCap, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER),
-    /RECEIPT_CAPACITY_REACHED/,
-  );
-  assert.deepEqual(hardCap, beforeHardCap);
-  assert.equal(hardCap.receipts.length, MAX_RECEIPTS);
-  assert.equal(hardCap.compactedReceipts, 0);
+  const renewed = applyOperation(hardCap, { operation: "renew", requestId: "90002", issuedAt: BASE_TIME, actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
+  assert.equal(renewed.receipt.result, "RENEWED");
+  assert.equal(renewed.state.receipts.length, MAX_RECEIPTS);
+  assert.equal(renewed.state.compactedReceipts, 1);
+  const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", issuedAt: BASE_TIME + 1, actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
+  assert.equal(released.receipt.result, "RELEASED");
+  assert.equal(released.state.receipts.length, MAX_RECEIPTS);
+  assert.equal(released.state.compactedReceipts, 2);
 });
 
-test("hard-cap mutation fails closed without evicting terminal receipts", () => {
+test("hard-cap mutation fails closed while receipts are still inside the replay window", () => {
   const state = capacityState(terminalReceipts(MAX_RECEIPTS, () => "90000"));
-  assert.throws(() => applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
-  assert.throws(() => applyOperation(state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+  assert.throws(() => applyOperation(state, { operation: "renew", requestId: "90002", issuedAt: BASE_TIME, actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+  assert.throws(() => applyOperation(state, { operation: "release", requestId: "90003", issuedAt: BASE_TIME, actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
+});
+
+test("expired encrypted request cannot be replayed after its receipt is compacted", () => {
+  const staleIssuedAt = BASE_TIME - RECEIPT_COMPACTION_MIN_AGE_MS - 1;
+  const original = { operation: "renew", requestId: "90500", issuedAt: staleIssuedAt, actor: OWNER, leaseId: "90000" };
+  const state = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+  state.receipts[0] = { ...state.receipts[0], requestId: "90500", operation: "renew", leaseId: "90000" };
+  const current = applyOperation(state, claim(90501, "WO-OPS-CURRENT", "codex/current"), BASE_TIME, OWNER);
+  assert.equal(current.state.receipts.some((receipt) => receipt.requestId === "90500"), false);
+  assert.throws(() => applyOperation(current.state, original, BASE_TIME, OWNER), /REQUEST_EXPIRED/);
+  assert.equal(current.state.activeLeases.some((lease) => lease.leaseId === "90000"), true);
+  assert.equal(current.state.activeLeases.some((lease) => lease.leaseId === "90501"), true);
+});
+
+test("request timestamp bounds reject future and stale envelopes", () => {
+  const future = { ...claim(90510, "WO-OPS-FUTURE", "codex/future"), issuedAt: BASE_TIME + REQUEST_MAX_FUTURE_SKEW_MS + 1 };
+  assert.throws(() => applyOperation(emptyState(), future, BASE_TIME, OWNER), /REQUEST_ISSUED_AT_IN_FUTURE/);
+  const stale = { ...claim(90511, "WO-OPS-STALE", "codex/stale"), issuedAt: BASE_TIME - REQUEST_MAX_AGE_MS - 1 };
+  assert.throws(() => applyOperation(emptyState(), stale, BASE_TIME, OWNER), /REQUEST_EXPIRED/);
+});
+
+test("receipt retention exceeds every still-valid request envelope", () => {
+  assert.equal(RECEIPT_COMPACTION_MIN_AGE_MS, REQUEST_MAX_AGE_MS + REQUEST_MAX_FUTURE_SKEW_MS);
+  const request = claim(90512, "WO-OPS-REPLAY-WINDOW", "codex/replay-window");
+  const first = applyOperation(emptyState(), request, BASE_TIME, OWNER);
+  const replay = applyOperation(first.state, request, BASE_TIME + REQUEST_MAX_AGE_MS, OWNER);
+  assert.equal(replay.replayed, true);
+  assert.throws(() => applyOperation(first.state, request, BASE_TIME + RECEIPT_COMPACTION_MIN_AGE_MS + 1, OWNER), /REQUEST_EXPIRED/);
+});
+
+test("receipt compaction waits one millisecond beyond the latest allowed request expiry", () => {
+  const exactBoundary = capacityState(terminalReceipts(CLAIM_RECEIPT_LIMIT, undefined, BASE_TIME - RECEIPT_COMPACTION_MIN_AGE_MS));
+  assert.throws(
+    () => applyOperation(exactBoundary, claim(90513, "WO-OPS-BOUNDARY-EXACT", "codex/boundary-exact"), BASE_TIME, OWNER),
+    /RECEIPT_CAPACITY_REACHED/,
+  );
+  const afterExpiry = applyOperation(exactBoundary, claim(90514, "WO-OPS-BOUNDARY-PAST", "codex/boundary-past"), BASE_TIME + 1, OWNER);
+  assert.equal(afterExpiry.receipt.result, "CLAIMED");
+  assert.equal(afterExpiry.state.compactedReceipts, 1);
 });
 
 test("state schema keeps the compaction compatibility counter and non-decreasing receipt time", () => {

@@ -16,6 +16,9 @@ const MAX_RECEIPTS = 8_192;
 const CLAIM_RECEIPT_LIMIT = 7_680;
 const RECEIPT_RESERVED_SLOTS = MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT;
 const RECEIPT_WARNING_THRESHOLD = 7_000;
+const REQUEST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const REQUEST_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const RECEIPT_COMPACTION_MIN_AGE_MS = REQUEST_MAX_AGE_MS + REQUEST_MAX_FUTURE_SKEW_MS;
 const CANONICAL_OWNER = "cinamoncandy";
 const ENCRYPTION_SECRET_NAME = "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY";
 const ENVELOPE_VERSION = 1;
@@ -282,10 +285,11 @@ function stateView(state, now) {
 function strictRequest(request) {
   if (!isRecord(request) || !["claim", "renew", "release"].includes(request.operation)) fail("REQUEST_INVALID");
   const required = request.operation === "claim"
-    ? ["operation", "requestId", "actor", "workItem", "branch", "conflictKeys"]
-    : ["operation", "requestId", "actor", "leaseId"];
+    ? ["operation", "requestId", "issuedAt", "actor", "workItem", "branch", "conflictKeys"]
+    : ["operation", "requestId", "issuedAt", "actor", "leaseId"];
   if (!hasExactKeys(request, required)) fail("REQUEST_INVALID");
   if (typeof request.requestId !== "string" || !REQUEST_ID.test(request.requestId)) fail("REQUEST_ID_INVALID");
+  if (!validTimestamp(request.issuedAt)) fail("REQUEST_ISSUED_AT_INVALID");
   if (typeof request.actor !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(request.actor)) fail("ACTOR_INVALID");
   if (request.operation === "claim") {
     if (typeof request.workItem !== "string" || !WORK_ITEM.test(request.workItem)) fail("WORK_ITEM_INVALID");
@@ -301,14 +305,14 @@ function newRequestId() {
   return (randomBytes(8).readBigUInt64BE(0) + 1n).toString();
 }
 
-function prepareRequest(input, rawKey, requestId = newRequestId()) {
+function prepareRequest(input, rawKey, requestId = newRequestId(), issuedAt = Date.now()) {
   if (!isRecord(input) || typeof input.operation !== "string") fail("REQUEST_INVALID");
   if (input.operation === "status") {
     if (!hasExactKeys(input, ["operation"])) fail("REQUEST_INVALID");
     return encryptJson({ operation: "status" }, rawKey, "request");
   }
-  if (Object.hasOwn(input, "actor") || Object.hasOwn(input, "requestId")) fail("REQUEST_INVALID");
-  const request = { ...input, requestId, actor: CANONICAL_OWNER };
+  if (Object.hasOwn(input, "actor") || Object.hasOwn(input, "requestId") || Object.hasOwn(input, "issuedAt")) fail("REQUEST_INVALID");
+  const request = { ...input, requestId, issuedAt, actor: CANONICAL_OWNER };
   strictRequest(request);
   const { actor, ...privateRequest } = request;
   return encryptJson(privateRequest, rawKey, "request");
@@ -332,8 +336,8 @@ function addReceipt(receipts, receipt) {
 
 function requestHash(request) {
   const canonical = request.operation === "claim"
-    ? { operation: request.operation, actor: request.actor, workItem: request.workItem, branch: request.branch, conflictKeys: [...request.conflictKeys].sort() }
-    : { operation: request.operation, actor: request.actor, leaseId: request.leaseId };
+    ? { operation: request.operation, requestId: request.requestId, issuedAt: request.issuedAt, actor: request.actor, workItem: request.workItem, branch: request.branch, conflictKeys: [...request.conflictKeys].sort() }
+    : { operation: request.operation, requestId: request.requestId, issuedAt: request.issuedAt, actor: request.actor, leaseId: request.leaseId };
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 
@@ -342,6 +346,8 @@ function applyOperation(state, input, now, expectedOwner) {
   const request = strictRequest(input);
   if (request.actor !== expectedOwner) fail("OWNER_ONLY");
   if (typeof expectedOwner !== "string" || !/^[A-Za-z0-9-]{1,39}$/.test(expectedOwner)) fail("OWNER_INVALID");
+  if (request.issuedAt > now + REQUEST_MAX_FUTURE_SKEW_MS) fail("REQUEST_ISSUED_AT_IN_FUTURE");
+  if (now - request.issuedAt > REQUEST_MAX_AGE_MS) fail("REQUEST_EXPIRED");
 
   const activeLeases = state.activeLeases.filter((lease) => lease.expiresAt > now);
   const pruned = activeLeases.length !== state.activeLeases.length;
@@ -356,8 +362,17 @@ function applyOperation(state, input, now, expectedOwner) {
     return { changed: pruned, state: next, receipt: previous, replayed: true };
   }
 
-  if (request.operation === "claim" && state.receipts.length >= CLAIM_RECEIPT_LIMIT) fail("RECEIPT_CAPACITY_REACHED");
-  if (state.receipts.length >= MAX_RECEIPTS) fail("RECEIPT_CAPACITY_REACHED");
+  let retainedReceipts = state.receipts;
+  let compactedReceipts = state.compactedReceipts;
+  const receiptLimit = request.operation === "claim" ? CLAIM_RECEIPT_LIMIT : MAX_RECEIPTS;
+  if (retainedReceipts.length >= receiptLimit) {
+    const required = retainedReceipts.length - receiptLimit + 1;
+    const compaction = compactExpiredReceipts(retainedReceipts, now, required);
+    if (compaction.evicted < required) fail("RECEIPT_CAPACITY_REACHED");
+    retainedReceipts = compaction.receipts;
+    compactedReceipts += compaction.evicted;
+    if (!Number.isSafeInteger(compactedReceipts)) fail("STATE_SCHEMA_INVALID");
+  }
 
   let nextLeases = activeLeases;
   let result = "REFUSED_EXPIRED_OR_UNKNOWN";
@@ -406,12 +421,25 @@ function applyOperation(state, input, now, expectedOwner) {
     generation: state.generation + 1,
     updatedAt: now,
     activeLeases: nextLeases,
-    receipts: addReceipt(state.receipts, receipt),
-    compactedReceipts: state.compactedReceipts,
+    receipts: addReceipt(retainedReceipts, receipt),
+    compactedReceipts,
   };
   validateState(next, now);
   if (Buffer.byteLength(serializeState(next), "utf8") > MAX_STATE_BYTES) fail("STATE_TOO_LARGE_OR_INVALID");
   return { changed: true, state: next, receipt, replayed: false };
+}
+
+function compactExpiredReceipts(receipts, now, required) {
+  if (!Number.isSafeInteger(required) || required < 0) fail("RECEIPT_COMPACTION_INVALID");
+  if (required === 0) return { receipts, evicted: 0 };
+  const cutoff = now - RECEIPT_COMPACTION_MIN_AGE_MS;
+  const kept = [];
+  let evicted = 0;
+  for (const receipt of receipts) {
+    if (evicted < required && receipt.recordedAt < cutoff) evicted += 1;
+    else kept.push(receipt);
+  }
+  return { receipts: kept, evicted };
 }
 
 async function mutateWithCompareAndSwap(store, input, expectedOwner, { allowUninitialized = false } = {}) {
@@ -438,12 +466,16 @@ module.exports = {
   CLAIM_RECEIPT_LIMIT,
   RECEIPT_RESERVED_SLOTS,
   RECEIPT_WARNING_THRESHOLD,
+  REQUEST_MAX_AGE_MS,
+  REQUEST_MAX_FUTURE_SKEW_MS,
+  RECEIPT_COMPACTION_MIN_AGE_MS,
   MAX_STATE_BYTES,
   STATE_BRANCH,
   STATE_PATH,
   BOOTSTRAP_MARKER_BRANCH,
   STATE_SCHEMA_VERSION,
   applyOperation,
+  compactExpiredReceipts,
   decryptJson,
   encryptJson,
   emptyState,

@@ -17,7 +17,7 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 
 - A fixed maximum of two active repository-work claims.
 - One-hour lease TTL, derived from GitHub's REST `Date` response; an absent or invalid clock refuses mutation.
-- A random request ID is encrypted with the request; reusing the same envelope is idempotent across workflow reruns and repeat dispatches.
+- A random request ID and locally prepared issue time are encrypted with the request. The trusted GitHub API clock accepts issue times no more than five minutes in the future or seven days old; stale envelopes fail closed. Reusing the same envelope is idempotent during that validity window. Receipts remain retained for at least the full validity window plus allowed future skew before compaction is permitted.
 - A missing state ref is not treated as empty state for mutation. `status` may report an uninitialized ref, but mutations fail with `STATE_REF_MISSING` unless this is the initial `claim` and the owner has temporarily set `NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true`. That claim also creates the `nusa-wip-lease-bootstrap` marker ref. If the state ref is later deleted while the marker exists, every read fails `STATE_REF_MISSING_AFTER_BOOTSTRAP` instead of reopening bootstrap; if the state ref exists without the marker, reads fail `STATE_BOOTSTRAP_MARKER_MISSING`. A failed marker write rolls the newly created state ref back. Both coordination refs must be protected against deletion and force-push.
 - Duplicate work item, branch, conflict key, or capacity exhaustion refuses admission.
 - Read, claim, renew, and release require the repository owner and the default `main` ref. Mutations also require an explicit repository variable.
@@ -26,9 +26,9 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 ## Receipt capacity and recovery
 
 - Status exposes the receipt count and an early warning beginning at 7,000 of 8,192 records.
-- Claims stop at 7,680 receipts, reserving up to 512 slots for renew and release. No receipt is evicted or compacted. Once the 8,192 hard cap is reached, every new mutation fails closed with `RECEIPT_CAPACITY_REACHED`.
-- Preserving every request-ID receipt keeps idempotency history intact; it never silently expires. Recovery from capacity exhaustion requires a separately reviewed, owner-approved migration and must not reset or compact the live state in place.
-- Status reports receipt count and capacity; `compactedReceipts` remains zero for this non-evicting contract.
+- Claims stop at 7,680 receipts, reserving up to 512 slots for renew and release. When capacity is needed, mutations may compact only receipts older than the seven-day request-validity window plus five-minute clock skew. Compaction is safe because the corresponding encrypted request is then expired and is rejected before receipt lookup or operation execution. Active leases do not make an expired request valid again.
+- Receipts still within the request-validity window are never evicted. If no expired receipt can be reclaimed, the mutation fails closed with `RECEIPT_CAPACITY_REACHED`.
+- Status reports receipt count, capacity, and the cumulative `compactedReceipts` count.
 - Recovery still must not delete or reset the state ref. A separately reviewed migration must disable mutation, capture the exact ref SHA, decrypt and validate state with the old key, retain still-active leases, create a new key, re-encrypt state, and update by non-force compare-and-swap. Verify the new state before replacing the environment secret; retire the old key so old request envelopes cannot be replayed. This candidate does not include or authorize that migration tool.
 
 ## Activation preflight
