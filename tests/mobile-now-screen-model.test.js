@@ -100,44 +100,17 @@ test("the zero note appears only for a healthy live COLLECT_ONLY server that rea
   assert.equal(buildNowScreen({ ...zero, phase: "ATTENTION", phaseHeadline: "H", phaseDetail: "D" }).countNote, null, "an attention state never gets the calm explanation");
 });
 
-test("source pin: the note is hidden while blocked and the big number is 64 px", () => {
-  const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
-  assert.match(view, /countNote=\{blocked \? null : model\.countNote\}/);
+test("source pin (구체B, 2026-12-13): 지금 is banner (attention only) -> sphere -> stage line; the old headline, 판단·오늘 number and note are gone", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.match(inst, /<Odometer value=\{decisionCount\} size=\{64\}/);
-});
-
-test("source pin: on 지금 the decision number comes before the sphere, and the label says the server counts (not 'LIVE')", () => {
-  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<DotSphere "), "number first, above the fold");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine model={stageLine} />"));
-  assert.match(inst, /right=\{live \? "서버 집계" : "—"\}/);
-  assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
+  assert.doesNotMatch(inst, /<InstrumentHero|<Odometer|styles\.countWrap|styles\.ledger/);
+  assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a banner only when something needs attention");
+  assert.ok(inst.indexOf('testID="now-banner"') < inst.indexOf("<DotSphere "), "banner, then the sphere");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine model={stageLine} />"), "sphere before the stage line");
   assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
-  assert.match(inst, /const SPHERE_MAX = 300;/);
-  assert.match(inst, /empty: \{ color: calmColors\.muted, fontSize: 40, lineHeight: 48 \}/, "the no-count dash is small");
-});
-
-test("source pin (구체B, 2026-12-12): under the sphere sits the stage line (big market number, 시세 → 판단 → 주문 → 체결) in place of the order/fill ledger; number first is kept", () => {
-  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.doesNotMatch(inst, /styles\.ledger/, "the old one-row ledger is gone");
-  assert.match(inst, /\{stageLine == null \? null : <NowStageLine model=\{stageLine\} \/>\}/);
-  assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<DotSphere "), "number first (owner's earlier choice) is kept");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine "), "sphere before the stage line");
+  assert.match(inst, /const SPHERE_MAX = 340;/);
+  assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
   assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; every stage unknown (—) while blocked");
-});
-
-test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only it asks for a smaller hero (80%); other screens keep the full title size", () => {
-  const kit = fs.readFileSync(path.join(SRC, "instrumentKit.tsx"), "utf8");
-  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.match(kit, /scale = 1 \}/, "the default changes nothing");
-  assert.match(kit, /const size = scale >= 0\.6 && scale < 1 \? Math\.round\(fitted \* scale\) : fitted;/, "only a scale between 0.6 and 1 shrinks, never grows");
-  assert.match(inst, /const HERO_SCALE_NOW = 0\.8;/);
-  assert.match(inst, /<InstrumentHero index="01 \/ 지금" topGap=\{20\} scale=\{HERO_SCALE_NOW\}/);
-  for (const file of ["recordsView.tsx", "learningView.tsx", "safetyView.tsx", "screenFrame.tsx"]) {
-    assert.doesNotMatch(fs.readFileSync(path.join(SRC, file), "utf8"), /scale=\{/, `${file} keeps the full hero size`);
-  }
 });
 
 test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {
