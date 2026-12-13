@@ -137,8 +137,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
-      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="square" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
-      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="square" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
+      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
       {scene.triadDots.map((d, i) => <Circle key={`t${i}`} cx={d.x} cy={d.y} r={2.2} color={spherePalette.lime} opacity={d.a} />)}

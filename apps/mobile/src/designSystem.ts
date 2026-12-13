@@ -121,7 +121,7 @@ export const spherePalette = Object.freeze({
   lime: "#C4F54A",
   aqua: "#78EBEB",
   white: "#F4F4F2",
-  dotFront: "#E1EBD7",
+  dotFront: "#EDF2F5",
   /** Dark glyph and label on the white selected pill of the bottom menu (구체B, doc §8). */
   ink: "#0A0E13",
 } as const);
