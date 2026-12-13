@@ -67,3 +67,16 @@ Before reading raw OHLCV for X3b, preregistered transformation/evaluator:
 - Frozen signals, 15 bps/side, 12 contiguous 5m hold, same-time equal-weight baseline, ten fixed looks, and descriptive-only/no-pass/no-promotion rules are unchanged. No tuning or route comparison.
 
 Status: `OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH_COMPLETE; X3B_EVALUATION_NOT_YET_RUN`. Source/provenance limitations remain explicit.
+
+
+## X3b one-shot result receipt (2026-12-14)
+
+The preregistered aggregation and evaluator were each run once on the bounded public collection. The result JSON is preserved at `docs/research/alpha-lab-x3b-exploration-result-2026-12-14.json` (result SHA-256 `5d176bf90c42b2781e5c45f01f74cbb9684e36eda8418a81c15a6ab5f793918c`). Aggregation summary SHA-256: `f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee`.
+
+Coverage (complete / expected): BTC 5m 8,571/8,640 and 1h 707/720; ETH 8,468/8,640 and 648/720; NEAR 6,484/8,640 and 234/720; SOL 7,936/8,640 and 438/720; XRP 8,575/8,640 and 710/720. All incomplete buckets were excluded.
+
+Descriptive signal-return summaries (simple means; not compounded portfolio returns):
+- H-CRT: 11 candidate signals, 4 evaluated, 7 excluded for missing timestamp-matched benchmark. Mean net return -0.6302%; benchmark net -0.5546%; net excess -0.0756 percentage points. Evaluated observations came only from SOL (4); no inference or cross-market selection is warranted.
+- H-CANDLE: 478 candidates, 178 evaluated, 67 overlap skips, 44 incomplete holds, 189 benchmark-missing exclusions. Mean net return -0.6635%; benchmark net -0.6529%; net excess -0.0106 percentage points. By-market mean net returns: BTC -0.6057%, ETH -0.6597%, NEAR -0.8961%, SOL -0.6883%, XRP -0.4767%.
+
+The frozen evaluator records EXPLORATION_ONLY, significance NOT_TESTED, profitability NOT_ESTABLISHED, execution realism NOT_ESTABLISHED, and trade authority NONE. These are modeled theoretical OHLC returns with fixed 15 bps per-side costs; no actual feed receipt latency, spread/impact, queue, fills, or account return is measured. Public API fingerprints establish reproducibility, not signed source authenticity. The fetcher source hash was not captured. No strategy qualification, promotion, or trading change follows from this run.
