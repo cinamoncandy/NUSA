@@ -5,7 +5,8 @@ priority: P1
 authority_impact: none
 repository: cinamoncandy/NUSA
 base_branch: main
-branch: claude/research-family-screen
+screen_branch: claude/research-family-screen
+verdict_branch: claude/forward-regime-breakout-verdict
 owner_approval: "2026-10-13 in chat: owner chose options 1 and 2 (pre-register a new candidate for a forward test; screen other signal families) to unblock the closed learning loop."
 objective: "Find a candidate that could genuinely pass Research qualification, without lowering any threshold, risk limit or the consecutive-loss limit of 3."
 pre_registration:
@@ -74,7 +75,7 @@ daily_screen_pre_registration:
   committed_before_data_fetch: true
   families: ["DONCHIAN_D N=20/55", "REGIME_DONCHIAN_D N=20/55", "GOLDEN_CROSS_D", "TSMOM_D"]
 daily_screen_result: "DONCHIAN_D N=20 passes (5/6 windows, 2x 5/6, DOWN mean +7.95%); REGIME_DONCHIAN_D N=20 passes narrowly; 4 others fail. Data sha256 c813b78d1b05b318a1c7cf85ac892172ce4362e2ba6a25f77aa2cdc9e653a94c."
-next: "Owner decides whether to register a daily Donchian family in Research for a formal experiment (code work plus owner approval). Forward 60m test verdict earliest 2026-12-13. No threshold, risk or runtime change."
+next: "NO_ELIGIBLE_STRATEGY. Do not promote REGIME_BREAKOUT N=50, tune it, add a new family, or reuse this holdout. A new research direction requires separate authorization and preregistration."
 registration_feasibility:
   owner_request: "2026-10-13 in chat: register the daily 20-day breakout in Research."
   finding: "Not registrable as-is without a rule change. Research windows are 7/2/2 days built from stored 1m candles (RESEARCH_INTERVAL_MINUTES max 240); the candidate gate requires >= 50 trades (researchCandidateGate.ts minimumTradeCount 50) on a single market; the daily rule made about 34 trades per market in five years. A daily experiment would end INSUFFICIENT_TRADES. PAPER Donchian also exits at the N-bar low, not the N/2 low the screen used."
