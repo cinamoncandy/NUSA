@@ -139,3 +139,14 @@ test("source pin (UI/UX 2026-12-08): the 지금 headline is a sentence, so only 
     assert.doesNotMatch(fs.readFileSync(path.join(SRC, file), "utf8"), /scale=\{/, `${file} keeps the full hero size`);
   }
 });
+
+test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {
+  const { buildNowScreen } = require("../dist/apps/mobile/src/nowScreenModel.js");
+  const base = { phase: "RECOVERING", phaseHeadline: "x", phaseDetail: "y", staleLabel: "마지막 확인 19분 전", equity: null, totalPnl: null, startingEquity: null, orderReasonText: null, whyLines: [], decisionCount: null, paperOrderCount: null, fillCount: null };
+  const reconnecting = buildNowScreen({ ...base, reconnecting: true });
+  assert.equal(reconnecting.headline, "다시 연결하는 중이에요");
+  assert.match(reconnecting.sub, /곧 새 값으로 바뀌어요/);
+  assert.equal(reconnecting.dim, true, "the values stay dimmed; they are still old");
+  const plain = buildNowScreen({ ...base });
+  assert.equal(plain.headline, "최근 값을 보여주고 있어요");
+});

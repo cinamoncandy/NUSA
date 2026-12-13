@@ -75,6 +75,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     phaseHeadline: field.headline,
     phaseDetail: field.detail,
     staleLabel: stale && cachedSnapshot != null ? staleLabel(cachedSnapshot.savedAt, Date.now()) : null,
+    reconnecting: Boolean(sessionRecovering),
     equity: account?.equity ?? null,
     totalPnl,
     startingEquity: account != null && totalPnl != null ? account.equity - totalPnl : null,
