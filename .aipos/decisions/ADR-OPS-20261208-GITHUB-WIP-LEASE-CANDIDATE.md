@@ -1,6 +1,6 @@
 # ADR-OPS-20261208: GitHub-native WIP/Lease candidate
 
-**Status:** OWNER-APPROVED IMPLEMENTATION CANDIDATE, 2026-12-08. This does not authorize activation, shadow use, cutover, merge, release, deployment, or branch-protection changes.
+**Status:** OWNER-APPROVED IMPLEMENTATION CANDIDATE, 2026-12-08. This does not authorize activation, shadow use, cutover, merge, release, deployment, or branch-protection changes. A 2026-12-13 owner decision limited further work to hardening this candidate on PR #3492: bootstrap re-entry, receipt saturation, state-ref deletion and force-update preconditions, environment preflight, and work-order/HEAD alignment.
 
 ## Decision
 
@@ -18,20 +18,28 @@ The state transition uses compare-and-swap against the exact observed ref SHA. A
 - A fixed maximum of two active repository-work claims.
 - One-hour lease TTL, derived from GitHub's REST `Date` response; an absent or invalid clock refuses mutation.
 - A random request ID is encrypted with the request; reusing the same envelope is idempotent across workflow reruns and repeat dispatches.
-- A missing state ref is not treated as empty state for mutation. `status` may report an uninitialized ref, but mutations fail with `STATE_REF_MISSING` unless this is the initial `claim` and the owner has temporarily set `NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true`. After the first ref is created and verified, the owner removes that variable. State-ref protection must prevent deletion and force-push so a missing ref cannot silently reopen bootstrap.
+- A missing state ref is not treated as empty state for mutation. `status` may report an uninitialized ref, but mutations fail with `STATE_REF_MISSING` unless this is the initial `claim` and the owner has temporarily set `NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true`. That claim also creates the `nusa-wip-lease-bootstrap` marker ref. If the state ref is later deleted while the marker exists, every read fails `STATE_REF_MISSING_AFTER_BOOTSTRAP` instead of reopening bootstrap; if the state ref exists without the marker, reads fail `STATE_BOOTSTRAP_MARKER_MISSING`. A failed marker write rolls the newly created state ref back. Both coordination refs must be protected against deletion and force-push.
 - Duplicate work item, branch, conflict key, or capacity exhaustion refuses admission.
 - Read, claim, renew, and release require the repository owner and the default `main` ref. Mutations also require an explicit repository variable.
 - No scheduler, automatic task selection, code execution, PR creation, merge, release, deployment, or trading permission.
 
 ## Receipt capacity and recovery
 
-- Status exposes the receipt count and an early warning beginning at 7,500 of 8,192 records. At 8,192, every new mutation, including renew and release, fails closed; prior receipts are never evicted.
-- At the warning, stop starting new work and arrange the separately reviewed owner-controlled recovery migration before the hard cap. If the cap is reached, active claims expire within one hour but no new mutation can be recorded.
-- Recovery must not delete or reset the state ref. A separately reviewed migration must disable mutation, capture the exact ref SHA, decrypt and validate state with the old key, retain still-active leases, create a new key, clear old receipts only as part of that key rotation, increment state generation, re-encrypt state, and update by non-force compare-and-swap. Verify the new state before replacing the environment secret; retire the old key so old request envelopes cannot be replayed. This candidate does not include or authorize that migration tool.
+- Status exposes the receipt count and an early warning beginning at 7,000 of 8,192 records.
+- Claims stop at 7,680 so 512 receipt slots stay reserved for renew and release. A full claim history can never prevent an owner from renewing or releasing a live lease.
+- At the 8,192 hard cap, renew/release evict only the oldest receipts whose lease is not active and that are at least seven days old, and increment the persisted `compactedReceipts` counter. If no receipt is safely evictable, the mutation fails closed with `RECEIPT_CAPACITY_REACHED`.
+- The idempotency window is therefore the retained receipts. The status view discloses how many receipts were compacted, so the loss is never silent. Active-lease receipts are never evicted.
+- Recovery still must not delete or reset the state ref. A separately reviewed migration must disable mutation, capture the exact ref SHA, decrypt and validate state with the old key, retain still-active leases, create a new key, re-encrypt state, and update by non-force compare-and-swap. Verify the new state before replacing the environment secret; retire the old key so old request envelopes cannot be replayed. This candidate does not include or authorize that migration tool.
+
+## Activation preflight
+
+- `scripts/github-wip-lease-preflight.js` is read-only and run by the owner before activation. It verifies an active branch ruleset covering both coordination refs with `deletion` and `non_fast_forward` rules, an environment with required reviewers and a main-only deployment policy, the environment key secret name, the mutation variables, the workflow on `main`, and state/marker ref consistency.
+- Mutation additionally requires `NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true`, set only after the preflight returns PASS. A missing or false value fails closed with `ACTIVATION_PREFLIGHT_REQUIRED`.
+- The preflight never reads or prints a secret value and performs no writes.
 
 ## Key lifecycle and confidentiality
 
-- Before any later rehearsal or activation, the owner must generate a random 32-byte key locally, keep a protected backup, create the nusa-wip-lease-state environment, restrict its deployment branch to main, configure the environment secret, and verify its protection rules. None of these setup actions occur in this implementation candidate.
+- Before any later rehearsal or activation, the owner must generate a random 32-byte key locally, keep a protected backup, create an active branch ruleset covering both coordination refs with deletion and non-fast-forward rules, create the nusa-wip-lease-state environment with required reviewers and a main-only deployment policy, configure the environment secret, run the activation preflight to PASS, then set NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true. None of these setup actions occur in this implementation candidate.
 - Never put the key or plaintext lease details in source control, PR text, issues, workflow inputs, or public logs. Prepare and decrypt envelopes locally with the CLI helper; only the ciphertext crosses the GitHub Actions interface.
 - Key loss makes existing state unreadable. Key rotation requires a separately reviewed owner-controlled decrypt/re-encrypt migration; replacing the secret in place is not a recovery procedure.
 - Encryption protects confidentiality and integrity of stored/request/response contents, but does not provide availability against a repository writer or conceal public activity metadata.

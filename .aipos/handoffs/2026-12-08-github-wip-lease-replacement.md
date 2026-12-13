@@ -1,50 +1,55 @@
-# GitHub-native WIP/Lease candidate handoff — 2026-12-08
+# GitHub-native WIP/Lease candidate handoff - 2026-12-08, updated 2026-12-13
 
 ## Result
 
-Implemented a manual, owner-controlled GitHub Actions candidate on branch codex/github-wip-lease-replacement-20261208. PR #3492 is Draft. The branch was updated to current main `0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf`; remote review head before the current remediation was `d84444075f0db45ea5ec35916202525f6db23734`.
+Manual, owner-controlled GitHub Actions candidate on branch `codex/github-wip-lease-replacement-20261208`. PR #3492 is Draft. The PR base is `0b3ab1ac128fa81c9a8343c52f63a72a03e4c1cf`; the 2026-12-13 reconvergence check against current `main` `1fb70548489e0980fbee70a15ddf86f3dbd965fd` produced no merge conflicts and no overlapping contract change.
 
-The local remediation code commit is `621efa434b5713ea507f6614af8ab259ee501003`. The following AIPOS evidence update is documentation-only; after pushing, resolve the actual PR head and its exact-head checks directly from GitHub.
+- Code hardening commit: `dbcee285df07e7a5f7121968bdf0cd5392544904`.
+- Superseded heads: `ee9a50a22b26180fa59d6e9aa50f8df2b1e2d179` (prior evidence head) and `621efa434b5713ea507f6614af8ab259ee501003` (original remediation code).
+- The following AIPOS update is documentation-only. Resolve the actual PR head and its exact-head checks directly from GitHub after pushing.
 
-This is a review candidate, not an activated replacement. The mutation gate remains disabled by default. The existing Cloudflare coordinator and its callers are unchanged. No live lease/state branch was created and no WIP claim was made.
+This is a review candidate, not an activated replacement. Mutation stays disabled. The existing Cloudflare coordinator and its callers are unchanged. No live lease, state ref, marker, environment, secret, or claim was created.
 
 ## Contract implemented
 
-- Workflow input, persisted state, and workflow receipt are AES-256-GCM encrypted. The only workflow input is request_envelope; the public state ref stores an authenticated ciphertext envelope; stdout contains only the encrypted receipt. The environment secret is named NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY and is not configured by this candidate.
+- Workflow input, persisted state, and workflow receipt are AES-256-GCM encrypted. The only workflow input is `request_envelope`; the public state ref stores an authenticated ciphertext envelope; stdout contains only the encrypted receipt. The environment secret is named `NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY` and is not configured by this candidate.
 - Encryption binds purpose and the fixed repository/ref/path context. Missing/wrong keys and tampered or misrouted envelopes fail closed. Public actor/timing/ref activity, commit count, and approximate ciphertext size remain visible.
-- Local prepare-request and decrypt-response CLI commands encrypt/decrypt envelopes using the environment key; plaintext request JSON and decrypted receipts stay local. Key backup and owner-controlled rotation/recovery are separate setup/migration work.
-
+- Local `prepare-request` and `decrypt-response` CLI commands encrypt/decrypt envelopes using the environment key; plaintext request JSON and decrypted receipts stay local.
 - Manual `workflow_dispatch` with `status`, `claim`, `renew`, and `release` only; no schedule or autonomous dispatch.
-- Canonical repository, original workflow actor, triggering/rerun actor, and `refs/heads/main` are required before state access. Mutations additionally require `NUSA_GITHUB_WIP_LEASE_ENABLED=true`.
+- Canonical repository, original workflow actor, triggering/rerun actor, and `refs/heads/main` are required before state access. Mutations additionally require `NUSA_GITHUB_WIP_LEASE_ENABLED=true` and a recorded activation preflight (`NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true`).
 - State is stored as canonical `state.json` on the dedicated orphan ref `nusa-wip-lease-state`; updates use non-force Git ref compare-and-swap with five bounded attempts.
-- A missing state ref is not treated as empty for mutation. `status` reports the uninitialized state; only the initial claim may create the ref while the owner temporarily sets `NUSA_GITHUB_WIP_LEASE_BOOTSTRAP=true`, which must be removed immediately after verification. State-ref protection must block deletion and force-push.
 - Fixed cap of two active claims, one-hour TTL, and GitHub REST `Date` as the only clock source.
-- The encrypted request contains a random idempotency ID; reusing the exact envelope is idempotent across reruns and repeat dispatches. Status exposes receipt count and warns from 7,500 of 8,192. At capacity every new mutation, including renew and release, fails closed without eviction. Recovery is a separate reviewed key-rotation migration; state must never be deleted/reset. Serialized state is capped at 4 MiB.
+- The encrypted request contains a random idempotency ID; reusing the exact envelope is idempotent across reruns and repeat dispatches.
 - Duplicate work items, branches, and conflict keys are refused. There is no Cloudflare call, branch-protection change, main write, PAPER/production permission, or automatic coding/PR/merge behavior.
 
-## Claude review and remediation
+## 2026-12-13 hardening
 
-Fresh Claude read-only review of exact head `d84444075f0db45ea5ec35916202525f6db23734` found two P2 issues: a missing state ref silently acted as empty state, and the receipt cap blocked renew/release without an early warning or specific recovery procedure. The local remediation adds an explicit first-claim bootstrap gate, rejects stale-envelope replay when the state ref is missing and bootstrap is off, exposes a warning at 7,500 receipts, and documents that receipt migration requires a separate owner-controlled key rotation. The existing no-eviction behavior remains by contract.
+1. **Bootstrap re-entry.** The first bootstrap claim now also creates the `nusa-wip-lease-bootstrap` marker ref. If the state ref is deleted while the marker exists, all reads fail `STATE_REF_MISSING_AFTER_BOOTSTRAP`; if state exists without the marker, reads fail `STATE_BOOTSTRAP_MARKER_MISSING`. A failed marker write rolls the new state ref back (or fails `BOOTSTRAP_MARKER_WRITE_FAILED_ROLLBACK_FAILED` if rollback also fails).
+2. **Receipt saturation.** Claims stop at 7,680 of 8,192 receipts, reserving 512 slots for renew/release. At the hard cap, renew/release compact only the oldest receipts whose lease is not active and that are at least seven days old, and increment the persisted `compactedReceipts` counter. If no receipt is safely evictable, the mutation fails closed. Active-lease history is never evicted.
+3. **State-ref deletion and force-update protection.** Compare-and-swap remains non-force. A new read-only preflight verifies that an active branch ruleset covers both `nusa-wip-lease-state` and `nusa-wip-lease-bootstrap` with `deletion` and `non_fast_forward` rules. The ruleset itself is an owner setup step; this candidate does not change protections.
+4. **Environment precondition.** Mutation requires `NUSA_GITHUB_WIP_LEASE_PREFLIGHT=true`, set only after the preflight verifies required reviewers, a main-only deployment policy, and the environment secret name. A referenced-but-missing environment therefore cannot silently activate.
+5. **Schema.** State schema is now version 2 with `compactedReceipts`; receipt timestamps must be non-decreasing.
+6. **Work order/HEAD alignment.** The work order and state file now name the code commit that was actually validated instead of a stale earlier SHA.
 
 ## Validation
 
-- The focused WIP/Lease suite passes 26/26 on Node 24.22.3 after remediation, including missing-ref refusal, explicit initial bootstrap, stale-envelope refusal after bootstrap is removed, warning threshold, and claim/renew/release refusal at receipt capacity.
-- Node syntax checks and git diff --check passed.
+- `node --test tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js`: 41/41 PASS on Node 24.18.0.
+- Node syntax checks and `git diff --check` passed.
 - Workflow authority-map validator passed (58 workflows); action-pin validator passed.
-- All five preflight constituent scripts were run directly on Node 24.22.3 and passed, including strict YAML validation over 942 files. The `pnpm run preflight` wrapper was stopped while it attempted to install 911 workspace dependencies and free disk fell to 181 MiB; temporary install files were removed and 1.3 GiB was restored.
-- Exact-head GitHub CI is pending for the new remediation commit. The prior head's checks are historical evidence only.
-- `validate:full`, full repository build/test, and live GitHub state-ref rehearsal were not run. No production state, key, live lease, or trading data was accessed.
+- All five preflight constituent scripts were run directly on Node 24.18.0 and passed, including strict AIPOS YAML validation over 942 files.
+- `git merge-tree --write-tree origin/main origin/pr3492` reported no conflicts before the hardening commit.
+- Not run: `validate:full`, full repository build/test, live GitHub state-ref rehearsal, and the activation preflight against the real repository.
+- Exact-head GitHub CI is pending for the pushed hardening commit. Earlier checks are historical evidence only.
+- No production state, key, live lease, or trading data was accessed.
 
 ## Remaining gates
 
-- The owner has not created/protected the nusa-wip-lease-state GitHub Environment or configured the encryption key secret. Mutation remains disabled and no live state ref was created.
-
-- Fresh exact-head review and CI are required after the remediation commit; PR #3492 remains Draft.
-- No live GitHub API/state-branch rehearsal was run; adapter tests use synthetic responses only.
-- Branch protections for `main`, workflow files, and the dedicated state ref were not verified or changed.
-- A separately reviewed, tested receipt-capacity/key-rotation recovery migration must exist before live coordination use.
+- Fresh non-author review and exact-head CI are required. The author account cannot supply the required non-author review.
+- No live GitHub API/state-branch rehearsal was run; adapter and preflight tests use synthetic responses only.
+- The owner has not created the protected ruleset, environment, or key secret; no state ref or marker exists.
+- Branch protections for `main`, workflow files, and the coordination refs were not verified or changed.
 - Mutation activation, shadow/equivalence rehearsal, caller migration, cutover, merge, release, and deployment all require separate authorization and evidence.
 
 ## Safety
 
-`PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain unchanged. The workflow code can use the repository-scoped `GITHUB_TOKEN` with `contents: write`; this broad token is why the mutation path remains disabled pending owner verification of protections.
+`PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, and `aiAuthority=ZERO_AUTHORITY` remain unchanged. The workflow code can use the repository-scoped `GITHUB_TOKEN` with `contents: write`; that broad token is why the mutation path remains disabled pending owner verification of protections.
