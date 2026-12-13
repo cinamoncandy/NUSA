@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-NAV-WHITE-PILL
+title: "Bottom menu: white selected pill with dark line icon (구체B design doc section 8)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: the new 구체B design exists; apply it (phone screenshot still showed the old glass pill)."
+scope:
+  - apps/mobile/src/primaryNavigation.tsx
+  - apps/mobile/src/tabIcons.tsx
+  - apps/mobile/src/designSystem.ts
+change: "Selected tab = white pill (spherePalette.white) with dark icon and label (spherePalette.ink); indicator dot, soft fill and gradient removed. Bar frost unchanged."
+verification: "tsc build; tests/mobile-*.test.js 1008 pass; lint:mobile PASS. Device rendering NOT verified; the owner checks on the phone."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."
