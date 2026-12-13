@@ -4,13 +4,14 @@
 // Read-only activation preflight for the GitHub-native WIP/Lease candidate.
 // This never mutates repository, environment, secret, variable, or ref state.
 // It prints only names and rule identities; it never reads or prints a secret value.
+// Run it locally with a repository-admin read token in GITHUB_TOKEN. That token is more
+// privileged than the workflow token and must never be committed, logged, or echoed.
 
 const { STATE_BRANCH, BOOTSTRAP_MARKER_BRANCH, ENCRYPTION_SECRET_NAME } = require("./lib/github-wip-lease");
 
 const API_VERSION = "2022-11-28";
 const EXPECTED_REPOSITORY = "cinamoncandy/NUSA";
 const API_BASE = "https://api.github.com";
-const RENEW_RELEASE_VARIABLES = ["NUSA_GITHUB_WIP_LEASE_ENABLED", "NUSA_GITHUB_WIP_LEASE_PREFLIGHT"];
 const REQUIRED_STATE_RULES = ["deletion", "non_fast_forward"];
 
 function refMatches(ref, conditions) {
@@ -70,16 +71,24 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
   for (const ref of [`refs/heads/${STATE_BRANCH}`, `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`]) {
     const types = new Set(details.flatMap((ruleset) => ruleTypesFor(ruleset, ref)));
     const missing = REQUIRED_STATE_RULES.filter((rule) => !types.has(rule));
-    record(`ruleset:${ref}`, list.ok && missing.length === 0,
-      missing.length === 0 ? "deletion and non_fast_forward rules cover the ref" : `missing rules: ${missing.join(", ")}`);
+    const detail = !list.ok ? `ruleset list read failed ${list.status}`
+      : missing.length === 0 ? "deletion and non_fast_forward rules cover the ref"
+        : `missing rules: ${missing.join(", ")}`;
+    record(`ruleset:${ref}`, list.ok && missing.length === 0, detail);
   }
 
-  // 2. The environment must exist with required reviewers and a main-only branch policy.
+  // 2. The environment must exist with required reviewers, no admin bypass, and a
+  //    main-only branch policy. An implicitly created environment has none of these.
   const environmentResponse = await request(`/environments/${environment}`);
   const protection = environmentResponse.value?.protection_rules ?? [];
   const hasReviewers = protection.some((rule) => rule.type === "required_reviewers");
   record(`environment:${environment}`, environmentResponse.status === 200 && hasReviewers,
-    hasReviewers ? "environment exists with required reviewers" : "environment missing or without required_reviewers");
+    environmentResponse.status !== 200 ? `environment read failed ${environmentResponse.status}`
+      : hasReviewers ? "environment exists with required reviewers" : "environment exists without required_reviewers");
+  record(`environment-admin-bypass:${environment}`, environmentResponse.value?.can_admins_bypass === false,
+    environmentResponse.value?.can_admins_bypass === false
+      ? "administrators cannot bypass environment protection"
+      : "administrators can bypass environment protection or the field is absent");
 
   let mainOnly = false;
   const branchPolicy = environmentResponse.value?.deployment_branch_policy;
@@ -102,15 +111,14 @@ async function runPreflight({ token, repository = EXPECTED_REPOSITORY, environme
   const workflow = await request("/contents/.github/workflows/github-wip-lease.yml?ref=main");
   record("workflow-on-main", workflow.status === 200, workflow.status === 200 ? "workflow present on main" : `workflow status ${workflow.status}`);
 
-  // 5. Mutation variables must exist and the temporary bootstrap variable must be absent
-  //    before normal coordination use.
+  // 5. The temporary bootstrap variable must be gone before normal coordination use.
+  //    Enablement variables are deliberately not required here: the preflight is the
+  //    prerequisite for setting them, so requiring them would be circular.
   const variables = await request("/actions/variables?per_page=100");
   const variableNames = Array.isArray(variables.value?.variables) ? variables.value.variables.map((variable) => variable.name) : [];
-  const missingVariables = RENEW_RELEASE_VARIABLES.filter((name) => !variableNames.includes(name));
-  record("mutation-variables", variables.ok && missingVariables.length === 0,
-    missingVariables.length === 0 ? "enablement and preflight variables present" : `missing variables: ${missingVariables.join(", ")}`);
-  record("bootstrap-variable-absent", !variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP"),
-    variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP") ? "bootstrap variable still set" : "bootstrap variable absent");
+  record("bootstrap-variable-absent", variables.ok && !variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP"),
+    !variables.ok ? `variables read failed ${variables.status}`
+      : variableNames.includes("NUSA_GITHUB_WIP_LEASE_BOOTSTRAP") ? "bootstrap variable still set" : "bootstrap variable absent");
 
   // 6. The state ref and its bootstrap marker must be consistently absent or present.
   const stateRef = await request(`/git/ref/heads/${STATE_BRANCH}`);

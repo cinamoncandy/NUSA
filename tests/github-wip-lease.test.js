@@ -58,6 +58,10 @@ function oldTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
   }));
 }
 
+function recentTerminalReceipts(count, leaseIdFor = (index) => String(index + 1)) {
+  return oldTerminalReceipts(count, leaseIdFor).map((receipt) => ({ ...receipt, recordedAt: BASE_TIME }));
+}
+
 function capacityState(receipts) {
   const state = emptyState();
   state.updatedAt = BASE_TIME;
@@ -248,8 +252,8 @@ test("state schema rejects extra fields, invalid timestamps, and more than the c
   assert.throws(() => validateState(wrongOwner, BASE_TIME), /STATE_LEASE_INVALID/);
 });
 
-test("claims stop at the reserved boundary so renew and release keep guaranteed slots", () => {
-  const state = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+test("claims never borrow the receipt slots reserved for renew and release", () => {
+  const state = capacityState(recentTerminalReceipts(CLAIM_RECEIPT_LIMIT));
   assert.equal(RECEIPT_RESERVED_SLOTS, MAX_RECEIPTS - CLAIM_RECEIPT_LIMIT);
   assert.throws(() => applyOperation(state, claim(90001, "WO-OPS-NEW", "codex/new", ["task:new"]), BASE_TIME, OWNER), /RECEIPT_CAPACITY_REACHED/);
   const renewed = applyOperation(state, { operation: "renew", requestId: "90002", actor: OWNER, leaseId: "90000" }, BASE_TIME, OWNER);
@@ -259,6 +263,17 @@ test("claims stop at the reserved boundary so renew and release keep guaranteed 
   const released = applyOperation(renewed.state, { operation: "release", requestId: "90003", actor: OWNER, leaseId: "90000" }, BASE_TIME + 1, OWNER);
   assert.equal(released.receipt.result, "RELEASED");
   assert.equal(released.state.activeLeases.length, 0);
+});
+
+test("a claim at the reserved boundary reclaims only old inactive receipts", () => {
+  const state = capacityState(oldTerminalReceipts(CLAIM_RECEIPT_LIMIT));
+  const claimed = applyOperation(state, claim(90004, "WO-OPS-RECLAIM", "codex/reclaim", ["task:reclaim"]), BASE_TIME, OWNER);
+  assert.equal(claimed.receipt.result, "CLAIMED");
+  assert.equal(claimed.state.compactedReceipts, 1);
+  assert.equal(claimed.state.receipts.length, CLAIM_RECEIPT_LIMIT);
+  assert.equal(claimed.state.receipts[0].requestId, "2");
+  assert.equal(claimed.state.receipts.at(-1).requestId, "90004");
+  assert.equal(MAX_RECEIPTS - claimed.state.receipts.length, RECEIPT_RESERVED_SLOTS);
 });
 
 test("hard-cap renew and release compact only old terminal receipts and count them", () => {

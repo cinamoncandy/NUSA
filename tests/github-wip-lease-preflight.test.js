@@ -24,6 +24,7 @@ function preflightRoutes(overrides = {}) {
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`, {
       protection_rules: [{ type: "required_reviewers" }],
       deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+      can_admins_bypass: false,
     }],
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/secrets`, {
       secrets: [{ name: "NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY" }],
@@ -108,6 +109,7 @@ test("preflight fails without a protected environment, secret, or main-only depl
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
       protection_rules: [{ type: "required_reviewers" }],
       deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+      can_admins_bypass: false,
     },
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/deployment-branch-policies`]: {
       branch_policies: [{ name: "release" }],
@@ -118,11 +120,25 @@ test("preflight fails without a protected environment, secret, or main-only depl
   assert.equal(branchResult.checks.find((check) => check.id === "environment-branch-policy:nusa-wip-lease-state").status, "FAIL");
 });
 
+test("preflight fails when administrators can bypass environment protection", async () => {
+  const routes = preflightRoutes({
+    [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
+      protection_rules: [{ type: "required_reviewers" }],
+      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+      can_admins_bypass: true,
+    },
+  });
+  const result = await runPreflight({ token: TOKEN, fetchImpl: preflightFetch(routes) });
+  assert.equal(result.status, "FAIL");
+  assert.equal(result.checks.find((check) => check.id === "environment-admin-bypass:nusa-wip-lease-state").status, "FAIL");
+});
+
 test("preflight accepts a custom deployment policy that allows only main", async () => {
   const routes = preflightRoutes({
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state`]: {
       protection_rules: [{ type: "required_reviewers" }],
       deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+      can_admins_bypass: false,
     },
     [`GET /repos/${OWNER}/NUSA/environments/nusa-wip-lease-state/deployment-branch-policies`]: {
       branch_policies: [{ name: "main" }],

@@ -376,9 +376,18 @@ function applyOperation(state, input, now, expectedOwner) {
     return { changed: pruned, state: next, receipt: previous, replayed: true };
   }
 
-  if (request.operation === "claim" && state.receipts.length >= CLAIM_RECEIPT_LIMIT) fail("RECEIPT_CAPACITY_REACHED");
   let retainedReceipts = state.receipts;
   let compactedReceipts = state.compactedReceipts;
+  if (request.operation === "claim" && retainedReceipts.length >= CLAIM_RECEIPT_LIMIT) {
+    // A claim may reclaim old inactive receipts, but it may never borrow the slots reserved
+    // for renew and release. If nothing is old enough to evict, the claim fails closed.
+    const activeLeaseIds = new Set(activeLeases.map((lease) => lease.leaseId));
+    const required = retainedReceipts.length - CLAIM_RECEIPT_LIMIT + 1;
+    const compaction = compactOldestTerminalReceipts(retainedReceipts, activeLeaseIds, now, required);
+    if (compaction.evicted < required) fail("RECEIPT_CAPACITY_REACHED");
+    retainedReceipts = compaction.receipts;
+    compactedReceipts += compaction.evicted;
+  }
   if (retainedReceipts.length >= MAX_RECEIPTS) {
     const activeLeaseIds = new Set(activeLeases.map((lease) => lease.leaseId));
     const required = retainedReceipts.length - MAX_RECEIPTS + 1;
