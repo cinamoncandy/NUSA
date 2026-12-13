@@ -113,6 +113,8 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopStallCountByWork?: Readonly<Partial<Record<EventLoopStallWorkName, number>>>;
   /** Counts by active operation at the sample; IDLE means no instrumented work label was active. */
   readonly eventLoopStallCountByActiveWork?: Readonly<Partial<Record<EventLoopActiveWorkName, number>>>;
+  /** Cumulative synchronous-segment timings by fixed work label and the active operation around it: whole numbers only. */
+  readonly eventLoopWorkTimings?: unknown;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -416,6 +418,22 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
       if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByActiveWork[key] = Number(count);
     }
   }
+  // Work timings: only the fixed label pairs and six non-negative integers each; anything else is dropped.
+  const rawTimings = source.eventLoopWorkTimings as Record<string, unknown> | null | undefined;
+  const workTimings: Record<string, Record<string, Record<string, number>>> = {};
+  if (rawTimings != null && typeof rawTimings === "object" && !Array.isArray(rawTimings)) {
+    for (const work of EVENT_LOOP_WORK_NAMES) {
+      const byActive = rawTimings[work] as Record<string, unknown> | null | undefined;
+      if (byActive == null || typeof byActive !== "object" || Array.isArray(byActive)) continue;
+      for (const active of EVENT_LOOP_ACTIVE_WORK_NAMES) {
+        const t = byActive[active] as Record<string, unknown> | null | undefined;
+        if (t == null || typeof t !== "object") continue;
+        const fields = ["count", "totalMs", "maxMs", "over50Ms", "over250Ms", "over1000Ms"] as const;
+        if (!fields.every((f) => Number.isSafeInteger(t[f]) && Number(t[f]) >= 0)) continue;
+        (workTimings[work] ??= {})[active] = Object.fromEntries(fields.map((f) => [f, Number(t[f])]));
+      }
+    }
+  }
   const stall = {
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
@@ -427,6 +445,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     ...(maxStallActiveWorkName === undefined ? {} : { eventLoopMaxStallActiveWorkName: maxStallActiveWorkName }),
     ...(Object.keys(stallCountByWork).length === 0 ? {} : { eventLoopStallCountByWork: stallCountByWork }),
     ...(Object.keys(stallCountByActiveWork).length === 0 ? {} : { eventLoopStallCountByActiveWork: stallCountByActiveWork }),
+    ...(Object.keys(workTimings).length === 0 ? {} : { eventLoopWorkTimings: workTimings }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.
