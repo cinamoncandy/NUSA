@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { HeartbeatPulse } from "./heartbeatPulse";
-import { splitHeroLines } from "./learningScreenModel";
-import { InstrumentHero, Odometer, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
+import { Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import { NowStageLine } from "./nowStageLine";
 import type { StageLine } from "./stageLineModel";
@@ -40,20 +39,20 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
-  return <View style={dim ? styles.dim : undefined} testID="now-hero">
-    <InstrumentHero index="01 / 지금" topGap={20} scale={HERO_SCALE_NOW} lines={splitHeroLines(headline).map((text) => ({ text, color: calmToneColor(tone) }))} label={headline} />
-    {sub ? <Reveal index={1} reducedMotion={reduced}><Text style={[instrumentSub, styles.sub]}>{sub}</Text></Reveal> : null}
-    <Reveal index={2} reducedMotion={reduced} style={styles.countWrap}>
-      <SectionLabel left="판단 · 오늘" right={live ? "서버 집계" : "—"} live={live} />
-      {decisionCount == null ? <Text style={[fieldFonts.mono, styles.empty]}>—</Text> : <Odometer value={decisionCount} size={64} reducedMotion={reduced} />}
-      {countNote ? <Text style={styles.countNote} testID="now-count-note">{countNote}</Text> : null}
-      {sparklines == null ? null : <MiniSpark line={sparklines.decisions} color={latticePalette.ice} label="판단" />}
-    </Reveal>
-    <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
+  // 구체B (owner 2026-12-13, "왜 이 디자인이 되지 않느냐"): the sphere leads the screen, then the big market number and the stage line. When everything is
+  // fine the old headline, the 판단·오늘 odometer and the sparkline are gone (the stage line already says 판단 0 · 막힘); only a state that needs
+  // attention (stale, connecting, halted) gets one quiet banner above the sphere.
+  const attention = dim || tone !== "NORMAL";
+  return <View testID="now-hero">
+    {attention ? <View style={[styles.banner, { borderColor: calmToneColor(tone) }]} testID="now-banner" accessible accessibilityLabel={`${headline}. ${sub ?? ""}`}>
+      <Text style={[styles.bannerTitle, { color: calmToneColor(tone) }]}>{headline}</Text>
+      {sub ? <Text style={styles.bannerSub}>{sub}</Text> : null}
+    </View> : null}
+    <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       {width > 0 ? <DotSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
       {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
-    {stageLine == null ? null : <NowStageLine model={stageLine} />}
+    {stageLine == null ? null : <View style={dim ? styles.dim : undefined}><NowStageLine model={stageLine} /></View>}
   </View>;
 }
 
@@ -84,23 +83,20 @@ export function MiniSpark({ line, color, label }: { readonly line: Sparkline; re
 }
 
 // The sphere is capped so it fits above the tab bar on a normal phone (an emulator capture showed the full 350 px sphere cut off by the bar).
-const SPHERE_MAX = 300;
-/** The headline here is a sentence, not a screen name: 80% of the usual title size keeps it to two calm lines and lets the decision number lead. */
-const HERO_SCALE_NOW = 0.8;
+const SPHERE_MAX = 340;
 
 const instrumentSub = { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21 } as const;
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.55 },
+  banner: { marginHorizontal: 20, marginTop: 14, paddingVertical: 12, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, gap: 2 },
+  bannerTitle: { fontSize: readableFont(15), fontWeight: "700" },
+  bannerSub: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19 },
   sub: { paddingHorizontal: 20, marginTop: 10 },
   panelWrap: { paddingHorizontal: 20, marginTop: 6 },
   equity: { paddingHorizontal: 20, marginTop: 22 },
   equityValue: { color: calmColors.text, fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ["tabular-nums"] },
   equityCaption: { fontSize: readableFont(12), marginTop: 4, letterSpacing: 0.4 },
-  countWrap: { paddingHorizontal: 20, marginTop: 14 },
-  // No count yet: a small dash, not a 64 px one that leaves a large empty gap above the sphere (emulator capture).
-  empty: { color: calmColors.muted, fontSize: 40, lineHeight: 48 },
-  countNote: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
   sparkWrap: { width: "100%", marginTop: 8 },
   sparkBars: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 18 },
   sparkBar: { width: 8, borderRadius: 2, opacity: 0.85 },
