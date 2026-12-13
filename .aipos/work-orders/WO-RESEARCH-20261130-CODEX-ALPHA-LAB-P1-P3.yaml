@@ -370,3 +370,15 @@ progress_2026_12_14_x3b_one_shot_result:
   claims: "EXPLORATION_ONLY; significance NOT_TESTED; profitability NOT_ESTABLISHED; execution realism NOT_ESTABLISHED; tradeAuthority NONE. Arithmetic signal averages, not compounded account returns."
   limitations: "Modeled OHLC and fixed 15 bps/side only; no measured feed-receipt latency, spread/impact, queues, fills or account returns. API source is not cryptographically signed; fetcher source hash not captured. Missing minutes and buckets were not imputed. This result does not qualify or promote a strategy."
   rerun_or_tune: prohibited
+
+
+owner_decisions_2026_12_14_E1_E4:
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  evidence: "OWNER accepted all four recommendations in chat."
+  status: APPROVED_FOR_X4_PREREGISTRATION_PREPARATION
+  E1: "Keep 0.05 annual family-wise alpha; register H-CRT and H-CANDLE on 2027-01-02 at 0.0125 each (0.025 total allocated)."
+  E2: "Adopt gatekeeping; H-COMBO/H-TFM only after earlier pass or separately preregistered milestone/futility decision."
+  E3: "Offline pinned TimesFM weights on isolated research runner only; CORE must verify licence and exact hash first; no download or external connection authorized by this decision."
+  E4: "Allow historical screening only as declared non-confirmatory exploration with look counts recorded; X3b declared ten fixed hypothesis-market looks and does not count as confirmation."
+  scope: "Unblocks X4 preregistration preparation only. Not itself registration, additional data access, an MDE choice, or permission to read forward data before 2027-01-02."
+  next: "Prepare the X4 preregistration under its own draft PR; do not begin confirmatory collection or evaluation until registered and all required statistical design values are frozen."
