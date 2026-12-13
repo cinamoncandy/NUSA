@@ -29,3 +29,7 @@ current_financial_boundary_659:
   runtime_boundary:
     evidence: "216 synthetic tests plus 58 host-controller/workflow tests and 2 Linux probe tests. Separate SQLite writer stop vetoes a previously filling synthetic PAPER ticker and persists on restart."
     limits: "No runtime command ingress established. Host stop is separate from the SQLite latch. No host DB access. Never interpret schema evidence as ledger integrity."
+  missing_schema:
+    evidence: "Operator probe returned BLOCKED on matching dashboard DB. Release 48986063136 backup step succeeded. Current retention and historical control data unknown."
+    tests: "218 synthetic Node tests and one Python inventory test passed. In-memory STOPPED genesis refuses resume and repeated initialization. No production writes."
+    limits: "Inspect retained backups and establish authoritative history before any separate owner-approved migration. No controller ingress added."
