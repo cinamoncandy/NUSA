@@ -44,9 +44,9 @@ test("a failing segment is still timed and its error still reaches the caller; u
 });
 
 test("source pins: the runtime puts the timings into /health and the server keeps only fixed labels and six whole numbers", () => {
-  const runtime = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8");
+  const runtime = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8").replace(/\r\n/g, "\n");
   assert.match(runtime, /\.\.\.stallMonitor\.snapshot\(\),\n\s*eventLoopWorkTimings: workTracker\.workTimings\(\),/);
-  const server = fs.readFileSync("apps/cloud/src/server.ts", "utf8");
+  const server = fs.readFileSync("apps/cloud/src/server.ts", "utf8").replace(/\r\n/g, "\n");
   assert.match(server, /for \(const work of EVENT_LOOP_WORK_NAMES\)/);
   assert.match(server, /for \(const active of EVENT_LOOP_ACTIVE_WORK_NAMES\)/);
   assert.match(server, /fields\.every\(\(f\) => Number\.isSafeInteger\(t\[f\]\) && Number\(t\[f\]\) >= 0\)/);
