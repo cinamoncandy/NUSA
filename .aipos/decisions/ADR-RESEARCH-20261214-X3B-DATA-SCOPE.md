@@ -36,3 +36,15 @@ The authorization covers only the existing one-minute snapshot matching the appr
 - `docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json` is also explicitly a 60-minute source. The only tracked 1-minute closes artifact found is dated 2026-10-08, outside X3b.
 - No OHLCV values were opened. No SQLite or Oracle database, workflow artifact ZIP, network source, or external store was accessed.
 - Source gate remains `BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE`; no data read, derivation, or X3b experiment is authorized until a matching existing non-Oracle 1-minute snapshot and its dataset fingerprint are supplied or located within the approved workspace.
+
+
+## Owner amendment — one bounded public collection (2026-12-14)
+
+After the source blocker was explained, OWNER instructed: “새 수집” (“new collection”). This authorizes one bounded retrieval for the already approved X3b study only, superseding the earlier “no network fetch” restriction solely for this collection. It does not authorize use of Oracle, any runtime state DB, private credentials, exchange order/account endpoints, other markets, or another period.
+
+- Source: Upbit public REST candle endpoint, `https://api.upbit.com/v1/candles/minutes/1`; market OHLCV only, no authentication.
+- Markets and interval remain exactly as above: five KRW markets, `[2026-11-05T00:00:00Z, 2026-12-05T00:00:00Z)`.
+- Request only 1-minute candles with open time in the half-open interval. Use bounded pagination, at most 200 rows per request, cursor strictly decreasing, and honor server rate-limit headers; reject duplicate/out-of-range rows. Do not request anything beyond the approved end, and stop on API error, cursor stall, or incomplete coverage rather than filling gaps.
+- Preserve untouched response rows and request metadata outside the repository working tree; record acquisition time, endpoint/parameters, response/page counts, coverage and gap counts, transformation/script SHA-256, and final dataset SHA-256 before reading rows for the X3b evaluation. No interpolation, forward fill, or synthetic values.
+- The existing one-shot X3b evaluation rules remain unchanged and exploratory only. Raw collection is not a trading signal or strategy eligibility evidence.
+- Authorization status: `OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH`.
