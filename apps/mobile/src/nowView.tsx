@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { firstBrokenStage } from "./firstBrokenStageModel";
-import { AiBackdrop, AiRise, AiStatusChip, GlassPanel, PanelLabel, StageTrace } from "./aiKit";
-import { buildStageTrace, nowStatusChip, stageTraceIndex } from "./stageTraceModel";
+import { AiBackdrop, AiRise, AiStatusChip, GlassPanel, PanelLabel } from "./aiKit";
+import { nowStatusChip, stageTraceIndex } from "./stageTraceModel";
 import { buildStageDetail, STAGE_DETAIL_SOURCE_NOTE } from "./stageDetailModel";
 import { buildDataStamp } from "./dataStampModel";
 import { fieldFonts } from "./fieldFonts";
@@ -95,7 +95,6 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   // The risk-gate flow and the loss-limit line already explain a designed hold, so the first-broken-stage line stays out of their way.
   const brokenStage = blocked || gate != null || lossLimit != null ? null : firstBrokenStage(heartbeat, Date.now());
   const needsSetup = notConfigured != null || readOnlyError != null;
-  const trace = buildStageTrace(brokenStage?.stage);
   const [stageDetailOpen, setStageDetailOpen] = useState(false);
   const dataStamp = stale || snapshot == null ? null : buildDataStamp(snapshot.generatedAt, Date.now());
   const stageDetail = brokenStage == null || stale ? null : buildStageDetail(brokenStage.stage, heartbeat);
@@ -112,9 +111,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: stageDetailOpen }} accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}. ${stageDetailOpen ? "접기" : "자세히 보기"}`} onPress={() => setStageDetailOpen((open) => !open)} testID="now-stage-detail-toggle">
           <PanelLabel left="막힌 곳" right={stageTraceIndex(brokenStage.stage)} rightColor={aiIslandPalette.accentStart} />
-          <Text style={styles.panelValue}>{brokenStage.label} 단계에서 멈췄어요</Text>
           <Text style={styles.panelNote}>{brokenStage.text}</Text>
-          {trace == null ? null : <StageTrace steps={trace} />}
           <Text style={styles.detailHint}>{stageDetailOpen ? "접기 ▴" : "단계별 숫자 보기 ▾"}</Text>
         </Pressable>
         {stageDetailOpen && stageDetail != null ? <View style={styles.detailList} testID="now-stage-detail">
@@ -149,7 +146,6 @@ const styles = StyleSheet.create({
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 18 },
   brandLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
   panelWrap: { marginHorizontal: 14, marginTop: 14 },
-  panelValue: { color: calmColors.text, fontSize: readableFont(18), fontWeight: "600", marginTop: 4 },
   stampRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginTop: 6 },
   stampDot: { width: 5, height: 5, borderRadius: 3 },
   stampText: { color: calmColors.muted, fontSize: readableFont(10.5), letterSpacing: 0.8, flexShrink: 1 },
