@@ -325,3 +325,28 @@ progress_2026_12_14_x3b_owner_public_fetch_authorization:
   retention: "Preserve raw responses and request metadata outside the repository working tree; record acquiredAt, endpoint/parameters, page and response counts, coverage/gaps, script/transformation SHA256, dataset SHA256 before evaluation."
   scope: "This explicitly supersedes the previous no-network-fetch condition for this single X3b source only. Signal rules, UTC bucket aggregation, missingness, 15 bps/side, 12 contiguous 5m hold, ten declared looks, equal-weight benchmark, exploratory-only/no-promotion limits remain unchanged."
   data_status: NOT_FETCHED
+
+
+progress_2026_12_14_x3b_collection_receipt_preregistration:
+  status: OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH_COMPLETE_X3B_EVALUATION_NOT_YET_RUN
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  approval_and_receipt_commit: c2648db1a07cdb36afac75e4b660e8e642380935
+  source: "Upbit public unauthenticated 1m candle REST endpoint; raw response files stored outside Git at /tmp/nusa-x3b-upbit-public. Provider signatures are unavailable; hashes establish reproducibility/integrity only. Fetch client was invoked inline; its source-code hash was not captured (provenance limitation)."
+  acquired_at_utc: "2026-12-13T16:12:28.333454Z (2026-12-14 KST)"
+  dataset_sha256: e46bfe8c55e4330a5af6baf72733d582b2c8fc080eb5ae2367c61586287b3eb1
+  manifest_sha256: f2579e3e7340184c7233e6dd5f87eba99b000bc42a4343e92377b27d14094bba
+  per_market_rows_missing_minute_slots:
+    KRW-BTC: "42891 / 309 of 43200"
+    KRW-ETH: "42783 / 417 of 43200"
+    KRW-NEAR: "39615 / 3585 of 43200"
+    KRW-SOL: "42109 / 1091 of 43200"
+    KRW-XRP: "42896 / 304 of 43200"
+  interval_edges: "All markets first open 2026-11-05T00:00Z and last open 2026-12-04T23:59Z. Missing minute slots are not imputed; absence cannot distinguish no-trade minutes from provider omissions."
+  preregistered_programs:
+    aggregation_script: "aggregate_x3b.py sha256=dff6ca5b1e5dcbac7a3c4773bc59a0504872c83a57875619fbe20f096342a2d5"
+    evaluator: "X3b fork from PR #3511 head 8210ee10cebf4c96bbce1cf6727c048fb82f8d45; distinct X3b identity and end constant only; sha256=5964edcc4013c9f9fefcbe38a533c7c873230cf465d11d6f46d0e9581dd3d5e3"
+    detector: "inherited frozen detector; sha256=11783e360adfe7337947a8e7a195dcaec70e3351fa8e9b204ced83fdb2cb8a39"
+  aggregation_contract: "Epoch UTC buckets; expected 8640 5m and 720 1h per market; require exact contiguous 5/60 constituent rows; OHLC first/max/min/last, volume sum; reject malformed/duplicate/out-of-period rows; omit incomplete buckets without filling. Strict close-before-end applies: bars closing exactly at 2026-12-05T00:00Z excluded. No pre-interval warmup data."
+  evaluation_contract: "Frozen signals, 15 bps per side, 12 contiguous 5m hold, same-time equal-weight baseline, ten fixed looks; descriptive-only, no tuning/p-values/pass-fail/winner selection/promotion/trade authority."
+  raw_data_read_for_evaluation: false
+  next: "Only run the preregistered one-shot X3b aggregation and descriptive evaluation; do not rerun or tune."
