@@ -7,5 +7,5 @@ scope:
   - apps/mobile/src/dotSphere.tsx
   - tests/mobile-fill-chip.test.js
 change: "When the real PAPER fill count rises, a mint chip '체결 N건' shows under the sphere for 6.5 s (also with reduced motion). No rise, no chip."
-verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering NOT verified. Haptics: owner approved 2026-12-13 ("넣어"); one 30 ms tap on a real fill rise, off with reduced motion; adds the Android VIBRATE permission. Not done: drag-to-rotate."
+verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering NOT verified. Haptics: owner approved 2026-12-13 (넣어); one 30 ms tap on a real fill rise, off with reduced motion; adds the Android VIBRATE permission. Not done: drag-to-rotate."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."
