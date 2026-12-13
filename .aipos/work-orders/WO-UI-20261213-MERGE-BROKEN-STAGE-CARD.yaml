@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-UI-20261213-MERGE-BROKEN-STAGE-CARD
+title: "지금: merge the 막힌 곳 card into the stage line (no repeated sentence)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner chose to merge (합쳐) after seeing the same stop reported twice."
+scope:
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-first-broken-stage.test.js
+change: "The 막힌 곳 card drops its repeated headline ('N 단계에서 멈췄어요') and its second stage trace. It keeps the label with the stage index, the plain-language reason and the 단계별 숫자 보기 toggle."
+verification: "tsc build; tests/mobile-*.test.js 1017 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no data change."
