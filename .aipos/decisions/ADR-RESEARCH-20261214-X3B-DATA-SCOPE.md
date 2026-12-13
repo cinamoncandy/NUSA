@@ -91,3 +91,16 @@ OWNER accepted all four design recommendations in chat:
 - E4: historical screening before registration is allowed only as declared, non-confirmatory exploration with the family look count recorded. X3b recorded ten fixed hypothesis-market looks; its results remain descriptive and cannot count as confirmation.
 
 These decisions unblock preparation of the separate X4 preregistration. They do not themselves constitute X4 registration, authorize additional data access, choose an unrecorded minimum detectable effect, or permit a forward-data read before the Jan 2 registration.
+
+
+## Owner-approved one-time X3b power-planning descriptives (2026-12-14)
+
+After the X4 MDE blocker was explained, OWNER authorized: “X3b 자료로 기술통계 1회 승인.” This is a separate one-time descriptive planning pass over the already collected and hashed X3b dataset; it permits no network fetch or new source.
+
+- Use only the previously hashed X3b 5m/1h aggregates (aggregation summary SHA-256 `f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee`) and the same frozen signal/cost/hold rules. Do not rerun the X3b study for performance selection; instrument its existing evaluator solely to expose the already-computed sample outcomes for planning summaries.
+- Diagnostic source is the exact PR #3511 evaluator at HEAD `31f9d9b2ee6521f1e920c8213e8362aa5aba343e`, with only X3b identity/end and telemetry-only sample export added. SHA-256: `7e9879464a707fa9b9c9a878be36ef56bcde806214acfe90b7d722d9ef5ce0dd`. It adds market/hypothesis labels to existing event outcomes and does not alter signals, eligibility, costs, holding, missingness, or benchmark logic.
+- One run only. Report candidate/evaluated/overlap/incomplete/benchmark-missing counts; per-signal net-excess count, mean, median, sample SD, 5th/95th percentiles; descriptive market-level summaries; number of UTC dates with candidates/evaluations and count-per-date summaries; linear count-rate projection to 250 24-hour market-day equivalents clearly labelled exploratory and non-predictive.
+- Do not compute p-values, choose winners, alter thresholds, rerun/tune, or treat these outputs as strategy evidence. No account-level P&L/risk unit is provided by X3b, so no valid MDE/power conclusion is authorized; return dispersion alone cannot make observations independent.
+- The previous ten strategy-market historical looks remain disclosed; this adds two descriptive hypothesis-level planning summaries, not new strategy candidates or confirmatory alpha spending.
+
+This planning authorization does not register H-CRT/H-CANDLE, authorize post-2027-01-02 forward data collection, or change the adopted alpha/gatekeeping decisions.
