@@ -22,3 +22,10 @@ OWNER (@cinamoncandy) authorizes one new, exploratory X3b evaluation on the exac
 
 The authorization covers only the existing one-minute snapshot matching the approved markets and interval. Before reading OHLCV rows, record its exact dataset/source ID, version, manifest or database fingerprint, provenance limitations, and verified coverage metadata in the active work order. If an exact pre-existing snapshot cannot be identified without fetching new data, or if its coverage is incomplete, stop and report the blocker. Do not substitute another source or date range.
 
+## Source identity preflight status
+
+- Repository code identifies one-minute source/version as `UPBIT_PUBLIC_CANDLES:minute:1:v1`; the code-level source fingerprint is `sha256("UPBIT_PUBLIC_CANDLES:minute:1:v1")`.
+- The expected durable store is the existing NUSA SQLite state DB selected by `NUSA_CLOUD_STATE_DB_PATH`, table `research_dataset_material`. This identifies the storage contract but is not an exact dataset snapshot ID or row-data fingerprint.
+- Repository inventory found a tracked 1-minute closes artifact dated 2026-10-08, outside the approved X3b interval; no tracked 1-minute snapshot/manifest for the approved interval was identified.
+- Status: `BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE`. No OHLCV rows, SQLite database, or Oracle host were accessed; no network fetch or experiment was run. The code-level fingerprint must not be represented as authenticating dataset rows.
+- Resume only if an existing, non-Oracle snapshot for the exact approved markets and interval is supplied or made available within the approved workspace. Record its dataset ID, version, exact fingerprint, provenance limits, and metadata-only coverage before reading OHLCV rows.
