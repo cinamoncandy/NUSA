@@ -91,7 +91,7 @@ function candidatesFor(strategy, rows) {
  * Research-only M0-M3 opportunity ranker. Inputs are point-in-time features, not orders.
  * The caller must supply the complete active KRW universe and availability timestamps.
  */
-function rankOpportunities(request) {
+function rankDynamicOpportunity(request) {
   const checked = validateRequest(request);
   if (typeof checked === "string") return insufficient(checked);
   const candidates = candidatesFor(request.strategy, checked.rows);
@@ -111,4 +111,4 @@ function rankOpportunities(request) {
   };
 }
 
-module.exports = { rankOpportunities };
+module.exports = { rankDynamicOpportunity };

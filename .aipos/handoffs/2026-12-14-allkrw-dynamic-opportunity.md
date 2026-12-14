@@ -21,3 +21,10 @@
 Market values remain blocked. Before any retrieval or experiment, record the exact source/artifact, UTC evaluation dates, point-in-time listing/delisting universe, data provenance and operation; freeze alternative exits, total trial count and statistical pass rule; and obtain independent preregistration review plus owner data-scope authorization. Do not reuse the spent historical holdouts. Preserve NO_ELIGIBLE_STRATEGY until a separate future evaluation independently passes.
 
 No profitability improvement is claimed. No market data, sealed data, or Actual PAPER artifact was accessed. PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED remain unchanged.
+
+
+## CI failure diagnosis and scoped repair
+
+At PR head `dd5ca867c27143985d897c206ca013456df7ffb3`, CI's `coverage-core-0` failed in the Autopilot unwired-export ledger test. The test found `opportunityPlanner.ts#rankOpportunities` had a production call site; the apparent call was actually this research branch's separate `rankOpportunities` function declaration. Renamed the adapter function to `rankDynamicOpportunity`. The focused synthetic test and a standalone run of the repository detector algorithm pass with zero stale/undeclared entries. `pnpm run build` could not start locally (pnpm SQLite store error/registry fetch failure); preflight component scripts passed. Exact-head CI remains required.
+
+A separate planning-only dataset work order `WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET` was drafted under OWNER approval for authoring only. It does not authorize HTTP requests, collection, storage, outcome reads, or experiments. The approved proposal covers Upbit full-KRW completed 60m candles and hourly market snapshots for `[2026-12-15T00:00:00Z, 2027-01-14T00:00:00Z)`. M1 (15m input), execution quality/spread/impact, run code, storage destination, independent run review, and OWNER run authorization remain blocked.

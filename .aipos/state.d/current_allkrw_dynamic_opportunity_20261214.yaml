@@ -40,8 +40,9 @@ current_allkrw_dynamic_opportunity_20261214:
     reviewed_head: 905e495d9c9ae1660e60c6143d29187235d2f770
     findings: []
     limitation: "Read-only exact-head technical review only; not a formal GitHub review, Audit, Release, owner data authorization, or profitability evidence."
-  ci: "Exact-head runs at 905e495d9c9ae1660e60c6143d29187235d2f770: 4 successful; CI and Actual PAPER Public-Market Runtime Evidence pending at check time. No Actual PAPER artifacts/logs were opened."
-  next: "Wait for exact-head CI; then resolve remaining preregistration fields and obtain recorded owner data-scope authorization before any market-value access."
+  ci: "At remote PR head dd5ca867c27143985d897c206ca013456df7ffb3, CI coverage-core-0 failed because a same-name function declaration in this research adapter was miscounted as a production call to the unrelated Autopilot export opportunityPlanner.ts#rankOpportunities; four other workflows had succeeded, CI and Actual PAPER evidence were still running. Renamed this adapter API to rankDynamicOpportunity. The exact detector logic now reports no stale/undeclared debt entries. Full local build could not start: pnpm store SQLite error and registry fetch failed; preflight components, focused synthetic test, syntax, static detector replica and diff checks pass. Await next exact-head CI. Actual PAPER artifacts/logs remain unopened."
+  data_collection_work_order: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET; status=READY_FOR_REVIEW; AUTHOR_PLAN_ONLY
+  next: "Review the planning-only dataset work order; no fetch, storage, aggregation, outcome read or experiment until exact run implementation, independent review, retention approval and a separate OWNER run authorization are recorded."
   safety:
     PAPER_ONLY: true
     liveAuthority: NONE
