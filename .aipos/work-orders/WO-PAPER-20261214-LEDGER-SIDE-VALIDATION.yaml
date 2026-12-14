@@ -61,6 +61,7 @@ validation_record:
   aipos: "PASS: YAML 1004 files, architecture/AIPOS drift, work-order provenance, cross-AI conformance."
   typecheck: "BLOCKED_BY_UNRELATED_EXISTING_ERRORS: three TS2352 diagnostics in unchanged packages/storage/src/evolutionLearningLedger.ts:186 and packages/storage/src/researchCandleStore.ts:247,257; no diagnostic points to changed files."
   diff_check: PASS
-  exact_head_ci: PENDING
+  exact_head_ci: "PASS for implementation SHA 7ad1f7dfce539f385ce90c7a071e8bb1bf98a441; CI run 49184296356 completed successfully."
+  actual_paper_public_market_runtime: "PASS for implementation SHA 7ad1f7dfce539f385ce90c7a071e8bb1bf98a441; run 49184296462 completed successfully; artifact 16705322156."
   independent_review: PENDING
-next: "Publish only after local validation; require exact-head CI and fresh independent review on the Draft PR. Keep PAPER order activation OFF and do not merge outside the governed release path."
+next: "Keep the PR in Draft pending fresh independent review. Keep PAPER order activation OFF and do not merge outside the governed release path."

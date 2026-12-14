@@ -17,8 +17,10 @@ The added regression checks malformed, empty, and lowercase sides and verifies v
 - AIPOS YAML (1004 files), drift, work-order provenance, and cross-AI conformance: passed.
 - `git diff --check`: passed.
 - Targeted `tsc` reached three TS2352 errors in unchanged `packages/storage` files (`evolutionLearningLedger.ts:186`, `researchCandleStore.ts:247,257`); no diagnostic referenced a changed file.
-- Exact-head CI and independent review are pending publication.
+- Exact-head CI run [49184296356](https://github.com/cinamoncandy/NUSA/actions/runs/49184296356) passed for implementation SHA `7ad1f7dfce539f385ce90c7a071e8bb1bf98a441`.
+- Public-market PAPER runtime evidence run [49184296462](https://github.com/cinamoncandy/NUSA/actions/runs/49184296462) passed on the same SHA; artifact ID `16705322156`.
+- Independent review remains pending; the PR remains Draft.
 
 ## Next
 
-Publish the validated change as an OPEN Draft PR on the claimed branch, then require exact-head CI and fresh independent review. Keep PAPER order activation OFF; no merge, deployment, or live execution is authorized by this work order.
+Keep the Draft PR open until fresh independent review is available. Keep PAPER order activation OFF; no merge, deployment, or live execution is authorized by this work order.
