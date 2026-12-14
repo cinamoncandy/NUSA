@@ -8,8 +8,29 @@ base_branch: main
 base_sha: 3a40caae9a23c5c0272bf16a30510c5a192ed20d
 branch: codex/wo-core-20261214-backtest-fill-timing-contract
 authority_impact: none
-source: "Main-owned follow-up identified by Draft PR #3546: packages/core/src/optimizer/aiBacktestEngine.ts currently uses the same candle close for signal data-through and fill. Reuse the existing Desktop backtest convention of first execution at the next observation close; do not alter the Desktop engine or research-owned PR."
-dependency: "Do not mark this change ready for merge or allow it to merge until Draft PR #3546 (Cloud evaluator fail-closed guards) is merged or the same safeguards are verified on main. The base evaluator currently has permissive fallbacks that must not regain candidate-ranking authority merely because Core fills become executable."
+source: "Main-owned follow-up identified by Draft PR #3546: packages/core/src/optimizer/aiBacktestEngine.ts used the same candle close for signal data-through and fill. Reuse the existing Desktop backtest convention of first execution at the next observation close. A user-authorized test-only exception for PR #3546 is defined in scope_amendment; no Desktop engine or research evaluator production code changes are authorized by that exception."
+dependency: "The PR #3546 test-only exception is limited to scope_amendment. Do not mark this Core change ready for merge or allow it to merge until PR #3546 Cloud evaluator fail-closed safeguards are merged or independently verified on main. The base evaluator permissive fallbacks must not regain candidate-ranking authority merely because Core fills become executable."
+scope_amendment:
+  date: "2026-12-14"
+  authorization: "The repository owner explicitly instructed: 명시해, after the narrow test-remediation scope was presented."
+  owner: cinamoncandy
+  target_pr: 3546
+  target_branch: codex/wo-research-eval-exec-guards-20261212
+  expected_head_at_authorization: d2ca0dc9c5e56d2ba87aadea6080e5a1cc507c4f
+  allowed_files:
+    - tests/research-experiment-composition.test.js
+    - tests/research-experiment-orchestrator.test.js
+  permitted_changes:
+    - "Adjust deterministic positive-path fixtures to provide valid next-observation execution timestamps/fills under the existing fail-closed evaluator contract."
+    - "Update orchestration bookkeeping assertions only where they conflate evaluator refusal/inconclusive outcomes with completed durable experiment outcomes."
+    - "Keep or add direct negative assertions that same-close and non-executable metrics are refused."
+  required_invariants:
+    - "Do not weaken or bypass Cloud evaluator same-close, no-fill, non-finite-metric, or other fail-closed guards."
+    - "Do not edit production evaluator/coordinator code, strategy definitions, candidate thresholds, or qualification/promotion logic under this exception."
+    - "If valid positive fixtures require a production contract change, stop and record a separate work order before changing production code."
+  verification:
+    - "Run both allowed test files and directly affected focused tests; bind results to the resulting PR head."
+    - "Keep PR #3546 Draft until exact-head CI and independent review pass."
 objective: "Give the shared Core DSL backtest one explicit, deterministic signal/data-through to first-executable-fill contract so research cannot count same-observation fills or terminal unfilled signals as executed trades."
 scope:
   - "Keep the full candle close as the signal decision/data-through time. A signal generated from candle t may execute no earlier than the close of the next supplied observation, at its close plus the existing configured slippage and fee calculations."
@@ -19,7 +40,7 @@ scope:
   - "Version the report/execution model identity so same-close reports cannot be silently reused or compared as next-observation results; reject malformed or mismatched execution timing metadata fail-closed."
   - "Verify that Cloud research evaluation and the optimizer consume the new result contract without bypassing candidate eligibility, Risk, TradePermission, owner approval, or promotion gates."
 exclusions:
-  - "No Desktop backtester changes; it is the existing timing reference. No Alpha Lab or strategy-author changes."
+  - "No Desktop backtester changes; it is the existing timing reference. No Alpha Lab or strategy-author changes. PR #3546 changes are prohibited except for the exact test-only scope_amendment above."
   - "No market-data access, profitability claim, threshold change, strategy qualification, promotion, PAPER order activation, deployment, LIVE authority, or real order mutation."
   - "No changes to canonical TradePermission, Risk, Writer Lease, accounting ledger, independent Validator, Audit, or Release authority."
 safety:
@@ -46,4 +67,4 @@ prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
 code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
 code_commit_ci: QUEUED
-next: "Await latest PR exact-head CI and a fresh independent review. Keep this PR Draft and blocked from merge until PR #3546's fail-closed Cloud evaluator guards are merged or verified on main."
+next: "Apply only scope_amendment test changes to PR #3546, run allowed focused tests and exact-head CI, and obtain independent review. Keep both PRs Draft; this Core PR remains blocked until PR #3546 safeguards are merged or independently verified on main."
