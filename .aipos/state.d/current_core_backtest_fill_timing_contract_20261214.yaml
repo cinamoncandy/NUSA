@@ -13,10 +13,10 @@ current_core_backtest_fill_timing_contract_20261214:
     aiAuthority: ZERO_AUTHORITY
   implementation: "Core DSL report schema v2 binds NEXT_OBSERVATION_CLOSE_V1; close-derived entry/exit decisions execute at the next supplied observation close, terminal signals remain UNFILLED, same-close post-entry OHLC is not used for exit triggers, and serialized reports fail closed on incompatible timing metadata. Optimizer run identity includes the execution model."
   validation: "82 affected Core/optimizer/Cloud/research/mobile tests passed using a temporary TypeScript source loader, including no same-close re-entry after exit and next-close-compatible holdout windows; pnpm preflight passed; architecture and safety validations passed; TypeScript compiler API no-emit check passed for 1496 files; git diff --check passed. Standard tsc CLI attempted to write the repository-wide dist tree and hit workspace ENOSPC, so generated dist was removed."
-  dependency: "Draft PR #3546 remains OPEN, behind main, with required CI failures; this work must remain Draft and blocked from merge until its Cloud fail-closed evaluator protections are on main."
+  dependency: "Owner-authorized test-only remediation is limited by the active work order to two PR #3546 test files; no evaluator/coordinator production changes. PR #3566 remains Draft and blocked from merge until #3546 safeguards are merged or independently verified on main."
   pull_request: 3566
   prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
   ci_findings: "coverage-core-0 failed ai-evaluation-engine.test.js because four-candle splits cannot complete delayed entry plus exit; coverage-core-3 failed a test that counted pre-recovery INCONCLUSIVE outcomes as durable completed failures. Both fixture/assertion causes are fixed and the 82-file affected test set passes locally."
   code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
   code_commit_ci: QUEUED
-  next: "Await latest PR exact-head CI and a fresh independent review. Keep Draft and blocked from merge until #3546 is satisfied."
+  next: "Apply only the recorded test-only scope amendment to PR #3546, run both allowed focused tests and exact-head CI, then obtain independent review. Keep both PRs Draft; #3566 remains blocked until #3546 safeguards are merged or independently verified on main."
