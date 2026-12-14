@@ -9,6 +9,14 @@ const { makeMatrix, compareExpectedAdjustment } = require("./alpha-gauntlet-sear
 const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-look-counts.js");
 
 const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2";
+const ACCOUNT_RETURN_CONTRACT = Object.freeze({
+  contractId: "ALIGNED_RESEARCH_NAV_RETURN_V1",
+  equityBasis: "TIME_ALIGNED_SUM_OF_MARKET_NET_LIQUIDATION_EQUITY",
+  windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
+  aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
+  externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
+  scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
+});
 const LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
 const FIXED_SMA_5_20_CANDIDATE_MODE = "FIXED_SMA_5_20";
 const FIXED_CANDIDATE_LOOK_POLICY = "PER_MARKET_FIXED_SINGLE_CANDIDATE_TRAINING_VALIDATION_AND_OOS_WITHOUT_EXTRA_BENCHMARK_V1";
@@ -510,6 +518,7 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     marketSelectionPolicy: "INDEPENDENT_WALK_FORWARD_SELECTION_PER_MARKET",
     marketSearchAdjustmentScope: "MARKET_SCOPED_CHILD_DIAGNOSTIC; TOP_LEVEL_PORTFOLIO_SEARCH_ADJUSTMENT_IS_AUTHORITATIVE",
     capitalAllocationPolicy: "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START",
+    accountReturnContract: ACCOUNT_RETURN_CONTRACT,
     quoteCurrency: inputMarkets[0].quoteCurrency,
     quoteCurrencyPolicy: QUOTE_CURRENCY_POLICY,
     positionSizingPolicy: POSITION_SIZING_POLICY,
@@ -527,7 +536,7 @@ function verifyMultiMarketWalkForwardResult(request, result, options = {}, verif
     requestSha256: canonicalHash(request),
     datasetContentSha256: expectedDataset.datasetContentSha256,
     alignmentSha256: expectedDataset.alignmentSha256,
-    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: expectedMarketResults.length, marketSelectionPolicy: expectedWindowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: expectedWindowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: expectedWindowPlan.capitalAllocationPolicy, quoteCurrency: expectedWindowPlan.quoteCurrency, quoteCurrencyPolicy: expectedWindowPlan.quoteCurrencyPolicy, positionSizingPolicy: expectedWindowPlan.positionSizingPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
+    windowPlanSha256: canonicalHash({ windows: windowsForHash, evaluationCandleCount: firstChild.windowPlan.evaluationCandleCount, untouchedOosTailCandles: firstChild.windowPlan.untouchedOosTailCandles, marketCount: expectedMarketResults.length, marketSelectionPolicy: expectedWindowPlan.marketSelectionPolicy, marketSearchAdjustmentScope: expectedWindowPlan.marketSearchAdjustmentScope, capitalAllocationPolicy: expectedWindowPlan.capitalAllocationPolicy, accountReturnContract: expectedWindowPlan.accountReturnContract, quoteCurrency: expectedWindowPlan.quoteCurrency, quoteCurrencyPolicy: expectedWindowPlan.quoteCurrencyPolicy, positionSizingPolicy: expectedWindowPlan.positionSizingPolicy, benchmarkContractId: EQUAL_WEIGHT_BENCHMARK_CONTRACT }),
     marketResultsSha256: canonicalHash(expectedMarketResults),
     aggregateResultSha256: canonicalHash(result.aggregate),
     searchAdjustmentSha256: canonicalHash(result.searchAdjustment),
