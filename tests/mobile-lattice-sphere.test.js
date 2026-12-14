@@ -99,7 +99,7 @@ test("the plain nodes are drawn as a few point sets, not one element per node", 
 
 test("source pin: the records corner sphere lights nothing, never turns, and does not catch touches", () => {
   const view = read("recordsView.tsx");
-  assert.match(view, /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{hb != null\} still width=\{CORNER_SIZE\}/, "still: it never turns on a screen without a health signal");
+  assert.match(view, /<DotSphere live=\{hb != null\} lastMarketEventAt=\{null\} width=\{CORNER_SIZE\}/, "구체B dot sphere: it only moves while a heartbeat is fresh");
   assert.match(view, /<View style=\{styles\.corner\} pointerEvents="none" testID="records-sphere">/);
 });
 
