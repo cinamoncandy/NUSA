@@ -56,6 +56,14 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
   assert.equal(searchStartCalls, 1, "the full multi-market request reserves once before its first candidate search");
   assert.equal(result.schemaVersion, 2);
   assert.equal(result.dataset.marketCount, 2);
+  assert.deepEqual(result.windowPlan.accountReturnContract, {
+    contractId: "ALIGNED_RESEARCH_NAV_RETURN_V1",
+    equityBasis: "TIME_ALIGNED_SUM_OF_MARKET_NET_LIQUIDATION_EQUITY",
+    windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
+    aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
+    externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
+    scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
+  });
   assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
   assert.equal(result.benchmarks.equalWeightBuyAndHold.contractId, "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2");
   assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, request.parameterGrid.length * request.markets.length);
@@ -291,4 +299,13 @@ test("schema v2 verifier detects altered equal-weight results and portfolio curv
   alteredCurve.windows[0].hashes.testEquityCurveSha256 = canonicalHash(alteredCurve.windows[0].test.equityCurve);
   alteredCurve.hashes.marketResultsSha256 = canonicalHash(alteredCurve.markets);
   assert.equal(verifyWalkForwardResult(request, alteredCurve).status, "FAIL");
+});
+
+test("schema v2 verifier rejects an altered account-return basis", () => {
+  const request = multiMarketRequest();
+  const altered = structuredClone(runWalkForwardRequest(request));
+  altered.windowPlan.accountReturnContract.externalCashFlows = "IGNORED";
+  const verification = verifyWalkForwardResult(request, altered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("window plan")));
 });
