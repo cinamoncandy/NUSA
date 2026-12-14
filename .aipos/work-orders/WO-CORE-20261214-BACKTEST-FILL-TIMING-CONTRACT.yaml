@@ -41,4 +41,6 @@ verification_commands:
   - "pnpm run security:gate"
   - "pnpm run architecture:check"
   - "git diff --check"
-next: "Open this validated branch as a Draft PR. Keep it blocked from merge until PR #3546's fail-closed Cloud evaluator guards are merged or verified on main; then request fresh independent review and exact-head CI."
+pull_request: 3566
+head_sha: 4df0c5a36cf393d19ec2c44d25be663f0b2733e8
+next: "Await exact-head CI and a fresh independent review. Keep this PR Draft and blocked from merge until PR #3546's fail-closed Cloud evaluator guards are merged or verified on main."

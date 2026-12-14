@@ -14,4 +14,7 @@ current_core_backtest_fill_timing_contract_20261214:
   implementation: "Core DSL report schema v2 binds NEXT_OBSERVATION_CLOSE_V1; close-derived entry/exit decisions execute at the next supplied observation close, terminal signals remain UNFILLED, same-close post-entry OHLC is not used for exit triggers, and serialized reports fail closed on incompatible timing metadata. Optimizer run identity includes the execution model."
   validation: "28 focused Core/optimizer/Cloud/report tests passed using a temporary TypeScript source loader, including no same-close re-entry after exit; pnpm preflight passed; architecture and safety validations passed; TypeScript compiler API no-emit check passed for 1496 files; git diff --check passed. Standard tsc CLI attempted to write the repository-wide dist tree and hit workspace ENOSPC, so generated dist was removed."
   dependency: "Draft PR #3546 remains OPEN, behind main, with required CI failures; this work must remain Draft and blocked from merge until its Cloud fail-closed evaluator protections are on main."
-  next: "Open validated branch as Draft PR, request independent exact-head review and CI, and do not mark ready or merge until the #3546 dependency is satisfied."
+  pull_request: 3566
+  head_sha: 4df0c5a36cf393d19ec2c44d25be663f0b2733e8
+  ci: "Exact-head PR checks were started and are still running at handoff."
+  next: "Await exact-head CI and a fresh independent review. Do not mark ready or merge until the #3546 dependency is satisfied."

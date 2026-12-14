@@ -6,6 +6,10 @@ Work order: `WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT`
 Branch: `codex/wo-core-20261214-backtest-fill-timing-contract`  
 Base: `main` at `3a40caae9a23c5c0272bf16a30510c5a192ed20d`
 
+Draft PR: https://github.com/cinamoncandy/NUSA/pull/3566
+
+Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
+
 ## Implemented
 
 - Core DSL report schema v2 identifies `NEXT_OBSERVATION_CLOSE_V1` in report and optimizer run IDs.
@@ -21,6 +25,7 @@ Base: `main` at `3a40caae9a23c5c0272bf16a30510c5a192ed20d`
 - Architecture and safety checks: passed.
 - TypeScript compiler API no-emit check: passed for 1496 files.
 - `git diff --check`: passed.
+- Exact-head GitHub checks started on PR #3566 and were still running at handoff.
 - The standard `tsc` CLI tried writing the repository-wide `dist` tree and hit workspace disk exhaustion. Generated `dist` output was removed; the compiler API check was used to validate types without writes.
 
 ## Merge hold
