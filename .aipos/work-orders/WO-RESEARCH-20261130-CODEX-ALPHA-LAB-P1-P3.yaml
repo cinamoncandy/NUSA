@@ -461,3 +461,18 @@ progress_2026_12_14_x3_exact_source_synthetic_validation:
   result: "PASS; 1 top-level suite, 0 failed. Exact PR-head source/test bytes were fetched into an isolated temporary directory and run against synthetic fixtures only."
   changes: "No source changes; no X3b dataset read or evaluation rerun."
   remaining: "PR #3511 remains OPEN/Draft. No exact-head GitHub Actions runs or formal review were present at the current PR head check; this focused test does not substitute for full CI, independent review, or official acceptance."
+
+
+owner_scope_amendment_2026_12_14_x3_direct_history:
+  decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
+  approval_evidence: "OWNER approved the full, bounded scope in chat after the source, five markets, exact UTC interval, and direct-candle route were presented."
+  status: PREREGISTERED_PENDING_INDEPENDENT_REVIEW
+  applies_to: "One separate, descriptive X3 historical exploration only. It does not alter the prior X3b run or authorize X4 confirmation."
+  data_route: "One direct public Upbit 5m plus 60m candle collection; no 1m derivation and no other source."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_open_time_interval: "[2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z)"
+  preregistration: "docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md; reuse X3_EXPLORATION_2026-12-10_V1; exactly 10 declared hypothesis-market looks, frozen signal numeric rules, 15 bps/side modeled cost, 12 contiguous 5m hold, same-time equal-weight benchmark."
+  missingness: "No imputation or synthetic candles; Upbit absent intervals remain unclassified and affected signal/benchmark pairs are excluded."
+  review_gate: "A non-author review must approve the exact preregistration on the exact PR head before retrieval/OHLCV access. Pin and validate the bounded acquisition script SHA before fetch."
+  data_status: NOT_COLLECTED
+  prohibited: "No blind/sealed/Actual PAPER data; no 1m derivation; no extra markets/dates; no MDE/power, p-values, winner selection, profitability/eligibility conclusion, promotion, or trade authority."
