@@ -111,3 +111,12 @@ The second attempt also stopped on HTTP 429, this time during the first requeste
 The owner-approved and exact-head-reviewed third collection ran once from 2026-12-14T07:03:49.339Z to 2026-12-14T09:11:00.752Z, then stopped with COLLECTION_IO_ERROR because the filesystem had 0 bytes available (7.9 GB total, 100% used). The incomplete manifest is /tmp/nusa-x3-direct-history-data-third-attempt/manifest.json, SHA-256 f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8. It records six completed series: BTC, ETH, and NEAR at 5m/60m; SOL 5m is a 14,471,299-byte partial file absent from manifest partialSeries. 3,293 raw page artifacts are preserved outside Git. Preserve all files; partial SOL and all incomplete-scope data are excluded from evaluation. No aggregation or evaluation ran. The one authorized attempt is exhausted; no additional collection, retry, or evaluation is authorized.
 
 Current status: THIRD_ATTEMPT_FAILED_COLLECTION_IO_ERROR; PR #3511 remains OPEN/Draft.
+
+
+## Additional owner-authorized collection amendment — 2026-12-14
+
+OWNER approved one additional collection in the active conversation at approximately 2026-12-14 09:23 UTC. This authorization is limited to exactly one fresh attempt under the same direct public Upbit source, five markets, 5m/60m intervals, UTC open-time window, frozen X3 rules, ten-look count, and descriptive output contract above. It does not authorize another source, date range, interval derivation, hypothesis, retry within the attempt, or combining prior attempts.
+
+The third attempt remains failed and excluded: its incomplete manifest is `/tmp/nusa-x3-direct-history-data-third-attempt/manifest.json`, SHA-256 `f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8`; no aggregation or evaluation was run. Preserve all prior attempt outputs and repository WIP.
+
+Reuse the currently pinned collector `65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe` and synthetic regression test `4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803`. Before retrieval, check free space and use only a new empty output directory outside Git. A non-author reviewer must approve the exact PR HEAD containing this amendment and the pinned hashes. No retrieval or analysis is authorized before that review. The fourth attempt, if reviewed and run, is one-shot; on any incomplete result, stop without retry or evaluation of partial data. A complete result remains limited to the already-preregistered descriptive evaluation. PR #3511 remains Draft.
