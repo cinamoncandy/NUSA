@@ -172,12 +172,14 @@ async function fetchSeries(market, series, deps, outDir) {
     await new Promise((resolve) => stream.end(resolve));
   }
 
+  if (acceptedRows === 0) throw new CollectionError("SERIES_EMPTY");
   const expectedSlots = (END_MS - START_MS) / series.intervalMs;
   const file = fs.readFileSync(outPath);
   return {
     market,
     interval: series.label,
     endpoint: basePath,
+    normalizedRowOrder: "NEWEST_FIRST_AS_RECEIVED; consumers must sort by openTimeMs ascending and recheck uniqueness before evaluation",
     pageCount,
     pages: pageLog,
     returnedInScopeRows: acceptedRows,
@@ -215,7 +217,8 @@ async function collect({ outDir, fetchImpl = globalThis.fetch, now = () => Date.
     markets: [...MARKETS],
     series: seriesResults,
     missingnessInterpretation: "Absent candle slots are unclassified and may reflect no trade or provider omission; no zero-volume row is synthesized.",
-    provenanceLimit: "Provider responses are unsigned; hashes establish reproducibility/integrity only."
+    provenanceLimit: "Provider responses are unsigned; hashes establish reproducibility/integrity only.",
+    consumerRequirement: "Sort retained rows by openTimeMs ascending and recheck uniqueness before evaluation; no analysis is performed by this collector."
   };
   const manifestText = JSON.stringify(manifest, null, 2) + "\n";
   fs.writeFileSync(path.join(outDir, "manifest.json"), manifestText, { flag: "wx" });
