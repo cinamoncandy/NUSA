@@ -106,4 +106,8 @@ The second attempt also stopped on HTTP 429, this time during the first requeste
 - These exact hashes and this amendment are recorded in the active work order on the same PR HEAD. A non-author reviewer must approve that exact HEAD after checking the request pacing, failure behavior, retained artifacts, exact markets and dates, and frozen evaluation scope.
 - Once approved, perform exactly one new collection to a fresh empty outside-repository directory: /tmp/nusa-x3-direct-history-data-third-attempt. If incomplete or failed, stop; no further collection, retry, or evaluation is authorized by this amendment.
 - A complete manifest and integrity/coverage checks are required before the single preregistered descriptive evaluation. No profitability, eligibility, promotion, or trade-authority claim is permitted.
-- Current status: OWNER_APPROVED_THIRD_ATTEMPT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW. No third collection or evaluation has run. Keep PR #3511 OPEN/Draft.
+- ## Third attempt outcome — 2026-12-14
+
+The owner-approved and exact-head-reviewed third collection ran once from 2026-12-14T07:03:49.339Z to 2026-12-14T09:11:00.752Z, then stopped with COLLECTION_IO_ERROR because the filesystem had 0 bytes available (7.9 GB total, 100% used). The incomplete manifest is /tmp/nusa-x3-direct-history-data-third-attempt/manifest.json, SHA-256 f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8. It records six completed series: BTC, ETH, and NEAR at 5m/60m; SOL 5m is a 14,471,299-byte partial file absent from manifest partialSeries. 3,293 raw page artifacts are preserved outside Git. Preserve all files; partial SOL and all incomplete-scope data are excluded from evaluation. No aggregation or evaluation ran. The one authorized attempt is exhausted; no additional collection, retry, or evaluation is authorized.
+
+Current status: THIRD_ATTEMPT_FAILED_COLLECTION_IO_ERROR; PR #3511 remains OPEN/Draft.
