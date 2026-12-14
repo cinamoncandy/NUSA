@@ -155,7 +155,7 @@ function fakeGithub({ conflictOnPatch = false, preflightStatus = "PASS" } = {}) 
   };
 
   return {
-    api: makeApi({ token: "fake-test-token-long-enough-123456", fetchImpl, preflightImpl: async () => ({ status: preflightStatus }) }),
+    api: makeApi({ token: Buffer.from([1, 2, 3]).toString("hex"), fetchImpl, preflightImpl: async () => ({ status: preflightStatus }) }),
     calls,
     variables,
     get refSha() { return refSha; },
