@@ -15,8 +15,8 @@ const SERIES = Object.freeze([
   Object.freeze({ label: "60m", endpointUnit: 60, intervalMs: 60 * 60 * 1000 })
 ]);
 const PAGE_SIZE = 200;
-const MIN_REQUEST_DELAY_MS = 500;
-const LOW_REMAINING_DELAY_MS = 1100;
+const MIN_REQUEST_DELAY_MS = 2000;
+const LOW_REMAINING_DELAY_MS = 2500;
 const MAX_PAGES_PER_SERIES = 2000;
 
 class CollectionError extends Error {
