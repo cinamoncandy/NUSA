@@ -30,6 +30,10 @@ Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
 - Corrections are on PR head `7c109b8494249a646aa9fb54c201dfb3c5575a48`; its exact-head GitHub checks were queued at handoff.
 - The standard `tsc` CLI tried writing the repository-wide `dist` tree and hit workspace disk exhaustion. Generated `dist` output was removed; the compiler API check was used to validate types without writes.
 
+## Authorized test-only follow-up
+
+On 2026-12-14, the repository owner explicitly authorized a narrow test-only remediation in PR #3546, recorded in the active Core work order scope_amendment. Only tests/research-experiment-composition.test.js and tests/research-experiment-orchestrator.test.js may change, to provide valid next-observation positive fixtures and correct bookkeeping expectations. Evaluator refusal guards and production evaluator/coordinator code remain untouched. This authorization does not permit either PR to merge without required checks and independent review.
+
 ## Merge hold
 
 PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) remains Draft, behind `main`, with required CI failures. Keep this work Draft and blocked from merge until the Cloud evaluator's fail-closed guards are merged or independently verified on `main`. Do not grant candidate-ranking authority based on this Core change alone. Request a fresh independent review and exact-head CI after opening the Draft PR.
