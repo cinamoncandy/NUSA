@@ -1,0 +1,30 @@
+# Core backtest fill timing contract handoff
+
+## Scope
+
+Work order: `WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT`  
+Branch: `codex/wo-core-20261214-backtest-fill-timing-contract`  
+Base: `main` at `3a40caae9a23c5c0272bf16a30510c5a192ed20d`
+
+## Implemented
+
+- Core DSL report schema v2 identifies `NEXT_OBSERVATION_CLOSE_V1` in report and optimizer run IDs.
+- Close-derived entry and exit decisions fill at the next supplied observation close with configured slippage and fees. Stop, target, and timeout triggers are observed from completed candle data and scheduled for the next close.
+- A position opened at an observation close cannot be stopped or targeted from that same candle's earlier OHLC. A position closed at a close does not reopen on the same observation.
+- Terminal entry/exit signals remain `UNFILLED/NO_NEXT_OBSERVATION`; there is no fabricated terminal liquidation.
+- Serialized reports reject legacy or inconsistent timing metadata. PAPER-only, zero-authority, Risk and promotion boundaries remain unchanged.
+
+## Validation
+
+- Focused Core, optimizer, Cloud evaluator, and report tests: 28 passed using a temporary TypeScript source loader, including same-close re-entry prevention.
+- `pnpm run preflight`: passed.
+- Architecture and safety checks: passed.
+- TypeScript compiler API no-emit check: passed for 1496 files.
+- `git diff --check`: passed.
+- The standard `tsc` CLI tried writing the repository-wide `dist` tree and hit workspace disk exhaustion. Generated `dist` output was removed; the compiler API check was used to validate types without writes.
+
+## Merge hold
+
+PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) remains Draft, behind `main`, with required CI failures. Keep this work Draft and blocked from merge until the Cloud evaluator's fail-closed guards are merged or independently verified on `main`. Do not grant candidate-ranking authority based on this Core change alone. Request a fresh independent review and exact-head CI after opening the Draft PR.
+
+No deployment, order activation, production mutation, live authority, or protected-main merge was performed.
