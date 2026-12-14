@@ -7,7 +7,12 @@ repository: cinamoncandy/NUSA
 base_branch: main
 base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
 implementation_branch: codex/wip-key-loss-recovery-20261214
-pull_request: pending_draft_creation
+pull_request: 3565
+implementation_head: e8a60af511b39cc2c0b53405f1468ca812dcad16
+exact_head_ci:
+  status: IN_PROGRESS
+  primary_run: 49197290332
+independent_review: PENDING_NON_AUTHOR
 owner_approval: "2026-12-14: OWNER approved a separate key-loss migration after being told that the original key is not available in the session and that the encrypted state cannot be recovered by replacing the secret. Scope is implementation, tests, and review preparation only."
 objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
 architecture_impact:
