@@ -8,8 +8,8 @@
 - State commit time: `2026-12-13T23:57:01Z`.
 - The observed workflow failure was `ENCRYPTED_PAYLOAD_INVALID`, consistent with the state not authenticating under the currently configured key.
 - No GitHub state-ref or secret write was performed by this implementation.
-- Draft PR #3565 is open from `codex/wip-key-loss-recovery-20261214`, based on the verified `main` SHA above. Its head changed during AIPOS synchronization, which restarted exact-head CI; resolve the latest SHA and runs from GitHub before review or integration.
-- Exact-head CI and a non-author reviewer are pending.
+- PR #3565 is open from `codex/wip-key-loss-recovery-20261214`, based on the verified `main` SHA above. Resolve the latest SHA and runs from GitHub before review or integration.
+- Exact-head CI and a fresh non-author review are required for the current head.
 
 ## Work in progress
 
@@ -17,10 +17,10 @@ Owner approved a separate key-loss migration implementation on 2026-12-14. The o
 
 ## Validation recorded
 
-Focused migration, lease, and preflight tests passed 68/68, including a retry guard for bootstrap-marker ancestry. Changed-file ESLint reported 0 errors and 0 warnings. AIPOS YAML, work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariant, architecture, evidence integrity, runtime, portability, platform-independent tests, Android contract, and diff checks passed. The `pnpm run preflight` wrapper could not initialize its store under `/home/agent`; all five underlying preflight commands were run directly and passed. Exact-head CI and fresh non-author review remain pending.
+Focused migration, lease, and preflight tests passed 68/68, including a retry guard for bootstrap-marker ancestry. Changed-file ESLint reported 0 errors and 0 warnings. AIPOS YAML, work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariant, architecture, evidence integrity, runtime, portability, platform-independent tests, Android contract, and diff checks passed. The `pnpm run preflight` wrapper could not initialize in this environment; all five underlying preflight commands were run directly and passed. The latest PR-head CI failed repository portability validation because three AIPOS files contained this environment's home path; those references have been removed in the current revision. CI and review must be checked again against the new exact head.
 
 ## Next permitted action
 
-Keep PR #3565 Draft while exact-head CI completes and fresh non-author review is obtained. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
+Keep the migration unapplied. Obtain a fresh non-author review for the updated code and verify exact-head CI before any integration. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
