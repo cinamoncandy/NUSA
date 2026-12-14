@@ -503,7 +503,7 @@ progress_2026_12_14_x3_direct_history_replacement_authorization:
   next: "After exact-head independent approval, perform one replacement collection to /tmp/nusa-x3-direct-history-data-replacement; if incomplete or failed, stop. Exclude the first attempt's partial files."
 
 progress_2026_12_14_x3_direct_history_third_attempt_authorization:
-  status: OWNER_APPROVED_THIRD_ATTEMPT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW
+  status: THIRD_ATTEMPT_FAILED_COLLECTION_IO_ERROR
   approval_evidence: "OWNER approved exactly one new same-scope collection attempt in the active conversation at 2026-12-14T06:47:51Z, after the second attempt failed with HTTP_ERROR_429. No additional source, market, interval, hypothesis, or evaluation is authorized."
   previous_attempt: "Second attempt stopped on HTTP_ERROR_429 at KRW-BTC 5m page 496. 495 successful pages, 99,000 in-scope rows, no completed series. Incomplete manifest at /tmp/nusa-x3-direct-history-data-replacement sha256=f449c520e97debf86cff5de4c3199c60230c58643964ac5f1533694e7e631b13; 429 response body sha256=afc0174d3df0a98976189bff3ee0f4a19dbd951cafa154396374b71731b7aa40. Preserve; exclude from evaluation and do not combine."
   scope: "Unchanged direct public unauthenticated Upbit 5m and 60m endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; frozen X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
@@ -511,4 +511,9 @@ progress_2026_12_14_x3_direct_history_third_attempt_authorization:
   regression_test_sha256: 4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803
   rate_policy: "At least 2000 ms after each successful page; at least 2500 ms when remaining-req sec<=1. Persist HTTP error bytes and metadata, then stop without retry."
   gate: "Record new script/test hashes and this amendment on the exact PR HEAD. Require non-author approval of that exact HEAD before any new collection."
-  next: "After exact-head independent review, make exactly one fresh collection attempt at /tmp/nusa-x3-direct-history-data-third-attempt. If failed or incomplete, stop; no further attempts or evaluation are authorized by this amendment. Preserve/exclude all earlier partial datasets."
+  result: "Attempt started 2026-12-14T07:03:49.339Z and ended 2026-12-14T09:11:00.752Z. COLLECTION_INCOMPLETE / COLLECTION_IO_ERROR after the filesystem reached 100% usage (7.9 GB total, 0 bytes available; inode capacity remained available). 3,293 raw page artifacts were retained."
+  manifest: "/tmp/nusa-x3-direct-history-data-third-attempt/manifest.json sha256=f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8; status=COLLECTION_INCOMPLETE; failure market/interval unavailable."
+  completed_series: "KRW-BTC 5m/60m, KRW-ETH 5m/60m, KRW-NEAR 5m/60m; normalizedDatasetSha256=4b6e7d97a93e7e24388a4157681fc29c6fa01f27364ac0c1eff3f85c17c9270b."
+  partial_series: "KRW-SOL_5m.ndjson exists at 14,471,299 bytes but is not listed in the incomplete manifest's partialSeries. Preserve it and all retained raw pages; exclude from evaluation and do not combine with other attempts."
+  evaluation: NOT_RUN
+  next: "Stop. No further collection, retry, aggregation, or evaluation is authorized. Preserve all attempt outputs."
