@@ -27,13 +27,26 @@ test("M1 requires positive acceleration and relative turnover above one", () => 
 });
 
 test("M2 requires a breakout above the prior high with elevated turnover", () => {
-  const rows = markets.map((m, i) => row(m, { close: i === 1 ? 102 : 99, prior24hHigh: 100, atr14h: 1, relativeTurnover1h: 2 }));
+  const rows = markets.map((m, i) => row(m, {
+    close: i === 1 ? 102 : i === 2 ? 104 : 99,
+    prior24hHigh: 100,
+    atr14h: i === 2 ? 4 : 1,
+    relativeTurnover1h: 2,
+  }));
   assert.equal(rankOpportunities(request("M2", rows)).selectedMarket, markets[1]);
 });
 
 test("M3 ranks positive relative strength together with liquidity and resolves ties by market code", () => {
   const rows = markets.map((m, i) => row(m, { return60m: i >= 18 ? 0.02 : 0, turnover24hKrw: i === 18 || i === 19 ? 10_000 : 100 }));
   assert.equal(rankOpportunities(request("M3", rows)).selectedMarket, markets[18]);
+});
+
+test("M3 liquidity percentile can change the selected market when relative strength is tied", () => {
+  const rows = markets.map((m, i) => row(m, {
+    return60m: i >= 18 ? 0.02 : 0,
+    turnover24hKrw: i === 18 ? 100 : i === 19 ? 10_000 : 500,
+  }));
+  assert.equal(rankOpportunities(request("M3", rows)).selectedMarket, markets[19]);
 });
 
 test("ranker fails closed on incomplete universe, duplicate rows, and future feature availability", () => {

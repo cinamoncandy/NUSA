@@ -17,7 +17,7 @@ current_allkrw_dynamic_opportunity_20261214:
     preregistration: docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY.md
     behavior: "Pure point-in-time M0-M3 rank only; complete universe required; fails closed on incomplete/stale/future features; no order, fill, Risk, or PAPER authority."
   validation:
-    focused_synthetic_test: PASS
+    focused_synthetic_test: PASS_PREVIOUS_HEAD_REVIEW_FIXES_PENDING_RETEST
     javascript_syntax: PASS
     git_diff_check: PASS
     python_work_order_yaml_parse: PASS
@@ -30,7 +30,12 @@ current_allkrw_dynamic_opportunity_20261214:
     collection_or_aggregation: NOT_AUTHORIZED
     experiment: NOT_RUN
     status: BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL
-  next: "Freeze evaluation dates, source, point-in-time universe evidence, alternate exit family, multiplicity and pass rule; obtain independent preregistration review and recorded owner data-scope approval before any market-value access."
+  independent_review:
+    head: 72fc57ae8c2528bc3b782cef1ca86fcc3893613c
+    status: CHANGES_REQUESTED
+    findings: "P1 M2 ATR window included breakout hour; P2 add liquidity rank-change test; P2 upstream feature window/availability verification remains required before data access."
+    remediation: "M2 ATR corrected to preceding 14 closed hours; synthetic liquidity rank-change test and upstream producer gate added; re-review pending."
+  next: "Re-run focused synthetic checks and exact-head review; then freeze evaluation dates, source, point-in-time universe evidence, alternate exit family, multiplicity and pass rule; obtain recorded owner data-scope approval before any market-value access."
   safety:
     PAPER_ONLY: true
     liveAuthority: NONE

@@ -18,10 +18,12 @@ Returns use quote-currency close prices and are decimal returns. Turnover uses K
 |---|---|---|
 | M0 | 60-minute close return `r60 = close(t) / close(t-60m) - 1 > 0` | `r60` |
 | M1 | Acceleration `a15 = r15(now) - r15(previous)` is positive and relative turnover `RV15 > 1` | `a15 × ln(RV15)`; `RV15` is current closed 15-minute KRW turnover divided by the median of the 96 immediately preceding, non-overlapping 15-minute turnover windows |
-| M2 | Current closed 60-minute close exceeds the maximum high in the 24 immediately preceding completed hours; hourly relative turnover `RV1h > 1` | Normalized breakout `(close(t) - prior24hHigh) / ATR14h × ln(RV1h)`; `ATR14h` is Wilder ATR over the 14 completed hourly bars ending at `t`, and `RV1h` is current hourly KRW turnover divided by the median of the 24 immediately preceding completed hourly turnover windows |
+| M2 | Current closed 60-minute close exceeds the maximum high in the 24 immediately preceding completed hours; hourly relative turnover `RV1h > 1` | Normalized breakout `(close(t) - prior24hHigh) / ATR14h × ln(RV1h)`; `ATR14h` is Wilder ATR over the 14 completed hourly bars strictly preceding the breakout hour (ending at `t-1h`), and `RV1h` is current hourly KRW turnover divided by the median of the 24 immediately preceding completed hourly turnover windows |
 | M3 | 60-minute return exceeds the median 60-minute return of the same complete eligible universe; prior 24-hour KRW turnover is positive | Mean of the market's midrank percentile for excess 60-minute return and midrank percentile for `ln(turnover24h)` within the eligible cross-section |
 
 For M1 and M2, missing turnover windows are not imputed; zero or undefined denominators are insufficient data. M2 with nonpositive or undefined `ATR14h` is insufficient data. For M3, the cross-sectional median and percentiles use only the complete point-in-time universe. M0–M3 are four distinct hypotheses; any future threshold or exit variant increases the declared multiplicity family before outcomes are read.
+
+The rank adapter consumes derived point-in-time fields; it does not build candles or features. Before any data use, the upstream feature producer must prove these exact windows, availability timestamps, gap treatment, and prefix invariance with synthetic tests and independent review. The adapter cannot turn unverified features into data-quality evidence.
 
 ## Timing, fills, cost, and primary exit
 
