@@ -1,0 +1,56 @@
+schema_version: 1
+id: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+title: "Research M0-M3 dynamic opportunity ranking across Upbit KRW markets"
+status: IN_PROGRESS
+created: 2026-12-14
+assignee: codex
+reviewer: claude
+implementation_branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
+owner_request: "2026-12-14: develop and independently validate a dynamic opportunity-selection strategy over Upbit KRW markets; prioritize M0-M3; reuse existing data collection, Alpha Lab, Alpha Gauntlet and execution contracts; preserve NO_ELIGIBLE_STRATEGY, PAPER_ONLY, ZERO_AUTHORITY and FAIL_CLOSED."
+objective: "Establish whether a point-in-time all-KRW opportunity ranker has net economic value versus the existing fixed-market and cash benchmarks under equal costs and executable timing. No strategy is eligible until independently validated on a separately authorized, untouched evaluation span."
+scope:
+  - "Review existing broad-universe and ALLKRW candidate/results and record candidate overlap without rerunning spent experiments."
+  - "Freeze definitions for M0 momentum, M1 acceleration plus relative volume, M2 volatility breakout plus traded-value increase, and M3 relative strength plus liquidity in a new preregistration. Freeze all thresholds, ranking/tie rules, universe eligibility, exits, costs, execution timing, trial count, and evaluation periods before any outcome read."
+  - "Implement only a strategy-specific signal adapter and synthetic regressions if existing research runners lack the needed candidate interface; reuse existing Alpha Lab/Alpha Gauntlet evaluation, ledger, execution-cost and verification contracts. No duplicate backtester, order book, ledger, or scanner platform."
+  - "Use current collection interfaces only after the data gate below is separately approved; do not alter or increase collection load in this work order."
+  - "Compare M0-M3 against cash and the fixed-market benchmark under matched markets, times, capital constraints, and costs; report non-trading, missing data, unfilled, and zero-variance states separately."
+not_changed:
+  - "No production scanner, runtime, order path, Risk, TradePermission, capital allocation, market subscription, collector retention, or operational host change."
+  - "No order activation, PAPER strategy promotion, LIVE authority, or deployment."
+  - "No access to sealed/blind data, Actual PAPER artifacts, or market outcome values before the applicable preregistration and data authorization."
+  - "No reuse of spent historical/holdout outcomes as confirmation; historical discovery is labeled exploratory."
+  - "No new evaluation engine or research platform."
+data_gate:
+  status: "BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL"
+  required_before_any_market_value_access:
+    - "Owner-recorded approval naming the exact source/artifact, markets/universe, UTC dates, timeframe, provenance, and permitted operation (read, collect, aggregate, or experiment)."
+    - "Independent review of the frozen preregistration and its non-overlapping evaluation plan."
+    - "Verified point-in-time market membership including delisted markets, or an explicit FAIL_CLOSED/INSUFFICIENT result if membership cannot be reconstructed."
+    - "Verified quote/candle availability, completeness and availability-time rules; no interpolation or silent zero fill."
+  current_authority: "This work order authorizes candidate specification and synthetic-only implementation/verification. It does not authorize market-data retrieval, aggregation, value access, or experiments."
+design_constraints:
+  - "M0-M3 are separate preregistered hypotheses; count all candidate/exit variants in multiplicity correction. No post hoc threshold tuning."
+  - "Signal time is after a fully closed UTC observation; same-close execution is forbidden. Preserve UNFILLED/NO_NEXT_OBSERVATION where no later executable observation exists."
+  - "Use existing execution-cost floor and fee/spread/slippage contract; no duplicate cost deduction. Report gross, net, notional return and account NAV return distinctly."
+  - "Only the existing registered eligibility gates may qualify a strategy. Missing statistical prerequisites, PIT universe, execution evidence, or benchmarks yield NOT_ELIGIBLE/INSUFFICIENT, never PASS."
+  - "Do not interpret synthetic rank reversals or historical discovery results as actual-market profitability evidence."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: none
+acceptance:
+  - "Exact M0-M3 formulas, trial budget, universe membership rule, exit convention, cost model, signal/fill timestamps, and non-overlapping evaluation dates are frozen before any market outcome access."
+  - "Candidate adapter uses the existing research evaluation path and carries version/data provenance without weakening existing gates."
+  - "Synthetic tests cover same-close/lookahead refusal, next-observation fill, no-next-observation/unfilled, costs, ties, missing market membership, no-trade and zero-variance metric states."
+  - "Independent exact-head validator and required CI complete before any result is called validated."
+  - "Any data access proceeds only under an explicit recorded data-scope authorization; otherwise stop at design/synthetic scope."
+  - "A candidate is handed to MAIN only with net results, equal-condition cash/fixed-market comparisons, risk/uncertainty, OOS/forward evidence, exact code/data versions, and independent validator decision."
+validation:
+  - "Synthetic-only focused tests for the candidate adapter and contract boundary."
+  - "Existing Alpha Lab/Alpha Gauntlet validators and required repository CI on exact HEAD."
+  - "No market-data experiment is authorized by this work order."
