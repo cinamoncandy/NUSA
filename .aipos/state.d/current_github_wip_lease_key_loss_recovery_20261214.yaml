@@ -1,0 +1,16 @@
+current_github_wip_lease_key_loss_recovery_20261214:
+  work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
+  status: IN_PROGRESS
+  branch: codex/wip-key-loss-recovery-20261214
+  pull_request: 3565
+  base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+  current_state_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
+  current_marker_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
+  current_state_commit_time: "2026-12-13T23:57:01Z"
+  owner_approval: "2026-12-14: separate key-loss migration implementation approved; actual execution, secret replacement, re-enable, and claim remain outside this implementation phase."
+  implementation: "Adds a guarded CLI candidate: exact-head and marker ancestry, 65-minute expiry floor, current preflight, mutation disable, non-force child commit, schema v3 epoch/provenance, and encrypted read-back verification."
+  validation: "Focused migration/WIP/Lease/preflight tests 68/68 PASS; changed-file ESLint 0 errors/warnings; local structural checks passed. CI first exposed a nonportable temporary home path in three AIPOS documents; after removal, later exact-head CI exposed duplicate YAML mapping and a disallowed work-order status. Both findings have been corrected; validate the latest exact head and obtain fresh non-author review."
+  exact_head_ci: PENDING_LATEST_HEAD
+  independent_review: PENDING_FRESH_NON_AUTHOR
+  next: "Check new exact PR head and CI. Request fresh independent review for the changed PR head. Keep migration unapplied; no secret replacement, mutation re-enable, or claim."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -268,11 +268,11 @@ test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fi
   assert.doesNotMatch(read("latticeSphere.tsx"), /calmPalette\.loss/, "red is no longer used for a fill ring");
 });
 
-test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is filled softly", () => {
+test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is a plain line on the white pill", () => {
   const kit = read("aiKit.tsx"), icons = read("tabIcons.tsx");
   assert.match(kit, /<Points points=\{dots\} mode="points" style="stroke" strokeCap="round" strokeWidth=\{1\.6\}/, "dots, not lines");
   assert.doesNotMatch(kit, /p\.moveTo\(x, 0\)/, "the line grid is gone");
-  assert.match(icons, /active && paths\[0\]\?\.path != null \? <Path path=\{paths\[0\]\.path\} style="fill"/, "the selected icon has a soft fill");
+  assert.doesNotMatch(icons, /style="fill"/, "구체B: the selected icon is a dark line on the white pill, no soft fill");
   assert.match(icons, /strokeWidth=\{1\.8\}/);
 });
 

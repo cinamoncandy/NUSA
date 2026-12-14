@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { latticePalette, spherePalette } from "./designSystem";
 import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3 } from "./dotSphereModel";
@@ -30,6 +30,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   const startedAt = useRef(Date.now());
   const [frame, setFrame] = useState(0);
   const [kick, setKick] = useState(0);
+  const [chip, setChip] = useState<number | null>(null);
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => setActive(s === "active"));
@@ -47,10 +48,19 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   useEffect(() => {
     const rose = fillAdvanced(previousFill.current, fillCount);
     previousFill.current = fillCount;
+    // The fill chip (구체B step 6) names a real rise of the fill count for a few seconds, also when motion is reduced.
+    if (rose && fillCount != null) setChip(fillCount);
+    // One short tap for a real fill, only when the OS allows motion (reduced motion = no haptics).
+    if (rose && moving) Vibration.vibrate(FILL_HAPTIC_MS);
     if (!rose || !animate) return;
     fills.current = pushFill(fills.current, fillFor(Date.now()));
     setKick((n) => n + 1);
-  }, [fillCount, animate]);
+  }, [fillCount, animate, moving]);
+  useEffect(() => {
+    if (chip == null) return undefined;
+    const timer = setTimeout(() => setChip(null), FILL_CHIP_MS);
+    return () => clearTimeout(timer);
+  }, [chip]);
   useEffect(() => {
     if (!active || !animate) { setFrame((n) => n + 1); return undefined; }
     let alive = true, handle = 0, last = 0;
@@ -137,8 +147,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
-      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="square" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
-      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="square" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
+      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
       {scene.triadDots.map((d, i) => <Circle key={`t${i}`} cx={d.x} cy={d.y} r={2.2} color={spherePalette.lime} opacity={d.a} />)}
@@ -166,8 +176,21 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
           </Group>)}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={scene.flash ? 3 : 1.2} color={scene.flash ? latticePalette.fill : spherePalette.white} opacity={live ? 0.85 : 0.35} />
     </Canvas>
+    {chip == null ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
+      <View style={styles.chipDot} /><Text style={styles.chipText}>체결 {chip.toLocaleString("ko-KR")}건</Text>
+    </View>}
   </View>;
 }
+
+/** Length of the fill haptic tap (ms). */
+export const FILL_HAPTIC_MS = 30;
+/** How long the fill chip stays (ms). */
+export const FILL_CHIP_MS = 6500;
+const styles = StyleSheet.create({
+  chip: { position: "absolute", left: 0, right: 0, bottom: 4, alignSelf: "center", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  chipDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: latticePalette.fill },
+  chipText: { color: latticePalette.fill, fontSize: 14, fontWeight: "700" },
+});
 
 /** Total seconds a market tick stays on screen, and the fill lock-on length; exported so tests and the screen agree on them. */
 export const DOT_TICK_TOTAL_S = TICK_DROP_S + TICK_RING_S;

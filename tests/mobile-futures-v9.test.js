@@ -19,7 +19,8 @@ test("지금 (UI v9): the server-signal bar and the live dot are lattice ice, no
 });
 
 test("지금 (UI v9): the head keeps clear of the status strip (topGap), other tabs unchanged", () => {
-  assert.match(read("apps/mobile/src/instrumentNow.tsx"), /<InstrumentHero index="01 \/ 지금" topGap=\{20\}/);
+  // 구체B (owner 2026-12-13): the big headline is gone; only a state that needs attention gets one quiet banner above the sphere.
+  assert.match(read("apps/mobile/src/instrumentNow.tsx"), /testID="now-banner"/);
   assert.match(read("apps/mobile/src/instrumentKit.tsx"), /topGap > 0 \? \{ paddingTop: 12 \+ topGap \} : null/);
 });
 

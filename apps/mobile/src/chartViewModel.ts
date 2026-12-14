@@ -41,6 +41,10 @@ export interface ChartViewModel {
   readonly high: number | null;
   readonly low: number | null;
   readonly volume: number | null;
+  /** 1m slots with no candle between the first and last received minute. Upbit omits a minute with no trades; the phone cannot tell that from a candle it did not receive, so the screen says both. */
+  readonly gapMinutes: number;
+  /** Groups of 1m candles left out of a 5m/15m/1h bar because a minute was missing or they were not contiguous. 0 on 1m. */
+  readonly skippedBuckets: number;
   /** Same fraction shape as WatchlistMarket.changeRate (watchlist.ts), e.g. 0.0234 = +2.34%. */
   readonly move: number | null;
 }
@@ -118,8 +122,32 @@ function chartBar(candle: ChartCandle, low: number, range: number): ChartBar {
   return freeze({ ...candle, up: candle.close >= candle.open, bodyTop, bodyHeight, wickTop: scale(candle.high), wickHeight: Math.max(2, scale(candle.low) - scale(candle.high)) });
 }
 
+/** Gaps in the received 1m series and the number of aggregation groups left out of the chart; both are counts of what is NOT drawn. */
+export function describeChartGaps(base: readonly PublicCandle[], interval: ChartInterval, shown: readonly ChartCandle[]): { readonly gapMinutes: number; readonly skippedBuckets: number } {
+  let gapMinutes = 0;
+  for (let i = 1; i < base.length; i += 1) {
+    const missing = Math.round((base[i]!.openTime - base[i - 1]!.openTime) / ONE_MINUTE_MS) - 1;
+    if (missing > 0) gapMinutes += missing;
+  }
+  const size = INTERVAL_MINUTES[interval];
+  if (size === 1) return Object.freeze({ gapMinutes, skippedBuckets: 0 });
+  const buckets = new Set(base.map((candle) => Math.floor(candle.openTime / (ONE_MINUTE_MS * size))));
+  return Object.freeze({ gapMinutes, skippedBuckets: Math.max(0, buckets.size - shown.length) });
+}
+
+/** User-facing Korean reason for an error code of this model (the raw code or English text is never shown on screen). */
+export function chartErrorMessage(code: string | null): string {
+  switch (code) {
+    case "MARKET_DATA_NOT_READY": return "시세 연결이 아직 준비되지 않았거나 값이 오래됐어요. 다시 연결되면 차트를 보여드려요.";
+    case "PRICE_NOT_RECEIVED": return "현재 가격을 아직 받지 못했어요. 가격이 오면 차트를 보여드려요.";
+    case "NO_COMPLETE_CANDLES": return "아직 완성된 공개 캔들이 없어요.";
+    case null: return "시세 데이터를 불러올 수 없어요.";
+    default: return /candle|OHLCV|timestamp|market/i.test(code) ? "받은 캔들 데이터가 올바르지 않아 차트를 그리지 않았어요. 값을 고치거나 추측하지 않아요." : "시세 데이터를 불러올 수 없어요.";
+  }
+}
+
 export function buildChartViewModel(input: { readonly market: string; readonly interval: ChartInterval; readonly rawCandles: unknown[] | null; readonly currentPrice: number | null; readonly connectionState: string; readonly stale: boolean; readonly changeRate?: number | null }): ChartViewModel {
-  const empty = (state: ChartState, error: string | null, candles: readonly ChartCandle[] = []): ChartViewModel => freeze({ state, market: input.market, interval: input.interval, error, candles, bars: [], currentPrice: null, priceLine: null, high: null, low: null, volume: null, move: null });
+  const empty = (state: ChartState, error: string | null, candles: readonly ChartCandle[] = []): ChartViewModel => freeze({ state, market: input.market, interval: input.interval, error, candles, bars: [], currentPrice: null, priceLine: null, high: null, low: null, volume: null, gapMinutes: 0, skippedBuckets: 0, move: null });
   if (input.rawCandles === null) return empty("LOADING", null);
   if (input.connectionState !== "CONNECTED" && input.connectionState !== "HEALTHY" || input.stale) return empty("ERROR", "MARKET_DATA_NOT_READY");
   if (!finitePositive(input.currentPrice)) return empty("ERROR", "PRICE_NOT_RECEIVED");
@@ -131,9 +159,10 @@ export function buildChartViewModel(input: { readonly market: string; readonly i
   const low = Math.min(...candles.map((candle) => candle.low));
   const range = Math.max(high - low, Number.EPSILON);
   const bars = candles.map((candle) => chartBar(candle, low, range));
+  const gaps = describeChartGaps(base, input.interval, candles);
   const priceLine = Math.min(100, Math.max(0, ((high - input.currentPrice) / range) * 100));
   const move = typeof input.changeRate === "number" && Number.isFinite(input.changeRate) ? input.changeRate : null;
-  return freeze({ state: "READY", market: input.market, interval: input.interval, error: null, candles, bars: freeze(bars), currentPrice: input.currentPrice, priceLine, high, low, volume: candles.reduce((sum, candle) => sum + candle.volume, 0), move });
+  return freeze({ state: "READY", market: input.market, interval: input.interval, error: null, candles, bars: freeze(bars), currentPrice: input.currentPrice, priceLine, high, low, volume: candles.reduce((sum, candle) => sum + candle.volume, 0), gapMinutes: gaps.gapMinutes, skippedBuckets: gaps.skippedBuckets, move });
 }
 
 export function formatChartPrice(value: number | null): string {
