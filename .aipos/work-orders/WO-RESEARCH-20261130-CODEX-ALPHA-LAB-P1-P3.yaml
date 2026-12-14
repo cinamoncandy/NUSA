@@ -507,6 +507,9 @@ progress_2026_12_14_x3_direct_history_third_attempt_authorization:
   approval_evidence: "OWNER approved exactly one new same-scope collection attempt in the active conversation at 2026-12-14T06:47:51Z, after the second attempt failed with HTTP_ERROR_429. No additional source, market, interval, hypothesis, or evaluation is authorized."
   previous_attempt: "Second attempt stopped on HTTP_ERROR_429 at KRW-BTC 5m page 496. 495 successful pages, 99,000 in-scope rows, no completed series. Incomplete manifest at /tmp/nusa-x3-direct-history-data-replacement sha256=f449c520e97debf86cff5de4c3199c60230c58643964ac5f1533694e7e631b13; 429 response body sha256=afc0174d3df0a98976189bff3ee0f4a19dbd951cafa154396374b71731b7aa40. Preserve; exclude from evaluation and do not combine."
   scope: "Unchanged direct public unauthenticated Upbit 5m and 60m endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; frozen X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
+  collector_sha256: 65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe
+  regression_test_sha256: 4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803
+  preregistration_sha256_after_hash_pin: f4370afd2fe187c5c6accaaf1cc31ced1020c720febbcf93ec003149ac8e6774
   rate_policy: "At least 2000 ms after each successful page; at least 2500 ms when remaining-req sec<=1. Persist HTTP error bytes and metadata, then stop without retry."
   gate: "Record new script/test hashes and this amendment on the exact PR HEAD. Require non-author approval of that exact HEAD before any new collection."
   next: "After exact-head independent review, make exactly one fresh collection attempt at /tmp/nusa-x3-direct-history-data-third-attempt. If failed or incomplete, stop; no further attempts or evaluation are authorized by this amendment. Preserve/exclude all earlier partial datasets."
