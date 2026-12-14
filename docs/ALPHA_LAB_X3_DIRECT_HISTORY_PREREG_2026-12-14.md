@@ -81,3 +81,27 @@ After the first bounded collection stopped on HTTP 429, OWNER approved one repla
 - The exact script hash above and this amendment must be on the same PR HEAD. A non-author reviewer must review and approve that exact HEAD, including the source, pacing, error behavior, retention, markets, interval, missingness, and frozen output rules, before the replacement fetch.
 - After review, perform exactly one replacement collection to the new empty output directory `/tmp/nusa-x3-direct-history-data-replacement`, outside the repository. If that attempt fails or remains incomplete, stop; no further retry or data analysis is authorized by this amendment.
 - Current status: `OWNER_APPROVED_REPLACEMENT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW`. No replacement fetch, aggregation, or evaluation has run.
+
+
+## Owner-approved third collection amendment — 2026-12-14
+
+The second attempt also stopped on HTTP 429, this time during the first requested series (KRW-BTC 5m). OWNER approved one additional attempt in the active conversation at 2026-12-14T06:47:51Z, limited to the exact source, markets, interval, hypotheses, and output rules already preregistered here. This approval authorizes exactly one third collection attempt after the revised collector and this amendment are present on the same exact PR HEAD and independently reviewed. It does not authorize retry within the attempt or any fourth attempt.
+
+### Second attempt disposition
+
+- Collector stopped at page 496 with HTTP 429 and response body {"name":"too_many_requests"}; response headers recorded remaining-req sec=0 and no Retry-After header.
+- 495 successful pages and 99,000 in-scope BTC 5m rows were retained before failure. The attempt manifest status is COLLECTION_INCOMPLETE; no other series completed. The partial data is preserved outside Git at /tmp/nusa-x3-direct-history-data-replacement and must not be evaluated, aggregated, or combined with another attempt.
+- Manifest SHA-256: f449c520e97debf86cff5de4c3199c60230c58643964ac5f1533694e7e631b13. Error body SHA-256: afc0174d3df0a98976189bff3ee0f4a19dbd951cafa154396374b71731b7aa40.
+
+### Revised collector controls
+
+- Minimum delay after each successful page: 2,000 ms. If remaining-req sec<=1: 2,500 ms.
+- HTTP errors, including 429, remain persist-and-stop with no retry. This attempt is not a test of recovery after 429; it is one fresh bounded collection at a lower request rate.
+- All other output retention, provenance, market, interval, and frozen X3 evaluator rules remain unchanged. The second attempt's partial files are excluded.
+
+### Third attempt gate
+
+- The revised script hash, test hash, and this amendment must be recorded in the active work order on the same PR HEAD. A non-author reviewer must approve that exact HEAD after checking the request pacing, failure behavior, retained artifacts, exact markets and dates, and frozen evaluation scope.
+- Once approved, perform exactly one new collection to a fresh empty outside-repository directory: /tmp/nusa-x3-direct-history-data-third-attempt. If incomplete or failed, stop; no further collection, retry, or evaluation is authorized by this amendment.
+- A complete manifest and integrity/coverage checks are required before the single preregistered descriptive evaluation. No profitability, eligibility, promotion, or trade-authority claim is permitted.
+- Current status: OWNER_APPROVED_THIRD_ATTEMPT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW. No third collection or evaluation has run. Keep PR #3511 OPEN/Draft.
