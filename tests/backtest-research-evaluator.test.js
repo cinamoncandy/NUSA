@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const { BacktestResearchEvaluator, BacktestEvaluatorError, buildDonchianResearchStrategy, buildRsiResearchStrategy, buildSmaResearchStrategy } = require("../dist/apps/cloud/src/backtestResearchEvaluator.js");
+const { ResearchRuntimeCoordinator } = require("../dist/apps/cloud/src/researchRuntimeCoordinator.js");
 
 const M = 60_000;
 const BASE = { initialCash: 1_000_000, feeRate: 0.0005, slippageBps: 5 };
@@ -17,30 +18,77 @@ const contextFor = (data = rows, over = {}) => ({
 });
 const code = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof BacktestEvaluatorError, String(e)); return e.code; } return "NO_ERROR"; };
 
-test("evaluates a window with the DSL backtest and returns every metric the hardened comparison needs", () => {
-  const result = evaluator().evaluate(contextFor());
-  assert.equal(result.strategyId, "research-sma");
-  assert.equal(result.authority, "ZERO_AUTHORITY");
-  assert.equal(result.canonicalInputHash, "h".repeat(64));
-  for (const key of ["netReturn", "costAdjustedReturn", "maximumDrawdown", "sharpeRatio", "executionQuality", "tradeCount"]) assert.ok(Number.isFinite(result.metrics[key]), key);
-  assert.ok(result.metrics.executionQuality >= 0 && result.metrics.executionQuality <= 1);
-  assert.ok(result.metrics.tradeCount >= 1, "the series should trigger at least one trade");
-  assert.ok(["BUY", "SELL", "HOLD"].includes(result.signal));
+test("fails closed when the DSL engine fills on the same close used to decide", () => {
+  assert.equal(code(() => evaluator().evaluate(contextFor())), "NON_EXECUTABLE_FILL_TIMING");
 });
 
-test("is deterministic and different parameters give different results", () => {
-  const a = evaluator().evaluate(contextFor());
-  const b = evaluator().evaluate(contextFor());
-  assert.deepEqual(a, b);
-  const other = evaluator({ strategy: strategy(5, 20) }).evaluate(contextFor());
-  assert.notDeepEqual(other.metrics, a.metrics);
+test("the research comparison coordinator records same-close evaluation as inconclusive, not a candidate win", () => {
+  const challenger = evaluator();
+  const champion = {
+    strategyId: "champion",
+    strategyVersion: "1.0.0",
+    authority: "PAPER_ONLY",
+    evaluatorVersion: "champion-eval-v1",
+    evaluate: (context) => ({ strategyId: "champion", strategyVersion: "1.0.0", authority: "PAPER_ONLY", evaluatorVersion: "champion-eval-v1", canonicalInputHash: context.canonicalInputHash, metrics: { netReturn: 0.01, costAdjustedReturn: 0.01, maximumDrawdown: 0.01, sharpeRatio: 1, executionQuality: 1 }, signal: "HOLD" }),
+  };
+  const coordinator = new ResearchRuntimeCoordinator({ champion, challenger });
+  const last = rows.at(-1).closeTimeMs;
+  const result = coordinator.evaluate({
+    researchRunId: "run-synthetic",
+    evaluationId: "evaluation-synthetic",
+    strategyId: "research-sma",
+    strategyVersion: "1.0.0",
+    marketDataTimestamp: last,
+    evaluationTimestamp: last + 1,
+    modelVersion: "synthetic-model",
+    fillModelVersion: "fill-v1",
+    feeModelVersion: "fee-v1",
+    slippageModelVersion: "slippage-v1",
+    strategyState: "RESEARCHING",
+    staleWindowMs: rows.length * M + 1,
+    marketData: rows.map((row) => ({ market: "KRW-BTC", price: row.close, observedAt: row.closeTimeMs })),
+    startingCash: BASE.initialCash,
+    startingPositionQuantity: 0,
+  });
+  assert.equal(result.result, "INCONCLUSIVE");
+  assert.equal(result.reason, "EVALUATOR_NON_EXECUTABLE_FILL_TIMING");
+  assert.equal(result.champion, null);
+  assert.equal(result.challenger, null);
+  assert.equal(result.promotionAllowed, false);
 });
 
-test("fees and slippage are deducted: a costlier model never beats the cheaper one on the same data", () => {
-  const cheap = evaluator({ backtest: { ...BASE, feeRate: 0, slippageBps: 0 } }).evaluate(contextFor());
-  const costly = evaluator({ backtest: { ...BASE, feeRate: 0.002, slippageBps: 50 } }).evaluate(contextFor());
-  assert.ok(costly.metrics.netReturn <= cheap.metrics.netReturn);
-  assert.ok(costly.metrics.feesPaid >= cheap.metrics.feesPaid);
+test("same input deterministically remains ineligible for research candidate ranking", () => {
+  const a = code(() => evaluator().evaluate(contextFor()));
+  const b = code(() => evaluator().evaluate(contextFor()));
+  const other = code(() => evaluator({ strategy: strategy(5, 20) }).evaluate(contextFor()));
+  assert.equal(a, "NON_EXECUTABLE_FILL_TIMING");
+  assert.equal(b, a);
+  assert.equal(other, "NON_EXECUTABLE_FILL_TIMING");
+});
+
+test("explicit cost scenarios cannot turn same-close diagnostic fills into rankable returns", () => {
+  const cheap = code(() => evaluator({ backtest: { ...BASE, feeRate: 0, slippageBps: 0 } }).evaluate(contextFor()));
+  const costly = code(() => evaluator({ backtest: { ...BASE, feeRate: 0.002, slippageBps: 50 } }).evaluate(contextFor()));
+  assert.equal(cheap, "NON_EXECUTABLE_FILL_TIMING");
+  assert.equal(costly, cheap);
+});
+
+test("no-trade cash return is not reported as candidate performance", () => {
+  const flatRows = rows.map((row) => ({ ...row, open: 100, high: 101, low: 99, close: 100 }));
+  const flatContext = contextFor(flatRows);
+  assert.equal(code(() => evaluator({ candles: source(flatRows) }).evaluate(flatContext)), "NO_TRADES_NOT_ESTIMABLE");
+});
+
+test("a signal on the final candle cannot be reported as filled without a later observation", () => {
+  const finalSignalRows = [100, 101, 100, 100, 100, 110].map((close, i) => ({
+    closeTimeMs: (1000 + i) * M,
+    open: close,
+    high: close + 1,
+    low: close - 1,
+    close,
+  }));
+  const donchian = buildDonchianResearchStrategy({ strategyId: "terminal", version: "1.0.0", market: "KRW-BTC", period: 3, takeProfitPercent: 5, stopLossPercent: 3, timeoutMinutes: 12, positionPercent: 50, maxPositionNotional: 500_000 });
+  assert.equal(code(() => evaluator({ strategy: donchian, candles: source(finalSignalRows) }).evaluate(contextFor(finalSignalRows))), "NON_EXECUTABLE_FILL_TIMING");
 });
 
 test("refuses unless the stored candles match the input point for point", () => {
@@ -71,26 +119,22 @@ test("the strategy builder validates and enforces the paper-only boundary", () =
   assert.throws(() => buildSmaResearchStrategy({ strategyId: "x", version: "bad", market: "KRW-BTC", fastPeriod: 3, slowPeriod: 8, takeProfitPercent: 5, stopLossPercent: 3, positionPercent: 50, maxPositionNotional: 1 }), BacktestEvaluatorError);
 });
 
-test("the RSI mean-reversion family builds a valid DSL strategy and trades the oversold dip through the same evaluator", () => {
+test("the RSI mean-reversion family builds a valid DSL strategy but its same-close fills are not rankable", () => {
   const rsi = buildRsiResearchStrategy({ strategyId: "research-rsi", version: "1.0.0", market: "KRW-BTC", period: 7, threshold: 30, takeProfitPercent: 3, stopLossPercent: 2, timeoutMinutes: 48, positionPercent: 50, maxPositionNotional: 500_000 });
   assert.equal(rsi.dsl.entry.type, "RSI_THRESHOLD");
   assert.deepEqual(rsi.dsl.exits.map((e) => e.type), ["TAKE_PROFIT", "STOP_LOSS", "TIMEOUT"]);
   assert.equal(rsi.paperOnly, true);
   assert.equal(rsi.executionAllowed, false);
-  const result = evaluator({ strategyId: "research-rsi", strategy: rsi }).evaluate(contextFor());
-  for (const key of ["netReturn", "costAdjustedReturn", "maximumDrawdown", "sharpeRatio", "executionQuality", "tradeCount"]) assert.ok(Number.isFinite(result.metrics[key]), key);
-  assert.ok(result.metrics.tradeCount >= 1, "the falling stretch drives RSI below 30 at least once");
+  assert.equal(code(() => evaluator({ strategyId: "research-rsi", strategy: rsi }).evaluate(contextFor())), "NON_EXECUTABLE_FILL_TIMING");
   assert.equal(code(() => buildRsiResearchStrategy({ strategyId: "x", version: "1", market: "KRW-BTC", period: 7, threshold: 120, takeProfitPercent: 3, stopLossPercent: 2, timeoutMinutes: 48, positionPercent: 50, maxPositionNotional: 1 })), "STRATEGY_INVALID", "an impossible threshold is rejected");
 });
 
-test("the Donchian breakout family builds a valid DSL strategy and trades a breakout through the same evaluator", () => {
+test("the Donchian breakout family builds a valid DSL strategy but same-close fills are not rankable", () => {
   const donchian = buildDonchianResearchStrategy({ strategyId: "research-donchian", version: "1.0.0", market: "KRW-BTC", period: 10, takeProfitPercent: 3, stopLossPercent: 2, timeoutMinutes: 12, positionPercent: 50, maxPositionNotional: 500_000 });
   assert.equal(donchian.dsl.entry.type, "DONCHIAN_BREAKOUT");
   assert.deepEqual(donchian.dsl.exits.map((e) => e.type), ["TAKE_PROFIT", "STOP_LOSS", "TIMEOUT"]);
   assert.equal(donchian.paperOnly, true);
   assert.equal(donchian.executionAllowed, false);
-  const result = evaluator({ strategyId: "research-donchian", strategy: donchian }).evaluate(contextFor());
-  for (const key of ["netReturn", "costAdjustedReturn", "maximumDrawdown", "sharpeRatio", "executionQuality", "tradeCount"]) assert.ok(Number.isFinite(result.metrics[key]), key);
-  assert.ok(result.metrics.tradeCount >= 1, "the rising stretch breaks the 10-bar channel at least once");
+  assert.equal(code(() => evaluator({ strategyId: "research-donchian", strategy: donchian }).evaluate(contextFor())), "NON_EXECUTABLE_FILL_TIMING");
   assert.equal(code(() => buildDonchianResearchStrategy({ strategyId: "x", version: "1", market: "KRW-BTC", period: 1, takeProfitPercent: 3, stopLossPercent: 2, timeoutMinutes: 12, positionPercent: 50, maxPositionNotional: 1 })), "STRATEGY_INVALID", "a one-bar channel is rejected");
 });
