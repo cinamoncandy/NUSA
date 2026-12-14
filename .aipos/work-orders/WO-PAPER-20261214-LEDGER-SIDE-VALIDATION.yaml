@@ -1,0 +1,66 @@
+id: WO-PAPER-20261214-LEDGER-SIDE-VALIDATION
+title: "Reject unsupported fill sides before PAPER accounting projection"
+status: IN_PROGRESS
+priority: P0
+owner: nusa-human-authority
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+implementation_branch: codex/nusa-main-trade-engine-completion-20261214
+authority_impact: true
+owner_authorization:
+  date: "2026-12-14"
+  source: "Owner's NUSA MAIN trade-engine completion instruction: finish the PAPER execution/accounting path, preserve FAIL_CLOSED, and fix reproducible defects with regression evidence."
+  boundary: "PAPER accounting validation only; no order activation, LIVE authority, deployment, or production mutation."
+objective: "Fail closed when a persisted or projected PAPER fill has a side other than BUY or SELL; prevent malformed side values from being silently accounted as SELL."
+finding:
+  file: apps/cloud/src/paperAccountingLedger.ts
+  function: canonicalFillOrder
+  reproduction: "A valid BUY of 1 unit at 100 followed by side=CORRUPT for 1 unit at 200 currently projects cash=1100, realizedPnL=100, and zero position because every non-BUY value falls through to the SELL branch."
+scope:
+  - "Validate fill.side as exactly BUY or SELL at the canonical ledger input boundary."
+  - "Add regression coverage proving malformed side values reject before a misleading position/PnL projection is returned."
+  - "Prove canonical BUY and SELL projection results remain unchanged."
+exclusions:
+  - "No changes to order activation, TradePermission, Risk limits, production PERMIT, Writer Lease, LIVE transport, exchange credentials, deployment, or PAPER operations."
+  - "No changes to fee, slippage, sizing, capital allocation, or accounting policy."
+acceptance:
+  - "A sequence containing side=CORRUPT after a valid BUY throws PAPER_LEDGER_INVALID_FILL instead of recording a SELL or PnL."
+  - "Empty, lowercase, and unsupported side values are rejected."
+  - "Valid BUY/SELL fills produce the same cash, position, and realized PnL as before."
+  - "Existing legacy accounting recognition remains unchanged."
+  - "Focused regression tests, AIPOS validation, and preflight pass; all evidence is bound to the implementation SHA."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+architecture_impact:
+  acknowledged: true
+  analysis: "This strengthens the existing PAPER accounting parser boundary only. It does not alter production composition, execution authority, risk policy, exchange behavior, or the active WO-0051 human-only LIVE transition gate."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_INVESTMENT_KNOWLEDGE_PRINCIPLE.md
+    - .aipos/work-orders/WO-0051-constitutional-production-human-environment-gate.yaml
+verification_commands:
+  - "node --import /tmp/nusa-tsx/node_modules/tsx/dist/loader.mjs --import ./packages/storage/src/sqliteIntegrityBootstrap.ts --test apps/cloud/src/paperAccountingLedger.side.test.ts apps/cloud/src/paperLegacyAccountingRecovery.test.ts"
+  - "pnpm run aipos:yaml"
+  - "pnpm run aipos:drift"
+  - "pnpm run aipos:provenance"
+  - "pnpm run aipos:conformance"
+  - "pnpm run preflight"
+  - "git diff --check"
+validation_record:
+  reproduction_before_fix: "PASS: malformed side=CORRUPT after BUY was interpreted as SELL, returning cash=1100, realizedPnL=100, and zero position."
+  focused_and_legacy_tests: "PASS 7/7: new side-validation tests 2/2 and legacy PAPER accounting recovery tests 5/5."
+  preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS status/YAML."
+  aipos: "PASS: YAML 1004 files, architecture/AIPOS drift, work-order provenance, cross-AI conformance."
+  typecheck: "BLOCKED_BY_UNRELATED_EXISTING_ERRORS: three TS2352 diagnostics in unchanged packages/storage/src/evolutionLearningLedger.ts:186 and packages/storage/src/researchCandleStore.ts:247,257; no diagnostic points to changed files."
+  diff_check: PASS
+  exact_head_ci: PENDING
+  independent_review: PENDING
+next: "Publish only after local validation; require exact-head CI and fresh independent review on the Draft PR. Keep PAPER order activation OFF and do not merge outside the governed release path."

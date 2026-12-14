@@ -1,0 +1,10 @@
+current_paper_ledger_side_validation_20261214:
+  work_order: WO-PAPER-20261214-LEDGER-SIDE-VALIDATION
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  branch: codex/nusa-main-trade-engine-completion-20261214
+  base_sha: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+  finding: "projectPaperAccounting treated any side other than BUY as SELL; a malformed fill could close a position and create realized PnL."
+  scope: "Reject unsupported PAPER fill sides at the canonical ledger boundary; no order activation or risk-policy change."
+  validation: "Pre-fix reproduction showed side=CORRUPT being treated as SELL (cash=1100, realizedPnL=100). After fix, focused and legacy PAPER tests passed 7/7; preflight and AIPOS YAML/drift/provenance/conformance passed. Full targeted tsc was blocked by three TS2352 diagnostics in unchanged storage files; no diagnostic referenced changed files. git diff --check passed. Exact-head CI and independent review remain pending."
+  next: "Publish an OPEN Draft PR on the claimed branch; verify exact-head CI and fresh independent review before governed release."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
