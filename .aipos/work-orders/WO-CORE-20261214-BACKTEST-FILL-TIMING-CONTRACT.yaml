@@ -17,19 +17,21 @@ scope_amendment:
   target_pr: 3546
   target_branch: codex/wo-research-eval-exec-guards-20261212
   expected_head_at_authorization: d2ca0dc9c5e56d2ba87aadea6080e5a1cc507c4f
+  additional_authorization: "After exact-head CI identified the same evaluator-refusal/completed-outcome conflation in the pipeline suite, the owner replied 어 to explicitly include that test file in the existing test-only remediation."
   allowed_files:
     - tests/research-experiment-composition.test.js
     - tests/research-experiment-orchestrator.test.js
+    - tests/research-experiment-pipeline.test.js
   permitted_changes:
     - "Adjust deterministic positive-path fixtures to provide valid next-observation execution timestamps/fills under the existing fail-closed evaluator contract."
-    - "Update orchestration bookkeeping assertions only where they conflate evaluator refusal/inconclusive outcomes with completed durable experiment outcomes."
+    - "Update orchestration and pipeline bookkeeping assertions only where they conflate evaluator refusal/inconclusive outcomes with completed durable experiment outcomes."
     - "Keep or add direct negative assertions that same-close and non-executable metrics are refused."
   required_invariants:
     - "Do not weaken or bypass Cloud evaluator same-close, no-fill, non-finite-metric, or other fail-closed guards."
     - "Do not edit production evaluator/coordinator code, strategy definitions, candidate thresholds, or qualification/promotion logic under this exception."
     - "If valid positive fixtures require a production contract change, stop and record a separate work order before changing production code."
   verification:
-    - "Run both allowed test files and directly affected focused tests; bind results to the resulting PR head."
+    - "Run all three allowed test files and directly affected focused tests; bind results to the resulting PR head."
     - "Keep PR #3546 Draft until exact-head CI and independent review pass."
 objective: "Give the shared Core DSL backtest one explicit, deterministic signal/data-through to first-executable-fill contract so research cannot count same-observation fills or terminal unfilled signals as executed trades."
 scope:
