@@ -1,6 +1,6 @@
 current_astra_research_contract_20261214:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_CI
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   branch: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   base_commit: ea1aaaa3496347d732c66c2a879a8231ba8f75a0
   change: >-
@@ -17,17 +17,17 @@ current_astra_research_contract_20261214:
   validation:
     typecheck: "Targeted TypeScript compile passed for changed OFI module and required evaluator modules."
     tests: "Latest focused run: OFI module, multi-market evaluator/verifier, single-market aggregate and independent verifier: 4/4 test files passed. Prior unchanged PAPER execution-loop 21/21, fill replay 5/5, and order-book execution/quote receipt 2/2 remain applicable to reused execution paths."
-    limitations: "Targeted TypeScript compile passed. Full TypeScript project compile remains blocked by missing mobile React/AsyncStorage type dependencies. Required pnpm preflight could not start because this environment's pnpm store SQLite database is unavailable and registry access failed. Its constituent runtime, repository-portability, platform-independent, Android, research-architecture, safety-architecture, AI-zero-authority, and strict AIPOS YAML validators passed when run directly; AIPOS YAML covered 994 files."
+    limitations: "Targeted TypeScript compile passed. Full TypeScript project compile remains blocked by missing mobile React/AsyncStorage type dependencies. The default pnpm invocation tried an automatic install and failed on the sandboxed store/registry. The full preflight script subsequently passed with `pnpm --config.verify-deps-before-run=warn run preflight`, using the existing shared dependency tree; pnpm emitted an out-of-sync override warning. All constituent validators passed, including strict AIPOS YAML (994 files). CI preflight also passed on the code HEAD."
     diff_check: PASS
   evidence_scope: >-
     Synthetic fixtures only. Existing PAPER tests use in-memory/SQLite synthetic
     accounts. No actual market, OFI, sealed, blind-window, or PAPER artifacts were
     fetched or opened. No profitability improvement or production readiness is claimed.
   next: >-
-    Keep the changes local until the required preflight can complete. Then publish only
-    to the existing Draft PR #3564 branch and run exact-head CI and independent review.
-    Obtain an approved sequenced event source and period plus preregistration before
-    real OFI research. No eligible strategy or profitability result is established.
+    Complete exact-head CI and independent non-author review on existing Draft PR
+    #3564. Keep it Open/Draft. Obtain an approved sequenced event source and UTC period
+    plus preregistration before real OFI research. No eligible strategy or profitability
+    result is established.
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   liveAuthority: NONE
   productionMutationAllowed: false

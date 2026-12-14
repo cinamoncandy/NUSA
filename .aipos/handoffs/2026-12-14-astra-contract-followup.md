@@ -51,9 +51,15 @@
 
 - Exact-head CI and independent non-author review are pending.
 - Required `pnpm run preflight` could not launch its validation script: pnpm failed
-  opening its store SQLite database and fetching its pinned package manager. The
-  full AIPOS YAML validator passes (994 files) when run directly with the required
-  process permission. Keep the follow-up local until preflight is runnable.
+  opening its store SQLite database while attempting an automatic dependency install.
+  The full preflight subsequently passed as
+  `pnpm --config.verify-deps-before-run=warn run preflight`, using the existing
+  dependency tree and reporting an out-of-sync override warning. CI preflight also
+  passed on code HEAD `3a451e29220e7c63279bb761f9b85ea881b1a964`.
+- The changes are published to existing Draft PR #3564. Exact-head CI after the
+  AIPOS state follow-up and formal independent review remain pending; verify the
+  current PR head before proceeding. No Ready, review approval, merge, deploy, or
+  order activation was requested or performed.
 - Real event OFI requires an approved source and UTC period, records with contiguous
   sequence plus event/received/availability timestamps, and a preregistered test plan.
 - Actual account return cannot be inferred from X3b summaries without an approved,

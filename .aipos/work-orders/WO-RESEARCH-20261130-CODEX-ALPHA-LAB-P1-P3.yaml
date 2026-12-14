@@ -205,3 +205,13 @@ progress_2026_12_14_astra_contract_review_fixes: >-
   required preflight; only then update existing Draft PR #3564 and run exact-head CI
   plus independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false.
+progress_2026_12_14_astra_contract_publication: >-
+  Published the NAV interpretation, descriptive HAC t-statistic, OFI timestamp/numeric
+  guards, regression tests, and AIPOS evidence to the existing Draft PR #3564. The
+  first published exact code head was 3a451e29220e7c63279bb761f9b85ea881b1a964;
+  repository preflight completed with the dependency auto-install check set to warn,
+  and its CI preflight also passed. The PR remains Open/Draft. Verify the latest exact
+  HEAD after the AIPOS state follow-up; keep independent non-author review pending.
+  No market, X3, sealed, blind-window, OFI-event, or Actual PAPER outcome data was read.
+  No profitability or strategy-eligibility claim. Preserve PAPER_ONLY,
+  ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE, and productionMutationAllowed=false.
