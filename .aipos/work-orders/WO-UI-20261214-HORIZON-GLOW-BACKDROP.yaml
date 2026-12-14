@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261214-HORIZON-GLOW-BACKDROP
+title: "Backdrop: pure black with one horizon glow (Sui reference)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner sent screenshots of the Sui brand identity on Behance (black ground, one arc of electric light at the top, banded gradients, line icons)."
+scope:
+  - apps/mobile/src/aiKit.tsx
+  - apps/mobile/src/designSystem.ts
+  - tests (3 source pins)
+change: "AiBackdrop draws pure black and a single elliptical glow along the top edge, tinted by the state (ice unknown, mint healthy, amber attention, red halted). The four muddy washes, the two ice orbs and the dot matrix are removed. Colour meaning is unchanged: no new accent colour is introduced (Sui's electric blue is not used, ice stays the decision colour)."
+not_done: "Banded stepped gradients and the isometric diamond tiles from the reference are not applied yet."
+verification: "tsc build; tests/mobile-*.test.js 1018 pass; lint:mobile PASS. Device rendering NOT verified; the Behance page itself could not be opened from the server, only the owner's screenshots were used."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

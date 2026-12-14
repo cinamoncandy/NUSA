@@ -13,10 +13,10 @@ test("구체B (owner 2026-12-13, 리퀴드글라스 없애): cards keep one hair
   assert.doesNotMatch(read("primaryNavigation.tsx"), /GlassEdge|GlassBlur/, "the menu bar is a plain dark bar");
 });
 
-test("two soft ice lights sit behind the cards", () => {
+test("no ice lights sit behind the cards (구체B)", () => {
   const kit = read("aiKit.tsx");
-  assert.match(kit, /aiIslandPalette\.orbMid/);
-  assert.match(kit, /aiIslandPalette\.orbLow/);
+  // 구체B (owner 2026-12-14): no ice orbs behind the cards any more, only the horizon glow at the top.
+  assert.doesNotMatch(kit, /aiIslandPalette\.orbMid|aiIslandPalette\.orbLow/);
 });
 
 test("no blur anywhere in the shell: neither the cards nor the menu bar", () => {
