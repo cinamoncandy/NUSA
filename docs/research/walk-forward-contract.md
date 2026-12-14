@@ -89,6 +89,25 @@ of individual drawdowns. Sharpe, Sortino, and the HAC interval use the same fixe
 portfolio-window returns described below. This schema remains research-only and does
 not create a new execution engine or promotion path.
 
+### Account-return interpretation and external cash flows
+
+The schema-v2 portfolio return is a **simulated research-account return** over
+covered, non-overlapping OOS windows. For each candle close, portfolio NAV is the
+time-aligned sum of the existing per-market marked-to-market net equity curves.
+Each window starts with equal allocated initial capital; its return is ending NAV
+divided by that window's starting capital, less one. The aggregate compounds those
+covered-window returns geometrically. Fees, spread and slippage are already reflected
+by the existing BacktestEngine/PaperBroker path.
+
+The request schema has no external deposit or withdrawal field. Its contract therefore
+forbids external cash flows; it does not silently count deposits as investment return
+or estimate time-weighted returns from sparse marks. The result records and hashes this
+contract, and the independent verifier rejects a changed flow policy or return basis.
+This is not an actual user or PAPER account return, and it must not be applied to X3b
+summary records that lack an aligned account-NAV series. Such records remain
+`UNAVAILABLE` for account-return inference until an approved, timestamped signal-to-NAV
+consumer contract exists.
+
 Net R-multiple is reported at each portfolio-window and aggregate level as
 `{status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED"}`.
 Schema v2 has no approved per-trade initial risk-unit input, so the evaluator does not
