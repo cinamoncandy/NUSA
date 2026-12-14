@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3 } from "./dotSphereModel";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -138,7 +138,19 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
       fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
     }
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
-    return { cx, cy, Rs, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds };
+    // Quiet detail (구체B mock): five faint parallels on the front face and a little dust on a loose shell turning the other way.
+    const parallels = Skia.Path.Make();
+    for (const lat of DOT_LATITUDES) {
+      let on = false;
+      for (const v of parallelPoints(lat)) {
+        const pq = project(v, yaw, cx, cy, S);
+        if (pq.z < 0) { on = false; continue; }
+        if (on) parallels.lineTo(pq.x, pq.y); else parallels.moveTo(pq.x, pq.y);
+        on = true;
+      }
+    }
+    const dust = DOT_DUST.map((v) => project(v, -yaw * 0.6, cx, cy, S)).filter((pq) => pq.z > -0.2).map((pq) => ({ x: pq.x, y: pq.y }));
+    return { cx, cy, Rs, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds, parallels, dust };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, animate]);
 
@@ -147,6 +159,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
+      {scene.dust.length > 0 ? <Points points={scene.dust} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={spherePalette.dotFront} opacity={0.22} /> : null}
+      <Path path={scene.parallels} style="stroke" strokeWidth={0.6} color={spherePalette.white} opacity={0.07} />
       {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
       {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
