@@ -62,8 +62,11 @@ export function InstrumentEquity({ value, caption, tone, dim }: { readonly value
   // The dim sits on an outer View: Reveal animates opacity itself and would override it.
   return <View style={dim ? styles.dim : undefined}>
     <Reveal index={6} reducedMotion={reduced} style={styles.equity}>
-      <SectionLabel left="평가금액" right="모의투자" />
-      <Text style={[fieldFonts.displayStrong, styles.equityValue]} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      {/* 구체B (mock "순손익" row): one quiet line, label left and value right, instead of a 34 px heading. */}
+      <View style={styles.equityRow} accessible accessibilityLabel={`평가금액 ${value}`}>
+        <Text style={styles.equityLabel}>평가금액 · 모의투자</Text>
+        <Text style={styles.equityValue} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      </View>
       {caption ? <Text style={[styles.equityCaption, { color: calmToneColor(tone) }]}>{caption}</Text> : null}
     </Reveal>
   </View>;
@@ -94,9 +97,11 @@ const styles = StyleSheet.create({
   bannerSub: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19 },
   sub: { paddingHorizontal: 20, marginTop: 10 },
   panelWrap: { paddingHorizontal: 20, marginTop: 6 },
-  equity: { paddingHorizontal: 20, marginTop: 22 },
-  equityValue: { color: calmColors.text, fontSize: 34, lineHeight: 40, letterSpacing: -1, fontVariant: ["tabular-nums"] },
-  equityCaption: { fontSize: readableFont(12), marginTop: 4, letterSpacing: 0.4 },
+  equity: { paddingHorizontal: 20, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, paddingTop: 14 },
+  equityRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
+  equityLabel: { color: calmColors.muted, fontSize: readableFont(13) },
+  equityValue: { color: calmColors.text, fontSize: 18, lineHeight: 24, fontWeight: "700", fontVariant: ["tabular-nums"], flexShrink: 1 },
+  equityCaption: { fontSize: readableFont(12), marginTop: 4, letterSpacing: 0.4, textAlign: "right" },
   sparkWrap: { width: "100%", marginTop: 8 },
   sparkBars: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 18 },
   sparkBar: { width: 8, borderRadius: 2, opacity: 0.85 },
