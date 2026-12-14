@@ -49,7 +49,7 @@ Before retrieval, a non-author reviewer must review this exact preregistration o
 
 - Script: `scripts/alpha-lab/fetch-x3-direct-history.js`.
 - Script SHA-256: `11d460bcac4f02aad40a828528150128d50dc7a899ce1f62fb53a398d08ca366`.
-- Source was checked out from PR #3511 at the recorded script commit; `node --check` passed on the exact fetched bytes. No live API call, candle retrieval, aggregation, or experiment was run. Empty market/interval series fail closed rather than being recorded as a successful collection.
+- Source was checked out from PR #3511 at the recorded script commit; `node --check` passed on the exact fetched bytes. A mock-only synthetic run passed for all ten market/interval combinations, checked endpoint/market/window/count bounds, and confirmed an empty series fails closed. No live API call, candle retrieval, aggregation, or experiment was run.
 - The script is hard-bounded to the approved endpoints, five markets, and open-time interval. It writes only normalized in-scope OHLCV rows and a manifest outside the repository; timestamps alone are used to discard Upbit cursor-boundary rows earlier than the approved start. It stops on HTTP errors, malformed/duplicate rows, non-decreasing cursors, or page-limit exhaustion. No retry, interpolation, or fallback source is implemented.
 - It records page cursors/counts, per-series coverage/missing-slot counts, normalized-row hashes, acquisition timestamps, and its own source hash. NDJSON rows are written newest-first; any downstream evaluator must sort by `openTimeMs` ascending and recheck uniqueness. Missing slots remain unclassified; no zero-volume candles are synthesized.
 
