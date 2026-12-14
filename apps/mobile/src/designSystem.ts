@@ -163,7 +163,7 @@ export const islandPalette = Object.freeze({
  */
 export const aiIslandPalette = Object.freeze({
   // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
-  ground: "#000000",
+  ground: "#0F0F10",
   groundGlow: "#0B1520",
   /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
   aurora: "rgba(143,211,242,0.16)",
@@ -174,11 +174,11 @@ export const aiIslandPalette = Object.freeze({
   glowAmber: "rgba(255,194,102,0.16)",
   glowRed: "rgba(255,92,92,0.18)",
   glowNeutral: "rgba(162,173,184,0.08)",
-  /** Horizon glow (Sui reference, owner 2026-12-14): one clean arc of light along the top edge on pure black; it takes the state colour (ice unknown, mint healthy, amber attention, red halted). */
-  horizonNeutral: "rgba(191,233,255,0.34)",
-  horizonMint: "rgba(124,227,176,0.30)",
-  horizonAmber: "rgba(255,194,102,0.30)",
-  horizonRed: "rgba(255,92,92,0.30)",
+  /** Horizon glow (owner 2026-12-14, transit-analytics reference "이게 더 낫군"): a very faint arc along the top of a charcoal ground; it takes the state colour (grey unknown, mint healthy, amber attention, red halted). */
+  horizonNeutral: "rgba(244,244,242,0.07)",
+  horizonMint: "rgba(124,227,176,0.10)",
+  horizonAmber: "rgba(255,194,102,0.14)",
+  horizonRed: "rgba(255,92,92,0.14)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
@@ -219,7 +219,7 @@ export const aiIslandPalette = Object.freeze({
   chipEdge: "rgba(191,233,255,0.26)",
   idleFill: "rgba(162,173,184,0.08)",
   idleEdge: "rgba(162,173,184,0.26)",
-  label: "#8A97A4",
+  label: "#95A2AE",
   traceIdle: "rgba(162,173,184,0.22)",
 } as const);
 

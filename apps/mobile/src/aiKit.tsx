@@ -23,8 +23,8 @@ const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMin
 const HORIZON_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.horizonMint, amber: aiIslandPalette.horizonAmber, red: aiIslandPalette.horizonRed, neutral: aiIslandPalette.horizonNeutral };
 
 /**
- * 구체B backdrop (Sui reference, owner 2026-12-14): pure black with one clean arc of light along the top edge, tinted by the system state, and
- * nothing else. The old muddy washes, ice orbs and the dot matrix are gone.
+ * 구체B backdrop (owner 2026-12-14, transit-analytics reference): a flat charcoal ground with a very faint arc of light along the top edge, tinted by
+ * the system state, and nothing else. The old muddy washes, ice orbs and the dot matrix are gone.
  */
 export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width: number; readonly height: number; readonly glow?: AmbientTone }) {
   if (width <= 0 || height <= 0) return null;
