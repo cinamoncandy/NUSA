@@ -64,7 +64,7 @@ test("every tab uses the holo sphere; the attractor is gone; motion is throttled
   assert.match(read("decisionRings.tsx"), /<HoloSphere decisionCount=\{model\.decisionCount\} fillCount=\{model\.paperOrderCount\}/);
   assert.match(read("fieldHeader.tsx"), /<LatticeSphere decisionCount=\{null\}/);
   assert.match(read("moreMenuView.tsx"), /<ScreenTitle title="기록"/);
-  assert.match(read("screenFrame.tsx"), /<LatticeSphere decisionCount=\{null\}/);
+  assert.match(read("screenFrame.tsx"), /<DotSphere live=\{false\}/);
   for (const gone of ["attractorField.tsx", "attractorModel.ts"]) assert.ok(!fs.existsSync(path.join(root, "apps/mobile/src", gone)));
   const view = read("holoSphere.tsx");
   assert.match(view, /holoFrameBudgetMs\(isHoloQuiet\(state\.current\)\)/);
