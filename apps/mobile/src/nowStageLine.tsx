@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { calmColors } from "./uiKitModel";
 import { latticePalette, readableFont, spherePalette } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
-import type { StageLine } from "./stageLineModel";
+import { splitTwoTone, type StageLine } from "./stageLineModel";
 
 /**
  * The 지금 stage line (구체B): the big "들어온 시세" number, then four dots joined by a line 시세 → 판단 → 주문 → 체결. Passed stages are lime
@@ -37,12 +37,6 @@ export function NowStageLine({ model }: { readonly model: StageLine }) {
 }
 
 const DOT = 13;
-/** "48,325" -> ["48,", "325"]; a number with no thousands group, or an unknown one, is not split. */
-export function splitTwoTone(text: string | null): readonly [string, string | null] {
-  if (text == null) return ["—", null];
-  const i = text.lastIndexOf(",");
-  return i < 0 ? [text, null] : [text.slice(0, i + 1), text.slice(i + 1)];
-}
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 20, marginTop: 22 },
   label: { color: calmColors.muted, fontSize: readableFont(12) },

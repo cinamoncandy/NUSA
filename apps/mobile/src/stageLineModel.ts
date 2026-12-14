@@ -42,3 +42,10 @@ export function buildStageLine(input: { readonly eventCount?: unknown; readonly 
     : `${stop.label}이 아직 없어서 다음 단계도 아직이에요.`;
   return { marketCount: values[0] == null ? null : fmt(values[0]!), stages, reached, note };
 }
+
+/** "48,325" -> ["48,", "325"]; a number with no thousands group, or an unknown one, is not split. */
+export function splitTwoTone(text: string | null): readonly [string, string | null] {
+  if (text == null) return ["—", null];
+  const i = text.lastIndexOf(",");
+  return i < 0 ? [text, null] : [text.slice(0, i + 1), text.slice(i + 1)];
+}
