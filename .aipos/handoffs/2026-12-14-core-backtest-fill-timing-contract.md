@@ -26,7 +26,8 @@ Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
 - Architecture and safety checks: passed.
 - TypeScript compiler API no-emit check: passed for 1496 files.
 - `git diff --check`: passed.
-- Exact-head CI at `1c2a45a9cdbfd6a02fd73cd66612b4c624140e71` exposed two fixture/assertion assumptions: AI evaluation windows were too short to yield delayed fills and exits, and the orchestrator test counted pre-recovery inconclusive observations as completed durable failures. Both were reproduced and corrected locally; the extended affected test set passed afterward. Push these corrections and inspect the new exact-head CI.
+- Exact-head CI at `1c2a45a9cdbfd6a02fd73cd66612b4c624140e71` exposed two fixture/assertion assumptions: AI evaluation windows were too short to yield delayed fills and exits, and the orchestrator test counted pre-recovery inconclusive observations as completed durable failures. Both were reproduced and corrected locally; the extended affected test set passed afterward.
+- Corrections are on PR head `7c109b8494249a646aa9fb54c201dfb3c5575a48`; its exact-head GitHub checks were queued at handoff.
 - The standard `tsc` CLI tried writing the repository-wide `dist` tree and hit workspace disk exhaustion. Generated `dist` output was removed; the compiler API check was used to validate types without writes.
 
 ## Merge hold

@@ -42,6 +42,8 @@ verification_commands:
   - "pnpm run architecture:check"
   - "git diff --check"
 pull_request: 3566
-prior_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
+prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
-next: "Push the locally validated fixture/assertion corrections, then inspect exact-head CI. Keep this PR Draft and blocked from merge until PR #3546's fail-closed Cloud evaluator guards are merged or verified on main; obtain a fresh independent review before marking ready."
+code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
+code_commit_ci: QUEUED
+next: "Await latest PR exact-head CI and a fresh independent review. Keep this PR Draft and blocked from merge until PR #3546's fail-closed Cloud evaluator guards are merged or verified on main."
