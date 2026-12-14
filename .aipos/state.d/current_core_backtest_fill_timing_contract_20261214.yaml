@@ -3,7 +3,7 @@ current_core_backtest_fill_timing_contract_20261214:
   status: IN_PROGRESS
   priority: P0
   branch: codex/wo-core-20261214-backtest-fill-timing-contract
-  base_sha: 4a4d170e52b472768f74a2f05f4d30c290168201
+  base_sha: db61e52761e24d3cf1d4f061328a0cec86c71fbf
   source: OPEN_DRAFT_PR_3546_MAIN_OWNED_FOLLOW_UP
   finding: "Core DSL currently creates a signal and fill using the same candle close/data-through timestamp. Desktop already models first execution on the next observation close and marks a terminal signal UNFILLED/NO_NEXT_OBSERVATION."
   scope: "Versioned PAPER/research-only Core timing contract; no market-data access, strategy promotion, TradePermission, Risk policy, PAPER activation, deployment, or LIVE authority change."
@@ -12,12 +12,12 @@ current_core_backtest_fill_timing_contract_20261214:
     productionMutationAllowed: false
     aiAuthority: ZERO_AUTHORITY
   implementation: "Core DSL report schema v2 binds NEXT_OBSERVATION_CLOSE_V1; close-derived entry/exit decisions execute at the next supplied observation close, terminal signals remain UNFILLED, same-close post-entry OHLC is not used for exit triggers, and serialized reports fail closed on incompatible timing metadata. Optimizer run identity includes the execution model."
-  validation: "After syncing main, root tsc --noEmit passed; focused Core/optimizer/Cloud tests passed 31/31 after aligning the terminal no-fill expectation with main's NO_FILLS refusal result; git diff --check passed. Exact-head CI is queued/in progress at c06bccef66c8ece75572e24994f233181106276c; independent review is pending."
+  validation: "At prior head 0047d9afb44f7f3086e3658aea1509ae6e61c1a1, root tsc --noEmit and focused Core/optimizer/Cloud tests passed 31/31; exact-head CI run 49331133205 was still in progress. Main advanced to db61e52761e24d3cf1d4f061328a0cec86c71fbf with non-overlapping mobile-only changes; this branch synced that main delta cleanly. Exact-head CI and renewed independent review are required for the synchronized head."
   dependency: "PR #3546 fail-closed evaluator safeguards are merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. Preserve refusal behavior; exact-head CI and independent review remain required."
   pull_request: 3566
   prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
   ci_findings: "coverage-core-0 failed ai-evaluation-engine.test.js because four-candle splits cannot complete delayed entry plus exit; coverage-core-3 failed a test that counted pre-recovery INCONCLUSIVE outcomes as durable completed failures. Both fixture/assertion causes are fixed and the 82-file affected test set passes locally."
   code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
   code_commit_ci: QUEUED
-  integration_commit: c06bccef66c8ece75572e24994f233181106276c
-  next: "Wait for exact-head CI and obtain independent review from gatinurshalisa-tech. Keep #3566 Draft."
+  integration_main_sha: db61e52761e24d3cf1d4f061328a0cec86c71fbf
+  next: "Run exact-head CI and obtain fresh independent review from gatinurshalisa-tech. Keep #3566 Draft."

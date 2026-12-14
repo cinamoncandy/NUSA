@@ -4,11 +4,11 @@
 
 Work order: `WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT`  
 Branch: `codex/wo-core-20261214-backtest-fill-timing-contract`  
-Base: `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`
+Base: `main` at `db61e52761e24d3cf1d4f061328a0cec86c71fbf`
 
 Draft PR: https://github.com/cinamoncandy/NUSA/pull/3566
 
-Current synchronized branch head: `c06bccef66c8ece75572e24994f233181106276c` (includes main merge parent `4a4d170e52b472768f74a2f05f4d30c290168201`).
+Previous synchronized head: `0047d9afb44f7f3086e3658aea1509ae6e61c1a1` (included main merge parent `4a4d170e52b472768f74a2f05f4d30c290168201`). Main advanced to `db61e52761e24d3cf1d4f061328a0cec86c71fbf` with six non-overlapping mobile changes and a mobile work order; the latest-main merge completed without conflicts. The new branch head requires fresh exact-head CI and review.
 
 Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
 
@@ -38,6 +38,6 @@ On 2026-12-14, the repository owner explicitly authorized a narrow test-only rem
 
 ## Merge hold
 
-PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) merged into `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`, satisfying the dependency. During local main sync, the only merge conflict was `tests/research-experiment-orchestrator.test.js`; resolution retained main's fail-closed evaluator refusal path and the Core branch's completed-outcome assertion. One terminal-signal expectation was aligned to main's `NO_FILLS` result. The root TypeScript no-emit check passed and focused Core/optimizer/Cloud tests passed 31/31. Keep #3566 Draft until the updated branch receives exact-head CI and independent review.
+PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) merged into `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`, satisfying the dependency. The first main sync had one merge conflict in `tests/research-experiment-orchestrator.test.js`; resolution retained main's fail-closed evaluator refusal path and the Core branch's completed-outcome assertion. One terminal-signal expectation was aligned to main's `NO_FILLS` result. The root TypeScript no-emit check passed and focused Core/optimizer/Cloud tests passed 31/31 at prior head `0047d9...`. Latest main `db61e527...` merged cleanly; CI run `49331133205` had been in progress at the prior head. Obtain fresh exact-head CI and independent review before marking #3566 ready.
 
 No deployment, order activation, production mutation, live authority, or protected-main merge was performed.

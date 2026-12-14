@@ -6,7 +6,7 @@ import { MotionReveal } from "./components";
 import { AiShell } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
 import { InstrumentHero, useReducedMotion } from "./instrumentKit";
-import { LatticeSphere } from "./latticeSphere";
+import { DotSphere } from "./dotSphere";
 
 export function ScreenFrame({ children, testID, refreshControl }: Readonly<{
   children: React.ReactNode;
@@ -32,7 +32,7 @@ export function ScreenTitle({ title, detail }: Readonly<{ title: string; detail?
   const ui = visualSystem(useTheme().theme);
   return <View style={[styles.titleBlock, { marginHorizontal: -ui.space.screenX }]} testID="screen-title-block">
     <InstrumentHero index={detail ?? "NUSA"} lines={[{ text: title }]} label={title} reserve={CORNER_RESERVE} />
-    <View style={styles.corner} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="screen-title-sphere"><LatticeSphere decisionCount={null} orderCount={null} live={false} still width={CORNER_SIZE} reducedMotion={reduced} testID="screen-title-sphere-graphic" /></View>
+    <View style={styles.corner} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="screen-title-sphere"><DotSphere live={false} lastMarketEventAt={null} width={CORNER_SIZE} reducedMotion={reduced} testID="screen-title-sphere-graphic" /></View>
   </View>;
 }
 
