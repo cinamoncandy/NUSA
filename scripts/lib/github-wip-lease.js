@@ -6,6 +6,7 @@ const STATE_BRANCH = "nusa-wip-lease-state";
 const STATE_PATH = "state.json";
 const BOOTSTRAP_MARKER_BRANCH = "nusa-wip-lease-bootstrap";
 const STATE_SCHEMA_VERSION = 2;
+const KEY_LOSS_RECOVERY_SCHEMA_VERSION = 3;
 const LEASE_TTL_MS = 60 * 60 * 1000;
 const MAX_ACTIVE_CLAIMS = 2;
 const MAX_CAS_ATTEMPTS = 5;
@@ -60,6 +61,23 @@ function validTimestamp(value) {
 
 function emptyState() {
   return { schemaVersion: STATE_SCHEMA_VERSION, generation: 0, updatedAt: 0, activeLeases: [], receipts: [], compactedReceipts: 0 };
+}
+
+function keyLossRecoveryState({ previousStateSha, migrationId, epoch, migratedAt }) {
+  if (!/^[a-f0-9]{40}$/.test(previousStateSha ?? "")
+    || !/^[a-f0-9]{32}$/.test(migrationId ?? "")
+    || !/^[a-f0-9]{32}$/.test(epoch ?? "")
+    || !validTimestamp(migratedAt)) fail("KEY_LOSS_RECOVERY_METADATA_INVALID");
+  return {
+    schemaVersion: KEY_LOSS_RECOVERY_SCHEMA_VERSION,
+    epoch,
+    generation: 0,
+    updatedAt: migratedAt,
+    activeLeases: [],
+    receipts: [],
+    compactedReceipts: 0,
+    recovery: { kind: "key-loss", previousStateSha, migrationId, migratedAt },
+  };
 }
 
 function serializeState(state) {
@@ -199,11 +217,26 @@ function normalizeConflictKeys(value) {
 
 function validateState(value, now) {
   if (!validTimestamp(now)) fail("TRUSTED_CLOCK_INVALID");
-  if (!hasExactKeys(value, ["schemaVersion", "generation", "updatedAt", "activeLeases", "receipts", "compactedReceipts"])) fail("STATE_SCHEMA_INVALID");
-  if (value.schemaVersion !== STATE_SCHEMA_VERSION || !Number.isSafeInteger(value.generation) || value.generation < 0
+  const schema2 = hasExactKeys(value, ["schemaVersion", "generation", "updatedAt", "activeLeases", "receipts", "compactedReceipts"]);
+  const schema3 = hasExactKeys(value, ["schemaVersion", "epoch", "generation", "updatedAt", "activeLeases", "receipts", "compactedReceipts", "recovery"]);
+  if ((!schema2 && !schema3)
+    || (value.schemaVersion !== STATE_SCHEMA_VERSION && value.schemaVersion !== KEY_LOSS_RECOVERY_SCHEMA_VERSION)
+    || (value.schemaVersion === STATE_SCHEMA_VERSION && !schema2)
+    || (value.schemaVersion === KEY_LOSS_RECOVERY_SCHEMA_VERSION && !schema3)
+    || !Number.isSafeInteger(value.generation) || value.generation < 0
     || !validTimestamp(value.updatedAt) || value.updatedAt > now || !Array.isArray(value.activeLeases) || value.activeLeases.length > 64
     || !Array.isArray(value.receipts) || value.receipts.length > MAX_RECEIPTS
     || !Number.isSafeInteger(value.compactedReceipts) || value.compactedReceipts < 0) fail("STATE_SCHEMA_INVALID");
+  if (value.schemaVersion === KEY_LOSS_RECOVERY_SCHEMA_VERSION) {
+    const recovery = value.recovery;
+    if (!/^[a-f0-9]{32}$/.test(value.epoch ?? "")
+      || !hasExactKeys(recovery, ["kind", "previousStateSha", "migrationId", "migratedAt"])
+      || recovery.kind !== "key-loss"
+      || !/^[a-f0-9]{40}$/.test(recovery.previousStateSha ?? "")
+      || !/^[a-f0-9]{32}$/.test(recovery.migrationId ?? "")
+      || !validTimestamp(recovery.migratedAt)
+      || recovery.migratedAt > value.updatedAt) fail("STATE_RECOVERY_INVALID");
+  }
 
   const leaseIds = new Set();
   const workItems = new Set();
@@ -269,6 +302,10 @@ function stateView(state, now) {
   const activeLeases = state.activeLeases.filter((lease) => lease.expiresAt > now);
   return {
     generation: state.generation,
+    ...(state.schemaVersion === KEY_LOSS_RECOVERY_SCHEMA_VERSION ? {
+      epoch: state.epoch,
+      recoveredFromKeyLoss: true,
+    } : {}),
     activeCount: activeLeases.length,
     maximumActiveClaims: MAX_ACTIVE_CLAIMS,
     receiptCount: state.receipts.length,
@@ -376,7 +413,7 @@ function applyOperation(state, input, now, expectedOwner) {
 
   let nextLeases = activeLeases;
   let result = "REFUSED_EXPIRED_OR_UNKNOWN";
-  let leaseId = request.operation === "claim" ? request.requestId : request.leaseId;
+  const leaseId = request.operation === "claim" ? request.requestId : request.leaseId;
   if (request.operation === "claim") {
     const normalizedWorkItem = request.workItem.toLowerCase();
     const normalizedBranch = request.branch.toLowerCase();
@@ -417,12 +454,14 @@ function applyOperation(state, input, now, expectedOwner) {
 
   const receipt = { requestId: request.requestId, requestHash: fingerprint, operation: request.operation, leaseId, result, recordedAt: now };
   const next = {
-    schemaVersion: STATE_SCHEMA_VERSION,
+    schemaVersion: state.schemaVersion,
+    ...(state.schemaVersion === KEY_LOSS_RECOVERY_SCHEMA_VERSION ? { epoch: state.epoch } : {}),
     generation: state.generation + 1,
     updatedAt: now,
     activeLeases: nextLeases,
     receipts: addReceipt(retainedReceipts, receipt),
     compactedReceipts,
+    ...(state.schemaVersion === KEY_LOSS_RECOVERY_SCHEMA_VERSION ? { recovery: state.recovery } : {}),
   };
   validateState(next, now);
   if (Buffer.byteLength(serializeState(next), "utf8") > MAX_STATE_BYTES) fail("STATE_TOO_LARGE_OR_INVALID");
@@ -474,13 +513,16 @@ module.exports = {
   STATE_PATH,
   BOOTSTRAP_MARKER_BRANCH,
   STATE_SCHEMA_VERSION,
+  KEY_LOSS_RECOVERY_SCHEMA_VERSION,
   applyOperation,
   compactExpiredReceipts,
   decryptJson,
   encryptJson,
   emptyState,
+  keyLossRecoveryState,
   mutateWithCompareAndSwap,
   openRequest,
+  parseEnvelope,
   parseEncryptedState,
   parseEncryptionKey,
   parseState,
