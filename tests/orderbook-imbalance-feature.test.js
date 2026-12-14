@@ -74,6 +74,15 @@ test("requires explicit timezone offsets for event and availability timestamps",
   assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, receivedAt: "2026-01-01T00:00:01.100" }]), /explicit ISO UTC offset/);
 });
 
+test("rejects impossible calendar dates and clock values in source and availability timestamps", () => {
+  const first = { ...snapshot, capturedAt: "2026-01-01T00:00:00.000Z", receivedAt: "2026-01-01T00:00:00.100Z", sequence: 10 };
+  const next = { ...snapshot, capturedAt: "2026-01-01T00:00:01.000Z", receivedAt: "2026-01-01T00:00:01.100Z", sequence: 11 };
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, capturedAt: "2026-02-30T00:00:01Z" }]), /valid calendar timestamp/);
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, receivedAt: "2025-02-29T00:00:01Z" }]), /valid calendar timestamp/);
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, capturedAt: "2026-01-01T24:00:00Z" }]), /valid calendar timestamp/);
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, receivedAt: "2026-01-01T00:00:01+24:00" }]), /valid calendar timestamp/);
+});
+
 test("rejects non-finite derived OFI even when source quantities are finite", () => {
   const first = {
     ...snapshot,
