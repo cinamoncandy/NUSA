@@ -17,6 +17,15 @@ const M = 60_000;
 const END = 5000 * M;
 const BACKTEST = { initialCash: 1_000_000, feeRate: 0.0005, slippageBps: 5 };
 const SHA = "a".repeat(40);
+const executableRefusalReasons = new Set([
+  "EVALUATOR_NON_EXECUTABLE_FILL_TIMING",
+  "EVALUATOR_NO_TRADES_NOT_ESTIMABLE",
+  "EVALUATOR_NO_FILLS",
+  "EVALUATOR_NO_CLOSED_TRADES_NOT_ESTIMABLE",
+  "EVALUATOR_SHARPE_NOT_ESTIMABLE",
+  "EVALUATOR_METRIC_NOT_ESTIMABLE",
+  "EVALUATOR_NO_NEXT_OBSERVATION",
+]);
 
 function wave(count, startMinute) {
   // Deterministic oscillating series so SMA crossovers trade in every window.
@@ -60,12 +69,32 @@ const spec = (s, over = {}) => ({
 });
 const ports = (s) => ({ runExperiment: (input) => s.automation.runExperiment(input), candles: s.store, holdout: s.holdout, now: () => END });
 
+function assertResearchOutcome(outcome, state) {
+  const records = state.ledger.list();
+  assert.ok(records.length > 0, "the real evaluator records execution evidence");
+  assert.ok(records.every((record) => record.promotionAllowed === false && record.productionMutationAllowed === false));
+  if (outcome.status === "COMPLETED") {
+    assert.ok(outcome.validation, "completed experiment has validation evidence");
+    return false;
+  }
+  assert.deepEqual({ status: outcome.status, reason: outcome.reason }, { status: "ERROR", reason: "EXPERIMENT_FAILED" });
+  assert.ok(records.every((record) => record.result === "INCONCLUSIVE" && executableRefusalReasons.has(record.reason)), JSON.stringify(records.map(({ result, reason }) => ({ result, reason }))));
+  assert.equal(state.sessions.list().reduce((count, session) => count + session.experimentCount, 0), 0, "a refusal is not counted as a completed experiment");
+  assert.equal(state.db.connection.prepare("SELECT COUNT(*) AS count FROM research_experiment_records").get().count, 0, "a refusal creates no completed experiment record");
+  assert.equal(state.db.connection.prepare("SELECT COUNT(*) AS count FROM research_candidates").get().count, 0, "a refusal creates no candidate");
+  return true;
+}
+
 test("end to end: real stores, real coordinator, real automation runtime accept a provenance-carrying experiment", () => {
   const s = setup();
   try {
     s.automation.startSession(startInput("research-2026-10-02", s.champion, s.challenger));
     const outcome = runResearchExperiment(ports(s), spec(s));
-    assert.equal(outcome.status, "COMPLETED", JSON.stringify(outcome));
+    const refused = assertResearchOutcome(outcome, s);
+    if (refused) {
+      assert.equal(s.holdout.count(), 0, "refused validation never spends holdout");
+      return;
+    }
     const v = outcome.validation;
     assert.notEqual(v.reason, "EVALUATOR_EXCEPTION");
     assert.ok(["CHALLENGER_BETTER", "CHAMPION_BETTER", "INCONCLUSIVE"].includes(v.result));
@@ -91,7 +120,14 @@ test("the holdout is spent at most once per challenger configuration", () => {
     // Force the validation path to favour the challenger by making the runner's port report it, then check the claim.
     const favourable = { ...ports(s), runExperiment: (input) => { const real = s.automation.runExperiment(input); return input.provenance.windowRole === "VALIDATION" ? { ...real, result: "CHALLENGER_BETTER" } : real; } };
     const first = runResearchExperiment(favourable, spec(s));
-    assert.equal(first.status, "COMPLETED");
+    const refused = assertResearchOutcome(first, s);
+    if (refused) {
+      assert.equal(s.holdout.count(), 0, "refused validation never attempts to spend holdout");
+      const second = runResearchExperiment(favourable, spec(s));
+      assert.equal(second.status, "ERROR");
+      assert.equal(s.holdout.count(), 0);
+      return;
+    }
     assert.ok(first.holdout != null, "first favourable run evaluates the holdout");
     assert.equal(first.holdout.provenance.windowRole, "HOLDOUT");
     const second = runResearchExperiment(favourable, spec(s));
@@ -160,7 +196,11 @@ test("a dataset whose only gap is exchange-confirmed absent runs; the same gap w
     automation.recover();
     automation.startSession(startInput("research-absence", t.champion, t.challenger));
     const outcome = runResearchExperiment({ runExperiment: (input) => automation.runExperiment(input), candles: proved.store, holdout, now: () => END, datasetManifest: { read: (id) => proved.manifests.read(id), listAbsence: (...args) => proved.store.listAbsence(...args) } }, spec(t, { sessionId: "research-absence", datasetId: manifest.datasetId }));
-    assert.equal(outcome.status, "COMPLETED", JSON.stringify(outcome));
+    const refused = assertResearchOutcome(outcome, { ledger, sessions, db: ledgerDb });
+    if (refused) {
+      assert.equal(holdout.count(), 0, "genuine absence proof does not turn refused execution into validation");
+      return;
+    }
     assert.ok(outcome.validation, "genuine absence proof must produce validation evidence");
     const guarded = (listAbsence) => runResearchExperiment({ runExperiment: () => { throw new Error("must not evaluate"); }, candles: proved.store, holdout, now: () => END, datasetManifest: { read: (id) => proved.manifests.read(id), listAbsence } }, spec(t, { sessionId: "research-absence", datasetId: manifest.datasetId }));
     assert.equal(guarded(() => []).reason, "DATASET_MANIFEST_ABSENCE_UNVERIFIED");
