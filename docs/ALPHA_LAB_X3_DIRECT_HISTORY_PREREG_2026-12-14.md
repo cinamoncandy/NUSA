@@ -101,7 +101,9 @@ The second attempt also stopped on HTTP 429, this time during the first requeste
 
 ### Third attempt gate
 
-- The revised script hash, test hash, and this amendment must be recorded in the active work order on the same PR HEAD. A non-author reviewer must approve that exact HEAD after checking the request pacing, failure behavior, retained artifacts, exact markets and dates, and frozen evaluation scope.
+- Revised collector: `scripts/alpha-lab/fetch-x3-direct-history.js`, SHA-256 `65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe`.
+- Synthetic regression test: `tests/alpha-lab-x3-direct-history-fetch.test.js`, SHA-256 `4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803`.
+- These exact hashes and this amendment are recorded in the active work order on the same PR HEAD. A non-author reviewer must approve that exact HEAD after checking the request pacing, failure behavior, retained artifacts, exact markets and dates, and frozen evaluation scope.
 - Once approved, perform exactly one new collection to a fresh empty outside-repository directory: /tmp/nusa-x3-direct-history-data-third-attempt. If incomplete or failed, stop; no further collection, retry, or evaluation is authorized by this amendment.
 - A complete manifest and integrity/coverage checks are required before the single preregistered descriptive evaluation. No profitability, eligibility, promotion, or trade-authority claim is permitted.
 - Current status: OWNER_APPROVED_THIRD_ATTEMPT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW. No third collection or evaluation has run. Keep PR #3511 OPEN/Draft.
