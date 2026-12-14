@@ -43,3 +43,14 @@ This is descriptive exploration only: no p-values, t-statistics, confidence inte
 ## Review and execution gate
 
 Before retrieval, a non-author reviewer must review this exact preregistration on the exact PR head and confirm that the data route, interval, definitions, look count, missingness, and output contract are frozen. After review, pin and validate the bounded acquisition script and record its SHA-256 before fetching. Keep PR #3511 Draft. Do not change merge/release/operating state. No raw candle access, fetch, aggregation, or experiment is authorized until both gates are recorded.
+
+
+## Bounded acquisition implementation — pinned, not executed
+
+- Script: `scripts/alpha-lab/fetch-x3-direct-history.js`.
+- Script SHA-256: `d95af727f799fc0bab8ea17aa9e9eca20a344d3f72819a78d984ed676172c976`.
+- Source was checked out from PR #3511 at the recorded script commit; `node --check` passed on the exact fetched bytes. No live API call, candle retrieval, aggregation, or experiment was run.
+- The script is hard-bounded to the approved endpoints, five markets, and open-time interval. It writes only normalized in-scope OHLCV rows and a manifest outside the repository; timestamps alone are used to discard Upbit cursor-boundary rows earlier than the approved start. It stops on HTTP errors, malformed/duplicate rows, non-decreasing cursors, or page-limit exhaustion. No retry, interpolation, or fallback source is implemented.
+- It records page cursors/counts, per-series coverage/missing-slot counts, normalized-row hashes, acquisition timestamps, and its own source hash. Missing slots remain unclassified; no zero-volume candles are synthesized.
+
+The data gate remains closed until a non-author review approves the exact preregistration and bounded script at the same exact PR HEAD. Current candidate head when this note was prepared: `e115eff34788d2d604a06d27b50041efc91017c6`.
