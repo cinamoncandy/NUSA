@@ -1,0 +1,45 @@
+# X3 direct-history preregistration — 2026-12-14
+
+## State
+
+OWNER approved the complete bounded scope in chat (“전체 범위 승인”) after the exact source, market set, UTC interval, and no-derivation route were presented. This is one exploratory historical X3 run. It is separate from the already-recorded X3b 2026-11 window and from any confirmatory X4 study.
+
+**Data status: NOT COLLECTED — independent review of this preregistration is required before retrieval or OHLCV access.**
+
+## Approved source and window
+
+- Source: public, unauthenticated Upbit market-candle REST endpoints only:
+  - direct 5-minute candles: `/v1/candles/minutes/5`
+  - direct 1-hour candles: `/v1/candles/minutes/60`
+- Markets: exactly KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP.
+- Candle open-time interval: `[2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z)`.
+- Request only the named market-candle endpoints. No account/order endpoints, authentication, private data, Oracle/runtime database, or other source.
+- Use the direct 5m and direct 60m series. Do not derive either interval from 1m material. Do not mix direct and derived routes.
+- Do not use bars opened outside the interval. A signal is evaluable only when its complete signal, entry, 12-bar hold, required 1h reference, and timestamp-matched benchmark are within the approved interval. Bars/contexts outside the left boundary are unavailable for warm-up; wait until enough in-window closed bars and a fully closed in-window hourly reference exist.
+- If the public endpoint cannot provide the approved interval or a matching direct 5m/1h series, stop. Do not substitute another source or date range.
+- Upbit candle responses may omit intervals with no trade. Missing rows are unclassified absence, not zero-volume candles. Never interpolate, forward-fill, or synthesize bars. Exclude affected signals/benchmarks and report missingness separately.
+- Preserve raw response bytes and request metadata outside Git; record UTC acquisition time, exact endpoint/parameters, page/cursor counts, per-market coverage and gaps, raw-file and dataset SHA-256 values, and provenance limits before any evaluator reads OHLCV. Hashes establish integrity/reproducibility, not provider authenticity.
+
+## Frozen evaluator and numeric definitions
+
+Reuse the existing X3 implementation and its detector without edits. The frozen source is PR #3511 head `1eb4943932224226c216c1c331272a9450be2f8f`, files `scripts/alpha-lab/x3-exploration.js` and `scripts/alpha-lab/price-action-detectors.js`. The current X3 ruleset is `X3_EXPLORATION_2026-12-10_V1`; no rule may be tuned after data access.
+
+- Declared look count: exactly 10, two hypotheses (H-CRT and the single union H-CANDLE) across five markets. No per-pattern looks, subgroup selection, or result-based winner selection.
+- H-CRT: long-only 5m low strictly below the prior fully closed 1h reference low and 5m close strictly back inside that range; use the latest two confirmed 5m swing lows with two-bar confirmation lag and require the latest to be strictly higher (minimum higher-low fraction 0); signal close must lie within the 0.500–0.618 inclusive reference-range fraction.
+- H-CANDLE: one union signal of Hammer, Bullish Engulfing, and Morning Star. Prior trend is 12 contiguous closed 5m bars with close-to-close return at or below -0.5%. Hammer: body/range <=0.30, lower-shadow/body >=2.0, upper-shadow/body <=0.50. Bullish Engulfing: body expansion >=1.0x with strict body engulfment. Morning Star: first body/range >=0.60, middle <=0.30, final close recovers >=0.50 of first body. A market/timestamp contributes at most one union signal.
+- Reference availability: the 1h reference must be fully closed and its close time no later than the 5m signal open; only fully closed signal bars may be used.
+- Entry: open of the first 5m bar immediately after signal close; non-adjacent or missing entry bars are incomplete, never delayed.
+- Exit: close of the 12th contiguous 5m bar from entry. At most one active observation per market/hypothesis; signals during an active hold are skipped.
+- Costs: fixed adverse-price 15 bps per side, applied to entry and exit using the frozen evaluator formula. This is a modeled cost, not an observed fill.
+- Benchmark: same-time, same-hold, same-cost five-market equal-weight basket. If any market lacks a complete aligned bar, exclude the candidate/benchmark pair; never impute.
+- Timestamp semantics: theoretical candle timestamps only. Feed receipt, decision/network latency, spread/impact, queue, and actual fills are unavailable and must remain unclaimed.
+
+## Predeclared output and interpretation
+
+Report per hypothesis and market: candidate signals, evaluated signals, overlap skips, incomplete holds, benchmark-missing exclusions, mean gross/net signal return, benchmark gross/net return, and gross/net excess. Retain source-code and data hashes and per-market missingness.
+
+This is descriptive exploration only: no p-values, t-statistics, confidence intervals, pass/fail, MDE/power, strategy selection, profitability conclusion, eligibility, promotion, or trade authority. No account-level compounding or R-multiple claim. The result cannot serve as confirmatory evidence or an X4 registration.
+
+## Review and execution gate
+
+Before retrieval, a non-author reviewer must review this exact preregistration on the exact PR head and confirm that the data route, interval, definitions, look count, missingness, and output contract are frozen. After review, pin and validate the bounded acquisition script and record its SHA-256 before fetching. Keep PR #3511 Draft. Do not change merge/release/operating state. No raw candle access, fetch, aggregation, or experiment is authorized until both gates are recorded.
