@@ -1,0 +1,11 @@
+current_paper_ledger_side_validation_20261214:
+  work_order: WO-PAPER-20261214-LEDGER-SIDE-VALIDATION
+  status: REMOTE_DRAFT_PR_OPEN_PENDING_INDEPENDENT_REVIEW
+  branch: codex/nusa-main-trade-engine-completion-20261214
+  base_sha: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+  finding: "projectPaperAccounting treated any side other than BUY as SELL; a malformed fill could close a position and create realized PnL."
+  scope: "Reject unsupported PAPER fill sides at the canonical ledger boundary; no order activation or risk-policy change."
+  implementation_sha: 7ad1f7dfce539f385ce90c7a071e8bb1bf98a441
+  validation: "Pre-fix reproduction showed side=CORRUPT being treated as SELL (cash=1100, realizedPnL=100). After fix, focused and legacy PAPER tests passed 7/7; local full build, preflight, AIPOS YAML/drift/provenance/conformance, and git diff --check passed. Exact-head CI run 49185334445, including the full repository TypeScript check, and public-market PAPER E2E run 49185334377 both passed for PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189. A separately invoked narrow tsc command reported three TS2352 diagnostics in unchanged storage files; none referenced changed files. Independent review remains pending."
+  next: "Keep the PR in Draft until fresh independent review is available; do not merge, deploy, or enable PAPER order activation."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
