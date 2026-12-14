@@ -200,7 +200,7 @@ async function applyMigration({ expectedHead, newKey, api, mode }) {
   if (before.headMismatch) {
     const currentSha = before.stateRef.object.sha;
     const commit = before.commit;
-    if (commit.parents?.length === 1 && commit.parents[0].sha === expectedHead) {
+    if (before.markerIsAncestor && commit.sha === currentSha && commit.parents?.length === 1 && commit.parents[0].sha === expectedHead) {
       const ciphertext = exactStateBlob(before.tree, before.blob, before.stateBlobSha);
       const state = readRecoveryState(ciphertext, newKey, before.serverNow);
       if (state.recovery.previousStateSha === expectedHead) {

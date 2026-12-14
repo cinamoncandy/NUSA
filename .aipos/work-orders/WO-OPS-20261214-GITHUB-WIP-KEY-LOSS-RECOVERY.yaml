@@ -68,7 +68,7 @@ acceptance_criteria:
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
   - "The PR remains Draft until independent review; no merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
 validation:
-  local_result: "Focused migration/WIP/Lease/preflight tests: 67/67 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML (1004 files), work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture check (0 findings), evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check PASS."
+  local_result: "Focused migration/WIP/Lease/preflight tests: 68/68 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML (1004 files), work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture check (0 findings), evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check PASS."
   preflight_wrapper: "pnpm run preflight could not start because pnpm attempted to create /home/agent/.local/share/pnpm in the restricted environment. Each constituent command was run directly and passed: check-runtime, validate-repository-portability, validate-platform-independent-tests, validate-android-release-contract, validate-aipos-yaml."
   commands:
     - node --test tests/github-wip-lease-key-loss-migration.test.js tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js

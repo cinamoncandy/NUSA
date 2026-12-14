@@ -17,7 +17,7 @@ Owner approved a separate key-loss migration implementation on 2026-12-14. The o
 
 ## Validation recorded
 
-Focused migration, lease, and preflight tests passed 67/67. Changed-file ESLint reported 0 errors and 0 warnings. AIPOS YAML, work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariant, architecture, evidence integrity, runtime, portability, platform-independent tests, Android contract, and diff checks passed. The `pnpm run preflight` wrapper could not initialize its store under `/home/agent`; all five underlying preflight commands were run directly and passed. Exact-head CI and fresh non-author review remain pending.
+Focused migration, lease, and preflight tests passed 68/68, including a retry guard for bootstrap-marker ancestry. Changed-file ESLint reported 0 errors and 0 warnings. AIPOS YAML, work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariant, architecture, evidence integrity, runtime, portability, platform-independent tests, Android contract, and diff checks passed. The `pnpm run preflight` wrapper could not initialize its store under `/home/agent`; all five underlying preflight commands were run directly and passed. Exact-head CI and fresh non-author review remain pending.
 
 ## Next permitted action
 

@@ -84,6 +84,7 @@ function fakeGithub({ conflictOnPatch = false, preflightStatus = "PASS" } = {}) 
   let currentBlobSha = BLOB_SHA;
   let currentTreeSha = TREE_SHA;
   let migrationCommit = null;
+  let markerDiverged = false;
 
   const fetchImpl = async (url, init = {}) => {
     const path = url.replace("https://api.github.com/repos/cinamoncandy/NUSA", "");
@@ -117,7 +118,7 @@ function fakeGithub({ conflictOnPatch = false, preflightStatus = "PASS" } = {}) 
     if (path === `/git/blobs/${currentBlobSha}`) {
       return response({ encoding: "base64", content: Buffer.from(currentBlob).toString("base64") });
     }
-    if (path === `/compare/${markerSha}...${refSha}`) return response({ status: markerSha === refSha ? "identical" : "ahead" });
+    if (path === `/compare/${markerSha}...${refSha}`) return response({ status: markerDiverged ? "diverged" : markerSha === refSha ? "identical" : "ahead" });
     if (path === "/git/blobs" && method === "POST") {
       assert.equal(body.encoding, "utf-8");
       assert.doesNotMatch(body.content, new RegExp(PRIVATE_WORK_ITEM));
@@ -159,6 +160,7 @@ function fakeGithub({ conflictOnPatch = false, preflightStatus = "PASS" } = {}) 
     variables,
     get refSha() { return refSha; },
     get markerSha() { return markerSha; },
+    setMarkerDiverged(value) { markerDiverged = value; },
   };
 }
 
@@ -256,4 +258,11 @@ test("migration rerun is idempotent only for the exact parent and recovery prove
   assert.equal(second.status, "ALREADY_APPLIED");
   assert.equal(second.stateSha, MIGRATED_SHA);
   assert.equal(github.calls.filter((call) => call.path === "/git/commits" && call.method === "POST").length, 1);
+});
+
+test("migration retry refuses an existing child when the bootstrap marker is no longer its ancestor", async () => {
+  const github = fakeGithub();
+  await applyMigration({ expectedHead: STATE_SHA, newKey: NEW_KEY, api: github.api, mode: "apply" });
+  github.setMarkerDiverged(true);
+  await assert.rejects(applyMigration({ expectedHead: STATE_SHA, newKey: NEW_KEY, api: github.api, mode: "apply" }), /STATE_HEAD_CHANGED/);
 });

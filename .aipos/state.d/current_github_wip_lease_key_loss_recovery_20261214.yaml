@@ -9,7 +9,7 @@ current_github_wip_lease_key_loss_recovery_20261214:
   current_state_commit_time: "2026-12-13T23:57:01Z"
   owner_approval: "2026-12-14: separate key-loss migration implementation approved; actual execution, secret replacement, re-enable, and claim remain outside this implementation phase."
   implementation: "Adds a guarded CLI candidate: exact-head and marker ancestry, 65-minute expiry floor, current preflight, mutation disable, non-force child commit, schema v3 epoch/provenance, and encrypted read-back verification."
-  validation: "Focused migration/WIP/Lease/preflight tests 67/67 PASS; changed-file ESLint 0 warnings; AIPOS YAML, provenance, cross-AI conformance, drift, evidence, safety invariant, architecture, runtime, portability, platform, Android contract, and diff checks PASS. pnpm wrapper could not initialize its store under /home/agent, so all preflight constituents were run directly and passed."
+  validation: "Focused migration/WIP/Lease/preflight tests 68/68 PASS; changed-file ESLint 0 errors/warnings; AIPOS YAML, provenance, cross-AI conformance, drift, evidence, safety invariant, architecture, runtime, portability, platform, Android contract, and diff checks PASS. pnpm wrapper could not initialize its store under /home/agent, so all preflight constituents were run directly and passed."
   exact_head_ci: PENDING_ON_CURRENT_PR_HEAD
   independent_review: PENDING_NON_AUTHOR
   next: "Resolve the latest exact head and CI from PR #3565; obtain a fresh non-author review. Keep Draft and never execute the migration or replace the secret from this implementation branch."
