@@ -24,13 +24,6 @@ test("small labels and secondary text keep at least 4.5:1 where the glass is lig
   }
 });
 
-test("the specular catch stays in the top right corner and never reaches the label area on the left half", () => {
-  assert.match(kit, /c=\{vec\(size\.width \* GLASS_SPECULAR_X, 0\)\} r=\{Math\.min\(GLASS_SPECULAR_MAX_R, Math\.max\(40, size\.width \* 0\.35\)\)\}/);
-  const x = Number(/GLASS_SPECULAR_X = ([0-9.]+);/.exec(kit)[1]);
-  const maxR = Number(/GLASS_SPECULAR_MAX_R = ([0-9]+);/.exec(kit)[1]);
-  for (let w = 160; w <= 720; w += 20) {
-    const r = Math.min(maxR, Math.max(40, w * 0.35));
-    assert.ok(x * w - r > w * 0.5, `at width ${w} the catch reaches x=${(x * w - r).toFixed(0)}, inside the left half`);
-  }
-  assert.ok(alphaOf(ds.aiIslandPalette.glassSpecular) <= 0.2, "the catch is a soft highlight, not a white patch");
+test("liquid glass is gone: the shared edge has no specular catch to keep clear of the labels", () => {
+  assert.doesNotMatch(kit.slice(kit.indexOf("export function GlassEdge"), kit.indexOf("export function PanelLabel")), /glassSpecular|GLASS_SPECULAR/);
 });
