@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-UI-20261214-DOT-SPHERE-EVERYWHERE
+title: "Tab screens: the corner sphere is the 구체B dot sphere, not the old mesh ball"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner sent phone screenshots of build 970: Lab, 실거래, 선물 and 기록 still show the old mesh sphere."
+cause: "Only 지금 had been moved to the dot sphere. The other tab screens draw their corner ball through cornerSphere.tsx, screenFrame.tsx, recordsView.tsx and futuresView.tsx, which still used the old LatticeSphere mesh. Earlier PRs for the 기록 list (#3553) and the 실거래 lock ring (#3556) went into moreMenuView.tsx and liveReadinessMonitorView.tsx, which are not the screens the 기록 and 실거래 tabs open."
+scope:
+  - apps/mobile/src/cornerSphere.tsx
+  - apps/mobile/src/screenFrame.tsx
+  - apps/mobile/src/recordsView.tsx
+  - apps/mobile/src/futuresView.tsx
+  - tests (6 source pins)
+change: "Each of those draws DotSphere (still unless a heartbeat is fresh on 기록). No value, label or layout changes."
+verification: "tsc build; tests/mobile-*.test.js 1015 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

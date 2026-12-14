@@ -7,7 +7,7 @@ const src = (f) => fs.readFileSync(path.join(path.resolve(__dirname, ".."), "app
 
 test("the corner sphere is still, lights nothing, ignores touch and is hidden from screen readers", () => {
   const s = src("cornerSphere.tsx");
-  assert.match(s, /decisionCount=\{null\} orderCount=\{null\} live=\{false\} still/);
+  assert.match(s, /<DotSphere live=\{false\} lastMarketEventAt=\{null\} width=\{CORNER_SPHERE_SIZE\}/, "구체B: a still dot sphere");
   assert.match(s, /pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/);
   assert.match(s, /CORNER_SPHERE_SIZE = 76/);
   assert.match(s, /CORNER_SPHERE_RESERVE = CORNER_SPHERE_SIZE \+ 8/);

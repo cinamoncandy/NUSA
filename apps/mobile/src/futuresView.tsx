@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { LatticeSphere } from "./latticeSphere";
+import { DotSphere } from "./dotSphere";
 import { CornerSphere, CORNER_SPHERE_RESERVE } from "./cornerSphere";
 import { IslandWidth } from "./islandWidth";
 import { AiShell } from "./aiKit";
@@ -37,7 +37,7 @@ export function FuturesView({ futures = null }: Readonly<{ futures?: unknown }>)
         <View style={styles.heroSphere} pointerEvents="none"><CornerSphere testID="futures-empty-sphere" /></View>
       </View>}
     <View style={styles.sub}><SectionLabel left={model.sub} /></View>
-    {model.started ? <IslandWidth>{(w) => <LatticeSphere decisionCount={null} orderCount={null} live={false} still width={Math.min(w, 260)} reducedMotion={reduced} testID="futures-sphere" />}</IslandWidth> : null}
+    {model.started ? <IslandWidth>{(w) => <DotSphere live={false} lastMarketEventAt={null} width={Math.min(w, 260)} reducedMotion={reduced} testID="futures-sphere" />}</IslandWidth> : null}
     {preview ? <View style={styles.banner} testID="futures-preview-banner" accessible accessibilityLabel="예시 데이터예요. 실제 거래가 아니에요"><Text style={[fieldFonts.mono, styles.bannerText]}>예시 데이터 · 실제 거래가 아니에요</Text></View> : null}
     {sections.map((s, g) => <Reveal key={s.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={s.title} right={`${s.rows.length}`} />
