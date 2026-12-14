@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "studyId": "ALPHA_LAB_X3B_H_CRT_H_CANDLE_EXPLORATION",
+  "status": "EXPLORATION_ONLY",
+  "promotionEligible": false,
+  "tradeAuthority": "NONE",
+  "evidenceScope": "CALLER_SUPPLIED_CANDLES_UNVERIFIED; INPUT_SHA256_IS_REPRODUCIBILITY_ONLY_NOT_SOURCE_AUTHENTICATION",
+  "sourceLabel": "UPBIT_PUBLIC_API_1M_DERIVED_X3B; SOURCE_HASHES_ARE_REPRODUCIBILITY_ONLY",
+  "protocol": {
+    "status": "EXPLORATORY_ONLY_NOT_PREREGISTERED",
+    "ruleVersion": "X3B_EXPLORATION_2026-12-14_V1",
+    "cutoffExclusiveUtc": "2026-12-05T00:00:00.000Z",
+    "markets": [
+      "KRW-BTC",
+      "KRW-ETH",
+      "KRW-NEAR",
+      "KRW-SOL",
+      "KRW-XRP"
+    ],
+    "declaredLookCount": 10,
+    "lookDefinition": "ONE_HYPOTHESIS_PER_MARKET; H-CANDLE IS A SINGLE UNION OF THREE BULLISH PATTERNS; NO PER-PATTERN OR PER-MARKET SELECTION",
+    "holdingBars": 12,
+    "holdingInterval": "5m",
+    "entry": "OPEN_OF_FIRST_5M_BAR_AFTER_SIGNAL_BAR_CLOSE",
+    "exit": "CLOSE_OF_THE_12TH_CONTIGUOUS_5M_BAR_FROM_ENTRY",
+    "timestampSemantics": "THEORETICAL_CANDLE_CLOSE_ONLY; FEED_RECEIPT_AND_DECISION_LATENCY_UNMODELED",
+    "costBpsPerSide": 15,
+    "costModel": "FIXED_ADVERSE_PRICE_COST_ON_ENTRY_AND_EXIT; NO QUEUE_OR_MARKET_IMPACT_MODEL",
+    "benchmark": "SAME_TIMESTAMP_FIVE_MARKET_EQUAL_WEIGHT_BASKET_WITH_IDENTICAL_12_BAR_HOLD_AND_COST",
+    "benchmarkMissingData": "EXCLUDE_SIGNAL_AND_BENCHMARK_PAIR; NEVER_IMPUTE",
+    "overlappingSignals": "ONE_ACTIVE_12_BAR_OBSERVATION_PER_MARKET_AND_HYPOTHESIS; SKIP_SIGNALS_DURING_HOLD",
+    "lookCount": "TEN_FIXED_HYPOTHESIS-MARKET_LOOKS; ALL_SUBGROUP_OUTPUTS_DESCRIPTIVE_ONLY",
+    "inference": "NO_P_VALUES; NO_PASS_FAIL; NO_PROMOTION; NO_CONFIRMATORY_CLAIM",
+    "ruleSets": {
+      "H_CRT": {
+        "ruleVersion": "X3B_EXPLORATION_2026-12-14_V1",
+        "swingConfirmationLagBars": 2,
+        "minimumHigherLowFraction": 0,
+        "fibonacciBandLowerFraction": 0.5,
+        "fibonacciBandUpperFraction": 0.618
+      },
+      "H_CANDLE": {
+        "ruleVersion": "X3B_EXPLORATION_2026-12-14_V1",
+        "dojiBodyToRangeMax": 0.1,
+        "gravestoneLowerShadowToRangeMax": 0.1,
+        "gravestoneUpperShadowToRangeMin": 0.6,
+        "hammerBodyToRangeMax": 0.3,
+        "hammerLowerShadowToBodyMin": 2,
+        "hammerUpperShadowToBodyMax": 0.5,
+        "engulfingBodyExpansionMin": 1,
+        "starFirstBodyToRangeMin": 0.6,
+        "starMiddleBodyToRangeMax": 0.3,
+        "starConfirmationBodyFraction": 0.5,
+        "trendLookbackCandles": 12,
+        "trendMinimumReturnFraction": 0.005
+      }
+    },
+    "candleSignalUnion": [
+      "HAMMER",
+      "BULLISH_ENGULFING",
+      "MORNING_STAR"
+    ]
+  },
+  "sourceCode": {
+    "x3EvaluatorSha256": "5964edcc4013c9f9fefcbe38a533c7c873230cf465d11d6f46d0e9581dd3d5e3",
+    "x2DetectorVersion": "PRICE_ACTION_DETECTORS_X2_V1",
+    "x2ParentHead": "6f996cd4563539815a13a003b7573ef7c2515995"
+  },
+  "dataHashes": {
+    "KRW-BTC": {
+      "fiveMinuteSha256": "d2517b87aaa8941ba30147c7c4d850c1bb792ee191cf7a024a034eefab48233e",
+      "hourlySha256": "86b396c174a94a14143e21735740da0f2d7df8fcb44b277e36b2a2846089269a"
+    },
+    "KRW-ETH": {
+      "fiveMinuteSha256": "8b6bfbffca4413e399429c70462cee73698ebd2cd7549fa8fde955f3ef1d6af8",
+      "hourlySha256": "64e76b88fa3139a33b16ed99c8df150721e8aa42700e0a2ee1948c37791d9981"
+    },
+    "KRW-NEAR": {
+      "fiveMinuteSha256": "3e5078634947550d73b607cfca372650774e6bb99bd03b2ee0dbde5ebb81cb0b",
+      "hourlySha256": "55e4f9907df65e7b868d9eb6624b8ee164f0addac4c462ac0afd30a4b8c71423"
+    },
+    "KRW-SOL": {
+      "fiveMinuteSha256": "24e6bf9044a5d9151839cd4a474e0b82c1da200e466fadf45886eb46bb2d6a30",
+      "hourlySha256": "a6dafac95822b1839502b6fdfe6e149fffbb346e4d2a61bb37a28422a1ea3ba0"
+    },
+    "KRW-XRP": {
+      "fiveMinuteSha256": "92d0ad03bf5168c5cee84a13429cf0b6beeaf61891fc39b680b6f4018fc8d559",
+      "hourlySha256": "928825f813cc22271b669931d789988051dd3d61a03b92e7461b6f31cee08f05"
+    }
+  },
+  "byHypothesis": {
+    "H_CRT": {
+      "pooledBySignal": {
+        "candidateSignalCount": 11,
+        "evaluatedSignalCount": 4,
+        "overlapSkippedCount": 0,
+        "incompleteHoldWindowCount": 0,
+        "benchmarkMissingWindowCount": 7,
+        "meanGrossReturn": -0.0033168643138732357,
+        "meanNetReturn": -0.006302435364355985,
+        "meanBenchmarkGrossReturn": -0.0025585841749122987,
+        "meanBenchmarkNetReturn": -0.005546426658661963,
+        "meanGrossExcess": -0.0007582801389609367,
+        "meanNetExcess": -0.0007560087056940222
+      },
+      "byMarket": {
+        "KRW-BTC": {
+          "candidateSignalCount": 3,
+          "evaluatedSignalCount": 0,
+          "overlapSkippedCount": 0,
+          "incompleteHoldWindowCount": 0,
+          "benchmarkMissingWindowCount": 3,
+          "meanGrossReturn": null,
+          "meanNetReturn": null,
+          "meanBenchmarkGrossReturn": null,
+          "meanBenchmarkNetReturn": null,
+          "meanGrossExcess": null,
+          "meanNetExcess": null
+        },
+        "KRW-ETH": {
+          "candidateSignalCount": 1,
+          "evaluatedSignalCount": 0,
+          "overlapSkippedCount": 0,
+          "incompleteHoldWindowCount": 0,
+          "benchmarkMissingWindowCount": 1,
+          "meanGrossReturn": null,
+          "meanNetReturn": null,
+          "meanBenchmarkGrossReturn": null,
+          "meanBenchmarkNetReturn": null,
+          "meanGrossExcess": null,
+          "meanNetExcess": null
+        },
+        "KRW-NEAR": {
+          "candidateSignalCount": 0,
+          "evaluatedSignalCount": 0,
+          "overlapSkippedCount": 0,
+          "incompleteHoldWindowCount": 0,
+          "benchmarkMissingWindowCount": 0,
+          "meanGrossReturn": null,
+          "meanNetReturn": null,
+          "meanBenchmarkGrossReturn": null,
+          "meanBenchmarkNetReturn": null,
+          "meanGrossExcess": null,
+          "meanNetExcess": null
+        },
+        "KRW-SOL": {
+          "candidateSignalCount": 4,
+          "evaluatedSignalCount": 4,
+          "overlapSkippedCount": 0,
+          "incompleteHoldWindowCount": 0,
+          "benchmarkMissingWindowCount": 0,
+          "meanGrossReturn": -0.0033168643138732357,
+          "meanNetReturn": -0.006302435364355985,
+          "meanBenchmarkGrossReturn": -0.0025585841749122987,
+          "meanBenchmarkNetReturn": -0.005546426658661963,
+          "meanGrossExcess": -0.0007582801389609367,
+          "meanNetExcess": -0.0007560087056940222
+        },
+        "KRW-XRP": {
+          "candidateSignalCount": 3,
+          "evaluatedSignalCount": 0,
+          "overlapSkippedCount": 0,
+          "incompleteHoldWindowCount": 0,
+          "benchmarkMissingWindowCount": 3,
+          "meanGrossReturn": null,
+          "meanNetReturn": null,
+          "meanBenchmarkGrossReturn": null,
+          "meanBenchmarkNetReturn": null,
+          "meanGrossExcess": null,
+          "meanNetExcess": null
+        }
+      }
+    },
+    "H_CANDLE": {
+      "pooledBySignal": {
+        "candidateSignalCount": 478,
+        "evaluatedSignalCount": 178,
+        "overlapSkippedCount": 67,
+        "incompleteHoldWindowCount": 44,
+        "benchmarkMissingWindowCount": 189,
+        "meanGrossReturn": -0.0036506969148794887,
+        "meanNetReturn": -0.006635267967555832,
+        "meanBenchmarkGrossReturn": -0.003543890611087199,
+        "meanBenchmarkNetReturn": -0.006528781602766418,
+        "meanGrossExcess": -0.00010680630379229126,
+        "meanNetExcess": -0.0001064863647894133
+      },
+      "byMarket": {
+        "KRW-BTC": {
+          "candidateSignalCount": 97,
+          "evaluatedSignalCount": 28,
+          "overlapSkippedCount": 9,
+          "incompleteHoldWindowCount": 1,
+          "benchmarkMissingWindowCount": 59,
+          "meanGrossReturn": -0.0030710662606791878,
+          "meanNetReturn": -0.006057373600886861,
+          "meanBenchmarkGrossReturn": -0.004118801845447111,
+          "meanBenchmarkNetReturn": -0.007101970686648968,
+          "meanGrossExcess": 0.0010477355847679237,
+          "meanNetExcess": 0.0010445970857621075
+        },
+        "KRW-ETH": {
+          "candidateSignalCount": 124,
+          "evaluatedSignalCount": 47,
+          "overlapSkippedCount": 23,
+          "incompleteHoldWindowCount": 7,
+          "benchmarkMissingWindowCount": 47,
+          "meanGrossReturn": -0.0036121845585311346,
+          "meanNetReturn": -0.006596870975230493,
+          "meanBenchmarkGrossReturn": -0.0036821598016583217,
+          "meanBenchmarkNetReturn": -0.006666636607045265,
+          "meanGrossExcess": 0.00006997524312718782,
+          "meanNetExcess": 0.00006976563181477348
+        },
+        "KRW-NEAR": {
+          "candidateSignalCount": 72,
+          "evaluatedSignalCount": 30,
+          "overlapSkippedCount": 12,
+          "incompleteHoldWindowCount": 26,
+          "benchmarkMissingWindowCount": 4,
+          "meanGrossReturn": -0.005983019175169454,
+          "meanNetReturn": -0.008960603740795508,
+          "meanBenchmarkGrossReturn": -0.005490374107382349,
+          "meanBenchmarkNetReturn": -0.008469434394629343,
+          "meanGrossExcess": -0.000492645067787104,
+          "meanNetExcess": -0.0004911693461661649
+        },
+        "KRW-SOL": {
+          "candidateSignalCount": 90,
+          "evaluatedSignalCount": 40,
+          "overlapSkippedCount": 8,
+          "incompleteHoldWindowCount": 9,
+          "benchmarkMissingWindowCount": 33,
+          "meanGrossReturn": -0.0038986996673909284,
+          "meanNetReturn": -0.006882527826150578,
+          "meanBenchmarkGrossReturn": -0.002970294257911012,
+          "meanBenchmarkNetReturn": -0.00595690346133214,
+          "meanGrossExcess": -0.0009284054094799161,
+          "meanNetExcess": -0.0009256243648184363
+        },
+        "KRW-XRP": {
+          "candidateSignalCount": 95,
+          "evaluatedSignalCount": 33,
+          "overlapSkippedCount": 15,
+          "incompleteHoldWindowCount": 1,
+          "benchmarkMissingWindowCount": 46,
+          "meanGrossReturn": -0.0017764533135711416,
+          "meanNetReturn": -0.0047666386755874,
+          "meanBenchmarkGrossReturn": -0.0017848961480348455,
+          "meanBenchmarkNetReturn": -0.004775056219483567,
+          "meanGrossExcess": 0.000008442834463703955,
+          "meanNetExcess": 0.000008417543896165994
+        }
+      }
+    }
+  },
+  "claims": {
+    "statisticalSignificance": "NOT_TESTED",
+    "profitability": "NOT_ESTABLISHED",
+    "executionRealism": "NOT_ESTABLISHED",
+    "pointInTimeIntegrity": "CALLER_TIMESTAMP_ONLY; FEED_RECEIPT_TIME_NOT_VERIFIED",
+    "liveTradingAuthority": "NONE"
+  }
+}

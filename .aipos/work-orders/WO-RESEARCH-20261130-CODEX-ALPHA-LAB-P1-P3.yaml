@@ -171,3 +171,359 @@ progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
   OPEN/Draft and obtain eligible independent non-author review before any
   Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
+
+progress_2026_12_10_x3_predata_evaluator: >-
+  Implemented a frozen, non-confirmatory X3 H-CRT/H-CANDLE evaluator in the
+  existing Alpha Lab scripts tree at 87f00c98c5769522a327f27de7b08998ff720a24.
+  It declares ten hypothesis-market looks, a strict 2026-11-05 UTC cutoff,
+  15 bps per-side theoretical costs, a 12-contiguous-5m-bar hold, and a
+  timestamp-matched five-market equal-weight baseline; results remain
+  EXPLORATION_ONLY with no pass/fail, p-value, promotion, or trade authority.
+  Outputs include the evaluator source SHA-256 and explicitly state that only
+  theoretical candle timestamps are available; feed-receipt time and decision
+  latency are unverified. Focused synthetic validation passes 26/26 across X3
+  (8), X2 detectors (16), and the research-boundary suite (2); scoped ESLint,
+  syntax, and diff checks pass. Runtime, repository-portability,
+  platform-independent-test, and Android-release preflight components pass;
+  AIPOS state-directory tests pass 1/1 and all 973 AIPOS YAML files parse.
+  `pnpm run preflight` could not start because pnpm failed opening its SQLite
+  store and the sandbox could not fetch the package registry. A fresh GitHub
+  check shows main at a1b17042facd66aaacab965a592f37768c6d7472; PR #3456 is
+  merged but its caller-declared label horizon, unavailable net R-multiple, and
+  unsupported same-bar execution limits remain. X1 PR #3460 and X2 PR #3507
+  remain OPEN/Draft; #3507 is mergeable and has no formal review. Draft PR
+  #3511 was opened against the X2 branch from initial head
+  ae1073feaefdc7c62211e341a1ac2ccd460e8a81; GitHub reported it mergeable.
+  At the initial PR check there were no workflow runs, combined statuses, or
+  formal reviews. Keep it Draft and recheck the exact head after this AIPOS
+  update. No real prices,
+  sealed/blind data, order-book values, or Actual PAPER artifacts were read and
+  no study was run. X1's existing coverage report provides 1h discovery data
+  only and has no safe 5m manifest; the work order prohibits a new fetch unless
+  an existing collector covers it. X3 market evaluation therefore remains
+  blocked. P1 and X1/X2 independent gates also remain incomplete. No
+  profitability or strategy-validity improvement is claimed. Exact-head CI
+  and independent review for this X3 implementation are not present.
+
+progress_2026_12_11_x3_exploration_result: >-
+  Parsed the owner-supplied terminal output from the one-shot read-only X3 run
+  and preserved its aggregate/count/hash output in
+  docs/research/alpha-lab-x3-exploration-result-2026-12-10.json, with an
+  interpretation in docs/research/alpha-lab-x3-exploration-report-2026-12-10.md.
+  The run reports no DB mutation or network fetch, uses stored 1m candles
+  before the frozen 2026-11-05 UTC cutoff, derives 5m/1h bars in memory, charges
+  15 bps per side, and evaluates ten fixed hypothesis-market looks. H-CRT has
+  2 evaluated signals: mean net -0.4295%, benchmark net -0.1429%, net excess
+  -0.2866 percentage points. H-CANDLE has 53 evaluated signals: mean net
+  -0.4516%, benchmark net -0.4893%, net excess +0.0376 percentage points; all
+  market-level mean net returns remain negative. The output marks the study
+  EXPLORATION_ONLY, profitability NOT_ESTABLISHED, significance NOT_TESTED,
+  execution realism NOT_ESTABLISHED, and source evidence
+  CALLER_SUPPLIED_CANDLES_UNVERIFIED. Do not tune or rerun this history from
+  this result. Exact-head GitHub recheck: main d1deea7406be5dea86c4700fb5144f07896f4fcc;
+  PR #3511 remains OPEN/Draft at a097e5f8688f62a554a075ef76ba5a03289c69ab
+  against X2 branch head 6f996cd4563539815a13a003b7573ef7c2515995, with no
+  workflow runs at that recheck. X2 PR #3507 was then OPEN/Draft; a later live
+  metadata recheck reports it OPEN/Draft and mergeable=true, still unmerged.
+  No study code changed and no synthetic test was rerun for this record.
+  P1 is incomplete; net R remains UNAVAILABLE, actual label availability
+  remains unverified, and same-bar OHLC is unsupported. Keep PR #3511 Draft;
+  no strategy qualification or profitability improvement is claimed.
+
+progress_2026_12_11_x3_entry_gap_review_correction: >-
+  Independent review of PR #3511 HEAD 809eec947a22da1529dbf158fd945374639d9b4d
+  found that a missing first post-signal 5m bar could silently delay entry to a
+  later existing bar, contrary to the frozen protocol. Added an exact
+  signal-close/entry-open adjacency check; a gap is now counted as an incomplete
+  hold window. Added H-CRT and H-CANDLE regressions. Both regressions failed on
+  the pre-fix evaluator and pass after the fix; the direct X3 synthetic suite
+  passes 10/10. No market data or historical study was rerun. The existing
+  one-shot numbers are preserved as raw history but invalid for
+  protocol-conformant interpretation and strategy selection. Benchmark-missing
+  exclusions are 13/19 H-CRT and 117/230 H-CANDLE; outcome dependence remains
+  unanalyzed. PR #3511 remains OPEN/Draft; exact-head CI and updated independent
+  review are pending. Keep Draft; preserve PAPER_ONLY, ZERO_AUTHORITY,
+  FAIL_CLOSED, liveAuthority=NONE, productionMutationAllowed=false, and
+  aiAuthority=ZERO_AUTHORITY.
+
+progress_2026_12_11_pr3456_review_gate_incident: >-
+  The supplied live review report identifies a merge-control incident on PR
+  #3456: it merged at 2026-12-09T14:08:37Z with zero formal GitHub reviews
+  while a non-author review request was pending. Direct GitHub checks confirm
+  the merged state, zero formal reviews, and that merge commit
+  445589444298fd37ae98998bc5e143d69966029d has the same tree as reviewed PR
+  head 8f5031a83556e072ef927a63ebb98138079da641. The report's code verdict is
+  PASS; no code revert is indicated. Record this as an independent-review gate
+  bypass, not as code approval or evidence that the gate was satisfied. No PR
+  #3456 status or code was changed. Any enforcement follow-up belongs to the
+  repository owner; this record does not authorize changing release controls.
+progress_2026_12_12_x3_data_approver_designation: >-
+  Designated @cinamoncandy (OWNER) as the decision maker for any later,
+  separate X3 data-use decision within this work order's existing research-only
+  bounds. Authority basis: docs/NUSA_GOVERNING_CHARTER.md section 1 identifies
+  OWNER as final authority, including final policy decisions; this is not a
+  data-specific delegation, and no separate X3 data approver or research-data
+  steward is named in this work order or the reviewed governing records.
+  This designation does not authorize data access, import, aggregation, or an
+  experiment. Before any such action, record a separate OWNER decision in this
+  work order and a decision record specifying source/path/provenance/version/
+  manifest or fingerprint, markets, and exact UTC start/end; choose either
+  matching existing 5m and 1h sources or derive both from the same existing
+  1m source. For derivation, state UTC bucket alignment, OHLCV aggregation,
+  missing/incomplete-bar handling, and the fully closed 1h reference's close
+  and availability time. If both routes are authorized, preregister the route
+  comparison plan and result-selection rule before inspecting data. Existing
+  work-order bounds remain in force: research only, real history strictly
+  before 2026-11-05T00:00:00Z, and no new fetch unless the existing collector
+  already covers the source. Any source-custodian or license authorization
+  remains separately required where applicable. Sealed/blind data and Actual
+  PAPER artifacts are excluded. Decision-record owner: Codex, the assignee in
+  this work order. State: APPROVER_DESIGNATED; DATA_USE_NOT_APPROVED.
+
+owner_scope_amendment_2026_12_14_x3b:
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  approval_evidence: "OWNER instructed X3 to proceed, then replied affirmative to the exact X3b scope approval request in chat."
+  status: APPROVED_SCOPE_SOURCE_FINGERPRINT_PENDING
+  applies_to: "One new exploratory X3b run only. The prior frozen X3 protocol and its pre-fix output remain unchanged and are not reused."
+  data_route: "Existing NUSA 1-minute material only; derive both 5-minute signal bars and 1-hour reference bars in memory. No network fetch, external source, or data substitution."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_interval: "[2026-11-05T00:00:00Z, 2026-12-05T00:00:00Z)"
+  temporal_rules: "UTC epoch-aligned buckets; 5m requires exactly five ordered contiguous 1m rows and 1h requires sixty; OHLC=open first/high max/low min/close last; volume=sum; duplicates, gaps, and incomplete buckets are rejected/excluded without interpolation or fill; only fully closed bars are available; an hourly reference is eligible only when its close time is no later than signal close; entry remains the first 5m open strictly after signal close."
+  x3b_limits: "Exploratory descriptive output only; retain frozen signal rules, 15 bps per-side cost, 12 contiguous 5m hold, same-time equal-weight benchmark, and declared 10 looks. No p-values, winner selection, pass/fail, eligibility, promotion, or trade authority."
+  source_gate: "Before OHLCV rows are read, record exact existing dataset/source ID, version, manifest/database fingerprint, provenance limitations, and metadata-only coverage check. If no pre-existing snapshot exactly matches the approved markets and interval, or coverage is incomplete, stop. Do not fetch."
+  scope_amendment: "For this single X3b study, OWNER explicitly authorizes the exact post-cutoff interval above; this supersedes the prior pre-2026-11-05 date bound only for X3b. It does not alter the earlier X3 protocol."
+
+progress_2026_12_14_x3b_source_preflight:
+  status: BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  source_contract: "UPBIT_PUBLIC_CANDLES:minute:1:v1; code-level source fingerprint sha256(UPBIT_PUBLIC_CANDLES:minute:1:v1); expected existing durable SQLite store NUSA_CLOUD_STATE_DB_PATH, table research_dataset_material."
+  source_limit: "The code-level fingerprint identifies the collector contract, not any dataset rows or snapshot. The tracked 1m closes artifact found is dated 2026-10-08 and does not cover the approved X3b interval. No exact existing non-Oracle snapshot/manifest for 2026-11-05 through 2026-12-05 was identified."
+  access: "No OHLCV rows, SQLite database, Oracle host, or external source accessed. No fetch, aggregation, or experiment run."
+  next: "Resume only when an existing non-Oracle 1m snapshot covers the approved markets and exact interval, and its dataset ID/version/fingerprint/provenance/metadata-only coverage are recorded before OHLCV access. Otherwise remain blocked."
+
+progress_2026_12_14_x3b_metadata_source_check:
+  status: BLOCKED_SOURCE_SNAPSHOT_NOT_AVAILABLE_IN_APPROVED_WORKSPACE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  metadata_checked:
+    - "docs/research-data/broad-universe-fetch-manifests-2026-11-24.json: explicitly states hosted-run artifacts are public Upbit 60m candles only; fingerprints do not identify a 1m dataset."
+    - "docs/research-data/history-mining-upbit-60m-manifest-2026-11-23.json: explicitly identifies a 60m source."
+    - "docs/research-data/2026-10-08-upbit-1m-closes.json: tracked 1m closes artifact is outside the approved X3b interval."
+  result: "No matching existing non-Oracle 1m snapshot/manifest for the five approved markets and [2026-11-05T00:00Z, 2026-12-05T00:00Z) was found in repository metadata."
+  access: "Metadata-only files were read; no candle values, SQLite/Oracle database, or workflow artifact ZIP was opened; no network fetch, aggregation, or experiment."
+  resume_condition: "Require an exact pre-existing non-Oracle 1m snapshot covering the approved scope plus its dataset fingerprint and provenance in the work order. Otherwise remain blocked."
+
+
+progress_2026_12_14_x3b_owner_public_fetch_authorization:
+  status: OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH
+  approval_evidence: "After the existing-source blocker and proposed public source were explained, OWNER instructed: 새 수집 (new collection)."
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  decision_commit: c8be2e796ff8ee0ef14f9843b47fd1f1f7965309
+  source: "Upbit public REST minute-candle endpoint https://api.upbit.com/v1/candles/minutes/1; public market OHLCV only, unauthenticated."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_interval: "[2026-11-05T00:00:00Z, 2026-12-05T00:00:00Z); request candle open times only in this half-open interval."
+  limits: "One collection for X3b; paginate at most 200 rows/request, cursor strictly decreasing; honor rate-limit headers; reject duplicates and out-of-range rows; stop on errors, cursor stall, or incomplete coverage. No extra markets/dates, no account/order endpoints, credentials, Oracle, runtime DB, interpolation, or fill."
+  retention: "Preserve raw responses and request metadata outside the repository working tree; record acquiredAt, endpoint/parameters, page and response counts, coverage/gaps, script/transformation SHA256, dataset SHA256 before evaluation."
+  scope: "This explicitly supersedes the previous no-network-fetch condition for this single X3b source only. Signal rules, UTC bucket aggregation, missingness, 15 bps/side, 12 contiguous 5m hold, ten declared looks, equal-weight benchmark, exploratory-only/no-promotion limits remain unchanged."
+  data_status: NOT_FETCHED
+
+
+progress_2026_12_14_x3b_collection_receipt_preregistration:
+  status: OWNER_APPROVED_ONE_BOUNDED_PUBLIC_FETCH_COMPLETE_X3B_EVALUATION_NOT_YET_RUN
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  approval_and_receipt_commit: c2648db1a07cdb36afac75e4b660e8e642380935
+  source: "Upbit public unauthenticated 1m candle REST endpoint; raw response files stored outside Git at /tmp/nusa-x3b-upbit-public. Provider signatures are unavailable; hashes establish reproducibility/integrity only. Fetch client was invoked inline; its source-code hash was not captured (provenance limitation)."
+  acquired_at_utc: "2026-12-13T16:12:28.333454Z (2026-12-14 KST)"
+  dataset_sha256: e46bfe8c55e4330a5af6baf72733d582b2c8fc080eb5ae2367c61586287b3eb1
+  manifest_sha256: f2579e3e7340184c7233e6dd5f87eba99b000bc42a4343e92377b27d14094bba
+  per_market_rows_missing_minute_slots:
+    KRW-BTC: "42891 / 309 of 43200"
+    KRW-ETH: "42783 / 417 of 43200"
+    KRW-NEAR: "39615 / 3585 of 43200"
+    KRW-SOL: "42109 / 1091 of 43200"
+    KRW-XRP: "42896 / 304 of 43200"
+  interval_edges: "All markets first open 2026-11-05T00:00Z and last open 2026-12-04T23:59Z. Missing minute slots are not imputed; absence cannot distinguish no-trade minutes from provider omissions."
+  preregistered_programs:
+    aggregation_script: "aggregate_x3b.py sha256=dff6ca5b1e5dcbac7a3c4773bc59a0504872c83a57875619fbe20f096342a2d5"
+    evaluator: "X3b fork from PR #3511 head 8210ee10cebf4c96bbce1cf6727c048fb82f8d45; distinct X3b identity and end constant only; sha256=5964edcc4013c9f9fefcbe38a533c7c873230cf465d11d6f46d0e9581dd3d5e3"
+    detector: "inherited frozen detector; sha256=11783e360adfe7337947a8e7a195dcaec70e3351fa8e9b204ced83fdb2cb8a39"
+  aggregation_contract: "Epoch UTC buckets; expected 8640 5m and 720 1h per market; require exact contiguous 5/60 constituent rows; OHLC first/max/min/last, volume sum; reject malformed/duplicate/out-of-period rows; omit incomplete buckets without filling. Strict close-before-end applies: bars closing exactly at 2026-12-05T00:00Z excluded. No pre-interval warmup data."
+  evaluation_contract: "Frozen signals, 15 bps per side, 12 contiguous 5m hold, same-time equal-weight baseline, ten fixed looks; descriptive-only, no tuning/p-values/pass-fail/winner selection/promotion/trade authority."
+  raw_data_read_for_evaluation: false
+  next: "Only run the preregistered one-shot X3b aggregation and descriptive evaluation; do not rerun or tune."
+
+
+progress_2026_12_14_x3b_one_shot_result:
+  status: EXPLORATION_ONLY_PROFITABILITY_NOT_ESTABLISHED
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  result_artifact: docs/research/alpha-lab-x3b-exploration-result-2026-12-14.json
+  result_artifact_sha256: 5d176bf90c42b2781e5c45f01f74cbb9684e36eda8418a81c15a6ab5f793918c
+  result_artifact_commit: aa7f5e7cb690f1ed49b17748637c69d26161e9c4
+  aggregation_summary_sha256: f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee
+  complete_buckets:
+    KRW-BTC: "5m 8571/8640; 1h 707/720"
+    KRW-ETH: "5m 8468/8640; 1h 648/720"
+    KRW-NEAR: "5m 6484/8640; 1h 234/720"
+    KRW-SOL: "5m 7936/8640; 1h 438/720"
+    KRW-XRP: "5m 8575/8640; 1h 710/720"
+  H_CRT: "11 candidates; 4 evaluated; 7 benchmark-missing; mean net -0.6302%; benchmark net -0.5546%; excess -0.0756 pp; all evaluated samples from SOL."
+  H_CANDLE: "478 candidates; 178 evaluated; 67 overlap skips; 44 incomplete holds; 189 benchmark-missing; mean net -0.6635%; benchmark net -0.6529%; excess -0.0106 pp; all five market mean net returns negative (BTC -0.6057%, ETH -0.6597%, NEAR -0.8961%, SOL -0.6883%, XRP -0.4767%)."
+  claims: "EXPLORATION_ONLY; significance NOT_TESTED; profitability NOT_ESTABLISHED; execution realism NOT_ESTABLISHED; tradeAuthority NONE. Arithmetic signal averages, not compounded account returns."
+  limitations: "Modeled OHLC and fixed 15 bps/side only; no measured feed-receipt latency, spread/impact, queues, fills or account returns. API source is not cryptographically signed; fetcher source hash not captured. Missing minutes and buckets were not imputed. This result does not qualify or promote a strategy."
+  rerun_or_tune: prohibited
+
+
+owner_decisions_2026_12_14_E1_E4:
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  evidence: "OWNER accepted all four recommendations in chat."
+  status: APPROVED_FOR_X4_PREREGISTRATION_PREPARATION
+  E1: "Keep 0.05 annual family-wise alpha; register H-CRT and H-CANDLE on 2027-01-02 at 0.0125 each (0.025 total allocated)."
+  E2: "Adopt gatekeeping; H-COMBO/H-TFM only after earlier pass or separately preregistered milestone/futility decision."
+  E3: "Offline pinned TimesFM weights on isolated research runner only; CORE must verify licence and exact hash first; no download or external connection authorized by this decision."
+  E4: "Allow historical screening only as declared non-confirmatory exploration with look counts recorded; X3b declared ten fixed hypothesis-market looks and does not count as confirmation."
+  scope: "Unblocks X4 preregistration preparation only. Not itself registration, additional data access, an MDE choice, or permission to read forward data before 2027-01-02."
+  next: "Prepare the X4 preregistration under its own draft PR; do not begin confirmatory collection or evaluation until registered and all required statistical design values are frozen."
+
+
+progress_2026_12_14_x4_prereg_preparation_blocker:
+  status: BLOCKED_POWER_DESIGN_INPUT_AND_X3_EXACT_HEAD_VALIDATION
+  owner_decisions: "E1-E4 accepted by OWNER and recorded in progress_2026_12_14 decisions above."
+  next_step: "X4 requires expected independent/evaluable signal counts, minimum detectable net edge/power, and a preregistered futility boundary before forward data begins on 2027-01-02."
+  current_x3b_output_limit: "The one-shot X3b artifact stores aggregate means/counts, not return dispersion or an MDE. Its one-run/no-rerun restriction remains in force, so an MDE cannot be estimated from that study without a separately authorized, declared historical planning analysis; do not infer a numeric MDE."
+  x3_validation: "PR #3511 remains OPEN/Draft at exact HEAD 00599bae09cd3be3fdff68a19fd7d6a0d42b5e01; no pull_request workflow runs and no formal reviews are present at this head. The exact-head validation/review gate is incomplete."
+  safety: "No confirmatory data read, additional study, TimesFM weight download, registration, promotion, or trading authority. Preserve X3b's exploratory classification."
+  resume: "Proceed with a separate MDE/planning analysis only after its exact data-use/look scope is authorized and preregistered; validate the X3 exact head before any Ready transition."
+
+
+owner_approved_2026_12_14_x3b_power_planning_descriptives:
+  status: APPROVED_ONE_RUN_PREREGISTERED
+  approval_evidence: "OWNER authorized: X3b 자료로 기술통계 1회 승인."
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  preregistration_commit: dc44feb0fb859bc29e00264b8c04526dda05620e
+  input: "Existing X3b aggregate only; aggregation summary sha256=f76b0e1d990d5bf22039f59bb532fc8d64d995704f960fea3f926b9ae6d574ee; no fetch/new source."
+  diagnostic_script_sha256: 7e9879464a707fa9b9c9a878be36ef56bcde806214acfe90b7d722d9ef5ce0dd
+  parent_evaluator: "PR #3511 exact HEAD 31f9d9b2ee6521f1e920c8213e8362aa5aba343e; telemetry-only sample export, no signal/rule/cost/missingness changes."
+  one_time_metrics: "Candidate/evaluated/overlap/incomplete/benchmark-missing counts; event net-excess count/mean/median/sample SD/q05/q95; descriptive market summaries; UTC dates with candidate/evaluated counts; linear projections to 250 24h market-day equivalents marked exploratory/non-predictive."
+  forbidden: "No p-values, winner selection, threshold/parameter changes, repeat/tuning, confirmatory inference, or strategy eligibility."
+  inference_limit: "No account-level P&L or initial risk unit; dependence not established. No valid MDE/power conclusion may be inferred from return dispersion alone."
+  look_count: "Existing ten strategy-market looks remain; this adds two descriptive hypothesis-level planning summaries, no additional strategy candidates and no formal alpha spending."
+  execution_status: NOT_RUN
+
+
+pre_run_amendment_2026_12_14_x3b_planning_diagnostic:
+  status: PREREGISTRATION_AMENDED_BEFORE_EXECUTION
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  amendment_commit: c32c76da93b2e6f7ea11e81019f2a883b81337cf
+  supersedes_unexecuted_script_sha256: 7e9879464a707fa9b9c9a878be36ef56bcde806214acfe90b7d722d9ef5ce0dd
+  diagnostic_script_sha256: 00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556
+  added_predeclared_fields: "UTC signal-close timestamps for frozen candidate events, including skipped/unmatched candidates; number of UTC dates with candidates/evaluable events and event counts per UTC date. No signal rules or return calculations changed."
+  execution_status: NOT_RUN
+
+
+final_pre_run_amendment_2026_12_14_x3b_planning_timestamps:
+  status: PREREGISTRATION_AMENDED_BEFORE_EXECUTION
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  amendment_commit: 29505416d3903df740f90363e90fce12d9047fee
+  supersedes_unexecuted_script_sha256: 00c1bdc5974ff86f140f22f734f2cdf21d3713966d33417534d8d1747790e556
+  diagnostic_script_sha256: 821bb138a7eacfee503f1417b73706b96cfec2b948e56824c8c50949d2ce7e50
+  added_field: "Signal-close timestamp attached to each already-computed outcome sample; timestamp metadata only, no change to signals, metrics, inclusion, or costs."
+  execution_status: NOT_RUN
+
+
+progress_2026_12_14_x3b_power_planning_result:
+  status: DESCRIPTIVES_COMPLETE_MDE_POWER_UNAVAILABLE
+  decision_record: .aipos/decisions/ADR-RESEARCH-20261214-X3B-DATA-SCOPE.md
+  result_artifact: docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json
+  result_sha256: f1c814f7dccc20be8f1a727d1663a9312c6e1685171179fd5eef3e14d6f9619e
+  result_commit: 8b90e845eb0599669de1a5298d2d3cd88af68cc8
+  parity: "Exact equality with prior X3b byHypothesis summaries."
+  H_CRT: "11 candidates/30d; 4 evaluated (all SOL); projected 92 candidates/33 eval per 250d; net excess mean -0.0756 pp, sample SD 0.2279 pp, n=4, q05 -0.2240 pp, q95 +0.1988 pp."
+  H_CANDLE: "478 candidates/30d; 178 evaluated; candidate days 28/30, evaluated days 23/30; projected 3983 candidates/1483 eval per 250d; net excess mean -0.01065 pp, sample SD 0.5917 pp, n=178, q05 -0.9847 pp, q95 +0.6933 pp."
+  projection_limit: "Linear persistence assumption only; descriptive, not a forecast or power estimate."
+  x4_gate: "No account-level P&L or valid initial-risk unit; serial/cross-market dependence unestablished. Thus valid MDE/power unavailable from these data; cannot yet complete X4 preregistration."
+  additional_data_or_analysis: prohibited_without_new_scope
+
+
+handoff_to_main_2026_12_14_x4_economic_measurement_contract:
+  status: REQUEST_RECORDED_BLOCKING_X4
+  reason: "The approved X3b descriptive planning pass gives per-signal OHLC return/excess only; no account-level return, initial risk unit, or dependence-valid sample process. These are shared contracts owned by MAIN, and SUB must not build a duplicate calculator."
+  requested_contract: "Provide the canonical research-consumer contract/version for mapping signal, entry/exit, official fees/spread/slippage/fill assumptions, initial risk denominator where defined, cash/no-trade periods, and time-aligned portfolio/account return into the existing evaluation/e-process path; include missing-data and dependence assumptions plus a minimal synthetic example. Preserve PAPER_ONLY and do not grant order authority."
+  evidence: "X3b planning artifact docs/research/alpha-lab-x3b-power-planning-descriptives-2026-12-14.json; MDE/power remains UNAVAILABLE."
+  next: "Apply the supplied official contract in an X4 preregistration draft; no new data or confirmatory evaluation until exact registered parameters and MDE/power/futility are frozen."
+
+
+progress_2026_12_14_x3_exact_source_synthetic_validation:
+  status: FOCUSED_X3_SYNTHETIC_PASS_FULL_EXACT_HEAD_GATES_PENDING
+  pr_head_at_validation: 6cd358965b4ab361d8fa513e07fb243d4bd93e84
+  evaluator_git_blob_sha: 8c3507d1a663f20ada98dfca44bbd9c603e97180
+  detector_git_blob_sha: 6a42f69a1b52eed5013d8e2293cd10fa70f52457
+  test_git_blob_sha: 1e7162fadaa29dd4595b06dae3c6f69f4365c76d
+  command: "node --test tests/alpha-lab-x3-exploration.test.js"
+  result: "PASS; 1 top-level suite, 0 failed. Exact PR-head source/test bytes were fetched into an isolated temporary directory and run against synthetic fixtures only."
+  changes: "No source changes; no X3b dataset read or evaluation rerun."
+  remaining: "PR #3511 remains OPEN/Draft. No exact-head GitHub Actions runs or formal review were present at the current PR head check; this focused test does not substitute for full CI, independent review, or official acceptance."
+
+
+owner_scope_amendment_2026_12_14_x3_direct_history:
+  decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
+  approval_evidence: "OWNER approved the full, bounded scope in chat after the source, five markets, exact UTC interval, and direct-candle route were presented."
+  status: PARTIAL_ATTEMPT_FAILED_REPLACEMENT_AUTHORIZED_PENDING_INDEPENDENT_REVIEW
+  applies_to: "One separate, descriptive X3 historical exploration only. It does not alter the prior X3b run or authorize X4 confirmation."
+  data_route: "One direct public Upbit 5m plus 60m candle collection; no 1m derivation and no other source."
+  markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
+  utc_open_time_interval: "[2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z)"
+  preregistration: "docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md; reuse X3_EXPLORATION_2026-12-10_V1; exactly 10 declared hypothesis-market looks, frozen signal numeric rules, 15 bps/side modeled cost, 12 contiguous 5m hold, same-time equal-weight benchmark."
+  missingness: "No imputation or synthetic candles; Upbit absent intervals remain unclassified and affected signal/benchmark pairs are excluded."
+  review_gate: "A non-author review must approve the exact preregistration on the exact PR head before retrieval/OHLCV access. Pin and validate the bounded acquisition script SHA before fetch."
+  data_status: PARTIAL_INCOMPLETE_NOT_FOR_EVALUATION
+  prohibited: "No blind/sealed/Actual PAPER data; no 1m derivation; no extra markets/dates; no MDE/power, p-values, winner selection, profitability/eligibility conclusion, promotion, or trade authority."
+
+
+progress_2026_12_14_x3_direct_history_collector_prepared:
+  status: PARTIAL_ATTEMPT_FAILED_REPLACEMENT_AUTHORIZED_PENDING_NONAUTHOR_REVIEW
+  decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
+  acquisition_script: scripts/alpha-lab/fetch-x3-direct-history.js
+  acquisition_script_sha256: 11d460bcac4f02aad40a828528150128d50dc7a899ce1f62fb53a398d08ca366
+  validation: "node --check passed on exact fetched source bytes; mock-only synthetic run passed across all ten market/interval series and checked endpoint/market/window/count bounds plus empty-series fail-closed; no live API call, market data read, or experiment."
+  behavior: "Hard-bounded to the approved direct Upbit 5m/60m endpoints, five markets, and approved half-open interval; no derivation, retries, imputation, or fallback source. Writes outside the repository."
+  gate: "Reviewer approval must apply to the exact preregistration and script at the same exact PR HEAD. No retrieval/OHLCV access before that review."
+  current_pr_head_at_record: e76a24b20df2821bf19eed9506975209d96038a3
+  data_status: PARTIAL_INCOMPLETE_NOT_FOR_EVALUATION
+
+
+progress_2026_12_14_x3_direct_history_replacement_authorization:
+  status: OWNER_APPROVED_REPLACEMENT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW
+  approval_evidence: "OWNER approved one same-scope replacement collection after the first bounded attempt stopped on HTTP 429, conditioned on collector correction and independent review."
+  previous_attempt: "HTTP_ERROR_429; incomplete outside-Git output at /tmp/nusa-x3-direct-history-data-approved. BTC 5m partial file 18265362 bytes sha256=f0c029042e5f009ff72f336bd564da92a9c40a8489c5ee3d9442dc3aba4de6c7; BTC 60m empty file sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. No manifest; preserve and exclude from evaluation."
+  scope: "Unchanged: direct unauthenticated Upbit 5m and 60m candle endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
+  collector: "scripts/alpha-lab/fetch-x3-direct-history.js sha256=871a29ecb27b66bfb8ce3237cbadb488e4e291052b0e9af0b6f88d1ff08ffa2e"
+  regression_test: "tests/alpha-lab-x3-direct-history-fetch.test.js sha256=740e98796efacace37430b12038fe1c15e335f2122deb4cbbc9a5320a998b538; synthetic only."
+  retention_and_rate_policy: "Persist exact full response bytes for in-scope-only pages and HTTP errors; where a success page contains boundary spillover, preserve exact in-scope JSON object byte slices only and discard out-of-window OHLCV bytes without parsing or storing them. Record request/page metadata, selected headers, full-body and retained-artifact hashes, and incomplete manifest on handled failures. Minimum 500 ms between successful pages; wait 1100 ms when remaining-req sec<=1. HTTP errors including 429 stop without retry."
+  validation: "node --check collector PASS; synthetic collector regression 3/3 PASS. No market data read by tests."
+  review_gate: "Require non-author approval of exact PR head including the amended preregistration and pinned collector hash. Keep Draft. No replacement fetch, aggregation, evaluation, or strategy claim before approval."
+  next: "After exact-head independent approval, perform one replacement collection to /tmp/nusa-x3-direct-history-data-replacement; if incomplete or failed, stop. Exclude the first attempt's partial files."
+
+progress_2026_12_14_x3_direct_history_third_attempt_authorization:
+  status: THIRD_ATTEMPT_FAILED_COLLECTION_IO_ERROR
+  approval_evidence: "OWNER approved exactly one new same-scope collection attempt in the active conversation at 2026-12-14T06:47:51Z, after the second attempt failed with HTTP_ERROR_429. No additional source, market, interval, hypothesis, or evaluation is authorized."
+  previous_attempt: "Second attempt stopped on HTTP_ERROR_429 at KRW-BTC 5m page 496. 495 successful pages, 99,000 in-scope rows, no completed series. Incomplete manifest at /tmp/nusa-x3-direct-history-data-replacement sha256=f449c520e97debf86cff5de4c3199c60230c58643964ac5f1533694e7e631b13; 429 response body sha256=afc0174d3df0a98976189bff3ee0f4a19dbd951cafa154396374b71731b7aa40. Preserve; exclude from evaluation and do not combine."
+  scope: "Unchanged direct public unauthenticated Upbit 5m and 60m endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; frozen X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
+  collector_sha256: 65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe
+  regression_test_sha256: 4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803
+  rate_policy: "At least 2000 ms after each successful page; at least 2500 ms when remaining-req sec<=1. Persist HTTP error bytes and metadata, then stop without retry."
+  gate: "Record new script/test hashes and this amendment on the exact PR HEAD. Require non-author approval of that exact HEAD before any new collection."
+  result: "Attempt started 2026-12-14T07:03:49.339Z and ended 2026-12-14T09:11:00.752Z. COLLECTION_INCOMPLETE / COLLECTION_IO_ERROR after the filesystem reached 100% usage (7.9 GB total, 0 bytes available; inode capacity remained available). 3,293 raw page artifacts were retained."
+  manifest: "/tmp/nusa-x3-direct-history-data-third-attempt/manifest.json sha256=f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8; status=COLLECTION_INCOMPLETE; failure market/interval unavailable."
+  completed_series: "KRW-BTC 5m/60m, KRW-ETH 5m/60m, KRW-NEAR 5m/60m; normalizedDatasetSha256=4b6e7d97a93e7e24388a4157681fc29c6fa01f27364ac0c1eff3f85c17c9270b."
+  partial_series: "KRW-SOL_5m.ndjson exists at 14,471,299 bytes but is not listed in the incomplete manifest's partialSeries. Preserve it and all retained raw pages; exclude from evaluation and do not combine with other attempts."
+  evaluation: NOT_RUN
+  next: "Stop. No further collection, retry, aggregation, or evaluation is authorized. Preserve all attempt outputs."
+
+progress_2026_12_14_x3_direct_history_fourth_attempt_authorization:
+  status: OWNER_APPROVED_ONE_ADDITIONAL_ATTEMPT_PENDING_EXACT_HEAD_REVIEW
+  approval_evidence: "OWNER approved additional collection in the active conversation on 2026-12-14 at approximately 09:23 UTC. This authorizes exactly one further same-scope collection only, after this amendment is present on PR #3511 and a non-author approves its exact current HEAD. It does not authorize expanded sources, markets, intervals, derivation, hypotheses, or data evaluation beyond the preregistered descriptive X3 output."
+  source_and_scope: "Unchanged direct public unauthenticated Upbit 5m and 60m endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); frozen X3_EXPLORATION_2026-12-10_V1 and ten fixed looks; no 1m derivation or X3b mixing."
+  prior_attempts: "Preserve all four prior attempt outputs. The first three incomplete attempts remain excluded from evaluation and must not be combined. The latest attempt manifest is /tmp/nusa-x3-direct-history-data-third-attempt/manifest.json sha256=f5791aa2f636b7f3afd049c80cdad14f475a21dae380df404e5a3cfde615eee8. No evaluation was run."
+  collector_and_tests: "Reuse the exact collector and synthetic test hashes pinned in progress_2026_12_14_x3_direct_history_third_attempt_authorization: collector 65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe; test 4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803. Any code or rate-policy change requires new tests and exact-head review."
+  storage_gate: "Before retrieval, verify sufficient free disk for the new output without deleting any prior X3 output or repository WIP. Write only to a new empty outside-repository directory. Preserve all response bytes and incomplete manifest; stop without retry on HTTP or I/O error."
+  review_gate: "Require non-author approval of the exact PR #3511 HEAD containing this amendment and the pinned source/test hashes before any retrieval. No fetch, aggregation, or evaluation before that review is recorded."
+  next: "After the exact-head review, at most one fresh same-scope collection is allowed. If it is incomplete, stop; do not retry or evaluate partial data. If complete, verify integrity and coverage before the already-registered single descriptive evaluation."

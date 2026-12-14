@@ -1,0 +1,24 @@
+current_alpha_lab_x3_exploration_predata_20261210:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_SYNTHETIC_VALIDATED_DATA_BLOCKED
+  branch: codex/wo-research-20261130-alpha-lab-x3-exploration
+  implementation_commit: 87f00c98c5769522a327f27de7b08998ff720a24
+  validation: >-
+    Synthetic tests 26/26 (X3 8, detector 16, boundary 2); scoped ESLint,
+    JavaScript syntax, and diff checks pass. Four direct preflight components,
+    the AIPOS state-directory test (1/1), and parsing of all 973 AIPOS YAML
+    files pass. pnpm run preflight is blocked before script execution by
+    SQLite store open failure and unavailable package-registry fetch.
+  repository_snapshot: >-
+    main=a1b17042facd66aaacab965a592f37768c6d7472; PR #3456 merged with P1
+    limits still open; PR #3460 and #3507 OPEN/Draft. Draft PR #3511 is stacked
+    on X2 PR #3507; its initial head ae1073feaefdc7c62211e341a1ac2ccd460e8a81
+    was mergeable, but no workflows or reviews were reported at that head.
+  blocker: >-
+    Existing X1 coverage records 1h discovery only and no safe 5m manifest.
+    The work order prohibits fetching unless an existing collector covers the
+    required interval. No market study was run.
+  next: >-
+    Confirm an authorized existing 5m source/manifest read-only; otherwise keep
+    X3 evaluation blocked and continue independent P1 work.
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

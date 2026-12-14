@@ -32,7 +32,8 @@ const RESEARCH_ONLY_MODULES = [
   "scripts/lib/walk-forward-multi-market-verifier.js",
   "scripts/lib/parameter-robustness-runner.js",
   "scripts/lib/parameter-robustness-verifier.js",
-  "scripts/alpha-lab/price-action-detectors.js"
+  "scripts/alpha-lab/price-action-detectors.js",
+  "scripts/alpha-lab/x3-exploration.js"
 ];
 const SOURCE_EXTENSIONS = new Set([".cjs", ".js", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -162,7 +163,9 @@ test("boundary guard resolves extensionless and explicit relative research impor
     'const portfolioRunner = require("../../../scripts/lib/walk-forward-multi-market-runner");',
     'const portfolioVerifier = require.resolve("../../../scripts/lib/walk-forward-multi-market-verifier.js", { paths: [] });',
     'const priceAction = require("../../../scripts/alpha-lab/price-action-detectors");',
-    'import { detectCrtRangeEvents } from "../../../scripts/alpha-lab/price-action-detectors.js";'
+    'import { detectCrtRangeEvents } from "../../../scripts/alpha-lab/price-action-detectors.js";',
+    'const x3 = require("../../../scripts/alpha-lab/x3-exploration");',
+    'import { runX3Exploration } from "../../../scripts/alpha-lab/x3-exploration.js";'
   ].join("\n");
 
   assert.deepEqual(findResearchOnlyImports(mutatedSource, importerPath), [
@@ -171,8 +174,10 @@ test("boundary guard resolves extensionless and explicit relative research impor
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-runner.js",
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-verifier.js",
     "apps/desktop/src/candidate.js -> scripts/alpha-lab/price-action-detectors.js",
+    "apps/desktop/src/candidate.js -> scripts/alpha-lab/x3-exploration.js",
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-verifier.js",
-    "apps/desktop/src/candidate.js -> scripts/alpha-lab/price-action-detectors.js"
+    "apps/desktop/src/candidate.js -> scripts/alpha-lab/price-action-detectors.js",
+    "apps/desktop/src/candidate.js -> scripts/alpha-lab/x3-exploration.js"
   ]);
   assert.deepEqual(findResearchOnlyImports(
     '// require("../../../scripts/lib/walk-forward-runner");\nconst note = "scripts/lib/walk-forward-runner.js";',
