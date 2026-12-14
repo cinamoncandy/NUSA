@@ -1,6 +1,6 @@
 current_github_wip_lease_replacement_20261208:
   work_order: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
-  status: READY_FOR_REVIEW_CANDIDATE_DISABLED
+  status: MERGED_DISABLED_KEY_LOSS_RECOVERY_REQUIRED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
   implementation_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a
@@ -23,5 +23,5 @@ current_github_wip_lease_replacement_20261208:
   state_ref_created: false
   bootstrap_marker_created: false
   activation_preflight_run: false
-  next: "Push the current implementation to PR #3492, confirm exact-head CI, then obtain fresh non-author validation. Keep Draft and mutation disabled; activation, bootstrap, claims, and PAPER use remain separately gated."
+  next: "PR #3492 is merged. The configured key does not authenticate the existing state. Continue only under WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY; keep mutation disabled and the state refs intact until that migration is independently reviewed."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

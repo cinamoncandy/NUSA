@@ -1,0 +1,13 @@
+current_github_wip_lease_key_loss_recovery_20261214:
+  work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
+  status: LOCAL_VALIDATED_PENDING_REVIEW_CI
+  branch: codex/wip-key-loss-recovery-20261214
+  base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+  current_state_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
+  current_marker_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
+  current_state_commit_time: "2026-12-13T23:57:01Z"
+  owner_approval: "2026-12-14: separate key-loss migration implementation approved; actual execution, secret replacement, re-enable, and claim remain outside this implementation phase."
+  implementation: "Adds a guarded CLI candidate: exact-head and marker ancestry, 65-minute expiry floor, current preflight, mutation disable, non-force child commit, schema v3 epoch/provenance, and encrypted read-back verification."
+  validation: "Focused migration/WIP/Lease/preflight tests 67/67 PASS; changed-file ESLint 0 warnings; AIPOS YAML, provenance, cross-AI conformance, drift, evidence, safety invariant, architecture, runtime, portability, platform, Android contract, and diff checks PASS. pnpm wrapper could not initialize its store under /home/agent, so all preflight constituents were run directly and passed."
+  next: "Prepare a Draft PR on the exact main SHA and request fresh non-author review. Exact-head CI remains pending. Never execute the migration or replace the secret from this implementation branch."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

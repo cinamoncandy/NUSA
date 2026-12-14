@@ -1,0 +1,76 @@
+id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
+title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
+status: LOCAL_VALIDATED_PENDING_REVIEW_CI
+priority: P0
+owner: codex
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+implementation_branch: codex/wip-key-loss-recovery-20261214
+pull_request: pending_draft_creation
+owner_approval: "2026-12-14: OWNER approved a separate key-loss migration after being told that the original key is not available in the session and that the encrypted state cannot be recovered by replacing the secret. Scope is implementation, tests, and review preparation only."
+objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
+architecture_impact:
+  acknowledged: true
+  analysis: "One-time maintenance CLI for the existing GitHub WIP/Lease state path only. It adds no runtime service, scheduler, authority, or alternate coordination store. Existing state remains immutable history; mutation stays disabled after migration."
+  references:
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+    - .aipos/decisions/ADR-OPS-20261214-WIP-LEASE-KEY-LOSS-RECOVERY.md
+scope:
+  allowed_paths:
+    - scripts/lib/github-wip-lease.js
+    - scripts/github-wip-lease-key-loss-migration.js
+    - tests/github-wip-lease-key-loss-migration.test.js
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+    - .aipos/decisions/ADR-OPS-20261214-WIP-LEASE-KEY-LOSS-RECOVERY.md
+    - .aipos/work-orders/WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY.yaml
+    - .aipos/state.d/current_github_wip_lease_key_loss_recovery_20261214.yaml
+    - .aipos/state.d/current_github_wip_lease_replacement_20261208.yaml
+    - .aipos/handoffs/2026-12-14-github-wip-lease-key-loss-recovery.md
+  includes:
+    - "Read-only plan and explicit apply modes bound to the exact current state SHA and this work-order ID."
+    - "Fresh activation preflight, exact state/marker identity, marker ancestry, canonical one-file tree, and structurally valid ciphertext checks."
+    - "Trusted-clock check requiring state commit age of at least 65 minutes, using the later GitHub author/committer time."
+    - "Disable and verify the environment mutation variable before any ref update; keep it disabled after migration."
+    - "Schema v3 recovery epoch and encrypted provenance, with a fresh state encryption key and no leases or receipts."
+    - "Non-force child commit, exact read-back/decryption verification, unchanged marker, and idempotent retry for the same exact migration parent."
+    - "Synthetic tests for age boundaries, malformed refs/tree/envelopes, failed preflight, CAS failure, mutation gating, confidentiality, and idempotency."
+prohibited:
+  - "running the mutating migration against GitHub before fresh independent review and exact-head validation"
+  - "deleting, resetting, force-updating, or re-bootstraping either coordination ref"
+  - "changing branch protections or weakening environment approval"
+  - "logging, committing, or printing any encryption key, plaintext state, lease details, or request payload"
+  - "enabling mutation after recovery or creating a live WIP claim"
+  - cloudflare_api_or_worker_use
+  - paper_or_live_trading_authority
+state_contract:
+  state_branch: nusa-wip-lease-state
+  bootstrap_marker_branch: nusa-wip-lease-bootstrap
+  previous_state_schema: 2
+  recovery_state_schema: 3
+  state_write: "A new state commit must be a fast-forward child of the exact expected current state SHA. The marker ref is read-only and must remain unchanged."
+  expiration_guard: "GitHub REST Date minus max(commit.author.date, commit.committer.date) must be at least 3,900,000 ms. Any absent, malformed, or future timestamp fails closed."
+  key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key generated locally. The key is not stored by the script or repository. The old state key is not needed or used. The new key must replace the environment secret only after the exact new state has been read back and decrypted locally."
+  idempotency: "Old receipts are unreadable and cannot be copied. The new key must be fresh and different from every previously used key, invalidating every pre-migration encrypted request. A retry is idempotent only for the exact previous state SHA and the directly created recovery child with matching encrypted provenance."
+  state_semantics: "The new schema starts a distinct random epoch with generation 0, no active leases, and no receipts. Recovery provenance preserves the previous SHA, migration ID, and trusted migration time inside the encrypted state."
+  mutation_gate: "NUSA_GITHUB_WIP_LEASE_ENABLED is set to false before a state write and remains false. No claim is created by this work order."
+acceptance_criteria:
+  - "Plan mode performs no writes and reports only non-secret repository metadata."
+  - "Apply mode runs a current PASS preflight and refuses an expected-head mismatch, malformed or missing marker, non-ancestor marker, noncanonical tree/envelope, or lease-expiry window under 65 minutes."
+  - "Apply mode disables and verifies the mutation variable before writing; a failed preflight performs no writes."
+  - "State update is one non-force fast-forward commit whose sole parent is the expected SHA; the marker remains unchanged and the old ciphertext remains in history."
+  - "The new state decrypts with the fresh key, uses schema v3 and a new epoch, carries exact encrypted recovery provenance, and contains no active leases or receipts."
+  - "Old-key request/state envelopes do not decrypt using the new key; no key or plaintext WIP details appear in API write payloads or output."
+  - "Retries cannot create a second migration commit; a CAS conflict leaves the marker untouched and mutation disabled."
+  - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
+  - "The PR remains Draft until independent review; no merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
+validation:
+  local_result: "Focused migration/WIP/Lease/preflight tests: 67/67 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML (1004 files), work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture check (0 findings), evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check PASS."
+  preflight_wrapper: "pnpm run preflight could not start because pnpm attempted to create /home/agent/.local/share/pnpm in the restricted environment. Each constituent command was run directly and passed: check-runtime, validate-repository-portability, validate-platform-independent-tests, validate-android-release-contract, validate-aipos-yaml."
+  commands:
+    - node --test tests/github-wip-lease-key-loss-migration.test.js tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js
+    - pnpm run preflight
+    - pnpm exec eslint scripts/github-wip-lease-key-loss-migration.js scripts/lib/github-wip-lease.js tests/github-wip-lease-key-loss-migration.test.js
+    - git diff --check
+independent_review: fresh_non_author_required
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
