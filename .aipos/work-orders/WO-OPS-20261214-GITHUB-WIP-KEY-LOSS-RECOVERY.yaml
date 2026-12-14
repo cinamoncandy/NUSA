@@ -1,6 +1,6 @@
 id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
 title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
-status: LOCAL_VALIDATED_PENDING_REVIEW_CI
+status: CI_FAILURE_PORTABILITY_DOCS_FIXED_PENDING_REVALIDATION
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
@@ -9,8 +9,8 @@ base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
 implementation_branch: codex/wip-key-loss-recovery-20261214
 pull_request: 3565
 implementation_head: "Resolve from the current PR #3565 head before review or integration."
-exact_head_ci: PENDING_ON_CURRENT_PR_HEAD
-independent_review: PENDING_NON_AUTHOR
+exact_head_ci: PENDING_AFTER_DOC_FIX
+independent_review: PENDING_FRESH_NON_AUTHOR
 owner_approval: "2026-12-14: OWNER approved a separate key-loss migration after being told that the original key is not available in the session and that the encrypted state cannot be recovered by replacing the secret. Scope is implementation, tests, and review preparation only."
 objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
 architecture_impact:
@@ -66,14 +66,14 @@ acceptance_criteria:
   - "Old-key request/state envelopes do not decrypt using the new key; no key or plaintext WIP details appear in API write payloads or output."
   - "Retries cannot create a second migration commit; a CAS conflict leaves the marker untouched and mutation disabled."
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
-  - "The PR remains Draft until independent review; no merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
+  - "Keep the PR open until the new revision's exact-head checks pass and a fresh non-author review is recorded. No merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
 validation:
-  local_result: "Focused migration/WIP/Lease/preflight tests: 68/68 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML (1004 files), work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture check (0 findings), evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check PASS."
-  preflight_wrapper: "pnpm run preflight could not start because pnpm attempted to create /home/agent/.local/share/pnpm in the restricted environment. Each constituent command was run directly and passed: check-runtime, validate-repository-portability, validate-platform-independent-tests, validate-android-release-contract, validate-aipos-yaml."
+  local_result: "Focused migration/WIP/Lease/preflight tests: 68/68 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML, provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture, evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check passed locally."
+  preflight_wrapper: "The package-manager wrapper could not initialize in the restricted agent environment. Each underlying preflight script was run directly and passed."
   commands:
     - node --test tests/github-wip-lease-key-loss-migration.test.js tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js
     - pnpm run preflight
     - pnpm exec eslint scripts/github-wip-lease-key-loss-migration.js scripts/lib/github-wip-lease.js tests/github-wip-lease-key-loss-migration.test.js
     - git diff --check
-independent_review: fresh_non_author_required
+independent_review: fresh_non_author_required_for_current_head
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
