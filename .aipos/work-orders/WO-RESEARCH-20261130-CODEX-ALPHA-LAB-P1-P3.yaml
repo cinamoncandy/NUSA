@@ -483,7 +483,7 @@ progress_2026_12_14_x3_direct_history_collector_prepared:
   decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
   acquisition_script: scripts/alpha-lab/fetch-x3-direct-history.js
   acquisition_script_sha256: 11d460bcac4f02aad40a828528150128d50dc7a899ce1f62fb53a398d08ca366
-  validation: "node --check passed on exact fetched source bytes; empty series fail closed; no live API call, market data read, or experiment."
+  validation: "node --check passed on exact fetched source bytes; mock-only synthetic run passed across all ten market/interval series and checked endpoint/market/window/count bounds plus empty-series fail-closed; no live API call, market data read, or experiment."
   behavior: "Hard-bounded to the approved direct Upbit 5m/60m endpoints, five markets, and approved half-open interval; no derivation, retries, imputation, or fallback source. Writes outside the repository."
   gate: "Reviewer approval must apply to the exact preregistration and script at the same exact PR HEAD. No retrieval/OHLCV access before that review."
   current_pr_head_at_record: e76a24b20df2821bf19eed9506975209d96038a3
