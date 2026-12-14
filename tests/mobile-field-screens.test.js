@@ -116,7 +116,7 @@ test("PAPER body does not repeat the header status band and keeps the read-only 
 test("More title uses the shared screen title, whose still lattice mark sits in the corner", () => {
   const view = fs.readFileSync(path.join(root, "apps/mobile/src/moreMenuView.tsx"), "utf8");
   assert.match(view, /<ScreenTitle title="기록" detail="MORE" \/>/);
-  assert.match(fs.readFileSync(path.join(root, "apps/mobile/src/screenFrame.tsx"), "utf8"), /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still/);
+  assert.match(fs.readFileSync(path.join(root, "apps/mobile/src/screenFrame.tsx"), "utf8"), /<DotSphere live=\{false\} lastMarketEventAt=\{null\}/);
 });
 
 test("PAPER risk and source words are plain Korean and fail closed", () => {

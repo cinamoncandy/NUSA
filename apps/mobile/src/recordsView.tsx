@@ -8,7 +8,7 @@ import type { MoreDestination } from "./navigationContract";
 import { RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { fieldFonts } from "./fieldFonts";
-import { LatticeSphere } from "./latticeSphere";
+import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
 import { glassSurface, readableFont } from "./designSystem";
 
@@ -33,7 +33,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
   return <AiBackdropFrame><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
     <InstrumentHero index="05 / 기록" lines={[{ text: "오늘의" }, { text: "로그" }]} />
     {/* A small lattice sphere in the corner: it never turns (this screen has no health signal, so it must not look like a healthy running system); a fresh heartbeat only keeps it white instead of grey. It lights nothing here. */}
-    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><LatticeSphere decisionCount={null} orderCount={null} live={hb != null} still width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
+    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><DotSphere live={hb != null} lastMarketEventAt={null} width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
     {hb == null || !terrain.hasTrace || row == null ? null : <View style={styles.ridge} testID="records-ridge" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       <SectionLabel left="하루 · 점 하나 = 한 시간" right="눌러서 고르기" />
       {width > 0 ? <HourDial model={terrain} size={Math.min(width, 300)} live={hb != null} reducedMotion={reduced} selectedRow={rowIndex} onSelectRow={pick} testID="records-ridge-graphic" /> : null}
