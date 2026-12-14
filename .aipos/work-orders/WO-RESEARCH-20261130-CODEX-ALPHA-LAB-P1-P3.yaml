@@ -509,7 +509,6 @@ progress_2026_12_14_x3_direct_history_third_attempt_authorization:
   scope: "Unchanged direct public unauthenticated Upbit 5m and 60m endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; frozen X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
   collector_sha256: 65e6c78ccd60dd58d8de9615af7333ead5f1bb0bc779765c376e3f85c8da7efe
   regression_test_sha256: 4b60ca7757b9d997128c3a2e8574fa6aa4ff5be2b2bf6aee8425218fec387803
-  preregistration_sha256_after_hash_pin: f4370afd2fe187c5c6accaaf1cc31ced1020c720febbcf93ec003149ac8e6774
   rate_policy: "At least 2000 ms after each successful page; at least 2500 ms when remaining-req sec<=1. Persist HTTP error bytes and metadata, then stop without retry."
   gate: "Record new script/test hashes and this amendment on the exact PR HEAD. Require non-author approval of that exact HEAD before any new collection."
   next: "After exact-head independent review, make exactly one fresh collection attempt at /tmp/nusa-x3-direct-history-data-third-attempt. If failed or incomplete, stop; no further attempts or evaluation are authorized by this amendment. Preserve/exclude all earlier partial datasets."
