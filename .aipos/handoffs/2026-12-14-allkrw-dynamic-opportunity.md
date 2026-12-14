@@ -13,7 +13,8 @@
 - Added synthetic regressions. The focused test command, JS syntax check, diff check, Python YAML parse, AIPOS drift, work-order index, and research architecture guard passed.
 - The repository YAML validator could not run because js-yaml is not installed in the worktree; no dependency installation was attempted.
 - Independent review of initial PR HEAD 72fc57ae8c2528bc3b782cef1ca86fcc3893613c found P1: M2 ATR included the breakout hour; P2: M3 did not demonstrate liquidity-driven rank change; P2: upstream feature-window/availability proof remains required. Fixed the first two in a successor and added the upstream-proof gate; exact-head re-review pending.
-- Remediation source head 9fa6599683fe3267d476c4044b5d472cb63b92e4 passed the focused synthetic test, syntax, diff, YAML parsing, AIPOS drift, work-order index and research architecture checks. Exact-head CI and independent re-review are pending.
+- Remediation source head 9fa6599683fe3267d476c4044b5d472cb63b92e4 passed the focused synthetic test, syntax, diff, YAML parsing, AIPOS drift, work-order index and research architecture checks.
+- Independent exact-head review of 905e495d9c9ae1660e60c6143d29187235d2f770 passed the scoped synthetic ranker/preregistration with no P0/P1/P2 findings. This is not a formal GitHub review, Audit, Release, data authorization or profitability evidence. Four exact-head workflows succeeded; repository CI and Actual PAPER Runtime Evidence were still running. No Actual PAPER logs or artifacts were opened.
 
 ## Blocker and next permitted step
 
