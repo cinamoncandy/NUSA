@@ -3,6 +3,7 @@
 - Work order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
 - Branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
 - Base main: b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a
+- Draft PR: #3574; current remediation source commit: 9fa6599683fe3267d476c4044b5d472cb63b92e4.
 - Current stage: synthetic M0-M3 signal adapter; no market-data experiment.
 
 ## Completed
@@ -12,6 +13,7 @@
 - Added synthetic regressions. The focused test command, JS syntax check, diff check, Python YAML parse, AIPOS drift, work-order index, and research architecture guard passed.
 - The repository YAML validator could not run because js-yaml is not installed in the worktree; no dependency installation was attempted.
 - Independent review of initial PR HEAD 72fc57ae8c2528bc3b782cef1ca86fcc3893613c found P1: M2 ATR included the breakout hour; P2: M3 did not demonstrate liquidity-driven rank change; P2: upstream feature-window/availability proof remains required. Fixed the first two in a successor and added the upstream-proof gate; exact-head re-review pending.
+- Remediation source head 9fa6599683fe3267d476c4044b5d472cb63b92e4 passed the focused synthetic test, syntax, diff, YAML parsing, AIPOS drift, work-order index and research architecture checks. Exact-head CI and independent re-review are pending.
 
 ## Blocker and next permitted step
 

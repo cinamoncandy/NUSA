@@ -3,6 +3,10 @@ current_allkrw_dynamic_opportunity_20261214:
   work_order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
   branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
   base_main: b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a
+  pull_request:
+    number: 3574
+    state: OPEN_DRAFT
+    head: 9fa6599683fe3267d476c4044b5d472cb63b92e4
   candidate_scope:
     strategies: [M0, M1, M2, M3]
     cadence: hourly_utc
@@ -17,7 +21,7 @@ current_allkrw_dynamic_opportunity_20261214:
     preregistration: docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY.md
     behavior: "Pure point-in-time M0-M3 rank only; complete universe required; fails closed on incomplete/stale/future features; no order, fill, Risk, or PAPER authority."
   validation:
-    focused_synthetic_test: PASS_PREVIOUS_HEAD_REVIEW_FIXES_PENDING_RETEST
+    focused_synthetic_test: PASS_AT_9fa6599683fe3267d476c4044b5d472cb63b92e4
     javascript_syntax: PASS
     git_diff_check: PASS
     python_work_order_yaml_parse: PASS
@@ -31,10 +35,10 @@ current_allkrw_dynamic_opportunity_20261214:
     experiment: NOT_RUN
     status: BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL
   independent_review:
-    head: 72fc57ae8c2528bc3b782cef1ca86fcc3893613c
-    status: CHANGES_REQUESTED
+    initially_reviewed_head: 72fc57ae8c2528bc3b782cef1ca86fcc3893613c
+    status: FINDINGS_REMEDIATED_REVIEW_PENDING
     findings: "P1 M2 ATR window included breakout hour; P2 add liquidity rank-change test; P2 upstream feature window/availability verification remains required before data access."
-    remediation: "M2 ATR corrected to preceding 14 closed hours; synthetic liquidity rank-change test and upstream producer gate added; re-review pending."
+    remediation: "Commit 9fa6599683fe3267d476c4044b5d472cb63b92e4 corrects M2 ATR to preceding 14 closed hours, adds a synthetic liquidity rank-change case, and records the upstream producer proof gate. Exact-head re-review and CI are pending."
   next: "Re-run focused synthetic checks and exact-head review; then freeze evaluation dates, source, point-in-time universe evidence, alternate exit family, multiplicity and pass rule; obtain recorded owner data-scope approval before any market-value access."
   safety:
     PAPER_ONLY: true
