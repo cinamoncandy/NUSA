@@ -466,7 +466,7 @@ progress_2026_12_14_x3_exact_source_synthetic_validation:
 owner_scope_amendment_2026_12_14_x3_direct_history:
   decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
   approval_evidence: "OWNER approved the full, bounded scope in chat after the source, five markets, exact UTC interval, and direct-candle route were presented."
-  status: PREREGISTERED_PENDING_INDEPENDENT_REVIEW
+  status: PARTIAL_ATTEMPT_FAILED_REPLACEMENT_AUTHORIZED_PENDING_INDEPENDENT_REVIEW
   applies_to: "One separate, descriptive X3 historical exploration only. It does not alter the prior X3b run or authorize X4 confirmation."
   data_route: "One direct public Upbit 5m plus 60m candle collection; no 1m derivation and no other source."
   markets: [KRW-BTC, KRW-ETH, KRW-NEAR, KRW-SOL, KRW-XRP]
@@ -474,12 +474,12 @@ owner_scope_amendment_2026_12_14_x3_direct_history:
   preregistration: "docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md; reuse X3_EXPLORATION_2026-12-10_V1; exactly 10 declared hypothesis-market looks, frozen signal numeric rules, 15 bps/side modeled cost, 12 contiguous 5m hold, same-time equal-weight benchmark."
   missingness: "No imputation or synthetic candles; Upbit absent intervals remain unclassified and affected signal/benchmark pairs are excluded."
   review_gate: "A non-author review must approve the exact preregistration on the exact PR head before retrieval/OHLCV access. Pin and validate the bounded acquisition script SHA before fetch."
-  data_status: NOT_COLLECTED
+  data_status: PARTIAL_INCOMPLETE_NOT_FOR_EVALUATION
   prohibited: "No blind/sealed/Actual PAPER data; no 1m derivation; no extra markets/dates; no MDE/power, p-values, winner selection, profitability/eligibility conclusion, promotion, or trade authority."
 
 
 progress_2026_12_14_x3_direct_history_collector_prepared:
-  status: PREREGISTERED_PENDING_NONAUTHOR_REVIEW
+  status: PARTIAL_ATTEMPT_FAILED_REPLACEMENT_AUTHORIZED_PENDING_NONAUTHOR_REVIEW
   decision_record: docs/ALPHA_LAB_X3_DIRECT_HISTORY_PREREG_2026-12-14.md
   acquisition_script: scripts/alpha-lab/fetch-x3-direct-history.js
   acquisition_script_sha256: 11d460bcac4f02aad40a828528150128d50dc7a899ce1f62fb53a398d08ca366
@@ -487,4 +487,17 @@ progress_2026_12_14_x3_direct_history_collector_prepared:
   behavior: "Hard-bounded to the approved direct Upbit 5m/60m endpoints, five markets, and approved half-open interval; no derivation, retries, imputation, or fallback source. Writes outside the repository."
   gate: "Reviewer approval must apply to the exact preregistration and script at the same exact PR HEAD. No retrieval/OHLCV access before that review."
   current_pr_head_at_record: e76a24b20df2821bf19eed9506975209d96038a3
-  data_status: NOT_COLLECTED
+  data_status: PARTIAL_INCOMPLETE_NOT_FOR_EVALUATION
+
+
+progress_2026_12_14_x3_direct_history_replacement_authorization:
+  status: OWNER_APPROVED_REPLACEMENT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW
+  approval_evidence: "OWNER approved one same-scope replacement collection after the first bounded attempt stopped on HTTP 429, conditioned on collector correction and independent review."
+  previous_attempt: "HTTP_ERROR_429; incomplete outside-Git output at /tmp/nusa-x3-direct-history-data-approved. BTC 5m partial file 18265362 bytes sha256=f0c029042e5f009ff72f336bd564da92a9c40a8489c5ee3d9442dc3aba4de6c7; BTC 60m empty file sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. No manifest; preserve and exclude from evaluation."
+  scope: "Unchanged: direct unauthenticated Upbit 5m and 60m candle endpoints; KRW-BTC/ETH/NEAR/SOL/XRP; candle open times [2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z); no 1m derivation; X3_EXPLORATION_2026-12-10_V1, ten fixed looks, descriptive only."
+  collector: "scripts/alpha-lab/fetch-x3-direct-history.js sha256=871a29ecb27b66bfb8ce3237cbadb488e4e291052b0e9af0b6f88d1ff08ffa2e"
+  regression_test: "tests/alpha-lab-x3-direct-history-fetch.test.js sha256=740e98796efacace37430b12038fe1c15e335f2122deb4cbbc9a5320a998b538; synthetic only."
+  retention_and_rate_policy: "Persist exact full response bytes for in-scope-only pages and HTTP errors; where a success page contains boundary spillover, preserve exact in-scope JSON object byte slices only and discard out-of-window OHLCV bytes without parsing or storing them. Record request/page metadata, selected headers, full-body and retained-artifact hashes, and incomplete manifest on handled failures. Minimum 500 ms between successful pages; wait 1100 ms when remaining-req sec<=1. HTTP errors including 429 stop without retry."
+  validation: "node --check collector PASS; synthetic collector regression 3/3 PASS. No market data read by tests."
+  review_gate: "Require non-author approval of exact PR head including the amended preregistration and pinned collector hash. Keep Draft. No replacement fetch, aggregation, evaluation, or strategy claim before approval."
+  next: "After exact-head independent approval, perform one replacement collection to /tmp/nusa-x3-direct-history-data-replacement; if incomplete or failed, stop. Exclude the first attempt's partial files."

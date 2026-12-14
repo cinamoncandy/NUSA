@@ -4,7 +4,7 @@
 
 OWNER approved the complete bounded scope in chat (“전체 범위 승인”) after the exact source, market set, UTC interval, and no-derivation route were presented. This is one exploratory historical X3 run. It is separate from the already-recorded X3b 2026-11 window and from any confirmatory X4 study.
 
-**Data status: NOT COLLECTED — independent review of this preregistration is required before retrieval or OHLCV access.**
+**Data status at initial preregistration: NOT COLLECTED.** The owner-authorized first collection attempt later stopped at HTTP 429; its partial output is not eligible for evaluation. The replacement-attempt status and new exact-head review gate are recorded in the amendment at the end of this document.
 
 ## Approved source and window
 
@@ -54,3 +54,30 @@ Before retrieval, a non-author reviewer must review this exact preregistration o
 - It records page cursors/counts, per-series coverage/missing-slot counts, normalized-row hashes, acquisition timestamps, and its own source hash. NDJSON rows are written newest-first; any downstream evaluator must sort by `openTimeMs` ascending and recheck uniqueness. Missing slots remain unclassified; no zero-volume candles are synthesized.
 
 The data gate remains closed until a non-author review approves the exact preregistration and bounded script at the same exact PR HEAD. Current candidate head when this note was prepared: `e115eff34788d2d604a06d27b50041efc91017c6`.
+
+## Owner-approved replacement collection amendment — 2026-12-14
+
+After the first bounded collection stopped on HTTP 429, OWNER approved one replacement attempt for this same scope, conditioned on collector correction and independent review. This authorizes exactly one new collection attempt after the amended collector is approved on the exact PR HEAD. It does not authorize another source, market, interval, derivation, hypothesis, or evaluation.
+
+### First attempt disposition
+
+- The initial collector terminated on `HTTP_ERROR_429` without retry, as designed.
+- Output remains outside Git at `/tmp/nusa-x3-direct-history-data-approved`.
+- Partial files: `KRW-BTC_5m.ndjson`, 18,265,362 bytes, SHA-256 `f0c029042e5f009ff72f336bd564da92a9c40a8489c5ee3d9442dc3aba4de6c7`; `KRW-BTC_60m.ndjson`, empty, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+- No completion manifest exists. The partial output is preserved but must not be read for signal evaluation, aggregation, or performance analysis. It is not combined with the replacement attempt.
+
+### Replacement collector and retention contract
+
+- Updated collector: `scripts/alpha-lab/fetch-x3-direct-history.js`, SHA-256 `871a29ecb27b66bfb8ce3237cbadb488e4e291052b0e9af0b6f88d1ff08ffa2e`.
+- Synthetic regression test: `tests/alpha-lab-x3-direct-history-fetch.test.js`, SHA-256 `740e98796efacace37430b12038fe1c15e335f2122deb4cbbc9a5320a998b538`.
+- Retain exact response bytes outside Git. If every candle row in a successful page is within the approved interval, retain the exact full response body; if the response includes left-boundary cursor spillover, retain exact JSON byte slices only for in-scope row objects and discard out-of-window OHLCV bytes without parsing or storing them. Retain full HTTP error bodies such as 429. Record the exact request URL/parameters, request and response UTC timestamps, HTTP status, selected non-secret response headers, full-body byte length and opaque SHA-256, retained-artifact byte length/hash, cursor/page order, row count, and normalized per-series hash.
+- Write an incomplete manifest with accumulated page metadata and available response bodies for handled HTTP/parse/API failures. A non-2xx response, including 429, is preserved and then terminates the attempt; do not retry or continue to another series.
+- Request pacing: wait at least 500 ms before the next page after a successful full page; if Upbit's `remaining-req` reports `sec <= 1`, wait at least 1,100 ms. Respect any server limits expressed by those headers. This is a pacing rule, not a retry authorization.
+- The manifest records separate aggregate SHA-256 values for retained source-artifact descriptors and normalized in-scope rows. The response-body digest on a boundary-spillover page is an opaque integrity hash only; out-of-window candle values are not retained. An incomplete attempt remains ineligible for evaluation.
+
+### Replacement attempt gate and status
+
+- The replacement attempt uses only the already-approved direct 5m/60m endpoints, five KRW markets, and `[2021-12-20T00:00:00Z, 2023-07-03T00:00:00Z)`; it excludes the first attempt's partial outputs.
+- The exact script hash above and this amendment must be on the same PR HEAD. A non-author reviewer must review and approve that exact HEAD, including the source, pacing, error behavior, retention, markets, interval, missingness, and frozen output rules, before the replacement fetch.
+- After review, perform exactly one replacement collection to the new empty output directory `/tmp/nusa-x3-direct-history-data-replacement`, outside the repository. If that attempt fails or remains incomplete, stop; no further retry or data analysis is authorized by this amendment.
+- Current status: `OWNER_APPROVED_REPLACEMENT_PENDING_EXACT_HEAD_INDEPENDENT_REVIEW`. No replacement fetch, aggregation, or evaluation has run.
