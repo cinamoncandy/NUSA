@@ -8,8 +8,8 @@
 - State commit time: `2026-12-13T23:57:01Z`.
 - The observed workflow failure was `ENCRYPTED_PAYLOAD_INVALID`, consistent with the state not authenticating under the currently configured key.
 - No GitHub state-ref or secret write was performed by this implementation.
-- Draft PR #3565 is open from `codex/wip-key-loss-recovery-20261214` at head `e8a60af511b39cc2c0b53405f1468ca812dcad16`, based on the verified `main` SHA above.
-- Exact-head CI run `49197290332` and six companion workflows were still running when recorded; a non-author reviewer has not yet been requested or assigned.
+- Draft PR #3565 is open from `codex/wip-key-loss-recovery-20261214`, based on the verified `main` SHA above. Its head changed during AIPOS synchronization, which restarted exact-head CI; resolve the latest SHA and runs from GitHub before review or integration.
+- Exact-head CI and a non-author reviewer are pending.
 
 ## Work in progress
 
