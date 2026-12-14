@@ -49,8 +49,8 @@
 
 ## Remaining gates
 
-- CI and all companion workflows passed on `ec6c220b8101caeabc39164f1a678a768f306e88`. No formal GitHub review is recorded.
-- Advisory exact-head review confirmed the NAV, timezone-offset, and finite-arithmetic fixes, then found that `Date.parse` normalizes impossible dates such as February 30. Added explicit calendar and clock/offset range validation with synthetic regressions; targeted TypeScript compilation passed and the OFI suite passes 7/7. Publish this fix and rerun exact-head CI. The advisory review is not a formal GitHub approval.
+- Exact-head CI 49203849993 and Actual PAPER workflow metadata 49203850006 passed on `004cee3a1e509e56f82b7dd2b91810aa11ec205f`; all four companion workflows also passed. Actual PAPER artifacts/logs were not opened. No formal GitHub review is recorded.
+- Advisory exact-head review confirmed the NAV, timezone-offset, and finite-arithmetic fixes, then found Date.parse normalizes impossible dates such as February 30. Added calendar and clock/offset range validation with synthetic regressions; targeted TypeScript compilation passed and the OFI suite passes 7/7. The correction is published in `004cee3a1e509e56f82b7dd2b91810aa11ec205f`. Advisory evidence is not formal GitHub approval.
 - Required `pnpm run preflight` could not launch its validation script: pnpm failed
   opening its store SQLite database while attempting an automatic dependency install.
   The full preflight subsequently passed as

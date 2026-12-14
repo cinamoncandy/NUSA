@@ -1,6 +1,6 @@
 current_astra_research_contract_20261214:
   work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_PENDING_FORMAL_REVIEW
   branch: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
   base_commit: ea1aaaa3496347d732c66c2a879a8231ba8f75a0
   change: >-
@@ -17,6 +17,7 @@ current_astra_research_contract_20261214:
   validation:
     typecheck: "Targeted TypeScript compile passed for changed OFI module and required evaluator modules."
     tests: "Latest focused run before calendar validation: OFI module, multi-market evaluator/verifier, single-market aggregate and independent verifier: 4/4 test files passed. Calendar validation follow-up: OFI test file 7/7 passed. Prior unchanged PAPER execution-loop 21/21, fill replay 5/5, and order-book execution/quote receipt 2/2 remain applicable to reused execution paths."
+    exact_head: "CI 49203849993 SUCCESS; Actual PAPER workflow 49203850006 SUCCESS; four companion workflows SUCCESS on 004cee3a1e509e56f82b7dd2b91810aa11ec205f. PR Open/Draft; formal GitHub review absent."
     limitations: "Targeted TypeScript compile passed. Full TypeScript project compile remains blocked by missing mobile React/AsyncStorage type dependencies. The default pnpm invocation tried an automatic install and failed on the sandboxed store/registry. The full preflight script subsequently passed with `pnpm --config.verify-deps-before-run=warn run preflight`, using the existing shared dependency tree; pnpm emitted an out-of-sync override warning. All constituent validators passed, including strict AIPOS YAML (994 files). CI preflight also passed on the code HEAD."
     diff_check: PASS
   evidence_scope: >-
@@ -24,9 +25,11 @@ current_astra_research_contract_20261214:
     accounts. No actual market, OFI, sealed, blind-window, or PAPER artifacts were
     fetched or opened. No profitability improvement or production readiness is claimed.
   next: >-
-    Publish calendar-valid timestamp fix to existing Draft PR #3564 and rerun exact-head CI. Keep it Open/Draft. Advisory review is not formal GitHub approval. Obtain an approved sequenced event source and UTC period
-    plus preregistration before real OFI research. No eligible strategy or profitability
-    result is established.
+    Obtain formal non-author independent review on exact head
+    004cee3a1e509e56f82b7dd2b91810aa11ec205f; keep PR #3564 Open/Draft.
+    Exact-head CI and Actual PAPER workflow metadata passed, but there is no
+    strategy eligibility or profitability result. Obtain an approved event source,
+    UTC period, and preregistration before real OFI research.
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   liveAuthority: NONE
   productionMutationAllowed: false
