@@ -17,8 +17,9 @@ The added regression checks malformed, empty, and lowercase sides and verifies v
 - AIPOS YAML (1004 files), drift, work-order provenance, and cross-AI conformance: passed.
 - `git diff --check`: passed.
 - Targeted `tsc` reached three TS2352 errors in unchanged `packages/storage` files (`evolutionLearningLedger.ts:186`, `researchCandleStore.ts:247,257`); no diagnostic referenced a changed file.
-- Exact-head CI run [49184296356](https://github.com/cinamoncandy/NUSA/actions/runs/49184296356) passed for implementation SHA `7ad1f7dfce539f385ce90c7a071e8bb1bf98a441`.
-- Public-market PAPER runtime evidence run [49184296462](https://github.com/cinamoncandy/NUSA/actions/runs/49184296462) passed on the same SHA; artifact ID `16705322156`.
+- Exact-head CI run [49185334445](https://github.com/cinamoncandy/NUSA/actions/runs/49185334445), including full repository TypeScript check, passed for PR head `4a8a2b1037bd366ce4cb1efe29b107a9ef08f189`.
+- Public-market PAPER runtime evidence run [49185334377](https://github.com/cinamoncandy/NUSA/actions/runs/49185334377) passed on the same head.
+- A separately invoked narrow TypeScript command produced three diagnostics in unchanged storage files; the full CI TypeScript check passed and reported none in this change.
 - Independent review remains pending; the PR remains Draft.
 
 ## Next

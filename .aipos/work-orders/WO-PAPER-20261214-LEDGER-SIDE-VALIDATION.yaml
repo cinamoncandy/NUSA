@@ -59,9 +59,9 @@ validation_record:
   focused_and_legacy_tests: "PASS 7/7: new side-validation tests 2/2 and legacy PAPER accounting recovery tests 5/5."
   preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS status/YAML."
   aipos: "PASS: YAML 1004 files, architecture/AIPOS drift, work-order provenance, cross-AI conformance."
-  typecheck: "BLOCKED_BY_UNRELATED_EXISTING_ERRORS: three TS2352 diagnostics in unchanged packages/storage/src/evolutionLearningLedger.ts:186 and packages/storage/src/researchCandleStore.ts:247,257; no diagnostic points to changed files."
+  typecheck: "PASS: exact-head CI run 49185334445 completed the full repository TypeScript check successfully on PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189. A separately invoked narrow tsc command reported three TS2352 diagnostics in unchanged storage files; no diagnostic referenced changed files."
   diff_check: PASS
-  exact_head_ci: "PASS for implementation SHA 7ad1f7dfce539f385ce90c7a071e8bb1bf98a441; CI run 49184296356 completed successfully."
-  actual_paper_public_market_runtime: "PASS for implementation SHA 7ad1f7dfce539f385ce90c7a071e8bb1bf98a441; run 49184296462 completed successfully; artifact 16705322156."
+  exact_head_ci: "PASS for PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189; CI run 49185334445 completed successfully."
+  actual_paper_public_market_runtime: "PASS for PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189; run 49185334377 completed successfully."
   independent_review: PENDING
 next: "Keep the PR in Draft pending fresh independent review. Keep PAPER order activation OFF and do not merge outside the governed release path."
