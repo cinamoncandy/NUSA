@@ -1,0 +1,39 @@
+current_allkrw_dynamic_opportunity_20261214:
+  status: SIGNAL_ADAPTER_SYNTHETIC_VALIDATED_DATA_SCOPE_BLOCKED
+  work_order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+  branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
+  base_main: b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a
+  candidate_scope:
+    strategies: [M0, M1, M2, M3]
+    cadence: hourly_utc
+    primary_exit: fixed_60m_only
+    alternate_exits: not_frozen_not_pass_eligible
+  prior_result_reuse:
+    broad_universe_discovery: NO_CANDIDATE; exploratory_only
+    historical_allkrw_holdouts: seen_or_spent; not_reused
+  implementation:
+    signal_adapter: scripts/alpha-lab/dynamic-opportunity-signals.js
+    synthetic_tests: tests/dynamic-opportunity-signals.test.js
+    preregistration: docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY.md
+    behavior: "Pure point-in-time M0-M3 rank only; complete universe required; fails closed on incomplete/stale/future features; no order, fill, Risk, or PAPER authority."
+  validation:
+    focused_synthetic_test: PASS
+    javascript_syntax: PASS
+    git_diff_check: PASS
+    python_work_order_yaml_parse: PASS
+    aipos_architecture_drift: PASS
+    work_order_index: PASS
+    research_architecture_guard: PASS
+    repository_js_yaml_validator: BLOCKED_MISSING_JS_YAML
+  data_access:
+    market_values: NOT_ACCESSED
+    collection_or_aggregation: NOT_AUTHORIZED
+    experiment: NOT_RUN
+    status: BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL
+  next: "Freeze evaluation dates, source, point-in-time universe evidence, alternate exit family, multiplicity and pass rule; obtain independent preregistration review and recorded owner data-scope approval before any market-value access."
+  safety:
+    PAPER_ONLY: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    FAIL_CLOSED: true
