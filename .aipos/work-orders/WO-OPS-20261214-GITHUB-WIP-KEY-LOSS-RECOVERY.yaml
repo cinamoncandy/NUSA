@@ -1,6 +1,6 @@
 id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
 title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
-status: CI_FAILURE_PORTABILITY_DOCS_FIXED_PENDING_REVALIDATION
+status: IN_PROGRESS
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
