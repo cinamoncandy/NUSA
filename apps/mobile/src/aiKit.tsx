@@ -86,24 +86,14 @@ export const GLASS_SPECULAR_X = 0.88;
 export const GLASS_SPECULAR_MAX_R = 120;
 
 export function GlassEdge({ radius }: { readonly radius: number }) {
+  // 구체B (owner 2026-12-13, "리퀴드글라스 없애"): no sheen, specular catch, streak or lower rim any more. A card is one quiet hairline with a faint
+  // lit line along its top edge (the mock's glass-card rhythm). The name and the call sites stay so every card keeps the same edge.
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
     {size.width < 8 || size.height < 8 ? null : <Canvas style={{ width: size.width, height: size.height }}>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
-      </RoundedRect>
-      {/* Liquid glass: a specular catch in the top right corner (never behind the label at the top left) and a soft diagonal light streak. */}
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={Math.min(size.height - 1, size.height * 0.55)} r={radius}>
-        <RadialGradient c={vec(size.width * GLASS_SPECULAR_X, 0)} r={Math.min(GLASS_SPECULAR_MAX_R, Math.max(40, size.width * 0.35))} colors={[aiIslandPalette.glassSpecular, "transparent"]} />
-      </RoundedRect>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
-        <LinearGradient start={vec(size.width * 0.3, 0)} end={vec(size.width * 0.7, size.height)} colors={["transparent", aiIslandPalette.glassStreak, "transparent"]} positions={[0.35, 0.5, 0.65]} />
-      </RoundedRect>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
-        <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
-      </RoundedRect>
-      <RoundedRect x={1.5} y={1.5} width={size.width - 3} height={size.height - 3} r={Math.max(0, radius - 1)} style="stroke" strokeWidth={1}>
-        <LinearGradient start={vec(0, size.height)} end={vec(size.width, size.height)} colors={["transparent", aiIslandPalette.glassRimLow, "transparent"]} positions={[0, 0.5, 1]} />
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1} color={aiIslandPalette.glassEdge} />
+      <RoundedRect x={radius} y={0.5} width={Math.max(0, size.width - radius * 2)} height={1} r={0.5}>
+        <LinearGradient start={vec(radius, 0)} end={vec(size.width - radius, 0)} colors={["transparent", aiIslandPalette.glassEdgeLit, "transparent"]} />
       </RoundedRect>
     </Canvas>}
   </View>;
