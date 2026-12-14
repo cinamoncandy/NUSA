@@ -141,3 +141,27 @@ export function scanY(seconds: number): number {
 export function scanLight(ry: number, seconds: number): number {
   return Math.exp(-((ry - scanY(seconds)) ** 2) / 0.006);
 }
+
+/** Latitudes (radians) of the faint parallels drawn on the sphere (구체B mock: five quiet lines). */
+export const DOT_LATITUDES: readonly number[] = Object.freeze([-1.0, -0.5, 0, 0.5, 1.0]);
+/** Points of one parallel, front half only is drawn by the caller (z > 0). Deterministic. */
+export function parallelPoints(lat: number, steps = 48): readonly V3[] {
+  const out: V3[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const th = (i / steps) * Math.PI * 2;
+    out.push([Math.cos(lat) * Math.cos(th), Math.sin(lat), Math.cos(lat) * Math.sin(th)]);
+  }
+  return out;
+}
+
+/** 70 specks of dust on a loose shell around the sphere (구체B mock), deterministic so every frame and every device agree. */
+export const DOT_DUST: readonly V3[] = Object.freeze((() => {
+  let seed = 20261214;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const out: V3[] = [];
+  for (let i = 0; i < 70; i += 1) {
+    const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, r = 1.3 + rnd() * 0.5, s = Math.sqrt(1 - u * u);
+    out.push([r * s * Math.cos(th), r * u, r * s * Math.sin(th)]);
+  }
+  return out;
+})());
