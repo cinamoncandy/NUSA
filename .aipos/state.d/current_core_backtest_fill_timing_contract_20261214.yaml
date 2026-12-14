@@ -12,9 +12,9 @@ current_core_backtest_fill_timing_contract_20261214:
     productionMutationAllowed: false
     aiAuthority: ZERO_AUTHORITY
   implementation: "Core DSL report schema v2 binds NEXT_OBSERVATION_CLOSE_V1; close-derived entry/exit decisions execute at the next supplied observation close, terminal signals remain UNFILLED, same-close post-entry OHLC is not used for exit triggers, and serialized reports fail closed on incompatible timing metadata. Optimizer run identity includes the execution model."
-  validation: "28 focused Core/optimizer/Cloud/report tests passed using a temporary TypeScript source loader, including no same-close re-entry after exit; pnpm preflight passed; architecture and safety validations passed; TypeScript compiler API no-emit check passed for 1496 files; git diff --check passed. Standard tsc CLI attempted to write the repository-wide dist tree and hit workspace ENOSPC, so generated dist was removed."
+  validation: "82 affected Core/optimizer/Cloud/research/mobile tests passed using a temporary TypeScript source loader, including no same-close re-entry after exit and next-close-compatible holdout windows; pnpm preflight passed; architecture and safety validations passed; TypeScript compiler API no-emit check passed for 1496 files; git diff --check passed. Standard tsc CLI attempted to write the repository-wide dist tree and hit workspace ENOSPC, so generated dist was removed."
   dependency: "Draft PR #3546 remains OPEN, behind main, with required CI failures; this work must remain Draft and blocked from merge until its Cloud fail-closed evaluator protections are on main."
   pull_request: 3566
-  head_sha: 4df0c5a36cf393d19ec2c44d25be663f0b2733e8
-  ci: "Exact-head PR checks were started and are still running at handoff."
-  next: "Await exact-head CI and a fresh independent review. Do not mark ready or merge until the #3546 dependency is satisfied."
+  prior_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
+  ci_findings: "coverage-core-0 failed ai-evaluation-engine.test.js because four-candle splits cannot complete delayed entry plus exit; coverage-core-3 failed a test that counted pre-recovery INCONCLUSIVE outcomes as durable completed failures. Both fixture/assertion causes are fixed and the 82-file affected test set passes locally."
+  next: "Push the validated CI repairs, inspect the resulting exact-head CI, then obtain a fresh independent review. Keep Draft and blocked from merge until #3546 is satisfied."

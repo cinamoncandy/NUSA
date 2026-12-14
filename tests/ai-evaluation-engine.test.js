@@ -15,7 +15,7 @@ function strategy() {
   return validated.strategy;
 }
 function candles() {
-  const window = [candle(1_000, 90), candle(2_000, 105), candle(3_000, 111, 112, 110), candle(4_000, 90)];
+  const window = [candle(1_000, 90), candle(2_000, 105), candle(3_000, 111, 112, 110), candle(4_000, 112), candle(5_000, 118, 118, 116), candle(6_000, 120)];
   return [...window, ...window.map((item) => ({ ...item, timestamp: item.timestamp + 10_000 })), ...window.map((item) => ({ ...item, timestamp: item.timestamp + 20_000 }))];
 }
 function recommendations() {
@@ -32,7 +32,7 @@ function evaluationInput(overrides = {}) {
   const backtest = { candles: candles(), dataset, strategy: value, registry, config: { initialCash: 1_000, feeRate: 0, slippageBps: 0 } };
   const optimizerCore = {
     candles: candles(), dataset, strategy: value, registry, parameterGrid: { entryPrice: [100, 110] },
-    config: { split: { trainSize: 4, validationSize: 4, holdoutSize: 4, stepSize: 4 }, holdout: { minimumClosedTrades: 1, minimumReturn: 0, maximumDrawdown: 0.5, minimumProfitFactor: 1 } }
+    config: { split: { trainSize: 6, validationSize: 6, holdoutSize: 6, stepSize: 6 }, holdout: { minimumClosedTrades: 1, minimumReturn: 0, maximumDrawdown: 0.5, minimumProfitFactor: 1 } }
   };
   const baselineBacktest = replayBacktestForEvaluation({ input: backtest });
   const baselineOptimizer = replayOptimizerForEvaluation({ input: optimizerCore, createRepository: () => new InMemoryStrategyOptimizerRunRepository() });

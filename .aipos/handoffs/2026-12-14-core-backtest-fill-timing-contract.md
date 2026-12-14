@@ -21,11 +21,12 @@ Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
 ## Validation
 
 - Focused Core, optimizer, Cloud evaluator, and report tests: 28 passed using a temporary TypeScript source loader, including same-close re-entry prevention.
+- Extended changed-contract regression set: 82 tests passed. It includes AI evaluation, Cloud research experiment/orchestrator, mobile progress, and gap-fill health tests.
 - `pnpm run preflight`: passed.
 - Architecture and safety checks: passed.
 - TypeScript compiler API no-emit check: passed for 1496 files.
 - `git diff --check`: passed.
-- Exact-head GitHub checks started on PR #3566 and were still running at handoff.
+- Exact-head CI at `1c2a45a9cdbfd6a02fd73cd66612b4c624140e71` exposed two fixture/assertion assumptions: AI evaluation windows were too short to yield delayed fills and exits, and the orchestrator test counted pre-recovery inconclusive observations as completed durable failures. Both were reproduced and corrected locally; the extended affected test set passed afterward. Push these corrections and inspect the new exact-head CI.
 - The standard `tsc` CLI tried writing the repository-wide `dist` tree and hit workspace disk exhaustion. Generated `dist` output was removed; the compiler API check was used to validate types without writes.
 
 ## Merge hold
