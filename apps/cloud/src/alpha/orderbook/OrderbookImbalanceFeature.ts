@@ -70,13 +70,22 @@ export interface OrderbookFlowImbalanceResult {
 export type SequencedOrderbookEvent = OrderbookSnapshot & { readonly receivedAt: string };
 
 const SHA256 = /^[a-f0-9]{64}$/;
-const round = (value: number): number => Math.round(value * 1_000_000_000) / 1_000_000_000;
 const finite = (value: number, label: string): void => {
   if (!Number.isFinite(value)) throw new Error(`${label} must be finite`);
 };
+const round = (value: number): number => {
+  finite(value, "rounded value");
+  if (Math.abs(value) >= 1e21) return value;
+  const rounded = Math.round(value * 1_000_000_000) / 1_000_000_000;
+  finite(rounded, "rounded value");
+  return rounded;
+};
 const parseTime = (value: string, label: string): number => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    throw new Error(`${label} must include an explicit ISO UTC offset`);
+  }
   const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) throw new Error(`${label} must be a valid ISO timestamp`);
+  if (!Number.isFinite(parsed)) throw new Error(`${label} must be a valid ISO timestamp with an explicit UTC offset`);
   return parsed;
 };
 const canonical = (value: unknown): string => {

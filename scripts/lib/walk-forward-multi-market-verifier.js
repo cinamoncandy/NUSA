@@ -11,7 +11,8 @@ const { getVerifiedFamilywiseLookCounts } = require("./alpha-gauntlet-verified-l
 const EQUAL_WEIGHT_BENCHMARK_CONTRACT = "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2";
 const ACCOUNT_RETURN_CONTRACT = Object.freeze({
   contractId: "ALIGNED_RESEARCH_NAV_RETURN_V1",
-  equityBasis: "TIME_ALIGNED_SUM_OF_MARKET_NET_LIQUIDATION_EQUITY",
+  equityBasis: "TIME_ALIGNED_SUM_OF_MARKED_TO_MARKET_NET_EQUITY",
+  terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
   windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
   aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
   externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
@@ -177,7 +178,20 @@ function recomputePortfolioWindow(request, marketWindows, errors, index) {
 
 function meanInterval(values) {
   const count = values.length;
-  const base = { method: "NEWEY_WEST_BARTLETT_NORMAL_95", confidenceLevel: 0.95, minimumTestWindows: 8, zCriticalValue: 1.959963984540054, sampleCount: count, bandwidth: null, standardError: null, lowerBound: null, upperBound: null };
+  const base = {
+    method: "NEWEY_WEST_BARTLETT_NORMAL_95",
+    confidenceLevel: 0.95,
+    minimumTestWindows: 8,
+    zCriticalValue: 1.959963984540054,
+    sampleCount: count,
+    bandwidth: null,
+    standardError: null,
+    tStatisticMethod: "MEAN_DIVIDED_BY_NEWEY_WEST_BARTLETT_STANDARD_ERROR",
+    tStatistic: null,
+    tStatisticUse: "DESCRIPTIVE_ONLY; NO_P_VALUE_OR_PROMOTION_GATE",
+    lowerBound: null,
+    upperBound: null
+  };
   if (count < 8) return { ...base, status: "INSUFFICIENT_TEST_WINDOWS" };
   const mean = sum(values) / count;
   const centered = values.map((value) => value - mean);
@@ -190,8 +204,10 @@ function meanInterval(values) {
   }
   if (!(longRunVariance > 0) || !Number.isFinite(longRunVariance)) return { ...base, status: "NON_POSITIVE_LONG_RUN_VARIANCE", bandwidth };
   const standardError = Math.sqrt(longRunVariance / count);
+  const tStatistic = mean / standardError;
+  if (!Number.isFinite(tStatistic)) return { ...base, status: "NON_FINITE_T_STATISTIC", bandwidth, standardError };
   const margin = base.zCriticalValue * standardError;
-  return { ...base, status: "AVAILABLE", bandwidth, standardError, lowerBound: mean - margin, upperBound: mean + margin };
+  return { ...base, status: "AVAILABLE", bandwidth, standardError, tStatistic, lowerBound: mean - margin, upperBound: mean + margin };
 }
 
 function recomputeAggregate(request, windows, marketResults, errors) {

@@ -5,25 +5,29 @@ current_astra_research_contract_20261214:
   base_commit: ea1aaaa3496347d732c66c2a879a8231ba8f75a0
   change: >-
     Added an independently verified schema-v2 simulated-account NAV-return contract
-    for aligned, covered OOS windows; external cash flows are unsupported and the
-    result cannot be described as actual account performance. Added full best-quote
-    event OFI with price-move contributions, source sequence continuity, monotonic
-    source/received timestamps, and fail-closed rejection of gaps or duplicates.
-    Documented that current Upbit full snapshots carry neither source sequence nor
-    received-at provenance, so they are not eligible for event OFI. No separate
-    execution engine was added.
+    for aligned, covered OOS windows, with terminal liquidation explicitly unmodeled;
+    external cash flows are unsupported and the result cannot be described as actual
+    account performance. Added full best-quote event OFI with explicit-offset timestamp
+    validation, finite derived-value checks, source sequence continuity, and fail-closed
+    rejection of gaps or duplicates. Added a descriptive Newey-West/Bartlett HAC
+    t-statistic to single- and multi-market walk-forward evidence; it has no p-value or
+    promotion role and is independently recomputed. Existing Upbit full snapshots lack
+    required source sequence and received-at provenance, so they remain ineligible for
+    event OFI. No separate execution engine was added.
   validation:
     typecheck: "Targeted TypeScript compile passed for changed OFI module and required evaluator modules."
-    tests: "OFI 4/4; multi-market evaluator/verifier 12/12; PAPER execution-loop 21/21; PAPER fill replay 5/5; paper order-book execution/quote receipt 2/2."
-    limitations: "Full TypeScript project compile reported missing mobile React/AsyncStorage type dependencies. Runtime reconciliation suite had 10/11 passing; its runtime case could not load the unbuilt dist/apps/cloud/src/runtime.js in this isolated checkout."
+    tests: "Latest focused run: OFI module, multi-market evaluator/verifier, single-market aggregate and independent verifier: 4/4 test files passed. Prior unchanged PAPER execution-loop 21/21, fill replay 5/5, and order-book execution/quote receipt 2/2 remain applicable to reused execution paths."
+    limitations: "Targeted TypeScript compile passed. Full TypeScript project compile remains blocked by missing mobile React/AsyncStorage type dependencies. Required pnpm preflight could not start because this environment's pnpm store SQLite database is unavailable and registry access failed. Its constituent runtime, repository-portability, platform-independent, Android, research-architecture, safety-architecture, AI-zero-authority, and strict AIPOS YAML validators passed when run directly; AIPOS YAML covered 994 files."
     diff_check: PASS
   evidence_scope: >-
     Synthetic fixtures only. Existing PAPER tests use in-memory/SQLite synthetic
     accounts. No actual market, OFI, sealed, blind-window, or PAPER artifacts were
     fetched or opened. No profitability improvement or production readiness is claimed.
   next: >-
-    Run exact-head CI and independent review on the implementation PR. Obtain approved
-    sequenced event source and period plus preregistration before real OFI research.
+    Keep the changes local until the required preflight can complete. Then publish only
+    to the existing Draft PR #3564 branch and run exact-head CI and independent review.
+    Obtain an approved sequenced event source and period plus preregistration before
+    real OFI research. No eligible strategy or profitability result is established.
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   liveAuthority: NONE
   productionMutationAllowed: false

@@ -160,7 +160,8 @@ progress_2026_12_14_astra_contract_followup: >-
   On clean latest-main base ea1aaaa3496347d732c66c2a879a8231ba8f75a0, documented and
   wired an explicit schema-v2 simulated account NAV-return contract into the existing
   multi-market runner and verifier. The return basis uses time-aligned summed
-  net-liquidation equity over covered OOS windows, geometrically compounds disjoint
+  marked-to-market net equity over covered OOS windows, with terminal liquidation
+  explicitly unmodeled; it geometrically compounds disjoint
   covered windows, prohibits unsupported external cash flows, and labels results
   simulated rather than actual-account performance. Added the source/design OFI
   contract and a pure existing-module OFI calculator for consecutive best-quote events.
@@ -182,3 +183,25 @@ progress_2026_12_14_astra_contract_followup: >-
   accessed. No profit or operating-readiness claim. Exact-head CI and independent
   review remain pending. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE,
   and productionMutationAllowed=false remain unchanged.
+progress_2026_12_14_astra_contract_review_fixes: >-
+  Reviewed the follow-up implementation against the existing evaluator contract and
+  corrected three reporting/validation gaps: schema-v2 now calls its end-of-window
+  equity marked-to-market and explicitly records terminal liquidation as unmodeled;
+  the existing single- and multi-market HAC mean interval includes a descriptive
+  Newey-West/Bartlett t-statistic, independently recomputed with no p-value or
+  promotion use; event OFI requires explicit UTC offsets and rejects overflow in
+  derived values. Regression coverage includes forged HAC statistics, altered NAV
+  liquidation semantics, timezone-less timestamps, and non-finite derived OFI.
+
+  Latest synthetic validation: four focused test files pass; targeted TypeScript
+  compile and git diff --check pass. Direct repository runtime, portability,
+  platform-independent, Android contract, research architecture, safety architecture,
+  and AI-zero-authority validators pass; strict AIPOS YAML passes for 994 files when
+  run directly with the required process permission. `pnpm run preflight` remains
+  blocked before the script by an unavailable pnpm-store SQLite database and failed
+  package-manager fetch. No market, event-OFI, sealed,
+  blind-window, or Actual PAPER data was accessed. No profitability, strategy
+  eligibility, or operating-readiness claim. Keep changes local pending a successful
+  required preflight; only then update existing Draft PR #3564 and run exact-head CI
+  plus independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
+  liveAuthority=NONE, and productionMutationAllowed=false.

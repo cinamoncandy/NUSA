@@ -20,6 +20,16 @@
   eligible for event OFI. No data was fetched, aggregated, or studied.
 - No Rust rewrite, duplicate order engine, or trading authority was added.
 
+## Review corrections (2026-12-14)
+
+- Corrected the schema-v2 return-basis label to marked-to-market net equity and
+  explicitly records terminal liquidation and its extra sell costs as unmodeled.
+- Added a descriptive Newey-West/Bartlett HAC t-statistic to the existing single- and
+  multi-market mean-return interval; it has no p-value or promotion role, and the
+  independent verifier recomputes it.
+- Event OFI now rejects timestamps without an explicit UTC offset and fails closed if
+  finite source quantities produce non-finite derived contributions or totals.
+
 ## Verification
 
 - Targeted TypeScript compilation passed for the OFI module and evaluator dependencies.
@@ -27,6 +37,11 @@
 - Existing PAPER execution-loop: 21/21; PAPER fill replay: 5/5; paper orderbook
   execution/quote receipt: 2/2.
 - Changed JavaScript syntax checks and `git diff --check` passed.
+- Latest regression run: all 4 changed test files passed, including forged HAC
+  statistic, terminal-liquidation contract, timezone-less timestamp and numeric overflow
+  cases. Targeted TypeScript compile passed.
+- Direct runtime, repository portability, platform-independent, Android contract,
+  research architecture, safety architecture, and AI-zero-authority validators passed.
 - Full project tsc reports missing React and AsyncStorage mobile types. One runtime
   reconciliation test could not load the unbuilt Cloud runtime from this isolated
   checkout; its other 10 tests passed. This is an environment/build-coverage limit,
@@ -35,6 +50,10 @@
 ## Remaining gates
 
 - Exact-head CI and independent non-author review are pending.
+- Required `pnpm run preflight` could not launch its validation script: pnpm failed
+  opening its store SQLite database and fetching its pinned package manager. The
+  full AIPOS YAML validator passes (994 files) when run directly with the required
+  process permission. Keep the follow-up local until preflight is runnable.
 - Real event OFI requires an approved source and UTC period, records with contiguous
   sequence plus event/received/availability timestamps, and a preregistered test plan.
 - Actual account return cannot be inferred from X3b summaries without an approved,

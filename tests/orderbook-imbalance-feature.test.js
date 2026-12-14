@@ -66,3 +66,30 @@ test("refuses OFI replay across missing, duplicate, unordered, or cross-source e
   assert.throws(() => computeOrderbookFlowImbalance([{ ...first, sequence: null }, next]), /event sequence is required/);
   assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, receivedAt: "2026-01-01T00:00:00.050Z" }]), /availability timestamps/);
 });
+
+test("requires explicit timezone offsets for event and availability timestamps", () => {
+  const first = { ...snapshot, capturedAt: "2026-01-01T00:00:00.000Z", receivedAt: "2026-01-01T00:00:00.100Z", sequence: 10 };
+  const next = { ...snapshot, capturedAt: "2026-01-01T00:00:01.000Z", receivedAt: "2026-01-01T00:00:01.100Z", sequence: 11 };
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, capturedAt: "2026-01-01T00:00:01.000" }]), /explicit ISO UTC offset/);
+  assert.throws(() => computeOrderbookFlowImbalance([first, { ...next, receivedAt: "2026-01-01T00:00:01.100" }]), /explicit ISO UTC offset/);
+});
+
+test("rejects non-finite derived OFI even when source quantities are finite", () => {
+  const first = {
+    ...snapshot,
+    capturedAt: "2026-01-01T00:00:00.000Z",
+    receivedAt: "2026-01-01T00:00:00.100Z",
+    sequence: 10,
+    bids: [{ price: 100, quantity: 0 }],
+    asks: [{ price: 101, quantity: 1e308 }]
+  };
+  const next = {
+    ...snapshot,
+    capturedAt: "2026-01-01T00:00:01.000Z",
+    receivedAt: "2026-01-01T00:00:01.100Z",
+    sequence: 11,
+    bids: [{ price: 100, quantity: 1e308 }],
+    asks: [{ price: 101, quantity: 0 }]
+  };
+  assert.throws(() => computeOrderbookFlowImbalance([first, next]), /rounded value must be finite/);
+});

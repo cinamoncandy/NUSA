@@ -58,7 +58,8 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
   assert.equal(result.dataset.marketCount, 2);
   assert.deepEqual(result.windowPlan.accountReturnContract, {
     contractId: "ALIGNED_RESEARCH_NAV_RETURN_V1",
-    equityBasis: "TIME_ALIGNED_SUM_OF_MARKET_NET_LIQUIDATION_EQUITY",
+    equityBasis: "TIME_ALIGNED_SUM_OF_MARKED_TO_MARKET_NET_EQUITY",
+    terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
     windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
     aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
     externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
@@ -303,9 +304,21 @@ test("schema v2 verifier detects altered equal-weight results and portfolio curv
 
 test("schema v2 verifier rejects an altered account-return basis", () => {
   const request = multiMarketRequest();
-  const altered = structuredClone(runWalkForwardRequest(request));
+  const original = runWalkForwardRequest(request);
+  const altered = structuredClone(original);
   altered.windowPlan.accountReturnContract.externalCashFlows = "IGNORED";
   const verification = verifyWalkForwardResult(request, altered);
   assert.equal(verification.status, "FAIL");
   assert.ok(verification.errors.some((message) => message.includes("window plan")));
+
+  const alteredLiquidation = structuredClone(original);
+  alteredLiquidation.windowPlan.accountReturnContract.terminalLiquidation = "INCLUDED";
+  assert.equal(verifyWalkForwardResult(request, alteredLiquidation).status, "FAIL");
+
+  const alteredHacStatistic = structuredClone(original);
+  alteredHacStatistic.aggregate.riskMetrics.meanReturnInterval95Hac.tStatistic += 1;
+  alteredHacStatistic.hashes.aggregateResultSha256 = canonicalHash(alteredHacStatistic.aggregate);
+  const hacVerification = verifyWalkForwardResult(request, alteredHacStatistic);
+  assert.equal(hacVerification.status, "FAIL");
+  assert.ok(hacVerification.errors.some((message) => message.includes("portfolio aggregate metrics do not match independent recomputation")));
 });

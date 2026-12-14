@@ -89,6 +89,11 @@ of individual drawdowns. Sharpe, Sortino, and the HAC interval use the same fixe
 portfolio-window returns described below. This schema remains research-only and does
 not create a new execution engine or promotion path.
 
+The single-market OOS summary also reports a Newey-West/Bartlett HAC t-statistic
+(mean return divided by the same HAC standard error) when at least eight fixed-length
+PASS test windows have positive long-run variance. It is descriptive only: the runner
+does not derive a p-value or use this statistic for selection, significance, or promotion.
+
 ### Account-return interpretation and external cash flows
 
 The schema-v2 portfolio return is a **simulated research-account return** over
@@ -98,6 +103,9 @@ Each window starts with equal allocated initial capital; its return is ending NA
 divided by that window's starting capital, less one. The aggregate compounds those
 covered-window returns geometrically. Fees, spread and slippage are already reflected
 by the existing BacktestEngine/PaperBroker path.
+Open positions at the final observation remain marked to market: no terminal sell,
+liquidation fee, or additional exit slippage is modeled, so ending NAV is not net
+liquidation value.
 
 The request schema has no external deposit or withdrawal field. Its contract therefore
 forbids external cash flows; it does not silently count deposits as investment return
