@@ -49,24 +49,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
     </View>}
     {RECORDS_GROUPS.map((group, g) => <Reveal key={group.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={group.title} right={`${group.items.length}`} />
-      {g === 0 ? <View style={styles.tiles} testID="records-tiles">
-        {group.items.map((item, i) => <View key={item.destination} style={styles.tileCell}><PressScale
-          accessibilityRole="button"
-          accessibilityLabel={`${item.title}, ${item.hint}`}
-          onPress={() => onOpen(item.destination)}
-          style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
-          testID={`more-${item.destination}`}
-        ><GlassEdge radius={glassSurface.radius} />
-          <View style={styles.tileTop}>
-            <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
-            {recordsTileCount(item.destination, heartbeat) == null ? null : <Text style={[fieldFonts.mono, styles.tileCount]} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</Text>}
-          </View>
-          <View>
-            <Text style={styles.tileTitle}>{item.title}</Text>
-            <Text style={[styles.hint, styles.tileHint]}>{item.hint}</Text>
-          </View>
-        </PressScale></View>)}
-      </View> : group.items.map((item) => <PressScale
+      {group.items.map((item) => <PressScale
         accessibilityRole="button"
         accessibilityLabel={`${item.title}, ${item.hint}`}
         key={item.destination}
@@ -74,11 +57,14 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
         testID={`more-${item.destination}`}
       >
+        <GlassEdge radius={glassSurface.radius} />
+        <View style={styles.iconBox}><View style={styles.node} /></View>
         <View style={styles.rowMain}>
           <Text style={styles.rowTitle}>{item.title}</Text>
           <Text style={styles.hint}>{item.hint}</Text>
         </View>
-        <Text style={styles.chevron}>›</Text>
+        {recordsTileCount(item.destination, heartbeat) == null ? null : <Text style={[fieldFonts.mono, styles.tileCount]} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</Text>}
+        <View style={styles.chevron} />
       </PressScale>)}
     </Reveal>)}
     <Text style={styles.footer}>모의투자 전용 · 실거래 잠김 · AI는 의견만</Text>
@@ -140,21 +126,17 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "transparent" },
   content: { paddingBottom: 40, width: "100%", maxWidth: 720, alignSelf: "center" },
   group: { paddingHorizontal: 20, marginTop: 14 },
-  row: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, gap: 12 },
+  // 구체B (mock 기록 list): every entry is a rounded row card with an icon box, title, hint, optional count and a drawn chevron.
+  row: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 10, paddingHorizontal: 14, marginTop: 8, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, gap: 14, overflow: "hidden" },
+  iconBox: { width: 38, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  node: { width: 8, height: 8, borderRadius: 999, borderWidth: 1.2, borderColor: calmColors.text, opacity: 0.85 },
   // The four things that happened sit as a 2x2 grid of tiles (touch target well above 48 px); other groups stay as rows.
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   // PressScale wraps its Pressable in an Animated.View, so the equal-width rule sits on this cell, not on the tile.
-  tileCell: { width: "48%", flexGrow: 1 },
-  tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius, overflow: "hidden" },
   // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
-  tileHint: { minHeight: 34 },
-  tileTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   tileCount: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
-  tileNo: { color: calmColors.muted, fontSize: readableFont(12) },
-  tileTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginBottom: 2 },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { color: calmColors.text, fontSize: readableFont(16) },
   hint: { color: calmColors.muted, fontSize: readableFont(12) },
-  chevron: { color: calmColors.muted, fontSize: 20 },
+  chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, borderColor: calmColors.muted, transform: [{ rotate: "45deg" }], marginRight: 4 },
   footer: { color: calmColors.muted, fontSize: readableFont(12), paddingHorizontal: 20, marginTop: 24 },
 });

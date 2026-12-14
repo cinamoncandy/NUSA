@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-UI-20261214-RECORDS-TAB-LIST
+title: "기록 tab: list row cards instead of 2x2 tiles (구체B mock list)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner phone screenshots: the 기록 tab still showed 2x2 tiles; #3553 had changed the 더보기 list, not this screen."
+scope:
+  - apps/mobile/src/recordsView.tsx
+  - tests (3 source pins)
+change: "Every 기록 entry, including the four 'what happened' ones, is a rounded row card: icon box with a lattice node, title, hint, the real count when there is one, and a drawn chevron. Navigation and counts are unchanged."
+verification: "tsc build; tests/mobile-*.test.js 1015 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."
