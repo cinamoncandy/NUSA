@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectPaperAccounting } from "./paperAccountingLedger.ts";
+import { projectPaperAccounting } from "./paperAccountingLedger";
 import type { PaperFillRecord } from "./paperTradingExecutionLoop.ts";
 
 const fill = (input: Partial<PaperFillRecord> & Pick<PaperFillRecord, "id" | "orderId" | "side" | "quantity" | "price" | "filledAt">): PaperFillRecord => ({
