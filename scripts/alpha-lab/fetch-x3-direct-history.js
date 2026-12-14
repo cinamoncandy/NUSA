@@ -91,6 +91,7 @@ async function fetchSeries(market, series, deps, outDir) {
   let previousOpenTimeMs = null;
   let firstOpenTimeMs = null;
   let lastOpenTimeMs = null;
+  const pageLog = [];
   const seen = new Set();
   const outPath = path.join(outDir, market + "_" + series.label + ".ndjson");
   const stream = fs.createWriteStream(outPath, { flags: "wx", encoding: "utf8" });
@@ -139,6 +140,16 @@ async function fetchSeries(market, series, deps, outDir) {
         retained.push(normalized);
       }
 
+      pageLog.push({
+        page: pageCount,
+        requestedToExclusiveUtc: isoZ(cursor),
+        requestedCount: PAGE_SIZE,
+        responseRows: rows.length,
+        newestOpenTimeMs: parseUtcOpen(rows[0].candle_date_time_utc),
+        oldestOpenTimeMs: oldest,
+        retainedInScopeRows: retained.length
+      });
+
       // Pages are newest-first. Store only approved-window rows; rows before START_MS
       // are boundary spillover needed for Upbit's cursor API and their OHLCV is never read or retained.
       for (const row of retained) await write(JSON.stringify(row) + "\n");
@@ -168,6 +179,7 @@ async function fetchSeries(market, series, deps, outDir) {
     interval: series.label,
     endpoint: basePath,
     pageCount,
+    pages: pageLog,
     returnedInScopeRows: acceptedRows,
     unclassifiedAbsentSlots: expectedSlots - acceptedRows,
     cursorBoundaryRowsExcludedWithoutOHLCRead: outOfWindowRows,
@@ -185,6 +197,7 @@ async function collect({ outDir, fetchImpl = globalThis.fetch, now = () => Date.
   assertOutputOutsideRepository(outDir);
   fs.mkdirSync(outDir, { recursive: false });
   const deps = { fetchImpl, sleep, now };
+  const startedAtUtc = new Date(now()).toISOString();
   const seriesResults = [];
   for (const market of MARKETS) {
     for (const series of SERIES) {
@@ -195,7 +208,9 @@ async function collect({ outDir, fetchImpl = globalThis.fetch, now = () => Date.
     schemaVersion: 1,
     status: "COLLECTION_COMPLETE_REQUIRES_PREREGISTRATION_REVIEW_BEFORE_EVALUATION",
     source: "UPBIT_PUBLIC_UNAUTHENTICATED_CANDLE_API",
+    startedAtUtc,
     acquiredAtUtc: new Date(now()).toISOString(),
+    acquisitionScriptSha256: crypto.createHash("sha256").update(fs.readFileSync(__filename)).digest("hex"),
     openTimeIntervalUtc: { startInclusive: isoZ(START_MS), endExclusive: isoZ(END_MS) },
     markets: [...MARKETS],
     series: seriesResults,
