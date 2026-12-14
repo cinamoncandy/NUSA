@@ -8,6 +8,8 @@ Base: `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`
 
 Draft PR: https://github.com/cinamoncandy/NUSA/pull/3566
 
+Current synchronized branch head: `c06bccef66c8ece75572e24994f233181106276c` (includes main merge parent `4a4d170e52b472768f74a2f05f4d30c290168201`).
+
 Initial reviewed head: `4df0c5a36cf393d19ec2c44d25be663f0b2733e8`
 
 ## Implemented

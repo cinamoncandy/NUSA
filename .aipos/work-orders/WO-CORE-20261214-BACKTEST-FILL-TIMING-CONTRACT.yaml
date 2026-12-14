@@ -69,4 +69,5 @@ prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
 code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
 code_commit_ci: QUEUED
-next: "Finish the main sync on this branch, verify exact-head CI and obtain independent review. Keep PR #3566 Draft; no merge, deployment, or order activation is authorized by this work order."
+main_sync_commit: c06bccef66c8ece75572e24994f233181106276c
+next: "Wait for exact-head CI at c06bccef66c8ece75572e24994f233181106276c and obtain independent review from gatinurshalisa-tech. Keep PR #3566 Draft; no merge, deployment, or order activation is authorized by this work order."
