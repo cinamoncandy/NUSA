@@ -3,7 +3,7 @@ current_core_backtest_fill_timing_contract_20261214:
   status: IN_PROGRESS
   priority: P0
   branch: codex/wo-core-20261214-backtest-fill-timing-contract
-  base_sha: 3a40caae9a23c5c0272bf16a30510c5a192ed20d
+  base_sha: 4a4d170e52b472768f74a2f05f4d30c290168201
   source: OPEN_DRAFT_PR_3546_MAIN_OWNED_FOLLOW_UP
   finding: "Core DSL currently creates a signal and fill using the same candle close/data-through timestamp. Desktop already models first execution on the next observation close and marks a terminal signal UNFILLED/NO_NEXT_OBSERVATION."
   scope: "Versioned PAPER/research-only Core timing contract; no market-data access, strategy promotion, TradePermission, Risk policy, PAPER activation, deployment, or LIVE authority change."
@@ -12,11 +12,11 @@ current_core_backtest_fill_timing_contract_20261214:
     productionMutationAllowed: false
     aiAuthority: ZERO_AUTHORITY
   implementation: "Core DSL report schema v2 binds NEXT_OBSERVATION_CLOSE_V1; close-derived entry/exit decisions execute at the next supplied observation close, terminal signals remain UNFILLED, same-close post-entry OHLC is not used for exit triggers, and serialized reports fail closed on incompatible timing metadata. Optimizer run identity includes the execution model."
-  validation: "82 affected Core/optimizer/Cloud/research/mobile tests passed using a temporary TypeScript source loader, including no same-close re-entry after exit and next-close-compatible holdout windows; pnpm preflight passed; architecture and safety validations passed; TypeScript compiler API no-emit check passed for 1496 files; git diff --check passed. Standard tsc CLI attempted to write the repository-wide dist tree and hit workspace ENOSPC, so generated dist was removed."
-  dependency: "Owner-authorized test-only remediation is limited by the active work order to two PR #3546 test files; no evaluator/coordinator production changes. PR #3566 remains Draft and blocked from merge until #3546 safeguards are merged or independently verified on main."
+  validation: "After syncing #3546 into the local branch, root tsc --noEmit passed; repository build generated 41 MB dist; focused Core/optimizer/Cloud tests passed 31/31 after aligning the terminal no-fill expectation with main's NO_FILLS refusal result; git diff --check passed. Exact-head CI on the resulting branch head and independent review remain outstanding."
+  dependency: "PR #3546 fail-closed evaluator safeguards are merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. Preserve refusal behavior; exact-head CI and independent review remain required."
   pull_request: 3566
   prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
   ci_findings: "coverage-core-0 failed ai-evaluation-engine.test.js because four-candle splits cannot complete delayed entry plus exit; coverage-core-3 failed a test that counted pre-recovery INCONCLUSIVE outcomes as durable completed failures. Both fixture/assertion causes are fixed and the 82-file affected test set passes locally."
   code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
   code_commit_ci: QUEUED
-  next: "Apply only the recorded test-only scope amendment to PR #3546, run both allowed focused tests and exact-head CI, then obtain independent review. Keep both PRs Draft; #3566 remains blocked until #3546 safeguards are merged or independently verified on main."
+  next: "Commit the main sync to the existing PR branch, run exact-head CI and obtain independent review. Keep #3566 Draft."

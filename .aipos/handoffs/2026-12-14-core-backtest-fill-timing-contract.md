@@ -4,7 +4,7 @@
 
 Work order: `WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT`  
 Branch: `codex/wo-core-20261214-backtest-fill-timing-contract`  
-Base: `main` at `3a40caae9a23c5c0272bf16a30510c5a192ed20d`
+Base: `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`
 
 Draft PR: https://github.com/cinamoncandy/NUSA/pull/3566
 
@@ -36,6 +36,6 @@ On 2026-12-14, the repository owner explicitly authorized a narrow test-only rem
 
 ## Merge hold
 
-PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) remains Draft, behind `main`, with required CI failures. Keep this work Draft and blocked from merge until the Cloud evaluator's fail-closed guards are merged or independently verified on `main`. Do not grant candidate-ranking authority based on this Core change alone. Request a fresh independent review and exact-head CI after opening the Draft PR.
+PR #3546 (`fix(research): fail closed on non-executable backtest metrics`) merged into `main` at `4a4d170e52b472768f74a2f05f4d30c290168201`, satisfying the dependency. During local main sync, the only merge conflict was `tests/research-experiment-orchestrator.test.js`; resolution retained main's fail-closed evaluator refusal path and the Core branch's completed-outcome assertion. One terminal-signal expectation was aligned to main's `NO_FILLS` result. The root TypeScript no-emit check passed and focused Core/optimizer/Cloud tests passed 31/31. Keep #3566 Draft until the updated branch receives exact-head CI and independent review.
 
 No deployment, order activation, production mutation, live authority, or protected-main merge was performed.

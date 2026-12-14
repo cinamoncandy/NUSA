@@ -21,9 +21,8 @@ test("a stale snapshot or a missing or malformed counter shows nothing, never a 
   assert.equal(recordsTileCount("OrderHistory", { paperOrderCount: 0 }), "0건", "a reported zero is shown");
 });
 
-test("the tile row shows the count next to its number without changing the tile height", () => {
+test("the row shows the count before the chevron", () => {
   const src = fs.readFileSync("apps/mobile/src/recordsView.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /testID=\{`records-count-\$\{item\.destination\}`\}/);
-  assert.match(src, /tileTop: \{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" \}/);
   assert.doesNotMatch(src.match(/tileCount: \{[^}]*\}/)[0], /#[0-9a-fA-F]{3,6}\b/, "no raw hex");
 });

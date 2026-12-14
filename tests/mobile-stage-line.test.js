@@ -60,3 +60,10 @@ test("with no server values the stage line shows every stage as unknown (—), n
   const src = require("node:fs").readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) :/);
 });
+
+test("구체B (mock 순손익 row): the account value is one quiet row, label left and value right, not a 34 px heading", () => {
+  const src = require("node:fs").readFileSync("apps/mobile/src/instrumentNow.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.match(src, /<Text style=\{styles\.equityLabel\}>평가금액 · 모의투자<\/Text>/);
+  assert.match(src, /equityRow: \{ flexDirection: "row", justifyContent: "space-between"/);
+  assert.doesNotMatch(src, /fontSize: 34/);
+});

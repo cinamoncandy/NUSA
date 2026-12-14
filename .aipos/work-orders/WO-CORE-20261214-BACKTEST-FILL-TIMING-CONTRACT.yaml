@@ -5,11 +5,11 @@ priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
-base_sha: 3a40caae9a23c5c0272bf16a30510c5a192ed20d
+base_sha: 4a4d170e52b472768f74a2f05f4d30c290168201
 branch: codex/wo-core-20261214-backtest-fill-timing-contract
 authority_impact: none
 source: "Main-owned follow-up identified by Draft PR #3546: packages/core/src/optimizer/aiBacktestEngine.ts used the same candle close for signal data-through and fill. Reuse the existing Desktop backtest convention of first execution at the next observation close. A user-authorized test-only exception for PR #3546 is defined in scope_amendment; no Desktop engine or research evaluator production code changes are authorized by that exception."
-dependency: "The PR #3546 test-only exception is limited to scope_amendment. Do not mark this Core change ready for merge or allow it to merge until PR #3546 Cloud evaluator fail-closed safeguards are merged or independently verified on main. The base evaluator permissive fallbacks must not regain candidate-ranking authority merely because Core fills become executable."
+dependency: "PR #3546 Cloud evaluator fail-closed safeguards merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. The prior merge dependency is satisfied. Preserve the evaluator refusal contract and keep this PR Draft pending exact-head CI and independent review."
 scope_amendment:
   date: "2026-12-14"
   authorization: "The repository owner explicitly instructed: 명시해, after the narrow test-remediation scope was presented."
@@ -69,4 +69,4 @@ prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
 code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
 code_commit_ci: QUEUED
-next: "Apply only scope_amendment test changes to PR #3546, run allowed focused tests and exact-head CI, and obtain independent review. Keep both PRs Draft; this Core PR remains blocked until PR #3546 safeguards are merged or independently verified on main."
+next: "Finish the main sync on this branch, verify exact-head CI and obtain independent review. Keep PR #3566 Draft; no merge, deployment, or order activation is authorized by this work order."
