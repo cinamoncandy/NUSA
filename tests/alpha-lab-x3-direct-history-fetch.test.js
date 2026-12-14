@@ -145,7 +145,7 @@ test("collector persists 429 response and an incomplete manifest, then stops wit
   const rawBody = fs.readFileSync(path.join(outDir, record.rawResponseFile));
   assert.equal(rawBody.toString("utf8"), "{\"error\":\"rate limited\"}");
   assert.equal(crypto.createHash("sha256").update(rawBody).digest("hex"), record.retainedArtifactSha256);
-  assert.equal(requestDelayMs(response("", 200, { "remaining-req": "group=candles; sec=1" }).headers), 1100);
+  assert.equal(requestDelayMs(response("", 200, { "remaining-req": "group=candles; sec=1" }).headers), 2500);
   assert.equal(requestDelayMs(response("", 200, { "remaining-req": "group=candles; sec=8" }).headers), MIN_REQUEST_DELAY_MS);
   assert.ok(START_MS < END_MS);
 
