@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints } from "./dotSphereModel";
+import { calmPalette, latticePalette, spherePalette } from "./designSystem";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints, sectorOf, type ReliefSectors } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -12,10 +12,12 @@ const DOTS = fibonacciDots();
  * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
  * No event, no effect. Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, reducedMotion, testID = "now-sphere" }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere" }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
+  /** Hourly counts as heights (구체B, reference image): dots in an hour with decisions rise off the surface in ice, in an hour with orders in pink. Null or flat data lifts nothing. */
+  readonly relief?: ReliefSectors | null;
   readonly width: number;
   readonly reducedMotion: boolean | null;
   readonly testID?: string;
@@ -84,7 +86,10 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
     const groups: { x: number; y: number }[][] = [[], [], []];
     const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
     DOTS.forEach((d, i) => {
-      const q = project(d, yaw, cx, cy, S);
+      const sector = relief == null ? -1 : sectorOf(d);
+      const hOrder = relief == null ? 0 : relief.order[sector] ?? 0, hDecision = relief == null ? 0 : relief.decision[sector] ?? 0;
+      const rise = Math.max(hOrder, hDecision);
+      const q = project(rise > 0 ? [d[0] * (1 + 0.16 * rise), d[1] * (1 + 0.16 * rise), d[2] * (1 + 0.16 * rise)] : d, yaw, cx, cy, S);
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
       for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
@@ -92,6 +97,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
       if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
+      if (rise > 0 && (i % 3) !== 0) { lit.push({ x: q.x, y: q.y, r: (1.1 + 0.9 * rise) * q.k, a: (0.35 + 0.55 * rise) * q.z, c: hOrder >= hDecision ? calmPalette.order : latticePalette.ice }); return; }
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
       groups[i % 3]!.push({ x: q.x, y: q.y });
     });
@@ -152,7 +158,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
     const dust = DOT_DUST.map((v) => project(v, -yaw * 0.6, cx, cy, S)).filter((pq) => pq.z > -0.2).map((pq) => ({ x: pq.x, y: pq.y }));
     return { cx, cy, Rs, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds, parallels, dust };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame, size, live, moving, animate]);
+  }, [frame, size, live, moving, animate, relief]);
 
   const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 서버 신호를 받지 못해 멈춰 있어요";
   const tw = scene.groups.map((_, g) => (animate ? 0.3 + 0.35 * twinkle(g, scene.seconds) : 0.45));
