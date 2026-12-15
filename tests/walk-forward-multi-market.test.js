@@ -56,6 +56,18 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
   assert.equal(searchStartCalls, 1, "the full multi-market request reserves once before its first candidate search");
   assert.equal(result.schemaVersion, 2);
   assert.equal(result.dataset.marketCount, 2);
+  assert.deepEqual(result.windowPlan.accountReturnContract, {
+    contractId: "ALIGNED_RESEARCH_NAV_RETURN_V1",
+    equityBasis: "TIME_ALIGNED_SUM_OF_MARKED_TO_MARKET_NET_EQUITY",
+    terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
+    windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
+    aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
+    externalCashFlows: "REJECTED_UNSUPPORTED_BY_SCHEMA_V2",
+    observationPolicy: "VALID_CANDLE_CLOSES_ONLY; NO_TRADE_IS_VALID; MISSING_OR_DUPLICATE_FAIL_CLOSED",
+    inferenceUse: "DESCRIPTIVE_ONLY; HAC_STATISTICS_ARE_NOT_PROMOTION_OR_SIGNIFICANCE_GATES",
+    mdePowerFutility: "UNAVAILABLE_UNLESS_TIME_AND_MARKET_DEPENDENCE_ARE_JUSTIFIED",
+    scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
+  });
   assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
   assert.equal(result.benchmarks.equalWeightBuyAndHold.contractId, "EQUAL_WEIGHT_BUY_AND_HOLD_WINDOW_V2");
   assert.equal(result.searchAdjustment.familywise.currentDeclaredLookCount, request.parameterGrid.length * request.markets.length);
@@ -152,6 +164,35 @@ test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
   const missingQuote = multiMarketRequest();
   delete missingQuote.markets[0].quoteCurrency;
   assert.ok(runWalkForwardRequest(missingQuote).failures.some((failure) => failure.includes("quoteCurrency")));
+});
+
+test("schema v2 rejects external cash flows instead of ignoring or counting them as return", () => {
+  for (const locateFlow of [
+    (request) => { request.externalCashFlows = []; },
+    (request) => { request.markets[0].cashFlows = []; }
+  ]) {
+    const request = multiMarketRequest();
+    locateFlow(request);
+    let reservations = 0;
+    const result = runMultiMarketWalkForwardRequest(request, { onSearchStart: () => { reservations += 1; } }, () => {
+      throw new Error("cash-flow request must fail before evaluating a market");
+    });
+    assert.equal(result.status, "FAIL");
+    assert.ok(result.failures.some((failure) => failure.includes("external cash flows are unsupported")));
+    assert.equal(reservations, 0, "unsupported flows fail before reserving a research look");
+  }
+
+  const request = multiMarketRequest();
+  const flowRequest = structuredClone(request);
+  flowRequest.markets[1].externalCashFlows = [{ closeTime: 60_000, amount: 1_000 }];
+  const verification = verifyMultiMarketWalkForwardResult(
+    flowRequest,
+    null,
+    { repositoryRoot: path.resolve(__dirname, "..") },
+    () => ({ status: "PASS", errors: [] })
+  );
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("external cash flows are unsupported")));
 });
 
 test("schema v2 records the common quote unit and discloses unequal strategy exposure", () => {
@@ -291,4 +332,25 @@ test("schema v2 verifier detects altered equal-weight results and portfolio curv
   alteredCurve.windows[0].hashes.testEquityCurveSha256 = canonicalHash(alteredCurve.windows[0].test.equityCurve);
   alteredCurve.hashes.marketResultsSha256 = canonicalHash(alteredCurve.markets);
   assert.equal(verifyWalkForwardResult(request, alteredCurve).status, "FAIL");
+});
+
+test("schema v2 verifier rejects an altered account-return basis", () => {
+  const request = multiMarketRequest();
+  const original = runWalkForwardRequest(request);
+  const altered = structuredClone(original);
+  altered.windowPlan.accountReturnContract.externalCashFlows = "IGNORED";
+  const verification = verifyWalkForwardResult(request, altered);
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("window plan")));
+
+  const alteredLiquidation = structuredClone(original);
+  alteredLiquidation.windowPlan.accountReturnContract.terminalLiquidation = "INCLUDED";
+  assert.equal(verifyWalkForwardResult(request, alteredLiquidation).status, "FAIL");
+
+  const alteredHacStatistic = structuredClone(original);
+  alteredHacStatistic.aggregate.riskMetrics.meanReturnInterval95Hac.tStatistic += 1;
+  alteredHacStatistic.hashes.aggregateResultSha256 = canonicalHash(alteredHacStatistic.aggregate);
+  const hacVerification = verifyWalkForwardResult(request, alteredHacStatistic);
+  assert.equal(hacVerification.status, "FAIL");
+  assert.ok(hacVerification.errors.some((message) => message.includes("portfolio aggregate metrics do not match independent recomputation")));
 });

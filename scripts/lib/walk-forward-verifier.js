@@ -289,6 +289,9 @@ function deriveMeanReturnInterval(values) {
     sampleCount: count,
     bandwidth: null,
     standardError: null,
+    tStatisticMethod: "MEAN_DIVIDED_BY_NEWEY_WEST_BARTLETT_STANDARD_ERROR",
+    tStatistic: null,
+    tStatisticUse: "DESCRIPTIVE_ONLY; NO_P_VALUE_OR_PROMOTION_GATE",
     lowerBound: null,
     upperBound: null
   };
@@ -309,12 +312,15 @@ function deriveMeanReturnInterval(values) {
     return { ...interval, status: "NON_POSITIVE_LONG_RUN_VARIANCE", bandwidth };
   }
   const error = Math.sqrt(covarianceSum / count);
+  const tStatistic = average / error;
+  if (!Number.isFinite(tStatistic)) return { ...interval, status: "NON_FINITE_T_STATISTIC", bandwidth, standardError: error };
   const margin = EXPECTED_HAC_Z_95 * error;
   return {
     ...interval,
     status: "AVAILABLE",
     bandwidth,
     standardError: error,
+    tStatistic,
     lowerBound: average - margin,
     upperBound: average + margin
   };
@@ -367,10 +373,10 @@ function verifyAggregateRiskMetrics(request, result, passedWindows, errors) {
   if (actualInterval == null) {
     errors.push("aggregate riskMetrics.meanReturnInterval95Hac is missing");
   } else {
-    for (const key of ["method", "status", "confidenceLevel", "minimumTestWindows", "zCriticalValue", "sampleCount", "bandwidth"]) {
+    for (const key of ["method", "status", "confidenceLevel", "minimumTestWindows", "zCriticalValue", "sampleCount", "bandwidth", "tStatisticMethod", "tStatisticUse"]) {
       if (actualInterval[key] !== expectedInterval[key]) errors.push(`aggregate riskMetrics.meanReturnInterval95Hac.${key} mismatch`);
     }
-    for (const key of ["standardError", "lowerBound", "upperBound"]) {
+    for (const key of ["standardError", "tStatistic", "lowerBound", "upperBound"]) {
       if (!sameMetric(actualInterval[key], expectedInterval[key])) errors.push(`aggregate riskMetrics.meanReturnInterval95Hac.${key} mismatch`);
     }
   }
