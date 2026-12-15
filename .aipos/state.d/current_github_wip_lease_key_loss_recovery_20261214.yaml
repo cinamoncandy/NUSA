@@ -4,7 +4,7 @@ current_github_wip_lease_key_loss_recovery_20261214:
   branch: codex/wip-key-loss-verified-at-20261215
   prior_pull_request: 3565
   pull_request: 3580
-  base_commit: b520a81fa73fd8e51a0081716edd0eb3d8b7e73c
+  base_commit: b96dd635234f21eca84d718fe0966c841a992b32
   local_only_exception: "The initial owner exception was local-only; OWNER subsequently approved remote branch publication and draft PR creation. No merge, migration, secret change, or claim."
   code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
   current_state_ref_snapshot: ee93a0144c914fccad91a497acaaa0954980d255
@@ -12,8 +12,8 @@ current_github_wip_lease_key_loss_recovery_20261214:
   current_state_commit_verified_at: "2026-12-15T02:06:13Z"
   owner_approval: "2026-12-14: key-loss migration implementation approved; live execution, secret replacement, re-enable, and claim remain outside scope. 2026-12-15: owner approved 24-hour local implementation/testing, then explicitly approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded."
   implementation: "Commit ce236f3 on isolated branch codex/wip-key-loss-verified-at-20261215, rebased onto exact current main SHA above. Draft PR #3580 published; GitHub PR is the source of truth for its exact current head. Migration age uses GitHub commit verification metadata verified=true/reason=valid and server-side verification.verified_at; user-controlled author/committer dates are ignored. Regression tests cover backdated dates and invalid/missing/future verification metadata. Migration still requires current preflight, exact head/marker ancestry, mutation disable, non-force child commit, schema-v3 provenance, and encrypted read-back. No merge or migration."
-  validation: "Current isolated branch: migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS; runtime, portability, platform-independent test, and Android release contract checks PASS. Existing lease suite: 36/37 passed; local CLI subprocess blocked by sandbox spawnSync EPERM. Full AIPOS validator work-order status passed but was blocked at git ls-files spawn by sandbox EPERM. Package preflight unavailable because dependencies are not installed. No repository-wide CI or independent review on this local diff."
-  exact_head_ci: IN_PROGRESS
+  validation: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37; local CLI subprocess blocked by sandbox spawnSync EPERM. Prior PR-head CI passed, but the latest main had reverted the guard; this updated merge head requires fresh exact-head CI and review."
+  exact_head_ci: PENDING_MERGED_HEAD
   independent_review: PENDING_NON_AUTHOR
-  next: "Finish local lint/preflight verification if dependencies become available, then hand off this diff for fresh non-author review. The local-only exception forbids push/PR; no migration, secret replacement, mutation re-enable, or claim."
+  next: "Push the latest-main merge head to PR #3580, rerun exact-head CI, refresh the non-author review request, and keep the PR Draft. No merge, migration, secret replacement, mutation re-enable, or claim under current approval."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
