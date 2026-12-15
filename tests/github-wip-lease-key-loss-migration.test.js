@@ -58,6 +58,7 @@ function makeSnapshot(ciphertext = oldCiphertext()) {
       parents: [],
       author: { date: new Date(BASE_TIME).toISOString() },
       committer: { date: new Date(BASE_TIME).toISOString() },
+      verification: { verified: true, reason: "valid", verified_at: new Date(BASE_TIME).toISOString() },
     },
     tree: { sha: TREE_SHA, truncated: false, tree: [{ path: "state.json", type: "blob", mode: "100644", sha: BLOB_SHA }] },
     blob: { encoding: "base64", content: Buffer.from(ciphertext).toString("base64") },
@@ -202,6 +203,52 @@ test("key-loss migration requires a fully expired lease window and canonical cip
   assert.throws(() => validateSnapshot({ ...snapshot, markerIsAncestor: false }, STATE_SHA), /STATE_BOOTSTRAP_MARKER_NOT_ANCESTOR/);
   assert.throws(() => validateSnapshot({ ...snapshot, tree: { ...snapshot.tree, tree: [...snapshot.tree.tree, { path: "extra", type: "blob", mode: "100644", sha: "0".repeat(40) }] } }, STATE_SHA), /STATE_TREE_INVALID/);
   assert.throws(() => validateSnapshot(snapshot, "0".repeat(40)), /STATE_REF_IDENTITY_INVALID/);
+});
+
+test("backdated Git author and committer dates cannot make a recently verified commit appear expired", () => {
+  const snapshot = makeSnapshot();
+  const recentGitDates = new Date(SERVER_NOW - 1_000).toISOString();
+  const oldVerified = {
+    ...snapshot,
+    commit: {
+      ...snapshot.commit,
+      author: { date: recentGitDates },
+      committer: { date: recentGitDates },
+    },
+  };
+  assert.equal(validateSnapshot(oldVerified, STATE_SHA).createdAt, BASE_TIME);
+
+  const recentVerifiedAt = new Date(SERVER_NOW - 1_000).toISOString();
+  const backdated = {
+    ...snapshot,
+    commit: {
+      ...snapshot.commit,
+      author: { date: new Date(BASE_TIME - 10 * LEASE_TTL_MS).toISOString() },
+      committer: { date: new Date(BASE_TIME - 10 * LEASE_TTL_MS).toISOString() },
+      verification: { verified: true, reason: "valid", verified_at: recentVerifiedAt },
+    },
+  };
+  assert.throws(() => validateSnapshot(backdated, STATE_SHA), /STATE_LEASE_WINDOW_NOT_ELAPSED/);
+});
+
+test("lease age requires GitHub verified signature metadata with a valid server timestamp", () => {
+  const snapshot = makeSnapshot();
+  assert.throws(() => validateSnapshot({
+    ...snapshot,
+    commit: { ...snapshot.commit, verification: { ...snapshot.commit.verification, verified: false } },
+  }, STATE_SHA), /STATE_COMMIT_VERIFICATION_INVALID/);
+  assert.throws(() => validateSnapshot({
+    ...snapshot,
+    commit: { ...snapshot.commit, verification: { ...snapshot.commit.verification, reason: "unsigned" } },
+  }, STATE_SHA), /STATE_COMMIT_VERIFICATION_INVALID/);
+  assert.throws(() => validateSnapshot({
+    ...snapshot,
+    commit: { ...snapshot.commit, verification: { ...snapshot.commit.verification, verified_at: "invalid" } },
+  }, STATE_SHA), /STATE_COMMIT_VERIFICATION_TIME_INVALID/);
+  assert.throws(() => validateSnapshot({
+    ...snapshot,
+    commit: { ...snapshot.commit, verification: { ...snapshot.commit.verification, verified_at: new Date(SERVER_NOW + 1).toISOString() } },
+  }, STATE_SHA), /STATE_COMMIT_VERIFICATION_TIME_INVALID/);
 });
 
 test("migration disables the mutation variable, appends one encrypted recovery commit, and preserves marker", async () => {
