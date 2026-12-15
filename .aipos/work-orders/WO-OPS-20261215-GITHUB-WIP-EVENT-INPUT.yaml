@@ -27,7 +27,7 @@ scope:
     - "Exercise only an AES-256-GCM encrypted status request while NUSA_GITHUB_WIP_LEASE_ENABLED=false and verify no API write occurs."
 prohibited:
   - "reading, logging, or printing any configured encryption secret"
-  - "dispatching the real workflow or changing GitHub variables, secrets, environment rules, or coordination refs"
+  - "dispatching the real GitHub WIP/Lease workflow or changing GitHub variables, secrets, environment rules, or coordination refs"
   - "claiming, renewing, or releasing WIP/Lease state"
   - cloudflare_api_or_worker_use
   - paper_or_live_trading_authority
@@ -36,10 +36,10 @@ acceptance_criteria:
   - "An encrypted status request round-trips intact from a synthetic Actions event file and produces a decryptable encrypted status receipt."
   - "Status validation completes with mutation and preflight variables false, and the API test double observes GET requests only."
   - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
-  - "No GitHub workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
+  - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
 validation:
   local_result: "WIP/Lease focused tests 38/38 PASS; workflow authority map and action pins PASS; AIPOS YAML (1024 files), provenance, drift, and cross-AI conformance PASS; runtime, portability, platform-independent test, and Android contract preflight components PASS; changed-file ESLint PASS; syntax and git diff checks PASS. The encrypted status request was read intact from a synthetic Actions event file with mutation and preflight flags false; the API double observed GET requests only."
-  limitation: "No real GitHub dispatch, configured secret access, coordination-ref write, or exact-head CI was performed. Changes remain local pending independent review."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Read-only Deployment Convergence Receipt run 49578239288 succeeded for exact main 9d94550b44445fea0672b09546303504fcc045de. PR #3584 exact-head CI run 49576187908 passed; changes remain Draft pending independent review."
   commands:
     - node --test tests/github-wip-lease.test.js
     - node scripts/validate-aipos-yaml.js

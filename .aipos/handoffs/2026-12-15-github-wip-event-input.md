@@ -18,6 +18,8 @@ Removed direct `${{ inputs.request_envelope }}` assignment from the workflow env
 
 ## Boundaries and next action
 
-No configured secret was read or printed. No real workflow dispatch, coordination-ref write, claim, secret/variable change, mutation enablement, or merge occurred. The implementation is local and needs fresh independent review plus exact-head CI before integration.
+No configured secret was read or printed. No GitHub WIP/Lease workflow dispatch, coordination-ref write, claim, secret/variable change, mutation enablement, or merge occurred. Draft PR #3584 (`4a2b1f723e38c9580aed0a99af74f082bec813d9`) exact-head CI run 49576187908 passed; independent review is still required before marking it ready.
+
+Separately, read-only Deployment Convergence Receipt run 49578239288 passed for exact main `9d94550b44445fea0672b09546303504fcc045de`. This records runtime/distribution convergence only; release provenance remains `RELEASE_PROVENANCE_UNKNOWN` as designed.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
