@@ -69,3 +69,25 @@
 
 Safety remains PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
 `liveAuthority=NONE`, and `productionMutationAllowed=false`.
+
+## 2026-12-15 account-return contract follow-up
+
+- Schema v2 now explicitly rejects request-level and market-level
+  `externalCashFlows`/`cashFlows`; the runner fails before look reservation and the
+  independent verifier rejects the same request shape. This keeps deposits and
+  withdrawals from being silently counted as investment return while flow-adjusted
+  account returns remain unsupported.
+- The hashed return contract states that valid no-trade candle closes are observations,
+  missing/duplicate closes fail closed, HAC summaries are descriptive only, and
+  MDE/power/futility remain unavailable without justified time-series and
+  cross-market dependence.
+- Regression for the runner and independent verifier refusal passes 1/1. JS syntax,
+  diff checks, and all repository preflight components pass, including strict AIPOS
+  YAML. The complete dist-based multi-market test file could not run because compiled
+  `dist` modules are absent from this sparse checkout; the dependency installation
+  attempt hit the environment inode limit and its temporary files were cleaned.
+- Latest main changed paths do not overlap this PR's paths and `git merge-tree`
+  reports no conflict. Preserve the validated base per repository PR-noise policy.
+  PR #3564 remains Open/Draft. Exact-head CI and a fresh non-author review are
+  required for the successor head. No X4 data/experiment, production authority,
+  merge, or deployment.

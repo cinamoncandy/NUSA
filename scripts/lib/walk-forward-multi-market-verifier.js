@@ -15,7 +15,10 @@ const ACCOUNT_RETURN_CONTRACT = Object.freeze({
   terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
   windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
   aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
-  externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
+  externalCashFlows: "REJECTED_UNSUPPORTED_BY_SCHEMA_V2",
+  observationPolicy: "VALID_CANDLE_CLOSES_ONLY; NO_TRADE_IS_VALID; MISSING_OR_DUPLICATE_FAIL_CLOSED",
+  inferenceUse: "DESCRIPTIVE_ONLY; HAC_STATISTICS_ARE_NOT_PROMOTION_OR_SIGNIFICANCE_GATES",
+  mdePowerFutility: "UNAVAILABLE_UNLESS_TIME_AND_MARKET_DEPENDENCE_ARE_JUSTIFIED",
   scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
 });
 const LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
@@ -28,6 +31,12 @@ const POSITION_SIZING_POLICY = "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_N
 
 function unavailableNetRMultiple() {
   return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+}
+
+function hasUnsupportedCashFlowInput(request) {
+  if (Object.hasOwn(request, "externalCashFlows") || Object.hasOwn(request, "cashFlows")) return true;
+  return Array.isArray(request.markets) && request.markets.some((market) => market && typeof market === "object"
+    && (Object.hasOwn(market, "externalCashFlows") || Object.hasOwn(market, "cashFlows")));
 }
 
 function verificationResult(errors, extra = {}) {
@@ -339,6 +348,9 @@ function expectedLookAccounting(marketResults) {
 
 function verifyMultiMarketWalkForwardResult(request, result, options = {}, verifySingleMarket) {
   const errors = [];
+  if (request && typeof request === "object" && hasUnsupportedCashFlowInput(request)) {
+    errors.push("external cash flows are unsupported by schemaVersion 2 and must not be ignored or counted as investment return");
+  }
   if (request == null || request.schemaVersion !== 2 || !Array.isArray(request.markets) || request.markets.length < 2) {
     errors.push("request must declare schemaVersion 2 and at least two markets");
   }

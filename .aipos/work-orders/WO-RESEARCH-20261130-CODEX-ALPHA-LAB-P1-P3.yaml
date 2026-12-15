@@ -224,3 +224,26 @@ progress_2026_12_14_astra_timestamp_calendar_review: >-
   local until published; exact-head CI and formal GitHub review remain pending. No
   event-market, sealed, blind-window, or Actual PAPER artifacts accessed. No
   profitability/eligibility/operating-readiness claim. Safety flags unchanged.
+
+progress_2026_12_15_account_return_flow_refusal: >-
+  Tightened the existing schema-v2 research account-return contract and its
+  independent verifier. Request-level and market-level externalCashFlows/cashFlows
+  inputs now fail before look reservation and are rejected by verification rather
+  than silently ignored. The hashed contract explicitly distinguishes a valid
+  no-trade candle observation from missing/duplicate data, limits HAC output to
+  descriptive use, and keeps MDE/power/futility unavailable without justified time
+  and cross-market dependence. Added a regression covering runner refusal before
+  evaluation and independent verifier refusal. Focused regression passes 1/1;
+  JavaScript syntax and git diff checks pass. Repository preflight passes all
+  components, including strict YAML (994 files), with dependency auto-install set
+  to warn and a temporary js-yaml module path. The complete multi-market suite could
+  not load in this sparse checkout because compiled dist modules are absent; full
+  dependency installation hit the environment inode limit and temporary install
+  files were removed. Exact-head CI and fresh independent review are required.
+  Current main advanced by 150 commits since the PR merge base; changed-path
+  intersection is empty and git merge-tree reports no conflict, so the base was
+  not refreshed solely for non-overlapping main movement. No X4 data or experiment,
+  market/sealed/blind/PAPER artifact, production authority, profitability claim,
+  merge, or deployment. Keep PR #3564 Open/Draft and preserve PAPER_ONLY,
+  ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE, and
+  productionMutationAllowed=false.

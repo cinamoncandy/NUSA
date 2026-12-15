@@ -1,0 +1,21 @@
+current_astra_flow_refusal_20261215:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_REVIEW
+  branch: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  change: >-
+    Existing schema-v2 account-return runner and independent verifier reject external
+    cash-flow inputs instead of ignoring or counting deposits/withdrawals as return.
+    Hashed semantics distinguish valid no-trade closes from missing/duplicate data,
+    mark HAC as descriptive only, and keep MDE/power/futility unavailable without
+    justified time-series and cross-market dependence.
+  validation:
+    regression: "Focused cash-flow runner/verifier refusal regression 1/1 PASS."
+    preflight: "All preflight components PASS, including strict AIPOS YAML (994 files), using dependency auto-install warn and temporary js-yaml module path."
+    limitations: "Full dist-based multi-market suite unavailable because dist is absent in sparse checkout. Full dependency install exceeded the environment inode limit; generated temporary files were removed."
+    diff_check: PASS
+    latest_main: "150 commits since merge base; changed-path intersection empty; git merge-tree conflict-free. Base not refreshed for non-overlapping movement."
+  next: "Publish only after local evidence recorded; require exact-head CI and fresh independent non-author review. Keep PR #3564 Open/Draft. No X4 data/experiments or production authority."
+  evidence_scope: "Synthetic fixtures only; no actual market, sealed/blind, or Actual PAPER artifact data accessed. No profitability or operating-readiness claim."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  liveAuthority: NONE
+  productionMutationAllowed: false

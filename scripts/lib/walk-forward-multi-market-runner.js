@@ -15,7 +15,10 @@ const ACCOUNT_RETURN_CONTRACT = Object.freeze({
   terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
   windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
   aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
-  externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
+  externalCashFlows: "REJECTED_UNSUPPORTED_BY_SCHEMA_V2",
+  observationPolicy: "VALID_CANDLE_CLOSES_ONLY; NO_TRADE_IS_VALID; MISSING_OR_DUPLICATE_FAIL_CLOSED",
+  inferenceUse: "DESCRIPTIVE_ONLY; HAC_STATISTICS_ARE_NOT_PROMOTION_OR_SIGNIFICANCE_GATES",
+  mdePowerFutility: "UNAVAILABLE_UNLESS_TIME_AND_MARKET_DEPENDENCE_ARE_JUSTIFIED",
   scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
 });
 const MULTI_MARKET_LOOK_POLICY = "PER_MARKET_ALL_TRAINING_CANDIDATES_TOP3_VALIDATION_ALL_CANDIDATE_OOS_AND_ONE_FIXED_BASELINE_V1";
@@ -26,6 +29,12 @@ const POSITION_SIZING_POLICY = "EQUAL_INITIAL_CAPITAL; STRATEGY_ORDER_QUANTITY_N
 
 function unavailableNetRMultiple() {
   return { status: "UNAVAILABLE", value: null, reason: "INITIAL_RISK_UNIT_NOT_DECLARED" };
+}
+
+function hasUnsupportedCashFlowInput(request) {
+  if (Object.hasOwn(request, "externalCashFlows") || Object.hasOwn(request, "cashFlows")) return true;
+  return Array.isArray(request.markets) && request.markets.some((market) => market && typeof market === "object"
+    && (Object.hasOwn(market, "externalCashFlows") || Object.hasOwn(market, "cashFlows")));
 }
 
 function failed(request, failures, marketResults = []) {
@@ -55,6 +64,7 @@ function validateEnvelope(request) {
   const errors = [];
   if (request == null || typeof request !== "object" || Array.isArray(request)) return ["request must be an object"];
   if (request.schemaVersion !== 2) errors.push(`unsupported schemaVersion: ${request.schemaVersion}`);
+  if (hasUnsupportedCashFlowInput(request)) errors.push("external cash flows are unsupported by schemaVersion 2 and must not be ignored or counted as investment return");
   const candidateMode = request.candidateMode ?? "GRID_SEARCH";
   if (candidateMode !== "GRID_SEARCH" && candidateMode !== FIXED_SMA_5_20_CANDIDATE_MODE) errors.push(`unsupported candidateMode: ${candidateMode}`);
   if (!Array.isArray(request.parameterGrid)) errors.push("parameterGrid must be an array");

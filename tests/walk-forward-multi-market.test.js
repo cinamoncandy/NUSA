@@ -62,7 +62,10 @@ test("schema v2 uses equal per-market cash and independently verifiable costed b
     terminalLiquidation: "UNMODELED_NO_TERMINAL_SELL_COST",
     windowReturn: "WINDOW_END_NAV_DIVIDED_BY_EQUAL_INITIAL_WINDOW_CAPITAL_MINUS_ONE",
     aggregation: "GEOMETRIC_COMPOUND_OF_DISJOINT_COVERED_OOS_WINDOWS",
-    externalCashFlows: "UNSUPPORTED_FAIL_CLOSED",
+    externalCashFlows: "REJECTED_UNSUPPORTED_BY_SCHEMA_V2",
+    observationPolicy: "VALID_CANDLE_CLOSES_ONLY; NO_TRADE_IS_VALID; MISSING_OR_DUPLICATE_FAIL_CLOSED",
+    inferenceUse: "DESCRIPTIVE_ONLY; HAC_STATISTICS_ARE_NOT_PROMOTION_OR_SIGNIFICANCE_GATES",
+    mdePowerFutility: "UNAVAILABLE_UNLESS_TIME_AND_MARKET_DEPENDENCE_ARE_JUSTIFIED",
     scope: "SIMULATED_RESEARCH_ACCOUNT; NOT_ACTUAL_ACCOUNT_PERFORMANCE"
   });
   assert.equal(result.windowPlan.capitalAllocationPolicy, "EQUAL_INITIAL_CAPITAL_PER_MARKET_AT_EACH_OOS_WINDOW_START");
@@ -161,6 +164,35 @@ test("schema v2 rejects unsorted or timestamp-misaligned market inputs", () => {
   const missingQuote = multiMarketRequest();
   delete missingQuote.markets[0].quoteCurrency;
   assert.ok(runWalkForwardRequest(missingQuote).failures.some((failure) => failure.includes("quoteCurrency")));
+});
+
+test("schema v2 rejects external cash flows instead of ignoring or counting them as return", () => {
+  for (const locateFlow of [
+    (request) => { request.externalCashFlows = []; },
+    (request) => { request.markets[0].cashFlows = []; }
+  ]) {
+    const request = multiMarketRequest();
+    locateFlow(request);
+    let reservations = 0;
+    const result = runMultiMarketWalkForwardRequest(request, { onSearchStart: () => { reservations += 1; } }, () => {
+      throw new Error("cash-flow request must fail before evaluating a market");
+    });
+    assert.equal(result.status, "FAIL");
+    assert.ok(result.failures.some((failure) => failure.includes("external cash flows are unsupported")));
+    assert.equal(reservations, 0, "unsupported flows fail before reserving a research look");
+  }
+
+  const request = multiMarketRequest();
+  const flowRequest = structuredClone(request);
+  flowRequest.markets[1].externalCashFlows = [{ closeTime: 60_000, amount: 1_000 }];
+  const verification = verifyMultiMarketWalkForwardResult(
+    flowRequest,
+    null,
+    { repositoryRoot: path.resolve(__dirname, "..") },
+    () => ({ status: "PASS", errors: [] })
+  );
+  assert.equal(verification.status, "FAIL");
+  assert.ok(verification.errors.some((message) => message.includes("external cash flows are unsupported")));
 });
 
 test("schema v2 records the common quote unit and discloses unequal strategy exposure", () => {

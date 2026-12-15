@@ -107,10 +107,15 @@ Open positions at the final observation remain marked to market: no terminal sel
 liquidation fee, or additional exit slippage is modeled, so ending NAV is not net
 liquidation value.
 
-The request schema has no external deposit or withdrawal field. Its contract therefore
-forbids external cash flows; it does not silently count deposits as investment return
-or estimate time-weighted returns from sparse marks. The result records and hashes this
-contract, and the independent verifier rejects a changed flow policy or return basis.
+Schema version 2 rejects request-level or market-level `externalCashFlows` and
+`cashFlows` fields. Deposits and withdrawals are therefore never silently treated as
+investment return; a flow-bearing account is unsupported and must remain unavailable
+until a separately reviewed consumer defines and verifies flow-adjusted returns. The
+runner and independent verifier bind this refusal, the valid-close observation rule,
+and inference limits into the hashed return contract. A valid candle with no trade is
+still an observation and its return comes from marked-to-market NAV (which may be
+zero for unchanged cash-only NAV); a missing or duplicate candle is invalid and cannot
+be imputed as zero.
 This is not an actual user or PAPER account return, and it must not be applied to X3b
 summary records that lack an aligned account-NAV series. Such records remain
 `UNAVAILABLE` for account-return inference until an approved, timestamped signal-to-NAV
@@ -259,7 +264,9 @@ return, so comparisons require the same test-window length and candle interval. 
 95% mean-return interval uses a Newey-West/Bartlett HAC estimator with bandwidth
 `floor(4 * (n/100)^(2/9))`; it is unavailable below eight test windows or when the
 estimated long-run variance is non-positive. The interval is descriptive evidence,
-not a selection or promotion gate.
+not a selection or promotion gate. MDE, power, and futility decisions are
+`UNAVAILABLE` unless a preregistration justifies both time-series and cross-market
+dependence; this evaluator does not infer those assumptions or emit those decisions.
 
 `aggregateMaxDrawdown` is the peak-to-trough fraction of the running peak on a single
 equity curve made by rebasing each PASS test-window curve onto the prior window's
