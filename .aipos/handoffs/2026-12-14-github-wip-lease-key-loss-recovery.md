@@ -23,6 +23,12 @@ Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340c
 - `git diff --check`: PASS.
 - `node tests/github-wip-lease.test.js`: 36/37 passed; the local CLI subprocess test was blocked by sandbox `EPERM` on `spawnSync` of the managed Node binary.
 - No repository-wide CI or fresh independent review has run on this local diff.
+
+## Published review state
+
+- Draft PR #3580: https://github.com/cinamoncandy/NUSA/pull/3580
+- The PR is based on current `main` `b520a81fa73fd8e51a0081716edd0eb3d8b7e73c`; the exact-head checks started after publication and are currently in progress.
+- Fresh non-author review is pending. Keep the PR Draft and do not merge or execute the migration.
 - No remote CI or fresh independent review has run on this local diff.
 
 ## Next permitted action
