@@ -83,8 +83,12 @@ function validateSnapshot(snapshot, expectedHead, safetyMarginMs = CLOCK_SAFETY_
   const stateCommit = snapshot.commit;
   if (stateCommit?.sha !== expectedHead || stateCommit.tree?.sha !== snapshot.tree?.sha
     || !Array.isArray(stateCommit.parents) || stateCommit.parents.length > 1) fail("STATE_COMMIT_INVALID");
-  const createdAt = Math.max(Date.parse(stateCommit.committer?.date ?? ""), Date.parse(stateCommit.author?.date ?? ""));
-  if (!Number.isSafeInteger(createdAt) || createdAt < Date.UTC(2020, 0, 1) || createdAt > snapshot.serverNow) fail("STATE_COMMIT_TIME_INVALID");
+  // Git author/committer dates are supplied by the commit creator and can be backdated.
+  // Only use GitHub's server-side verification timestamp from a valid signed commit.
+  const verification = stateCommit.verification;
+  const createdAt = Date.parse(verification?.verified_at ?? "");
+  if (verification?.verified !== true || verification.reason !== "valid") fail("STATE_COMMIT_VERIFICATION_INVALID");
+  if (!Number.isSafeInteger(createdAt) || createdAt < Date.UTC(2020, 0, 1) || createdAt > snapshot.serverNow) fail("STATE_COMMIT_VERIFICATION_TIME_INVALID");
   if (snapshot.serverNow - createdAt < LEASE_TTL_MS + safetyMarginMs) fail("STATE_LEASE_WINDOW_NOT_ELAPSED");
   if (!snapshot.markerIsAncestor) fail("STATE_BOOTSTRAP_MARKER_NOT_ANCESTOR");
   const ciphertext = exactStateBlob(snapshot.tree, snapshot.blob, snapshot.stateBlobSha);

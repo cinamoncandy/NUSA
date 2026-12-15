@@ -2,25 +2,37 @@
 
 ## Verified starting state
 
-- Current `main`: `0fc7e0d1af8336d34f25d8901729922a3baa76be`.
+- Current `main`: `b96dd635234f21eca84d718fe0966c841a992b32`.
 - PR #3492 is merged; do not reopen or push to its old branch.
-- `nusa-wip-lease-state` and `nusa-wip-lease-bootstrap` both pointed to `65bc289200a66196018dc772ad7817c7e74a9753` when read.
-- State commit time: `2026-12-13T23:57:01Z`.
-- The observed workflow failure was `ENCRYPTED_PAYLOAD_INVALID`, consistent with the state not authenticating under the currently configured key.
-- No GitHub state-ref or secret write was performed by this implementation.
-- PR #3565 is open from `codex/wip-key-loss-recovery-20261214`, based on the verified `main` SHA above. Resolve the latest SHA and runs from GitHub before review or integration.
-- Exact-head CI and a fresh non-author review are required for the current head.
+- PR #3565 is closed and merged as `b7bb199b4af4a81ee0980c1998e564603fc46269` from head `be7d96648070979adfec6479105b65cc125e8f78`. Its six observed workflow checks passed; the only recorded review was `DISMISSED`, so it did not satisfy fresh non-author review.
+- Read-only GitHub branch/commit metadata showed state head `ee93a0144c914fccad91a497acaaa0954980d255`, with valid commit verification timestamp `2026-12-15T02:06:13Z`. No secret value or encrypted state content was read.
+- No GitHub state-ref or secret write was performed in this follow-up.
 
 ## Work in progress
 
-Owner approved a separate key-loss migration implementation on 2026-12-14. The original key is not in this session. A new local candidate tool requires a fresh preflight, exact SHA, marker ancestry, a 65-minute trusted age floor, mutation-disable verification, non-force CAS, schema v3 recovery provenance, and exact encrypted read-back. It does not decrypt or print old state. The old ciphertext remains in Git history. Old request receipts are discarded only in the new epoch, with a fresh key required to invalidate all prior envelopes.
+The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 and later approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded. The P1 finding was that the migration trusted forgeable Git author/committer dates. Commit `b863547` on isolated branch `codex/wip-key-loss-verified-at-20261215`, rebased onto current `main` `b96dd635234f21eca84d718fe0966c841a992b32`, still requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. The new main commit had reverted that guard to author/committer time; the rebase preserves our guard and its regressions. Exact-head CI and review must be rerun for the rebased branch. The existing `--apply` remains prohibited until separate gates pass.
+
+Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082` (migration script + migration test only; based on `b96dd635234f21eca84d718fe0966c841a992b32`).
 
 ## Validation recorded
 
-Focused migration, lease, and preflight tests passed 68/68, including a retry guard for bootstrap-marker ancestry. Changed-file ESLint reported 0 errors and 0 warnings. AIPOS YAML, work-order provenance, cross-AI conformance, architecture/AIPOS drift, safety invariant, architecture, evidence integrity, runtime, portability, platform-independent tests, Android contract, and diff checks passed. The `pnpm run preflight` wrapper could not initialize in this environment; all five underlying preflight commands were run directly and passed. The latest PR-head CI failed repository portability validation because three AIPOS files contained this environment's home path; those references have been removed in the current revision. CI and review must be checked again against the new exact head.
+- `node tests/github-wip-lease-key-loss-migration.test.js`: 11/11 PASS.
+- `node tests/github-wip-lease-preflight.test.js`: 22/22 PASS.
+- Changed-file ESLint, changed AIPOS YAML parsing, `node --check`, `git diff --check`, runtime, portability, platform-independent test, and Android release contract checks: PASS.
+- Full AIPOS validator passed its work-order status check, then sandbox denied its `git ls-files` subprocess with `EPERM`; package preflight dependencies are unavailable.
+- `git diff --check`: PASS.
+- `node tests/github-wip-lease.test.js`: 36/37 passed; the local CLI subprocess test was blocked by sandbox `EPERM` on `spawnSync` of the managed Node binary.
+- The previous PR head's exact CI passed, but is not evidence for the rebased head. New CI and review are pending.
+
+## Published review state
+
+- Draft PR #3580: https://github.com/cinamoncandy/NUSA/pull/3580
+- The PR's prior head was `76939f7f1926bb332a04289db4000a181101ba86`; CI passed and a non-author review was requested.
+- `main` advanced to `b96dd635234f21eca84d718fe0966c841a992b32` and reverted the timestamp guard. To avoid force-pushing the published PR branch, the latest main was merged into that branch; the guard remains in the resulting tree. Publish the new merge head and refresh the review request.
+- Keep the PR Draft and do not merge or execute the migration until new exact-head CI and non-author review complete.
 
 ## Next permitted action
 
-Keep the migration unapplied. Obtain a fresh non-author review for the updated code and verify exact-head CI before any integration. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
+Complete local regression validation, push the latest-main merge head to PR #3580, and obtain fresh exact-head CI/review. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
