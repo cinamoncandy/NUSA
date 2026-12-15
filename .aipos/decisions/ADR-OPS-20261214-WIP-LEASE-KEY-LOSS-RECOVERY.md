@@ -14,14 +14,14 @@ Add a one-time, owner-run CLI migration that appends a new encrypted state commi
 
 - run the current read-only activation preflight and require PASS;
 - require an exact expected state SHA, the protected environment, a valid state/bootstrap ref pair, the bootstrap marker as an ancestor, and a canonical one-file tree containing a structurally valid encrypted state envelope;
-- use GitHub's REST `Date` and the state commit's later of author/committer timestamps; refuse until the commit is older than the one-hour lease TTL plus five-minute safety margin;
+- require GitHub commit verification metadata with `verified=true`, `reason=valid`, and a valid server-provided `verification.verified_at`; measure the one-hour lease TTL plus five-minute safety margin from that timestamp, never from user-controlled Git author/committer dates;
 - disable `NUSA_GITHUB_WIP_LEASE_ENABLED` before the state write and leave it disabled;
 - preserve the old encrypted state in Git history, keep the marker ref unchanged, and create a child commit updated with `force:false` only;
 - write schema v3 with an empty lease/receipt set, a fresh random epoch, and encrypted recovery provenance naming the exact previous state SHA;
 - decrypt and validate the written state with the new key and verify the exact ref, parent, provenance, empty contents, and unchanged marker before reporting success;
 - require the operator to replace the environment secret with the fresh key after read-back verification. Old requests then fail authentication under the new key. New claim envelopes must be created only after that secret replacement.
 
-The old state cannot be decrypted, so the old receipt set cannot be retained. This migration is permitted only after the conservative lease-expiry interval and a fresh key change invalidate all pre-migration request envelopes. If any check is missing, stale, malformed, concurrent, or denied, the tool fails closed. It never deletes, resets, force-updates, or bootstraps either ref.
+The old state cannot be decrypted, so the old receipt set cannot be retained. This migration is permitted only after the conservative lease-expiry interval and a fresh key change invalidate all pre-migration request envelopes. Git author and committer timestamps are forgeable and do not prove when GitHub verified the commit; a missing, invalid, stale, future, malformed, concurrent, or denied verification check fails closed. If any check is missing, stale, malformed, concurrent, or denied, the tool fails closed. It never deletes, resets, force-updates, or bootstraps either ref.
 
 ## Execution boundary
 
