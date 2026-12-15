@@ -165,3 +165,28 @@ export const DOT_DUST: readonly V3[] = Object.freeze((() => {
   }
   return out;
 })());
+
+/** 24 hour sectors around the sphere (구체B, reference image: dots that rise off the surface in patches). */
+export const RELIEF_SECTORS = 24;
+export interface ReliefSectors { readonly decision: readonly number[]; readonly order: readonly number[] }
+/**
+ * Turns the server's hourly counts (decisions, orders) into 0..1 heights per sector. A missing count is 0 height (nothing rises), never a
+ * made-up bump. Heights are scaled by the larger of the two maxima so the two can be compared.
+ */
+export function buildRelief(rows: readonly { readonly hour: number; readonly decisionCount: number | null; readonly orderCount: number | null }[]): ReliefSectors | null {
+  const decision = new Array<number>(RELIEF_SECTORS).fill(0), order = new Array<number>(RELIEF_SECTORS).fill(0);
+  let peak = 0;
+  for (const r of rows) {
+    if (!Number.isInteger(r.hour) || r.hour < 0 || r.hour >= RELIEF_SECTORS) continue;
+    const d = r.decisionCount != null && Number.isFinite(r.decisionCount) && r.decisionCount > 0 ? r.decisionCount : 0;
+    const o = r.orderCount != null && Number.isFinite(r.orderCount) && r.orderCount > 0 ? r.orderCount : 0;
+    decision[r.hour] = d; order[r.hour] = o; peak = Math.max(peak, d, o);
+  }
+  if (peak === 0) return null;
+  return Object.freeze({ decision: Object.freeze(decision.map((v) => v / peak)), order: Object.freeze(order.map((v) => v / peak)) });
+}
+/** The hour sector (0..23) a dot belongs to, by its longitude on the unturned sphere. */
+export function sectorOf(v: V3): number {
+  const th = Math.atan2(v[2], v[0]);
+  return Math.min(RELIEF_SECTORS - 1, Math.floor(((th + Math.PI) / (Math.PI * 2)) * RELIEF_SECTORS));
+}
