@@ -91,3 +91,9 @@ Safety remains PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   PR #3564 remains Open/Draft. Exact-head CI and a fresh non-author review are
   required for the successor head. No X4 data/experiment, production authority,
   merge, or deployment.
+- Exact head `a031f44895d0253fa4f638cb47101cd31a955e1d` passed CI run
+  `49541921575`, Actual PAPER workflow metadata `49541921534`, and companion
+  workflows `49541921632`, `49541921591`, `49541921565`, and `49541921667`.
+  The prior `gatinurshalisa-tech` approval is stale; a fresh review request is
+  registered. AIPOS records the completed run; its follow-up head must also receive
+  exact-head checks before any readiness transition.

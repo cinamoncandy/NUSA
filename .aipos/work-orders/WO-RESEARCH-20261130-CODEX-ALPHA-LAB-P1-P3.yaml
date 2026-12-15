@@ -247,3 +247,16 @@ progress_2026_12_15_account_return_flow_refusal: >-
   merge, or deployment. Keep PR #3564 Open/Draft and preserve PAPER_ONLY,
   ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE, and
   productionMutationAllowed=false.
+
+progress_2026_12_15_account_return_flow_refusal_exact_head_ci: >-
+  Published the flow-refusal contract and regression as commit
+  a031f44895d0253fa4f638cb47101cd31a955e1d on existing Draft PR #3564. Exact-head
+  CI 49541921575 passed validation, UI/E2E, all four core shards, coverage
+  aggregation, and final test. Actual PAPER workflow metadata 49541921534 and
+  companion verification/activation/capability/transport runs 49541921632,
+  49541921591, 49541921565, and 49541921667 succeeded. The prior approval from
+  gatinurshalisa-tech is dismissed as stale after the commit; a fresh review request
+  is registered. Keep the PR Open/Draft. No artifacts were opened, and no X4 data,
+  experimentation, profitability, strategy eligibility, or production authority is
+  claimed. A metadata follow-up records this evidence; the successor head still needs
+  exact-head workflows and fresh review before any readiness transition.
