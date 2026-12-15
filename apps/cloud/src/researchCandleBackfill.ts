@@ -117,6 +117,9 @@ function recordPage(store: BackfillStore, market: string, raw: unknown, toIso: s
   return eventLoopWorkTracker == null ? append() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", append);
 }
 
+/** Pages between full-window receipt proofs while paging (the proof also runs on the page that reaches the goal). */
+export const RECEIPT_CHECK_EVERY_PAGES = 20;
+
 export async function backfillMarket(input: BackfillInput): Promise<BackfillResult> {
   const { market, store } = input;
   const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
@@ -191,8 +194,12 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     // SQLite page write/receipt check. The default remains a no-op for deterministic tests and
     // non-production callers; production supplies setImmediate below.
     await (input.yieldControl?.() ?? Promise.resolve());
-    if (reached() && receiptsComplete()) return result("COMPLETE");
-    if (parsed.oldestStartMs <= goal) return result("INCOMPLETE", "SOURCE_RECEIPTS_INCOMPLETE"); // the source reaches the target but some stored candles lack verified receipts
+    // The full-window receipt proof reads and checksums up to 45 days of rows (about 375 ms of synchronous work). Running it after every page
+    // cost ~600 s of blocked event loop per boot, so it now runs every RECEIPT_CHECK_EVERY_PAGES pages and on the page that reaches the goal.
+    // The proof itself is unchanged: COMPLETE is still only returned after the same full-window verification.
+    const reachesGoal = parsed.oldestStartMs <= goal;
+    if ((reachesGoal || pages % RECEIPT_CHECK_EVERY_PAGES === 0) && reached() && receiptsComplete()) return result("COMPLETE");
+    if (reachesGoal) return result("INCOMPLETE", "SOURCE_RECEIPTS_INCOMPLETE"); // the source reaches the target but some stored candles lack verified receipts
     cursor = iso(parsed.oldestStartMs);
     await input.sleep(delay);
   }

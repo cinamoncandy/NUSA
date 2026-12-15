@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { backfillMarket, parseUpbitMinuteCandles, createUpbitMinuteCandleFetcher, BackfillRateLimitedError, BACKFILL_PAGE_SIZE, UPBIT_MINUTE_CANDLES_URL, UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+const { RECEIPT_CHECK_EVERY_PAGES, backfillMarket, parseUpbitMinuteCandles, createUpbitMinuteCandleFetcher, BackfillRateLimitedError, BACKFILL_PAGE_SIZE, UPBIT_MINUTE_CANDLES_URL, UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
 const { readResearchExperimentSettings } = require("../dist/apps/cloud/src/researchExperimentComposition.js");
 const { SqliteDatabase, SqliteResearchCandleStore } = require("../dist/packages/storage/src/index.js");
 
@@ -357,4 +357,20 @@ test("failure to read display-only absence evidence leaves the gap-fill outcome 
   assert.equal(result.absentConfirmedInWindow, undefined);
   assert.equal(result.fillableMissing, undefined);
   assert.doesNotMatch(JSON.stringify(result), /private storage detail/);
+});
+
+test("the full-window receipt proof runs every few pages and on the goal page, not after every page", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 40 * 3_600_000);
+  // History already reaches the target, so only the receipt proof decides completion; the store has no receipts for the older half.
+  let reads = 0;
+  let proofs = 0;
+  const counting = new Proxy(store, { get(target, prop) {
+    if (prop === "hasMaterialCoverage") return (...a) => { proofs += 1; return false; };
+    if (prop === "read") return (...a) => { reads += 1; return target.read(...a); };
+    const v = target[prop]; return typeof v === "function" ? v.bind(target) : v;
+  } });
+  const span = 30 * 3_600_000; // 1,800 minutes = 9 pages of 200
+  await backfillMarket({ market: MARKET, targetSpanMs: span, nowMs: NOW, store: counting, sleep: async () => undefined, fetchPage: ex.fetchPage });
+  assert.ok(proofs <= Math.ceil(10 / RECEIPT_CHECK_EVERY_PAGES) + 2, `proof ran ${proofs} times`);
 });
