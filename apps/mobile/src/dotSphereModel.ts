@@ -6,7 +6,7 @@
  */
 export type V3 = readonly [number, number, number];
 
-export const DOT_COUNT = 900;
+export const DOT_COUNT = 1200;
 export const DOT_TILT = 0.38;
 export const DOT_CAMERA = 4.2;
 /** Market tick: seconds to drop onto the surface, then seconds the landing ring and wave last. */
