@@ -20,17 +20,25 @@ export const aiEase = Easing.bezier(...aiIslandMotion.curve);
 const GRID_STEP = 28;
 const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMint, amber: aiIslandPalette.glowAmber, red: aiIslandPalette.glowRed, neutral: aiIslandPalette.glowNeutral };
 
+/** 60 fixed specks in 0..1 space (deterministic, so every frame and every device agree). */
+const SPECKS: readonly { readonly x: number; readonly y: number }[] = Object.freeze((() => {
+  let seed = 20261215;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  return Array.from({ length: 60 }, () => ({ x: rnd(), y: rnd() }));
+})());
 const HORIZON_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.horizonMint, amber: aiIslandPalette.horizonAmber, red: aiIslandPalette.horizonRed, neutral: aiIslandPalette.horizonNeutral };
 
 /**
- * 구체B backdrop (owner 2026-12-14, transit-analytics reference): a flat charcoal ground with a very faint arc of light along the top edge, tinted by
- * the system state, and nothing else. The old muddy washes, ice orbs and the dot matrix are gone.
+ * 구체B backdrop (owner 2026-12-15: the whole UI follows the new sphere reference): a deep indigo-black ground, 60 scattered cyan specks and a faint arc
+ * of light along the top edge, tinted by the system state. Nothing else. The old muddy washes, ice orbs and the dot matrix are gone.
  */
 export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width: number; readonly height: number; readonly glow?: AmbientTone }) {
   if (width <= 0 || height <= 0) return null;
   const arcH = Math.min(height * 0.28, 240);
+  const specks = SPECKS.map((p) => ({ x: p.x * width, y: p.y * height }));
   return <Canvas style={[StyleSheet.absoluteFill, { width, height }]} pointerEvents="none">
     <Rect x={0} y={0} width={width} height={height} color={aiIslandPalette.ground} />
+    <Points points={specks} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={aiIslandPalette.speck} />
     <Group transform={[{ scaleY: arcH / (width * 0.9) }]}>
       <Rect x={0} y={0} width={width} height={width * 0.9}>
         <RadialGradient c={vec(width / 2, 0)} r={width * 0.9} colors={[HORIZON_COLORS[glow], "transparent"]} />

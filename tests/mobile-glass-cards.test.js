@@ -33,3 +33,11 @@ test("liquid glass is gone: the shared edge draws no specular catch, light strea
   assert.match(nav, /const NAV_RADIUS = 30;/);
   assert.match(nav, /borderRadius: NAV_RADIUS,/);
 });
+
+test("구체B backdrop (owner 2026-12-15): indigo-black ground, sixty fixed specks, a faint horizon arc, nothing else", () => {
+  const kit = read("aiKit.tsx");
+  assert.match(kit, /length: 60/);
+  assert.match(kit, /aiIslandPalette\.speck/);
+  assert.doesNotMatch(kit, /GRID_STEP|aurora|orbMid/);
+  assert.match(read("designSystem.ts"), /ground: "#05071A"/);
+});
