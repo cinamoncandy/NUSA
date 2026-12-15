@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261215-GAP-FILL-SLICED-READ
+title: "Gap fill: read the window in slices so the event loop gets turns"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner: start item 1 of the 72-hour plan (research store read blocking), owner directive assigns CLAUDE as temporary main developer."
+evidence:
+  source: "paper-host-diagnose health_only run 49533883402, release c6075309, up since 2026-12-15 05:10 UTC, 0 restarts"
+  numbers: "eventLoopWorkTimings RESEARCH_STORE_READ inside GAP_FILL_RUN: 317,297 calls, 646,094 ms total, max 2,569 ms, 234 calls over 1,000 ms (and none between 250 and 1,000 ms). 230 gap-fill runs in the same period, so about one slow call per run."
+  cause: "researchCandleBackfill.fillGapsInStoredHistory read the whole gap-fill window (up to a week of 1-minute rows) with ONE synchronous store.read to build the set of stored closes."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-gap-fill-sliced-read.test.js
+change: "readClosesInSlices reads the window in slices of 1,000 minutes (about 150 ms on the host) and yields to the event loop between slices. Same rows, same Set; only the blocking time per synchronous call shrinks. No store, schema, threshold or trading change."
+acceptance: "After the owner releases a commit with this change, /health eventLoopWorkTimings for RESEARCH_STORE_READ during GAP_FILL_RUN should show over1000Ms near 0 and maxMs near the slice cost. NOT yet measured."
+not_done: "The 1,591 calls over 250 ms while IDLE (max 634 ms) come from other readers (manifest or experiment composition) and are not changed here."
+verification: "tsc build; tests/cloud-*.test.js and tests/research-*.test.js 992 pass (4 new)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only change; no data collected, no thresholds touched, no authority change. Independent validation is not claimed."
