@@ -17,7 +17,6 @@ import { STAGE_STEP_MS, traceLabelOpacity, type AiChip, type TraceStep } from ".
  */
 export const aiEase = Easing.bezier(...aiIslandMotion.curve);
 
-const GRID_STEP = 28;
 const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMint, amber: aiIslandPalette.glowAmber, red: aiIslandPalette.glowRed, neutral: aiIslandPalette.glowNeutral };
 
 /** 60 fixed specks in 0..1 space (deterministic, so every frame and every device agree). */
