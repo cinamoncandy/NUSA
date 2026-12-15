@@ -288,6 +288,31 @@ function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bott
  * none; that upper run is only reported when `afterCloseMs` (the candle starting at `to`) is given as stored. A page with
  * any malformed item proves nothing (the dropped item could be the minute).
  */
+/** Minutes of candles per synchronous store read inside a gap-fill window read (about 150 ms on the production host). */
+export const GAP_FILL_READ_SLICE_MINUTES = 1000;
+
+/**
+ * Close times of every stored 1-minute candle in [bottom, top], read in slices with a yield to the event loop between slices.
+ * Returns the same set one big read would. Exported for tests.
+ */
+export async function readClosesInSlices(
+  storeRead: <T>(work: () => T) => T,
+  store: { read(market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number): readonly StoredResearchCandle[] },
+  market: string,
+  bottom: number,
+  top: number,
+  yieldTurn: () => Promise<void> = () => new Promise<void>((resolve) => setImmediate(resolve)),
+): Promise<Set<number>> {
+  const present = new Set<number>();
+  const sliceMs = GAP_FILL_READ_SLICE_MINUTES * MINUTE_MS;
+  for (let from = bottom; from <= top; from += sliceMs) {
+    const to = Math.min(top, from + sliceMs - MINUTE_MS);
+    for (const candle of storeRead(() => store.read(market, MINUTE_MS, from, to))) present.add(candle.closeTimeMs);
+    if (from + sliceMs <= top) await yieldTurn();
+  }
+  return present;
+}
+
 export function absenceRunsFromPage(candles: readonly StoredResearchCandle[], rejected: number, toStartMs: number | undefined, storedAfterClose: (closeMs: number) => boolean): readonly { readonly beforeCloseMs: number; readonly afterCloseMs: number }[] {
   if (rejected > 0 || candles.length === 0) return Object.freeze([]);
   const runs: { beforeCloseMs: number; afterCloseMs: number }[] = [];
@@ -336,7 +361,10 @@ export async function fillRecentGaps(input: {
   // Up to the newest closed minute, not only up to the last stored close: REST candles are the only writer of the series head.
   const top = anchor;
   const bottom = Math.max(top - input.windowMs + MINUTE_MS, storeRead(() => store.earliestCloseTime(market, MINUTE_MS)) ?? top);
-  const present = new Set(storeRead(() => store.read(market, MINUTE_MS, bottom, top)).map((candle) => candle.closeTimeMs));
+  // The window read used to be ONE synchronous store read of up to a week of rows (measured on the server: about 1.3 s, 234 times in 8 hours,
+  // max 2.6 s, all inside GAP_FILL_RUN). It is read in slices of GAP_FILL_READ_SLICE_MINUTES and the event loop gets a turn between slices.
+  // Same rows, same set; only the blocking time per synchronous call shrinks.
+  const present = await readClosesInSlices(storeRead, store, market, bottom, top);
   const missingCloses: number[] = [];
   for (let close = top; close >= bottom; close -= MINUTE_MS) if (!present.has(close)) missingCloses.push(close);
   if (missingCloses.length === 0) return Object.freeze({ market, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });
