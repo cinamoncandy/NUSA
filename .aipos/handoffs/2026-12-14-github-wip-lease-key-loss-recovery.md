@@ -10,7 +10,7 @@
 
 ## Work in progress
 
-The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 for Codex to correct the expiry guard; no push, PR, migration, secret change, mutation enablement, or claim is authorized. The P1 finding was that the migration trusted forgeable Git author/committer dates. On isolated branch `codex/wip-key-loss-verified-at-20261215`, migration now requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. Regression tests cover backdated Git dates and missing, invalid, malformed, or future verification metadata. The existing `--apply` remains prohibited until separate gates pass.
+The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 for Codex to correct the expiry guard; no push, PR, migration, secret change, mutation enablement, or claim is authorized. The P1 finding was that the migration trusted forgeable Git author/committer dates. Local commit `414865b` on isolated branch `codex/wip-key-loss-verified-at-20261215` requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. Regression tests cover backdated Git dates and missing, invalid, malformed, or future verification metadata. The existing `--apply` remains prohibited until separate gates pass.
 
 Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082` (migration script + migration test only; based on `96d5dff54173fcfaa67e22ba1c5034e4d118b4c1`).
 

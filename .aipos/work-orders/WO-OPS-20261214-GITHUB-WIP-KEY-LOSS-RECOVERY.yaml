@@ -8,7 +8,7 @@ base_branch: main
 base_commit: 96d5dff54173fcfaa67e22ba1c5034e4d118b4c1
 implementation_branch: codex/wip-key-loss-verified-at-20261215
 prior_pull_request: 3565
-implementation_head: "Local uncommitted diff on the exact main base above; no remote push or PR authorized in the current 24-hour exception."
+implementation_head: "414865b on isolated local branch; based on exact main SHA above. No remote push or PR authorized in the current 24-hour exception."
 code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
 exact_head_ci: PENDING_LOCAL_ONLY
 independent_review: PENDING_NON_AUTHOR
