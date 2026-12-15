@@ -2,7 +2,8 @@
 
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { readFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 const {
@@ -36,8 +37,7 @@ const {
   stateView,
   validateState,
 } = require("../scripts/lib/github-wip-lease");
-const { assertInvocation, makeGithubStore, parseServerTime, run } = require("../scripts/github-wip-lease");
-const { runPreflight } = require("../scripts/github-wip-lease-preflight");
+const { assertInvocation, makeGithubStore, parseServerTime, readRequestEnvelopeFromEvent, run } = require("../scripts/github-wip-lease");
 
 const OWNER = "cinamoncandy";
 const BASE_TIME = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -426,35 +426,67 @@ test("workflow invocation and mutation gate fail closed outside the owner, repos
   }), /ACTIVATION_PREFLIGHT_REQUIRED/);
 });
 
-test("workflow status returns only an encrypted receipt", async () => {
-  const result = await run({
-    GITHUB_REPOSITORY: "cinamoncandy/NUSA",
-    GITHUB_REPOSITORY_OWNER: OWNER,
-    GITHUB_ACTOR: OWNER,
-    GITHUB_TRIGGERING_ACTOR: OWNER,
-    GITHUB_REF: "refs/heads/main",
-    GITHUB_RUN_ID: "1602",
-    INPUT_REQUEST_ENVELOPE: prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY),
-    NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
-    GITHUB_TOKEN: fakeAuthValue,
-  }, async () => new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } }));
-  assert.equal(result.success, true);
-  assert.doesNotMatch(result.envelope, /status|stateBranchInitialized|activeCount/);
-  assert.deepEqual(decryptJson(result.envelope, TEST_ENCRYPTION_KEY, "receipt"), {
-    operation: "status",
-    stateBranchInitialized: false,
-    generation: 0,
-    activeCount: 0,
-    maximumActiveClaims: MAX_ACTIVE_CLAIMS,
-    receiptCount: 0,
-    receiptCapacity: MAX_RECEIPTS,
-    claimReceiptLimit: CLAIM_RECEIPT_LIMIT,
-    reservedRenewReleaseSlots: RECEIPT_RESERVED_SLOTS,
-    receiptsCompacted: 0,
-    receiptCapacityWarning: false,
-    leases: [],
-    observedAt: BASE_TIME,
-  });
+test("encrypted status request is read intact from the Actions event file with mutations disabled", async () => {
+  const eventDirectory = mkdtempSync(path.join(os.tmpdir(), "nusa-wip-event-"));
+  const eventPath = path.join(eventDirectory, "event.json");
+  const encryptedRequest = prepareRequest({ operation: "status" }, TEST_ENCRYPTION_KEY);
+  writeFileSync(eventPath, JSON.stringify({ inputs: { request_envelope: encryptedRequest } }), { mode: 0o600 });
+  const calls = [];
+  try {
+    assert.equal(readRequestEnvelopeFromEvent(eventPath), encryptedRequest);
+    const result = await run({
+      GITHUB_REPOSITORY: "cinamoncandy/NUSA",
+      GITHUB_REPOSITORY_OWNER: OWNER,
+      GITHUB_ACTOR: OWNER,
+      GITHUB_TRIGGERING_ACTOR: OWNER,
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_RUN_ID: "1602",
+      GITHUB_EVENT_PATH: eventPath,
+      NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+      NUSA_GITHUB_WIP_LEASE_ENABLED: "false",
+      NUSA_GITHUB_WIP_LEASE_PREFLIGHT: "false",
+      GITHUB_TOKEN: fakeAuthValue,
+    }, async (url, init) => {
+      calls.push({ url: new URL(url), method: init.method });
+      return new Response("{}", { status: 404, headers: { date: "Tue, 08 Dec 2026 12:00:00 GMT" } });
+    });
+    assert.equal(result.success, true);
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(({ method }) => method === "GET"));
+    assert.doesNotMatch(result.envelope, /status|stateBranchInitialized|activeCount/);
+    assert.deepEqual(decryptJson(result.envelope, TEST_ENCRYPTION_KEY, "receipt"), {
+      operation: "status",
+      stateBranchInitialized: false,
+      generation: 0,
+      activeCount: 0,
+      maximumActiveClaims: MAX_ACTIVE_CLAIMS,
+      receiptCount: 0,
+      receiptCapacity: MAX_RECEIPTS,
+      claimReceiptLimit: CLAIM_RECEIPT_LIMIT,
+      reservedRenewReleaseSlots: RECEIPT_RESERVED_SLOTS,
+      receiptsCompacted: 0,
+      receiptCapacityWarning: false,
+      leases: [],
+      observedAt: BASE_TIME,
+    });
+  } finally {
+    rmSync(eventDirectory, { recursive: true, force: true });
+  }
+});
+
+test("Actions event request reader refuses malformed, missing, and oversized inputs", () => {
+  const eventDirectory = mkdtempSync(path.join(os.tmpdir(), "nusa-wip-event-invalid-"));
+  const eventPath = path.join(eventDirectory, "event.json");
+  try {
+    writeFileSync(eventPath, "{", { mode: 0o600 });
+    assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /WORKFLOW_EVENT_INVALID/);
+    writeFileSync(eventPath, JSON.stringify({ inputs: {} }), { mode: 0o600 });
+    assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /REQUEST_ENVELOPE_REQUIRED/);
+    writeFileSync(eventPath, JSON.stringify({ inputs: { request_envelope: "x".repeat(64 * 1024 + 1) } }), { mode: 0o600 });
+    assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /REQUEST_ENVELOPE_REQUIRED/);
+  } finally {
+    rmSync(eventDirectory, { recursive: true, force: true });
+  }
 });
 
 test("missing state ref refuses mutation unless the owner explicitly bootstraps a first claim", async () => {
@@ -660,7 +692,10 @@ test("workflow exposes only an encrypted request input and an environment-scoped
   assert.match(workflow, /NUSA_GITHUB_WIP_LEASE_PREFLIGHT: \$\{\{ vars\.NUSA_GITHUB_WIP_LEASE_PREFLIGHT \}\}/);
   assert.match(workflow, /nusa-wip-lease-bootstrap/);
   assert.doesNotMatch(workflow, /inputs\.(?:operation|work_item|branch|lease_id|conflict_keys)/);
+  assert.doesNotMatch(workflow, /INPUT_REQUEST_ENVELOPE:\s*\$\{\{\s*inputs\.request_envelope\s*\}\}/);
   assert.match(workflow, /run: node scripts\/github-wip-lease\.js/);
+  const script = readFileSync(path.join(__dirname, "../scripts/github-wip-lease.js"), "utf8");
+  assert.match(script, /event\?\.inputs\?\.request_envelope/);
 });
 
 test("local CLI prepares requests and decrypts receipts without involving workflow logs", () => {

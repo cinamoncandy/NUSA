@@ -1,0 +1,49 @@
+id: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
+title: "Read encrypted GitHub WIP/Lease input from the Actions event file"
+status: IN_PROGRESS
+priority: P0
+owner: codex
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 9d94550b44445fea0672b09546303504fcc045de
+implementation_branch: codex/wip-envelope-eventfile-20261215
+objective: "Remove direct workflow-expression interpolation of request_envelope and preserve the encrypted request through a structured Actions event-file read."
+architecture_impact:
+  acknowledged: true
+  analysis: "This changes only input transport for the existing manual GitHub WIP/Lease workflow. Request authentication, the mutation gate, state refs, and operating authority remain unchanged."
+  references:
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+scope:
+  allowed_paths:
+    - .github/workflows/github-wip-lease.yml
+    - scripts/github-wip-lease.js
+    - tests/github-wip-lease.test.js
+    - .aipos/work-orders/WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT.yaml
+    - .aipos/state.d/current_github_wip_event_input_20261215.yaml
+    - .aipos/handoffs/2026-12-15-github-wip-event-input.md
+  includes:
+    - "Read request_envelope from GITHUB_EVENT_PATH as parsed JSON, without interpolating the input into workflow env or shell source."
+    - "Reject a missing, empty, malformed, or oversized event request without echoing its contents."
+    - "Exercise only an AES-256-GCM encrypted status request while NUSA_GITHUB_WIP_LEASE_ENABLED=false and verify no API write occurs."
+prohibited:
+  - "reading, logging, or printing any configured encryption secret"
+  - "dispatching the real workflow or changing GitHub variables, secrets, environment rules, or coordination refs"
+  - "claiming, renewing, or releasing WIP/Lease state"
+  - cloudflare_api_or_worker_use
+  - paper_or_live_trading_authority
+acceptance_criteria:
+  - "The workflow contains no direct inputs.request_envelope expression in an environment assignment."
+  - "An encrypted status request round-trips intact from a synthetic Actions event file and produces a decryptable encrypted status receipt."
+  - "Status validation completes with mutation and preflight variables false, and the API test double observes GET requests only."
+  - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
+  - "No GitHub workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
+validation:
+  local_result: "WIP/Lease focused tests 38/38 PASS; workflow authority map and action pins PASS; AIPOS YAML (1024 files), provenance, drift, and cross-AI conformance PASS; runtime, portability, platform-independent test, and Android contract preflight components PASS; changed-file ESLint PASS; syntax and git diff checks PASS. The encrypted status request was read intact from a synthetic Actions event file with mutation and preflight flags false; the API double observed GET requests only."
+  limitation: "No real GitHub dispatch, configured secret access, coordination-ref write, or exact-head CI was performed. Changes remain local pending independent review."
+  commands:
+    - node --test tests/github-wip-lease.test.js
+    - node scripts/validate-aipos-yaml.js
+    - node scripts/validate-workflow-authority-map.js
+    - node scripts/validate-workflow-action-pins.js
+    - git diff --check
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
