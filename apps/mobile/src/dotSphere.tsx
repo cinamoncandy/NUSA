@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { calmPalette, latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints, sectorOf, type ReliefSectors } from "./dotSphereModel";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints, sectorOf, ambientRise, type ReliefSectors } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -89,7 +89,10 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       const sector = relief == null ? -1 : sectorOf(d);
       const hOrder = relief == null ? 0 : relief.order[sector] ?? 0, hDecision = relief == null ? 0 : relief.decision[sector] ?? 0;
       const rise = Math.max(hOrder, hDecision);
-      const q = project(rise > 0 ? [d[0] * (1 + 0.16 * rise), d[1] * (1 + 0.16 * rise), d[2] * (1 + 0.16 * rise)] : d, yaw, cx, cy, S);
+      // Ambient patches (an illustration, no value): only while the sphere moves, and only where no real count lifts the dot.
+      const amb = animate && rise === 0 ? ambientRise(d, seconds) : 0;
+      const lift = rise > 0 ? 0.16 * rise : 0.2 * amb;
+      const q = project(lift > 0 ? [d[0] * (1 + lift), d[1] * (1 + lift), d[2] * (1 + lift)] : d, yaw, cx, cy, S);
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
       for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
@@ -97,6 +100,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
       if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
+      if (amb > 0.04) { lit.push({ x: q.x, y: q.y, r: (1.2 + 1.1 * amb) * q.k, a: Math.min(1, 0.4 + 0.6 * amb) * Math.max(0.35, q.z), c: amb > 0.6 ? spherePalette.aqua : latticePalette.ice }); return; }
       if (rise > 0 && (i % 3) !== 0) { lit.push({ x: q.x, y: q.y, r: (1.1 + 0.9 * rise) * q.k, a: (0.35 + 0.55 * rise) * q.z, c: hOrder >= hDecision ? calmPalette.order : latticePalette.ice }); return; }
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
       groups[i % 3]!.push({ x: q.x, y: q.y });
@@ -165,6 +169,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
+      {/* A faint blue body (reference image): light gathers toward the rim, so the shell reads as a glassy ball. */}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs}><RadialGradient c={vec(scene.cx, scene.cy)} r={scene.Rs} colors={["transparent", spherePalette.bodyGlow]} /></Circle>
       {scene.dust.length > 0 ? <Points points={scene.dust} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={spherePalette.dotFront} opacity={0.22} /> : null}
       <Path path={scene.parallels} style="stroke" strokeWidth={0.6} color={spherePalette.white} opacity={0.07} />
       {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
