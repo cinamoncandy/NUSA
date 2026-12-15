@@ -88,7 +88,7 @@ test("a signal on the final candle cannot be reported as filled without a later 
     close,
   }));
   const donchian = buildDonchianResearchStrategy({ strategyId: "terminal", version: "1.0.0", market: "KRW-BTC", period: 3, takeProfitPercent: 5, stopLossPercent: 3, timeoutMinutes: 12, positionPercent: 50, maxPositionNotional: 500_000 });
-  assert.equal(code(() => evaluator({ strategy: donchian, candles: source(finalSignalRows) }).evaluate(contextFor(finalSignalRows))), "NON_EXECUTABLE_FILL_TIMING");
+  assert.equal(code(() => evaluator({ strategy: donchian, candles: source(finalSignalRows) }).evaluate(contextFor(finalSignalRows))), "NO_FILLS");
 });
 
 test("refuses unless the stored candles match the input point for point", () => {

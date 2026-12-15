@@ -195,6 +195,9 @@ test("experiment tick counts accumulate as fixed codes and integers for /health"
       assert.equal(summary.counts.COMPLETED, report.experiments.length);
       assert.equal(summary.counts.NOT_DUE, 2, "the second OK tick found nothing due");
       assert.ok(Object.keys(summary.counts).some((key) => key.startsWith("VALIDATION_")), "completed comparisons record validation results");
+      const completedNotBetter = report.experiments.filter((item) => item.outcome.status === "COMPLETED" && item.outcome.validation.result !== "CHALLENGER_BETTER").length;
+      const failed = Object.keys(summary.counts).filter((k) => k.startsWith("FAIL_")).reduce((n, k) => n + summary.counts[k], 0);
+      assert.equal(failed, completedNotBetter, "every completed validation that did not beat the champion is counted under exactly one bounded failure reason");
     }
     for (const [key, value] of Object.entries(summary.counts)) { assert.match(key, /^[A-Z][A-Z0-9_]{1,47}$/); assert.ok(Number.isSafeInteger(value)); }
   } finally { try { s.db.close(); } catch { /* already closed by the restart check */ } }
