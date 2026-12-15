@@ -4,7 +4,7 @@ status: IN_PROGRESS
 created: 2026-11-30
 assignee: codex
 reviewer: claude
-implementation_branch: codex/wo-research-20261130-alpha-lab-p1-p3
+implementation_branch: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
 progress_2026_12_05: "Partial P1 only: optional fixed boundary gaps in the existing walk-forward runner and independent boundary verifier. This does not implement label-aware purging, embargo verification, untouched holdout, realistic execution or the Gauntlet. TypeScript build, 50 synthetic walk-forward tests including gap-candle perturbation, 19 synthetic screen tests, scoped ESLint and preflight pass. Preflight and screen tests required sandbox escalation after child-process EPERM; direct strict YAML validation additionally covered the untracked state file. No market data or sealed data accessed. Draft PR #3456 opened at 1fcc147bd1659f1f6ae254d2f9b3398cec8970c1; exact-head CI was pending at handoff update. Recheck after any follow-up commit."
 progress_2026_12_06: >-
   Added label-horizon purge and separately declared embargo to the existing walk-forward boundary plan and independent verifier. Strict requests can require a positive label horizon; test folds must be separated by at least test length plus label horizon and embargo. Results are always marked EXPLORATION_ONLY and promotionEligible=false. The declared horizon remains a caller-supplied bound and is not inferred or validated against labels. Exact implementation commit 4aaecf699bd12369b6927260641c6d3d40a7c27f; this validated slice and handoff are published to existing Draft #3456 (checkpoint 4adfe7722274b4ef225ff85be947a9d0a2ae2873); exact-head CI passed at 475be5d17fbcff04fa5cec47b0e75c37f5b31194 (CI 47624925792; PAPER E2E 47624925790; safety companion workflows 47624925809, 47624925814, 47624925827, 47624925915). PR remained Draft; independent non-author review is pending. A follow-up contract correction found stale same-candle wording: the reused engine fills at the next observation close with a fixed one-observation delay. The engine itself was not changed; TypeScript, the backtest-engine and walk-forward-request test files, scoped ESLint and diff checks pass locally. This correction was published to Draft #3456 at dca7a9e75b182128f8cb600d80439b4a977aea58; exact-head CI, PAPER E2E, and safety companion workflows passed. Independent non-author review is still pending. Verification on synthetic fixtures only: TypeScript compilation passed, all 86 walk-forward tests passed, scoped ESLint passed, preflight passed (runtime, repository portability, platform-independent tests, Android contract, 819 work-order status records, strict YAML 913 files), and git diff --check passed. No market, sealed, or outcome data was accessed. This is a partial P1 control, not a complete Gauntlet or performance result. Handoff: .aipos/handoffs/2026-12-06-alpha-gauntlet-label-purge.md.
@@ -156,3 +156,107 @@ progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
   OPEN/Draft and obtain eligible independent non-author review before any
   Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
+progress_2026_12_14_astra_contract_followup: >-
+  On clean latest-main base ea1aaaa3496347d732c66c2a879a8231ba8f75a0, documented and
+  wired an explicit schema-v2 simulated account NAV-return contract into the existing
+  multi-market runner and verifier. The return basis uses time-aligned summed
+  marked-to-market net equity over covered OOS windows, with terminal liquidation
+  explicitly unmodeled; it geometrically compounds disjoint
+  covered windows, prohibits unsupported external cash flows, and labels results
+  simulated rather than actual-account performance. Added the source/design OFI
+  contract and a pure existing-module OFI calculator for consecutive best-quote events.
+  It handles bid/ask price moves, binds source and received/availability timestamps,
+  and rejects missing/duplicate sequence, timestamp regression, source changes, and
+  invalid books. Existing Upbit full snapshots do not contain source sequence or
+  received-time provenance, so they remain ineligible; no real OFI data was read.
+  No new execution engine or production authority was added.
+
+  Synthetic validation: changed TypeScript module and evaluator dependencies compile
+  with targeted tsc. OFI feature tests 4/4; multi-market runner/verifier tests 12/12;
+  existing PAPER execution-loop tests 21/21; existing PAPER fill-replay tests 5/5;
+  paper order-book execution and quote-receipt tests 2/2. Syntax checks and diff
+  check pass. Full project tsc remains blocked by missing mobile React/AsyncStorage
+  dependencies in this checkout. Upbit reconciliation tests pass 10/11; the runtime
+  subtest could not load an unbuilt dist runtime in this isolated checkout.
+
+  Synthetic-only evidence; no market, sealed/blind, order-book, or Actual PAPER data
+  accessed. No profit or operating-readiness claim. Exact-head CI and independent
+  review remain pending. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE,
+  and productionMutationAllowed=false remain unchanged.
+progress_2026_12_14_astra_contract_review_fixes: >-
+  Reviewed the follow-up implementation against the existing evaluator contract and
+  corrected three reporting/validation gaps: schema-v2 now calls its end-of-window
+  equity marked-to-market and explicitly records terminal liquidation as unmodeled;
+  the existing single- and multi-market HAC mean interval includes a descriptive
+  Newey-West/Bartlett t-statistic, independently recomputed with no p-value or
+  promotion use; event OFI requires explicit UTC offsets and rejects overflow in
+  derived values. Regression coverage includes forged HAC statistics, altered NAV
+  liquidation semantics, timezone-less timestamps, and non-finite derived OFI.
+
+  Latest synthetic validation: four focused test files pass; targeted TypeScript
+  compile and git diff --check pass. Direct repository runtime, portability,
+  platform-independent, Android contract, research architecture, safety architecture,
+  and AI-zero-authority validators pass; strict AIPOS YAML passes for 994 files when
+  run directly with the required process permission. `pnpm run preflight` remains
+  blocked before the script by an unavailable pnpm-store SQLite database and failed
+  package-manager fetch. No market, event-OFI, sealed,
+  blind-window, or Actual PAPER data was accessed. No profitability, strategy
+  eligibility, or operating-readiness claim. Keep changes local pending a successful
+  required preflight; only then update existing Draft PR #3564 and run exact-head CI
+  plus independent review. Preserve PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
+  liveAuthority=NONE, and productionMutationAllowed=false.
+progress_2026_12_14_astra_contract_publication: >-
+  Published the NAV interpretation, descriptive HAC t-statistic, OFI timestamp/numeric
+  guards, regression tests, and AIPOS evidence to the existing Draft PR #3564. The
+  first published exact code head was 3a451e29220e7c63279bb761f9b85ea881b1a964;
+  repository preflight completed with the dependency auto-install check set to warn,
+  and its CI preflight also passed. The PR remains Open/Draft. Verify the latest exact
+  HEAD after the AIPOS state follow-up; keep independent non-author review pending.
+  No market, X3, sealed, blind-window, OFI-event, or Actual PAPER outcome data was read.
+  No profitability or strategy-eligibility claim. Preserve PAPER_ONLY,
+  ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE, and productionMutationAllowed=false.
+progress_2026_12_14_astra_timestamp_calendar_review: >-
+  Independent read-only review of exact HEAD ec6c220b8101caeabc39164f1a678a768f306e88
+  confirmed the NAV semantics, timezone-offset requirement, and OFI finite-arithmetic
+  fixes, but found Date.parse normalizes impossible calendar dates. Added explicit
+  calendar, clock, and offset range validation with synthetic regressions. Targeted
+  TypeScript compile passed; OFI tests pass 7/7 and git diff --check passes. This fix is
+  local until published; exact-head CI and formal GitHub review remain pending. No
+  event-market, sealed, blind-window, or Actual PAPER artifacts accessed. No
+  profitability/eligibility/operating-readiness claim. Safety flags unchanged.
+
+progress_2026_12_15_account_return_flow_refusal: >-
+  Tightened the existing schema-v2 research account-return contract and its
+  independent verifier. Request-level and market-level externalCashFlows/cashFlows
+  inputs now fail before look reservation and are rejected by verification rather
+  than silently ignored. The hashed contract explicitly distinguishes a valid
+  no-trade candle observation from missing/duplicate data, limits HAC output to
+  descriptive use, and keeps MDE/power/futility unavailable without justified time
+  and cross-market dependence. Added a regression covering runner refusal before
+  evaluation and independent verifier refusal. Focused regression passes 1/1;
+  JavaScript syntax and git diff checks pass. Repository preflight passes all
+  components, including strict YAML (994 files), with dependency auto-install set
+  to warn and a temporary js-yaml module path. The complete multi-market suite could
+  not load in this sparse checkout because compiled dist modules are absent; full
+  dependency installation hit the environment inode limit and temporary install
+  files were removed. Exact-head CI and fresh independent review are required.
+  Current main advanced by 150 commits since the PR merge base; changed-path
+  intersection is empty and git merge-tree reports no conflict, so the base was
+  not refreshed solely for non-overlapping main movement. No X4 data or experiment,
+  market/sealed/blind/PAPER artifact, production authority, profitability claim,
+  merge, or deployment. Keep PR #3564 Open/Draft and preserve PAPER_ONLY,
+  ZERO_AUTHORITY, FAIL_CLOSED, liveAuthority=NONE, and
+  productionMutationAllowed=false.
+
+progress_2026_12_15_account_return_flow_refusal_exact_head_ci: >-
+  Published the flow-refusal contract and regression as commit
+  a031f44895d0253fa4f638cb47101cd31a955e1d on existing Draft PR #3564. Exact-head
+  CI 49541921575 passed validation, UI/E2E, all four core shards, coverage
+  aggregation, and final test. Actual PAPER workflow metadata 49541921534 and
+  companion verification/activation/capability/transport runs 49541921632,
+  49541921591, 49541921565, and 49541921667 succeeded. The prior approval from
+  gatinurshalisa-tech is dismissed as stale after the commit; a fresh review request
+  is registered. Keep the PR Open/Draft. No artifacts were opened, and no X4 data,
+  experimentation, profitability, strategy eligibility, or production authority is
+  claimed. A metadata follow-up records this evidence; the successor head still needs
+  exact-head workflows and fresh review before any readiness transition.

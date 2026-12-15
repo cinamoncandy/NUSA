@@ -1,0 +1,21 @@
+current_astra_flow_refusal_20261215:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: EXACT_HEAD_CI_PASS_PENDING_FRESH_REVIEW
+  branch: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  change: >-
+    Existing schema-v2 account-return runner and independent verifier reject external
+    cash-flow inputs instead of ignoring or counting deposits/withdrawals as return.
+    Hashed semantics distinguish valid no-trade closes from missing/duplicate data,
+    mark HAC as descriptive only, and keep MDE/power/futility unavailable without
+    justified time-series and cross-market dependence.
+  validation:
+    regression: "Focused cash-flow runner/verifier refusal regression 1/1 PASS."
+    preflight: "All preflight components PASS, including strict AIPOS YAML (994 files), using dependency auto-install warn and temporary js-yaml module path. Exact-head CI run 49541921575 passed validation, all four core shards, UI/E2E, coverage aggregation, and test; Actual PAPER run 49541921534 and companion workflows 49541921632, 49541921591, 49541921565, and 49541921667 succeeded at code HEAD a031f44895d0253fa4f638cb47101cd31a955e1d."
+    limitations: "Full dist-based multi-market suite unavailable because dist is absent in sparse checkout. Full dependency install exceeded the environment inode limit; generated temporary files were removed."
+    diff_check: PASS
+    latest_main: "150 commits since merge base; changed-path intersection empty; git merge-tree conflict-free. Base not refreshed for non-overlapping movement."
+  next: "Fresh independent non-author review is requested from gatinurshalisa-tech. Keep PR #3564 Open/Draft; do not merge or deploy. No X4 data/experiments or production authority."
+  evidence_scope: "Synthetic fixtures only; no actual market, sealed/blind, or Actual PAPER artifact data accessed. No profitability or operating-readiness claim."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  liveAuthority: NONE
+  productionMutationAllowed: false
