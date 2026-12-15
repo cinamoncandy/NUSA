@@ -2,7 +2,7 @@
 
 ## Verified starting state
 
-- Current `main`: `96d5dff54173fcfaa67e22ba1c5034e4d118b4c1`.
+- Current `main`: `b520a81fa73fd8e51a0081716edd0eb3d8b7e73c`.
 - PR #3492 is merged; do not reopen or push to its old branch.
 - PR #3565 is closed and merged as `b7bb199b4af4a81ee0980c1998e564603fc46269` from head `be7d96648070979adfec6479105b65cc125e8f78`. Its six observed workflow checks passed; the only recorded review was `DISMISSED`, so it did not satisfy fresh non-author review.
 - Read-only GitHub branch/commit metadata showed state head `ee93a0144c914fccad91a497acaaa0954980d255`, with valid commit verification timestamp `2026-12-15T02:06:13Z`. No secret value or encrypted state content was read.
@@ -10,9 +10,9 @@
 
 ## Work in progress
 
-The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 for Codex to correct the expiry guard; no push, PR, migration, secret change, mutation enablement, or claim is authorized. The P1 finding was that the migration trusted forgeable Git author/committer dates. Local commit `414865b` on isolated branch `codex/wip-key-loss-verified-at-20261215` requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. Regression tests cover backdated Git dates and missing, invalid, malformed, or future verification metadata. The existing `--apply` remains prohibited until separate gates pass.
+The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 and later approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded. The P1 finding was that the migration trusted forgeable Git author/committer dates. Commit `ce236f3` on isolated branch `codex/wip-key-loss-verified-at-20261215`, rebased onto the current `main`, requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. Regression tests cover backdated Git dates and missing, invalid, malformed, or future verification metadata. The existing `--apply` remains prohibited until separate gates pass.
 
-Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082` (migration script + migration test only; based on `96d5dff54173fcfaa67e22ba1c5034e4d118b4c1`).
+Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082` (migration script + migration test only; based on `b520a81fa73fd8e51a0081716edd0eb3d8b7e73c`).
 
 ## Validation recorded
 

@@ -3,16 +3,16 @@ current_github_wip_lease_key_loss_recovery_20261214:
   status: IN_PROGRESS
   branch: codex/wip-key-loss-verified-at-20261215
   prior_pull_request: 3565
-  base_commit: 96d5dff54173fcfaa67e22ba1c5034e4d118b4c1
-  local_only_exception: "OWNER APPROVED 2026-12-15 for 24 hours; no push/PR or remote state mutation."
+  base_commit: b520a81fa73fd8e51a0081716edd0eb3d8b7e73c
+  local_only_exception: "The initial owner exception was local-only; OWNER subsequently approved remote branch publication and draft PR creation. No merge, migration, secret change, or claim."
   code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
   current_state_ref_snapshot: ee93a0144c914fccad91a497acaaa0954980d255
   current_marker_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
   current_state_commit_verified_at: "2026-12-15T02:06:13Z"
-  owner_approval: "2026-12-14: key-loss migration implementation approved; live execution, secret replacement, re-enable, and claim remain outside scope. 2026-12-15: owner approved a 24-hour Codex-only local implementation/test/AIPOS exception for the timestamp guard; no push, PR, migration, secret change, mutation enablement, or claim."
-  implementation: "Local implementation commit 414865b on isolated branch codex/wip-key-loss-verified-at-20261215, based on exact main SHA above. Migration age now uses GitHub commit verification metadata verified=true/reason=valid and server-side verification.verified_at; user-controlled author/committer dates are ignored. Adds regressions for backdated dates and invalid/missing/future verification metadata. Migration still requires current preflight, exact head/marker ancestry, mutation disable, non-force child commit, schema-v3 provenance, and encrypted read-back. No remote push or PR authorized."
+  owner_approval: "2026-12-14: key-loss migration implementation approved; live execution, secret replacement, re-enable, and claim remain outside scope. 2026-12-15: owner approved 24-hour local implementation/testing, then explicitly approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded."
+  implementation: "Commit ce236f3 on isolated branch codex/wip-key-loss-verified-at-20261215, rebased onto exact current main SHA above. Migration age uses GitHub commit verification metadata verified=true/reason=valid and server-side verification.verified_at; user-controlled author/committer dates are ignored. Regression tests cover backdated dates and invalid/missing/future verification metadata. Migration still requires current preflight, exact head/marker ancestry, mutation disable, non-force child commit, schema-v3 provenance, and encrypted read-back. Draft PR publication authorized; no merge or migration."
   validation: "Current isolated branch: migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS; runtime, portability, platform-independent test, and Android release contract checks PASS. Existing lease suite: 36/37 passed; local CLI subprocess blocked by sandbox spawnSync EPERM. Full AIPOS validator work-order status passed but was blocked at git ls-files spawn by sandbox EPERM. Package preflight unavailable because dependencies are not installed. No repository-wide CI or independent review on this local diff."
-  exact_head_ci: PENDING_LOCAL_ONLY
+  exact_head_ci: PENDING_REMOTE
   independent_review: PENDING_NON_AUTHOR
   next: "Finish local lint/preflight verification if dependencies become available, then hand off this diff for fresh non-author review. The local-only exception forbids push/PR; no migration, secret replacement, mutation re-enable, or claim."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

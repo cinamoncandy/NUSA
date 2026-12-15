@@ -5,14 +5,14 @@ priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: 96d5dff54173fcfaa67e22ba1c5034e4d118b4c1
+base_commit: b520a81fa73fd8e51a0081716edd0eb3d8b7e73c
 implementation_branch: codex/wip-key-loss-verified-at-20261215
 prior_pull_request: 3565
-implementation_head: "414865b on isolated local branch; based on exact main SHA above. No remote push or PR authorized in the current 24-hour exception."
+implementation_head: "ce236f3 on isolated branch, rebased onto exact main SHA above; draft PR to be created after branch publication."
 code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
-exact_head_ci: PENDING_LOCAL_ONLY
+exact_head_ci: PENDING_REMOTE
 independent_review: PENDING_NON_AUTHOR
-owner_approval: "2026-12-14: OWNER approved key-loss migration implementation, tests, and review preparation; live execution, secret replacement, re-enable, and claim excluded. 2026-12-15: OWNER approved a 24-hour Codex-only exception for local code/tests/existing WO records to address the timestamp guard; no push, PR, migration, secret change, mutation enablement, or claim."
+owner_approval: "2026-12-14: OWNER approved key-loss migration implementation, tests, and review preparation; live execution, secret replacement, re-enable, and claim excluded. 2026-12-15: OWNER approved a 24-hour Codex-only local implementation exception for the timestamp guard, then explicitly approved remote branch publication and draft PR creation. Merge, secret change, migration execution, mutation enablement, and claim remain excluded."
 objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
 architecture_impact:
   acknowledged: true
@@ -69,7 +69,7 @@ acceptance_criteria:
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
   - "Before any integration, a follow-up change must receive exact-head CI and fresh non-author review; prior PR #3565 is closed/merged and its dismissed review is not evidence for this diff. No merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
 validation:
-  local_result: "Current isolated follow-up branch: migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check PASS; node --check PASS; runtime, portability, platform-independent test, and Android release contract checks PASS. Existing lease suite: 36/37 passed; the local CLI subprocess test could not execute because sandbox denied spawnSync with EPERM. Full AIPOS validator reached its work-order status check PASS, then sandbox denied its git ls-files subprocess with EPERM. No repository-wide CI or independent review has run on this local diff."
+  local_result: "Based on exact main b520a81fa73fd8e51a0081716edd0eb3d8b7e73c: migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check PASS; node --check PASS; runtime, portability, platform-independent test, and Android release contract checks PASS. Existing lease suite: 36/37 passed; local CLI subprocess test was blocked by sandbox spawnSync EPERM. Full AIPOS validator passed work-order status then was blocked at git ls-files spawn with EPERM. Repository CI and fresh independent review pending on published exact head."
   preflight_wrapper: "Not completed; package preflight dependencies are unavailable in this isolated clone. Direct component checks listed above passed. Full AIPOS validation is blocked by sandbox child-process EPERM."
   commands:
     - node tests/github-wip-lease-key-loss-migration.test.js
