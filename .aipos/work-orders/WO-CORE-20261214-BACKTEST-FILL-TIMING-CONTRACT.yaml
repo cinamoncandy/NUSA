@@ -5,11 +5,11 @@ priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
-base_sha: db61e52761e24d3cf1d4f061328a0cec86c71fbf
+base_sha: 7eec9fc43330720e949a0a102522dd1ce38e93f6
 branch: codex/wo-core-20261214-backtest-fill-timing-contract
 authority_impact: none
 source: "Main-owned follow-up identified by Draft PR #3546: packages/core/src/optimizer/aiBacktestEngine.ts used the same candle close for signal data-through and fill. Reuse the existing Desktop backtest convention of first execution at the next observation close. A user-authorized test-only exception for PR #3546 is defined in scope_amendment; no Desktop engine or research evaluator production code changes are authorized by that exception."
-dependency: "PR #3546 Cloud evaluator fail-closed safeguards merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. The prior merge dependency is satisfied. Preserve the evaluator refusal contract and keep this PR Draft pending exact-head CI and independent review."
+dependency: "PR #3546 Cloud evaluator fail-closed safeguards merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. The prior merge dependency is satisfied. Preserve the evaluator refusal contract; exact-head CI and fresh independent review are still required before merge."
 scope_amendment:
   date: "2026-12-14"
   authorization: "The repository owner explicitly instructed: 명시해, after the narrow test-remediation scope was presented."
@@ -68,7 +68,10 @@ pull_request: 3566
 prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
 code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
-code_commit_ci: QUEUED
-main_sync_sha: db61e52761e24d3cf1d4f061328a0cec86c71fbf
+code_commit_ci: PASS_LOCAL_ONLY_EXACT_HEAD_CI_PENDING
+main_sync_sha: 7eec9fc43330720e949a0a102522dd1ce38e93f6
+integration_commit: 87e1504ae67545d9c2506a243f536548398183a5
+local_validation: "Focused Core/optimizer/Cloud 31/31, typecheck PASS, validate:full PASS, security:gate PASS, git diff --check PASS at integration commit 87e1504ae67545d9c2506a243f536548398183a5. Direct focused tests required a non-incremental TypeScript compile because the clean environment's incremental cache omitted dist outputs."
+lease_claim_run: 49430047012
 previous_exact_head_ci: "Run 49331133205 was in progress at prior head 0047d9afb44f7f3086e3658aea1509ae6e61c1a1 when the explicit latest-main sync began; it does not validate the synchronized head."
-next: "Run exact-head CI and obtain fresh independent review from gatinurshalisa-tech on the latest-main-synchronized PR head. Keep PR #3566 Draft; no merge, deployment, or order activation is authorized by this work order."
+next: "Push the PR branch containing integration commit 87e1504ae67545d9c2506a243f536548398183a5 and the AIPOS checkpoint, verify exact-head GitHub CI, and obtain fresh independent review from gatinurshalisa-tech. Do not merge, deploy, or activate orders until all required checks and independent approval pass."
