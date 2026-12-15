@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { HeartbeatPulse } from "./heartbeatPulse";
 import { Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
+import type { ReliefSectors } from "./dotSphereModel";
 import { NowStageLine } from "./nowStageLine";
 import type { StageLine } from "./stageLineModel";
 import { aiIslandPalette } from "./designSystem";
@@ -32,10 +33,12 @@ interface Props {
   readonly lastMarketEventAt?: number | null;
   /** 구체B stage line under the sphere (counts since the server started). Null draws nothing. */
   readonly stageLine?: StageLine | null;
+  /** Hourly counts lifted off the sphere (reference image); null lifts nothing. */
+  readonly relief?: ReliefSectors | null;
 }
 
 /** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the dot sphere (구체B), the stage line (big market number and 시세 → 판단 → 주문 → 체결). Presentation only. */
-export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, stageLine = null }: Props) {
+export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, stageLine = null, relief = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
@@ -49,7 +52,7 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
       {sub ? <Text style={styles.bannerSub}>{sub}</Text> : null}
     </View> : null}
     <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
-      {width > 0 ? <DotSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
       {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
     {stageLine == null ? null : <View style={dim ? styles.dim : undefined}><NowStageLine model={stageLine} /></View>}
