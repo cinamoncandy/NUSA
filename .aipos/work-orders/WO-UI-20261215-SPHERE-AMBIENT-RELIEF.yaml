@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-UI-20261215-SPHERE-AMBIENT-RELIEF
+title: "Sphere: ambient raised patches and a faint blue body (reference image)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner asked whether the sphere can look like the reference image (fine dot shell, blue glassy body, dots rising in patches)."
+scope:
+  - apps/mobile/src/dotSphereModel.ts
+  - apps/mobile/src/dotSphere.tsx
+  - apps/mobile/src/designSystem.ts
+  - tests/mobile-sphere-relief.test.js
+change: "Six soft patches drift slowly over the sphere (about 29 percent of the dots at any time) and lift the dots under them by up to 9 percent of the radius, in the ice tone. They are drawn only while the sphere moves (live data and motion allowed) and never over a dot that a real hourly count lifts. The sphere body gets a faint blue light gathered toward the rim."
+disclosure: "The ambient patches are an illustration and carry no value. They use the ice tone, not the order (pink) or loss (red) colour; the reference image's red is not used because red means loss or halt in NUSA. Real hourly counts still lift dots in ice (decisions) and pink (orders) and take precedence."
+verification: "tsc build; tests/mobile-*.test.js 1024 pass; lint:mobile PASS. Device rendering and frame cost NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; nothing is shown as a trade, order, fill or profit."

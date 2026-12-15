@@ -124,6 +124,8 @@ export const spherePalette = Object.freeze({
   dotFront: "#EDF2F5",
   /** Dark glyph and label on the white selected pill of the bottom menu (구체B, doc §8). */
   ink: "#0A0E13",
+  /** Faint blue light gathered toward the rim of the sphere body (reference image); an illustration, not a value. */
+  bodyGlow: "rgba(143,211,242,0.16)",
   /** Bottom menu bar (구체B mock): a nearly opaque dark bar with one hairline, no blur and no glass edge. */
   navBar: "rgba(14,14,14,0.96)",
   navLine: "#2A2A2A",
