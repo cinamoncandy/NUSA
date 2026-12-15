@@ -56,5 +56,5 @@ test("ambient relief (illustration): finite, between 0 and 1, patches drift slow
 test("the ambient patches are drawn only while the sphere moves, in ice, and never over a real count", () => {
   const src = fs.readFileSync("apps/mobile/src/dotSphere.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /const amb = animate && rise === 0 \? ambientRise\(d, seconds\) : 0;/);
-  assert.match(src, /a: \(0\.2 \+ 0\.5 \* amb\) \* q\.z, c: latticePalette\.ice/);
+  assert.match(src, /c: amb > 0\.6 \? spherePalette\.aqua : latticePalette\.ice/);
 });

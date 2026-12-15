@@ -91,7 +91,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       const rise = Math.max(hOrder, hDecision);
       // Ambient patches (an illustration, no value): only while the sphere moves, and only where no real count lifts the dot.
       const amb = animate && rise === 0 ? ambientRise(d, seconds) : 0;
-      const lift = rise > 0 ? 0.16 * rise : 0.09 * amb;
+      const lift = rise > 0 ? 0.16 * rise : 0.2 * amb;
       const q = project(lift > 0 ? [d[0] * (1 + lift), d[1] * (1 + lift), d[2] * (1 + lift)] : d, yaw, cx, cy, S);
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
@@ -100,7 +100,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
       if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
-      if (amb > 0.08 && (i % 2) === 0) { lit.push({ x: q.x, y: q.y, r: (1.0 + 0.7 * amb) * q.k, a: (0.2 + 0.5 * amb) * q.z, c: latticePalette.ice }); return; }
+      if (amb > 0.04) { lit.push({ x: q.x, y: q.y, r: (1.2 + 1.1 * amb) * q.k, a: Math.min(1, 0.4 + 0.6 * amb) * Math.max(0.35, q.z), c: amb > 0.6 ? spherePalette.aqua : latticePalette.ice }); return; }
       if (rise > 0 && (i % 3) !== 0) { lit.push({ x: q.x, y: q.y, r: (1.1 + 0.9 * rise) * q.k, a: (0.35 + 0.55 * rise) * q.z, c: hOrder >= hDecision ? calmPalette.order : latticePalette.ice }); return; }
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
       groups[i % 3]!.push({ x: q.x, y: q.y });
