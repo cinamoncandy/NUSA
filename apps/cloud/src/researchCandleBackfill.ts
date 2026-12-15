@@ -140,9 +140,12 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   const expectedCandles = (anchor - targetStart) / MINUTE_MS + 1;
   const receiptsComplete = (): boolean => {
     if (store.read == null || store.hasMaterialCoverage == null) return false;
-    const candles = readStore(() => store.read!(market, MINUTE_MS, targetStart, anchor));
+    // Measurement label (2026-12-15): this check reads up to 45 days of rows and then proves the material coverage over the same window; both
+    // are timed under RESEARCH_RECEIPT_VERIFY so /health shows whether they are the long reads. Behaviour is unchanged.
+    const verifyRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", work);
+    const candles = verifyRead(() => store.read!(market, MINUTE_MS, targetStart, anchor));
     return candles.length === expectedCandles && candles.every((candle, index) => candle.closeTimeMs === targetStart + index * MINUTE_MS)
-      && readStore(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+      && verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
   while (pages < maxPages) {

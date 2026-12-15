@@ -30,6 +30,10 @@ export const EVENT_LOOP_WORK_NAMES = [
   "GAP_FILL_RUN",
   "GAP_FILL_WRITE",
   "RESEARCH_STORE_READ",
+  // Split out of RESEARCH_STORE_READ (2026-12-15) so the next /health reading says which reader blocks: the history receipt check (a read of up
+  // to 45 days plus the material coverage proof) and the experiment candle reads (the first experiment tick after a boot).
+  "RESEARCH_RECEIPT_VERIFY",
+  "RESEARCH_EXPERIMENT_READ",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -83,6 +87,8 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     GAP_FILL_RUN: 0,
     GAP_FILL_WRITE: 0,
     RESEARCH_STORE_READ: 0,
+    RESEARCH_RECEIPT_VERIFY: 0,
+    RESEARCH_EXPERIMENT_READ: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -210,6 +216,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     GAP_FILL_RUN: 0,
     GAP_FILL_WRITE: 0,
     RESEARCH_STORE_READ: 0,
+    RESEARCH_RECEIPT_VERIFY: 0,
+    RESEARCH_EXPERIMENT_READ: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -218,6 +226,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     GAP_FILL_RUN: 0,
     GAP_FILL_WRITE: 0,
     RESEARCH_STORE_READ: 0,
+    RESEARCH_RECEIPT_VERIFY: 0,
+    RESEARCH_EXPERIMENT_READ: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };

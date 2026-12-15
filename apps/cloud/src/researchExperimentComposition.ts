@@ -301,7 +301,15 @@ export function composeResearchExperiments(input: {
   };
 
   const market = settings.markets[0]!;
+  // The experiment candle reads are timed under RESEARCH_EXPERIMENT_READ (measurement label, behaviour unchanged): the first experiment tick after a
+  // boot evaluates every variant over its window, and /health showed about 600 s of unlabelled synchronous reads per boot.
+  const experimentStore: typeof store = new Proxy(store, { get: (target, property, receiver) => {
+    const value = Reflect.get(target, property, receiver);
+    if (property !== "read" || typeof value !== "function" || eventLoopWorkTracker == null) return typeof value === "function" ? value.bind(target) : value;
+    return (...args: unknown[]) => eventLoopWorkTracker.withSynchronousWork("RESEARCH_EXPERIMENT_READ", () => (value as (...a: unknown[]) => unknown).apply(target, args));
+  } });
   const bars = new AggregatedResearchCandleSource(store, M);
+  const experimentBars = new AggregatedResearchCandleSource(experimentStore, M);
   const proxy = (id: string, fast: number, slow: number) => buildSmaResearchStrategy({ strategyId: id, version: "1.0.0", market, fastPeriod: fast, slowPeriod: slow, takeProfitPercent: 3, stopLossPercent: 2, positionPercent: 50, maxPositionNotional: 500_000 });
   // One orchestrator per bar length. The 1m set keeps its original identities; longer bars carry the length in
   // every strategy id and experiment family so their evidence, sessions and holdouts never mix with 1m evidence.
@@ -342,7 +350,7 @@ export function composeResearchExperiments(input: {
       // reaches the newest closed minute). Ticker-aggregated candles carry no receipt or volume, so writing them here blocked
       // every dataset manifest; since 2026-10-17 they also failed silently. Collection is therefore off by design.
       collect: () => undefined,
-      candles: bars, holdout, now, sourceCommitSha: settings.sourceCommitSha,
+      candles: experimentBars, holdout, now, sourceCommitSha: settings.sourceCommitSha,
       models: { fill: "fill-close-v1", fee: `fee-${RESEARCH_BACKTEST_COST.feeRate}-v1`, slippage: `slip-${RESEARCH_BACKTEST_COST.slippageBps}bps-v1` },
       evaluator: { version: "backtest-eval-v1", modelVersion: "dsl-backtest-v1" },
       featurePipeline: { version: "closed-candle-agg-v1", config: { intervalMs, maxInternalGapMs: 30_000, volume: 0 } },
