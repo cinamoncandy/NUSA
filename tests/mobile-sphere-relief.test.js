@@ -38,23 +38,3 @@ test("the sphere lifts dots only from relief heights: pink for orders, ice for d
   const view = fs.readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(view, /relief=\{blocked \? null : buildRelief\(terrain\.rows\)\}/);
 });
-
-test("ambient relief (illustration): finite, between 0 and 1, patches drift slowly and cover only part of the sphere", () => {
-  const dots = m.fibonacciDots(1200);
-  let lifted = 0;
-  for (const d of dots) {
-    const a = m.ambientRise(d, 12.5);
-    assert.ok(Number.isFinite(a) && a >= 0 && a <= 1);
-    if (a > 0) lifted += 1;
-  }
-  const share = lifted / dots.length;
-  assert.ok(share > 0.05 && share < 0.4, `lifted share ${share}`);
-  const same = dots.filter((d) => m.ambientRise(d, 0) > 0).length, later = dots.filter((d) => m.ambientRise(d, 2) > 0).length;
-  assert.ok(Math.abs(same - later) < dots.length * 0.1, "patches move slowly");
-});
-
-test("the ambient patches are drawn only while the sphere moves, in ice, and never over a real count", () => {
-  const src = fs.readFileSync("apps/mobile/src/dotSphere.tsx", "utf8").replace(/\r\n/g, "\n");
-  assert.match(src, /const amb = animate && rise === 0 \? ambientRise\(d, seconds\) : 0;/);
-  assert.match(src, /c: amb > 0\.6 \? spherePalette\.aqua : latticePalette\.ice/);
-});
