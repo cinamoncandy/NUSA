@@ -35,6 +35,14 @@ function probe({ db, now = Date.now(), currentNow = () => now }) {
   // Where the missing candles are (display only): a gap is a run of absent closes between two stored ones. A manifest is rejected for ANY gap inside its window,
   // so the count alone cannot tell old history from a gap that is still being made.
   let gapRuns = 0; let longestGapMinutes = 0; let latestGapEndMs = 0;
+  // Display only (contract: present / no trade / unknown): the gap minutes whose WHOLE run (stored close before, stored close after) has an
+  // absence record from an exchange response, against the gap minutes with no such record. A gap with no exact record counts as "no record":
+  // the split never reports more absence than is on file, and it does not change status, gates or any count above it.
+  let gapMinutesWithAbsenceRecord = 0; let gapMinutesWithoutRecord = 0;
+  let absenceRuns = new Set();
+  try {
+    absenceRuns = new Set(db.prepare("SELECT market, before_close_ms AS b, after_close_ms AS a FROM research_candle_absence WHERE interval_ms = ? AND after_close_ms > ?").all(M, since).map((r) => `${r.market}|${Number(r.b)}|${Number(r.a)}`));
+  } catch { /* an older state DB without the table: every gap counts as "no record" */ }
   const closes = db.prepare("SELECT close_time_ms AS t FROM research_closed_candles WHERE market = ? AND interval_ms = ? AND close_time_ms > ? ORDER BY close_time_ms");
   for (const s of series) {
     if (Number(s.i) === M) {
@@ -45,6 +53,8 @@ function probe({ db, now = Date.now(), currentNow = () => now }) {
           gapRuns += 1;
           longestGapMinutes = Math.max(longestGapMinutes, (t - previous) / M - 1);
           latestGapEndMs = Math.max(latestGapEndMs, t - M);
+          const gapMinutes = (t - previous) / M - 1;
+          if (absenceRuns.has(`${s.market}|${previous}|${t}`)) gapMinutesWithAbsenceRecord += gapMinutes; else gapMinutesWithoutRecord += gapMinutes;
         }
         previous = t;
       }
@@ -64,6 +74,8 @@ function probe({ db, now = Date.now(), currentNow = () => now }) {
     candleGapRuns: gapRuns,
     candleLongestGapMinutes: longestGapMinutes,
     candleLatestGapEndMs: latestGapEndMs,
+    candleGapMinutesWithAbsenceRecord7d: gapMinutesWithAbsenceRecord,
+    candleGapMinutesWithoutRecord7d: gapMinutesWithoutRecord,
     candleMisaligned: one("SELECT COUNT(*) FROM research_closed_candles WHERE close_time_ms % interval_ms <> 0"),
     candleInvalidOhlc: one("SELECT COUNT(*) FROM research_closed_candles WHERE high < open OR high < close OR low > open OR low > close OR low > high"),
     candleFuture: one("SELECT COUNT(*) FROM research_closed_candles WHERE close_time_ms > ?", futureCutoff()),
