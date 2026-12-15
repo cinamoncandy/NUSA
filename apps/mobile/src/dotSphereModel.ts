@@ -190,23 +190,3 @@ export function sectorOf(v: V3): number {
   const th = Math.atan2(v[2], v[0]);
   return Math.min(RELIEF_SECTORS - 1, Math.floor(((th + Math.PI) / (Math.PI * 2)) * RELIEF_SECTORS));
 }
-
-/**
- * Ambient relief (reference image, owner 2026-12-15): six soft patches drift slowly over the sphere and lift the dots under them. This is an
- * illustration that keeps the sphere alive while the server reports no decisions or orders; it carries NO value and is drawn in the quiet ice
- * tone, never in the order or loss colours. 0..1 per dot.
- */
-const PATCHES: readonly { readonly a: number; readonly b: number; readonly w: number }[] = Object.freeze([
-  { a: 0.4, b: 0.35, w: 0.045 }, { a: 1.9, b: -0.5, w: -0.06 }, { a: 3.3, b: 0.1, w: 0.05 },
-  { a: 4.4, b: 0.7, w: -0.04 }, { a: 5.5, b: -0.2, w: 0.07 }, { a: 2.6, b: 0.95, w: -0.055 },
-]);
-export function ambientRise(v: V3, seconds: number): number {
-  let best = 0;
-  for (const p of PATCHES) {
-    const a = p.a + p.w * seconds, cb = Math.cos(p.b);
-    const c: V3 = [Math.cos(a) * cb, Math.sin(p.b), Math.sin(a) * cb];
-    const t = (v[0] * c[0] + v[1] * c[1] + v[2] * c[2] - 0.9) / 0.1;
-    if (t > best) best = t;
-  }
-  return best <= 0 ? 0 : Math.min(1, best) ** 1.2;
-}
