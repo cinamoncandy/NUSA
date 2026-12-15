@@ -298,8 +298,8 @@ function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bott
  * none; that upper run is only reported when `afterCloseMs` (the candle starting at `to`) is given as stored. A page with
  * any malformed item proves nothing (the dropped item could be the minute).
  */
-/** Minutes of candles per synchronous store read inside a gap-fill window read (about 150 ms on the production host). */
-export const GAP_FILL_READ_SLICE_MINUTES = 1000;
+/** Keep each checksum-verifying SQLite read small enough to bound synchronous time on production-sized stores. */
+export const GAP_FILL_READ_SLICE_MINUTES = 100;
 
 /**
  * Close times of every stored 1-minute candle in [bottom, top], read in slices with a yield to the event loop between slices.
@@ -372,7 +372,8 @@ export async function fillRecentGaps(input: {
   const top = anchor;
   const bottom = Math.max(top - input.windowMs + MINUTE_MS, storeRead(() => store.earliestCloseTime(market, MINUTE_MS)) ?? top);
   // The window read used to be ONE synchronous store read of up to a week of rows (measured on the server: about 1.3 s, 234 times in 8 hours,
-  // max 2.6 s, all inside GAP_FILL_RUN). It is read in slices of GAP_FILL_READ_SLICE_MINUTES and the event loop gets a turn between slices.
+  // max 2.6 s, all inside GAP_FILL_RUN). A 1,000-minute slice still produced reads up to 6.754 s on the current 100,000-row store,
+  // so keep checksum-verifying reads to 100 minutes and yield between slices.
   // Same rows, same set; only the blocking time per synchronous call shrinks.
   const windowRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WINDOW_READ", work);
   const present = await readClosesInSlices(windowRead, store, market, bottom, top);
