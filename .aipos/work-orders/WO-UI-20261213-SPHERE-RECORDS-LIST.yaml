@@ -1,0 +1,10 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-RECORDS-LIST
+title: "기록 list as glass cards with icon box and drawn chevron (구체B doc section 8, step 3)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: apply the full 구체B design; step 3 is the 기록 list."
+scope:
+  - apps/mobile/src/moreMenuView.tsx
+change: "Screen title 더보기 -> 기록; group titles get a fading hairline; each row is a rounded glass card with an icon box (lattice node), title, hint and a drawn chevron. No data or navigation change."
+verification: "tsc build; tests/mobile-*.test.js 1008 pass; lint:mobile PASS. Device rendering NOT verified; the owner checks on the phone."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

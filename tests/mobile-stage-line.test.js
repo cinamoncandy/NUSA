@@ -51,3 +51,27 @@ test("source pin: the stage line uses the design-system colours (lime market, mi
   assert.doesNotMatch(src, /fetch\(|Date\.now|Math\.random/);
   assert.doesNotMatch(read("stageLineModel.ts"), /Date\.now|Math\.random/, "pure");
 });
+
+test("with no server values the stage line shows every stage as unknown (—), never as 0", () => {
+  const { buildStageLine } = require("../dist/apps/mobile/src/stageLineModel.js");
+  const line = buildStageLine({});
+  assert.deepEqual(line.stages.map((s) => s.value), ["—", "—", "—", "—"]);
+  assert.ok(line.stages.every((s) => s.state === "unknown"));
+  const src = require("node:fs").readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.match(src, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) :/);
+});
+
+test("구체B (mock 순손익 row): the account value is one quiet row, label left and value right, not a 34 px heading", () => {
+  const src = require("node:fs").readFileSync("apps/mobile/src/instrumentNow.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.match(src, /<Text style=\{styles\.equityLabel\}>평가금액 · 모의투자<\/Text>/);
+  assert.match(src, /equityRow: \{ flexDirection: "row", justifyContent: "space-between"/);
+  assert.doesNotMatch(src, /fontSize: 34/);
+});
+
+test("two-tone numeral (transit-analytics reference): the leading groups stay bright, the last three digits are dimmed; unknown is not split", () => {
+  const { splitTwoTone } = require("../dist/apps/mobile/src/stageLineModel.js");
+  assert.deepEqual(splitTwoTone("48,325"), ["48,", "325"]);
+  assert.deepEqual(splitTwoTone("1,234,567"), ["1,234,", "567"]);
+  assert.deepEqual(splitTwoTone("812"), ["812", null]);
+  assert.deepEqual(splitTwoTone(null), ["—", null]);
+});

@@ -45,6 +45,27 @@ Before an AI stops or transfers work, AIPOS must contain enough durable informat
 - decisions made and their rationale;
 - the next permitted action.
 
+For a concise handoff in an existing work order, PR, or handoff file, make these
+fields explicit:
+
+- responsible owner or role;
+- task and change scope, including files or contract boundaries when relevant;
+- exact implementation SHA and the SHA to which validation applies;
+- behavior or deliverables completed;
+- verification evidence and links, including independent review where required;
+- unresolved blockers or uncertainty;
+- the next responsible party's specific action.
+
+For strategy or profitability evidence, bind the finding to its source SHA,
+evaluation protocol, dataset identity/provenance, eligibility outcome, evidence
+links, limitations, and next decision. Do not pass a profitability or
+qualification claim without the required independent evidence.
+
+For operational or data-contract changes, state the contract/version changed,
+the producers and consumers affected, compatibility or migration requirements,
+and the validation performed by affected consumers. Keep this information in
+the existing work order, PR, or handoff; do not create a second status system.
+
 ## No-Guess Rule
 
 An AI must not infer completion merely because code exists or a previous conversation claims success. Completion requires the evidence defined by the active work order and AIPOS policy.

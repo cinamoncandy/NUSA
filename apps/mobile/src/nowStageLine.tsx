@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { calmColors } from "./uiKitModel";
 import { latticePalette, readableFont, spherePalette } from "./designSystem";
 import { fieldFonts } from "./fieldFonts";
-import type { StageLine } from "./stageLineModel";
+import { splitTwoTone, type StageLine } from "./stageLineModel";
 
 /**
  * The 지금 stage line (구체B): the big "들어온 시세" number, then four dots joined by a line 시세 → 판단 → 주문 → 체결. Passed stages are lime
@@ -11,16 +11,21 @@ import type { StageLine } from "./stageLineModel";
  * server's since it started. Presentation only.
  */
 export function NowStageLine({ model }: { readonly model: StageLine }) {
+  // Two-tone numeral (reference): the leading groups stay bright, the last three digits are dimmed, so the eye reads the size of the number first.
+  const [head, tail] = splitTwoTone(model.marketCount);
   const label = `들어온 시세 ${model.marketCount ?? "알 수 없음"}건. ${model.stages.map((s) => `${s.label} ${s.value}`).join(", ")}`;
+  // The lit line runs up to the stage where the flow stopped (구체B), not only to the last passed one.
+  const stoppedAt = model.stages.findIndex((s) => s.state === "stopped");
+  const litSteps = stoppedAt >= 0 ? stoppedAt : model.reached;
   return <View style={styles.wrap} testID="now-stage-line" accessible accessibilityLabel={label}>
     <Text style={styles.label}>들어온 시세 · 서버 시작 후</Text>
     <View style={styles.bigRow}>
-      <Text style={[fieldFonts.displayLight, styles.big, model.marketCount == null && styles.bigUnknown]} numberOfLines={1} adjustsFontSizeToFit>{model.marketCount ?? "—"}</Text>
+      <Text style={[fieldFonts.displayLight, styles.big, model.marketCount == null && styles.bigUnknown]} numberOfLines={1} adjustsFontSizeToFit>{head}{tail == null ? null : <Text style={styles.bigTail}>{tail}</Text>}</Text>
       {model.marketCount == null ? null : <Text style={styles.unit}>건</Text>}
     </View>
     <View style={styles.line}>
       <View style={styles.track} />
-      {model.reached > 0 ? <View style={[styles.lit, { width: `${(model.reached / 3) * 100}%` }]} /> : null}
+      {litSteps > 0 ? <View style={[styles.lit, { width: `${(litSteps / 3) * 100}%` }]} /> : null}
       {model.stages.map((s) => <View key={s.key} style={styles.stage}>
         <View style={[styles.dot, s.state === "passed" && (s.key === "fill" ? styles.dotFill : styles.dotPassed), s.state === "stopped" && styles.dotStopped]} />
         <Text style={styles.name}>{s.label}</Text>
@@ -37,6 +42,7 @@ const styles = StyleSheet.create({
   label: { color: calmColors.muted, fontSize: readableFont(12) },
   bigRow: { flexDirection: "row", alignItems: "flex-end", marginTop: 4 },
   big: { color: spherePalette.lime, fontSize: 64, lineHeight: 70, letterSpacing: -3, fontVariant: ["tabular-nums"], flexShrink: 1 },
+  bigTail: { opacity: 0.45 },
   bigUnknown: { color: calmColors.muted },
   unit: { color: calmColors.muted, fontSize: readableFont(15), marginLeft: 6, marginBottom: 10 },
   line: { flexDirection: "row", marginTop: 20, position: "relative" },

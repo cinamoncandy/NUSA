@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261214-THIN-TITLES-SPHERE-DETAIL
+title: "Thin screen titles with a lime bar, and quiet detail on the dot sphere (reference mock)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner: improve the UI and the sphere from the design references I sent before."
+scope:
+  - apps/mobile/src/instrumentKit.tsx
+  - apps/mobile/src/dotSphere.tsx
+  - apps/mobile/src/dotSphereModel.ts
+  - tests/mobile-sphere-detail.test.js
+change: "Screen titles (Lab, 실거래, 선물, 기록, detail screens) use weight 300 instead of 700 and a short lime bar above the title, as in the mock (Sekke-style thin titles). The dot sphere gets five faint parallels and 70 specks of dust turning the other way, as in the mock. Dust and parallels carry no data; the sphere still moves only when its data is live."
+verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering and frame cost NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."
