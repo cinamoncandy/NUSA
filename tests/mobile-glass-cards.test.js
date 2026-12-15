@@ -13,10 +13,10 @@ test("구체B (owner 2026-12-13, 리퀴드글라스 없애): cards keep one hair
   assert.doesNotMatch(read("primaryNavigation.tsx"), /GlassEdge|GlassBlur/, "the menu bar is a plain dark bar");
 });
 
-test("two soft ice lights sit behind the cards", () => {
+test("no ice lights sit behind the cards (구체B)", () => {
   const kit = read("aiKit.tsx");
-  assert.match(kit, /aiIslandPalette\.orbMid/);
-  assert.match(kit, /aiIslandPalette\.orbLow/);
+  // 구체B (owner 2026-12-14): no ice orbs behind the cards any more, only the horizon glow at the top.
+  assert.doesNotMatch(kit, /aiIslandPalette\.orbMid|aiIslandPalette\.orbLow/);
 });
 
 test("no blur anywhere in the shell: neither the cards nor the menu bar", () => {
@@ -32,4 +32,12 @@ test("liquid glass is gone: the shared edge draws no specular catch, light strea
   const nav = read("primaryNavigation.tsx");
   assert.match(nav, /const NAV_RADIUS = 30;/);
   assert.match(nav, /borderRadius: NAV_RADIUS,/);
+});
+
+test("구체B backdrop (owner 2026-12-15): indigo-black ground, sixty fixed specks, a faint horizon arc, nothing else", () => {
+  const kit = read("aiKit.tsx");
+  assert.match(kit, /length: 60/);
+  assert.match(kit, /aiIslandPalette\.speck/);
+  assert.doesNotMatch(kit, /GRID_STEP|aurora|orbMid/);
+  assert.match(read("designSystem.ts"), /ground: "#05071A"/);
 });

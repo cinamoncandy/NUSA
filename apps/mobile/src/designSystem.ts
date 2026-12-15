@@ -163,7 +163,7 @@ export const islandPalette = Object.freeze({
  */
 export const aiIslandPalette = Object.freeze({
   // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
-  ground: "#05080D",
+  ground: "#05071A",
   groundGlow: "#0B1520",
   /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
   aurora: "rgba(143,211,242,0.16)",
@@ -174,6 +174,13 @@ export const aiIslandPalette = Object.freeze({
   glowAmber: "rgba(255,194,102,0.16)",
   glowRed: "rgba(255,92,92,0.18)",
   glowNeutral: "rgba(162,173,184,0.08)",
+  /** Horizon glow (owner 2026-12-15: the whole UI follows the new sphere reference, so the ground is a deep indigo-black and the glow a faint ice arc); it takes the state colour (grey unknown, mint healthy, amber attention, red halted). */
+  horizonNeutral: "rgba(143,211,242,0.12)",
+  horizonMint: "rgba(124,227,176,0.10)",
+  horizonAmber: "rgba(255,194,102,0.14)",
+  /** Scattered cyan specks on the ground (reference image): sparse, tiny, no meaning. */
+  speck: "rgba(143,211,242,0.35)",
+  horizonRed: "rgba(255,92,92,0.14)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
@@ -214,7 +221,7 @@ export const aiIslandPalette = Object.freeze({
   chipEdge: "rgba(191,233,255,0.26)",
   idleFill: "rgba(162,173,184,0.08)",
   idleEdge: "rgba(162,173,184,0.26)",
-  label: "#8A97A4",
+  label: "#95A2AE",
   traceIdle: "rgba(162,173,184,0.22)",
 } as const);
 
