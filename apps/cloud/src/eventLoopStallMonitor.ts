@@ -37,6 +37,8 @@ export const EVENT_LOOP_WORK_NAMES = [
   // Split out of RESEARCH_STORE_READ (2026-12-16): the gap-fill window read in slices, and the absence-run list (one verifying read per row).
   "GAP_FILL_WINDOW_READ",
   "RESEARCH_ABSENCE_LIST",
+  // Separates the manifest's bounded candle-input reads from other reads performed during GAP_FILL_RUN.
+  "RESEARCH_MANIFEST_INPUT_READ",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -50,7 +52,7 @@ const isEventLoopWorkName = (value: unknown): value is EventLoopWorkName => type
 /**
  * Cumulative timing of measured synchronous segments since start, split by the segment's own label and by the async operation that was
  * active when it ran (so a research-store read during a gap-fill run is told apart from one during a manifest build). Whole numbers only;
- * the label sets are fixed, so this is bounded (5 x 6 entries) and safe to expose on /health.
+ * the label sets are fixed, so the map is bounded by their product and safe to expose on /health.
  */
 export interface EventLoopWorkTiming {
   readonly count: number;
@@ -94,6 +96,7 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_MANIFEST_INPUT_READ: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -225,6 +228,7 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_MANIFEST_INPUT_READ: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -237,6 +241,7 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_MANIFEST_INPUT_READ: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };

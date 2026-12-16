@@ -1,0 +1,13 @@
+current_gapfill_manifest_read_label_20261216:
+  work_order: WO-OPS-20261216-GAPFILL-READ-LABELS
+  status: IN_PROGRESS
+  branch: codex/manifest-read-slice-20261216
+  base_sha: a593930d5199be68d2fd72650995f5551577b171
+  implementation_sha: 4f8c95ab15e41eb92a8ae1fc3fce53c3ed7aa1e2
+  pull_request: 3589
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3589
+  exact_head_ci: PENDING
+  local_validation: "46 focused event-loop, manifest, gap-fill, and backfill tests PASS; architecture/research architecture/surfaces, zero-authority, safety invariants/inputs, AIPOS YAML/provenance/drift/conformance, portability, and git diff --check PASS. TypeScript reports only 11 existing React Native dependency/type diagnostics; no diagnostics in changed Cloud files."
+  runtime_evidence: "Read-only /health on exact-main a593930: GAP_FILL_WINDOW_READ max 13 ms, RESEARCH_ABSENCE_LIST max 45 ms, RESEARCH_RECEIPT_VERIFY max 543 ms, but generic RESEARCH_STORE_READ during GAP_FILL_RUN max 15,380 ms (171 over 1 s). New RESEARCH_MANIFEST_INPUT_READ label is local only and not deployed."
+  next: "Push this locally validated branch, open a Draft PR, obtain exact-head CI and independent review; after the governed release path deploys it, use /health to identify the remaining reader and implement only a measured cause."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

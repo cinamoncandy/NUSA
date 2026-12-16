@@ -1,18 +1,25 @@
 schema_version: 1
 id: WO-OPS-20261216-GAPFILL-READ-LABELS
 title: "Event loop timings: separate labels for the gap-fill window read and the absence list (measurement only)"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
+branch: codex/manifest-read-slice-20261216
+base_sha: a593930d5199be68d2fd72650995f5551577b171
+implementation_sha: 4f8c95ab15e41eb92a8ae1fc3fce53c3ed7aa1e2
+pull_request: 3589
+pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3589
 owner_request: "2026-12-16 owner: do both proposals (find the remaining long reads; read-only closedLearningLoop projection)."
 evidence:
-  measured: "release eceb2ae5, up 48 min: RESEARCH_RECEIPT_VERIFY fell from 598 s to 35 s (88 calls). RESEARCH_STORE_READ inside GAP_FILL_RUN is still 53,926 calls, 121,516 ms, 36 over 1 s, max 12,825 ms; the last stalls were 1.5 s reads."
-  conclusion: "A 12 s single read is not explained by row count (the window read is sliced at 1,000 rows, listAbsence reads two rows per absence row). The cause is NOT proven; it may be disk or checkpoint waits rather than code. Labels will show which call site blocks."
+  measured: "Read-only /health after exact-main release a593930d5199be68d2fd72650995f5551577b171: GAP_FILL_WINDOW_READ 1,710 calls, max 13 ms, no reads over 50 ms; RESEARCH_ABSENCE_LIST 95 calls, max 45 ms; RESEARCH_RECEIPT_VERIFY max 543 ms; RESEARCH_STORE_READ during GAP_FILL_RUN 292,763 calls, 551,629 ms total, 171 over 1 s, max 15,380 ms. The long read is not from either specifically labeled gap-fill reader."
+  conclusion: "Current metrics do not identify the remaining call site. Candidate manifest input reads are made in bounded slices by readResearchBarsInSlices while GAP_FILL_RUN remains active; instrument these under a dedicated fixed label before changing chunk sizes or SQL."
 scope:
   - apps/cloud/src/eventLoopStallMonitor.ts
   - apps/cloud/src/researchCandleBackfill.ts
+  - apps/cloud/src/researchDatasetManifestMaterializer.ts
   - tests/cloud-event-loop-stall-monitor.test.js
   - tests/cloud-event-loop-work-timings.test.js
   - tests/research-gap-fill-sliced-read.test.js
-change: "Two new fixed labels GAP_FILL_WINDOW_READ (readClosesInSlices) and RESEARCH_ABSENCE_LIST (store.listAbsence). Behaviour, results and SQL are unchanged."
-acceptance: "After an owner release, /health eventLoopWorkTimings splits the old RESEARCH_STORE_READ time so the fix target is chosen from numbers. NOT yet measured."
-verification: "tsc build; cloud event loop and research candle tests pass; AIPOS validators run before push."
+change: "Fixed labels GAP_FILL_WINDOW_READ (readClosesInSlices), RESEARCH_ABSENCE_LIST (store.listAbsence), and RESEARCH_MANIFEST_INPUT_READ (bounded materialized-candle input reads) split the observed readers. Behaviour, results and SQL are unchanged."
+acceptance: "After an owner release, /health eventLoopWorkTimings distinguishes the manifest input read from remaining store reads; fix only a measured blocking call site."
+verification: "tsc build; targeted cloud event-loop, research manifest, and research candle tests pass; AIPOS validators run before push."
+local_validation: "Targeted 46 tests pass; AIPOS YAML/provenance/drift/conformance, architecture/research architecture/surface, zero-authority, safety-invariant/input, repository portability, and git diff --check pass. Full TypeScript emits no cloud diagnostics but exits with 11 pre-existing React Native dependency/type errors; exact-head CI and host evidence for the new label are pending."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Measurement labels only. Independent validation is not claimed."
