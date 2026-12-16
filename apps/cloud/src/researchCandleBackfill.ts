@@ -263,7 +263,7 @@ function countConfirmedAbsenceInWindow(store: GapFillStore, market: string, bott
   try {
     const absences = eventLoopWorkTracker == null
       ? store.listAbsence(market, MINUTE_MS, bottom, top)
-      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", () => store.listAbsence!(market, MINUTE_MS, bottom, top));
+      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_ABSENCE_LIST", () => store.listAbsence!(market, MINUTE_MS, bottom, top));
     if (!Array.isArray(absences)) return undefined;
     // Use the same minute grid as `missingCloses`, including a non-aligned lower window bound.
     const firstWindowClose = top - Math.floor((top - bottom) / MINUTE_MS) * MINUTE_MS;
@@ -374,7 +374,8 @@ export async function fillRecentGaps(input: {
   // The window read used to be ONE synchronous store read of up to a week of rows (measured on the server: about 1.3 s, 234 times in 8 hours,
   // max 2.6 s, all inside GAP_FILL_RUN). It is read in slices of GAP_FILL_READ_SLICE_MINUTES and the event loop gets a turn between slices.
   // Same rows, same set; only the blocking time per synchronous call shrinks.
-  const present = await readClosesInSlices(storeRead, store, market, bottom, top);
+  const windowRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WINDOW_READ", work);
+  const present = await readClosesInSlices(windowRead, store, market, bottom, top);
   const missingCloses: number[] = [];
   for (let close = top; close >= bottom; close -= MINUTE_MS) if (!present.has(close)) missingCloses.push(close);
   if (missingCloses.length === 0) return Object.freeze({ market, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });

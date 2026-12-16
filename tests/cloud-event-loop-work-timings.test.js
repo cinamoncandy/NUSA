@@ -56,6 +56,7 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   const { EVENT_LOOP_WORK_NAMES } = require("../dist/apps/cloud/src/eventLoopStallMonitor.js");
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_RECEIPT_VERIFY"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EXPERIMENT_READ"));
+  assert.ok(EVENT_LOOP_WORK_NAMES.includes("GAP_FILL_WINDOW_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_ABSENCE_LIST"));
   const c = clock();
   const tracker = createEventLoopWorkTracker(c.now);
   tracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", () => c.advance(1500));
