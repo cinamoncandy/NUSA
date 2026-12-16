@@ -42,6 +42,6 @@ test("a window of one minute and an empty window are handled", async () => {
 
 test("the gap-fill run reads its window through the sliced helper (source pin)", () => {
   const src = fs.readFileSync("apps/cloud/src/researchCandleBackfill.ts", "utf8").replace(/\r\n/g, "\n");
-  assert.match(src, /const present = await readClosesInSlices\(storeRead, store, market, bottom, top\);/);
+  assert.match(src, /const present = await readClosesInSlices\(windowRead, store, market, bottom, top\);/);
   assert.doesNotMatch(src, /new Set\(storeRead\(\(\) => store\.read\(market, MINUTE_MS, bottom, top\)\)/);
 });

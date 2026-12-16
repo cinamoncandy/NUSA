@@ -34,6 +34,9 @@ export const EVENT_LOOP_WORK_NAMES = [
   // to 45 days plus the material coverage proof) and the experiment candle reads (the first experiment tick after a boot).
   "RESEARCH_RECEIPT_VERIFY",
   "RESEARCH_EXPERIMENT_READ",
+  // Split out of RESEARCH_STORE_READ (2026-12-16): the gap-fill window read in slices, and the absence-run list (one verifying read per row).
+  "GAP_FILL_WINDOW_READ",
+  "RESEARCH_ABSENCE_LIST",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -89,6 +92,8 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_STORE_READ: 0,
     RESEARCH_RECEIPT_VERIFY: 0,
     RESEARCH_EXPERIMENT_READ: 0,
+    GAP_FILL_WINDOW_READ: 0,
+    RESEARCH_ABSENCE_LIST: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -218,6 +223,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_STORE_READ: 0,
     RESEARCH_RECEIPT_VERIFY: 0,
     RESEARCH_EXPERIMENT_READ: 0,
+    GAP_FILL_WINDOW_READ: 0,
+    RESEARCH_ABSENCE_LIST: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -228,6 +235,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_STORE_READ: 0,
     RESEARCH_RECEIPT_VERIFY: 0,
     RESEARCH_EXPERIMENT_READ: 0,
+    GAP_FILL_WINDOW_READ: 0,
+    RESEARCH_ABSENCE_LIST: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };
