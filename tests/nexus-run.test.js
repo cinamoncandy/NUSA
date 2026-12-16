@@ -222,6 +222,48 @@ test("CLI: handoff writes a packet another agent can verify against the sealed r
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("accept: a handoff packet carries the sealed record, so another machine can import it; tampering and conflicts are refused", () => {
+  const record = nexus.beginStep(make(), { stepId: "merge", key: "k1", now: T0 + 10 }).record;
+  const done = nexus.completeStep(record, { stepId: "merge", key: "k1", now: T0 + 20 });
+  const { packet } = nexus.recordHandoff(done, { from: "claude", to: "codex", now: T0 + 30 });
+  const text = JSON.stringify(packet);
+  const fresh = nexus.acceptPacket(text, null);
+  assert.equal(fresh.action, "WRITE");
+  assert.equal(nexus.nextStep(fresh.record).id, "release");
+  assert.equal(nexus.acceptPacket(text, fresh.record).action, "UNCHANGED", "importing twice is harmless");
+  // An older local copy of the same run is replaced; a newer or diverged one never is.
+  assert.equal(nexus.acceptPacket(text, make()).action, "WRITE");
+  assert.equal(codeOf(() => nexus.acceptPacket(text, nexus.beginStep(fresh.record, { stepId: "release", key: "k2", now: T0 + 40 }).record)), "REVISION_CONFLICT");
+  assert.equal(codeOf(() => nexus.acceptPacket(text, make({ now: T0 + 5 }))), "REVISION_CONFLICT", "a different lineage (other createdAt) is not overwritten");
+  // Tampering: edited record body, edited packet field, missing record, not JSON.
+  const edited = JSON.parse(text); edited.record.steps[0].status = "PENDING";
+  assert.equal(codeOf(() => nexus.acceptPacket(JSON.stringify(edited), null)), "CHECKPOINT_CORRUPT");
+  const mismatched = JSON.parse(text); mismatched.head = HEAD2;
+  assert.equal(codeOf(() => nexus.acceptPacket(JSON.stringify(mismatched), null)), "PACKET_MISMATCH");
+  const bare = JSON.parse(text); delete bare.record;
+  assert.equal(codeOf(() => nexus.acceptPacket(JSON.stringify(bare), null)), "PACKET_CORRUPT");
+  assert.equal(codeOf(() => nexus.acceptPacket("{", null)), "PACKET_CORRUPT");
+  // Importing grants nothing: the receiver on a different HEAD is still refused by the resume gate.
+  assert.deepEqual(nexus.verifyResume(fresh.record, ctx({ head: HEAD2 })).reasons, ["HEAD_MISMATCH"]);
+});
+
+test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
+  const a = sandbox(); const b = sandbox();
+  try {
+    a.cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    const handed = a.cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
+    const packetFile = path.join(b.root, "incoming.json");
+    fs.copyFileSync(path.join(a.root, handed.out.packet), packetFile);
+    const first = b.cli(["accept", "--packet", "incoming.json"]);
+    assert.deepEqual([first.exit, first.out.action, first.out.next], [0, "WRITE", "release"]);
+    assert.equal(b.cli(["accept", "--packet", "incoming.json"]).out.action, "UNCHANGED");
+    assert.equal(b.cli(["status", "--run", "demo-run"]).exit, 0);
+    const tampered = JSON.parse(fs.readFileSync(packetFile, "utf8")); tampered.record.steps[0].attempts = 9;
+    fs.writeFileSync(packetFile, JSON.stringify(tampered));
+    assert.equal(b.cli(["accept", "--packet", "incoming.json"]).out.code, "CHECKPOINT_CORRUPT");
+  } finally { fs.rmSync(a.root, { recursive: true, force: true }); fs.rmSync(b.root, { recursive: true, force: true }); }
+});
+
 // One real process, one real git: proves the file survives a hard kill and the CLI entry point works. Skipped on Windows, where process
 // and git spawns are slow enough to time the shard out; the logic above is covered there in-process.
 test("CLI process: the record on disk survives a killed writer", { skip: process.platform === "win32" }, () => {

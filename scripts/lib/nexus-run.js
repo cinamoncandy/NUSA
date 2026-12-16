@@ -242,12 +242,35 @@ function recordHandoff(record, { from, to, note, now }) {
     next: next === null ? null : { stepId: next.id, status: next.status, attempts: next.attempts },
     done: sealed.steps.filter((s) => s.status === "DONE").map((s) => s.id),
     rule: "Verify HEAD, scope, checkpoint age and lease before acting; an IN_PROGRESS step must be reconciled, never re-run.",
+    // The run record itself is git-ignored, so the committed packet carries the sealed record: that is what lets an agent on another machine resume.
+    record: sealed,
   };
   return { record: sealed, packet };
+}
+
+/**
+ * Receiver side of a handoff. Validates the packet (shape, sealed record checksum, fields agree with the record) and decides what to do with the local copy.
+ * It never overwrites a record that is not strictly older on the same lineage, and importing grants no authority: verifyResume still gates every step.
+ * Returns { action: "WRITE" | "UNCHANGED", record }.
+ */
+function acceptPacket(packetText, local) {
+  let packet;
+  try { packet = JSON.parse(packetText); } catch { fail("PACKET_CORRUPT", "not JSON"); }
+  if (packet === null || typeof packet !== "object" || packet.kind !== "NEXUS_HANDOFF_PACKET" || packet.schemaVersion !== SCHEMA_VERSION || packet.record == null) fail("PACKET_CORRUPT", "shape");
+  const record = parseRecord(JSON.stringify(packet.record));
+  for (const key of ["runId", "workItem", "branch", "head", "scopeDigest", "revision", "checksum"]) {
+    if (packet[key] !== record[key]) fail("PACKET_MISMATCH", key);
+  }
+  if (record.handoffs.length === 0) fail("PACKET_MISMATCH", "no handoff entry");
+  if (local == null) return { action: "WRITE", record };
+  if (local.checksum === record.checksum) return { action: "UNCHANGED", record: local };
+  if (local.runId !== record.runId || local.createdAt !== record.createdAt) fail("REVISION_CONFLICT", "different lineage");
+  if (local.revision >= record.revision) fail("REVISION_CONFLICT", "local record is not older");
+  return { action: "WRITE", record };
 }
 
 module.exports = {
   SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
   NexusError, canonical, sha256, checksumOf, scopeDigestOf, createRun, parseRecord, verifyResume,
-  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff,
+  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket,
 };

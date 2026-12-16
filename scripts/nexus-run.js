@@ -11,6 +11,7 @@
  *   node scripts/nexus-run.js fail      --run <id> --step <s> --key <k> --error-class <CODE>
  *   node scripts/nexus-run.js reconcile --run <id> --step <s> --outcome DONE|FAILED_NO_EFFECT|UNCERTAIN [--result-digest <sha256>]
  *   node scripts/nexus-run.js handoff   --run <id> --from <who> --to <who> [--note <text>] [--out <file>]
+ *   node scripts/nexus-run.js accept    --packet <file>      (receiver: import a handoff packet; never overwrites a newer or diverged record)
  *   node scripts/nexus-run.js status    --run <id>
  *
  * Exit codes: 0 allowed, 2 refused (fail closed: the reason codes are printed), 1 usage or I/O error.
@@ -168,8 +169,21 @@ function run(argv, opts = {}) {
         return { exit: 0, out: { ok: true } };
       });
     }
+    case "accept": {
+      let text;
+      try { text = fs.readFileSync(path.resolve(ROOT, flags.packet ?? ""), "utf8"); } catch { throw new nexus.NexusError("PACKET_UNREADABLE"); }
+      let runId;
+      try { runId = JSON.parse(text).runId; } catch { throw new nexus.NexusError("PACKET_CORRUPT", "not JSON"); }
+      return withLock(recordPath(runId), () => {
+        let local = null;
+        try { local = load(runId); } catch (e) { if (e.code !== "RUN_NOT_FOUND") throw e; }
+        const { action, record } = nexus.acceptPacket(text, local);
+        if (action === "WRITE") save(record);
+        return { exit: 0, out: { ok: true, action, runId, revision: record.revision, next: nexus.nextStep(record)?.id ?? null, note: "imported only; run verify before any step" } };
+      });
+    }
     default:
-      throw new nexus.NexusError("USAGE", "init|status|verify|begin|complete|fail|reconcile|handoff");
+      throw new nexus.NexusError("USAGE", "init|status|accept|verify|begin|complete|fail|reconcile|handoff");
   }
 }
 
