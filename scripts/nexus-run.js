@@ -98,7 +98,7 @@ function context(flags, now) {
   }
   const hours = flags["max-age-hours"] === undefined ? undefined : Number(flags["max-age-hours"]);
   if (hours !== undefined && (!Number.isFinite(hours) || hours <= 0 || hours > 168)) throw new nexus.NexusError("USAGE", "--max-age-hours");
-  return { head: git(["rev-parse", "HEAD"]), now, leaseView, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
+  return { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), now, leaseView, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
 }
 
 function gate(record, flags, now) {

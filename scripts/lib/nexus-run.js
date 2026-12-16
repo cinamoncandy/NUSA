@@ -19,6 +19,7 @@ const crypto = require("node:crypto");
 const SCHEMA_VERSION = 1;
 const MAX_STEPS = 64;
 const MAX_HANDOFFS = 32;
+const MAX_PACKET_BYTES = 1_000_000;
 const DEFAULT_RETRY_BUDGET = 2;
 const DEFAULT_MAX_AGE_MS = 24 * 3_600_000;
 const LEASE_VIEW_MAX_AGE_MS = 5 * 60_000;
@@ -131,6 +132,7 @@ function parseRecord(text) {
 function verifyResume(record, ctx) {
   const reasons = [];
   if (ctx.head !== record.head) reasons.push("HEAD_MISMATCH");
+  if (ctx.branch !== undefined && ctx.branch !== record.branch) reasons.push("BRANCH_MISMATCH");
   if (ctx.scopeDigest !== record.scopeDigest) reasons.push("SCOPE_CHANGED");
   const maxAge = ctx.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   if (!Number.isSafeInteger(ctx.now) || ctx.now < record.updatedAt || ctx.now - record.updatedAt > maxAge) reasons.push("CHECKPOINT_STALE");
@@ -254,6 +256,7 @@ function recordHandoff(record, { from, to, note, now }) {
  * Returns { action: "WRITE" | "UNCHANGED", record }.
  */
 function acceptPacket(packetText, local) {
+  if (typeof packetText !== "string" || packetText.length > MAX_PACKET_BYTES) fail("PACKET_CORRUPT", "size");
   let packet;
   try { packet = JSON.parse(packetText); } catch { fail("PACKET_CORRUPT", "not JSON"); }
   if (packet === null || typeof packet !== "object" || packet.kind !== "NEXUS_HANDOFF_PACKET" || packet.schemaVersion !== SCHEMA_VERSION || packet.record == null) fail("PACKET_CORRUPT", "shape");
