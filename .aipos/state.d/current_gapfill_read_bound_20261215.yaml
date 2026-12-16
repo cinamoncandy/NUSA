@@ -1,10 +1,10 @@
 current_gapfill_read_bound_20261215:
   work_order: WO-OPS-20261215-EVENT-LOOP-READ-LABELS
-  status: IN_PROGRESS
+  status: LATEST_BASE_VALIDATION_PENDING_EXACT_HEAD_CI
   branch: claude/wo-ops-20261215-gapfill-absence-read-batch
-  base_sha: 9d94550b44445fea0672b09546303504fcc045de
+  base_sha: a593930d5199be68d2fd72650995f5551577b171
   finding: "Read-only PAPER Host Diagnose 49583329479 on exact main measured RESEARCH_STORE_READ during GAP_FILL_RUN at 13,141 calls/37,989 ms, max 6,754 ms, with nine reads over 1,000 ms. RESEARCH_RECEIPT_VERIFY max was 532 ms and RESEARCH_EXPERIMENT_READ was absent."
   change: "Gap-fill checksum-verifying SQLite read slices are bounded to 100 minutes (previously 1,000) with identical row coverage and event-loop yields."
-  validation: "Focused gap-fill slice tests 4/4 and backfill tests 22/22 PASS; preflight, AIPOS YAML, architecture, research architecture, safety, zero-authority, conformance, provenance, and diff checks PASS. Root TS build has five diagnostics including pre-existing source errors; full pnpm build blocked by missing writable package store."
-  next: "Run canonical exact-head CI, obtain fresh independent review, then use the canonical protected Release path. Measure post-release /health before claiming host performance improvement."
+  validation: "After latest-main rebase: focused gap-fill slice/backfill tests 27/27 PASS; exact-head CI is running. Existing earlier exact-head CI passed before latest-main rebase. Host source remains eceb2ae5 and its /health shows max RESEARCH_STORE_READ 12,825 ms, 81 reads over 1 s; that runtime predates this fix, so effect is unmeasured."
+  next: "Complete exact-head CI and independent review, then wait for separately approved canonical release and measure /health; do not deploy or claim a host performance improvement now."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
