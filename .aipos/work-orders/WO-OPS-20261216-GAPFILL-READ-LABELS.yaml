@@ -4,6 +4,7 @@ title: "Event loop timings: separate labels for the gap-fill window read and the
 status: IN_PROGRESS
 branch: codex/manifest-read-slice-20261216
 base_sha: a593930d5199be68d2fd72650995f5551577b171
+implementation_sha: 4f8c95ab15e41eb92a8ae1fc3fce53c3ed7aa1e2
 owner_request: "2026-12-16 owner: do both proposals (find the remaining long reads; read-only closedLearningLoop projection)."
 evidence:
   measured: "Read-only /health after exact-main release a593930d5199be68d2fd72650995f5551577b171: GAP_FILL_WINDOW_READ 1,710 calls, max 13 ms, no reads over 50 ms; RESEARCH_ABSENCE_LIST 95 calls, max 45 ms; RESEARCH_RECEIPT_VERIFY max 543 ms; RESEARCH_STORE_READ during GAP_FILL_RUN 292,763 calls, 551,629 ms total, 171 over 1 s, max 15,380 ms. The long read is not from either specifically labeled gap-fill reader."
