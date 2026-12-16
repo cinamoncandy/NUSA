@@ -52,7 +52,7 @@ const isEventLoopWorkName = (value: unknown): value is EventLoopWorkName => type
 /**
  * Cumulative timing of measured synchronous segments since start, split by the segment's own label and by the async operation that was
  * active when it ran (so a research-store read during a gap-fill run is told apart from one during a manifest build). Whole numbers only;
- * the label sets are fixed, so this is bounded (5 x 6 entries) and safe to expose on /health.
+ * the label sets are fixed, so the map is bounded by their product and safe to expose on /health.
  */
 export interface EventLoopWorkTiming {
   readonly count: number;
