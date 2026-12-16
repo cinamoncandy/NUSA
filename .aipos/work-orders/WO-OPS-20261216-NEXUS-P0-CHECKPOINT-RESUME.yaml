@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261216-NEXUS-P0-CHECKPOINT-RESUME
+title: "NEXUS P0: step checkpoint and safe resume (model independent run record)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-16 owner approved the first P0 slice: checkpoint and resume, reusing AIPOS state, work orders, WIP/Lease and GitHub records; Harness means the whole execution system, merged into AIPOS."
+scope:
+  - scripts/lib/nexus-run.js
+  - scripts/nexus-run.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS_RUN_RECORD.md
+  - .gitignore
+change: "A sealed JSON run record per run with ordered steps, idempotency keys, bounded retries, explicit reconcile of crashed steps, a resume gate (checksum, HEAD, work-order scope content, checkpoint age, WIP/Lease stateView attestation) and an agent-to-agent handoff packet. Reuses the work-order scope list and the existing lease stateView. No new service, no lease claim, no deploy, no trade path."
+acceptance: "Every refusal listed in docs/NEXUS_RUN_RECORD.md is covered by a test, including a killed mid-step process and a Claude to Codex handoff verified by the receiver. First user: the merge-wait, release-SHA check and post-release measurement sequence. Time saved and repeat-error rate are NOT yet measured."
+verification: "node --test tests/nexus-run.test.js 17 pass; platform-independent test validator and AIPOS validators run before push. Independent validation is not claimed; leave as verification pending."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED. No authority change, no change to WIP/Lease, Risk, TradePermission, Validator, Audit or Release."
