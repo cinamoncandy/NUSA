@@ -111,6 +111,52 @@ test("terminal entry and exit signals remain unfilled and never fabricate a fill
   assert.equal(terminalExit.trades.length, 0);
 });
 
+test("trailing stop uses only prior completed highs, prioritizes stop exits, and fills next close", () => {
+  const draft = {
+    strategyId: "trailing-paper", name: "Trailing Paper", version: "1.0.0", status: "DRAFT",
+    dsl: { entry: { type: "PRICE_THRESHOLD", price: 100 }, exits: [{ type: "TAKE_PROFIT", percent: 100 }, { type: "STOP_LOSS", percent: 10 }, { type: "TRAILING_STOP", percent: 5 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 50 }, maxRiskPercent: 50, maxPositionNotional: 1_000_000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } },
+    evidence: { sourceText: "paper trailing regression", generationReasons: ["test"], datasetVersion: dataset.version, datasetChecksum: dataset.checksum }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false
+  };
+  const validated = validateStrategy(draft);
+  assert.equal(validated.status, "VALIDATED", validated.errors.join(","));
+  const value = new StrategyRegistry();
+  const registered = value.register(validated.strategy);
+  const candles = [
+    candle(1_000, 90), candle(2_000, 101), candle(3_000, 105, 200, 1),
+    candle(4_000, 110, 120, 105), candle(5_000, 150, 200, 115), candle(6_000, 180, 220, 180), candle(7_000, 175)
+  ];
+  const report = runDslBacktest({ candles, dataset, strategy: registered, registry: value, config: { initialCash: 1_000, feeRate: 0.001, slippageBps: 10 } });
+  assert.equal(report.decisions[2].reason, "POSITION_OPENED_AT_CLOSE", "entry candle high/low cannot cause an exit");
+  assert.equal(report.decisions[4].reason, "NO_RULE_TRIGGERED", "current candle high must not raise the trailing threshold tested against its low");
+  assert.equal(report.decisions[5].action, "EXIT");
+  assert.equal(report.decisions[5].reason, "TRAILING_STOP", "prior high-water trailing stop outranks take profit, while fixed stop is not touched");
+  assert.equal(report.decisions[5].triggerPrice, 190);
+  assert.equal(report.fills.at(-1).timestamp, 7_000);
+  assert.equal(report.fills.at(-1).signalTimestamp, 6_000);
+  assert.equal(report.fills.at(-1).dataThroughTimestamp, 6_000);
+  assert.ok(report.metrics.feesPaid > 0);
+  assert.ok(report.metrics.slippageCost > 0);
+  assert.equal(report.safety.liveMutationAllowed, false);
+});
+
+test("terminal trailing exit is reported unfilled without a fabricated fill", () => {
+  const draft = {
+    strategyId: "trailing-terminal", name: "Trailing Terminal", version: "1.0.0", status: "DRAFT",
+    dsl: { entry: { type: "PRICE_THRESHOLD", price: 100 }, exits: [{ type: "TAKE_PROFIT", percent: 100 }, { type: "STOP_LOSS", percent: 50 }, { type: "TRAILING_STOP", percent: 5 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 10 }, maxRiskPercent: 10, maxPositionNotional: 1_000_000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } },
+    evidence: { sourceText: "paper terminal trailing regression", generationReasons: ["test"], datasetVersion: dataset.version, datasetChecksum: dataset.checksum }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false
+  };
+  const validated = validateStrategy(draft);
+  assert.equal(validated.status, "VALIDATED");
+  const value = new StrategyRegistry();
+  const registered = value.register(validated.strategy);
+  const report = runDslBacktest({ candles: [candle(1_000, 90), candle(2_000, 101), candle(3_000, 110, 120), candle(4_000, 110, 120, 110), candle(5_000, 110, 120, 100)], dataset, strategy: registered, registry: value, config: { initialCash: 1_000, feeRate: 0, slippageBps: 0 } });
+  assert.equal(report.decisions.at(-1).reason, "TRAILING_STOP");
+  assert.equal(report.decisions.at(-1).outcome, "UNFILLED");
+  assert.equal(report.decisions.at(-1).unfilledReason, "NO_NEXT_OBSERVATION");
+  assert.equal(report.trades.length, 0);
+  assert.equal(report.fills.filter((fill) => fill.side === "SELL").length, 0);
+});
+
 const donchian = (period) => {
   const draft = { strategyId: `donchian-${period}`, name: `Donchian ${period}`, version: "1.0.0", status: "VALIDATED", dsl: { entry: { type: "DONCHIAN_BREAKOUT", period }, exits: [{ type: "TAKE_PROFIT", percent: 50 }, { type: "STOP_LOSS", percent: 50 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 50 }, maxRiskPercent: 50, maxPositionNotional: 1_000_000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } }, evidence: { sourceText: "donchian test", generationReasons: ["test"], datasetVersion: dataset.version, datasetChecksum: dataset.checksum }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false };
   const validated = validateStrategy(draft);

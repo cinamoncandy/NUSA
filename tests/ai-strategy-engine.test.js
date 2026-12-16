@@ -56,3 +56,25 @@ test("paper boundary fails closed and never grants order authority", () => {
   assert.equal(evaluatePaperExecutionBoundary({ ...validated, status: "DRAFT" }, base).reason, "STRATEGY_NOT_VALIDATED");
   assert.equal(evaluatePaperExecutionBoundary(validated, { ...base, recoveryReady: false }).reason, "RECOVERY_NOT_READY");
 });
+
+test("parses and validates a bounded trailing stop without granting execution authority", () => {
+  const text = "Buy when price above 100 on KRW-BTC in sideways, take profit 20%, stop loss 10%, trailing stop 5%, risk 1%, position size 10%, max position 100000";
+  const parsed = parseNaturalLanguageStrategy(text, options);
+  assert.equal(parsed.status, "DRAFT");
+  assert.deepEqual(parsed.strategy.dsl.exits, [
+    { type: "TAKE_PROFIT", percent: 20 },
+    { type: "STOP_LOSS", percent: 10 },
+    { type: "TRAILING_STOP", percent: 5 }
+  ]);
+  const validated = validateStrategy(parsed.strategy);
+  assert.equal(validated.status, "VALIDATED");
+  assert.equal(validated.strategy.executionAllowed, false);
+  assert.equal(validated.strategy.productionMutationAllowed, false);
+
+  for (const percent of [0, -1, 100, Number.NaN]) {
+    const invalid = validateStrategy({ ...validated.strategy, dsl: { ...validated.strategy.dsl, exits: [...validated.strategy.dsl.exits, { type: "TRAILING_STOP", percent }] } });
+    assert.ok(invalid.errors.includes("TRAILING_STOP_INVALID"));
+  }
+  const duplicate = validateStrategy({ ...validated.strategy, dsl: { ...validated.strategy.dsl, exits: [...validated.strategy.dsl.exits, { type: "TRAILING_STOP", percent: 4 }] } });
+  assert.ok(duplicate.errors.includes("TRAILING_STOP_INVALID"));
+});
