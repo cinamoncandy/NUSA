@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-RELEASE-SOURCE-CHECK
+title: "NEXUS P0: read-only check that a host release run received the intended SOURCE_SHA"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: continue NEXUS P0; use it on the real release flow and compare with the 2026-12-16 baseline."
+evidence:
+  baseline: "2026-12-16: host release runs #12 to #17 failed (and #14 to #17 are the stale or doubled SOURCE_SHA inputs); #18 and #19 succeeded after the owner typed the 40 characters by hand. Each failed run refused within about 6 seconds, but the owner only learned the reason after a manual round trip, and one report of mine wrongly said the SHA matched because I read the run head_sha (the workflow ref) instead of the SOURCE_SHA the run received."
+  validated_on_real_runs: "run 49814238106 (#19) MATCH; run 49769528000 (#17) MISMATCH, received 1a829711... (a September commit) instead of 30f189eb..."
+scope:
+  - scripts/lib/nexus-release-check.js
+  - scripts/nexus-release-check.js
+  - tests/nexus-release-check.test.js
+change: "A pure judge (extractSourceSha, judgeSource) plus a read-only CLI that reads the Build job log through gh api and prints MATCH, MISMATCH (with the first differing index and length), SOURCE_NOT_IN_LOG or EXPECTED_INVALID. Exit 0 only for MATCH. It never starts, cancels or reruns a workflow and never touches the host."
+acceptance: "On the next owner-run host release, run the check right after dispatch; a mismatch is reported to the owner with the exact difference instead of a guess. Compare the number of failed release runs and the time from dispatch to a correct run against the 2026-12-16 baseline (6 failed runs, about 4 hours between the first attempt and the first success). NOT yet measured on a new release."
+verification: "node --test tests/nexus-release-check.test.js: 6 pass. Run against two real past runs as above."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only; no gate, limit or authority changed. Independent validation is not claimed."
