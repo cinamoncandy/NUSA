@@ -25,7 +25,10 @@ const yaml = require("js-yaml");
 const nexus = require("./lib/nexus-run");
 const { listWorkOrderEntries } = require("./lib/aipos-work-order-paths");
 
-const ROOT = path.join(__dirname, "..");
+const DEFAULT_ROOT = path.join(__dirname, "..");
+let ROOT = DEFAULT_ROOT;
+const realGit = (args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+let gitFn = realGit;
 const RUN_DIR = ".aipos/runs";
 
 function parseArgs(argv) {
@@ -44,7 +47,7 @@ function parseArgs(argv) {
   return { command, flags };
 }
 
-const git = (args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+const git = (args) => gitFn(args);
 const recordPath = (runId) => {
   if (!/^[a-z0-9][a-z0-9-]{2,63}$/.test(runId ?? "")) throw new nexus.NexusError("RUN_ID_INVALID");
   return path.join(ROOT, RUN_DIR, `${runId}.json`);
@@ -103,7 +106,11 @@ function gate(record, flags, now) {
   return nexus.verifyResume(record, ctx);
 }
 
-function run(argv, now = Date.now()) {
+/** opts: { now, root, git } - the last two exist so tests can run the CLI logic in-process without spawning git. */
+function run(argv, opts = {}) {
+  const now = opts.now ?? Date.now();
+  ROOT = opts.root ?? DEFAULT_ROOT;
+  gitFn = opts.git ?? realGit;
   const { command, flags } = parseArgs(argv);
   switch (command) {
     case "init": {

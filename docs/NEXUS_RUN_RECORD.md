@@ -36,7 +36,7 @@ The lease attestation is the existing WIP/Lease `stateView` JSON, supplied by wh
 
 Records are `.aipos/runs/<run>.json` (git-ignored). Only `*.handoff.json` is committed.
 
-## Evidence (tests/nexus-run.test.js, 16 tests)
+## Evidence (tests/nexus-run.test.js, 17 tests)
 
 Corrupt, truncated, hand-edited and forged-enum checkpoints; HEAD, scope and age; all lease-loss forms; idempotent skip; crash mid-step with a real process; retry budget and non-retryable classes; reconcile outcomes; handoff verify by the receiver; leftover lock.
 

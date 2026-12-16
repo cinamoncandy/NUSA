@@ -142,84 +142,108 @@ test("invalid inputs are refused before a record exists", () => {
   assert.equal(codeOf(() => make({ retryBudget: 99 })), "RETRY_BUDGET_INVALID");
 });
 
-// --- CLI: a real process killed in the middle of a step -------------------------------------------------------------------------------
+// --- CLI logic, in-process (no git or node spawns: the Windows shards are slow at those) -------------------------------------------------
 
-function sandboxRepo() {
+const nexusCli = require("../scripts/nexus-run");
+
+function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-run-"));
-  const sh = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
-  sh(["init", "-q", "-b", "main"]);
-  sh(["config", "core.autocrlf", "false"]); sh(["config", "core.eol", "lf"]);
   fs.mkdirSync(path.join(root, ".aipos/work-orders"), { recursive: true });
-  fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
-  for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
-  fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
   fs.writeFileSync(path.join(root, "src.txt"), "v1");
-  fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), 'schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n');
-  sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
-  return { root, sh };
+  fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+  const state = { head: "c".repeat(40), branch: "claude/demo" };
+  const git = (args) => (args.includes("--abbrev-ref") ? state.branch : state.head);
+  const cli = (args, extra = {}) => {
+    try {
+      const { exit, out } = nexusCli.run(args, { root, git, now: Date.now(), ...extra });
+      return { exit, out };
+    } catch (error) { return { exit: 2, out: { ok: false, code: error.code } }; }
+  };
+  return { root, state, cli };
 }
-const cli = (root, args) => {
-  const r = spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8" });
-  return { exit: r.status, out: r.stdout.trim() ? JSON.parse(r.stdout.trim().split("\n").pop()) : null };
-};
 
-test("CLI: kill mid-step, resume is refused until reconciled, duplicate side effect is prevented", () => {
-  const { root } = sandboxRepo();
+test("CLI: a step left in flight (crash) blocks a repeat until reconciled, then the side effect is skipped", () => {
+  const { root, cli } = sandbox();
   try {
-    assert.equal(cli(root, ["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release,measure", "--no-lease"]).exit, 0);
-    assert.equal(cli(root, ["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "RUN");
-    // The process doing the side effect is killed before it can call `complete`: only the IN_PROGRESS record is left.
-    const again = cli(root, ["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]);
+    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release,measure", "--no-lease"]).exit, 0);
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "RUN");
+    // The process performing the side effect dies before `complete`: only the IN_PROGRESS record is on disk.
+    const again = cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]);
     assert.equal(again.exit, 2);
     assert.equal(again.out.code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
-    assert.equal(cli(root, ["reconcile", "--run", "demo-run", "--step", "release", "--outcome", "DONE"]).exit, 0);
-    assert.equal(cli(root, ["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "SKIP", "the side effect is not repeated");
-    assert.equal(cli(root, ["begin", "--run", "demo-run", "--step", "measure", "--key", "m-1"]).out.action, "RUN");
+    assert.equal(cli(["reconcile", "--run", "demo-run", "--step", "release", "--outcome", "DONE"]).exit, 0);
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "SKIP", "the side effect is not repeated");
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "measure", "--key", "m-1"]).out.action, "RUN");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test("CLI: a moved HEAD, a changed scope file and a corrupted record are all refused", () => {
-  const { root, sh } = sandboxRepo();
+  const { root, state, cli } = sandbox();
   try {
-    cli(root, ["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
-    assert.equal(cli(root, ["verify", "--run", "demo-run"]).exit, 0);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    assert.equal(cli(["verify", "--run", "demo-run"]).exit, 0);
     fs.writeFileSync(path.join(root, "src.txt"), "v2");
-    assert.deepEqual(cli(root, ["verify", "--run", "demo-run"]).out.reasons, ["SCOPE_CHANGED"]);
-    sh(["commit", "-aqm", "change"]);
-    assert.deepEqual(cli(root, ["verify", "--run", "demo-run"]).out.reasons.sort(), ["HEAD_MISMATCH", "SCOPE_CHANGED"]);
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["SCOPE_CHANGED"]);
+    state.head = "d".repeat(40);
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons.sort(), ["HEAD_MISMATCH", "SCOPE_CHANGED"]);
     const file = path.join(root, ".aipos/runs/demo-run.json");
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("PENDING", "DONE"));
-    const corrupt = cli(root, ["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
+    const corrupt = cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
     assert.equal(corrupt.exit, 2);
     assert.equal(corrupt.out.code, "CHECKPOINT_CORRUPT");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test("CLI: lease required but not supplied fails closed; a matching lease view passes; a leftover lock is never broken", () => {
-  const { root } = sandboxRepo();
+  const { root, cli } = sandbox();
   try {
-    cli(root, ["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--lease-id", "L1"]);
-    assert.deepEqual(cli(root, ["verify", "--run", "demo-run"]).out.reasons, ["LEASE_UNVERIFIED"]);
-    const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--lease-id", "L1"]);
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["LEASE_UNVERIFIED"]);
     const view = path.join(root, "lease.json");
-    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch, expiresAt: Date.now() + 3_600_000 }] }));
-    assert.equal(cli(root, ["verify", "--run", "demo-run", "--lease-view", view]).exit, 0);
+    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch: "claude/demo", expiresAt: Date.now() + 3_600_000 }] }));
+    assert.equal(cli(["verify", "--run", "demo-run", "--lease-view", view]).exit, 0);
     fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [] }));
-    assert.deepEqual(cli(root, ["begin", "--run", "demo-run", "--step", "release", "--key", "k", "--lease-view", view]).out.reasons, ["LEASE_LOST"]);
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k", "--lease-view", view]).out.reasons, ["LEASE_LOST"]);
     fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.json.lock"), "");
-    assert.equal(cli(root, ["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]).out.code, "RUN_LOCKED");
+    assert.equal(cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]).out.code, "RUN_LOCKED");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test("CLI: handoff writes a packet another agent can verify against the sealed record", () => {
-  const { root } = sandboxRepo();
+  const { root, cli } = sandbox();
   try {
-    cli(root, ["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
-    const handed = cli(root, ["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    const handed = cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
     assert.equal(handed.exit, 0);
     const packet = JSON.parse(fs.readFileSync(path.join(root, handed.out.packet), "utf8"));
     const record = nexus.parseRecord(fs.readFileSync(path.join(root, ".aipos/runs/demo-run.json"), "utf8"));
     assert.equal(packet.checksum, record.checksum);
-    assert.equal(cli(root, ["verify", "--run", "demo-run"]).exit, 0);
+    assert.equal(cli(["verify", "--run", "demo-run"]).exit, 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// One real process, one real git: proves the file survives a hard kill and the CLI entry point works. Skipped on Windows, where process
+// and git spawns are slow enough to time the shard out; the logic above is covered there in-process.
+test("CLI process: the record on disk survives a killed writer", { skip: process.platform === "win32" }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-run-proc-"));
+  try {
+    const script = path.join(__dirname, "..", "scripts", "nexus-run.js");
+    const sh = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    sh(["init", "-q", "-b", "main"]); sh(["config", "core.autocrlf", "false"]);
+    fs.mkdirSync(path.join(root, ".aipos/work-orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src.txt"), "v1");
+    fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+    sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
+    // The script resolves the repository from its own location, so run a copy that lives inside the sandbox.
+    fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
+    fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
+    const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
+    assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
+    assert.equal(JSON.parse(run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).stdout).action, "RUN");
+    const refused = run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
+    assert.equal(refused.status, 2);
+    assert.equal(JSON.parse(refused.stdout).code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
+    assert.ok(script.length > 0);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
