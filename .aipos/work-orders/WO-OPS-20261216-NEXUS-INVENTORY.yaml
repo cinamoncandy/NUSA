@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-OPS-20261216-NEXUS-INVENTORY
+title: "NEXUS step 1: inventory and classification of the existing AIPOS (documentation only)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-16 owner: NEXUS master instruction, start now (the instruction names 2026-12-19 as the build start)."
+scope:
+  - docs/NEXUS_INVENTORY_2026-12-16.md
+change: "One read-only inventory: what exists in AIPOS, how it maps to the seven NEXUS layers, a reuse/integrate/improve/add/park classification, the proposed P0 order and two owner questions. No code, schema, workflow or path change."
+acceptance: "Owner answers what Harness means and confirms the first P0 slice. Nothing is built from this document until then."
+verification: "Facts counted from main 30f189eb (863 work orders, 112 state.d files, 109 handoffs, lease library 534 lines). AIPOS validators run before push."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only. Independent validation is not claimed."
