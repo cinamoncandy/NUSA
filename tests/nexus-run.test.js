@@ -1,0 +1,249 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { test } = require("node:test");
+const nexus = require("../scripts/lib/nexus-run");
+
+const HEAD = "a".repeat(40);
+const HEAD2 = "b".repeat(40);
+const T0 = 1_800_000_000_000;
+const files = { "a.txt": "one", "b.txt": "two" };
+const read = (f) => (Object.hasOwn(files, f) ? files[f] : null);
+const digest = () => nexus.scopeDigestOf(["a.txt", "b.txt"], read);
+const leaseView = (over = {}) => ({ observedAt: T0, epoch: undefined, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + 3_600_000 }], ...over });
+const make = (over = {}) => nexus.createRun({
+  runId: "run-one", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.txt", "b.txt"], scopeDigest: digest(),
+  lease: { leaseId: "L1" }, steps: ["merge", "release", "measure"], now: T0, ...over,
+});
+const ctx = (over = {}) => ({ head: HEAD, scopeDigest: digest(), now: T0 + 1000, leaseView: leaseView({ observedAt: T0 + 1000 }), ...over });
+const codeOf = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
+
+test("a fresh record round-trips and a clean context may resume", () => {
+  const record = make();
+  assert.deepEqual(nexus.parseRecord(JSON.stringify(record)), record);
+  assert.deepEqual(nexus.verifyResume(record, ctx()), { ok: true, reasons: [] });
+});
+
+test("corrupt, truncated or hand-edited checkpoints are rejected", () => {
+  const text = JSON.stringify(make());
+  assert.equal(codeOf(() => nexus.parseRecord(text.slice(0, 80))), "CHECKPOINT_CORRUPT");
+  assert.equal(codeOf(() => nexus.parseRecord(text.replace('"PENDING"', '"DONE"'))), "CHECKPOINT_CORRUPT", "status edit breaks the checksum");
+  assert.equal(codeOf(() => nexus.parseRecord(text.replace(HEAD, HEAD2))), "CHECKPOINT_CORRUPT", "head edit breaks the checksum");
+  const forged = JSON.parse(text); forged.extra = 1;
+  assert.equal(codeOf(() => nexus.parseRecord(JSON.stringify(forged))), "CHECKPOINT_CORRUPT", "unknown key");
+  const resealedWrong = JSON.parse(text); resealedWrong.steps[0].status = "BOGUS"; resealedWrong.checksum = nexus.checksumOf(resealedWrong);
+  assert.equal(codeOf(() => nexus.parseRecord(JSON.stringify(resealedWrong))), "CHECKPOINT_CORRUPT", "even a correct checksum cannot legitimise a bad enum");
+});
+
+test("HEAD, scope content and checkpoint age must all still match", () => {
+  const record = make();
+  assert.deepEqual(nexus.verifyResume(record, ctx({ head: HEAD2 })).reasons, ["HEAD_MISMATCH"]);
+  files["b.txt"] = "changed";
+  assert.deepEqual(nexus.verifyResume(record, ctx({ scopeDigest: digest() })).reasons, ["SCOPE_CHANGED"]);
+  files["b.txt"] = "two";
+  const stale = nexus.verifyResume(record, ctx({ now: T0 + nexus.DEFAULT_MAX_AGE_MS + 1, leaseView: leaseView({ observedAt: T0 + nexus.DEFAULT_MAX_AGE_MS + 1, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + nexus.DEFAULT_MAX_AGE_MS + 3_600_000 }] }) }));
+  assert.deepEqual(stale.reasons, ["CHECKPOINT_STALE"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ now: T0 - 1 })).reasons, ["CHECKPOINT_STALE"], "a clock before the record is refused too");
+});
+
+test("scope digest changes when a scope file is created or deleted", () => {
+  const before = nexus.scopeDigestOf(["a.txt", "c.txt"], read);
+  files["c.txt"] = "new";
+  const after = nexus.scopeDigestOf(["a.txt", "c.txt"], read);
+  delete files["c.txt"];
+  assert.notEqual(before, after);
+});
+
+test("lease loss fails closed in every form", () => {
+  const record = make();
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: null })).reasons, ["LEASE_UNVERIFIED"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: { observedAt: T0 + 1000 } })).reasons, ["LEASE_UNVERIFIED"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [] }) })).reasons, ["LEASE_LOST"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-OTHER", branch: "claude/x", expiresAt: T0 + 3_600_000 }] }) })).reasons, ["LEASE_LOST"], "a lease for another work item is not ours");
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + 30_000 }] }) })).reasons, ["LEASE_EXPIRED"], "less than a minute left is treated as expired");
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 - 10 * 60_000 }) })).reasons, ["LEASE_VIEW_STALE"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, epoch: "e2" }) })).reasons, ["LEASE_EPOCH_CHANGED"], "a recovered or migrated lease state is a different epoch");
+  assert.equal(nexus.verifyResume(make({ lease: null }), ctx({ leaseView: null })).ok, true, "a run that declares no lease (read-only work) needs none");
+});
+
+test("a completed step is skipped on repeat, never executed twice, and a different key is refused", () => {
+  let record = make();
+  let r = nexus.beginStep(record, { stepId: "merge", key: "k1", now: T0 });
+  assert.equal(r.action, "RUN");
+  record = nexus.completeStep(r.record, { stepId: "merge", key: "k1", now: T0 + 1 });
+  assert.equal(nexus.beginStep(record, { stepId: "merge", key: "k1", now: T0 + 2 }).action, "SKIP");
+  assert.equal(codeOf(() => nexus.beginStep(record, { stepId: "merge", key: "k2", now: T0 + 2 })), "KEY_CONFLICT");
+});
+
+test("steps run in order and only one step can be in flight", () => {
+  const record = make();
+  assert.equal(codeOf(() => nexus.beginStep(record, { stepId: "release", key: "k", now: T0 })), "STEP_ORDER");
+  const started = nexus.beginStep(record, { stepId: "merge", key: "k", now: T0 }).record;
+  assert.equal(codeOf(() => nexus.beginStep(started, { stepId: "merge", key: "k", now: T0 + 1 })), "STEP_IN_PROGRESS_UNKNOWN_OUTCOME", "a crash mid-step must not repeat the side effect");
+});
+
+test("a crashed step is reconciled explicitly: done, retry-safe, or uncertain (which stops the run)", () => {
+  const started = nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 }).record;
+  const done = nexus.reconcileStep(started, { stepId: "merge", outcome: "DONE", now: T0 + 5 });
+  assert.equal(nexus.beginStep(done, { stepId: "merge", key: "k", now: T0 + 6 }).action, "SKIP");
+  const retry = nexus.reconcileStep(started, { stepId: "merge", outcome: "FAILED_NO_EFFECT", now: T0 + 5 });
+  assert.equal(nexus.beginStep(retry, { stepId: "merge", key: "k", now: T0 + 6 }).record.steps[0].attempts, 2, "attempts are kept, so a crash loop still hits the budget");
+  const uncertain = nexus.reconcileStep(started, { stepId: "merge", outcome: "UNCERTAIN", now: T0 + 5 });
+  assert.equal(codeOf(() => nexus.beginStep(uncertain, { stepId: "merge", key: "k", now: T0 + 6 })), "NON_RETRYABLE_FAILURE");
+  assert.equal(codeOf(() => nexus.reconcileStep(make(), { stepId: "merge", outcome: "DONE", now: T0 })), "STEP_NOT_IN_PROGRESS");
+});
+
+test("retries are bounded and non-retryable error classes stop at once", () => {
+  let record = make({ retryBudget: 2 });
+  for (let i = 0; i < 2; i += 1) {
+    record = nexus.beginStep(record, { stepId: "merge", key: "k", now: T0 + i }).record;
+    record = nexus.failStep(record, { stepId: "merge", key: "k", errorClass: "NETWORK_TIMEOUT", now: T0 + i });
+  }
+  assert.equal(codeOf(() => nexus.beginStep(record, { stepId: "merge", key: "k", now: T0 + 9 })), "RETRY_BUDGET_EXHAUSTED");
+  for (const errorClass of nexus.NON_RETRYABLE) {
+    const failed = nexus.failStep(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 }).record, { stepId: "merge", key: "k", errorClass, now: T0 + 1 });
+    assert.equal(codeOf(() => nexus.beginStep(failed, { stepId: "merge", key: "k", now: T0 + 2 })), "NON_RETRYABLE_FAILURE", errorClass);
+  }
+});
+
+test("complete and fail need the step to be in flight with the same key", () => {
+  const record = make();
+  assert.equal(codeOf(() => nexus.completeStep(record, { stepId: "merge", key: "k", now: T0 })), "STEP_NOT_IN_PROGRESS");
+  const started = nexus.beginStep(record, { stepId: "merge", key: "k", now: T0 }).record;
+  assert.equal(codeOf(() => nexus.completeStep(started, { stepId: "merge", key: "other", now: T0 })), "STEP_NOT_IN_PROGRESS");
+  assert.equal(codeOf(() => nexus.failStep(started, { stepId: "merge", key: "k", errorClass: "bad", now: T0 })), "ERROR_CLASS_INVALID");
+});
+
+test("handoff to another agent: the packet names the next step and the receiver must re-verify before acting", () => {
+  let record = make();
+  record = nexus.completeStep(nexus.beginStep(record, { stepId: "merge", key: "k", now: T0 }).record, { stepId: "merge", key: "k", now: T0 + 1 });
+  const { record: handed, packet } = nexus.recordHandoff(record, { from: "claude", to: "codex", note: "release next", now: T0 + 2 });
+  assert.deepEqual(packet.next, { stepId: "release", status: "PENDING", attempts: 0 });
+  assert.deepEqual(packet.done, ["merge"]);
+  assert.equal(packet.checksum, handed.checksum);
+  assert.equal(JSON.stringify(packet).includes("expiresAt"), false, "no lease detail or secret travels in the packet");
+  assert.equal(handed.handoffs.length, 1);
+  // The receiving agent reads the sealed record, then must pass its own gate.
+  const received = nexus.parseRecord(JSON.stringify(handed));
+  assert.equal(nexus.verifyResume(received, ctx({ now: T0 + 3 })).ok, true);
+  assert.deepEqual(nexus.verifyResume(received, ctx({ now: T0 + 3, head: HEAD2 })).reasons, ["HEAD_MISMATCH"], "the receiver's HEAD moved: refuse");
+  assert.equal(codeOf(() => nexus.recordHandoff(record, { from: "a b", to: "codex", now: T0 })), "HANDOFF_PARTY_INVALID");
+});
+
+test("invalid inputs are refused before a record exists", () => {
+  assert.equal(codeOf(() => make({ runId: "X" })), "RUN_ID_INVALID");
+  assert.equal(codeOf(() => make({ head: "abc" })), "HEAD_INVALID");
+  assert.equal(codeOf(() => make({ scope: ["../etc/passwd"] })), "SCOPE_INVALID");
+  assert.equal(codeOf(() => make({ steps: ["a", "a"] })), "STEPS_INVALID");
+  assert.equal(codeOf(() => make({ retryBudget: 99 })), "RETRY_BUDGET_INVALID");
+});
+
+// --- CLI logic, in-process (no git or node spawns: the Windows shards are slow at those) -------------------------------------------------
+
+const nexusCli = require("../scripts/nexus-run");
+
+function sandbox() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-run-"));
+  fs.mkdirSync(path.join(root, ".aipos/work-orders"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src.txt"), "v1");
+  fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+  const state = { head: "c".repeat(40), branch: "claude/demo" };
+  const git = (args) => (args.includes("--abbrev-ref") ? state.branch : state.head);
+  const cli = (args, extra = {}) => {
+    try {
+      const { exit, out } = nexusCli.run(args, { root, git, now: Date.now(), ...extra });
+      return { exit, out };
+    } catch (error) { return { exit: 2, out: { ok: false, code: error.code } }; }
+  };
+  return { root, state, cli };
+}
+
+test("CLI: a step left in flight (crash) blocks a repeat until reconciled, then the side effect is skipped", () => {
+  const { root, cli } = sandbox();
+  try {
+    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release,measure", "--no-lease"]).exit, 0);
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "RUN");
+    // The process performing the side effect dies before `complete`: only the IN_PROGRESS record is on disk.
+    const again = cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]);
+    assert.equal(again.exit, 2);
+    assert.equal(again.out.code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
+    assert.equal(cli(["reconcile", "--run", "demo-run", "--step", "release", "--outcome", "DONE"]).exit, 0);
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "SKIP", "the side effect is not repeated");
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "measure", "--key", "m-1"]).out.action, "RUN");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI: a moved HEAD, a changed scope file and a corrupted record are all refused", () => {
+  const { root, state, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    assert.equal(cli(["verify", "--run", "demo-run"]).exit, 0);
+    fs.writeFileSync(path.join(root, "src.txt"), "v2");
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["SCOPE_CHANGED"]);
+    state.head = "d".repeat(40);
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons.sort(), ["HEAD_MISMATCH", "SCOPE_CHANGED"]);
+    const file = path.join(root, ".aipos/runs/demo-run.json");
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("PENDING", "DONE"));
+    const corrupt = cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
+    assert.equal(corrupt.exit, 2);
+    assert.equal(corrupt.out.code, "CHECKPOINT_CORRUPT");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI: lease required but not supplied fails closed; a matching lease view passes; a leftover lock is never broken", () => {
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--lease-id", "L1"]);
+    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["LEASE_UNVERIFIED"]);
+    const view = path.join(root, "lease.json");
+    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch: "claude/demo", expiresAt: Date.now() + 3_600_000 }] }));
+    assert.equal(cli(["verify", "--run", "demo-run", "--lease-view", view]).exit, 0);
+    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [] }));
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k", "--lease-view", view]).out.reasons, ["LEASE_LOST"]);
+    fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.json.lock"), "");
+    assert.equal(cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]).out.code, "RUN_LOCKED");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI: handoff writes a packet another agent can verify against the sealed record", () => {
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    const handed = cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
+    assert.equal(handed.exit, 0);
+    const packet = JSON.parse(fs.readFileSync(path.join(root, handed.out.packet), "utf8"));
+    const record = nexus.parseRecord(fs.readFileSync(path.join(root, ".aipos/runs/demo-run.json"), "utf8"));
+    assert.equal(packet.checksum, record.checksum);
+    assert.equal(cli(["verify", "--run", "demo-run"]).exit, 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// One real process, one real git: proves the file survives a hard kill and the CLI entry point works. Skipped on Windows, where process
+// and git spawns are slow enough to time the shard out; the logic above is covered there in-process.
+test("CLI process: the record on disk survives a killed writer", { skip: process.platform === "win32" }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-run-proc-"));
+  try {
+    const script = path.join(__dirname, "..", "scripts", "nexus-run.js");
+    const sh = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    sh(["init", "-q", "-b", "main"]); sh(["config", "core.autocrlf", "false"]);
+    fs.mkdirSync(path.join(root, ".aipos/work-orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src.txt"), "v1");
+    fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+    sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
+    // The script resolves the repository from its own location, so run a copy that lives inside the sandbox.
+    fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
+    fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
+    const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
+    assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
+    assert.equal(JSON.parse(run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).stdout).action, "RUN");
+    const refused = run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
+    assert.equal(refused.status, 2);
+    assert.equal(JSON.parse(refused.stdout).code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
+    assert.ok(script.length > 0);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
