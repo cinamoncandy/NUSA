@@ -247,7 +247,7 @@ export async function readResearchBarsInSlices(source: ResearchCandleStorePort, 
     const end = Math.min(toCloseMs, Math.floor(cursor / intervalMs) * intervalMs + sliceMs);
     const slice = eventLoopWorkTracker == null
       ? source.read(market, intervalMs, cursor, end)
-      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", () => source.read(market, intervalMs, cursor, end));
+      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_INPUT_READ", () => source.read(market, intervalMs, cursor, end));
     for (const row of slice) rows.push(row as StoredResearchCandle);
     cursor = end + 1;
     await yieldControl();

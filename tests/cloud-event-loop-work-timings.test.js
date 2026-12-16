@@ -57,6 +57,7 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_RECEIPT_VERIFY"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EXPERIMENT_READ"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("GAP_FILL_WINDOW_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_ABSENCE_LIST"));
+  assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_MANIFEST_INPUT_READ"));
   const c = clock();
   const tracker = createEventLoopWorkTracker(c.now);
   tracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", () => c.advance(1500));
@@ -68,5 +69,6 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   assert.match(read("apps/cloud/src/researchCandleBackfill.ts"), /verifyRead\(\(\) => store\.read!\(market, MINUTE_MS, targetStart, anchor\)\)/);
   assert.match(read("apps/cloud/src/researchCandleBackfill.ts"), /verifyRead\(\(\) => store\.hasMaterialCoverage!/);
   assert.match(read("apps/cloud/src/researchExperimentComposition.ts"), /withSynchronousWork\("RESEARCH_EXPERIMENT_READ"/);
+  assert.match(read("apps/cloud/src/researchDatasetManifestMaterializer.ts"), /withSynchronousWork\("RESEARCH_MANIFEST_INPUT_READ"/);
   assert.match(read("apps/cloud/src/researchExperimentComposition.ts"), /candles: experimentBars, holdout/);
 });
