@@ -37,6 +37,9 @@ export const EVENT_LOOP_WORK_NAMES = [
   // Split out of RESEARCH_STORE_READ (2026-12-16): the gap-fill window read in slices, and the absence-run list (one verifying read per row).
   "GAP_FILL_WINDOW_READ",
   "RESEARCH_ABSENCE_LIST",
+  // Split out of RESEARCH_STORE_READ (2026-12-16, second round): newest/oldest close lookups, and the per-page range read of gap fill and backfill.
+  "RESEARCH_EDGE_READ",
+  "RESEARCH_PAGE_READ",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -94,6 +97,8 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_EDGE_READ: 0,
+    RESEARCH_PAGE_READ: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -225,6 +230,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_EDGE_READ: 0,
+    RESEARCH_PAGE_READ: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -237,6 +244,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_EXPERIMENT_READ: 0,
     GAP_FILL_WINDOW_READ: 0,
     RESEARCH_ABSENCE_LIST: 0,
+    RESEARCH_EDGE_READ: 0,
+    RESEARCH_PAGE_READ: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };
