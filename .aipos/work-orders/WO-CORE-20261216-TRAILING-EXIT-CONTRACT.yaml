@@ -17,6 +17,7 @@ finding:
   evidence: "The existing DSL supports TAKE_PROFIT, STOP_LOSS, and TIMEOUT. The evaluator triggers fixed stops from candle lows and targets from candle highs, then fills only at the next observation close. There is no trailing-stop exit type or high-water state."
 scope:
   - "Add TRAILING_STOP with a validated percent threshold to the existing research-only DSL and deterministic natural-language parser."
+  - "Validate an optional TIMEOUT rule as one positive finite duration and cover its signal/deferred fill timing in backtests."
   - "Track the highest high from prior completed candles while a position is open; test the current candle low only against that prior-bar threshold, then advance the high-water mark if no exit is signaled."
   - "Keep all fills at the next observation close. For coincident downside triggers, choose the highest stop trigger price, with fixed STOP_LOSS winning ties; any stop remains higher priority than TAKE_PROFIT and TIMEOUT."
   - "Allow existing optimizer candidates to preserve a declared trailing-stop rule while tuning supported parameters."
@@ -27,11 +28,12 @@ exclusions:
   - "Do not claim a strategy is eligible, profitable, or ready for PAPER production."
 acceptance:
   - "The DSL rejects non-finite, non-positive, >=100%, and duplicate trailing-stop rules."
+  - "The DSL rejects non-positive/non-finite and duplicate timeout rules; timeout signals fill only at the next observation close."
   - "The trailing threshold uses only highs from candles completed before the currently evaluated candle; current-bar highs never raise the threshold tested against that candle's low."
   - "An exit signal is bound to its data-through timestamp and fills only at the next observation close; final-bar exit remains UNFILLED/NO_NEXT_OBSERVATION."
   - "Existing fixed stop, take-profit, and timeout results remain unchanged for strategies without TRAILING_STOP."
   - "Optimizer candidates preserve the rule without mutating its percentage."
-  - "Focused Core/optimizer/backtest tests and isolated TypeScript compile pass; repository-wide typecheck/preflight and exact-head CI remain required before completion."
+  - "Focused Core/optimizer/backtest tests and isolated TypeScript compile pass; latest-base exact-head CI and independent review remain required before completion."
 safety:
   mode: PAPER_ONLY
   liveAuthority: NONE
@@ -58,4 +60,4 @@ verification_commands:
   - "pnpm run aipos:provenance"
   - "pnpm run aipos:conformance"
   - "git diff --check"
-next: "Implement and validate the research-only trailing-stop behavior; keep the PR draft until exact-head CI and independent review pass."
+next: "Complete latest-base exact-head CI and independent review; keep the PR draft and do not integrate into production."

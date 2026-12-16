@@ -78,3 +78,18 @@ test("parses and validates a bounded trailing stop without granting execution au
   const duplicate = validateStrategy({ ...validated.strategy, dsl: { ...validated.strategy.dsl, exits: [...validated.strategy.dsl.exits, { type: "TRAILING_STOP", percent: 4 }] } });
   assert.ok(duplicate.errors.includes("TRAILING_STOP_INVALID"));
 });
+
+test("parses an optional time exit and rejects malformed or duplicate timeouts", () => {
+  const text = "Buy when price above 100 on KRW-BTC in sideways, take profit 20%, stop loss 10%, holding for 30 minutes, risk 1%, position size 10%, max position 100000";
+  const parsed = parseNaturalLanguageStrategy(text, options);
+  assert.equal(parsed.status, "DRAFT");
+  assert.ok(parsed.strategy.dsl.exits.some((exit) => exit.type === "TIMEOUT" && exit.minutes === 30));
+  const valid = validateStrategy(parsed.strategy);
+  assert.equal(valid.status, "VALIDATED");
+  for (const minutes of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const invalid = validateStrategy({ ...valid.strategy, dsl: { ...valid.strategy.dsl, exits: [...valid.strategy.dsl.exits, { type: "TIMEOUT", minutes }] } });
+    assert.ok(invalid.errors.includes("TIMEOUT_INVALID"));
+  }
+  const duplicate = validateStrategy({ ...valid.strategy, dsl: { ...valid.strategy.dsl, exits: [...valid.strategy.dsl.exits, { type: "TIMEOUT", minutes: 60 }] } });
+  assert.ok(duplicate.errors.includes("TIMEOUT_INVALID"));
+});

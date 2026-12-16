@@ -1,17 +1,24 @@
 current_core_trailing_exit_validation_20261216:
   work_order: WO-CORE-20261216-TRAILING-EXIT-CONTRACT
-  status: VALIDATED_LOCALLY
-  base_sha: eceb2ae593d9c824e0cfc0c9654cfba32a858628
-  focused_tests: 22/22_PASS
+  status: LOCAL_VALIDATION_PASS_PENDING_LATEST_BASE_EXACT_HEAD_CI
+  base_sha: a593930d5199be68d2fd72650995f5551577b171
+  focused_tests: 24/24_PASS
   core_optimizer_isolated_typescript_compile: PASS
   full_typecheck: BLOCKED_MISSING_MOBILE_REACT_DEPENDENCIES
-  full_preflight: NOT_RUN
-  exact_head_ci: PENDING_PUSH
+  aipos_yaml: PASS
+  aipos_drift: PASS
+  aipos_provenance: PASS
+  aipos_cross_ai_conformance: PASS
+  git_diff_check: PASS
+  prior_head_exact_ci: PASS_AT_43d04efe2f82462dfe04a8f00ecb357aa9012182
+  latest_base_exact_head_ci: PENDING
   independent_review: PENDING
   production_integration: PROHIBITED
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   evidence:
     - "tests/ai-strategy-engine.test.js parses and validates the optional trailing exit and rejects malformed/duplicate values."
+    - "tests/ai-strategy-engine.test.js validates optional timeout durations and rejects malformed/duplicate values."
     - "tests/ai-backtest-engine.test.js covers entry-bar exclusion, prior-bar high-water causality, stop priority, next-close fill, friction accounting, and terminal unfilled exit."
+    - "tests/ai-backtest-engine.test.js confirms timeout deadline signals fill at the next observation close."
     - "tests/ai-strategy-optimizer.test.js verifies candidate preservation of the optional trailing rule."
-  next: "Run available repository validators, then push a draft PR for exact-head CI; do not request review or merge."
+  next: "Await exact-head CI on latest main; independent review remains unrequested and PR stays draft."

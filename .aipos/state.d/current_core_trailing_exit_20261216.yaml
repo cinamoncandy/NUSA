@@ -3,7 +3,7 @@ current_core_trailing_exit_20261216:
   status: IN_PROGRESS
   priority: P0
   branch: codex/wo-core-20261216-research-trailing-exit
-  base_sha: eceb2ae593d9c824e0cfc0c9654cfba32a858628
-  scope: "Add optional TRAILING_STOP to the research-only Core Strategy DSL/backtest/optimizer."
+  base_sha: a593930d5199be68d2fd72650995f5551577b171
+  scope: "Add causal TRAILING_STOP and validate TIMEOUT in the research-only Core Strategy DSL/backtest/optimizer."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_PRODUCTION_INTEGRATION_PROHIBITED
-  next: "Implement prior-bar high-water semantics and next-observation-close execution, then run focused validation."
+  next: "Run exact-head CI on the latest-main integration and keep the draft pending independent review."

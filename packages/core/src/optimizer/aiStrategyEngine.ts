@@ -188,6 +188,8 @@ export function validateStrategy(strategy: GeneratedStrategy): StrategyValidatio
   if (!exits.some((exit) => exit.type === "STOP_LOSS" && finitePositive(exit.percent) && exit.percent <= 100)) errors.push("STOP_LOSS_INVALID");
   const trailingStops = exits.filter((exit): exit is Extract<ExitRule, { type: "TRAILING_STOP" }> => exit.type === "TRAILING_STOP");
   if (trailingStops.length > 1 || trailingStops.some((exit) => !finitePositive(exit.percent) || exit.percent >= 100)) errors.push("TRAILING_STOP_INVALID");
+  const timeouts = exits.filter((exit): exit is Extract<ExitRule, { type: "TIMEOUT" }> => exit.type === "TIMEOUT");
+  if (timeouts.length > 1 || timeouts.some((exit) => !finitePositive(exit.minutes))) errors.push("TIMEOUT_INVALID");
   if (!finitePositive(risk.maxRiskPercent) || risk.maxRiskPercent > 100) errors.push("MAX_RISK_INVALID");
   if (!finitePositive(risk.maxPositionNotional)) errors.push("MAX_POSITION_INVALID");
   if (!finitePositive(risk.positionSize.value) || (risk.positionSize.mode === "PERCENT_OF_EQUITY" && risk.positionSize.value > 100)) errors.push("POSITION_SIZE_INVALID");

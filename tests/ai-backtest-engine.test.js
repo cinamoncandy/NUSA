@@ -157,6 +157,28 @@ test("terminal trailing exit is reported unfilled without a fabricated fill", ()
   assert.equal(report.fills.filter((fill) => fill.side === "SELL").length, 0);
 });
 
+test("time exit triggers at its deadline and executes at the next observation close", () => {
+  const draft = {
+    strategyId: "timeout-paper", name: "Timeout Paper", version: "1.0.0", status: "DRAFT",
+    dsl: { entry: { type: "PRICE_THRESHOLD", price: 100 }, exits: [{ type: "TAKE_PROFIT", percent: 100 }, { type: "STOP_LOSS", percent: 50 }, { type: "TIMEOUT", minutes: 1 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 10 }, maxRiskPercent: 10, maxPositionNotional: 1_000_000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } },
+    evidence: { sourceText: "paper timeout regression", generationReasons: ["test"], datasetVersion: dataset.version, datasetChecksum: dataset.checksum }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false
+  };
+  const validated = validateStrategy(draft);
+  assert.equal(validated.status, "VALIDATED", validated.errors.join(","));
+  const value = new StrategyRegistry();
+  const registered = value.register(validated.strategy);
+  const candles = [candle(1_000, 90), candle(2_000, 101), candle(3_000, 102), candle(62_999, 103), candle(63_000, 104), candle(64_000, 105)];
+  const report = runDslBacktest({ candles, dataset, strategy: registered, registry: value, config: { initialCash: 1_000, feeRate: 0, slippageBps: 0 } });
+  assert.equal(report.decisions[3].reason, "NO_RULE_TRIGGERED", "one millisecond before the timeout must not trigger it");
+  assert.equal(report.decisions[4].action, "EXIT");
+  assert.equal(report.decisions[4].reason, "TIMEOUT");
+  assert.equal(report.decisions[4].triggerPrice, 104);
+  assert.equal(report.decisions[4].signalTimestamp, 63_000);
+  assert.equal(report.fills.at(-1).timestamp, 64_000);
+  assert.equal(report.fills.at(-1).dataThroughTimestamp, 63_000);
+  assert.equal(report.trades[0].holdingTimeMs, 61_000);
+});
+
 const donchian = (period) => {
   const draft = { strategyId: `donchian-${period}`, name: `Donchian ${period}`, version: "1.0.0", status: "VALIDATED", dsl: { entry: { type: "DONCHIAN_BREAKOUT", period }, exits: [{ type: "TAKE_PROFIT", percent: 50 }, { type: "STOP_LOSS", percent: 50 }], risk: { positionSize: { mode: "PERCENT_OF_EQUITY", value: 50 }, maxRiskPercent: 50, maxPositionNotional: 1_000_000 }, scope: { symbols: ["KRW-BTC"], regimes: ["ANY"] } }, evidence: { sourceText: "donchian test", generationReasons: ["test"], datasetVersion: dataset.version, datasetChecksum: dataset.checksum }, createdAt: 1, paperOnly: true, productionMutationAllowed: false, executionAllowed: false };
   const validated = validateStrategy(draft);
