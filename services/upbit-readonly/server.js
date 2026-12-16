@@ -85,6 +85,25 @@ function sendJson(response, statusCode, value) {
 }
 
 async function loadUpbitAccounts({ env, fetchImpl }) {
+  return (await loadUpbitAccountsWithIdentity({ env, fetchImpl })).accounts;
+}
+
+function maskAccountReference(accessKey) {
+  if (typeof accessKey !== "string" || !accessKey.trim()) throw new Error("Invalid Upbit account reference");
+  const value = accessKey.trim().replace(/[^A-Za-z0-9]/g, "");
+  if (!value) throw new Error("Invalid Upbit account reference");
+  return value.length <= 8 ? "****" : `${value.slice(0, 4)}****${value.slice(-4)}`;
+}
+
+/** A stable, non-reversible account binding. The secret key is an HMAC key and is never returned. */
+function createAccountFingerprint(accessKey, secretKey) {
+  if (typeof accessKey !== "string" || !accessKey.trim() || typeof secretKey !== "string" || !secretKey.trim()) {
+    throw new Error("Invalid Upbit account identity");
+  }
+  return crypto.createHmac("sha256", secretKey).update(`NUSA_UPBIT_ACCOUNT_FINGERPRINT_V1\0${accessKey.trim()}`, "utf8").digest("hex");
+}
+
+async function loadUpbitAccountsWithIdentity({ env, fetchImpl }) {
   const accessKey = requiredEnv(env, "UPBIT_ACCESS_KEY");
   const secretKey = requiredEnv(env, "UPBIT_SECRET_KEY");
   const jwt = createUpbitJwt(accessKey, secretKey);
@@ -100,7 +119,11 @@ async function loadUpbitAccounts({ env, fetchImpl }) {
   if (!upstream.ok) throw new Error(`Upbit accounts request failed with status ${upstream.status}`);
   const payload = await upstream.json();
   if (!Array.isArray(payload)) throw new Error("Upbit accounts response was not an array");
-  return payload;
+  return Object.freeze({
+    accounts: payload,
+    maskedAccountReference: maskAccountReference(accessKey),
+    accountFingerprint: createAccountFingerprint(accessKey, secretKey),
+  });
 }
 
 function finiteNumber(value, field) {
@@ -130,9 +153,14 @@ function normalizeUpbitAccount(row) {
   });
 }
 
-function normalizeUpbitAccountSummary(payload, { now = Date.now() } = {}) {
+function normalizeUpbitAccountSummary(payload, { now = Date.now(), maskedAccountReference, accountFingerprint } = {}) {
   if (!Array.isArray(payload)) throw new Error("Invalid Upbit accounts response");
   if (!Number.isFinite(now)) throw new Error("Invalid summary timestamp");
+  const hasMaskedAccountReference = maskedAccountReference !== undefined;
+  const hasAccountFingerprint = accountFingerprint !== undefined;
+  if (hasMaskedAccountReference !== hasAccountFingerprint) throw new Error("Invalid Upbit account identity");
+  if (hasMaskedAccountReference && (typeof maskedAccountReference !== "string" || !/^[A-Za-z0-9]{0,8}\*{2,}[A-Za-z0-9]{0,8}$/.test(maskedAccountReference))) throw new Error("Invalid Upbit account reference");
+  if (hasAccountFingerprint && (typeof accountFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(accountFingerprint))) throw new Error("Invalid Upbit account fingerprint");
 
   let available = 0;
   let locked = 0;
@@ -157,14 +185,15 @@ function normalizeUpbitAccountSummary(payload, { now = Date.now() } = {}) {
     provider: "UPBIT",
     mode: "READ_ONLY",
     fetchedAt: new Date(now).toISOString(),
+    ...(hasMaskedAccountReference ? { maskedAccountReference, accountFingerprint } : {}),
     cash: Object.freeze({ currency: "KRW", available, locked }),
     assets: Object.freeze(assets.map((asset) => Object.freeze(asset))),
   });
 }
 
 async function loadUpbitAccountSummary({ env, fetchImpl, now = Date.now() }) {
-  const accounts = await loadUpbitAccounts({ env, fetchImpl });
-  return normalizeUpbitAccountSummary(accounts, { now });
+  const source = await loadUpbitAccountsWithIdentity({ env, fetchImpl });
+  return normalizeUpbitAccountSummary(source.accounts, { now, maskedAccountReference: source.maskedAccountReference, accountFingerprint: source.accountFingerprint });
 }
 
 function optionalNumber(value, field) {
@@ -376,10 +405,13 @@ module.exports = {
   createRequestHandler,
   createUpbitJwt,
   loadUpbitAccounts,
+  loadUpbitAccountsWithIdentity,
   loadUpbitAccountSummary,
   loadUpbitOrders,
   normalizeUpbitAccount,
   normalizeUpbitAccountSummary,
+  maskAccountReference,
+  createAccountFingerprint,
   normalizeUpbitOrder,
   authorizeReadOnlyRequest,
   mobileIntrospectionUrl,

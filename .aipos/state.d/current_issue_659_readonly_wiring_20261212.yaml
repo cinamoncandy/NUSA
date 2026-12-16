@@ -1,0 +1,28 @@
+current_issue_659_readonly_wiring_20261212:
+  work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
+  issue: 659
+  branch: codex/issue-659-postmerge-state-20261212
+  base_sha: d2276efe25124033bddb6638a5217d5b2ab8458a
+  pull_request: 3530
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  scope: "Wire only the canonical authenticated Upbit READ_ONLY account summary into existing REAL_READ_ONLY observability and real-account readiness readers."
+  implementation: "Sanitized summary gains masked credential hint plus HMAC fingerprint; Cloud polls loopback GET at 30-second cadence with 90-second freshness bound, and uses the same source in both production roots. Reconciliation remains UNKNOWN; no order endpoint is called."
+  validation:
+    focused_cloud_tests: PASS_13_OF_13
+    relay_service_tests: PASS_21_OF_21
+    focused_typescript_dependency_graph: PASS
+    focused_typescript_emit: PASS
+    full_repository_typescript_check: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
+    security_gate: FIRST_EXACT_HEAD_7EA49703_FOUND_TWO_NON_SECRET_TEST_FIXTURE_LITERALS_FIXED_AND_RESCANNED_ZERO
+    exact_head_ci: PENDING_CURRENT_MAIN_SYNC
+    independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
+    production_relay_token_and_runtime_health: UNKNOWN_NOT_READ_OR_DEPLOYED
+    main_sync_tests: PASS_37_OF_37
+    main_sync_preflight_components: PASS_5_OF_5
+    main_sync_aipos_validators: PASS
+    main_sync_full_typecheck: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
+    main_sync_pnpm_preflight: BLOCKED_PNPM_STORE_DIRECTORY_ENOENT
+    previous_pr_head_ci: PASS_6_OF_6
+    current_main_sync_ci: PENDING
+  next: "Publish the locally validated current-main sync to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
