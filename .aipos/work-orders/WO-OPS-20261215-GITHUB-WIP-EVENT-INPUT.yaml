@@ -5,7 +5,7 @@ priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: 9d94550b44445fea0672b09546303504fcc045de
+base_commit: a593930d5199be68d2fd72650995f5551577b171
 implementation_branch: codex/wip-envelope-eventfile-20261215
 objective: "Remove direct workflow-expression interpolation of request_envelope and preserve the encrypted request through a structured Actions event-file read."
 architecture_impact:
@@ -38,8 +38,8 @@ acceptance_criteria:
   - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
   - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
 validation:
-  local_result: "WIP/Lease focused tests 38/38 PASS; workflow authority map and action pins PASS; AIPOS YAML (1024 files), provenance, drift, and cross-AI conformance PASS; runtime, portability, platform-independent test, and Android contract preflight components PASS; changed-file ESLint PASS; syntax and git diff checks PASS. The encrypted status request was read intact from a synthetic Actions event file with mutation and preflight flags false; the API double observed GET requests only."
-  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Read-only Deployment Convergence Receipt run 49578239288 succeeded for exact main 9d94550b44445fea0672b09546303504fcc045de. PR #3584 exact-head CI run 49576187908 passed; changes remain Draft pending independent review."
+  local_result: "After rebasing on latest main a593930d5199be68d2fd72650995f5551577b171: WIP/Lease focused tests 38/38 PASS; workflow authority map (58 workflows), action pins, syntax and git diff checks PASS; AIPOS YAML (1028 files), provenance, drift and cross-AI conformance PASS. The encrypted status request was read intact from a synthetic Actions event file with mutation and preflight flags false; the API double observed GET requests only."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Prior exact-head CI passed before the latest-main rebase; new exact-head CI is pending. Changes remain Draft pending independent review."
   commands:
     - node --test tests/github-wip-lease.test.js
     - node scripts/validate-aipos-yaml.js
