@@ -19,6 +19,7 @@ const { canonical, sha256, checksumOf } = require("./nexus-seal");
 const SCHEMA_VERSION = 1;
 const MAX_STEPS = 64;
 const MAX_HANDOFFS = 32;
+const GUARDS = Object.freeze(["budget", "loop"]);
 const MAX_PACKET_BYTES = 1_000_000;
 const DEFAULT_RETRY_BUDGET = 2;
 const DEFAULT_MAX_AGE_MS = 24 * 3_600_000;
@@ -60,7 +61,7 @@ function scopeDigestOf(files, readFileOrNull) {
   return sha256(lines.join("\n"));
 }
 
-function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, retryBudget = DEFAULT_RETRY_BUDGET, steps, now }) {
+function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, retryBudget = DEFAULT_RETRY_BUDGET, steps, guards = [], now }) {
   if (!RUN_ID.test(runId ?? "")) fail("RUN_ID_INVALID");
   if (!WORK_ITEM.test(workItem ?? "")) fail("WORK_ITEM_INVALID");
   if (typeof branch !== "string" || branch.length < 1 || branch.length > 200) fail("BRANCH_INVALID");
@@ -68,6 +69,7 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
   if (!Array.isArray(scope) || scope.length < 1 || scope.length > 200 || scope.some((p) => typeof p !== "string" || p.length < 1 || p.length > 300 || p.startsWith("/") || p.includes(".."))) fail("SCOPE_INVALID");
   if (!SHA64.test(scopeDigest ?? "")) fail("SCOPE_DIGEST_INVALID");
   if (!Number.isSafeInteger(retryBudget) || retryBudget < 1 || retryBudget > 5) fail("RETRY_BUDGET_INVALID");
+  if (!Array.isArray(guards) || guards.some((g) => !GUARDS.includes(g)) || new Set(guards).size !== guards.length) fail("GUARDS_INVALID");
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS || new Set(steps).size !== steps.length || steps.some((id) => !STEP_ID.test(id))) fail("STEPS_INVALID");
   if (lease != null && (typeof lease.leaseId !== "string" || lease.leaseId.length < 1 || (lease.epoch != null && typeof lease.epoch !== "string"))) fail("LEASE_REF_INVALID");
   const record = {
@@ -81,6 +83,8 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
     // null means the run declares it needs no lease (read-only work); anything else is verified on every resume.
     lease: lease == null ? null : { leaseId: lease.leaseId, epoch: lease.epoch ?? null },
     retryBudget,
+    // Guards this run was started with. A guarded run is refused when a guard file is missing, so deleting a ledger cannot switch a limit off.
+    guards: [...guards].sort(),
     createdAt: now,
     updatedAt: now,
     revision: 0,
@@ -91,7 +95,7 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
   return seal({ ...record, revision: -1 }, now);
 }
 
-const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "createdAt", "updatedAt", "revision", "steps", "handoffs", "checksum"];
+const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "checksum"];
 const STEP_KEYS = ["id", "status", "key", "attempts", "startedAt", "finishedAt", "resultDigest", "errorClass"];
 
 /** Parses and validates a stored record. Any deviation (extra key, bad checksum, bad enum) is CHECKPOINT_CORRUPT. */
@@ -104,6 +108,7 @@ function parseRecord(text) {
   if (!SHA64.test(record.checksum) || record.checksum !== checksumOf(record)) fail("CHECKPOINT_CORRUPT", "checksum");
   if (!RUN_ID.test(record.runId) || !WORK_ITEM.test(record.workItem) || !SHA40.test(record.head) || !SHA64.test(record.scopeDigest)) fail("CHECKPOINT_CORRUPT", "fields");
   if (!Number.isSafeInteger(record.revision) || record.revision < 0 || !Number.isSafeInteger(record.createdAt) || !Number.isSafeInteger(record.updatedAt) || record.updatedAt < record.createdAt) fail("CHECKPOINT_CORRUPT", "numbers");
+  if (!Array.isArray(record.guards) || record.guards.some((g) => !GUARDS.includes(g)) || new Set(record.guards).size !== record.guards.length) fail("CHECKPOINT_CORRUPT", "guards");
   if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > MAX_STEPS) fail("CHECKPOINT_CORRUPT", "steps");
   for (const step of record.steps) {
     if (!exact(step, STEP_KEYS) || !STEP_ID.test(step.id) || !STEP_STATUS.has(step.status) || !Number.isSafeInteger(step.attempts) || step.attempts < 0) fail("CHECKPOINT_CORRUPT", "step");
@@ -262,7 +267,7 @@ function acceptPacket(packetText, local) {
 }
 
 module.exports = {
-  SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
+  GUARDS, SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
   NexusError, canonical, sha256, checksumOf, scopeDigestOf, createRun, parseRecord, verifyResume,
   beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket,
 };

@@ -41,6 +41,7 @@ function compile({ workOrder, readFile, budgetTokens = DEFAULT_BUDGET_TOKENS }) 
     candidates.push({ file, tokens: estimateTokens(text), digest, text });
   }
 
+  const scopeTokensEstimate = candidates.reduce((sum, c) => sum + c.tokens, 0);
   const included = [];
   for (const c of candidates.sort((a, b) => a.tokens - b.tokens || a.file.localeCompare(b.file))) {
     if (c.tokens > MAX_FILE_TOKENS) { excluded.push({ file: c.file, reason: "TOO_LARGE_READ_BY_RANGE", tokensEstimate: c.tokens }); continue; }
@@ -48,7 +49,7 @@ function compile({ workOrder, readFile, budgetTokens = DEFAULT_BUDGET_TOKENS }) 
     used += c.tokens;
     included.push({ file: c.file, tokensEstimate: c.tokens, digest: c.digest, text: c.text });
   }
-  return { budgetTokens, usedTokensEstimate: used, tokenCountIs: "ESTIMATE_CHARS_DIV_4", header, included, excluded: excluded.sort((a, b) => a.file.localeCompare(b.file)) };
+  return { budgetTokens, scopeTokensEstimate, usedTokensEstimate: used, tokenCountIs: "ESTIMATE_CHARS_DIV_4", header, included, excluded: excluded.sort((a, b) => a.file.localeCompare(b.file)) };
 }
 
 /** Plain-text bundle for pasting into a prompt. Only included files carry text. */

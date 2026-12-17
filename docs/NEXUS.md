@@ -4,8 +4,16 @@ One page. NEXUS is AIPOS plus the execution functions that used to live only in 
 
 Entry point: `node scripts/nexus.js help` (each tool keeps its own arguments and exit codes).
 
+**Daily use is two commands** (`node scripts/nexus.js flow ...`):
+
+1. `start --run <id> --wo <WO-id> --steps a,b,c --tokens N --minutes N --retries N (--lease-id <id> | --no-lease)` creates the guarded run record, budget ledger, loop state, compiled context and the matching registry lessons.
+2. `step --run <id> --step <s> -- <command...>` runs the command through every gate (resume gate, guard files, budget, loop), records the result, and charges a retry on failure. `report --run <id> [--append true]` shows the state and appends one measurement line to `.aipos/nexus/measurements.jsonl`.
+
+A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`GUARD_MISSING`) and removing the guards from the record breaks its seal. Commands run outside `step` are not guarded.
+
 | Tool | Layer | What it does | Doc or test |
 |---|---|---|---|
+| `flow` | EXECUTION | start and step: the two-command path that applies every gate and records measurements | `tests/nexus-flow.test.js` |
 | `run` | RESILIENCE | sealed run record, resume gate (HEAD, branch, scope content, age, lease view), idempotent steps, handoff packet and `accept` | `docs/NEXUS_RUN_RECORD.md`, `tests/nexus-run.test.js` |
 | `budget` | CONTROL | token, credit, minute, retry limits: ALLOW, WARN at 80%, STOP; `run begin` refuses on STOP | `tests/nexus-budget.test.js` |
 | `loop` | CONTROL | STOP after the same attempt repeats 3 times or 12 iterations; advise a new approach when the same failure repeats on a changed workspace | `tests/nexus-loop.test.js` |
@@ -15,7 +23,7 @@ Entry point: `node scripts/nexus.js help` (each tool keeps its own arguments and
 | `release-check` | ASSURANCE | did a host release run receive the intended SOURCE_SHA (read from the Build log) | `tests/nexus-release-check.test.js` |
 | `metrics` | ASSURANCE | lead time and CI failures per PR; baseline in `docs/NEXUS_BASELINE_2026-12-17.md` | `tests/nexus-metrics.test.js` |
 
-The EXECUTION layer is not a separate tool: it is the existing AIPOS work orders, WIP/Lease and the release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.
+The EXECUTION layer is `flow` on top of the existing AIPOS work orders, WIP/Lease and the release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.
 
 ## Rules every tool follows
 
@@ -32,6 +40,6 @@ Verified by tests in CI: every tool above, including a mock cross-checkout hando
 Not verified, still pending:
 
 - A real Claude to Codex handoff and independent review (Codex credits exhausted; waits for Codex to return).
-- Use on a real release or work run end to end. The budget and loop guards read files that no real run has written yet.
+- Effect on productivity. Measurements started with the flow (`.aipos/nexus/measurements.jsonl`); real use began with this work, so there is no before and after yet.
 - Token numbers are estimates; the Context Compiler has not been compared with real session token use.
 - Before and after measurements beyond the 9-PR baseline: tokens, recovery time, repeated errors and conflicts have no data source yet.

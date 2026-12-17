@@ -1,0 +1,144 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { test } = require("node:test");
+const flow = require("../scripts/nexus-flow");
+
+function sandbox() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-flow-"));
+  fs.mkdirSync(path.join(root, ".aipos/work-orders"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".aipos/nexus"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src.txt"), "v1");
+  fs.writeFileSync(path.join(root, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\ntitle: Demo release check\nchange: check the release sha\nscope:\n  - src.txt\n");
+  fs.writeFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "schema_version: 1\nentries:\n  - id: release-sha-lesson\n    kind: LESSON\n    status: CANDIDATE\n    origin: MANUAL\n    trigger: release check sha mismatch seen\n    guidance: read the sha from the log not the ref\n    evidence: []\n");
+  const state = { head: "c".repeat(40), calls: [], statuses: [] };
+  const git = (args) => (args.includes("--abbrev-ref") ? "claude/demo" : args[0] === "rev-parse" ? state.head : "");
+  const exec = (cmd, args) => { state.calls.push([cmd, ...args]); const next = state.statuses.shift(); if (next === "THROW") throw new Error("killed"); return { status: next ?? 0 }; };
+  const run = (argv, extra = {}) => { try { return flow.main(argv, { root, git, exec, now: Date.now(), ...extra }); } catch (error) { return { exit: 99, out: { thrown: error.message } }; } };
+  const start = (extra = []) => run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--no-lease", "--retries", "5", "--minutes", "60", ...extra]);
+  return { root, state, run, start, file: (suffix) => path.join(root, ".aipos/runs", `demo-run${suffix}`) };
+}
+const step = (s, name, ...cmd) => s.run(["step", "--run", "demo-run", "--step", name, "--", ...cmd]);
+
+test("start creates the record with both guards, the ledger, the loop, the context and the matching lessons in one call", () => {
+  const s = sandbox();
+  try {
+    const started = s.start();
+    assert.equal(started.exit, 0);
+    assert.deepEqual(started.out.guards, ["budget", "loop"]);
+    assert.deepEqual(started.out.lessons, [{ id: "release-sha-lesson", status: "CANDIDATE" }]);
+    for (const f of [".json", ".budget.json", ".loop.json", ".context.json"]) assert.ok(fs.existsSync(s.file(f)), f);
+    assert.equal(JSON.parse(fs.readFileSync(s.file(".json"), "utf8")).guards.join(), "budget,loop");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("normal run: a step executes once, is recorded, and a repeat is skipped without running the command", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    const first = step(s, "build", "make", "all");
+    assert.deepEqual([first.exit, first.out.ran, first.out.outcome, first.out.budget, first.out.loop.decision], [0, true, "OK", "ALLOW", "CONTINUE"]);
+    const again = step(s, "build", "make", "all");
+    assert.deepEqual([again.exit, again.out.ran, again.out.action], [0, false, "SKIP"]);
+    assert.equal(s.state.calls.length, 1, "the command ran exactly once");
+    assert.equal(s.run(["report", "--run", "demo-run"]).out.run.next, "release");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("a failing step is recorded, charges a retry, and identical failures are stopped before the command runs again", () => {
+  const s = sandbox();
+  try {
+    s.start(["--stall-limit", "2"]);
+    s.state.statuses.push(3, 3);
+    const one = step(s, "build", "make", "all");
+    assert.deepEqual([one.exit, one.out.outcome, one.out.loop.decision], [2, "EXIT_3", "CONTINUE"]);
+    const two = step(s, "build", "make", "all");
+    assert.equal(two.out.loop.decision, "STOP");
+    const blocked = step(s, "build", "make", "all");
+    assert.deepEqual([blocked.exit, blocked.out.ran, blocked.out.reasons], [2, false, ["LOOP_STOP", "NO_PROGRESS_SAME_SIGNATURE"]]);
+    assert.equal(s.state.calls.length, 2, "the third attempt never reached the command");
+    assert.equal(JSON.parse(fs.readFileSync(s.file(".budget.json"), "utf8")).used.retries, 2);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("budget STOP blocks the next step", () => {
+  const s = sandbox();
+  try {
+    s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--no-lease", "--retries", "1"]);
+    s.state.statuses.push(1);
+    assert.equal(step(s, "build", "make").out.budget, "STOP");
+    const blocked = step(s, "release", "deploy");
+    assert.deepEqual([blocked.exit, blocked.out.ran, blocked.out.reasons[0]], [2, false, "BUDGET_STOP"]);
+    assert.equal(s.state.calls.length, 1);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("bypass: deleting a guard file does not switch the guard off", () => {
+  for (const suffix of [".budget.json", ".loop.json"]) {
+    const s = sandbox();
+    try {
+      s.start();
+      fs.rmSync(s.file(suffix));
+      const blocked = step(s, "build", "make");
+      assert.deepEqual([blocked.exit, blocked.out.ran, blocked.out.reasons], [2, false, ["GUARD_MISSING", suffix.slice(1, -5)]]);
+      assert.equal(s.state.calls.length, 0);
+    } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+  }
+});
+
+test("bypass: a hand-edited ledger or record is refused, not trusted", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    const ledger = JSON.parse(fs.readFileSync(s.file(".budget.json"), "utf8")); ledger.limits.retries = 999;
+    fs.writeFileSync(s.file(".budget.json"), JSON.stringify(ledger));
+    assert.deepEqual(step(s, "build", "make").out.reasons, ["BUDGET_STOP", "LEDGER_CORRUPT"]);
+    const record = JSON.parse(fs.readFileSync(s.file(".json"), "utf8")); record.guards = [];
+    fs.writeFileSync(s.file(".json"), JSON.stringify(record));
+    assert.equal(step(s, "build", "make").out.code, "CHECKPOINT_CORRUPT", "removing the guards from the record breaks its seal");
+    assert.equal(s.state.calls.length, 0);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("interruption: a step killed mid-run is never re-run blindly", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    s.state.statuses.push("THROW");
+    assert.deepEqual([step(s, "build", "make").exit], [2], "an exception inside the command is a refusal, never a success");
+    const resumed = step(s, "build", "make");
+    assert.deepEqual([resumed.exit, resumed.out.ran, resumed.out.code], [2, false, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME"]);
+    assert.equal(s.state.calls.length, 1);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("report --append writes one measurement line that separates measured from estimated and keeps unknown as null", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    step(s, "build", "make", "all");
+    s.state.statuses.push(2);
+    step(s, "release", "deploy");
+    assert.equal(s.run(["report", "--run", "demo-run", "--append", "true"]).exit, 0);
+    const lines = fs.readFileSync(path.join(s.root, ".aipos/nexus/measurements.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(lines.length, 1);
+    const m = lines[0];
+    assert.deepEqual([m.stepsDone, m.stepsTotal, m.measured_failedAttempts, m.measured_attemptsTotal], [1, 2, 1, 2]);
+    assert.equal(m.measured_tokensReported, null, "tokens nobody reported are null, not zero");
+    assert.ok(Number.isFinite(m.estimate_contextTokensWholeScope) && m.estimate_contextReductionPercent !== undefined);
+    assert.equal(s.run(["report", "--run", "demo-run"]).exit, 0);
+    assert.equal(fs.readFileSync(path.join(s.root, ".aipos/nexus/measurements.jsonl"), "utf8").trim().split("\n").length, 1, "report without --append writes nothing");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("usage errors fail closed", () => {
+  const s = sandbox();
+  try {
+    assert.equal(s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "a", "--no-lease"]).exit, 1, "no limits given");
+    assert.equal(s.run(["step", "--run", "demo-run", "--step", "build"]).exit, 1, "no command given");
+    assert.equal(s.run(["step", "--run", "BAD", "--step", "build", "--", "x"]).exit, 1);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
