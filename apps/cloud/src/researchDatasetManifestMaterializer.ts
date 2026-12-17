@@ -45,6 +45,7 @@ const RECEIPTS_PER_STEP = 20;
 
 function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<void, HistoricalDatasetManifest, void> {
   const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const labelled = <T>(name: "RESEARCH_MANIFEST_DERIVE" | "RESEARCH_MATERIAL_REFS" | "RESEARCH_MATERIAL_VERIFY", work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(name, work);
   const writeStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(input.storeWriteWorkName ?? "RESEARCH_MANIFEST_BUILD", work);
   const phaseStarted = (): number => performance.now();
   const phaseDone = (phase: ResearchManifestPhase, started: number): void => {
@@ -120,7 +121,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
     earliestCloseTime: (market, intervalMs) => readStore(() => input.candleStore.earliestCloseTime(market, intervalMs)),
     count: (market, intervalMs) => readStore(() => input.candleStore.count(market, intervalMs)),
   };
-  const derived = new AggregatedResearchCandleSource(sameWindowPort, sourceIntervalMs).read(input.market, input.intervalMs, candles[0]!.openTime + input.intervalMs, candles.at(-1)!.closeTime);
+  const derived = labelled("RESEARCH_MANIFEST_DERIVE", () => new AggregatedResearchCandleSource(sameWindowPort, sourceIntervalMs).read(input.market, input.intervalMs, candles[0]!.openTime + input.intervalMs, candles.at(-1)!.closeTime));
   const toCanonical = (candle: (typeof derived)[number]): CanonicalResearchCandle => ({ market: input.market, interval, openTime: candle.closeTimeMs - input.intervalMs, closeTime: candle.closeTimeMs, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume! });
   const derivedHasher = createResearchCandleHasher();
   for (let at = 0; at < derived.length; at += YIELD_EVERY) {
@@ -131,8 +132,8 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   // Each receipt is verified against the stored candles (re-read and re-hashed) exactly as listMaterial does it; here one receipt at a time,
   // with a step boundary after every few, so this verification no longer holds the thread for the whole history.
   const materials: ResearchDatasetMaterial[] = [];
-  for (const ref of readStore(() => input.candleStore.listMaterialRefs(input.market, sourceIntervalMs, firstBaseClose, lastBaseClose))) {
-    materials.push(readStore(() => input.candleStore.readMaterial(input.market, sourceIntervalMs, ref.firstCloseTimeMs, ref.lastCloseTimeMs, ref.storeContentSha256)));
+  for (const ref of labelled("RESEARCH_MATERIAL_REFS", () => input.candleStore.listMaterialRefs(input.market, sourceIntervalMs, firstBaseClose, lastBaseClose))) {
+    materials.push(labelled("RESEARCH_MATERIAL_VERIFY", () => input.candleStore.readMaterial(input.market, sourceIntervalMs, ref.firstCloseTimeMs, ref.lastCloseTimeMs, ref.storeContentSha256)));
     if (materials.length % RECEIPTS_PER_STEP === 0) yield;
   }
   if (materials.length === 0 || materials.some((material) => material.source !== "UPBIT_PUBLIC_CANDLES" || material.sourceFingerprint !== UPBIT_CANDLE_SOURCE_FINGERPRINT || material.evidenceFingerprintSha256 == null || !SHA256.test(material.evidenceFingerprintSha256))) throw Object.assign(new Error("complete canonical raw-source receipts are required"), { code: "MANIFEST_PROVENANCE_REQUIRED" });
