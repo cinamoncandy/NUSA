@@ -7,6 +7,7 @@
  *   node scripts/nexus-flow.js start --run <id> --wo <WO-id> --steps a,b,c [--tokens N] [--credits N] [--minutes N] [--retries N]
  *                                    [--stall-limit N] [--context-tokens N] (--lease-id <id> | --no-lease)
  *   node scripts/nexus-flow.js step  --run <id> --step <s> [--key <k>] -- <command> [args...]
+ *   node scripts/nexus-flow.js rebase --run <id> --reason <text>     (you edited your own scope files or committed: re-base the record; recorded in it)
  *   node scripts/nexus-flow.js report --run <id> [--append true]   (--append adds one measurement line to .aipos/nexus/measurements.jsonl)
  *
  * start: creates the run record WITH both guards (budget and loop, sealed into the record), the budget ledger, the loop state, a compiled
@@ -143,6 +144,7 @@ function main(argv, opts = {}) {
     if (name === "start") return start(flags, o);
     if (name === "step") return step(flags, command, o);
     if (name === "report") return report(flags, o);
+    if (name === "rebase") return nexusRun.run(["rebase", "--run", flags.run, "--reason", flags.reason ?? ""], o);
   } catch (error) { return { exit: 2, out: { ok: false, ...(name === "step" ? { ran: false } : {}), code: error.code ?? "ERROR" } }; }
   return { exit: 1, out: { ok: false, code: "USAGE", message: "start | step | report" } };
 }

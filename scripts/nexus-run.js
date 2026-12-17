@@ -11,6 +11,7 @@
  *   node scripts/nexus-run.js fail      --run <id> --step <s> --key <k> --error-class <CODE>
  *   node scripts/nexus-run.js reconcile --run <id> --step <s> --outcome DONE|FAILED_NO_EFFECT|UNCERTAIN [--result-digest <sha256>]
  *   node scripts/nexus-run.js handoff   --run <id> --from <who> --to <who> [--note <text>] [--out <file>]
+*   node scripts/nexus-run.js rebase    --run <id> --reason <text>   (the holder edited its own scope or committed: re-base HEAD and scope digest, recorded; refused while a step is IN_PROGRESS)
  *   node scripts/nexus-run.js accept    --packet <file>      (receiver: import a handoff packet; never overwrites a newer or diverged record)
  *   node scripts/nexus-run.js status    --run <id>
  *
@@ -168,6 +169,14 @@ function run(argv, opts = {}) {
         const { action, record: next } = nexus.beginStep(record, { stepId: flags.step, key: flags.key, now });
         if (action === "RUN") save(next);
         return { exit: 0, out: { ok: true, action, step: flags.step } };
+      });
+    }
+    case "rebase": {
+      return withLock(recordPath(flags.run), () => {
+        const record = load(flags.run);
+        const next = nexus.rebaseRun(record, { head: git(["rev-parse", "HEAD"]), scopeDigest: nexus.scopeDigestOf(record.scope, readOrNull), reason: flags.reason, now });
+        save(next);
+        return { exit: 0, out: { ok: true, rebases: next.rebases.length, head: next.head } };
       });
     }
     case "complete":
