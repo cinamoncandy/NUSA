@@ -45,7 +45,7 @@ const RECEIPTS_PER_STEP = 20;
 
 function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<void, HistoricalDatasetManifest, void> {
   const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
-  const labelled = <T>(name: "RESEARCH_MANIFEST_DERIVE" | "RESEARCH_MATERIAL_REFS" | "RESEARCH_MATERIAL_VERIFY" | "RESEARCH_BASE_SLICE_READ", work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(name, work);
+  const labelled = <T>(name: "RESEARCH_MANIFEST_DERIVE" | "RESEARCH_MATERIAL_REFS" | "RESEARCH_MATERIAL_VERIFY" | "RESEARCH_BASE_SLICE_READ" | "RESEARCH_VALIDATE_READ" | "RESEARCH_SERIES_STATS_READ" | "RESEARCH_MANIFEST_META_READ", work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(name, work);
   const writeStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(input.storeWriteWorkName ?? "RESEARCH_MANIFEST_BUILD", work);
   const phaseStarted = (): number => performance.now();
   const phaseDone = (phase: ResearchManifestPhase, started: number): void => {
@@ -82,16 +82,16 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   let absences: readonly { readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly evidenceFingerprintSha256: string }[] = [];
   let gapMinuteCount = gapCloses.length;
   if (gapCloses.length > 0 && input.intervalMs === 60_000) {
-    absences = readStore(() => input.candleStore.listAbsence(input.market, 60_000, gapCloses[0]!, gapCloses.at(-1)!));
+    absences = labelled("RESEARCH_VALIDATE_READ", () => input.candleStore.listAbsence(input.market, 60_000, gapCloses[0]!, gapCloses.at(-1)!));
     if (gapCloses.some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) throw new Error("canonical dataset has missing intervals");
   } else if (gapCloses.length > 0 && (input.intervalMs === 900_000 || input.intervalMs === 3_600_000)) {
     const firstMinuteClose = candles[0]!.openTime + 60_000;
     const lastMinuteClose = candles.at(-1)!.closeTime;
-    const present = new Set(readStore(() => input.candleStore.read(input.market, 60_000, firstMinuteClose, lastMinuteClose)).map((row) => row.closeTimeMs));
+    const present = new Set(labelled("RESEARCH_VALIDATE_READ", () => input.candleStore.read(input.market, 60_000, firstMinuteClose, lastMinuteClose)).map((row) => row.closeTimeMs));
     const missingMinutes: number[] = [];
     for (let close = firstMinuteClose; close <= lastMinuteClose; close += 60_000) if (!present.has(close)) missingMinutes.push(close);
     if (missingMinutes.length === 0) throw new Error("canonical dataset has missing intervals");
-    absences = readStore(() => input.candleStore.listAbsence(input.market, 60_000, missingMinutes[0]!, missingMinutes.at(-1)!));
+    absences = labelled("RESEARCH_VALIDATE_READ", () => input.candleStore.listAbsence(input.market, 60_000, missingMinutes[0]!, missingMinutes.at(-1)!));
     if (missingMinutes.some((close) => !absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs))) throw new Error("canonical dataset has missing intervals");
     gapMinuteCount = missingMinutes.length;
   }
@@ -117,9 +117,9 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   // for one full read less. Any other request still goes to the store.
   const sameWindowPort: ResearchCandleStorePort = {
     read: (market, intervalMs, fromCloseMs, toCloseMs) => (market === input.market && intervalMs === sourceIntervalMs && fromCloseMs === firstBaseClose && toCloseMs === lastBaseClose ? baseCandles : readStore(() => input.candleStore.read(market, intervalMs, fromCloseMs, toCloseMs))),
-    latestCloseTime: (market, intervalMs) => readStore(() => input.candleStore.latestCloseTime(market, intervalMs)),
-    earliestCloseTime: (market, intervalMs) => readStore(() => input.candleStore.earliestCloseTime(market, intervalMs)),
-    count: (market, intervalMs) => readStore(() => input.candleStore.count(market, intervalMs)),
+    latestCloseTime: (market, intervalMs) => labelled("RESEARCH_SERIES_STATS_READ", () => input.candleStore.latestCloseTime(market, intervalMs)),
+    earliestCloseTime: (market, intervalMs) => labelled("RESEARCH_SERIES_STATS_READ", () => input.candleStore.earliestCloseTime(market, intervalMs)),
+    count: (market, intervalMs) => labelled("RESEARCH_SERIES_STATS_READ", () => input.candleStore.count(market, intervalMs)),
   };
   const derived = labelled("RESEARCH_MANIFEST_DERIVE", () => new AggregatedResearchCandleSource(sameWindowPort, sourceIntervalMs).read(input.market, input.intervalMs, candles[0]!.openTime + input.intervalMs, candles.at(-1)!.closeTime));
   const toCanonical = (candle: (typeof derived)[number]): CanonicalResearchCandle => ({ market: input.market, interval, openTime: candle.closeTimeMs - input.intervalMs, closeTime: candle.closeTimeMs, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume! });
@@ -186,7 +186,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   };
   const manifest: HistoricalDatasetManifest = { schemaVersion: 2, datasetId: calculateResearchDatasetIdV2(input.source, candles, contentSha256, provenance), source: input.source, market: input.market, interval, candleCount: candles.length, startOpenTime: candles[0]!.openTime, endCloseTime: candles.at(-1)!.closeTime, timezone: "UTC", ordering: "OPEN_TIME_ASC", missingCandlePolicy: gapCloses.length === 0 ? "REJECT" : "ALLOW", missingCandleCount: gapCloses.length, ...(gapCloses.length === 0 ? {} : { notes: `exchange-confirmed absent closes: ${gapCloses.length}` }), createdAt: input.createdAt, contentSha256, provenance };
   try {
-    const existing = readStore(() => input.store.read(manifest.datasetId));
+    const existing = labelled("RESEARCH_MANIFEST_META_READ", () => input.store.read(manifest.datasetId));
     const existingWithCurrentCreatedAt = { ...existing, createdAt: manifest.createdAt };
     if (JSON.stringify(existingWithCurrentCreatedAt) !== JSON.stringify(manifest)) {
       throw new ResearchDatasetManifestStoreError("MANIFEST_CONFLICT", "an existing dataset identity has different canonical manifest content");
