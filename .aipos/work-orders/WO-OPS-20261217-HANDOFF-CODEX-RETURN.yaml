@@ -1,0 +1,10 @@
+schema_version: 1
+id: WO-OPS-20261217-HANDOFF-CODEX-RETURN
+title: "Handoff record for the returning Codex: what changed, what is unverified, what not to redo"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 master directive section 9: preserve scope, HEAD, verification and remaining blockers so Codex can run the real cross handoff and independent validation."
+scope:
+  - .aipos/handoffs/2026-12-17-main-handoff.md
+change: "One handoff document. No code. Lists every merged PR with its reason, the verification state (independent review and real cross handoff pending), settled findings not to redo, blockers owned by others, and the next safe actions."
+verification: "AIPOS validators pass. Facts were taken from the merged PR list, main CI, the host diagnose log and the release-need output of this session."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only. Independent validation is not claimed."
