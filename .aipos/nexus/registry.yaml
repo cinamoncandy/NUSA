@@ -62,7 +62,7 @@ entries:
     origin: MANUAL
     tags: [ci, ready, github, race, audit]
     trigger: "Marking a PR Ready right after its last check finishes, or starting a watcher right after a push"
-    guidance: "Two races. (1) GitHub may still return the previous head for a few seconds after a push; confirm the PR head equals the pushed SHA first (PR 3598 was marked Ready on the old head). (2) The Ready event is answered by the Autopilot resolver, which needs exactly one completed canonical CI run for the head; if the event arrives before GitHub lists the CI run as completed it answers NOOP github-executor-ready-ci-replay-unresolved and no audit starts (PR 3612 waited 40 minutes). Wait until the completed CI run is listed for the head before Ready; to recover, convert to draft and mark Ready again, never an empty commit."
+    guidance: "Two races. (1) After a push GitHub may return the old head for seconds: confirm the PR head equals the pushed SHA (PR 3598). (2) Ready is answered only if exactly one completed CI run is listed for the head; too early gives NOOP github-executor-ready-ci-replay-unresolved and no audit (PR 3612 waited 40 min). Wait until the completed CI run is listed, then Ready. Recover by draft toggle and Ready again, never an empty commit."
     evidence:
       - { path: apps/autopilot/src/githubCanonicalPrCiResolver.ts }
       - { path: apps/autopilot/src/index.test.ts }
