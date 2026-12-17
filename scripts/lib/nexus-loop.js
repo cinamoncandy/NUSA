@@ -11,7 +11,7 @@
  */
 
 const crypto = require("node:crypto");
-const { checksumOf } = require("./nexus-budget");
+const { checksumOf } = require("./nexus-seal");
 
 const SCHEMA_VERSION = 1;
 const DEFAULTS = Object.freeze({ stallLimit: 3, maxIterations: 12 });

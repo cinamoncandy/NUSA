@@ -6,7 +6,7 @@
  * a dimension nobody reported on is UNMEASURED, never zero, and is listed so it cannot hide. Changing a limit needs a new, explicit ledger.
  */
 
-const crypto = require("node:crypto");
+const { checksumOf } = require("./nexus-seal");
 
 const DIMENSIONS = ["tokens", "credits", "minutes", "retries"];
 const WARN_RATIO = 0.8;
@@ -17,15 +17,6 @@ class BudgetError extends Error {
 }
 const fail = (code, detail) => { throw new BudgetError(code, detail); };
 
-const canonical = (value) => {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value !== null && typeof value === "object") return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
-  return JSON.stringify(value);
-};
-const checksumOf = (ledger) => {
-  const { checksum, ...rest } = ledger;
-  return crypto.createHash("sha256").update(canonical(rest)).digest("hex");
-};
 const seal = (ledger) => ({ ...ledger, checksum: checksumOf(ledger) });
 
 const positive = (v) => Number.isFinite(v) && v > 0;
