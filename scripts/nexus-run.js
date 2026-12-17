@@ -127,7 +127,7 @@ function run(argv, opts = {}) {
           runId: flags.run, workItem, branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), head: git(["rev-parse", "HEAD"]), scope,
           scopeDigest: nexus.scopeDigestOf(scope, readOrNull), lease,
           ...(flags["retry-budget"] === undefined ? {} : { retryBudget: Number(flags["retry-budget"]) }),
-          steps: (flags.steps ?? "").split(",").filter(Boolean), now,
+          steps: (flags.steps ?? "").split(",").filter(Boolean), guards: (flags.guards ?? "").split(",").filter(Boolean), now,
         });
         save(record);
         return { exit: 0, out: { ok: true, runId: record.runId, revision: record.revision, next: nexus.nextStep(record)?.id ?? null } };
@@ -148,6 +148,10 @@ function run(argv, opts = {}) {
         const verdict = gate(record, flags, now);
         if (!verdict.ok) return { exit: 2, out: { ok: false, reasons: verdict.reasons } };
         const budgetFile = path.join(ROOT, RUN_DIR, `${record.runId}.budget.json`);
+        const loopFileGuard = path.join(ROOT, RUN_DIR, `${record.runId}.loop.json`);
+        for (const [name, file] of [["budget", budgetFile], ["loop", loopFileGuard]]) {
+          if (record.guards.includes(name) && !fs.existsSync(file)) return { exit: 2, out: { ok: false, reasons: ["GUARD_MISSING", name] } };
+        }
         if (fs.existsSync(budgetFile)) {
           // A ledger exists for this run: STOP, or a ledger that cannot be trusted, blocks the step (fail closed).
           let stop;

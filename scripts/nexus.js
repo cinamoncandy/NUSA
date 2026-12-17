@@ -11,6 +11,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const TOOLS = Object.freeze({
+  flow: { script: "nexus-flow.js", layer: "EXECUTION", about: "start a guarded run and execute each step through every gate (start, step, report)" },
   run: { script: "nexus-run.js", layer: "RESILIENCE", about: "checkpoint, resume gate, idempotent steps, handoff and accept" },
   budget: { script: "nexus-budget.js", layer: "CONTROL", about: "token, credit, minute and retry limits (ALLOW, WARN, STOP)" },
   loop: { script: "nexus-loop.js", layer: "CONTROL", about: "stop repeated attempts that make no progress" },
