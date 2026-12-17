@@ -64,3 +64,14 @@ entries:
     trigger: "Starting a watcher right after pushing to a PR"
     guidance: "GitHub may still return the previous head for a few seconds. Confirm the PR head equals the pushed SHA before computing CI state, otherwise a watcher can mark Ready on the old head's green checks (happened on PR 3598)."
     evidence: []
+  - id: own-scope-edits-need-recorded-rebase
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [nexus, resume, scope, flow]
+    trigger: "A guarded NEXUS run refuses a step with SCOPE_CHANGED or HEAD_MISMATCH after you edited or committed your own work"
+    guidance: "That is the resume gate working: it cannot tell your edit from someone else's. Run nexus flow rebase --run <id> --reason <why>; it is recorded in the run record and refused while a step is IN_PROGRESS. Never loosen the gate for a handoff receiver."
+    evidence:
+      - { path: scripts/lib/nexus-run.js }
+      - { path: tests/nexus-flow.test.js }
+    proof: "node --test tests/nexus-flow.test.js tests/nexus-run.test.js"

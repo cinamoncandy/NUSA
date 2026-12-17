@@ -134,6 +134,32 @@ test("report --append writes one measurement line that separates measured from e
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
+test("regression (found in real use): editing your own scope file is refused until you rebase, and the rebase is recorded", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    fs.writeFileSync(path.join(s.root, "src.txt"), "v2 edited by the holder of the run");
+    const refused = step(s, "build", "make");
+    assert.deepEqual([refused.exit, refused.out.ran, refused.out.reasons], [2, false, ["SCOPE_CHANGED"]]);
+    assert.equal(s.run(["rebase", "--run", "demo-run", "--reason", "edited src.txt as part of the work"]).out.rebases, 1);
+    assert.equal(step(s, "build", "make").out.ran, true, "after the recorded rebase the step runs");
+    const record = JSON.parse(fs.readFileSync(s.file(".json"), "utf8"));
+    assert.equal(record.rebases.length, 1);
+    assert.match(record.rebases[0].reason, /edited src.txt/);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("rebase is refused while a step has an unknown outcome and needs a reason", () => {
+  const s = sandbox();
+  try {
+    s.start();
+    s.state.statuses.push("THROW");
+    step(s, "build", "make");
+    assert.equal(s.run(["rebase", "--run", "demo-run", "--reason", "trying to hide it"]).out.code, "REBASE_WHILE_IN_PROGRESS");
+    assert.equal(s.run(["rebase", "--run", "demo-run"]).out.code, "REBASE_REASON_INVALID");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
 test("usage errors fail closed", () => {
   const s = sandbox();
   try {
