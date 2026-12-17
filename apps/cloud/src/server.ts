@@ -115,6 +115,8 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopStallCountByActiveWork?: Readonly<Partial<Record<EventLoopActiveWorkName, number>>>;
   /** Cumulative synchronous-segment timings by fixed work label and the active operation around it: whole numbers only. */
   readonly eventLoopWorkTimings?: unknown;
+  /** GC pause counts and heap size (whole numbers only); observation for stalls that no work label covers. */
+  readonly processPause?: unknown;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -434,7 +436,16 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
       }
     }
   }
+  // Process pauses: fixed whole-number fields only; anything else is dropped.
+  const rawPause = source.processPause as Record<string, unknown> | null | undefined;
+  const PAUSE_FIELDS = ["gcMajorCount", "gcMajorTotalMs", "gcMajorMaxMs", "gcMinorCount", "gcMinorTotalMs", "gcMinorMaxMs", "heapUsedMb", "heapLimitMb"] as const;
+  const processPause: Record<string, number | null> = {};
+  if (rawPause != null && typeof rawPause === "object" && !Array.isArray(rawPause) && PAUSE_FIELDS.every((f) => Number.isSafeInteger(rawPause[f]) && Number(rawPause[f]) >= 0)) {
+    for (const f of PAUSE_FIELDS) processPause[f] = Number(rawPause[f]);
+    processPause.lastMajorGcAt = rawPause.lastMajorGcAt === null ? null : Number.isSafeInteger(rawPause.lastMajorGcAt) && Number(rawPause.lastMajorGcAt) >= 0 ? Number(rawPause.lastMajorGcAt) : null;
+  }
   const stall = {
+    ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
