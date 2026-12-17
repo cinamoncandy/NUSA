@@ -3,6 +3,7 @@ import { calculateResearchCandleSha256, calculateResearchDatasetId, calculateRes
 import type { SqliteDatabase } from "./index";
 
 const TABLE = "research_dataset_manifests";
+const LATEST_PAGE_ROWS = 1;
 
 function fingerprint(manifest: HistoricalDatasetManifest): string {
   return createHash("sha256").update(JSON.stringify(manifest), "utf8").digest("hex");
@@ -67,12 +68,27 @@ export class SqliteResearchDatasetManifestStore {
     return parseVerifiedManifest(datasetId, row.manifestJson, row.manifestSha256);
   }
 
+  /**
+   * The newest manifest for a market and interval. Rows are read newest first, a few at a time, and a row is parsed and fingerprint-verified only when its
+   * JSON text contains both `"market":"<market>"` and `"interval":"<interval>"` (exact for the validated market and interval codes, so this can only skip rows
+   * that cannot match). The first verified match is returned, with exactly the verification the earlier full scan applied to it. Before 2026-12-17 every row of
+   * the table was loaded and every newer row parsed and hashed on each call, which cost seconds as manifests accumulated and held the event loop.
+   * A corrupt row of a different market or interval no longer fails this lookup; reading that dataset by id still verifies it.
+   */
   public latest(market: string, interval: string): HistoricalDatasetManifest | undefined {
-    const rows = this.db.connection.prepare(`SELECT dataset_id AS datasetId, manifest_json AS manifestJson, manifest_sha256 AS manifestSha256 FROM ${TABLE} ORDER BY rowid DESC`).all() as Array<{ datasetId: string; manifestJson: string; manifestSha256: string }>;
-    for (const row of rows) {
-      const manifest = parseVerifiedManifest(row.datasetId, row.manifestJson, row.manifestSha256);
-      if (manifest.market === market && manifest.interval === interval) return manifest;
+    if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(market) || !/^[0-9]+[mhd]$/.test(interval)) return undefined;
+    const marketNeedle = `"market":"${market}"`;
+    const intervalNeedle = `"interval":"${interval}"`;
+    const page = this.db.connection.prepare(`SELECT rowid AS rid, dataset_id AS datasetId, manifest_json AS manifestJson, manifest_sha256 AS manifestSha256 FROM ${TABLE} WHERE rowid < ? AND instr(manifest_json, ?) > 0 AND instr(manifest_json, ?) > 0 ORDER BY rowid DESC LIMIT ${LATEST_PAGE_ROWS}`);
+    let before = Number.MAX_SAFE_INTEGER;
+    for (;;) {
+      const rows = page.all(before, marketNeedle, intervalNeedle) as Array<{ rid: number; datasetId: string; manifestJson: string; manifestSha256: string }>;
+      for (const row of rows) {
+        const manifest = parseVerifiedManifest(row.datasetId, row.manifestJson, row.manifestSha256);
+        if (manifest.market === market && manifest.interval === interval) return manifest;
+      }
+      if (rows.length < LATEST_PAGE_ROWS) return undefined;
+      before = Number(rows[rows.length - 1]!.rid);
     }
-    return undefined;
   }
 }
