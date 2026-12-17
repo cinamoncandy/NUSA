@@ -19,6 +19,7 @@ const TOOLS = Object.freeze({
   registry: { script: "nexus-registry.js", layer: "MEMORY", about: "verified lessons and skills, searchable" },
   dream: { script: "nexus-dream.js", layer: "OPTIMIZER", about: "failures to UNVERIFIED candidates (never applied)" },
   "release-check": { script: "nexus-release-check.js", layer: "ASSURANCE", about: "did a host release run get the intended SOURCE_SHA" },
+  "release-need": { script: "nexus-release-need.js", layer: "ASSURANCE", about: "would a host release change what the server runs, or only move the SHA (advisory)" },
   metrics: { script: "nexus-metrics.js", layer: "ASSURANCE", about: "delivery time and CI failure numbers for PRs" },
 });
 
