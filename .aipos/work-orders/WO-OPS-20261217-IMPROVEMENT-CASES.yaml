@@ -1,0 +1,22 @@
+schema_version: 1
+id: WO-OPS-20261217-IMPROVEMENT-CASES
+title: "Learning and self-improvement: one real improvement cycle recorded in the registry and shown on the 학습 screen"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 directive section 4: track success, failure, defect, fix and verification experience in NEXUS, make it reusable, show learning and capability gains in the UI; prove the whole cycle with at least one real case; no new learning engine or knowledge store."
+evidence:
+  case: "The manifest latest() stall fix (PR 3615): finding (stalls 276 per hour, max 18.8 s), cause (whole-table load and hash), hypothesis (seven sites rejected by labels), change, measured result (167.8 s to 0.107 s in the same window), independent verification PENDING, follow-up (long-uptime re-measure)."
+scope:
+  - scripts/lib/nexus-registry.js
+  - scripts/export-improvement-cases.js
+  - .aipos/nexus/registry.yaml
+  - apps/mobile/src/improvementCasesModel.ts
+  - apps/mobile/src/improvementCasesModel.test.ts
+  - apps/mobile/src/improvementCasesPanel.tsx
+  - apps/mobile/src/improvementCases.generated.ts
+  - apps/mobile/src/learningView.tsx
+  - tests/nexus-registry.test.js
+  - tests/improvement-cases-drift.test.js
+change: "The existing registry gains a CASE kind: the six stages plus an independent verification state (PENDING, PASSED, FAILED) and Korean card text. A case needs a test and a work order as evidence; PASSED needs a named non-author verifier and a reference, so the author cannot pass its own case. A generated copy of the cases (drift-tested) feeds a collapsed 개선 사례 panel at the bottom of the 학습 screen. The panel is labelled as a record, shows an unverified case as waiting for independent verification, and shows nothing when no valid case exists. No new store, engine or server field."
+verification: "registry tests 9 pass; drift test 1; mobile model test 4 pass; mobile lint PASS (280 files); architecture validator 0 findings; platform-independent validator; tsc build and mobile type-check."
+limits_of_the_claim: "Device rendering of the new panel is NOT verified (type-checked and linted only). Independent verification of the case is PENDING until Codex or another non-author reviews it. One case exists; the 17-theory capability map and the follow-up research link are not built."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display of repository records only; no server data, trade, risk or research input. Independent validation is not claimed."
