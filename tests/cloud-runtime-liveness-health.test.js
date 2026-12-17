@@ -859,3 +859,18 @@ test("/health publishes the judged candidates per strategy family, and drops a m
     assert.equal((await read()).bootstrapCandidateFamilies, undefined, "only while RESEARCH_NOT_DEPLOYABLE");
   }, 42594);
 });
+
+test("/health publishes only whole-number process pause fields and withdraws a malformed or extended one", async () => {
+  const pause = { gcMajorCount: 3, gcMajorTotalMs: 900, gcMajorMaxMs: 450, gcMinorCount: 40, gcMinorTotalMs: 120, gcMinorMaxMs: 9, lastMajorGcAt: 1_800_000_000_000, heapUsedMb: 310, heapLimitMb: 2048 };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, secretPath: "/etc/x" } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.deepEqual(body.runtime.processPause, pause, "only the fixed fields survive");
+  }, 41890);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, gcMajorMaxMs: 1.5 } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.processPause, undefined, "a fractional or malformed value withdraws the whole object");
+  }, 41891);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, lastMajorGcAt: null } }) }, async (handle) => {
+    assert.equal(JSON.parse((await request(handle.port, "/health")).body).runtime.processPause.lastMajorGcAt, null);
+  }, 41892);
+});

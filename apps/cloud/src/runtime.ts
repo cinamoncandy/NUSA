@@ -9,6 +9,7 @@ import { SqliteDatabase, SqliteEvolutionLearningLedger } from "../../../packages
 import { DurableCloudDashboardStateProvider } from "./durableCloudDashboardStateProvider";
 import { SqliteCloudDashboardSnapshotRepository, type CloudDashboardSnapshotRepository } from "./cloudDashboardSnapshotRepository";
 import { readResearchExperimentSettings } from "./researchExperimentComposition";
+import { createProcessPauseObserver } from "./processPauseObserver";
 import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
@@ -926,6 +927,9 @@ export function startCloudRuntime(
     },
   });
   stallMonitor.start();
+  // Display only: GC pauses and heap size, to tell a process-wide pause from a slow call (observation, no behaviour).
+  const processPauseObserver = createProcessPauseObserver();
+  processPauseObserver.start();
   // Display only: the same research collection status the app reads, as a code and two counts for /health.
   // Today's losing sells per strategy family, recomputed at most every 30 s so /health stays cheap. Display only.
   let lossAttributionCache: PaperLossAttribution | null = null;
@@ -1068,6 +1072,7 @@ export function startCloudRuntime(
       ...(previousStop === undefined ? {} : { previousStop }),
       ...stallMonitor.snapshot(),
       eventLoopWorkTimings: workTracker.workTimings(),
+      processPause: processPauseObserver.snapshot(),
       ...researchLiveness(),
       paperFunnel: mergeFunnelSnapshots(paperLearningRecorder.funnelSnapshot(), orderIntentReasonCounters.snapshot()),
       ...lossSessionLiveness(),
@@ -1146,7 +1151,7 @@ export function startCloudRuntime(
     inspectPaperRealizedPeriodForMixedBinding: (periodId) => requirePaperRealizedPeriodProducer().inspectOpenPeriodForMixedBinding(periodId),
     nextPaperRealizedPeriodIndex: () => requirePaperRealizedPeriodProducer().nextPeriodIndex(),
     listPaperRealizedPeriods: () => requirePaperRealizedPeriodProducer().listRealizedPeriods(),
-    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
+    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
   };
 }
 
