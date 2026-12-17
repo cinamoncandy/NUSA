@@ -35,6 +35,8 @@ Map and rules: `docs/NEXUS.md`. Measurements so far: `.aipos/nexus/measurements.
 
 ## Blockers that are not Claude's to clear
 
+- **Alpha Lab recorders fail every scheduled run since 2026-12-08 (owner decision 2026-12-17: leave as is until Codex returns).** First failure, run 48047537208: `COHORT1_FAILED ENOENT ... docs/research-ledger/s2-s4-holdout-release.json`. The file is required by `scripts/alpha-lab/cohort1.js`, is not in the repository, and no commit ever added it. Since then the continuity check ("previous scheduled run is missing or failed") blocks each run by design. Not known: whether the file existed before 12-08 and was removed, or the code started requiring it. It is a protected-holdout release record: do not create it, relax the continuity check or change the code to skip it without the research owner. Last success was 2026-12-07; recordings after that are likely missing. The cross-section recorder (`research-cross-section.yml`) fails on the same continuity check.
+
 - WIP/Lease state is unreadable (`ENCRYPTED_PAYLOAD_INVALID`); recovery (PRs 3565 and 3580) is Codex's and the owner applies it.
 - Deployment Convergence Receipt fails on every main merge until the owner runs a host release of the exact main SHA, and Cloudflare retirement conditions need the owner. `node scripts/nexus.js release-need --host 30f189eb437a0af20e7857d57aaf00bf45435093` says whether a release changes behaviour: since 30f189eb the answer is DEPENDENCY_REVIEW (only the vite dev pin and non-host files), so a release now would only move the SHA.
 - Real research data collection (3574, 3564) needs a separate owner approval.
