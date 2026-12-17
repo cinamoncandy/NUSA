@@ -247,6 +247,22 @@ test("accept: a handoff packet carries the sealed record, so another machine can
   assert.deepEqual(nexus.verifyResume(fresh.record, ctx({ head: HEAD2 })).reasons, ["HEAD_MISMATCH"]);
 });
 
+test("CLI: begin is refused when the run budget says STOP or the ledger is corrupt, and runs again when within budget", () => {
+  const budget = require("../scripts/lib/nexus-budget");
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    const file = path.join(root, ".aipos/runs/demo-run.budget.json");
+    const ledger = budget.createLedger({ runId: "demo-run", limits: { tokens: 100 }, now: Date.now() });
+    fs.writeFileSync(file, JSON.stringify(budget.charge(ledger, { tokens: 100 })));
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["BUDGET_STOP", "TOKENS_LIMIT_REACHED"]);
+    fs.writeFileSync(file, "{ broken");
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["BUDGET_STOP", "LEDGER_CORRUPT"]);
+    fs.writeFileSync(file, JSON.stringify(budget.charge(ledger, { tokens: 10 })));
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.action, "RUN");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
   const a = sandbox(); const b = sandbox();
   try {
@@ -278,7 +294,7 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
     // The script resolves the repository from its own location, so run a copy that lives inside the sandbox.
     fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
-    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
     fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
     const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
     assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
