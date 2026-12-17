@@ -21,6 +21,7 @@ A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`G
 | `registry` | MEMORY | verified lessons and skills with evidence files and a proof; searchable | `.aipos/nexus/registry.yaml`, `tests/nexus-registry.test.js` |
 | `dream` | OPTIMIZER | recorded failures to UNVERIFIED candidates (registry entry, `test.todo` stub, note); never applied | `tests/nexus-dream.test.js` |
 | `release-check` | ASSURANCE | did a host release run receive the intended SOURCE_SHA (read from the Build log) | `tests/nexus-release-check.test.js` |
+| `release-need` | ASSURANCE | advisory: do the changes since the host SHA touch anything the host runs (conservative; unknown counts as required) | `tests/nexus-release-need.test.js` |
 | `metrics` | ASSURANCE | lead time and CI failures per PR; baseline in `docs/NEXUS_BASELINE_2026-12-17.md` | `tests/nexus-metrics.test.js` |
 
 The EXECUTION layer is `flow` on top of the existing AIPOS work orders, WIP/Lease and the release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.
