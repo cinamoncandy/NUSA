@@ -78,3 +78,32 @@ entries:
       - { path: scripts/lib/nexus-run.js }
       - { path: tests/nexus-flow.test.js }
     proof: "node --test tests/nexus-flow.test.js tests/nexus-run.test.js"
+  - id: case-manifest-latest-full-table-scan
+    kind: CASE
+    status: VERIFIED
+    origin: MANUAL
+    tags: [case, event-loop, manifest, storage, performance]
+    trigger: "A sync read path gets slower as stored rows accumulate, or event-loop stalls have no labelled cause"
+    guidance: "Label first, reject candidates one at a time with measured calls and max times, then fix the one site whose over-1-second count equals the number of builds. Never load or hash a whole table on a synchronous path."
+    cycle:
+      finding: "Event-loop stalls about 276 per hour, max 18.8 s, 89 percent with no work label (/health, 2026-12-17, release 641be049)."
+      cause: "SqliteResearchDatasetManifestStore.latest() loaded every stored manifest and hashed each newer row until the first match; MANIFEST_META_READ was 167.8 s in 25 min with 18 reads over 1 s, one per build."
+      hypothesis: "Seven candidate sites (derive, receipt list, receipt verify, base slice read, bar read, validate read, series stats) were each rejected by their own label; the 18 slow reads matched 18 builds."
+      change: "PR 3615: latest() takes one candidate row at a time (instr on market and interval) and fingerprint-verifies only that row; no schema change."
+      result: "Same 25 min window: MANIFEST_META_READ 167.8 s to 0.107 s, max 18.7 s to 9 ms, over 1 s 18 to 0; max stall 18.76 s to 5.18 s; GC max pause 259 ms to 37 ms; local lookup 305 ms to 1 ms at 6,006 rows."
+      independentVerification: PENDING
+      followUp: "Re-measure stalls per hour at long uptime (daily check 2026-12-18); about 100 stalls in the first 15 minutes after a restart remain; the same rule applies to any other read that scans a growing table."
+    ko:
+      title: "서버 멈춤: 매니페스트 조회가 전체 표를 읽던 문제"
+      finding: "서버가 시간당 약 276번, 최대 18.8초 멈췄고 89%는 원인 이름표가 없었어요."
+      cause: "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요."
+      hypothesis: "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요."
+      change: "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요."
+      result: "같은 25분 기준 조회 167.8초 → 0.107초, 최대 멈춤 18.76초 → 5.18초, 메모리 정리 최대 259ms → 37ms."
+      followUp: "내일 오전 점검에서 오래 켜 둔 서버 기준 시간당 멈춤을 다시 재요. 시작 직후 15분의 멈춤은 남아 있어요."
+    evidence:
+      - { path: packages/storage/src/researchDatasetManifest.ts, pr: 3615 }
+      - { path: tests/research-manifest-latest.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261217-MANIFEST-LATEST-LOOKUP.yaml }
+      - { path: .aipos/nexus/measurements.jsonl }
+    proof: "node -r ./tests/register-dist.cjs --test tests/research-manifest-latest.test.js; production before and after from /health eventLoopWorkTimings (runs 50075488862 and 50099958998)"

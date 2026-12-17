@@ -15,6 +15,8 @@ import { chainLinePercents, loopChain } from "./loopChainModel";
 import { CostWaterfall, NullComparison, OverfitGate, PaperResultBars, StudyTimeline } from "./learningPanels";
 import { loadAlphaLabStatus, type AlphaLabStatusLoadResult } from "./alphaLabStatusClient";
 import { AlphaLabStatusPanel } from "./alphaLabStatusPanel";
+import { ImprovementCasesPanel } from "./improvementCasesPanel";
+import { IMPROVEMENT_CASES } from "./improvementCases.generated";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server heartbeat learningFunnel (display only); null when stale or absent. */ readonly learningFunnel?: unknown; /** Server heartbeat learningLoop (display only): measured numbers for the panels; null when absent. */ readonly learningLoop?: unknown; /** Server heartbeat orderBookStudy (display only): the pre-registered study result; null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only, untrusted); absent or malformed falls back to the built-in list. */ readonly studySchedule?: unknown; /** The server is healthy with no order path (COLLECT_ONLY): a paused loop is worded as the designed state. */ readonly collectOnly?: boolean; /** The already configured dashboard endpoint and its in-memory credential provider. */ readonly alphaLabBaseUrl?: string; readonly alphaLabCredentialProvider?: DashboardCredentialProvider };
@@ -87,6 +89,7 @@ export function LearningView(props: Props) {
     <OverfitGate raw={learningLoop} />
     </> : null}
     <StudyTimeline nowMs={Date.now()} orderBookStudy={orderBookStudy} studySchedule={studySchedule} />
+    <ImprovementCasesPanel raw={IMPROVEMENT_CASES} />
   </ScrollView></AiShell>;
 }
 
