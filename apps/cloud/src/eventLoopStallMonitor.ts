@@ -45,6 +45,10 @@ export const EVENT_LOOP_WORK_NAMES = [
   "RESEARCH_MANIFEST_DERIVE",
   "RESEARCH_MATERIAL_REFS",
   "RESEARCH_MATERIAL_VERIFY",
+  // Split out of RESEARCH_STORE_READ (2026-12-17, after release 9a234979): the 4,000-candle base reads of the manifest build, and the per-interval bar reads that feed it.
+  // Reading, deriving, the receipt list and the receipt verify were each shown short; the 286 calls (54 s, max 6.6 s) left under the generic label are one of these two.
+  "RESEARCH_BASE_SLICE_READ",
+  "RESEARCH_BARS_READ",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -107,6 +111,8 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_MANIFEST_DERIVE: 0,
     RESEARCH_MATERIAL_REFS: 0,
     RESEARCH_MATERIAL_VERIFY: 0,
+    RESEARCH_BASE_SLICE_READ: 0,
+    RESEARCH_BARS_READ: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -243,6 +249,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_MANIFEST_DERIVE: 0,
     RESEARCH_MATERIAL_REFS: 0,
     RESEARCH_MATERIAL_VERIFY: 0,
+    RESEARCH_BASE_SLICE_READ: 0,
+    RESEARCH_BARS_READ: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -260,6 +268,8 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_MANIFEST_DERIVE: 0,
     RESEARCH_MATERIAL_REFS: 0,
     RESEARCH_MATERIAL_VERIFY: 0,
+    RESEARCH_BASE_SLICE_READ: 0,
+    RESEARCH_BARS_READ: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };

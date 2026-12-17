@@ -45,7 +45,7 @@ const RECEIPTS_PER_STEP = 20;
 
 function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<void, HistoricalDatasetManifest, void> {
   const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
-  const labelled = <T>(name: "RESEARCH_MANIFEST_DERIVE" | "RESEARCH_MATERIAL_REFS" | "RESEARCH_MATERIAL_VERIFY", work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(name, work);
+  const labelled = <T>(name: "RESEARCH_MANIFEST_DERIVE" | "RESEARCH_MATERIAL_REFS" | "RESEARCH_MATERIAL_VERIFY" | "RESEARCH_BASE_SLICE_READ", work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(name, work);
   const writeStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork(input.storeWriteWorkName ?? "RESEARCH_MANIFEST_BUILD", work);
   const phaseStarted = (): number => performance.now();
   const phaseDone = (phase: ResearchManifestPhase, started: number): void => {
@@ -107,7 +107,7 @@ function* materializeSteps(input: ResearchManifestMaterializeInput): Generator<v
   const sourceIntervalMs = 60_000;
   const firstBaseClose = candles[0]!.openTime + sourceIntervalMs;
   const lastBaseClose = candles.at(-1)!.closeTime;
-  const baseCandles = yield* readInSlices((from, to) => readStore(() => input.candleStore.read(input.market, sourceIntervalMs, from, to)), firstBaseClose, lastBaseClose, YIELD_EVERY * sourceIntervalMs);
+  const baseCandles = yield* readInSlices((from, to) => labelled("RESEARCH_BASE_SLICE_READ", () => input.candleStore.read(input.market, sourceIntervalMs, from, to)), firstBaseClose, lastBaseClose, YIELD_EVERY * sourceIntervalMs);
   phaseDone("read_source_candles", started);
   started = phaseStarted();
   const expectedBaseCount = (lastBaseClose - firstBaseClose) / sourceIntervalMs + 1 - gapMinuteCount;
@@ -248,7 +248,7 @@ export async function readResearchBarsInSlices(source: ResearchCandleStorePort, 
     const end = Math.min(toCloseMs, Math.floor(cursor / intervalMs) * intervalMs + sliceMs);
     const slice = eventLoopWorkTracker == null
       ? source.read(market, intervalMs, cursor, end)
-      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", () => source.read(market, intervalMs, cursor, end));
+      : eventLoopWorkTracker.withSynchronousWork("RESEARCH_BARS_READ", () => source.read(market, intervalMs, cursor, end));
     for (const row of slice) rows.push(row as StoredResearchCandle);
     cursor = end + 1;
     await yieldControl();
