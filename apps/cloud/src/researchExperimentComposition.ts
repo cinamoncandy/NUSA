@@ -223,6 +223,7 @@ export function composeResearchExperiments(input: {
   const datasetManifests = new SqliteResearchDatasetManifestStore(db);
   const gapFillProgress = new SqliteResearchGapFillProgressStore(db);
   const readStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const metaRead = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_META_READ", work);
   const writeGapFillStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", work);
   const requestedHistoryPages = input.historyPagesPerRun ?? RESEARCH_GAP_FILL_HISTORY_PAGES_PER_RUN;
   // Fail closed to the smallest bounded pass on an invalid override; never above the published ceiling.
@@ -389,10 +390,10 @@ export function composeResearchExperiments(input: {
       const intervalMs = minutes * M;
       const intervalName = `${minutes}m`;
       try {
-        const existing = readStore(() => datasetManifests.latest(market, intervalName));
+        const existing = metaRead(() => datasetManifests.latest(market, intervalName));
         const currentIntervalClose = Math.floor(lastClose / intervalMs) * intervalMs;
         const inputAdvanced = existing != null && currentIntervalClose > existing.endCloseTime;
-        const retryState = readStore(() => manifestRetrySchedule.lastAttempt(market, intervalName));
+        const retryState = metaRead(() => manifestRetrySchedule.lastAttempt(market, intervalName));
         const sourceAdvancedSinceAttempt = retryState != null && currentIntervalClose > retryState.inputWatermarkMs;
         const missingRetryDue = existing == null && (retryState == null || sourceAdvancedSinceAttempt || now() - retryState.atMs >= MISSING_MANIFEST_RETRY_MS);
         if (!sourceChanged && !inputAdvanced && !missingRetryDue) {

@@ -49,6 +49,11 @@ export const EVENT_LOOP_WORK_NAMES = [
   // Reading, deriving, the receipt list and the receipt verify were each shown short; the 286 calls (54 s, max 6.6 s) left under the generic label are one of these two.
   "RESEARCH_BASE_SLICE_READ",
   "RESEARCH_BARS_READ",
+  // Split out of RESEARCH_STORE_READ (2026-12-17, after release 58e42b77): the base slice and bar reads were short (90 calls, max 28 and 35 ms) but 107 reads
+  // (59 s, max 15.7 s, 18 over 1 s: one per manifest build) remained. These are the remaining read sites of a build.
+  "RESEARCH_VALIDATE_READ",
+  "RESEARCH_SERIES_STATS_READ",
+  "RESEARCH_MANIFEST_META_READ",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -113,6 +118,9 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_MATERIAL_VERIFY: 0,
     RESEARCH_BASE_SLICE_READ: 0,
     RESEARCH_BARS_READ: 0,
+    RESEARCH_VALIDATE_READ: 0,
+    RESEARCH_SERIES_STATS_READ: 0,
+    RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -251,6 +259,9 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_MATERIAL_VERIFY: 0,
     RESEARCH_BASE_SLICE_READ: 0,
     RESEARCH_BARS_READ: 0,
+    RESEARCH_VALIDATE_READ: 0,
+    RESEARCH_SERIES_STATS_READ: 0,
+    RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -270,6 +281,9 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_MATERIAL_VERIFY: 0,
     RESEARCH_BASE_SLICE_READ: 0,
     RESEARCH_BARS_READ: 0,
+    RESEARCH_VALIDATE_READ: 0,
+    RESEARCH_SERIES_STATS_READ: 0,
+    RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };
