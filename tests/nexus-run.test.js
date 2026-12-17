@@ -282,6 +282,17 @@ test("CLI: begin is refused when the loop guard says STOP", () => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("rebase does not weaken handoff: a receiver whose world differs is still refused, and the rebase history travels with the packet", () => {
+  const record = nexus.beginStep(make(), { stepId: "merge", key: "k1", now: T0 + 10 }).record;
+  const done = nexus.completeStep(record, { stepId: "merge", key: "k1", now: T0 + 20 });
+  const moved = nexus.rebaseRun(done, { head: HEAD2, scopeDigest: digest(), reason: "committed my own work", now: T0 + 30 });
+  assert.deepEqual([moved.head, moved.rebases[0].headBefore, moved.rebases.length], [HEAD2, HEAD, 1]);
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons, ["HEAD_MISMATCH"], "an agent on the old HEAD is not let through");
+  const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 40 });
+  assert.equal(nexus.acceptPacket(JSON.stringify(packet), null).record.rebases.length, 1);
+  assert.equal(codeOf(() => nexus.rebaseRun(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 + 1 }).record, { head: HEAD2, scopeDigest: digest(), reason: "nope nope", now: T0 + 2 })), "REBASE_WHILE_IN_PROGRESS");
+});
+
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
   const a = sandbox(); const b = sandbox();
   try {

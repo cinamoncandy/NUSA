@@ -90,12 +90,13 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
     revision: 0,
     steps: steps.map((id) => ({ id, status: "PENDING", key: null, attempts: 0, startedAt: null, finishedAt: null, resultDigest: null, errorClass: null })),
     handoffs: [],
+    rebases: [],
     checksum: "",
   };
   return seal({ ...record, revision: -1 }, now);
 }
 
-const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "checksum"];
+const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "rebases", "checksum"];
 const STEP_KEYS = ["id", "status", "key", "attempts", "startedAt", "finishedAt", "resultDigest", "errorClass"];
 
 /** Parses and validates a stored record. Any deviation (extra key, bad checksum, bad enum) is CHECKPOINT_CORRUPT. */
@@ -116,6 +117,7 @@ function parseRecord(text) {
   }
   if (new Set(record.steps.map((s) => s.id)).size !== record.steps.length) fail("CHECKPOINT_CORRUPT", "duplicate step");
   if (!Array.isArray(record.handoffs) || record.handoffs.length > MAX_HANDOFFS) fail("CHECKPOINT_CORRUPT", "handoffs");
+  if (!Array.isArray(record.rebases) || record.rebases.length > MAX_HANDOFFS) fail("CHECKPOINT_CORRUPT", "rebases");
   return record;
 }
 
@@ -212,6 +214,20 @@ function nextStep(record) {
 }
 
 /**
+ * The holder of the run edited its own scope files or committed, so HEAD and the scope digest moved on purpose. This re-bases the record onto the
+ * current HEAD and scope digest and keeps the old values in `rebases`. It is refused while a step has an unknown outcome, and it is a separate,
+ * explicit act: the resume gate itself never re-bases, so an agent that merely picks the record up (a handoff) is still refused when the world differs.
+ */
+function rebaseRun(record, { head, scopeDigest, reason, now }) {
+  if (!SHA40.test(head ?? "") || !SHA64.test(scopeDigest ?? "")) fail("REBASE_INVALID", "head or scope digest");
+  if (typeof reason !== "string" || reason.length < 3 || reason.length > 200) fail("REBASE_REASON_INVALID");
+  if (record.steps.some((step) => step.status === "IN_PROGRESS")) fail("REBASE_WHILE_IN_PROGRESS", "reconcile the step first");
+  if (record.rebases.length >= MAX_HANDOFFS) fail("REBASE_LIMIT");
+  const entry = { at: now, reason, headBefore: record.head, headAfter: head, scopeDigestBefore: record.scopeDigest, revisionBefore: record.revision };
+  return seal({ ...record, head, scopeDigest, rebases: [...record.rebases, entry] }, now);
+}
+
+/**
  * Handoff packet for another agent. It carries no secret and no authority: the receiver must pass verifyResume with its own view of HEAD,
  * scope and lease before doing anything. Recording the handoff seals a new revision so the history of who held the run is part of the record.
  */
@@ -269,5 +285,5 @@ function acceptPacket(packetText, local) {
 module.exports = {
   GUARDS, SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
   NexusError, canonical, sha256, checksumOf, scopeDigestOf, createRun, parseRecord, verifyResume,
-  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket,
+  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket, rebaseRun,
 };
