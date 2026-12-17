@@ -25,6 +25,7 @@ const { execFileSync } = require("node:child_process");
 const yaml = require("js-yaml");
 const nexus = require("./lib/nexus-run");
 const budgetLib = require("./lib/nexus-budget");
+const loopLib = require("./lib/nexus-loop");
 const { listWorkOrderEntries } = require("./lib/aipos-work-order-paths");
 
 const DEFAULT_ROOT = path.join(__dirname, "..");
@@ -152,6 +153,13 @@ function run(argv, opts = {}) {
           let stop;
           try { const result = budgetLib.check(budgetLib.parseLedger(fs.readFileSync(budgetFile, "utf8")), now); stop = result.verdict === "STOP" ? result.reasons : null; } catch (e) { stop = [e.code ?? "LEDGER_UNREADABLE"]; }
           if (stop !== null) return { exit: 2, out: { ok: false, reasons: ["BUDGET_STOP", ...stop] } };
+        }
+        const loopFile = path.join(ROOT, RUN_DIR, `${record.runId}.loop.json`);
+        if (fs.existsSync(loopFile)) {
+          // A loop guard exists for this run: STOP, or state that cannot be trusted, blocks the step (fail closed).
+          let stop;
+          try { const verdict = loopLib.decide(loopLib.parseLoop(fs.readFileSync(loopFile, "utf8"))); stop = verdict.decision === "STOP" ? [verdict.reason] : null; } catch (e) { stop = [e.code ?? "LOOP_UNREADABLE"]; }
+          if (stop !== null) return { exit: 2, out: { ok: false, reasons: ["LOOP_STOP", ...stop] } };
         }
         const { action, record: next } = nexus.beginStep(record, { stepId: flags.step, key: flags.key, now });
         if (action === "RUN") save(next);
