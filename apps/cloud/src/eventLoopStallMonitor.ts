@@ -40,6 +40,11 @@ export const EVENT_LOOP_WORK_NAMES = [
   // Split out of RESEARCH_STORE_READ (2026-12-16, second round): newest/oldest close lookups, and the per-page range read of gap fill and backfill.
   "RESEARCH_EDGE_READ",
   "RESEARCH_PAGE_READ",
+  // Split out of the manifest build (2026-12-17): its derive step (an unchunked pass over the whole base history), the receipt list, and the
+  // per-receipt re-read and re-hash. Local reproduction at production scale showed no long hold, so the next /health reading must say which one blocks.
+  "RESEARCH_MANIFEST_DERIVE",
+  "RESEARCH_MATERIAL_REFS",
+  "RESEARCH_MATERIAL_VERIFY",
   "OBSERVATION_WRITE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -99,6 +104,9 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_ABSENCE_LIST: 0,
     RESEARCH_EDGE_READ: 0,
     RESEARCH_PAGE_READ: 0,
+    RESEARCH_MANIFEST_DERIVE: 0,
+    RESEARCH_MATERIAL_REFS: 0,
+    RESEARCH_MATERIAL_VERIFY: 0,
     OBSERVATION_WRITE: 0,
   };
 
@@ -232,6 +240,9 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_ABSENCE_LIST: 0,
     RESEARCH_EDGE_READ: 0,
     RESEARCH_PAGE_READ: 0,
+    RESEARCH_MANIFEST_DERIVE: 0,
+    RESEARCH_MATERIAL_REFS: 0,
+    RESEARCH_MATERIAL_VERIFY: 0,
     OBSERVATION_WRITE: 0,
     UNATTRIBUTED: 0,
   };
@@ -246,6 +257,9 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_ABSENCE_LIST: 0,
     RESEARCH_EDGE_READ: 0,
     RESEARCH_PAGE_READ: 0,
+    RESEARCH_MANIFEST_DERIVE: 0,
+    RESEARCH_MATERIAL_REFS: 0,
+    RESEARCH_MATERIAL_VERIFY: 0,
     OBSERVATION_WRITE: 0,
     IDLE: 0,
   };
