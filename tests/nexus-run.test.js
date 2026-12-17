@@ -270,6 +270,18 @@ test("CLI: begin is refused when the run budget says STOP or the ledger is corru
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("CLI: begin is refused when the loop guard says STOP", () => {
+  const loop = require("../scripts/lib/nexus-loop");
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    let state = loop.createLoop({ runId: "demo-run", now: Date.now() });
+    for (let i = 0; i < 3; i += 1) state = loop.record(state, { workspace: "a".repeat(16), outcome: "TEST_FAILED" }, Date.now());
+    fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.loop.json"), JSON.stringify(state));
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["LOOP_STOP", "NO_PROGRESS_SAME_SIGNATURE"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
   const a = sandbox(); const b = sandbox();
   try {
@@ -301,7 +313,7 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
     // The script resolves the repository from its own location, so run a copy that lives inside the sandbox.
     fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
-    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/nexus-loop.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
     fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
     const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
     assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
@@ -328,7 +340,7 @@ test("mock handoff across two real checkouts and processes", { skip: process.pla
     fs.mkdirSync(path.join(A, "scripts/lib"), { recursive: true });
     fs.writeFileSync(path.join(A, "src.txt"), "v1");
     fs.writeFileSync(path.join(A, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
-    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(A, f));
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/nexus-loop.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(A, f));
     fs.writeFileSync(path.join(A, ".gitignore"), "node_modules\n.aipos/runs/*.json\n.aipos/runs/*.lock\n!.aipos/runs/*.handoff.json\n");
     git(A, ["add", "-A"]); git(A, ["commit", "-q", "-m", "init"]);
     git(base, ["clone", "-q", A, B]); git(B, ["config", "core.autocrlf", "false"]);
