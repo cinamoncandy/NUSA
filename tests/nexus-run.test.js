@@ -247,6 +247,13 @@ test("accept: a handoff packet carries the sealed record, so another machine can
   assert.deepEqual(nexus.verifyResume(fresh.record, ctx({ head: HEAD2 })).reasons, ["HEAD_MISMATCH"]);
 });
 
+test("a different branch name or an oversized packet is refused", () => {
+  const record = make();
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "codex/other" })).reasons, ["BRANCH_MISMATCH"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "claude/x" })), { ok: true, reasons: [] });
+  assert.equal(codeOf(() => nexus.acceptPacket(" ".repeat(1_000_001), null)), "PACKET_CORRUPT");
+});
+
 test("CLI: begin is refused when the run budget says STOP or the ledger is corrupt, and runs again when within budget", () => {
   const budget = require("../scripts/lib/nexus-budget");
   const { root, cli } = sandbox();
@@ -304,4 +311,58 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     assert.equal(JSON.parse(refused.stdout).code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
     assert.ok(script.length > 0);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// MOCK cross-checkout handoff: two real git checkouts (a real clone) and real processes. This is NOT the real Claude-to-Codex handoff and
+// must not be reported as one; it only proves the packet is enough for a second checkout to resume without re-running done work.
+test("mock handoff across two real checkouts and processes", { skip: process.platform === "win32" }, () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-mock-"));
+  const A = path.join(base, "a"); const B = path.join(base, "b");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", env }).trim();
+  const run = (cwd, args) => { const r = spawnSync(process.execPath, [path.join(cwd, "scripts/nexus-run.js"), ...args], { cwd, encoding: "utf8", timeout: 60_000 }); return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null }; };
+  try {
+    fs.mkdirSync(A);
+    git(A, ["init", "-q", "-b", "main"]); git(A, ["config", "core.autocrlf", "false"]);
+    fs.mkdirSync(path.join(A, ".aipos/work-orders"), { recursive: true });
+    fs.mkdirSync(path.join(A, "scripts/lib"), { recursive: true });
+    fs.writeFileSync(path.join(A, "src.txt"), "v1");
+    fs.writeFileSync(path.join(A, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(A, f));
+    fs.writeFileSync(path.join(A, ".gitignore"), "node_modules\n.aipos/runs/*.json\n.aipos/runs/*.lock\n!.aipos/runs/*.handoff.json\n");
+    git(A, ["add", "-A"]); git(A, ["commit", "-q", "-m", "init"]);
+    git(base, ["clone", "-q", A, B]); git(B, ["config", "core.autocrlf", "false"]);
+    for (const d of [A, B]) fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(d, "node_modules"), "junction");
+
+    // Sender: one step done, the next one started and then the sender "dies" (its outcome is unknown).
+    assert.equal(run(A, ["init", "--run", "mock-run", "--wo", "WO-T-1", "--steps", "merge,release,measure", "--no-lease"]).status, 0);
+    assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).out.action, "RUN");
+    assert.equal(run(A, ["complete", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).status, 0);
+    assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "release", "--key", "k-release"]).out.action, "RUN");
+    const handed = run(A, ["handoff", "--run", "mock-run", "--from", "claude", "--to", "codex"]);
+    assert.equal(handed.status, 0);
+    fs.copyFileSync(path.join(A, handed.out.packet), path.join(B, "incoming.json"));
+
+    // Receiver: a different checkout with no local record.
+    assert.equal(fs.existsSync(path.join(B, ".aipos/runs/mock-run.json")), false);
+    assert.equal(run(B, ["accept", "--packet", "incoming.json"]).out.action, "WRITE");
+    assert.equal(run(B, ["verify", "--run", "mock-run"]).status, 0, "same HEAD and scope content: the gate passes");
+    assert.equal(run(B, ["begin", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).out.action, "SKIP", "a done step is never run twice");
+    const blocked = run(B, ["begin", "--run", "mock-run", "--step", "release", "--key", "k-release"]);
+    assert.equal(blocked.status, 2);
+    assert.equal(blocked.out.code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME", "the interrupted step must be reconciled, not re-run");
+    assert.equal(run(B, ["reconcile", "--run", "mock-run", "--step", "release", "--outcome", "DONE"]).status, 0);
+    assert.equal(run(B, ["begin", "--run", "mock-run", "--step", "measure", "--key", "k-measure"]).out.action, "RUN");
+
+    // The same packet is refused to act when the receiver's world differs.
+    const C = path.join(base, "c");
+    git(base, ["clone", "-q", A, C]); git(C, ["config", "core.autocrlf", "false"]);
+    fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(C, "node_modules"), "junction");
+    fs.copyFileSync(path.join(A, handed.out.packet), path.join(C, "incoming.json"));
+    fs.writeFileSync(path.join(C, "src.txt"), "v2");
+    assert.equal(run(C, ["accept", "--packet", "incoming.json"]).status, 0);
+    assert.deepEqual(run(C, ["verify", "--run", "mock-run"]).out.reasons, ["SCOPE_CHANGED"]);
+    git(C, ["commit", "-qam", "move head"]);
+    assert.deepEqual(run(C, ["verify", "--run", "mock-run"]).out.reasons.sort(), ["HEAD_MISMATCH", "SCOPE_CHANGED"]);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
