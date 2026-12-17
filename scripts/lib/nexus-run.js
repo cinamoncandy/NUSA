@@ -14,7 +14,7 @@
  *  - retries are bounded, and errors of a non-retryable class (lease, permission, policy, uncertain external change) stop the run.
  */
 
-const crypto = require("node:crypto");
+const { canonical, sha256, checksumOf } = require("./nexus-seal");
 
 const SCHEMA_VERSION = 1;
 const MAX_STEPS = 64;
@@ -42,17 +42,6 @@ class NexusError extends Error {
 }
 const fail = (code, detail) => { throw new NexusError(code, detail); };
 
-function canonical(value) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
-}
-const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
-
-function checksumOf(record) {
-  const { checksum: _ignored, ...rest } = record;
-  return sha256(canonical(rest));
-}
 
 /** Seals a record: bumps the revision and recomputes the checksum. */
 function seal(record, now) {
