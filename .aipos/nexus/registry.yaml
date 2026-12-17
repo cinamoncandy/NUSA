@@ -58,12 +58,15 @@ entries:
     proof: "node --test tests/nexus-run.test.js tests/nexus-budget.test.js"
   - id: ready-only-after-current-head-ci
     kind: LESSON
-    status: CANDIDATE
+    status: VERIFIED
     origin: MANUAL
-    tags: [ci, ready, github, race]
-    trigger: "Starting a watcher right after pushing to a PR"
-    guidance: "GitHub may still return the previous head for a few seconds. Confirm the PR head equals the pushed SHA before computing CI state, otherwise a watcher can mark Ready on the old head's green checks (happened on PR 3598)."
-    evidence: []
+    tags: [ci, ready, github, race, audit]
+    trigger: "Marking a PR Ready right after its last check finishes, or starting a watcher right after a push"
+    guidance: "Two races. (1) After a push GitHub may return the old head for seconds: confirm the PR head equals the pushed SHA (PR 3598). (2) Ready is answered only if exactly one completed CI run is listed for the head; too early gives NOOP github-executor-ready-ci-replay-unresolved and no audit (PR 3612 waited 40 min). Wait until the completed CI run is listed, then Ready. Recover by draft toggle and Ready again, never an empty commit."
+    evidence:
+      - { path: apps/autopilot/src/githubCanonicalPrCiResolver.ts }
+      - { path: apps/autopilot/src/index.test.ts }
+    proof: "node --test dist/apps/autopilot/src/index.test.js (ready replay unresolved case); PR 3612 bridge log executorReason, then audit run 12:50 UTC after the re-delivered Ready"
   - id: own-scope-edits-need-recorded-rebase
     kind: LESSON
     status: VERIFIED
