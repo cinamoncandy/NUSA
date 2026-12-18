@@ -37,8 +37,12 @@ export function buildImprovementCases(raw: unknown): readonly ImprovementCaseCar
     const lines = STAGES.map(([key, label]) => ({ label, text: text(stages[key], 200) }));
     if (lines.some((l) => l.text == null)) continue;
     const state = c.independentVerification === "PASSED" ? "PASSED" : c.independentVerification === "FAILED" ? "FAILED" : "PENDING";
-    // PASSED is only believed when a named verifier came with it; otherwise it is shown as waiting.
-    const believed: IndependentState = state === "PASSED" && (typeof c.verifiedBy !== "string" || c.verifiedBy.length < 3) ? "PENDING" : state;
+    // PASSED is only believed when the registry names a different author and verifier and a review reference.
+    const authoredBy = typeof c.authoredBy === "string" ? c.authoredBy.trim().toLowerCase() : "";
+    const verifiedBy = typeof c.verifiedBy === "string" ? c.verifiedBy.trim().toLowerCase() : "";
+    const verificationRef = typeof c.verificationRef === "string" ? c.verificationRef.trim() : "";
+    const independentlyVerified = authoredBy.length >= 3 && verifiedBy.length >= 3 && authoredBy !== verifiedBy && verificationRef.length >= 3;
+    const believed: IndependentState = state === "PASSED" && !independentlyVerified ? "PENDING" : state;
     cards.push({ id, title, lines: lines.map((l) => ({ label: l.label, text: l.text as string })), state: believed, stateLabel: STATE_LABEL[believed], tone: believed === "PASSED" ? "NORMAL" : "ATTENTION" });
   }
   return cards;

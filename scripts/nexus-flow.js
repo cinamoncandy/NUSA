@@ -6,7 +6,7 @@
  *
  *   node scripts/nexus-flow.js start --run <id> --wo <WO-id> --steps a,b,c [--tokens N] [--credits N] [--minutes N] [--retries N]
  *                                    [--stall-limit N] [--context-tokens N] (--lease-id <id> | --no-lease)
- *   node scripts/nexus-flow.js step  --run <id> --step <s> [--key <k>] -- <command> [args...]
+ *   node scripts/nexus-flow.js step  --run <id> --step <s> [--key <k>] [--lease-view <file>] -- <command> [args...]
  *   node scripts/nexus-flow.js rebase --run <id> --reason <text>     (you edited your own scope files or committed: re-base the record; recorded in it)
  *   node scripts/nexus-flow.js report --run <id> [--append true]   (--append adds one measurement line to .aipos/nexus/measurements.jsonl)
  *
@@ -80,7 +80,9 @@ function workspaceDigest(git) {
 function step(flags, command, o) {
   if (command.length === 0) return { exit: 1, out: { ok: false, code: "USAGE", message: "give the command after --" } };
   const key = flags.key ?? sha(command.join("\u0000")).slice(0, 16);
-  const begin = nexusRun.run(["begin", "--run", flags.run, "--step", flags.step, "--key", key], o);
+  const beginArgs = ["begin", "--run", flags.run, "--step", flags.step, "--key", key];
+  if (flags["lease-view"] !== undefined) beginArgs.push("--lease-view", flags["lease-view"]);
+  const begin = nexusRun.run(beginArgs, o);
   if (begin.exit !== 0 || begin.out.action !== "RUN") return { exit: begin.exit, out: { ...begin.out, ran: false } };
   const started = Date.now();
   const result = o.exec(command[0], command.slice(1));

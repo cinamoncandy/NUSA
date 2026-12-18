@@ -103,6 +103,23 @@ test("bypass: a hand-edited ledger or record is refused, not trusted", () => {
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
+test("leased flow step forwards its lease view to the resume gate and fails closed when the lease is absent", () => {
+  const s = sandbox();
+  try {
+    const started = s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build", "--lease-id", "L1", "--retries", "2"]);
+    assert.equal(started.exit, 0);
+    const view = path.join(s.root, "lease.json");
+    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch: "claude/demo", expiresAt: Date.now() + 3_600_000 }] }));
+    const ran = s.run(["step", "--run", "demo-run", "--step", "build", "--lease-view", view, "--", "make", "all"]);
+    assert.deepEqual([ran.exit, ran.out.ran], [0, true]);
+    assert.equal(s.state.calls.length, 1);
+
+    const missing = s.run(["step", "--run", "demo-run", "--step", "build", "--", "make", "all"]);
+    assert.deepEqual([missing.exit, missing.out.ran, missing.out.reasons], [2, false, ["LEASE_UNVERIFIED"]]);
+    assert.equal(s.state.calls.length, 1, "missing lease evidence never runs the command");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
 test("interruption: a step killed mid-run is never re-run blindly", () => {
   const s = sandbox();
   try {

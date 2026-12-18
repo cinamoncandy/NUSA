@@ -40,8 +40,8 @@ function validate(doc, exists) {
       else {
         for (const stage of CASE_STAGES) if (typeof c[stage] !== "string" || c[stage].length < 8 || c[stage].length > 400) bad(`CASE_STAGE_INVALID ${stage}`);
         if (!INDEPENDENT.has(c.independentVerification)) bad("CASE_INDEPENDENT_VERIFICATION_INVALID");
-        // The author cannot pass its own case: PASSED needs a named non-author verifier and a pointer to what they checked.
-        if (c.independentVerification === "PASSED" && (typeof c.verifiedBy !== "string" || c.verifiedBy.length < 3 || /claude/i.test(c.verifiedBy) || typeof c.verificationRef !== "string")) bad("CASE_SELF_VERIFICATION");
+        // Compare declared identities instead of assuming one agent is always the author. This is a workflow guard, not cryptographic identity proof.
+        if (c.independentVerification === "PASSED" && (typeof e.authoredBy !== "string" || e.authoredBy.trim().length < 3 || typeof c.verifiedBy !== "string" || c.verifiedBy.trim().length < 3 || c.verifiedBy.trim().toLowerCase() === e.authoredBy.trim().toLowerCase() || typeof c.verificationRef !== "string" || c.verificationRef.trim().length < 3)) bad("CASE_SELF_VERIFICATION");
       }
       // The Korean card text the app shows: a title and the six stages, plain and short. A case without it is not shown in the app.
       const ko = e.ko;

@@ -34,6 +34,7 @@ export interface ProcessPauseObserverOptions {
 }
 
 const MAJOR = constants.NODE_PERFORMANCE_GC_MAJOR;
+const MINOR = constants.NODE_PERFORMANCE_GC_MINOR;
 const toMb = (bytes: number): number => Math.round(bytes / 1_048_576);
 
 export function createProcessPauseObserver(options: ProcessPauseObserverOptions = {}): ProcessPauseObserver {
@@ -46,7 +47,7 @@ export function createProcessPauseObserver(options: ProcessPauseObserverOptions 
     if (!Number.isFinite(durationMs) || durationMs < 0) return;
     const ms = Math.round(durationMs);
     if (kind === MAJOR) { majorCount += 1; majorTotal += ms; majorMax = Math.max(majorMax, ms); lastMajorAt = endedAt; }
-    else { minorCount += 1; minorTotal += ms; minorMax = Math.max(minorMax, ms); }
+    else if (kind === MINOR) { minorCount += 1; minorTotal += ms; minorMax = Math.max(minorMax, ms); }
   };
   const create = options.createObserver ?? ((onEntries) => {
     const observer = new PerformanceObserver((list) => onEntries(list.getEntries()));

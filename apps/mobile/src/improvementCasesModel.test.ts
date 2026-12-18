@@ -20,8 +20,10 @@ test("a case shows six plain lines and is marked as waiting for independent veri
 
 test("PASSED is believed only with a named verifier; otherwise it is shown as waiting", () => {
   assert.equal(buildImprovementCases([good({ independentVerification: "PASSED" })])[0]!.state, "PENDING");
-  const passed = buildImprovementCases([good({ independentVerification: "PASSED", verifiedBy: "codex-reviewer" })])[0]!;
+  const passed = buildImprovementCases([good({ independentVerification: "PASSED", authoredBy: "claude", verifiedBy: "codex-reviewer", verificationRef: "PR 123 review" })])[0]!;
   assert.deepEqual([passed.state, passed.tone], ["PASSED", "NORMAL"]);
+  assert.equal(buildImprovementCases([good({ independentVerification: "PASSED", authoredBy: "codex", verifiedBy: "Codex", verificationRef: "PR 123" })])[0]!.state, "PENDING");
+  assert.equal(buildImprovementCases([good({ independentVerification: "PASSED", authoredBy: "claude", verifiedBy: "codex-reviewer" })])[0]!.state, "PENDING");
   assert.equal(buildImprovementCases([good({ independentVerification: "FAILED" })])[0]!.state, "FAILED");
 });
 

@@ -5,6 +5,7 @@ const { constants } = require("node:perf_hooks");
 const { createProcessPauseObserver } = require("../dist/apps/cloud/src/processPauseObserver.js");
 
 const MAJOR = constants.NODE_PERFORMANCE_GC_MAJOR; const MINOR = constants.NODE_PERFORMANCE_GC_MINOR;
+const NON_MINOR = [constants.NODE_PERFORMANCE_GC_INCREMENTAL, constants.NODE_PERFORMANCE_GC_WEAKCB].filter(Number.isInteger);
 const heap = () => ({ used_heap_size: 300 * 1_048_576, heap_size_limit: 2048 * 1_048_576 });
 
 test("major and minor pauses are counted apart and the last major time is kept", () => {
@@ -19,6 +20,13 @@ test("nothing seen is zero and null, and bad durations are ignored", () => {
   const s = o.snapshot();
   assert.deepEqual([s.gcMajorCount, s.gcMinorCount, s.lastMajorGcAt], [0, 0, null]);
   assert.ok(Object.values(s).every((v) => v === null || Number.isSafeInteger(v)), "whole numbers only");
+});
+
+test("incremental, weak callback, and unknown GC kinds are not mislabeled as minor", () => {
+  const o = createProcessPauseObserver({ heapStats: heap });
+  for (const kind of [...NON_MINOR, -1, 999]) o.record(kind, 20, 30);
+  assert.equal(o.snapshot().gcMinorCount, 0);
+  assert.equal(o.snapshot().gcMinorTotalMs, 0);
 });
 
 test("entries from the observer are recorded, and a failing observer never throws into the runtime", () => {
