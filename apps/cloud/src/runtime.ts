@@ -954,7 +954,14 @@ export function startCloudRuntime(
   const tradeTickCoverageLiveness = () => { try { const value = tradeTickCoverageWatch?.snapshot(); return value == null ? {} : { tradeTickCoverage: value }; } catch { return {}; } };
   const futuresCollectorLiveness = () => { try { return futuresCollector == null ? {} : { futuresCollector: futuresCollector.status() }; } catch { return {}; } };
   const orderBookCollectorLiveness = () => { try { return orderBookCollector == null ? {} : { orderBookCollector: orderBookCollector.status() }; } catch { return {}; } };
-  const closedLearningLiveness = () => { let status = null; try { status = closedLearningStatus?.() ?? null; } catch { status = null; } return status == null ? {} : { closedLearningLoop: status }; };
+  // Display only. The full section stays withdrawn when there is nothing to report; the state says WHY (never wired, wired but no observation yet, or reporting)
+  // so that an absent section is no longer ambiguous. No count is invented: a missing status publishes no zero.
+  const closedLearningLiveness = () => {
+    let status = null; let failed = false;
+    try { status = closedLearningStatus?.() ?? null; } catch { status = null; failed = true; }
+    const state = closedLearningStatus === undefined ? "NOT_WIRED" : failed ? "READ_FAILED" : status == null ? "NOT_STARTED" : "REPORTING";
+    return { closedLearningLoopState: { state }, ...(status == null ? {} : { closedLearningLoop: status }) };
+  };
   // Display only: the hourly REST gap fill, the only writer of the research candle series head.
   const researchGapFillLiveness = () => { let gap = null; try { gap = researchAutomation?.gapFill?.() ?? null; } catch { gap = null; } return gap == null ? {} : { researchGapFill: gap }; };
   const researchExperimentLiveness = () => { let ticks = null; try { ticks = researchAutomation?.experimentTicks?.() ?? null; } catch { ticks = null; } return ticks == null ? {} : { researchExperimentTicks: ticks }; };

@@ -147,6 +147,8 @@ export interface CloudRuntimeLivenessSnapshot {
   /** Canonical PAPER ledger identity: a 64-hex fingerprint of ledger truth and integer counts/times only. */
   readonly paperLedger?: { readonly ledgerFingerprintSha256: string; readonly fillCount: number; readonly openPositionCount: number; readonly lastFillAt?: number; readonly ledgerUpdatedAt: number };
   /** Production closed-learning loop status: fixed codes and integers only. */
+  /** Why the closedLearningLoop section is present or absent: one fixed code. */
+  readonly closedLearningLoopState?: unknown;
   readonly closedLearningLoop?: Readonly<Record<string, string | number | undefined | readonly string[] | Readonly<Record<string, string | number | undefined>>>>;
   /** Full lowercase 40-hex build commit of the running process; omitted when absent or malformed. */
   readonly sourceCommitSha?: string;
@@ -713,6 +715,14 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     }
     if (loop.bootstrap !== undefined && loop.rollover !== undefined) closedLearningLoop = { closedLearningLoop: loop };
   }
+  // The state code: the runtime's own (NOT_WIRED, NOT_STARTED, READ_FAILED, REPORTING). A status that arrived but could not be published whole is
+  // WITHDRAWN_MALFORMED, so "present but rejected" is told apart from "never reported". Anything else publishes no state.
+  const rawLoopState = (source.closedLearningLoopState as { state?: unknown } | null | undefined)?.state;
+  const LOOP_STATES = ["NOT_WIRED", "NOT_STARTED", "READ_FAILED", "REPORTING"] as const;
+  const loopState = rawLoop != null && typeof rawLoop === "object" && closedLearningLoop.closedLearningLoop === undefined
+    ? "WITHDRAWN_MALFORMED"
+    : typeof rawLoopState === "string" && (LOOP_STATES as readonly string[]).includes(rawLoopState) ? rawLoopState : undefined;
+  const closedLearningLoopState = loopState === undefined ? {} : { closedLearningLoopState: { state: loopState } };
   // Microstructure recorder: non-negative integer counters and one timestamp only.
   const rawMicro = source.microstructureRecorder as Record<string, unknown> | null | undefined;
   let microstructure: { microstructureRecorder?: Record<string, number> } = {};
@@ -788,7 +798,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const sourceCommitSha = typeof source.sourceCommitSha === "string" && /^[0-9a-f]{40}$/.test(source.sourceCommitSha) ? { sourceCommitSha: source.sourceCommitSha } : {};
   const runMode = source.runMode === "COLLECT_ONLY" || source.runMode === "PAPER_ORDERS" ? { runMode: source.runMode } : {};
   const orderPathReady = typeof source.orderPathReady === "boolean" ? { orderPathReady: source.orderPathReady } : {};
-  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
+  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...closedLearningLoopState, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
 }
 
 const PUBLIC_HEALTH_REASONS = new Set(["EVIDENCE_HEALTHY", "EVIDENCE_DEGRADED", "EVIDENCE_FAILED", "EVIDENCE_STALE", "EVIDENCE_MISSING", "EVIDENCE_INVALID_TIME", "RECOVERY_NOT_VERIFIED"]);
