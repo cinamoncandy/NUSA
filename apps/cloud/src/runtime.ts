@@ -10,6 +10,7 @@ import { DurableCloudDashboardStateProvider } from "./durableCloudDashboardState
 import { SqliteCloudDashboardSnapshotRepository, type CloudDashboardSnapshotRepository } from "./cloudDashboardSnapshotRepository";
 import { readResearchExperimentSettings } from "./researchExperimentComposition";
 import { createProcessPauseObserver } from "./processPauseObserver";
+import { createHostIoPressureReader } from "./hostIoPressure";
 import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
@@ -919,6 +920,7 @@ export function startCloudRuntime(
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
   const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
+    hostIoPressureMs: createHostIoPressureReader(),
     currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
     takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
