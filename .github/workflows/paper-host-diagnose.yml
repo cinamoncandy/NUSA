@@ -283,9 +283,23 @@ jobs:
             const gaps = events.slice(1).map((e, i) => e.at - events[i].at).sort((a, b) => a - b);
             console.log(JSON.stringify({ ioWaitDuringStall: ioBacked, cpuDuringStall: cpuUse, total: events.length, totalSeconds: Math.round(totalMs / 1000), size, byWork, per10minUTC: per10, medianGapSeconds: gaps.length === 0 ? null : Math.round(gaps[Math.floor(gaps.length / 2)] / 1000), longest: [...events].sort((a, b) => b.ms - a.ms).slice(0, 12).map((e) => `${hhmmss(e.at)}|${e.ms}|${e.work}|io${e.io === null ? "?" : e.io}|cpu${e.cpu === null ? "?" : e.cpu}`) }));
           ' 2>/dev/null || echo STALL_SUMMARY_UNAVAILABLE)"
+          # The startup CPU profile summary (one line per process start, function names, repository-relative file names and whole numbers only), so the code behind the restart stalls can be named.
+          cpuprof="$(journalctl -u nusa --since "-6 hours" --no-pager -o cat 2>/dev/null | grep -e NUSA_STARTUP_CPU_PROFILE | tail -1 | cut -c1-3400 | node -e '
+            const line = require("node:fs").readFileSync(0, "utf8").split("\n").find((l) => l.includes("NUSA_STARTUP_CPU_PROFILE")) ?? "";
+            const i = line.indexOf("{");
+            try {
+              const v = JSON.parse(line.slice(i));
+              if (v.event === "NUSA_STARTUP_CPU_PROFILE_UNAVAILABLE") { console.log("STARTUP_CPU_PROFILE_UNAVAILABLE"); process.exit(0); }
+              const n = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : null);
+              const t = (x, re, max) => (typeof x === "string" && re.test(x) ? x.slice(0, max) : "?");
+              const entry = (e) => ({ fn: t(e.fn, /^[A-Za-z0-9_$.<>() -]{1,80}$/, 80), file: t(e.file, /^[A-Za-z0-9_.\/@-]{0,100}$/, 100), line: n(e.line), ms: n(e.ms) });
+              console.log(JSON.stringify({ windowMs: n(v.windowMs), busyMs: n(v.busyMs), idleMs: n(v.idleMs), gcMs: n(v.gcMs), busyMsPerMinute: (v.busyMsPerMinute ?? []).slice(0, 40).map(n), topSelf: (v.topSelf ?? []).slice(0, 15).map(entry), topInclusiveApp: (v.topInclusiveApp ?? []).slice(0, 15).map(entry) }));
+            } catch { console.log("STARTUP_CPU_PROFILE_NOT_YET"); }
+          ' 2>/dev/null || echo STARTUP_CPU_PROFILE_NOT_YET)"
           emit() { local body; body="$(printf '%s' "${2:0:3500}" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; echo "::warning title=$1::${body}"; }
           emit "diag-summary" "$summary"
           emit "diag-stalls" "stall_events=$stalls"
+          emit "diag-cpuprofile" "startup_cpu_profile=$cpuprof"
           # The learning readout has its own annotations (up to three of 3500 characters) so the summary above never cuts it off.
           readout_line="learning_readout=${readout}"
           for n in 1 2 3; do part="${readout_line:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-learning-$n" "$part"; done
