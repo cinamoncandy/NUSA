@@ -80,7 +80,7 @@ test("a threshold stall separates direct attribution from the active correlation
     eventLoopStallCountByWork: workCounts({ UNATTRIBUTED: 1 }),
     eventLoopStallCountByActiveWork: activeWorkCounts({ RESEARCH_MANIFEST_BUILD: 1 }),
   });
-  assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "UNATTRIBUTED", ioPressureDeltaMs: null }]);
+  assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "UNATTRIBUTED", ioPressureDeltaMs: null, cpuDeltaMs: null }]);
   active = null;
   c.advance(250 + 2_000);
   monitor.sample();
@@ -185,4 +185,18 @@ test("without a readable I/O pressure source the stall is still recorded and the
   assert.deepEqual(events.map((e) => e.ioPressureDeltaMs), [null, null]);
   const throwing = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: clock().now, hostIoPressureMs: () => { throw new Error("no proc"); } });
   assert.doesNotThrow(() => throwing.sample());
+});
+
+test("a stall event carries the CPU time the process used during the stall: computing versus not being given a CPU", () => {
+  const c = clock();
+  let cpu = 100;
+  const events = [];
+  const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, processCpuMs: () => cpu, onStall: (e) => events.push(e) });
+  monitor.start();
+  c.advance(250); cpu += 4; monitor.sample();
+  c.advance(250 + 3_000); cpu += 2_950; monitor.sample();   // 3 s stall, 2.95 s of CPU: the process was computing
+  c.advance(250 + 2_000); cpu += 30; monitor.sample();      // 2 s stall, 30 ms of CPU: the process was not running
+  assert.deepEqual(events.map((e) => [e.durationMs, e.cpuDeltaMs]), [[3000, 2950], [2000, 30]]);
+  const none = []; const broken = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: clock().now, processCpuMs: () => { throw new Error("x"); }, onStall: (e) => none.push(e) });
+  assert.doesNotThrow(() => broken.sample());
 });
