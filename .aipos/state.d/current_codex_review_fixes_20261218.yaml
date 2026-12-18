@@ -1,6 +1,6 @@
 current_codex_review_fixes_20261218:
   work_order: WO-OPS-20261218-CODEX-REVIEW-FIXES
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
-  validation: "Focused observer/flow/registry/drift tests 27/27 PASS; mobile model 4/4 PASS; build/typecheck/validate:full/security:gate/lint PASS. Exact-head CI pending. Long-uptime stall-rate evidence remains disputed."
-  next: "Review exact-head CI on the Draft PR; no merge or approval."
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  validation: "Focused observer/flow/registry/drift tests 27/27 PASS; mobile model 4/4 PASS; build/typecheck/validate:full/security:gate/lint PASS. Draft PR #3622 exact-head CI passed at 746baf8, including all coverage shards, Android debug and retried touch-visual. Long-uptime stall-rate evidence remains disputed."
+  next: "Await non-author review on Draft PR #3622; no merge or approval."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
