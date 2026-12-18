@@ -90,17 +90,17 @@ entries:
       cause: "SqliteResearchDatasetManifestStore.latest() loaded every stored manifest and hashed each newer row until the first match; MANIFEST_META_READ was 167.8 s in 25 min with 18 reads over 1 s, one per build."
       hypothesis: "Seven candidate sites (derive, receipt list, receipt verify, base slice read, bar read, validate read, series stats) were each rejected by their own label; the 18 slow reads matched 18 builds."
       change: "PR 3615: latest() takes one candidate row at a time (instr on market and interval) and fingerprint-verifies only that row; no schema change."
-      result: "Same 25 min window: MANIFEST_META_READ 167.8 s to 0.107 s, max 18.7 s to 9 ms, over 1 s 18 to 0; max stall 18.76 s to 5.18 s; GC max pause 259 ms to 37 ms; local lookup 305 ms to 1 ms at 6,006 rows."
+      result: "Same 25 min window: lookup 167.8 s to 0.107 s, max stall 18.76 s to 5.18 s. Long uptime (8.2 h, no restart): 104 of 106 stalls in the first 15 min after restart, 2 in the next 7.9 h (about 0.3 per hour, was about 41), none in the last 90 min; lookup 1.9 s in 8 h; GC max pause 63 ms."
       independentVerification: PENDING
-      followUp: "Re-measure stalls per hour at long uptime (daily check 2026-12-18); about 100 stalls in the first 15 minutes after a restart remain; the same rule applies to any other read that scans a growing table."
+      followUp: "About 100 stalls in the first 15 minutes after a restart remain (max 5.18 s, no work label, not GC); one OBSERVATION_WRITE of 4.5 s was seen. Both are restart or rare events; re-check after the next restart. The same rule applies to any other read that scans a growing table."
     ko:
       title: "서버 멈춤: 매니페스트 조회가 전체 표를 읽던 문제"
       finding: "서버가 시간당 약 276번, 최대 18.8초 멈췄고 89%는 원인 이름표가 없었어요."
       cause: "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요."
       hypothesis: "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요."
       change: "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요."
-      result: "같은 25분 기준 조회 167.8초 → 0.107초, 최대 멈춤 18.76초 → 5.18초, 메모리 정리 최대 259ms → 37ms."
-      followUp: "내일 오전 점검에서 오래 켜 둔 서버 기준 시간당 멈춤을 다시 재요. 시작 직후 15분의 멈춤은 남아 있어요."
+      result: "같은 25분 기준 조회 167.8초 → 0.107초. 8시간 켜 둔 뒤에는 멈춤이 시간당 약 41번 → 약 0.3번이고 최근 90분은 0번이에요."
+      followUp: "시작 직후 15분에는 멈춤이 약 100번 남아 있어요. 다음 재시작 때 다시 확인해요."
     evidence:
       - { path: packages/storage/src/researchDatasetManifest.ts, pr: 3615 }
       - { path: tests/research-manifest-latest.test.js }
