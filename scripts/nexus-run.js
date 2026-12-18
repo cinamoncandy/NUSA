@@ -174,7 +174,7 @@ function run(argv, opts = {}) {
     case "rebase": {
       return withLock(recordPath(flags.run), () => {
         const record = load(flags.run);
-        const next = nexus.rebaseRun(record, { head: git(["rev-parse", "HEAD"]), scopeDigest: nexus.scopeDigestOf(record.scope, readOrNull), reason: flags.reason, now });
+        const next = nexus.rebaseRun(record, { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), scopeDigest: nexus.scopeDigestOf(record.scope, readOrNull), reason: flags.reason, now });
         save(next);
         return { exit: 0, out: { ok: true, rebases: next.rebases.length, head: next.head } };
       });

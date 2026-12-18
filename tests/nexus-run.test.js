@@ -285,12 +285,16 @@ test("CLI: begin is refused when the loop guard says STOP", () => {
 test("rebase does not weaken handoff: a receiver whose world differs is still refused, and the rebase history travels with the packet", () => {
   const record = nexus.beginStep(make(), { stepId: "merge", key: "k1", now: T0 + 10 }).record;
   const done = nexus.completeStep(record, { stepId: "merge", key: "k1", now: T0 + 20 });
-  const moved = nexus.rebaseRun(done, { head: HEAD2, scopeDigest: digest(), reason: "committed my own work", now: T0 + 30 });
-  assert.deepEqual([moved.head, moved.rebases[0].headBefore, moved.rebases.length], [HEAD2, HEAD, 1]);
-  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons, ["HEAD_MISMATCH"], "an agent on the old HEAD is not let through");
+  const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "codex/continue", scopeDigest: digest(), reason: "committed my own work", now: T0 + 30 });
+  assert.deepEqual([moved.head, moved.branch, moved.rebases[0].headBefore, moved.rebases[0].branchBefore, moved.rebases[0].branchAfter, moved.rebases.length], [HEAD2, "codex/continue", HEAD, "claude/x", "codex/continue", 1]);
+  const newHolderLease = leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "codex/continue", expiresAt: T0 + 3_600_000 }] });
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue", leaseView: newHolderLease })), { ok: true, reasons: [] }, "after a recorded rebase the receiver on its own branch, holding the lease there, passes the gate");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue" })).reasons, ["LEASE_LOST"], "a lease still bound to the old branch is not carried over");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "claude/x" })).reasons.sort(), ["BRANCH_MISMATCH", "LEASE_LOST"], "an agent still on the old branch is refused on both counts");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons, ["HEAD_MISMATCH", "LEASE_LOST"], "an agent on the old HEAD is not let through (and the lease is still bound to the old branch)");
   const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 40 });
   assert.equal(nexus.acceptPacket(JSON.stringify(packet), null).record.rebases.length, 1);
-  assert.equal(codeOf(() => nexus.rebaseRun(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 + 1 }).record, { head: HEAD2, scopeDigest: digest(), reason: "nope nope", now: T0 + 2 })), "REBASE_WHILE_IN_PROGRESS");
+  assert.equal(codeOf(() => nexus.rebaseRun(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 + 1 }).record, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "nope nope", now: T0 + 2 })), "REBASE_WHILE_IN_PROGRESS");
 });
 
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
