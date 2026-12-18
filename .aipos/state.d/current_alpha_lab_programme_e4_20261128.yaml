@@ -7,7 +7,7 @@ current_alpha_lab_programme_e4_20261128:
   base_sha: ec1ead9762a9191730cfeda79c38f5ba92691455
   pre_patch_head: d303288a428c88ceb41989128aa8fee5f962883e
   pull_request: 3358
-  pull_request_state: DRAFT
+  pull_request_state: CLOSED_MERGED
   scope: offline_read_only_programme_alpha_ledger
   implementation:
     files:
@@ -26,9 +26,9 @@ current_alpha_lab_programme_e4_20261128:
       - "Checkpoint digest mismatch fails closed."
       - "Symlink replacement at registry open fails closed on O_NOFOLLOW platforms."
       - "On platforms without O_NOFOLLOW, E4 refuses reads and leaves synthetic registry/checkpoint bytes unchanged."
-    exact_head_ci: "PASS_ON_CODE_TEST_HEAD_e2b6f766262c9b08365b22973f9251c4aa105062: 13_SUCCESS_2_OPTIONAL_SKIPPED; current PR head after this AIPOS refresh requires a live exact-head check"
+    exact_head_ci: "PASS_ON_PR_HEAD_0e6c4bee88e9846c30e0860894876a47906cc20a: 6/6 successful (CI 15580, Actual PAPER workflow metadata 11218, Broker 9571, Capability 9571, Activation 9580, Transport 9574)"
     local_test_execution: "ISOLATED_TEMP_COPY_NODE24: node --check PASS; E4 suite 15 total/14 pass/1 platform-only skip; simulated no-O_NOFOLLOW path 2 pass/13 platform-specific skips; first exact-head CI found Windows tests needed unsupported-platform handling; full-repository preflight NOT_RUN_NO_CHECKOUT"
-    independent_review: PENDING_NON_AUTHOR
+    independent_review: NO_FORMAL_GITHUB_REVIEW_SUBMISSION
     prior_review_followup_tests: "11/11 PASS on earlier follow-up; historical and not evidence for this patch."
   review_findings:
     prior_e1_missing_registry_p1: "RESOLVED_BY_MERGED_E1_STRICT_READER: missing registry/checkpoint and mismatched checkpoint fail closed. Production checkpoint initialization remains a separate owner-authorized gate."
@@ -37,8 +37,15 @@ current_alpha_lab_programme_e4_20261128:
   known_limits:
     - "E4 check is an advisory snapshot, not an atomic reservation. E1 register enforces the annual alpha policy inside its append lock."
     - "annualAlpha remains the configured policy value; policy history is not stored by this reporter."
-    - "The production registry/checkpoint were not read, initialized, used as fixtures, or modified. Separate owner-authorized initialization is required before registration or comparison."
+    - "At the time of this PR the production registry/checkpoint were not read, initialized, used as fixtures, or modified. PR #3461 later merged the separate anchor-initialization change; this reconciliation did not reopen its file contents, and formal independent review remains absent."
     - "No market, order-book, hypothesis, or result data were accessed in this patch."
-    - "The main E1 AIPOS state is stale about PR #3447's Draft status; reconcile it before treating the state file as current evidence."
-  next: "Read exact-head CI and obtain non-author review for this patch. Keep Draft; do not use E4 output as admission or touch the production checkpoint."
+    - "The main E1 AIPOS state was reconciled on 2026-12-11: PR #3447 is merged at ecf947737d6efab4d5514a969f9f668d7eb8ec8e, with no formal GitHub review submission."
+  next: "PR #3358 is merged at 0e6c4bee88e9846c30e0860894876a47906cc20a with 6/6 exact-head workflows, and its strict-reader integration removes the prior lstat/read issue per the reviewed implementation record. Formal independent GitHub review is still absent. Do not treat E4 output as authoritative admission or run experiments until the review, owner preregistration, data, runtime, and checkpoint gates are satisfied."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  latest_reconciliation_20261211:
+    pull_request_head: 0e6c4bee88e9846c30e0860894876a47906cc20a
+    merge_commit: 30bf63765c1140aa9b916916e77e507a9b884542
+    exact_head_ci: "6/6 successful; run numbers recorded above."
+    formal_review_submissions: 0
+    production_registry_or_checkpoint_opened: false
+    interpretation: "E4's merged code state is current; independent acceptance and experiment-admission eligibility remain blocked."
