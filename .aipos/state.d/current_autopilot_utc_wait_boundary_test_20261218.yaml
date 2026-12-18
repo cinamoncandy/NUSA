@@ -1,0 +1,12 @@
+current_autopilot_utc_wait_boundary_test_20261218:
+  work_order: WO-OPS-20261218-AUTOPILOT-UTC-WAIT-TEST
+  status: IN_PROGRESS
+  branch: codex/WO-OPS-20261218-AUTOPILOT-UTC-WAIT-TEST
+  base_sha: e711221af2c6ad0e7e9f0f334e51f314ce3c95ea
+  related_ci_run: 49936333774
+  related_pr: 3535
+  finding: "Coverage failed only at apps/autopilot/src/worker.test.ts:283 when the runner was at 23:59 UTC: the test compared a 60-second minimum wait with a strict greater-than assertion using the real clock."
+  implementation: "Pin the 402 paid-credit exhaustion test to 2026-11-02 12:00 UTC and reset node:test Date mocks in finally. Runtime behavior and retry policy are untouched."
+  validation: "Focused TypeScript compile PASS; compiled Autopilot worker test 10/10 PASS. pnpm build is blocked because this environment cannot create its configured package-manager store; full root typecheck additionally lacks React and React Native packages in available node_modules."
+  next: "Run direct repository preflight, commit and push only after local checks pass, then exact-head CI and independent review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
