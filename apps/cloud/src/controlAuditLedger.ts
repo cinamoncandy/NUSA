@@ -12,6 +12,8 @@ export interface ReplayedControlState {
   readonly mode: "PAPER" | "STOPPED" | "FAULTED";
   readonly killSwitchActive: boolean;
   readonly processedCommandIds: ReadonlySet<string>;
+  // undefined means no acceptance, null means unverifiable legacy history.
+  readonly lastAcceptedCommandAt?: number | null;
   readonly lastDecidedAt?: number;
   readonly ledgerHash: string;
 }
@@ -34,6 +36,7 @@ const canonicalEvent = (event: ControlAuditEvent): string => JSON.stringify({
   cancelOpenOrders: event.cancelOpenOrders,
   commandId: event.commandId,
   decidedAt: event.decidedAt,
+  issuedAt: event.issuedAt,
   deviceId: event.deviceId,
   reason: event.reason,
   resultingMode: event.resultingMode,
@@ -56,6 +59,10 @@ const validateEvent = (event: ControlAuditEvent): ControlAuditEvent => {
   assertText(event.deviceId, "event.deviceId");
   assertText(event.reason, "event.reason");
   assertTimestamp(event.decidedAt, "event.decidedAt");
+  if (event.issuedAt !== undefined) {
+    assertTimestamp(event.issuedAt, "event.issuedAt");
+    if (event.issuedAt > event.decidedAt) throw new Error("command issued after decision");
+  }
   if (event.type === "EMERGENCY_STOP" && event.status === "ACCEPTED" && !event.cancelOpenOrders) {
     throw new Error("accepted emergency stop must request open-order cancellation");
   }
@@ -94,6 +101,7 @@ export const replayControlAuditLedger = (
   records: readonly ControlAuditRecord[]
 ): ReplayedControlState => {
   let expectedPreviousHash = GENESIS_HASH;
+  let lastAcceptedCommandAt: number | null | undefined;
   let lastDecidedAt: number | undefined;
   let mode: ReplayedControlState["mode"] = "STOPPED";
   let killSwitchActive = false;
@@ -130,6 +138,21 @@ export const replayControlAuditLedger = (
     }
 
     if (event.status === "ACCEPTED") {
+      if (event.issuedAt === undefined) {
+        if (typeof lastAcceptedCommandAt === "number") throw new Error("missing command timestamp after timestamped acceptance");
+        lastAcceptedCommandAt = null;
+      } else {
+        // A legacy issuance cannot be reconstructed. Its decision is an upper
+        // bound, so only a later irreversible stop can establish a new bound.
+        if (lastAcceptedCommandAt === null && (event.type !== "EMERGENCY_STOP"
+          || lastDecidedAt === undefined || event.issuedAt <= lastDecidedAt)) {
+          throw new Error("invalid legacy control transition");
+        }
+        if (typeof lastAcceptedCommandAt === "number" && event.issuedAt <= lastAcceptedCommandAt) {
+          throw new Error("accepted command timestamps must strictly increase");
+        }
+        lastAcceptedCommandAt = event.issuedAt;
+      }
       switch (event.type) {
         case "PAUSE":
           mode = "STOPPED";
@@ -163,6 +186,7 @@ export const replayControlAuditLedger = (
     killSwitchActive,
     processedCommandIds: processed,
     lastDecidedAt,
+    lastAcceptedCommandAt,
     ledgerHash: expectedPreviousHash
   });
 };

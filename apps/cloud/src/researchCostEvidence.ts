@@ -1,3 +1,4 @@
+import { executionCostRate } from "../../../packages/contracts/src/executionEconomics";
 import { researchHardeningHash, type ResearchCostEvidence } from "../../../packages/contracts/src/researchHardening";
 
 export type { ResearchCostEvidence } from "../../../packages/contracts/src/researchHardening";
@@ -58,7 +59,9 @@ export function validateResearchCostEvidence(evidence: ResearchCostEvidence, eva
   if (finite(evidence.grossReturn) && finite(evidence.netReturn)
     && nonNegative(evidence.feeRate) && nonNegative(evidence.spreadRate)
     && nonNegative(evidence.slippageRate) && nonNegative(evidence.turnoverRate)) {
-    const expectedCost = evidence.turnoverRate * (evidence.feeRate + evidence.spreadRate + evidence.slippageRate);
+    let expectedCost: number;
+    try { expectedCost = executionCostRate(evidence.turnoverRate, evidence); }
+    catch { expectedCost = Number.POSITIVE_INFINITY; }
     const expectedNet = evidence.grossReturn - expectedCost;
     if (Math.abs(expectedNet - evidence.netReturn) > 1e-12) reasons.push("COST_RECONCILIATION_MISMATCH");
   }

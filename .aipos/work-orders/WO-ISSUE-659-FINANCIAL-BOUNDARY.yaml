@@ -1,0 +1,35 @@
+id: WO-ISSUE-659-FINANCIAL-BOUNDARY
+title: "PAPER control separation, execution economics and Upbit transport denial"
+owner: nusa
+status: IN_PROGRESS
+repository: cinamoncandy/NUSA
+issue: 659
+base_branch: main
+base_commit: 7907b44dd249196d3c96753934a561be01b3e55c
+implementation_branch: codex/financial-boundary-659
+objective: "Enforce GET-only execution transport, verify independent control veto and share gross return cost and execution count definitions."
+architecture_impact:
+  acknowledged: true
+  analysis: "Reuses control audit replay, PAPER candidate evidence and existing order mapping. Changes no permissions or Risk thresholds."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_GOVERNING_CHARTER.md
+acceptance_criteria:
+  - Unauthorized writes rejected before signing or transport.
+  - Verified manual stops survive fresh market data and replay.
+  - Partial fills stay distinct from closed trades and gross costs reconcile.
+  - Independent validation and CI before integration.
+control_verification:
+  - "python3 -IB tests/paper-control-preflight.test.py"
+  - "node --test tests/cloud-runtime-order-path-switch-e2e.test.js tests/nusa-control.test.js tests/paper-run-mode-workflow.test.js"
+  - "Operator-only schema check as nusa with scripts/paper-control-preflight.py. BLOCKED or UNVERIFIABLE holds deployment. REPLAY_REQUIRED still needs canonical replay."
+  - "No host command, control writer, migration or remote endpoint authorized by this evidence."
+missing_schema_followup:
+  - "Operator observed BLOCKED with matching dashboard DB and absent control state, audit and marker. Never infer initial installation."
+  - "Inspect only offline snapshot schema names with scripts/paper-control-backup-inventory.py. No result authorizes a migration."
+  - "node scripts/paper-control-bootstrap-rehearsal.js uses isolated memory only. No deployment wiring. Verify unknown health, empty genesis, stop, rollback and refusal to reset."
+offline_candidate:
+  - "Datascale preflight showed no recognized control objects in nine inspected snapshots. This cannot prove absence before retention."
+  - "node --test tests/paper-control-offline.test.js tests/transactional-control-command-service.test.js"
+  - "scripts/paper-control-offline.js prepares a private copy only. Do not install, replace a runtime DB, run on protected data, start a service or resume PAPER under this work order."

@@ -1,0 +1,39 @@
+current_financial_boundary_659:
+  work_order: WO-ISSUE-659-FINANCIAL-BOUNDARY
+  branch: codex/financial-boundary-659
+  status: LOCAL_PENDING_CI_AND_INDEPENDENT_VALIDATION
+  scope: "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY"
+  evidence: "Synthetic regression for direct mutation and STOPPED overwritten by feed hydration. Read-only PR 3530 remains separate."
+  limits: "No production evidence or closed-trade ledger inferred. Control veto reads existing tables in the dashboard database. Local typecheck uses existing dependencies from another checkout with a different lockfile. Locked CI pending."
+  pull_request: 3544
+  validation: "164 synthetic tests passed including partial exits, missing attribution, control replay and restart."
+  accounting: "Period-only closed trade IDs use final SELL fill IDs when the reconciled journal reaches zero with consistent attribution. No projection from truncated snapshots, no promotion or Risk change."
+  validator_followup:
+    reviewed_head: d7398f9daa18691c24b37845d36d0608e6c1694a
+    fixes: "Resume age must be below 30s. Managed modes require the control schema. Store initialization records a persistent requirement marker. Ambiguous same-time closing fills yield unknown."
+    replay: "Cache verified control only across unchanged SQLite revisions. Unrelated writes can still force full replay."
+    tests: "204 local synthetic tests passed. Original two P1 regressions failed before repair. Separate writer emergency stop invalidates cache."
+    limits: "Existing unmarked legacy databases cannot prove historical absence. Confirm actual database placement before rollout. New head requires independent review."
+  ordering_followup:
+    reviewed_head: 68885a8e7edc112c5cc2c8f3b1d9e3edd7f75ba5
+    evidence: "Both restored-time and NULL rollback regressions failed before repair. 209 synthetic tests passed after repair."
+    boundary: "Hash issuedAt and compare accepted ordering on verification and command execution. Legacy acceptances without issuance block commands. Confirm deployment database history before rollout."
+  legacy_stop:
+    baseline: 74e1817f8ba56b5edb29cda7283686d027dc7159
+    evidence: "Legacy emergency stop failed before insert. 211 synthetic tests passed after repair including rollback, restart, duplicate and resume veto."
+    boundary: "Only execute may append a fresh emergency stop after the last legacy decision with a present plausible stored time. No automatic migration. Initialization reports EMERGENCY_STOP_ONLY for eligible legacy history. Overlay blocks until sealed. Pre-stop restart failed before follow-up and passed after it. No production command wiring verified."
+  period_followup:
+    reviewed_head: 9bb4980f5b8327e639c5473a22fb068084c9a4a3
+    evidence: "Opening boundary, uncovered gap and prior tied reentry failed before repair. 215 synthetic tests passed after repair."
+    scope: "Only count candidate fills inside covered (start, end] windows. Return unknown for ambiguous prior tied sell and buy until a clean flat boundary."
+  runtime_boundary:
+    evidence: "216 synthetic tests plus 58 host-controller/workflow tests and 2 Linux probe tests. Separate SQLite writer stop vetoes a previously filling synthetic PAPER ticker and persists on restart."
+    limits: "No runtime command ingress established. Host stop is separate from the SQLite latch. No host DB access. Never interpret schema evidence as ledger integrity."
+  missing_schema:
+    evidence: "Operator probe returned BLOCKED on matching dashboard DB. Release 48986063136 backup step succeeded. Current retention and historical control data unknown."
+    tests: "218 synthetic Node tests and one Python inventory test passed. In-memory STOPPED genesis refuses resume and repeated initialization. No production writes."
+    limits: "Inspect retained backups and establish authoritative history before any separate owner-approved migration. No controller ingress added."
+  offline_candidate:
+    host: Datascale
+    evidence: "Nine inspected backups had no recognized control objects. Synthetic tests cover actual backup helper output, damaged digest, FK violations, old control objects, single-file close/reopen and retry refusal."
+    limits: "Private offline copy only. Production mutation disabled. No automatic history inference, cutover, service action or resume."
