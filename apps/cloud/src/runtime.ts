@@ -921,6 +921,7 @@ export function startCloudRuntime(
   const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
     hostIoPressureMs: createHostIoPressureReader(),
+    processCpuMs: () => { const usage = process.cpuUsage(); return Math.round((usage.user + usage.system) / 1000); },
     currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
     takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
