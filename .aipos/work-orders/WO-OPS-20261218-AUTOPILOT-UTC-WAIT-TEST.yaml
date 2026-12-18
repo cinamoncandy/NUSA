@@ -6,6 +6,8 @@ owner_request: "2026-12-18 owner instruction: resolve P0 repository CI/test fail
 base_branch: main
 base_sha: e711221af2c6ad0e7e9f0f334e51f314ce3c95ea
 implementation_branch: codex/WO-OPS-20261218-AUTOPILOT-UTC-WAIT-TEST
+pull_request: 3623
+validated_code_sha: 4a4184a74dd2a597eb70e5c6b968a9e0bd01e4e9
 objective: "Make the paid coding-credit exhaustion test deterministic at UTC day boundaries without changing provider retry policy or runtime behavior."
 scope:
   - apps/autopilot/src/worker.test.ts
@@ -27,6 +29,8 @@ verification:
   targeted_compile: "Focused TypeScript compile for apps/autopilot/src/worker.test.ts and its import graph."
   targeted_tests: "node --test dist/apps/autopilot/src/worker.test.js"
   repository_preflight: "node scripts/check-runtime.js; node scripts/validate-repository-portability.js; node scripts/validate-platform-independent-tests.js; node scripts/validate-android-release-contract.js; node scripts/validate-aipos-yaml.js"
+  exact_head_ci: "PASS: CI run 50252123858, including validation, four core coverage shards, UI/E2E, coverage aggregation, and test; all four companion workflows passed on exact PR head 4a4184a74dd2a597eb70e5c6b968a9e0bd01e4e9. This evidence update changes the head and requires fresh checks."
+  independent_review: PENDING
 acceptance:
   - "The test uses a fixed daytime clock and restores mock timers on both success and failure."
   - "The existing 402 response, provider stop reason, nextRetryAt, and no-remediation assertions remain intact."
@@ -34,3 +38,4 @@ acceptance:
   - "Focused test, repository preflight, diff checks, and exact-head CI pass."
   - "Independent review and canonical release remain separate; no self-approval or merge."
 limits_of_the_claim: "This fixes a deterministic test-time boundary failure only. It does not change provider retry policy or claim end-to-end paid-provider behavior."
+next: "Run required exact-head CI again after the AIPOS evidence commit, then obtain independent review. Keep PR #3623 Draft; do not merge or release."
