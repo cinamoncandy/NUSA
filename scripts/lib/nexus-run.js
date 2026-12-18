@@ -215,16 +215,17 @@ function nextStep(record) {
 
 /**
  * The holder of the run edited its own scope files or committed, so HEAD and the scope digest moved on purpose. This re-bases the record onto the
- * current HEAD and scope digest and keeps the old values in `rebases`. It is refused while a step has an unknown outcome, and it is a separate,
+ * current HEAD, branch and scope digest and keeps the old values in `rebases`. It is refused while a step has an unknown outcome, and it is a separate,
  * explicit act: the resume gate itself never re-bases, so an agent that merely picks the record up (a handoff) is still refused when the world differs.
  */
-function rebaseRun(record, { head, scopeDigest, reason, now }) {
+function rebaseRun(record, { head, branch, scopeDigest, reason, now }) {
   if (!SHA40.test(head ?? "") || !SHA64.test(scopeDigest ?? "")) fail("REBASE_INVALID", "head or scope digest");
+  if (typeof branch !== "string" || branch.length < 1 || branch.length > 200) fail("REBASE_INVALID", "branch");
   if (typeof reason !== "string" || reason.length < 3 || reason.length > 200) fail("REBASE_REASON_INVALID");
   if (record.steps.some((step) => step.status === "IN_PROGRESS")) fail("REBASE_WHILE_IN_PROGRESS", "reconcile the step first");
   if (record.rebases.length >= MAX_HANDOFFS) fail("REBASE_LIMIT");
-  const entry = { at: now, reason, headBefore: record.head, headAfter: head, scopeDigestBefore: record.scopeDigest, revisionBefore: record.revision };
-  return seal({ ...record, head, scopeDigest, rebases: [...record.rebases, entry] }, now);
+  const entry = { at: now, reason, headBefore: record.head, headAfter: head, branchBefore: record.branch, branchAfter: branch, scopeDigestBefore: record.scopeDigest, revisionBefore: record.revision };
+  return seal({ ...record, head, branch, scopeDigest, rebases: [...record.rebases, entry] }, now);
 }
 
 /**
