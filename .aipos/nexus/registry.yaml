@@ -82,6 +82,7 @@ entries:
     kind: CASE
     status: VERIFIED
     origin: MANUAL
+    authoredBy: claude
     tags: [case, event-loop, manifest, storage, performance]
     trigger: "A sync read path gets slower as stored rows accumulate, or event-loop stalls have no labelled cause"
     guidance: "Label first, reject candidates one at a time with measured calls and max times, then fix the one site whose over-1-second count equals the number of builds. Never load or hash a whole table on a synchronous path."
@@ -90,7 +91,7 @@ entries:
       cause: "SqliteResearchDatasetManifestStore.latest() loaded every stored manifest and hashed each newer row until the first match; MANIFEST_META_READ was 167.8 s in 25 min with 18 reads over 1 s, one per build."
       hypothesis: "Seven candidate sites (derive, receipt list, receipt verify, base slice read, bar read, validate read, series stats) were each rejected by their own label; the 18 slow reads matched 18 builds."
       change: "PR 3615: latest() takes one candidate row at a time (instr on market and interval) and fingerprint-verifies only that row; no schema change."
-      result: "Same 25 min window: lookup 167.8 s to 0.107 s, max stall 18.76 s to 5.18 s. Long uptime (8.2 h, no restart): 104 of 106 stalls in the first 15 min after restart, 2 in the next 7.9 h (about 0.3 per hour, was about 41), none in the last 90 min; lookup 1.9 s in 8 h; GC max pause 63 ms."
+      result: "Same 25 min window: manifest lookup 167.8 s to 0.107 s; max stall 18.76 s to 5.18 s. Long-uptime run: manifest lookup 1.9 s in 8 h; GC max pause 63 ms. The /health cumulative stall snapshots conflict (103 at about 27 min versus a claim of 104 by 15 min), so the long-uptime stall rate is unverified."
       independentVerification: PENDING
       followUp: "About 100 stalls in the first 15 minutes after a restart remain (max 5.18 s, no work label, not GC); one OBSERVATION_WRITE of 4.5 s was seen. Both are restart or rare events; re-check after the next restart. The same rule applies to any other read that scans a growing table."
     ko:
@@ -99,8 +100,8 @@ entries:
       cause: "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요."
       hypothesis: "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요."
       change: "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요."
-      result: "같은 25분 기준 조회 167.8초 → 0.107초. 8시간 켜 둔 뒤에는 멈춤이 시간당 약 41번 → 약 0.3번이고 최근 90분은 0번이에요."
-      followUp: "시작 직후 15분에는 멈춤이 약 100번 남아 있어요. 다음 재시작 때 다시 확인해요."
+      result: "같은 25분 기준 매니페스트 조회 167.8초 → 0.107초. 8시간 실행 조회는 1.9초였고 GC 최대 정지는 63ms예요. 장시간 정지 횟수는 누적 측정값이 서로 맞지 않아 아직 확인되지 않았어요."
+      followUp: "누적 정지 횟수 관측값의 불일치를 먼저 해결한 뒤 다시 측정해요."
     evidence:
       - { path: packages/storage/src/researchDatasetManifest.ts, pr: 3615 }
       - { path: tests/research-manifest-latest.test.js }

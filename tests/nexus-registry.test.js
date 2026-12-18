@@ -49,7 +49,7 @@ test("find ranks by word overlap, VERIFIED first, and marks candidates", () => {
 });
 
 const caseEntry = (over = {}) => ({
-  id: "case-one", kind: "CASE", status: "VERIFIED", origin: "MANUAL", trigger: "when a read path slows down", guidance: "label first then fix the one site",
+  id: "case-one", kind: "CASE", status: "VERIFIED", origin: "MANUAL", authoredBy: "claude", trigger: "when a read path slows down", guidance: "label first then fix the one site",
   cycle: { finding: "stalls of 18 s measured in health", cause: "the lookup hashed every stored row", hypothesis: "seven sites rejected by their own labels", change: "one candidate row at a time", result: "167 s down to 0.1 s in the same window", independentVerification: "PENDING", followUp: "re-measure at long uptime" },
   ko: { title: "느려진 읽기 고치기", finding: "멈춤이 길게 측정됐어요.", cause: "저장된 것을 전부 읽었어요.", hypothesis: "후보를 하나씩 재서 확인했어요.", change: "한 줄씩 찾도록 바꿨어요.", result: "167초가 0.1초가 됐어요.", followUp: "오래 켠 서버로 다시 재요." },
   evidence: [{ path: "tests/a.test.js" }, { path: ".aipos/work-orders/WO-X.yaml" }], proof: "node --test tests/a.test.js", ...over,
@@ -76,8 +76,12 @@ test("a case without the Korean card text is invalid, because the app could not 
 test("the author cannot pass its own case: PASSED needs a named non-author verifier and a reference", () => {
   const withState = (extra) => { const e = caseEntry(); e.cycle = { ...e.cycle, independentVerification: "PASSED", ...extra }; return validate({ schema_version: 1, entries: [e] }, () => true); };
   assert.match(withState({}).errors.join(), /CASE_SELF_VERIFICATION/);
-  assert.match(withState({ verifiedBy: "Claude session", verificationRef: "PR 1" }).errors.join(), /CASE_SELF_VERIFICATION/);
+  assert.match(withState({ verifiedBy: "claude", verificationRef: "PR 1" }).errors.join(), /CASE_SELF_VERIFICATION/);
+  assert.match(withState({ verifiedBy: "codex-reviewer", verificationRef: "  " }).errors.join(), /CASE_SELF_VERIFICATION/);
   assert.equal(withState({ verifiedBy: "codex-reviewer", verificationRef: "review of PR 3615" }).ok, true);
+  const codexAuthored = caseEntry({ authoredBy: "codex" });
+  codexAuthored.cycle = { ...codexAuthored.cycle, independentVerification: "PASSED", verifiedBy: "Codex", verificationRef: "PR 1 review" };
+  assert.match(validate({ schema_version: 1, entries: [codexAuthored] }, yes).errors.join(), /CASE_SELF_VERIFICATION/);
 });
 
 test("find returns the whole cycle of a case", () => {

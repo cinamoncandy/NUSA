@@ -1,0 +1,22 @@
+schema_version: 1
+id: WO-OPS-20261218-CODEX-REVIEW-FIXES
+title: "Fix independently confirmed Codex review defects from the Claude handoff"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 owner request: independently review the 33 Claude-authored PRs; if a defect is found, submit a fix PR with regression tests and exact-head revalidation. Do not merge, approve, release, restart services, or change PAPER order paths."
+scope:
+  - apps/cloud/src/processPauseObserver.ts
+  - tests/cloud-process-pause-observer.test.js
+  - scripts/nexus-flow.js
+  - tests/nexus-flow.test.js
+  - scripts/lib/nexus-registry.js
+  - scripts/export-improvement-cases.js
+  - tests/nexus-registry.test.js
+  - apps/mobile/src/improvementCasesModel.ts
+  - apps/mobile/src/improvementCasesModel.test.ts
+  - apps/mobile/src/improvementCases.generated.ts
+  - .aipos/nexus/registry.yaml
+  - tests/improvement-cases-drift.test.js
+change: "Count only explicit minor GCs as minor; forward lease-view evidence through guarded NEXUS flow steps; require distinct declared CASE author/verifier identities and a nonempty verification reference in both registry validation and mobile rendering. Correct the unsupported long-uptime stall-rate statement while retaining confirmed manifest lookup measurements."
+verification: "Focused observer/flow/registry/drift tests 27/27 PASS; mobile model 4/4 PASS; TypeScript build and desktop/mobile typecheck PASS; validate:full PASS; security:gate PASS after applying the repository's dependency backports; lint PASS with 75 warnings and 0 errors. Exact-head CI is pending on the Draft PR."
+limits_of_the_claim: "Declared author identity is a registry workflow constraint, not cryptographic identity authentication. Device rendering is not verified. The long-uptime event-loop stall-rate claim remains unresolved until source observations are reconciled."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Repository-only fixes; no deploy, release, server restart, order path or WIP/Lease mutation."
