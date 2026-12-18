@@ -191,6 +191,18 @@ export class SqliteResearchCandleStore {
     return Object.freeze(out);
   }
 
+  /**
+   * Keeps the newest maximumRowsPerMarket candles of a market and interval. The result is the same as deleting every row whose close time is
+   * not among the newest N, but it finds the Nth-newest close time with one index walk and deletes only older rows. The earlier
+   * NOT IN (SELECT ... LIMIT N) form rebuilt a set of N rows on every page: 40 to 56 ms per 200-candle page locally and seconds on the host,
+   * about 500 s of blocked event loop after each restart while the research backfill paged through the window.
+   */
+  private trimToRetention(market: string, intervalMs: number): void {
+    const edge = this.db.connection.prepare(`SELECT close_time_ms AS edge FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT 1 OFFSET ?`).get(market, intervalMs, this.maximumRowsPerMarket - 1) as { edge: number } | undefined;
+    if (edge == null) return; // fewer rows than the limit: nothing to trim
+    this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms < ?`).run(market, intervalMs, edge.edge);
+  }
+
   /** Returns how many candles were newly recorded. Throws before writing anything if any candle is invalid or conflicts. */
   public append(market: string, intervalMs: number, candles: readonly StoredResearchCandle[]): number {
     const checked = candles.map((candle) => validate(market, intervalMs, candle));
@@ -206,7 +218,7 @@ export class SqliteResearchCandleStore {
         this.db.connection.prepare(`INSERT INTO ${TABLE} (market, interval_ms, close_time_ms, open, high, low, close, volume, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, candle.closeTimeMs, candle.open, candle.high, candle.low, candle.close, candle.volume ?? null, checksum);
         recorded += 1;
       }
-      this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms NOT IN (SELECT close_time_ms FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT ?)`).run(market, intervalMs, market, intervalMs, this.maximumRowsPerMarket);
+      this.trimToRetention(market, intervalMs);
       return recorded;
     });
   }
@@ -224,7 +236,7 @@ export class SqliteResearchCandleStore {
         this.db.connection.prepare(`INSERT INTO ${TABLE} (market, interval_ms, close_time_ms, open, high, low, close, volume, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, candle.closeTimeMs, candle.open, candle.high, candle.low, candle.close, candle.volume ?? null, checksum);
         recorded += 1;
       }
-      this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms NOT IN (SELECT close_time_ms FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT ?)`).run(market, intervalMs, market, intervalMs, this.maximumRowsPerMarket);
+      this.trimToRetention(market, intervalMs);
       const persisted = { market, intervalMs, firstCloseTimeMs: checked[0]!.closeTimeMs, lastCloseTimeMs: checked.at(-1)!.closeTimeMs, candleCount: checked.length, source: material.source, ...(material.sourceFingerprint == null ? {} : { sourceFingerprint: material.sourceFingerprint }), ...(material.evidenceFingerprintSha256 == null ? {} : { evidenceFingerprintSha256: material.evidenceFingerprintSha256 }), missingBuckets: material.missingBuckets, incompleteBuckets: material.incompleteBuckets, rejectedObservations: material.rejectedObservations };
       this.db.connection.prepare(`INSERT OR REPLACE INTO ${MATERIAL_TABLE} (market, interval_ms, first_close_time_ms, last_close_time_ms, candle_count, store_content_sha256, source, source_fingerprint, evidence_fingerprint_sha256, missing_buckets, incomplete_buckets, rejected_observations, material_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, persisted.firstCloseTimeMs, persisted.lastCloseTimeMs, persisted.candleCount, content, material.source, material.sourceFingerprint ?? null, material.evidenceFingerprintSha256 ?? null, material.missingBuckets, material.incompleteBuckets, material.rejectedObservations, materialDigest(persisted));
       return recorded;
