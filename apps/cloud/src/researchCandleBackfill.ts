@@ -122,7 +122,8 @@ export const RECEIPT_CHECK_EVERY_PAGES = 20;
 
 export async function backfillMarket(input: BackfillInput): Promise<BackfillResult> {
   const { market, store } = input;
-  const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const readStore = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_EDGE_READ", work);
+  const pageRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_PAGE_READ", work);
   if (!MARKET.test(market)) throw new Error("backfill market is invalid");
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) throw new Error("backfill clock is invalid");
   if (!Number.isSafeInteger(input.targetSpanMs) || input.targetSpanMs < MINUTE_MS || input.targetSpanMs % MINUTE_MS !== 0) throw new Error("backfill span is invalid");
@@ -170,7 +171,7 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
       // Existing rows are only re-recorded as material after appendWithMaterial proves their exact content matches the fetched source page.
       const ceiling = readStore(() => store.earliestCloseTime(market, MINUTE_MS)) ?? Number.POSITIVE_INFINITY;
       const pageCandles = parsed.candles.filter((candle) => candle.closeTimeMs >= targetStart && candle.closeTimeMs <= anchor);
-      const existing = store.read == null || pageCandles.length === 0 ? new Map<number, StoredResearchCandle>() : new Map(readStore(() => store.read!(market, MINUTE_MS, pageCandles[0]!.closeTimeMs, pageCandles.at(-1)!.closeTimeMs)).map((candle) => [candle.closeTimeMs, candle]));
+      const existing = store.read == null || pageCandles.length === 0 ? new Map<number, StoredResearchCandle>() : new Map(pageRead(() => store.read!(market, MINUTE_MS, pageCandles[0]!.closeTimeMs, pageCandles.at(-1)!.closeTimeMs)).map((candle) => [candle.closeTimeMs, candle]));
       const eligible = pageCandles.filter((candle) => {
         const prior = existing.get(candle.closeTimeMs);
         return candle.closeTimeMs < ceiling || (prior != null && prior.open === candle.open && prior.high === candle.high && prior.low === candle.low && prior.close === candle.close && prior.volume === candle.volume);
@@ -362,15 +363,18 @@ export async function fillRecentGaps(input: {
 }): Promise<GapFillResult> {
   const { market, store } = input;
   const storeRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  // Measurement split (2026-12-16): the newest/oldest close lookups and the per-page range read get their own labels; single-minute presence reads stay here.
+  const edgeRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_EDGE_READ", work);
+  const pageRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_PAGE_READ", work);
   if (!MARKET.test(market)) throw new Error("gap fill market is invalid");
   if (!Number.isSafeInteger(input.nowMs) || input.nowMs <= 0) throw new Error("gap fill clock is invalid");
   if (!Number.isSafeInteger(input.windowMs) || input.windowMs < MINUTE_MS) throw new Error("gap fill window is invalid");
-  const latest = storeRead(() => store.latestCloseTime(market, MINUTE_MS));
+  const latest = edgeRead(() => store.latestCloseTime(market, MINUTE_MS));
   const anchor = Math.floor(input.nowMs / MINUTE_MS) * MINUTE_MS;
   if (latest === undefined) return Object.freeze({ market, status: "NO_GAPS", missing: 0, recorded: 0, rejected: 0, pages: 0 });
   // Up to the newest closed minute, not only up to the last stored close: REST candles are the only writer of the series head.
   const top = anchor;
-  const bottom = Math.max(top - input.windowMs + MINUTE_MS, storeRead(() => store.earliestCloseTime(market, MINUTE_MS)) ?? top);
+  const bottom = Math.max(top - input.windowMs + MINUTE_MS, edgeRead(() => store.earliestCloseTime(market, MINUTE_MS)) ?? top);
   // The window read used to be ONE synchronous store read of up to a week of rows (measured on the server: about 1.3 s, 234 times in 8 hours,
   // max 2.6 s, all inside GAP_FILL_RUN). It is read in slices of GAP_FILL_READ_SLICE_MINUTES and the event loop gets a turn between slices.
   // Same rows, same set; only the blocking time per synchronous call shrinks.
@@ -431,7 +435,7 @@ export async function fillRecentGaps(input: {
       if (wanted.length > 0) {
         const lo = wanted[0]!.closeTimeMs;
         const hi = wanted[wanted.length - 1]!.closeTimeMs;
-        const existing = new Set(storeRead(() => store.read(market, MINUTE_MS, lo, hi)).map((candle) => candle.closeTimeMs));
+        const existing = new Set(pageRead(() => store.read(market, MINUTE_MS, lo, hi)).map((candle) => candle.closeTimeMs));
         const fresh = wanted.filter((candle) => !existing.has(candle.closeTimeMs));
         if (fresh.length > 0) recorded += recordPage(store, market, raw, cursor, new Date(input.nowMs).toISOString(), fresh, parsed.rejected, input.eventLoopWorkTracker);
       }

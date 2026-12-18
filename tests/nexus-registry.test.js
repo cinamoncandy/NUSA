@@ -1,0 +1,91 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { test } = require("node:test");
+const yaml = require("js-yaml");
+const { validate, find } = require("../scripts/lib/nexus-registry");
+
+const entry = (over = {}) => ({ id: "some-lesson", kind: "LESSON", status: "VERIFIED", origin: "MANUAL", trigger: "when something happens", guidance: "do this specific thing", evidence: [{ path: "a.js" }], proof: "node --test x", ...over });
+const doc = (...entries) => ({ schema_version: 1, entries });
+const yes = () => true;
+
+test("the real registry is valid and every VERIFIED evidence file exists", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const result = validate(real, (p) => fs.existsSync(path.join(root, p)));
+  assert.deepEqual(result, { ok: true, errors: [] });
+  assert.ok(real.entries.some((e) => e.status === "VERIFIED"));
+});
+
+test("VERIFIED needs existing evidence and a proof", () => {
+  assert.equal(validate(doc(entry()), yes).ok, true);
+  assert.match(validate(doc(entry({ evidence: [] })), yes).errors[0], /VERIFIED_NEEDS_EVIDENCE/);
+  assert.match(validate(doc(entry()), () => false).errors[0], /EVIDENCE_MISSING a.js/);
+  assert.match(validate(doc(entry({ proof: "" })), yes).errors[0], /VERIFIED_NEEDS_PROOF/);
+});
+
+test("Dreaming output can never be VERIFIED", () => {
+  assert.match(validate(doc(entry({ origin: "DREAMING" })), yes).errors[0], /DREAMING_CANNOT_SELF_VERIFY/);
+  assert.equal(validate(doc(entry({ origin: "DREAMING", status: "CANDIDATE", evidence: [] })), yes).ok, true);
+});
+
+test("duplicate ids, bad enums and bad shape are rejected", () => {
+  assert.ok(validate(doc(entry(), entry()), yes).errors.some((e) => /ID_DUPLICATE/.test(e)));
+  assert.ok(validate(doc(entry({ kind: "NOTE" })), yes).errors.some((e) => /KIND_INVALID/.test(e)));
+  assert.deepEqual(validate({ entries: [] }, yes), { ok: false, errors: ["SHAPE"] });
+});
+
+test("find ranks by word overlap, VERIFIED first, and marks candidates", () => {
+  const d = doc(
+    entry({ id: "alpha-one", trigger: "release sha mismatch seen", guidance: "check the source sha in the log" }),
+    entry({ id: "beta-two", status: "CANDIDATE", evidence: [], trigger: "release sha mismatch seen", guidance: "check the source sha in the log" }),
+    entry({ id: "gamma-three", trigger: "something unrelated entirely", guidance: "nothing to see here at all" }),
+  );
+  const hits = find(d, "release sha mismatch");
+  assert.deepEqual(hits.map((h) => [h.id, h.status]), [["alpha-one", "VERIFIED"], ["beta-two", "CANDIDATE"]]);
+  assert.deepEqual(find(d, "zz"), []);
+});
+
+const caseEntry = (over = {}) => ({
+  id: "case-one", kind: "CASE", status: "VERIFIED", origin: "MANUAL", authoredBy: "claude", trigger: "when a read path slows down", guidance: "label first then fix the one site",
+  cycle: { finding: "stalls of 18 s measured in health", cause: "the lookup hashed every stored row", hypothesis: "seven sites rejected by their own labels", change: "one candidate row at a time", result: "167 s down to 0.1 s in the same window", independentVerification: "PENDING", followUp: "re-measure at long uptime" },
+  ko: { title: "느려진 읽기 고치기", finding: "멈춤이 길게 측정됐어요.", cause: "저장된 것을 전부 읽었어요.", hypothesis: "후보를 하나씩 재서 확인했어요.", change: "한 줄씩 찾도록 바꿨어요.", result: "167초가 0.1초가 됐어요.", followUp: "오래 켠 서버로 다시 재요." },
+  evidence: [{ path: "tests/a.test.js" }, { path: ".aipos/work-orders/WO-X.yaml" }], proof: "node --test tests/a.test.js", ...over,
+});
+
+test("an improvement case needs the whole cycle, a test and a work order as evidence, and a valid independent state", () => {
+  const ok = (e) => validate({ schema_version: 1, entries: [e] }, () => true);
+  assert.equal(ok(caseEntry()).ok, true);
+  assert.match(ok(caseEntry({ cycle: undefined })).errors[0], /CASE_NEEDS_CYCLE/);
+  const missing = caseEntry(); delete missing.cycle.cause;
+  assert.match(ok(missing).errors[0], /CASE_STAGE_INVALID cause/);
+  assert.match(ok(caseEntry({ evidence: [{ path: ".aipos/work-orders/WO-X.yaml" }] })).errors.join(), /CASE_NEEDS_TEST_EVIDENCE/);
+  assert.match(ok(caseEntry({ evidence: [{ path: "tests/a.test.js" }] })).errors.join(), /CASE_NEEDS_WORK_ORDER_EVIDENCE/);
+  const bad = caseEntry(); bad.cycle.independentVerification = "MAYBE";
+  assert.match(ok(bad).errors.join(), /CASE_INDEPENDENT_VERIFICATION_INVALID/);
+});
+
+test("a case without the Korean card text is invalid, because the app could not show it", () => {
+  const e = caseEntry(); delete e.ko.result;
+  assert.match(validate({ schema_version: 1, entries: [e] }, () => true).errors.join(), /CASE_KO_STAGE_INVALID result/);
+  assert.match(validate({ schema_version: 1, entries: [caseEntry({ ko: undefined })] }, () => true).errors.join(), /CASE_KO_TITLE_INVALID/);
+});
+
+test("the author cannot pass its own case: PASSED needs a named non-author verifier and a reference", () => {
+  const withState = (extra) => { const e = caseEntry(); e.cycle = { ...e.cycle, independentVerification: "PASSED", ...extra }; return validate({ schema_version: 1, entries: [e] }, () => true); };
+  assert.match(withState({}).errors.join(), /CASE_SELF_VERIFICATION/);
+  assert.match(withState({ verifiedBy: "claude", verificationRef: "PR 1" }).errors.join(), /CASE_SELF_VERIFICATION/);
+  assert.match(withState({ verifiedBy: "codex-reviewer", verificationRef: "  " }).errors.join(), /CASE_SELF_VERIFICATION/);
+  assert.equal(withState({ verifiedBy: "codex-reviewer", verificationRef: "review of PR 3615" }).ok, true);
+  const codexAuthored = caseEntry({ authoredBy: "codex" });
+  codexAuthored.cycle = { ...codexAuthored.cycle, independentVerification: "PASSED", verifiedBy: "Codex", verificationRef: "PR 1 review" };
+  assert.match(validate({ schema_version: 1, entries: [codexAuthored] }, yes).errors.join(), /CASE_SELF_VERIFICATION/);
+});
+
+test("find returns the whole cycle of a case", () => {
+  const hit = find({ schema_version: 1, entries: [caseEntry()] }, "read path slows")[0];
+  assert.equal(hit.kind, "CASE");
+  assert.equal(hit.cycle.independentVerification, "PENDING");
+});

@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-RELEASE-NEED
+title: "Advisory check: does a host release change what the server runs, or only move the SHA"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 master directive P0: verify the deployed SHA matches the running version, with fewer repeated owner releases."
+evidence:
+  observed: "Deployment Convergence Receipt fails (CONVERGENCE_INCOMPLETE) on every main merge until the owner runs a host release, even when nothing the host runs changed. Since release 30f189eb, main moved by 52 files: 50 docs, work orders, tests, mobile and NEXUS tooling, and 2 dependency files (the vite dev tool pin); none under apps/cloud, packages, services or deploy."
+scope:
+  - scripts/lib/nexus-release-need.js
+  - scripts/nexus-release-need.js
+  - scripts/nexus.js
+  - tests/nexus-release-need.test.js
+  - docs/NEXUS.md
+change: "A read-only advisor over git diff names. Verdicts: NOT_REQUIRED (only docs, work orders, tests, mobile, desktop, NEXUS tooling), DEPENDENCY_REVIEW (dependency files, a human decides), RELEASE_REQUIRED (any file under apps/cloud, apps/execution, packages, services, deploy, config, tsconfig or host-release workflows, or any file it does not recognise). It never starts a release and does not change the receipt, which still compares exact SHAs."
+verification: "node --test tests/nexus-release-need.test.js: 5 pass. Real run 30f189eb to main: DEPENDENCY_REVIEW (50 not host, 2 dependency, 0 runtime, 0 unknown)."
+limits_of_the_claim: "Path rules, not an import graph: a scripts file the host runs but that is not recognised is treated as UNKNOWN and requires a release. The owner decides whether to release; this only removes guessing."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Advisory and read-only; no gate or the Convergence Receipt is changed. Independent validation is not claimed."

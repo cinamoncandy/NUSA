@@ -248,7 +248,7 @@ jobs:
           try {
             const h = JSON.parse(fs.readFileSync(process.argv[1], "utf8")), r = h.runtime && typeof h.runtime === "object" ? h.runtime : {};
             const out = {};
-            for (const [name, value] of [["learningLoopVerdict", h.learningLoopVerdict], ["learningPipeline", h.learningPipeline], ["orderBookCoverage", r.orderBookCoverage], ["researchGapFill", r.researchGapFill], ["researchRollingHoldout", r.researchRollingHoldout], ["closedLearningLoop", r.closedLearningLoop], ["paperLedger", r.paperLedger], ["dataIntegrity", r.dataIntegrity], ["runtimeScalars", Object.fromEntries(Object.entries(r).filter(([k, x]) => /^[a-zA-Z0-9][a-zA-Z0-9_]{0,47}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (typeof x === "string" && /^[A-Z][A-Z0-9_]{0,47}$/.test(x)))))]]) {
+            for (const [name, value] of [["learningLoopVerdict", h.learningLoopVerdict], ["learningPipeline", h.learningPipeline], ["orderBookCoverage", r.orderBookCoverage], ["researchGapFill", r.researchGapFill], ["researchRollingHoldout", r.researchRollingHoldout], ["closedLearningLoop", r.closedLearningLoop], ["closedLearningLoopState", r.closedLearningLoopState], ["paperLedger", r.paperLedger], ["dataIntegrity", r.dataIntegrity], ["runtimeScalars", Object.fromEntries(Object.entries(r).filter(([k, x]) => /^[a-zA-Z0-9][a-zA-Z0-9_]{0,47}$/.test(k) && (typeof x === "boolean" || Number.isFinite(x) || (typeof x === "string" && /^[A-Z][A-Z0-9_]{0,47}$/.test(x)))))]]) {
               const v = keep(value, 0); if (v && Object.keys(v).length > 0) out[name] = v;
             }
             // The decision funnel and the last decision outcome use coded keys with colons; the same patterns /health already enforces.
@@ -263,8 +263,25 @@ jobs:
           } catch { console.log("LEARNING_READOUT_UNAVAILABLE"); }' "$HEALTH_PROBE_PATH")"
           errors="$(journalctl -u nusa --since "-90 minutes" --no-pager -o cat 2>&1 | grep -v "^\s*at " | tail -40 | cut -c1-300 | redact)"
           autopilot="$(journalctl -u nusa-autopilot --since "-90 minutes" --no-pager -o cat 2>&1 | grep -Ei "fail|error|blocked|stopped|ready" | tail -20 | cut -c1-300 | redact)"
+          # Stall events of the last 90 minutes, summarised (fixed codes and whole numbers only): how many, how long, by work label, per 10 minutes and the longest, so a periodic cause can be told from a random one.
+          stalls="$(journalctl -u nusa --since "-90 minutes" --no-pager -o cat 2>/dev/null | grep NUSA_EVENT_LOOP_STALL | node -e '
+            const lines = require("node:fs").readFileSync(0, "utf8").split("\n");
+            const events = [];
+            for (const line of lines) {
+              const i = line.indexOf("{"); if (i < 0) continue;
+              try { const v = JSON.parse(line.slice(i)); if (v.event === "NUSA_EVENT_LOOP_STALL" && Number.isSafeInteger(v.at) && Number.isFinite(v.durationMs) && /^[A-Z_]{3,40}$/.test(v.workName ?? "")) events.push({ at: v.at, ms: Math.round(v.durationMs), work: v.workName }); } catch { /* not a stall line */ }
+            }
+            const hhmm = (at) => new Date(at).toISOString().slice(11, 16);
+            const hhmmss = (at) => new Date(at).toISOString().slice(11, 19);
+            const bucket = (at) => { const d = new Date(at); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(Math.floor(d.getUTCMinutes() / 10) * 10).padStart(2, "0")}`; };
+            const per10 = {}; const byWork = {}; const size = { "1-2s": 0, "2-5s": 0, "5s+": 0 }; let totalMs = 0;
+            for (const e of events) { per10[bucket(e.at)] = (per10[bucket(e.at)] ?? 0) + 1; byWork[e.work] = (byWork[e.work] ?? 0) + 1; totalMs += e.ms; size[e.ms >= 5000 ? "5s+" : e.ms >= 2000 ? "2-5s" : "1-2s"] += 1; }
+            const gaps = events.slice(1).map((e, i) => e.at - events[i].at).sort((a, b) => a - b);
+            console.log(JSON.stringify({ total: events.length, totalSeconds: Math.round(totalMs / 1000), size, byWork, per10minUTC: per10, medianGapSeconds: gaps.length === 0 ? null : Math.round(gaps[Math.floor(gaps.length / 2)] / 1000), longest: [...events].sort((a, b) => b.ms - a.ms).slice(0, 12).map((e) => `${hhmmss(e.at)}|${e.ms}|${e.work}`) }));
+          ' 2>/dev/null || echo STALL_SUMMARY_UNAVAILABLE)"
           emit() { local body; body="$(printf '%s' "${2:0:3500}" | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; echo "::warning title=$1::${body}"; }
           emit "diag-summary" "$summary"
+          emit "diag-stalls" "stall_events=$stalls"
           # The learning readout has its own annotations (up to three of 3500 characters) so the summary above never cuts it off.
           readout_line="learning_readout=${readout}"
           for n in 1 2 3; do part="${readout_line:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-learning-$n" "$part"; done

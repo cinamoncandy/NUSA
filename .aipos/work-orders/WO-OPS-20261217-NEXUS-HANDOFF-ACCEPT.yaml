@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-HANDOFF-ACCEPT
+title: "NEXUS P0: handoff packet carries the sealed record and the receiver can accept it safely"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: continue NEXUS P0 (Claude and Codex handoff must work)."
+evidence:
+  gap: "The run record is git-ignored and the committed handoff packet held only the next step, head and checksum. An agent on another machine (Claude cloud to Codex local) could not reconstruct the steps, attempts or idempotency keys, so a real resume was impossible; the earlier test only verified the packet against the sender's own local record."
+scope:
+  - scripts/lib/nexus-run.js
+  - scripts/nexus-run.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS_RUN_RECORD.md
+change: "The packet now embeds the sealed record. New accept command and acceptPacket(): validates packet shape, the record checksum and that packet fields equal the record; writes only when there is no local copy or the local copy is strictly older on the same lineage (same runId and createdAt); identical checksum is a no-op; newer, equal-revision or diverged local copies are refused (REVISION_CONFLICT). Import never grants authority: verify (HEAD, scope content, age, lease) still gates every step."
+verification: "node --test tests/nexus-run.test.js: 19 pass (2 new: library tamper and conflict cases, and a two-checkout CLI import). validate-platform-independent-tests and validate-aipos-yaml pass."
+acceptance: "Next real cross-agent handoff: hand over with the packet only and confirm the receiver resumes at the right step without re-running a done step. NOT yet measured on a real handoff."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. The lease implementation is not used or changed; no gate or limit changes. Independent validation is not claimed."

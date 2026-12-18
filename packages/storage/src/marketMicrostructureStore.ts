@@ -58,7 +58,22 @@ function validTick(tick: StoredTradeTick): boolean {
   return Number.isSafeInteger(tick.tradedAtMs) && tick.tradedAtMs > 0 && positive(tick.price) && positive(tick.volume) && (tick.side === "ASK" || tick.side === "BID");
 }
 
+/**
+ * The per-market row cap is enforced by a DELETE whose subquery walks up to the cap (600,000 samples / 2,000,000 ticks) newest index entries. Running it
+ * after every write cost about 90 ms of synchronous time per call on the server (OBSERVATION_WRITE: 10,882 calls, 979 s in 5.2 h). The cap is now
+ * enforced on the first write of a market and then every TRIM_EVERY_WRITES writes, so a market can exceed its cap by at most that many writes' rows.
+ */
+export const TRIM_EVERY_WRITES = 100;
+
 export class SqliteMarketMicrostructureStore {
+  private readonly writesSinceTrim = new Map<string, number>();
+  private trimDue(key: string): boolean {
+    const n = this.writesSinceTrim.get(key);
+    if (n === undefined || n + 1 >= TRIM_EVERY_WRITES) { this.writesSinceTrim.set(key, 0); return true; }
+    this.writesSinceTrim.set(key, n + 1);
+    return false;
+  }
+
   public constructor(
     private readonly db: SqliteDatabase,
     private readonly maximumSamplesPerMarket = 600_000,
@@ -73,11 +88,12 @@ export class SqliteMarketMicrostructureStore {
   public appendOrderBookSamples(market: string, samples: readonly StoredOrderBookSample[]): { readonly stored: number; readonly rejected: number } {
     checkMarket(market);
     const valid = samples.filter(validSample);
+    const trim = this.trimDue(`s:${market}`);
     const stored = this.db.transaction(() => {
       let count = 0;
       const insert = this.db.connection.prepare("INSERT OR IGNORE INTO research_orderbook_samples (market, captured_at_ms, best_bid, best_ask, bid_size_5, ask_size_5, total_bid_size, total_ask_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
       for (const s of valid) count += Number(insert.run(market, s.capturedAtMs, s.bestBid, s.bestAsk, s.bidSize5, s.askSize5, s.totalBidSize, s.totalAskSize).changes ?? 0);
-      this.db.connection.prepare("DELETE FROM research_orderbook_samples WHERE market = ? AND captured_at_ms < (SELECT MIN(captured_at_ms) FROM (SELECT captured_at_ms FROM research_orderbook_samples WHERE market = ? ORDER BY captured_at_ms DESC LIMIT ?))").run(market, market, this.maximumSamplesPerMarket);
+      if (trim) this.db.connection.prepare("DELETE FROM research_orderbook_samples WHERE market = ? AND captured_at_ms < (SELECT MIN(captured_at_ms) FROM (SELECT captured_at_ms FROM research_orderbook_samples WHERE market = ? ORDER BY captured_at_ms DESC LIMIT ?))").run(market, market, this.maximumSamplesPerMarket);
       return count;
     });
     return Object.freeze({ stored, rejected: samples.length - valid.length });
@@ -86,11 +102,12 @@ export class SqliteMarketMicrostructureStore {
   public appendTradeTicks(market: string, ticks: readonly StoredTradeTick[]): { readonly stored: number; readonly rejected: number } {
     checkMarket(market);
     const valid = ticks.filter(validTick);
+    const trim = this.trimDue(`t:${market}`);
     const stored = this.db.transaction(() => {
       let count = 0;
       const insert = this.db.connection.prepare("INSERT OR IGNORE INTO research_trade_ticks_v2 (market, traded_at_ms, price, volume, side) VALUES (?, ?, ?, ?, ?)");
       for (const t of valid) count += Number(insert.run(market, t.tradedAtMs, t.price, t.volume, t.side).changes ?? 0);
-      this.db.connection.prepare("DELETE FROM research_trade_ticks_v2 WHERE market = ? AND traded_at_ms < (SELECT MIN(traded_at_ms) FROM (SELECT traded_at_ms FROM research_trade_ticks_v2 WHERE market = ? ORDER BY traded_at_ms DESC LIMIT ?))").run(market, market, this.maximumTicksPerMarket);
+      if (trim) this.db.connection.prepare("DELETE FROM research_trade_ticks_v2 WHERE market = ? AND traded_at_ms < (SELECT MIN(traded_at_ms) FROM (SELECT traded_at_ms FROM research_trade_ticks_v2 WHERE market = ? ORDER BY traded_at_ms DESC LIMIT ?))").run(market, market, this.maximumTicksPerMarket);
       return count;
     });
     return Object.freeze({ stored, rejected: ticks.length - valid.length });
