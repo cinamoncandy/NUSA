@@ -107,3 +107,16 @@ entries:
       - { path: .aipos/work-orders/WO-OPS-20261217-MANIFEST-LATEST-LOOKUP.yaml }
       - { path: .aipos/nexus/measurements.jsonl }
     proof: "node -r ./tests/register-dist.cjs --test tests/research-manifest-latest.test.js; production before and after from /health eventLoopWorkTimings (runs 50075488862 and 50099958998)"
+  - id: absence-needs-a-reason-code
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [health, observability, closed-learning, display]
+    trigger: "A field or section is missing from /health or a readout for days and nobody can say whether it is a bug, a withdrawn value, or intended"
+    guidance: "Do not fill a zero or a guess. Publish a separate fixed state code that says why it is absent (not wired, not started, read failed, reporting, withdrawn as malformed), then read production. The closedLearningLoop section was absent for six days; the code said NOT_STARTED and the cause was the order path being off (COLLECT_ONLY), which is intended."
+    evidence:
+      - { path: apps/cloud/src/runtime.ts, pr: 3619 }
+      - { path: apps/cloud/src/closedLearningProductionRuntime.ts }
+      - { path: tests/cloud-runtime-liveness-health.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261218-CLOSED-LEARNING-LOOP-STATE.yaml }
+    proof: "node -r ./tests/register-dist.cjs --test tests/cloud-runtime-liveness-health.test.js; production /health closedLearningLoopState NOT_STARTED with runMode COLLECT_ONLY (diagnose run after release 03c55c63)"
