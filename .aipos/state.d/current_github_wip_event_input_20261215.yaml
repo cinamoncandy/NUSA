@@ -2,12 +2,11 @@ current_github_wip_event_input_20261215:
   work_order: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
   status: IN_PROGRESS
   branch: codex/wip-envelope-eventfile-20261215
-  base_commit: a593930d5199be68d2fd72650995f5551577b171
+  base_commit: e711221af2c6ad0e7e9f0f334e51f314ce3c95ea
   scope: "Read the encrypted request input from GITHUB_EVENT_PATH and retain the existing fail-closed status/mutation boundary."
-  validation: "After latest-main rebase: WIP/Lease tests 38/38 PASS; workflow authority map (58 workflows)/action pins, syntax, diff, AIPOS YAML (1028 files)/provenance/drift/conformance PASS. Synthetic encrypted status input retained byte-for-byte with mutation/preflight flags false and GET-only API mocks."
+  validation: "Source head 67b036f7db8ebf35849b0206c89e4dbf94536af1 after current-main e711221af2c6ad0e7e9f0f334e51f314ce3c95ea merge: WIP/Lease tests 38/38; runtime, portability, platform-independent tests, Android contract, workflow authority map/action pins, AIPOS YAML/provenance/drift/conformance, changed-file ESLint, syntax, and diff checks PASS. Synthetic encrypted status input round-tripped byte-for-byte with mutation/preflight false and GET-only mocks."
   pull_request: 3584
   pull_request_state: DRAFT
-  previous_head_ci: "PASS (run 49576187908 before latest-main rebase)"
-  latest_base_exact_head_ci: PENDING
-  next: "Await latest-base exact-head CI and independent review before marking the PR ready. No WIP/Lease workflow dispatch, configured key access, state write, or mutation enablement."
+  exact_head_ci: "PENDING for refreshed PR head; prior run 49576187908 validates only older head 4a2b1f723e38c9580aed0a99af74f082bec813d9."
+  next: "Publish latest-main merge and validation evidence, then obtain exact-head CI and independent review before marking the PR ready. No WIP/Lease workflow dispatch, configured key access, state write, or mutation enablement."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
