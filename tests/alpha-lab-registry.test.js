@@ -674,6 +674,7 @@ test("mutation checks detect removal of E1 missing-file, checkpoint-digest, and 
     try {
       const modulePath = path.join(root, "registry.js");
       fs.writeFileSync(modulePath, mutatedSource);
+      fs.copyFileSync(path.join(__dirname, "../scripts/alpha-lab/ai-research-record.js"), path.join(root, "ai-research-record.js"));
       const mutatedModule = require(modulePath);
       let detected = false;
       try { mutation.exercise(mutatedModule); } catch { detected = true; }
@@ -697,6 +698,7 @@ test("strict registry refuses filesystem access before opening when O_NOFOLLOW i
   const moduleDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-registry-no-follow-unavailable-"));
   const modulePath = path.join(moduleDirectory, "registry.js");
   fs.writeFileSync(modulePath, unsupportedSource);
+  fs.copyFileSync(path.join(__dirname, "../scripts/alpha-lab/ai-research-record.js"), path.join(moduleDirectory, "ai-research-record.js"));
   const unsupportedRegistry = require(modulePath);
   const originalOpen = fs.openSync;
   let openCalls = 0;

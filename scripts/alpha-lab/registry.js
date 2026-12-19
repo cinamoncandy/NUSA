@@ -7,6 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { validateAiResearchRecord } = require("./ai-research-record.js");
 
 const ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_REGISTRY = path.join(ROOT, "research/alpha-lab/registry/events.jsonl");
@@ -17,7 +18,7 @@ const HASH_RE = /^[a-f0-9]{64}$/;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LOOK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const MARKET_RE = /^KRW-[A-Z0-9]{1,12}$/;
-const ROW_TYPES = new Set(["REGISTERED", "VERDICT", "RETIRED"]);
+const ROW_TYPES = new Set(["REGISTERED", "VERDICT", "RETIRED", "AI_JUDGMENT"]);
 const RESULT_CODES = new Set(["PASS", "FAIL", "FAIL_EARLY", "NOT_INFORMATIVE", "NO_INFORMATION_YET"]);
 const TERMINAL_RESULTS = new Set(["PASS", "FAIL", "FAIL_EARLY"]);
 const FIXED_SIGNAL_LOOKBACKS = Object.freeze({
@@ -230,7 +231,7 @@ function validateHypothesis(value) {
 }
 
 function emptyState() {
-  return { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map() };
+  return { rows: [], hypotheses: new Map(), hashes: new Map(), semanticHashes: new Map(), aiJudgmentIdentities: new Map() };
 }
 
 function semanticHypothesisSha256(spec) {
@@ -265,9 +266,36 @@ function validateRowEnvelope(row, expectedSequence, previousHash) {
 function applyRow(state, row) {
   const previousRow = state.rows.at(-1);
   if (previousRow && row.recordedAtUtc < previousRow.recordedAtUtc) fail("REGISTRY_TIMESTAMP_REGRESSED");
-  const hypothesis = state.hypotheses.get(row.id);
   const payload = row.payload;
   if (!isRecord(payload)) fail("REGISTRY_PAYLOAD_INVALID");
+  if (row.rowType === "AI_JUDGMENT") {
+    const validation = validateAiResearchRecord(payload);
+    if (validation.status !== "VALID") fail(`AI_JUDGMENT_${validation.reasonCodes[0]}`);
+    const record = validation.record;
+    const hypothesis = state.hypotheses.get(record.hypothesisId);
+    if (!hypothesis) fail("AI_JUDGMENT_HYPOTHESIS_NOT_REGISTERED");
+    if (hypothesis.retired) fail("AI_JUDGMENT_HYPOTHESIS_RETIRED");
+    if (hypothesis.verdicts.length > 0) fail("AI_JUDGMENT_AFTER_OUTCOME");
+    if (record.observedAt !== row.recordedAtUtc) fail("AI_JUDGMENT_NOT_RECORDED_AT_OBSERVATION");
+
+    const identity = canonicalJson({
+      hypothesisId: record.hypothesisId,
+      modelId: record.modelId,
+      modelVersion: record.modelVersion,
+      observedAt: record.observedAt,
+      promptVersion: record.promptVersion,
+      inputHash: record.inputHash,
+    });
+    const recordHash = sha256(Buffer.from(canonicalJson(record), "utf8"));
+    const priorHash = state.aiJudgmentIdentities.get(identity);
+    if (priorHash !== undefined) fail(priorHash === recordHash ? "AI_JUDGMENT_DUPLICATE" : "AI_JUDGMENT_IDENTITY_CONFLICT");
+    const expectedId = `ai-${sha256(Buffer.from(identity, "utf8"))}`;
+    if (row.id !== expectedId) fail("AI_JUDGMENT_ID_INVALID");
+    state.aiJudgmentIdentities.set(identity, recordHash);
+    return;
+  }
+
+  const hypothesis = state.hypotheses.get(row.id);
   if (row.rowType === "REGISTERED") {
     if (hypothesis) fail("HYPOTHESIS_ID_DUPLICATE");
     const expectedKeys = ["alphaSpent", "firstEvaluableDate", "hold", "hypothesisSha256", "kContribution", "looks", "shortNameKo", "signal", "universe"];
@@ -630,6 +658,40 @@ function retireHypothesis(registryPath, id, reason, options = {}) {
   return appendRow(registryPath, "RETIRED", id, { reason }, options);
 }
 
+function recordAiResearchJudgment(registryPath, input, options = {}) {
+  const validation = validateAiResearchRecord(input);
+  if (validation.status !== "VALID") return validation;
+
+  const record = validation.record;
+  const state = readRegistry(registryPath, options.checkpointPath);
+  const hypothesis = state.hypotheses.get(record.hypothesisId);
+  if (!hypothesis) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["HYPOTHESIS_NOT_REGISTERED"]) });
+  if (hypothesis.retired) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["HYPOTHESIS_RETIRED"]) });
+  if (hypothesis.verdicts.length > 0) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["OUTCOME_ALREADY_RECORDED"]) });
+
+  const now = (options.now || (() => new Date()))();
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("REGISTRY_CLOCK_INVALID");
+  const recordedAtUtc = now.toISOString();
+  if (record.observedAt !== recordedAtUtc) {
+    return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["OBSERVED_AT_MUST_MATCH_RECORD_TIME"]) });
+  }
+
+  const identity = canonicalJson({
+    hypothesisId: record.hypothesisId,
+    modelId: record.modelId,
+    modelVersion: record.modelVersion,
+    observedAt: record.observedAt,
+    promptVersion: record.promptVersion,
+    inputHash: record.inputHash,
+  });
+  const id = `ai-${sha256(Buffer.from(identity, "utf8"))}`;
+  const row = appendRow(registryPath, "AI_JUDGMENT", id, record, {
+    ...options,
+    now: () => new Date(recordedAtUtc),
+  });
+  return Object.freeze({ status: "RECORDED", row });
+}
+
 function projectRegistry(state) {
   return [...state.hypotheses.values()].map((hypothesis) => ({
     id: hypothesis.id,
@@ -711,6 +773,7 @@ module.exports = {
   canonicalJson,
   projectRegistry,
   readRegistry,
+  recordAiResearchJudgment,
   registerHypothesis,
   retireHypothesis,
   recordVerdict,

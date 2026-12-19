@@ -13,6 +13,7 @@ function createSyntheticRoot(prefix: string): string {
   fs.mkdirSync(path.join(root, "scripts/alpha-lab"), { recursive: true });
   fs.mkdirSync(path.join(root, "research/alpha-lab/registry"), { recursive: true });
   fs.copyFileSync(path.resolve(process.cwd(), "scripts/alpha-lab/registry.js"), path.join(root, "scripts/alpha-lab/registry.js"));
+  fs.copyFileSync(path.resolve(process.cwd(), "scripts/alpha-lab/ai-research-record.js"), path.join(root, "scripts/alpha-lab/ai-research-record.js"));
   fs.copyFileSync(path.resolve(process.cwd(), "scripts/alpha-lab/status-export.js"), path.join(root, "scripts/alpha-lab/status-export.js"));
   return root;
 }
