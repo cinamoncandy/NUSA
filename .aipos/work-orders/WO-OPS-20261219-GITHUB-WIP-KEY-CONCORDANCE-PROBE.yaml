@@ -8,7 +8,7 @@ base_branch: main
 base_commit: 52386ad7152060974a1095d47dbbc466445ab0af
 implementation_branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
 pull_request: 3643
-implementation_head: b915ded0de3b4ae679d944ef8119b08a2634fbe9
+implementation_head: "Read the current exact source head from GitHub PR #3643 before review or dispatch."
 created: 2026-12-19
 owner_approval: >-
   2026-12-19: OWNER approved registering this separate work order; a one-time,
@@ -55,7 +55,7 @@ scope:
     - "Read exact state and marker refs, pin state commit/tree/blob reads to the captured state SHA, verify the marker is an ancestor, and re-read both refs before reporting."
     - "Reuse parseEncryptionKey and parseEncryptedState from the existing WIP/Lease library; never construct a state view or a receipt."
     - "A bounded response reader; exact allowlisted result of STATE_DECRYPTABLE, STATE_UNREADABLE, or FAIL_CLOSED; no key, plaintext, ciphertext, state details, or ref SHA output."
-    - "Synthetic tests for key match/mismatch, corrupt state, malformed/oversized API responses, missing refs, ancestry failure, ref drift, invalid invocation gates, API errors, GET-only behavior, and workflow secret/permission scope."
+    - "Synthetic tests for key match/mismatch, corrupt state, malformed/oversized API responses, missing/truncated tree completeness metadata, missing refs, ancestry failure, ref drift, invalid invocation gates, API errors, GET-only behavior, and workflow secret/permission scope."
   prohibited:
     - "Calling the existing mutating WIP/Lease workflow or job."
     - "Any claim, status receipt, state-ref or marker-ref write, bootstrap, migration, force update, or ref deletion."
@@ -108,5 +108,5 @@ verification:
   - git diff --check
 exact_head_ci: PENDING
 independent_review: PENDING_NON_AUTHOR
-next_action: "PR #3643 is Draft at b915ded0de3b4ae679d944ef8119b08a2634fbe9. Obtain exact-head CI plus a fresh non-author review. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
+next_action: "PR #3643 is Draft; GitHub is authoritative for its current head. Publish the strict tree-completeness hardening and obtain CI plus a fresh non-author review on the exact current head. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

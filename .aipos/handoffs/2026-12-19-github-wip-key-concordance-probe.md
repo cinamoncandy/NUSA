@@ -21,7 +21,7 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 
 ## Validation and review
 
-- node tests/github-wip-lease-key-concordance-probe.test.js: 33/33 PASS on Node 24.22.3.
+- node tests/github-wip-lease-key-concordance-probe.test.js: 35/35 PASS on Node 24.22.3.
 - node --check for the probe and its test: PASS.
 - Targeted ESLint for the probe and test: PASS (ESLint 9.39.5 installed temporarily outside the repository).
 - Preflight components check-runtime, repository portability, platform-independent tests, Android release contract, and workflow action pins: PASS. Workflow-authority map PASS (59 workflows); AIPOS provenance, drift, and cross-AI conformance PASS.
@@ -30,7 +30,7 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 - pnpm run preflight wrapper could not install missing workspace dependencies because the sandbox pnpm SQLite store cannot open its database. All individual preflight components were run directly; no dependency files in the repository were changed.
 - Current main helper blob was re-read from GitHub and matches the helper used by the focused tests byte-for-byte (blob SHA 54095a4422da4a8922a0bc6219f58e57e8172021).
 - Design draft received a fresh independent security review with no blocking, high, or medium findings. This is not the required implementation review.
-- Implementation review: pending a fresh non-author reviewer against the published exact PR head.
+- Implementation review: pending a fresh non-author reviewer against the exact PR head after the final hardening commit.
 - Required exact-head CI, including the existing public-market/PAPER validation workflow: pending.
 - Hosted probe: pending; only one run is authorized after the review and CI gates, and only after the owner verifies environment protections. The run must be separately approved by the configured non-owner environment reviewer. A result never implies a claim or migration.
 
@@ -38,10 +38,10 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 
 - Draft PR #3643: https://github.com/cinamoncandy/NUSA/pull/3643
 - Initial published head: b915ded0de3b4ae679d944ef8119b08a2634fbe9 (one commit directly on exact main 52386ad7152060974a1095d47dbbc466445ab0af).
-- The PR has exactly the six allowed files. This AIPOS reference update will advance the head once; use the resulting new head for both CI and independent review.
+- The PR has exactly the six allowed files. A final response-shape check found the probe should require tree.truncated === false; code and regressions now fail closed when that completeness flag is missing or true. Publish this hardening before requesting exact-head CI and review.
 
 ## Next permitted action
 
-Publish the PR-reference update, verify the new exact head, and obtain exact-head CI plus fresh independent review. Then verify environment protections directly and, if they remain valid, run the single approved read-only probe. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
+Publish the tree-completeness hardening and AIPOS record updates, verify the current PR head on GitHub, and obtain exact-head CI plus fresh independent review. Then verify environment protections directly and, if they remain valid, run the single approved read-only probe. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
 
 Safety remains PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY.

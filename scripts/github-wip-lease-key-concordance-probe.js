@@ -133,7 +133,7 @@ async function readAndValidateState(api, stateSha, markerSha, key, serverNow) {
 
   const treeResult = await api.requiredJson(`/git/trees/${commit.tree.sha}?recursive=1`);
   const entries = treeResult.value.tree;
-  if (!Array.isArray(entries) || treeResult.value.truncated === true || entries.length !== 1) failClosed();
+  if (!Array.isArray(entries) || treeResult.value.truncated !== false || entries.length !== 1) failClosed();
   const [entry] = entries;
   if (entry.path !== STATE_PATH || entry.type !== "blob" || entry.mode !== "100644" || !SHA.test(entry.sha ?? "")) failClosed();
 

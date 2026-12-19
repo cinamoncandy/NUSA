@@ -82,7 +82,7 @@ function fakeGitHub(options = {}) {
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/trees/${TREE_SHA}?recursive=1`) {
       const tree = options.malformedTree ? [] : [{ path: STATE_PATH, type: "blob", mode: "100644", sha: BLOB_SHA }];
-      return apiResponse({ tree, truncated: false });
+      return apiResponse({ tree, truncated: options.missingTruncated ? undefined : options.truncatedTree === true });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/blobs/${BLOB_SHA}`) {
       return apiResponse({ sha: BLOB_SHA, encoding: options.blobEncoding ?? "base64", content: blobContent });
@@ -145,6 +145,8 @@ test("missing refs, invalid ancestry, ref movement, and malformed trees fail clo
     ["state ref changes during probe", { driftState: true }],
     ["marker ref changes during probe", { driftMarker: true }],
     ["noncanonical tree", { malformedTree: true }],
+    ["truncated tree", { truncatedTree: true }],
+    ["missing tree completeness flag", { missingTruncated: true }],
     ["invalid blob encoding", { blobEncoding: "utf-8" }],
     ["oversized blob content", { blobContent: "x".repeat(MAX_ENCRYPTED_TEXT_BYTES * 2 + 1) }],
     ["oversized API response", { oversizedResponse: true }],
