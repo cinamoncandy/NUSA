@@ -1,0 +1,10 @@
+current_root_tsc_dedupe_20261219:
+  work_order: WO-OPS-20261219-ROOT-TSC-DEDUPE
+  status: IN_PROGRESS
+  priority: P2
+  issue: 2118
+  branch: codex/wo-ops-20261219-root-tsc-dedupe
+  base_main: 11657a7e7d978695d8cac51f7e119591e17f5412
+  baseline_ci: "50452126718: validation 165s; preflight 2s; typecheck 23s; build 22s. Root no-emit compile is repeated by build; one exact-main sample only."
+  next: "Use the existing build as the sole root TypeScript compile in CI and release:check; retain mobile no-emit typecheck, changed-test gate, coverage, safety, trade-path and release checks. Capture exact-head before/after timing and independent review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

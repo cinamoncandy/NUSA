@@ -1,0 +1,56 @@
+schema_version: 1
+id: WO-OPS-20261219-ROOT-TSC-DEDUPE
+title: "Remove the duplicate root TypeScript pass from CI and the release check"
+status: IN_PROGRESS
+priority: P2
+issue: 2118
+owner_request: "2026-12-19 OWNER P2 development-productivity directive: remove redundant checks/builds while retaining all required validation and measuring actual elapsed time."
+objective: "Avoid compiling the root TypeScript project twice in the canonical CI validation job and local release:check command, while keeping mobile typechecking, build output, changed-test execution, coverage, safety gates, and exact-head CI intact."
+architecture_impact:
+  acknowledged: true
+  analysis: "CI/package command composition only. No runtime, trading, risk, accounting, authority, dependency, or architecture changes; no new framework or harness. The existing build remains the single emitted root compilation and existing mobile tsc remains no-emit."
+scope:
+  - package.json
+  - .github/workflows/ci.yml
+  - tests/ci-efficiency.test.js
+  - .aipos/work-orders/WO-OPS-20261219-ROOT-TSC-DEDUPE.yaml
+  - .aipos/state.d/current_root_tsc_dedupe_20261219.yaml
+  - .aipos/handoffs/2026-12-19-root-tsc-dedupe.md
+change: "Pending implementation. Split out the existing mobile-only typecheck command; keep the general typecheck script checking both projects. In CI and release:check, use the existing build's root tsc compile once and run the mobile check separately. Preserve changed-test execution and all downstream validation."
+baseline:
+  main_sha: 11657a7e7d978695d8cac51f7e119591e17f5412
+  ci_run: 50452126718
+  ci_run_url: https://github.com/cinamoncandy/NUSA/actions/runs/50452126718
+  validation_job_seconds: 165
+  measured_steps_seconds:
+    preflight: 2
+    typecheck_root_and_mobile: 23
+    build_root_compile_and_changed_test_gate: 22
+  measurement_note: "GitHub Actions step timestamps from the successful CI run on exact main SHA; one before sample, not a trend. The 23-second Typecheck step included root and mobile checks; Build separately ran the root compiler."
+constraints:
+  - "Keep full `pnpm run typecheck` semantics for direct callers: root no-emit check plus mobile no-emit check."
+  - "Do not remove or weaken preflight, build, changed-test, coverage, security, safety, trade-path, Audit, Release, or exact-head requirements."
+  - "Keep the root project compiled with emit by the existing build before release-readiness checks."
+  - "Do not add dependencies, frameworks, workflows, caches, agents, or test harnesses."
+acceptance:
+  - "Canonical CI runs the root TypeScript compiler once, through the existing build, and still runs mobile TypeScript checking."
+  - "Local `release:check` runs preflight, the existing root build and changed-test gate, mobile typecheck, and release readiness; it no longer repeats root `tsc --noEmit`."
+  - "Regression tests pin the command composition and unchanged required CI gates."
+  - "After-change step/job timings are captured from exact-head CI and compared with the measured baseline without claiming a population trend."
+  - "Exact-head CI passes, including core trade integration tests and all coverage/safety companion checks."
+  - "A non-author independent validator reviews the exact PR head; no self-review or self-approval."
+verification_commands:
+  - "node --test tests/ci-efficiency.test.js"
+  - "pnpm run typecheck:mobile"
+  - "pnpm run validate:full"
+  - "git diff --check"
+  - "Exact-head GitHub Actions CI and required companion checks"
+validation:
+  status: BASELINE_CAPTURED
+  focused_tests: PENDING
+  local_validation: PENDING
+  exact_head_ci: PENDING
+  independent_validator: PENDING
+  measured_after: PENDING
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Validation composition only; no order, runtime, Risk, permission, lease-state, or production mutation changes."
+next_permitted_action: "Implement the bounded package/CI composition change, then run targeted tests, mobile typecheck, repository validation and exact-head CI; keep the PR draft until a non-author reviewer validates it."
