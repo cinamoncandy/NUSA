@@ -66,12 +66,12 @@ esac
   return tempRoot;
 }
 
-test("the extracted first gate executes the real helper against two audited-base reads and ignores an unavailable Worker", () => {
+test("the extracted first gate executes two audited-base reads without consulting the Worker", () => {
   const dir = setup();
   try {
-    const result = runBlock("Enforce authoritative release-control gate 1 from audited base", dir, { WORKER_DECISION: "UNAVAILABLE", GH_STUB_MAIN_SHA: BASE });
+    const result = runBlock("Enforce authoritative release-control gate 1 from audited base", dir, { WORKER_DECISION: "BLOCK", GH_STUB_MAIN_SHA: BASE });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /decision=CLEAR code=RELEASE_CONTROL_CLEAR worker=WORKER_UNREACHABLE/);
+    assert.match(result.stdout, /decision=CLEAR code=RELEASE_CONTROL_CLEAR\n/);
     const routes = fs.readFileSync(path.join(dir, "gh.log"), "utf8");
     assert.equal((routes.match(/contents\/config\/release-control\.json\?ref=/g) || []).length, 2);
     assert.match(routes, /contents\/scripts\/release-control-gate\.js\?ref=/);
@@ -88,7 +88,6 @@ test("the extracted authoritative gate fails closed if either audited-base contr
   const dir = setup();
   try {
     const result = runBlock("Enforce authoritative release-control gate 1 from audited base", dir, {
-      WORKER_DECISION: "UNAVAILABLE",
       GH_STUB_MAIN_SHA: BASE,
       GH_STUB_FAIL_CONFIG_READ: "true"
     });
@@ -99,19 +98,17 @@ test("the extracted authoritative gate fails closed if either audited-base contr
   }
 });
 
-test("the extracted gate rejects a moved main head and a validated Worker refusal", () => {
-  for (const [decision, mainSha, expectedCode] of [
-    ["UNAVAILABLE", "c".repeat(40), "STALE_BASE"],
-    ["BLOCK", BASE, "WORKER_DISAGREES_BLOCK"]
-  ]) {
-    const dir = setup();
-    try {
-      const result = runBlock("Enforce authoritative release-control gate 1 from audited base", dir, { WORKER_DECISION: decision, GH_STUB_MAIN_SHA: mainSha });
-      assert.equal(result.status, 1);
-      assert.match(result.stdout, new RegExp(`decision=BLOCK code=${expectedCode}`));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+test("the extracted gate rejects a moved main head", () => {
+  const dir = setup();
+  try {
+    const result = runBlock("Enforce authoritative release-control gate 1 from audited base", dir, {
+      WORKER_DECISION: "UNAVAILABLE",
+      GH_STUB_MAIN_SHA: "c".repeat(40)
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /decision=BLOCK code=STALE_BASE/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
