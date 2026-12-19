@@ -395,17 +395,20 @@ test("mock handoff across two real checkouts and processes", { skip: process.pla
 });
 
 test("rebase invalidates completed validation evidence, so a receiver cannot treat a check on the old head as current (review finding on PR 3609)", () => {
-  const base = nexus.createRun({ runId: "demo-run", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.js"], scopeDigest: digest(), lease: null, retryBudget: 2, steps: ["implement", "exact-head-ci", "merge"], now: T0 });
+  const base = nexus.createRun({ runId: "demo-run", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.js"], scopeDigest: digest(), lease: null, retryBudget: 2, steps: ["implement", "exact-head-ci", "exact_head_ci", "custom-proof", "merge"], now: T0 });
   const step = (record, id, now) => nexus.completeStep(nexus.beginStep(record, { stepId: id, key: `k-${id}`, now }).record, { stepId: id, key: `k-${id}`, now: now + 1 });
-  const done = step(step(base, "implement", T0 + 10), "exact-head-ci", T0 + 20);
-  const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 30 });
+  const done = step(step(step(step(base, "implement", T0 + 10), "exact-head-ci", T0 + 20), "exact_head_ci", T0 + 30), "custom-proof", T0 + 40);
+  const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 50 });
   assert.equal(nexus.nextStep(moved).id, "exact-head-ci", "the check on the old head is not current");
   assert.equal(moved.steps.find((s) => s.id === "implement").status, "DONE", "a step that only did work stays done");
-  assert.deepEqual(moved.rebases[0].invalidatedSteps, ["exact-head-ci"]);
-  const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 40 });
+  assert.deepEqual(moved.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci"]);
+  const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 60 });
   assert.equal(nexus.nextStep(nexus.acceptPacket(JSON.stringify(packet), null).record).id, "exact-head-ci", "the receiver starts at the check again");
-  const same = nexus.rebaseRun(done, { head: HEAD, branch: "claude/other", scopeDigest: digest(), reason: "branch rename only", now: T0 + 30 });
+  const same = nexus.rebaseRun(done, { head: HEAD, branch: "claude/other", scopeDigest: digest(), reason: "branch rename only", now: T0 + 70 });
   assert.equal(nexus.nextStep(same).id, "merge", "nothing moved, so the check is still current");
-  const named = nexus.rebaseRun(step(step(base, "implement", T0 + 10), "exact-head-ci", T0 + 20), { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 30, headBoundSteps: [] });
-  assert.equal(nexus.nextStep(named).id, "merge", "a caller that names no evidence step keeps them all");
+  const named = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 80, headBoundSteps: ["custom-proof"] });
+  assert.deepEqual(named.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci", "custom-proof"], "caller-named evidence extends automatic detection");
+  const emptyList = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 90, headBoundSteps: [] });
+  assert.deepEqual(emptyList.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci"], "an empty extension cannot disable automatic detection");
+  assert.equal(codeOf(() => nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 100, headBoundSteps: ["unknown-step"] })), "HEAD_BOUND_STEPS_INVALID");
 });
