@@ -37,4 +37,10 @@ NEXUS run `root-tsc-dedupe-20261219` records baseline and implementation as DONE
 
 Keep PR #3639 in draft. The immediate next action is to commit and push this exact-head CI evidence, rebase and rerun NEXUS verify and exact-head CI on the resulting PR head, then arrange fresh non-author validation. Do not approve or merge it.
 
+## Independent review follow-up
+
+- A fresh read-only review of PR #3639 head `1d28b13fb81cf2a29911c70cd955d62732d43a46` found one P2 gap at `tests/ci-efficiency.test.js`: the test required mobile typecheck and Build but did not reject a standalone root `pnpm run typecheck` step in the CI validation job.
+- Added a regression assertion that keeps `pnpm run typecheck:mobile` required and fails if the root no-emit command is reintroduced in that job. Focused `node --test tests/ci-efficiency.test.js` passes 4/4 and `git diff --check` passes on the local change.
+- The repair is not yet committed or pushed. NEXUS run `root-tsc-dedupe-review-fix-20261219` records the finding, implementation and focused test. Next: commit/push the test and this evidence update, run exact-head CI, then request a fresh review of the corrected head. Keep #3639 Draft; no approval or merge.
+
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.

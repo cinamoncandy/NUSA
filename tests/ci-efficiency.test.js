@@ -43,6 +43,13 @@ test("build and release checks compile the root once while preserving mobile typ
   assert.match(workflow, /- name: Mobile typecheck\n\s+run: pnpm run typecheck:mobile/);
   assert.ok(workflow.indexOf("- name: Preflight") < workflow.indexOf("- name: Mobile typecheck"), "Preflight must pass before Mobile typecheck");
   assert.ok(workflow.indexOf("- name: Mobile typecheck") < workflow.indexOf("- name: Build"), "Mobile typecheck must pass before Build");
+  const validation = workflow.split("\n  validation:\n")[1].split("\n  coverage-core:\n")[0];
+  assert.match(validation, /pnpm run typecheck:mobile/);
+  assert.doesNotMatch(
+    validation,
+    /\bpnpm run typecheck(?:\s|$)/,
+    "CI validation must not run the root no-emit typecheck separately from Build"
+  );
   assert.equal(pkg.scripts["typecheck:mobile"], "tsc -p apps/mobile/tsconfig.json --noEmit");
   assert.equal(pkg.scripts.typecheck, "tsc -p tsconfig.json --noEmit && pnpm run typecheck:mobile");
   assert.equal(pkg.scripts.build, "tsc -p tsconfig.json && node scripts/run-changed-tests-fast.js");
