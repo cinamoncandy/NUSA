@@ -55,6 +55,13 @@ function fakeGitHub(options = {}) {
   const calls = [];
   const stateBlobText = options.stateBlobText ?? ENCRYPTED_EMPTY_STATE;
   const blobContent = options.blobContent ?? Buffer.from(stateBlobText, "utf8").toString("base64");
+  const reply = (value, status = 200) => {
+    const result = apiResponse(value, status, !options.missingDate);
+    if (!options.invalidDate) return result;
+    const headers = new Headers(result.headers);
+    headers.set("date", "not-a-date");
+    return new Response(result.body, { status: result.status, headers });
+  };
   let stateRefReads = 0;
   let markerRefReads = 0;
   const fetchImpl = async (url, request = {}) => {
@@ -62,39 +69,40 @@ function fakeGitHub(options = {}) {
     const pathAndQuery = new URL(String(url)).pathname + new URL(String(url)).search;
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/ref/heads/${STATE_BRANCH}`) {
       stateRefReads += 1;
-      if (options.missingState) return apiResponse({ message: "not found" }, 404);
+      if (options.deniedApi) return reply({ message: "SYNTHETIC_DENIAL_BODY_SENTINEL" }, 403);
+      if (options.missingState) return reply({ message: "not found" }, 404);
       if (options.oversizedResponse) {
         return new Response(" ".repeat(MAX_API_RESPONSE_BYTES + 1), {
           headers: { date: new Date(SERVER_NOW).toUTCString() },
         });
       }
       const sha = options.driftState && stateRefReads > 1 ? "f".repeat(40) : STATE_SHA;
-      return apiResponse({ ref: `refs/heads/${STATE_BRANCH}`, object: { type: "commit", sha } });
+      return reply({ ref: `refs/heads/${STATE_BRANCH}`, object: { type: "commit", sha } });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/ref/heads/${BOOTSTRAP_MARKER_BRANCH}`) {
       markerRefReads += 1;
-      if (options.missingMarker) return apiResponse({ message: "not found" }, 404);
+      if (options.missingMarker) return reply({ message: "not found" }, 404);
       const sha = options.driftMarker && markerRefReads > 1 ? "0".repeat(40) : MARKER_SHA;
-      return apiResponse({ ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, object: { type: "commit", sha } });
+      return reply({ ref: `refs/heads/${BOOTSTRAP_MARKER_BRANCH}`, object: { type: "commit", sha } });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/commits/${STATE_SHA}`) {
-      return apiResponse({ sha: STATE_SHA, tree: { sha: TREE_SHA }, parents: [{ sha: PARENT_SHA }] });
+      return reply({ sha: STATE_SHA, tree: { sha: TREE_SHA }, parents: [{ sha: PARENT_SHA }] });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/trees/${TREE_SHA}?recursive=1`) {
       const tree = options.malformedTree ? [] : [{ path: STATE_PATH, type: "blob", mode: "100644", sha: BLOB_SHA }];
-      return apiResponse({
+      return reply({
         sha: options.missingTreeSha ? undefined : options.treeSha ?? TREE_SHA,
         tree,
         truncated: options.missingTruncated ? undefined : options.truncatedTree === true,
       });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/git/blobs/${BLOB_SHA}`) {
-      return apiResponse({ sha: BLOB_SHA, encoding: options.blobEncoding ?? "base64", content: blobContent });
+      return reply({ sha: BLOB_SHA, encoding: options.blobEncoding ?? "base64", content: blobContent });
     }
     if (pathAndQuery === `/repos/cinamoncandy/NUSA/compare/${MARKER_SHA}...${STATE_SHA}`) {
       const status = options.nonAncestor ? "behind" : "ahead";
       const mergeBaseSha = options.nonAncestor ? PARENT_SHA : MARKER_SHA;
-      return apiResponse({
+      return reply({
         status,
         base_commit: { sha: MARKER_SHA },
         merge_base_commit: { sha: mergeBaseSha },
@@ -214,6 +222,29 @@ test("timeouts and API failures produce no raw error output", async () => {
   const exitCode = await main(invocation(), throwingFetch, { write: (value) => { output.push(value); return true; } });
   assert.equal(exitCode, 1);
   assert.equal(output.join(""), "FAIL_CLOSED\n");
+});
+
+test("missing or invalid trusted Date headers and HTTP denial fail closed without exposing response details", async (t) => {
+  for (const [name, options] of [
+    ["missing Date header", { missingDate: true }],
+    ["invalid Date header", { invalidDate: true }],
+    ["GitHub API denial", { deniedApi: true }],
+  ]) {
+    await t.test(name, async () => {
+      const github = fakeGitHub(options);
+      const output = [];
+      const exitCode = await main(invocation(), github.fetchImpl, {
+        write: (value) => { output.push(value); return true; },
+      });
+      const text = output.join("");
+      assert.equal(exitCode, 1);
+      assert.equal(text, "FAIL_CLOSED\n");
+      assert.equal(text.includes("SYNTHETIC_DENIAL_BODY_SENTINEL"), false);
+      assert.equal(text.includes(KEY), false);
+      assert.ok(github.calls.length > 0);
+      assert.ok(github.calls.every((call) => call.method === "GET" && call.body === undefined));
+    });
+  }
 });
 
 test("workflow has no inputs, uses read-only permissions, and scopes the key to the final probe step", () => {
