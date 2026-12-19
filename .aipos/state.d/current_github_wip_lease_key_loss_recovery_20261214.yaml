@@ -1,6 +1,6 @@
 current_github_wip_lease_key_loss_recovery_20261214:
   work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
-  status: IN_PROGRESS
+  status: BLOCKED
   branch: codex/wip-key-loss-verified-at-20261215
   owner_record_update_branch: codex/wip-lease-recovery-owner-approval-20261219
   prior_pull_request: 3565
@@ -22,5 +22,7 @@ current_github_wip_lease_key_loss_recovery_20261214:
   independent_review: APPROVED_PR3580_HEAD
   workflow_failures: "Runs 50286421000 and 50294083687 both failed while decrypting/parsing the status request with ENCRYPTED_PAYLOAD_INVALID, before reading the state ref. Their Actions logs show NUSA_GITHUB_WIP_LEASE_ENABLED=false. The request could be malformed or encrypted with a different key; the failures do not identify which side is wrong and do not mutate the state." 
   latest_secret_updated_at: "2026-12-15T14:31:52Z (owner screenshot; metadata only)."
-  next: "Recover the exact key used by the completed migration from the original PowerShell process environment or protected backup. Do not reapply the key-loss migration: the current state commit is unsigned and the merged trusted-time guard will fail closed. Once the exact key is available, verify it locally without printing it, align the Actions environment secret only if required, prepare and dispatch status, and decrypt its receipt locally. Then enable mutation only for the approved research claim. If no key can be recovered, require a separately reviewed follow-up recovery design. Do not access market data or run experiments."
+  local_key_probe: "Owner-provided PowerShell output on 2026-12-19: the current process has no string in either NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY or $key (both length 0). prepare-request returned ENCRYPTION_KEY_INVALID before the GitHub API was called. This does not reveal or test the write-only GitHub secret against the persisted state."
+  current_secret_value: "Not readable from GitHub CLI/API; gh secret list exposes metadata only. Secret/state concordance remains unverified. No secret was changed by this check."
+  next: "Recover the exact key used by the completed migration from a protected backup. Do not reapply the key-loss migration: current state d3460f1250d1ae0cef5b876e5e548a6529fd07ab is unsigned and the merged trusted-time guard must fail closed. After restoring the exact key, validate format locally without printing it, perform a GET-only status read, and decrypt the receipt locally before any secret alignment, mutation enablement, or named claim. If no protected key copy exists, prepare a separately reviewed recovery design with independently verifiable timing/provenance. No claim, market-data access, or experiment until that gate is resolved."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

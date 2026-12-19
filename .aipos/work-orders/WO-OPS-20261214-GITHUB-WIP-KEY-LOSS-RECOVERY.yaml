@@ -1,6 +1,6 @@
 id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
 title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
-status: IN_PROGRESS
+status: BLOCKED
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
@@ -73,6 +73,7 @@ acceptance_criteria:
   - "Implementation PR #3580 is merged; its exact-head CI passed and a fresh non-author APPROVED review is recorded. Live recovery and the single named WIP/Lease claim are separately authorized on 2026-12-19 by the owner. First recover the exact current state key from a protected local environment or backup and use it only locally; set the Actions secret to that exact key if required, then prepare a fresh status envelope and decrypt the receipt locally. If the key is unrecoverable, stop: the current state commit is unsigned and the one-time migration cannot be safely repeated without a separately reviewed recovery design. No data access or experiments are authorized."
 validation:
   local_result: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37 passed; local CLI subprocess test blocked by sandbox spawnSync EPERM. Prior PR HEAD CI passed, but latest main had reverted the timestamp guard and this updated branch requires fresh exact-head CI and review."
+  latest_local_key_probe: "2026-12-19 owner-provided PowerShell output: both NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY and $key were absent (IsString=false, length=0). Local prepare-request returned ENCRYPTION_KEY_INVALID before any GitHub API request. No key value was printed or sent. This establishes that the current PowerShell session lacks the key; it does not establish whether the write-only GitHub Actions secret matches the state."
   preflight_wrapper: "Not completed; package preflight dependencies are unavailable in this isolated clone. Direct component checks listed above passed. Full AIPOS validation is blocked by sandbox child-process EPERM."
   commands:
     - node tests/github-wip-lease-key-loss-migration.test.js
@@ -81,4 +82,5 @@ validation:
     - pnpm run preflight
     - pnpm exec eslint scripts/github-wip-lease-key-loss-migration.js scripts/lib/github-wip-lease.js tests/github-wip-lease-key-loss-migration.test.js
     - git diff --check
+next: "Recover the exact current state key from a protected backup. GitHub Actions secrets are write-only; secret metadata cannot recover the value. If no protected copy exists, stop and prepare a separately reviewed recovery design with independently verifiable timing/provenance. Do not replace the secret, rerun migration against unsigned state d3460f1250d1ae0cef5b876e5e548a6529fd07ab, enable mutation, or issue the claim until a successful status read verifies key/state concordance. No market-data access or experiments are authorized."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
