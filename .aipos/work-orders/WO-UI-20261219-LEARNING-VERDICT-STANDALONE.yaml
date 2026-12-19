@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-UI-20261219-LEARNING-VERDICT-STANDALONE
+title: "Fix: the 학습 screen lost the server's loop verdict exactly when the learning loop has not started"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: owner said go ahead on showing the server's learning verdict on the 학습 screen; show real, unknown and unverified states clearly; no fake data."
+evidence:
+  measured: "Host readout after release 9e2cafeb: /health learningLoopVerdict = UNKNOWN, first broken transition DECISION, code DECISION_NONE; closedLearningLoopState = NOT_STARTED (runMode COLLECT_ONLY, order path off)."
+  cause: "runtime.ts sent the verdict only inside heartbeat.learningFunnel, and learningFunnelHeartbeat() returns nothing when the closed-learning loop has no ledger. The app builds its verdict line only from that funnel (buildLearningFunnel returns null without tested strategies). So with the order path off, the phone said nothing about why the loop is not running, while the server knew."
+scope:
+  - packages/contracts/src/personalPaperOperations.ts
+  - apps/cloud/src/runtime.ts
+  - apps/mobile/src/learningFunnelModel.ts
+  - apps/mobile/src/learningFunnelModel.test.ts
+  - apps/mobile/src/learningView.tsx
+  - apps/mobile/App.tsx
+  - tests/learning-loop-contract.test.js
+  - tests/mobile-learning-funnel.test.js
+change: "The heartbeat gains the optional field learningLoopVerdict (the same four fixed fields the funnel already carried), built by the same loopVerdictForApp(), independent of the ledger. The contract validates it (exactly four keys, verdict and wait from fixed lists, codes as upper-case identifiers) and drops a malformed one without touching other fields. The 학습 screen shows the verdict sentence under the hero only when there is no funnel (standaloneVerdictLine); with a funnel the funnel keeps its own line, so nothing is said twice. Read-only display: no new authority, no input to Risk, TradePermission or Research; unknown stays unknown (the sentence says the server could not judge)."
+verification: "root and mobile tsc; tests/learning-loop-contract.test.js, mobile-learning-funnel, personal-paper-operations, cloud-runtime wiring and screen-connection tests; learningFunnelModel unit tests (6); all mobile-*, learning-* and cloud-runtime-* test files: 1,174 pass, 0 fail; lint-mobile PASS. NOT verified: rendering on a device or emulator (type check, lint and model tests only)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only."

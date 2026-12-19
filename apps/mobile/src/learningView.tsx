@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { PaperShadowMonitorView } from "./paperShadowMonitorView";
 import { buildLearningScreen, splitHeroLines } from "./learningScreenModel";
-import { buildLearningFunnel } from "./learningFunnelModel";
+import { buildLearningFunnel, standaloneVerdictLine } from "./learningFunnelModel";
 import { LearningFunnel } from "./learningFunnel";
 import { AiShell } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
@@ -19,7 +19,7 @@ import { ImprovementCasesPanel } from "./improvementCasesPanel";
 import { IMPROVEMENT_CASES } from "./improvementCases.generated";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
-type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server heartbeat learningFunnel (display only); null when stale or absent. */ readonly learningFunnel?: unknown; /** Server heartbeat learningLoop (display only): measured numbers for the panels; null when absent. */ readonly learningLoop?: unknown; /** Server heartbeat orderBookStudy (display only): the pre-registered study result; null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only, untrusted); absent or malformed falls back to the built-in list. */ readonly studySchedule?: unknown; /** The server is healthy with no order path (COLLECT_ONLY): a paused loop is worded as the designed state. */ readonly collectOnly?: boolean; /** The already configured dashboard endpoint and its in-memory credential provider. */ readonly alphaLabBaseUrl?: string; readonly alphaLabCredentialProvider?: DashboardCredentialProvider };
+type Props = React.ComponentProps<typeof PaperShadowMonitorView> & { /** Server heartbeat learningFunnel (display only); null when stale or absent. */ readonly learningFunnel?: unknown; /** Server heartbeat learningLoopVerdict (display only); sent even without a funnel. */ readonly learningLoopVerdict?: unknown; /** Server heartbeat learningLoop (display only): measured numbers for the panels; null when absent. */ readonly learningLoop?: unknown; /** Server heartbeat orderBookStudy (display only): the pre-registered study result; null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only, untrusted); absent or malformed falls back to the built-in list. */ readonly studySchedule?: unknown; /** The server is healthy with no order path (COLLECT_ONLY): a paused loop is worded as the designed state. */ readonly collectOnly?: boolean; /** The already configured dashboard endpoint and its in-memory credential provider. */ readonly alphaLabBaseUrl?: string; readonly alphaLabCredentialProvider?: DashboardCredentialProvider };
 
 const NO_ALPHA_LAB_CREDENTIAL: DashboardCredentialProvider = async () => null;
 const INITIAL_ALPHA_LAB_STATUS: AlphaLabStatusLoadResult = Object.freeze({ status: "NOT_CONFIGURED", reason: "Lab 상태를 아직 불러오지 않았습니다." });
@@ -32,7 +32,7 @@ export function LearningView(props: Props) {
   const [details, setDetails] = useState(false);
   const [legacyOpen, setLegacyOpen] = useState(false);
   const reduced = useReducedMotion();
-  const { learningFunnel, learningLoop, orderBookStudy, studySchedule, collectOnly, alphaLabBaseUrl, alphaLabCredentialProvider, ...monitorProps } = props;
+  const { learningFunnel, learningLoopVerdict, learningLoop, orderBookStudy, studySchedule, collectOnly, alphaLabBaseUrl, alphaLabCredentialProvider, ...monitorProps } = props;
   const [alphaLabStatus, setAlphaLabStatus] = useState<AlphaLabStatusLoadResult>(INITIAL_ALPHA_LAB_STATUS);
   const [alphaLabRefreshing, setAlphaLabRefreshing] = useState(false);
   const alphaLabRequest = useRef(0);
@@ -56,6 +56,7 @@ export function LearningView(props: Props) {
   }, [monitorProps.onRefresh, refreshAlphaLab]);
   const model = buildLearningScreen(props.paper, { collectOnly: collectOnly === true });
   const funnel = buildLearningFunnel(learningFunnel);
+  const verdictOnly = standaloneVerdictLine(funnel, learningLoopVerdict);
   if (details) return <AiShell chip={plainScreenChip("LEARN")}><View style={styles.screen}>
     <Pressable accessibilityRole="button" onPress={() => setDetails(false)} style={styles.back} testID="learning-summary-back"><Text style={styles.backText}>‹ Lab 요약</Text></Pressable>
     <PaperShadowMonitorView {...monitorProps} embedded />
@@ -67,6 +68,7 @@ export function LearningView(props: Props) {
         <View style={styles.heroSphere} pointerEvents="none"><CornerSphere testID="lab-head-sphere" /></View>
       </View>
       {model.sub ? <Reveal index={1} reducedMotion={reduced}><Text style={styles.sub}>{model.sub}</Text></Reveal> : null}
+      {verdictOnly == null ? null : <Reveal index={2} reducedMotion={reduced}><Text style={styles.sub} testID="learning-loop-verdict-standalone">{verdictOnly}</Text></Reveal>}
     </>}
     <AlphaLabStatusPanel result={alphaLabStatus} refreshing={alphaLabRefreshing} onRefresh={() => { void refreshAlphaLab(); }} />
     <PressScale accessibilityRole="button" onPress={() => setDetails(true)} style={styles.fold} testID="learning-details">

@@ -474,6 +474,12 @@ export function startCloudRuntime(
       return { loopVerdict: Object.freeze({ verdict: v.verdict, firstBrokenTransition: v.firstBrokenTransition, firstBrokenCode: v.firstBrokenCode, cycleWaitingFor: v.cycleWaitingFor }) };
     } catch { return {}; }
   };
+  // Display only: the same verdict on its own. learningFunnel (which also carries it) is left out whenever the closed-learning loop has no ledger,
+  // which is exactly when the app most needs to say why (for example the order path is off), so the verdict is sent independently of it.
+  const learningLoopVerdictHeartbeat = (): { learningLoopVerdict?: PersonalPaperLearningLoopVerdict } => {
+    const { loopVerdict } = loopVerdictForApp();
+    return loopVerdict === undefined ? {} : { learningLoopVerdict: loopVerdict };
+  };
   // Display only: the Research funnel from the closed-learning loop status (meta-learning ledger). Integers only; a failing read is ignored.
   const learningFunnelHeartbeat = (): { learningFunnel?: PersonalPaperLearningFunnel } => {
     try {
@@ -541,7 +547,7 @@ export function startCloudRuntime(
     const research = researchProgress != null
       ? { researchCollection: researchProgress }
       : { researchCollectionState: researchSettings?.status === "DISABLED" ? "DISABLED" as const : researchSettings?.status === "INVALID" ? "INVALID" as const : "UNAVAILABLE" as const };
-    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
+    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopVerdictHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
   };
   const tokenVerifier = createSharedSecretTokenVerifier(config.dashboardToken, env);
   const durableRepository = snapshotRepository ?? (env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : createSnapshotRepository(config.cloudStateDbPath));
