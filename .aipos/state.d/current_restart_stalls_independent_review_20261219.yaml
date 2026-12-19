@@ -1,0 +1,10 @@
+current_restart_stalls_independent_review_20261219:
+  work_order: WO-OPS-20261219-VALIDATOR-REQUEST-RESTART-STALLS
+  status: COMPLETED
+  branch: codex/independent-review-20261219
+  authority_impact: none
+  review_result: "Codex non-author review recorded on merged PRs 3627 and 3628 with exact-file/line comments; PR 3629 copy and registry-to-mobile model inspected. No functional defect found."
+  verification: "TypeScript no-emit PASS; four targeted suites PASS 44/44 through a temporary TS source loader; old retention implementation fails the 30 ms regression at 46.06 ms; 10-batch SQLite comparison shows old/new trim SQL equivalent across two markets, two intervals, cap changes, and page boundaries; NEXUS registry validation PASS; exact-head CI PASS on all three reviewed heads; mobile CI PASS on PR 3629."
+  pending_evidence: "Registry independentVerification stays PENDING: no comparable profiler-disabled host measurement, no six-hour/24-hour normal-uptime reading, and no physical-device rendering check. Latest read-only diagnosis run 50491251949 sampled 2026-12-19 13:09:02 UTC and showed active since 2026-12-19 12:49:42 UTC with NRestarts=0; this does not match the scheduled expected timestamp 03:47:56 UTC and was under six hours. No new diagnosis dispatch or host mutation."
+  next: "After the owner-authorized 6-hour and 24-hour readings are available, re-check exact ActiveEnterTimestamp and stall counters, measure profiler cost separately, then decide whether the case can move from PENDING. Do not infer device rendering from CI."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
