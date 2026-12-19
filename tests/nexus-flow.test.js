@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 const flow = require("../scripts/nexus-flow");
+const runRecord = require("../scripts/lib/nexus-run");
 
 function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-flow-"));
@@ -87,6 +88,25 @@ test("bypass: deleting a guard file does not switch the guard off", () => {
       assert.equal(s.state.calls.length, 0);
     } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
   }
+});
+
+test("bypass: flow step refuses a valid lower-level run record without both guards before executing the command", () => {
+  const s = sandbox();
+  try {
+    const scope = ["src.txt"];
+    const scopeDigest = runRecord.scopeDigestOf(scope, (file) => fs.readFileSync(path.join(s.root, file), "utf8"));
+    const record = runRecord.createRun({
+      runId: "demo-run", workItem: "WO-T-1", branch: "claude/demo", head: "c".repeat(40), scope, scopeDigest,
+      lease: null, steps: ["build"], guards: [], now: Date.now(),
+    });
+    fs.mkdirSync(path.dirname(s.file(".json")), { recursive: true });
+    fs.writeFileSync(s.file(".json"), JSON.stringify(record));
+
+    const blocked = step(s, "build", "make", "all");
+    assert.deepEqual([blocked.exit, blocked.out.ran, blocked.out.code, blocked.out.missingGuards], [2, false, "FLOW_GUARDS_REQUIRED", ["budget", "loop"]]);
+    assert.equal(s.state.calls.length, 0, "the command is never reached without both execution guards");
+    assert.equal(runRecord.parseRecord(fs.readFileSync(s.file(".json"), "utf8")).steps[0].status, "PENDING");
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
 test("bypass: a hand-edited ledger or record is refused, not trusted", () => {
