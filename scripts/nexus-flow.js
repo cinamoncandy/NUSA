@@ -23,6 +23,7 @@ const crypto = require("node:crypto");
 const { spawnSync, execFileSync } = require("node:child_process");
 const yaml = require("js-yaml");
 const nexusRun = require("./nexus-run");
+const nexusRunRecord = require("./lib/nexus-run");
 const budgetLib = require("./lib/nexus-budget");
 const loopLib = require("./lib/nexus-loop");
 const contextLib = require("./lib/nexus-context");
@@ -80,6 +81,11 @@ function workspaceDigest(git) {
 function step(flags, command, o) {
   if (command.length === 0) return { exit: 1, out: { ok: false, code: "USAGE", message: "give the command after --" } };
   const key = flags.key ?? sha(command.join("\u0000")).slice(0, 16);
+  // `flow step` promises both execution guards. Lower-level `run init` can create an unguarded
+  // record, so reject it before a command runs instead of discovering missing ledgers afterward.
+  const record = nexusRunRecord.parseRecord(fs.readFileSync(runFile(o.root, flags.run, ".json"), "utf8"));
+  const missingGuards = ["budget", "loop"].filter((guard) => !record.guards.includes(guard));
+  if (missingGuards.length > 0) return { exit: 2, out: { ok: false, ran: false, code: "FLOW_GUARDS_REQUIRED", missingGuards } };
   const beginArgs = ["begin", "--run", flags.run, "--step", flags.step, "--key", key];
   if (flags["lease-view"] !== undefined) beginArgs.push("--lease-view", flags["lease-view"]);
   const begin = nexusRun.run(beginArgs, o);
