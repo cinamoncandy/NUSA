@@ -36,3 +36,15 @@ Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340c
 Complete local regression validation, push the latest-main merge head to PR #3580, and obtain fresh exact-head CI/review. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
+
+
+## 2026-12-19 — owner-authorized execution follow-up
+
+- Current main is `d1c17908ab465514b07b2c5c498fe1649a51a8b3`. PR #3580 is merged at `3b0fd20fadf749dd1ca7fd216a0e35f61e29e064`; its exact-head CI passed and non-author review was APPROVED. The stale “push PR #3580” next step is obsolete.
+- The repository owner explicitly approved updating the recovery owner record and proceeding through the official key recovery and WIP/Lease claim path, limited to `WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY` and branch `codex/wo-research-20261214-allkrw-dynamic-opportunity`. This does not authorize data access, collection, experiment/evaluation, PAPER operation, deployment, or trading.
+- Owner-provided terminal output reports migration from `833d4fcb27c2a71dc7a91381f031860d8e2cad84` to `d3460f1250d1ae0cef5b876e5e548a6529fd07ab`, with mutation disabled and zero claims/receipts. The environment-secret metadata screenshot reports update time `2026-12-15T14:31:52Z`. These values are user-provided and have not yet been independently re-read through the authenticated CLI.
+- Actions runs `50286421000` and `50294083687` both failed with `ENCRYPTED_PAYLOAD_INVALID` while opening the encrypted status request, before the state ref was read. The logged mutation variable was `false`; these failed status requests did not write the state. The failure establishes that the request encryption key and the environment secret did not match; it does not identify which one is stale. No key or plaintext state was exposed in the diagnostic.
+- In this Cloud session the injected `GH_TOKEN` is invalid. A GitHub CLI device-auth attempt was started for the repository owner, but CLI authentication is not yet available here. Do not paste or print any key. Use a fresh key only if the previous migration key cannot be recovered; bind the migration to the exact live state SHA, require the current activation preflight PASS, verify the encrypted read-back, replace the environment secret with that same key, and decrypt a successful status receipt locally before mutation is enabled for the authorized claim.
+- Next: complete authenticated state/marker read, reconcile the active key, successfully execute and decrypt `status`, then issue only the named claim. Leave data collection and economic evaluation blocked pending their separate run authorization and technical gates.
+
+Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
