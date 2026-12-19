@@ -117,7 +117,7 @@ entries:
     trigger: "Event-loop stalls with no work label that repeat for minutes after every restart, or a bounded-size table trimmed on every write"
     guidance: "Rule out causes by measurement first (disk by I/O wait, host by process CPU time during the stall), then profile the first minutes after start with the sampling profiler and fix the call it names. Never trim a capped table with NOT IN (SELECT ... LIMIT N) on a write path; find the boundary by one index walk and delete older rows."
     cycle:
-      finding: "After every restart about 100 stalls of 1 to 5.6 s, every 2 to 5 s for about ten minutes, all UNATTRIBUTED (release 9e99bbca: 78 stalls in 14 min, 115 by 22 min)."
+      finding: "After every restart about 100 stalls of 1 to 5.6 s, every 2 to 5 s for about ten minutes, all UNATTRIBUTED (release 9e99bbca: 78 stalls in 14 min; release 4d4f952c: 115 in 22.8 min)."
       cause: "Startup CPU profile: 533 s of 657 busy seconds in one SQLite call under backfillMarket and appendWithMaterial. The retention DELETE ... NOT IN (SELECT ... LIMIT 100000) rebuilt a 100,000-row set after each 200-candle page, and the backfill writes every page on each start. The write call also carried no work label."
       hypothesis: "Disk rejected (I/O wait 4 to 25 ms per stall), host rejected (77 of 77 stalls computing, CPU time equal to the stall), GC rejected (max 54 ms). So unlabelled synchronous code; the profiler then named the call."
       change: "PR 3627 added a bounded 20-minute startup CPU profile summary (observation only). PR 3628 finds the Nth-newest close time by one index walk and deletes only older rows (same kept set) and labels the backfill write GAP_FILL_WRITE."
