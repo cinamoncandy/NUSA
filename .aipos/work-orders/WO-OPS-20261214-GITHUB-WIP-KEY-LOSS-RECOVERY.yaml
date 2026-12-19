@@ -9,15 +9,15 @@ base_commit: b96dd635234f21eca84d718fe0966c841a992b32
 implementation_branch: codex/wip-key-loss-verified-at-20261215
 prior_pull_request: 3565
 pull_request: 3580
-implementation_head: "Draft PR #3580 on isolated branch; latest main b96dd635234f21eca84d718fe0966c841a992b32 merged into the previously published branch without force-push. See GitHub for authoritative current head."
+implementation_head: "PR #3580 merged at 3b0fd20fadf749dd1ca7fd216a0e35f61e29e064; implementation head 5b243970df65caa229a697bc810f529edad864c3."
 code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
-exact_head_ci: PENDING_MERGED_HEAD
-independent_review: PENDING_NON_AUTHOR
-owner_approval: "2026-12-14: OWNER approved key-loss migration implementation, tests, and review preparation; live execution, secret replacement, re-enable, and claim excluded. 2026-12-15: OWNER approved a 24-hour Codex-only local implementation exception for the timestamp guard, then explicitly approved remote branch publication and draft PR creation. Merge, secret change, migration execution, mutation enablement, and claim remain excluded."
+exact_head_ci: PASS_PR3580_HEAD
+independent_review: APPROVED_PR3580_HEAD
+owner_approval: "2026-12-14: OWNER approved key-loss migration implementation. 2026-12-15: OWNER approved the verified-at hardening, publication, and PR #3580; PR #3580 merged at 3b0fd20fadf749dd1ca7fd216a0e35f61e29e064 after exact-head CI and non-author approval. 2026-12-19: OWNER explicitly approved updating this owner record and proceeding through the official recovery/claim path, including environment-secret replacement and mutation enablement only as required to recover the key and issue a claim for WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY on codex/wo-research-20261214-allkrw-dynamic-opportunity. This does not authorize market-data access, collection, experiments, PAPER operation, deployment, or trading."
 objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
 architecture_impact:
   acknowledged: true
-  analysis: "One-time maintenance CLI for the existing GitHub WIP/Lease state path only. It adds no runtime service, scheduler, authority, or alternate coordination store. Existing state remains immutable history; mutation stays disabled after migration."
+  analysis: "One-time maintenance CLI for the existing GitHub WIP/Lease state path only. It adds no runtime service, scheduler, authority, or alternate coordination store. Existing ciphertext remains in history. Mutation defaults disabled; owner-authorized mutation is limited to the verified recovery and named claim path."
   references:
     - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
     - .aipos/decisions/ADR-OPS-20261214-WIP-LEASE-KEY-LOSS-RECOVERY.md
@@ -45,7 +45,7 @@ prohibited:
   - "deleting, resetting, force-updating, or re-bootstraping either coordination ref"
   - "changing branch protections or weakening environment approval"
   - "logging, committing, or printing any encryption key, plaintext state, lease details, or request payload"
-  - "enabling mutation after recovery or creating a live WIP claim"
+  - "enabling mutation before key/state concordance and a successful status read, or creating a claim outside the named owner-approved work item and branch"
   - cloudflare_api_or_worker_use
   - paper_or_live_trading_authority
 state_contract:
@@ -58,7 +58,7 @@ state_contract:
   key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key generated locally. The key is not stored by the script or repository. The old state key is not needed or used. The new key must replace the environment secret only after the exact new state has been read back and decrypted locally."
   idempotency: "Old receipts are unreadable and cannot be copied. The new key must be fresh and different from every previously used key, invalidating every pre-migration encrypted request. A retry is idempotent only for the exact previous state SHA and the directly created recovery child with matching encrypted provenance."
   state_semantics: "The new schema starts a distinct random epoch with generation 0, no active leases, and no receipts. Recovery provenance preserves the previous SHA, migration ID, and trusted migration time inside the encrypted state."
-  mutation_gate: "NUSA_GITHUB_WIP_LEASE_ENABLED is set to false before a state write and remains false. No claim is created by this work order."
+  mutation_gate: "The migration sets NUSA_GITHUB_WIP_LEASE_ENABLED=false before state writes. Keep it false until a locally decrypted status response verifies the recovered key and state; then enable only for the named owner-approved claim/renew/release operations, with preflight still PASS. No trading authority is created."
 acceptance_criteria:
   - "Plan mode performs no writes and reports only non-secret repository metadata."
   - "Apply mode runs a current PASS preflight and refuses an expected-head mismatch, malformed or missing marker, non-ancestor marker, noncanonical tree/envelope, missing/invalid GitHub signature verification metadata, or a lease-expiry window under 65 minutes from GitHub verified_at."
@@ -68,7 +68,7 @@ acceptance_criteria:
   - "Old-key request/state envelopes do not decrypt using the new key; no key or plaintext WIP details appear in API write payloads or output."
   - "Retries cannot create a second migration commit; a CAS conflict leaves the marker untouched and mutation disabled."
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
-  - "Before any integration, a follow-up change must receive exact-head CI and fresh non-author review; prior PR #3565 is closed/merged and its dismissed review is not evidence for this diff. No merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
+  - "Implementation PR #3580 is merged; its exact-head CI passed and a fresh non-author APPROVED review is recorded. Live recovery and the single named WIP/Lease claim are separately authorized on 2026-12-19 by the owner. Require the exact current state SHA, current preflight PASS, fresh-key apply/read-back, environment-secret concordance, and a successful decrypted status before claim. This remains coordination only and does not authorize market-data access or experiments."
 validation:
   local_result: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37 passed; local CLI subprocess test blocked by sandbox spawnSync EPERM. Prior PR HEAD CI passed, but latest main had reverted the timestamp guard and this updated branch requires fresh exact-head CI and review."
   preflight_wrapper: "Not completed; package preflight dependencies are unavailable in this isolated clone. Direct component checks listed above passed. Full AIPOS validation is blocked by sandbox child-process EPERM."
