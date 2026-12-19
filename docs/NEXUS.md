@@ -11,6 +11,8 @@ Entry point: `node scripts/nexus.js help` (each tool keeps its own arguments and
 
 A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`GUARD_MISSING`) and removing the guards from the record breaks its seal. Commands run outside `step` are not guarded.
 
+A `rebase` that moves the HEAD or the scope digest sends completed validation steps (a step id with a whole word `ci`, `verify`, `validate`, `test`, `check`, `audit`, `review` or `approval`, for example `exact-head-ci`) back to PENDING and lists them in the rebase entry as `invalidatedSteps`: a check on the old code is not evidence about the new code, and a receiver of a handoff starts at that check again. Steps that only did work (implement, merge, release) stay done.
+
 | Tool | Layer | What it does | Doc or test |
 |---|---|---|---|
 | `flow` | EXECUTION | start and step: the two-command path that applies every gate and records measurements | `tests/nexus-flow.test.js` |

@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261219-NEXUS-REBASE-EVIDENCE
+title: "Fix: a NEXUS rebase kept completed validation steps, so a receiver could rely on a check made on a different head"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: independent review finding on PR 3609 (Codex, reproduced) is still open; keep integrity."
+evidence:
+  finding: "Reproduction: mark an exact-head-ci step DONE at head h1, change the scoped source, rebase to h2, hand off. The receiver's resume gate passes at h2 and nextStep() skips the still-DONE CI step, so validation evidence from another code head is treated as current (scripts/lib/nexus-run.js rebaseRun)."
+scope:
+  - scripts/lib/nexus-run.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS.md
+change: "rebaseRun sends completed validation steps (id with a whole word ci, verify, validate, test, check, audit, review, approval) back to PENDING with attempts reset when the head or the scope digest changed, and lists them as invalidatedSteps in the rebase entry. Steps that only did work stay done. A caller may pass headBoundSteps to name the evidence steps itself. No record schema change (the rebase entry gains an optional field)."
+verification: "tests/nexus-run.test.js 25 pass (new regression: check then scoped edit, rebase, handoff, accept; the receiver starts at the check again; a rebase that moves nothing keeps it; a caller naming no evidence step keeps all). The new test fails on the old library. All 11 NEXUS test files pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Development tooling only; no runtime, order, risk or data path touched. Independent validation is not claimed."
