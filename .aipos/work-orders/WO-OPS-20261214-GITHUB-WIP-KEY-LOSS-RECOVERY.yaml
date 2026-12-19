@@ -45,6 +45,7 @@ prohibited:
   - "deleting, resetting, force-updating, or re-bootstraping either coordination ref"
   - "changing branch protections or weakening environment approval"
   - "logging, committing, or printing any encryption key, plaintext state, lease details, or request payload"
+  - "reapplying the one-time key-loss migration against its unsigned output commit or weakening the trusted-time guard"
   - "enabling mutation before key/state concordance and a successful status read, or creating a claim outside the named owner-approved work item and branch"
   - cloudflare_api_or_worker_use
   - paper_or_live_trading_authority
@@ -55,7 +56,7 @@ state_contract:
   recovery_state_schema: 3
   state_write: "A new state commit must be a fast-forward child of the exact expected current state SHA. The marker ref is read-only and must remain unchanged."
   expiration_guard: "GitHub REST Date minus commit.verification.verified_at must be at least 3,900,000 ms, and verification must be verified=true with reason=valid. Git author/committer dates are untrusted metadata and do not participate. Missing, malformed, future, or invalid verification metadata fails closed."
-  key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key generated locally. The key is not stored by the script or repository. The old state key is not needed or used. The new key must replace the environment secret only after the exact new state has been read back and decrypted locally."
+  key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key. The key is not stored by the script or repository. For recovery from the current migrated state, first recover and verify its existing key if possible. Do not repeat the key-loss migration against its unsigned output commit: the trusted verified_at guard must fail closed. If the key is unrecoverable, require a separately reviewed recovery design with independently verifiable timing/provenance before any further state write."
   idempotency: "Old receipts are unreadable and cannot be copied. The new key must be fresh and different from every previously used key, invalidating every pre-migration encrypted request. A retry is idempotent only for the exact previous state SHA and the directly created recovery child with matching encrypted provenance."
   state_semantics: "The new schema starts a distinct random epoch with generation 0, no active leases, and no receipts. Recovery provenance preserves the previous SHA, migration ID, and trusted migration time inside the encrypted state."
   mutation_gate: "The migration sets NUSA_GITHUB_WIP_LEASE_ENABLED=false before state writes. Keep it false until a locally decrypted status response verifies the recovered key and state; then enable only for the named owner-approved claim/renew/release operations, with preflight still PASS. No trading authority is created."
@@ -66,9 +67,10 @@ acceptance_criteria:
   - "State update is one non-force fast-forward commit whose sole parent is the expected SHA; the marker remains unchanged and the old ciphertext remains in history."
   - "The new state decrypts with the fresh key, uses schema v3 and a new epoch, carries exact encrypted recovery provenance, and contains no active leases or receipts."
   - "Old-key request/state envelopes do not decrypt using the new key; no key or plaintext WIP details appear in API write payloads or output."
+  - "A second migration is refused while the current state commit lacks verified=true/reason=valid/verified_at; no fallback to author or committer time is permitted."
   - "Retries cannot create a second migration commit; a CAS conflict leaves the marker untouched and mutation disabled."
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
-  - "Implementation PR #3580 is merged; its exact-head CI passed and a fresh non-author APPROVED review is recorded. Live recovery and the single named WIP/Lease claim are separately authorized on 2026-12-19 by the owner. Require the exact current state SHA, current preflight PASS, fresh-key apply/read-back, environment-secret concordance, and a successful decrypted status before claim. This remains coordination only and does not authorize market-data access or experiments."
+  - "Implementation PR #3580 is merged; its exact-head CI passed and a fresh non-author APPROVED review is recorded. Live recovery and the single named WIP/Lease claim are separately authorized on 2026-12-19 by the owner. First recover the exact current state key from a protected local environment or backup and use it only locally; set the Actions secret to that exact key if required, then prepare a fresh status envelope and decrypt the receipt locally. If the key is unrecoverable, stop: the current state commit is unsigned and the one-time migration cannot be safely repeated without a separately reviewed recovery design. No data access or experiments are authorized."
 validation:
   local_result: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37 passed; local CLI subprocess test blocked by sandbox spawnSync EPERM. Prior PR HEAD CI passed, but latest main had reverted the timestamp guard and this updated branch requires fresh exact-head CI and review."
   preflight_wrapper: "Not completed; package preflight dependencies are unavailable in this isolated clone. Direct component checks listed above passed. Full AIPOS validation is blocked by sandbox child-process EPERM."
