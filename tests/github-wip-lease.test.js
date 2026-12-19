@@ -478,9 +478,12 @@ test("Actions event request reader refuses malformed, missing, and oversized inp
   const eventDirectory = mkdtempSync(path.join(os.tmpdir(), "nusa-wip-event-invalid-"));
   const eventPath = path.join(eventDirectory, "event.json");
   try {
+    assert.throws(() => readRequestEnvelopeFromEvent(undefined), /EVENT_PATH_REQUIRED/);
     writeFileSync(eventPath, "{", { mode: 0o600 });
     assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /WORKFLOW_EVENT_INVALID/);
     writeFileSync(eventPath, JSON.stringify({ inputs: {} }), { mode: 0o600 });
+    assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /REQUEST_ENVELOPE_REQUIRED/);
+    writeFileSync(eventPath, JSON.stringify({ inputs: { request_envelope: "" } }), { mode: 0o600 });
     assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /REQUEST_ENVELOPE_REQUIRED/);
     writeFileSync(eventPath, JSON.stringify({ inputs: { request_envelope: "x".repeat(64 * 1024 + 1) } }), { mode: 0o600 });
     assert.throws(() => readRequestEnvelopeFromEvent(eventPath), /REQUEST_ENVELOPE_REQUIRED/);

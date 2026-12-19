@@ -1,7 +1,7 @@
 # GitHub WIP/Lease event-file input handoff
 
-Work order: `WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT`  
-Branch: `codex/wip-envelope-eventfile-20261215`  
+Work order: `WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT`
+Branch: `codex/wip-envelope-eventfile-20261215`
 Base `main`: `e711221af2c6ad0e7e9f0f334e51f314ce3c95ea`
 
 ## Change
