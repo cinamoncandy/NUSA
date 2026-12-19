@@ -2,7 +2,9 @@
 
 Work order: `WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT`
 Branch: `codex/wip-envelope-eventfile-20261215`
-Base `main`: `e711221af2c6ad0e7e9f0f334e51f314ce3c95ea`
+Base `main`: `2bd2b1435544b7cce78913934e11f63c46837a5f`
+Latest-main merge: `905330243e353add824f649ec53571fd848ce825`
+Implementation/test head: `5e999d0224f69b1869298ace1e886613af056ce7`
 
 ## Change
 
@@ -10,15 +12,15 @@ Removed direct `${{ inputs.request_envelope }}` assignment from the workflow env
 
 ## Verification
 
-- `node --test tests/github-wip-lease.test.js`: 38/38 passed.
+- `node --test tests/github-wip-lease.test.js` at `5e999d0`: 38/38 passed.
 - Synthetic encrypted `status` request recovered byte-for-byte from an Actions event fixture; mutation and preflight variables were `false`; mocked GitHub calls were GET-only; response remained encrypted.
-- Malformed, missing, and oversized event inputs fail closed.
-- After merging current main `e711221af2c6ad0e7e9f0f334e51f314ce3c95ea`, local source head `67b036f7db8ebf35849b0206c89e4dbf94536af1` passed WIP/Lease tests, workflow authority map, action pins, AIPOS YAML/provenance/drift/cross-AI conformance, runtime, portability, platform-independent tests, Android contract, changed-file ESLint, syntax, and `git diff --check`.
+- Missing event path, malformed JSON, missing/empty/oversized input fail closed.
+- After merging latest main `2bd2b1435544b7cce78913934e11f63c46837a5f`, implementation/test head `5e999d0224f69b1869298ace1e886613af056ce7` passed the focused tests (38/38), workflow authority map (58), action pins, strict AIPOS YAML parsing (1069 files), and `git diff --check`.
 - One ESLint unused import in the existing test file was removed; final changed-file lint is clean.
 
 ## Boundaries and next action
 
-No configured secret was read or printed. No GitHub WIP/Lease workflow dispatch, coordination-ref write, claim, secret/variable change, mutation enablement, or merge occurred. PR #3584 remains Draft. Prior exact-head CI run 49576187908 applies only to older head `4a2b1f723e38c9580aed0a99af74f082bec813d9`; fresh exact-head CI and independent review are pending after synchronizing with main.
+No configured secret was read or printed. No GitHub WIP/Lease workflow dispatch, coordination-ref write, claim, secret/variable change, mutation enablement, or merge occurred. PR #3584 remains Draft. Prior exact-head CI run 50250134531 applies only to old head `eb425cdbee6b52637abd3346ef805b657a334109`; fresh exact-head CI and independent review are pending after the latest-main update.
 
 Separately, read-only Deployment Convergence Receipt run 49578239288 passed for exact main `9d94550b44445fea0672b09546303504fcc045de`. This records runtime/distribution convergence only; release provenance remains `RELEASE_PROVENANCE_UNKNOWN` as designed.
 

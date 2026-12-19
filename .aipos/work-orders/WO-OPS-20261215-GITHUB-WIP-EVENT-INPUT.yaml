@@ -5,7 +5,7 @@ priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: e711221af2c6ad0e7e9f0f334e51f314ce3c95ea
+base_commit: 2bd2b1435544b7cce78913934e11f63c46837a5f
 implementation_branch: codex/wip-envelope-eventfile-20261215
 objective: "Remove direct workflow-expression interpolation of request_envelope and preserve the encrypted request through a structured Actions event-file read."
 architecture_impact:
@@ -38,12 +38,12 @@ acceptance_criteria:
   - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
   - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
 validation:
-  local_result: "After merging current main e711221af2c6ad0e7e9f0f334e51f314ce3c95ea, source head 67b036f7db8ebf35849b0206c89e4dbf94536af1 passed WIP/Lease focused tests 38/38; runtime, repository portability, platform-independent tests, Android release contract, workflow authority map (58 workflows), action pins, AIPOS YAML/provenance/drift/cross-AI conformance, JavaScript syntax, changed-file ESLint, and git diff checks. A synthetic encrypted status request round-tripped byte-for-byte from an Actions event fixture with mutation/preflight false and GET-only API calls."
-  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Prior exact-head CI run 49576187908 applies only to the older base/head and does not validate the refreshed PR. Exact-head CI and independent review remain pending; keep Draft."
+  local_result: "Merged origin/main 2bd2b1435544b7cce78913934e11f63c46837a5f at 905330243e353add824f649ec53571fd848ce825. Source/test commit 5e999d0224f69b1869298ace1e886613af056ce7 passed WIP/Lease tests 38/38, workflow authority map (58 workflows), workflow action pins, strict AIPOS YAML parsing (1069 files, no duplicate keys), and git diff --check. The encrypted status fixture round-tripped byte-for-byte with mutation/preflight false and GET-only mocked API calls. Added explicit missing-event-path and empty-envelope assertions."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Prior exact-head CI run 50250134531 passed only at old head eb425cdbee6b52637abd3346ef805b657a334109; the latest-main and test changes still need exact-head CI. Independent review for the updated head remains pending; keep Draft."
   commands:
     - node --test tests/github-wip-lease.test.js
     - node scripts/validate-aipos-yaml.js
     - node scripts/validate-workflow-authority-map.js
     - node scripts/validate-workflow-action-pins.js
-    - git diff --check
+    - git diff --check origin/main
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
