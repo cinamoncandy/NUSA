@@ -108,5 +108,5 @@ verification:
   - git diff --check
 exact_head_ci: PENDING
 independent_review: PENDING_NON_AUTHOR
-next_action: "PR #3643 is Draft; GitHub is authoritative for its current head. Publish the strict tree-completeness hardening and obtain CI plus a fresh non-author review on the exact current head. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
+next_action: "PR #3643 is Draft with the strict tree-completeness hardening. Obtain exact-head CI and a fresh non-author review at its current GitHub head. Then verify environment protections and run the one approved probe only through the separate non-owner environment reviewer gate."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

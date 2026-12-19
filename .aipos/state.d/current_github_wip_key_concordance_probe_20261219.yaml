@@ -15,5 +15,5 @@ current_github_wip_key_concordance_probe_20261219:
   independent_review: PENDING_NON_AUTHOR
   environment_protection_confirmation: PENDING_OWNER
   hosted_probe: PENDING_SINGLE_APPROVED_RUN
-  next: "Publish the strict tree-completeness hardening on Draft PR #3643, then obtain CI and fresh non-author review on the exact current PR head before the single read-only probe."
+  next: "At the exact current head of Draft PR #3643, obtain all required CI and a fresh non-author implementation review. Then verify the protected environment settings directly; only if confirmed may the owner dispatch the single read-only probe, which still requires the configured non-owner environment reviewer."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

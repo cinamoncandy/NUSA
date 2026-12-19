@@ -30,7 +30,7 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 - pnpm run preflight wrapper could not install missing workspace dependencies because the sandbox pnpm SQLite store cannot open its database. All individual preflight components were run directly; no dependency files in the repository were changed.
 - Current main helper blob was re-read from GitHub and matches the helper used by the focused tests byte-for-byte (blob SHA 54095a4422da4a8922a0bc6219f58e57e8172021).
 - Design draft received a fresh independent security review with no blocking, high, or medium findings. This is not the required implementation review.
-- Implementation review: pending a fresh non-author reviewer against the exact PR head after the final hardening commit.
+- Implementation review: pending a fresh non-author reviewer against the exact current PR head.
 - Required exact-head CI, including the existing public-market/PAPER validation workflow: pending.
 - Hosted probe: pending; only one run is authorized after the review and CI gates, and only after the owner verifies environment protections. The run must be separately approved by the configured non-owner environment reviewer. A result never implies a claim or migration.
 
@@ -38,10 +38,10 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 
 - Draft PR #3643: https://github.com/cinamoncandy/NUSA/pull/3643
 - Initial published head: b915ded0de3b4ae679d944ef8119b08a2634fbe9 (one commit directly on exact main 52386ad7152060974a1095d47dbbc466445ab0af).
-- The PR has exactly the six allowed files. A final response-shape check found the probe should require tree.truncated === false; code and regressions now fail closed when that completeness flag is missing or true. Publish this hardening before requesting exact-head CI and review.
+- The PR has exactly the six allowed files. The strict tree-completeness hardening is published at head `ebe3653c137247d771bdf2df8fa739bfb46bcec8`; the probe rejects missing or true `tree.truncated` metadata.
 
 ## Next permitted action
 
-Publish the tree-completeness hardening and AIPOS record updates, verify the current PR head on GitHub, and obtain exact-head CI plus fresh independent review. Then verify environment protections directly and, if they remain valid, run the single approved read-only probe. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
+Verify the current exact PR head on GitHub and obtain all required exact-head CI plus fresh independent review. Then verify the environment protections directly and, if they are confirmed, continue only through the one approved read-only probe and its separate non-owner environment reviewer gate. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
 
 Safety remains PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY.
