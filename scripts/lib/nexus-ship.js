@@ -21,6 +21,7 @@ const NO_AUDIT_GRACE_MS = 120_000; // an audit run for the head normally starts 
  *   audits: [{ id, status, conclusion, attempt }],// audit runs for this PR and head
  *   mainCi: { status, conclusion } | null,        // ci.yml push run of the merge commit (only read after merge)
  *   sinceCiMs: number | null,                     // time since the head's CI was first seen complete by this loop
+ *   releaseRunning: boolean,                      // a PAPER Host Release run is queued or in progress (its backup lasts about 15 minutes)
  * }
  * opts = { ready, rerunAudit, recover }
  */
@@ -44,6 +45,9 @@ function decide(state, opts = {}) {
     if (opts.rerunAudit && latestAudit.attempt === 1) return { action: "RERUN_AUDIT", reason: "AUDIT_FAILED_FIRST_ATTEMPT", runId: latestAudit.id };
     return { action: "STOP", reason: "AUDIT_FAILED" };
   }
+  // A merge moves protected main, and a host release that finds main moved after its backup is skipped (SKIPPED_MAIN_MOVED, 2026-12-19: the
+  // owner's 16-minute backup was wasted). While a release runs, nothing here marks a PR Ready or recovers one.
+  if (state.releaseRunning === true && (pr.draft || opts.recover) && latestAudit === null) return { action: "WAIT", reason: "RELEASE_IN_PROGRESS" };
   if (pr.draft) {
     if (!opts.ready) return { action: "STOP", reason: "NEEDS_READY" };
     if (state.sinceCiMs === null || state.sinceCiMs < SETTLE_MS) return { action: "WAIT", reason: "SETTLING" };

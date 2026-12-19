@@ -166,6 +166,20 @@ entries:
       - { path: .github/workflows/paper-host-release.yml }
       - { path: tests/nexus-ship.test.js }
     proof: "paper-host-release.yml step Require successful exact-source CI checks only ci.yml; ci.yml on main took 7 to 9 minutes (runs 50445254901, 50426239125, 50383847151) while the SHA was given 12 to 17 minutes after it completed"
+  - id: no-merge-while-host-release-runs
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release, main, merge, host]
+    trigger: "A PAPER Host Release run is queued or in progress and a PR could be marked Ready or merged"
+    guidance: "A host release checks after its backup (about 15 minutes) that protected main is still the released SHA; if anything merged meanwhile it ends as SKIPPED_MAIN_MOVED and the backup is wasted. While a release run is queued or in progress do not mark a PR Ready, recover one, or merge. Hold the PR until the release run completes, then merge, and give the owner the new SHA once ci.yml on main succeeds."
+    evidence:
+      - { path: scripts/lib/nexus-ship.js }
+      - { path: tests/nexus-ship.test.js }
+      - { path: .github/workflows/paper-host-release.yml }
+      - { path: .aipos/work-orders/WO-OPS-20261219-SHIP-RELEASE-FREEZE.yaml }
+    proof: "release run 50460806735 (SHA 5bef8b5f, backup 07:39 to 07:55 UTC) ended DEPLOYMENT_RESULT SKIPPED_MAIN_MOVED because PR 3638 merged at 07:54:29 UTC; node --test tests/nexus-ship.test.js (release-in-progress guard)"
   - id: absence-needs-a-reason-code
     kind: LESSON
     status: VERIFIED
