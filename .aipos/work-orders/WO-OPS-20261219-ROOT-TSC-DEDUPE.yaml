@@ -14,7 +14,7 @@ scope:
   - .github/workflows/ci.yml
   - tests/ci-efficiency.test.js
 scope_note: "NEXUS head-bound verification covers the changed package, workflow and regression test. AIPOS work-order/state/handoff records are evidence records and are kept outside this code verification scope so their result updates do not invalidate code checks."
-change: "Split out the existing mobile-only typecheck command; keep the general typecheck script checking both projects. In CI and release:check, use the existing build's root tsc compile once and run the mobile check separately. Preserve changed-test execution and all downstream validation. Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c is locally validated; no PR is open yet."
+change: "Split out the existing mobile-only typecheck command; keep the general typecheck script checking both projects. In CI and release:check, use the existing build's root tsc compile once and run the mobile check separately. Preserve changed-test execution and all downstream validation. Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c is in Draft PR #3639; first exact-head CI passed at 919c247496255dd5d685b7d18cab2d5764a03924."
 baseline:
   main_sha: 11657a7e7d978695d8cac51f7e119591e17f5412
   ci_run: 50452126718
@@ -49,16 +49,16 @@ verification_commands:
   - "git diff --check"
   - "Exact-head GitHub Actions CI and required companion checks"
 validation:
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_VALIDATOR
   focused_tests: "PASS 4/4: node --test tests/ci-efficiency.test.js on the implemented working diff."
   static_validation: "PASS at implementation commit abfbc26265c374e436cdd530bcecdfa49476773c: runtime, repository portability, platform-independent checks, Android release contract, AIPOS YAML/repository truth/drift/conformance, architecture/research/surfaces, AI and safety architecture/invariants/inputs, and git diff --check."
   local_typecheck: "PASS for node_modules/.bin/tsc -p apps/mobile/tsconfig.json --noEmit at implementation commit abfbc26265. pnpm run typecheck:mobile itself was refused because pnpm auto-triggered a workspace install and the configured global data directory is unavailable; no install or lockfile change occurred."
   local_validation: "PASS: direct equivalents for validate:full completed at abfbc26265c374e436cdd530bcecdfa49476773c. Focused regression tests 4/4 PASS; changed-test gate 1 file, 4/4 PASS; mobile TypeScript no-emit PASS; git diff --check PASS. NEXUS records a failed pnpm workspace auto-setup attempt followed by the successful guarded direct-equivalent validation."
-  local_build: "Not a separate pre-PR command in this work order; canonical exact-head CI's Build job runs the existing root emitted compile and changed-test gate. The workspace has only 135 MiB and about 4,060 free inodes, so no local emitted build is claimed."
-  exact_head_ci: NOT_STARTED
+  local_build: "No local emitted build is claimed because of workspace space limits. Canonical CI Build passed on the exact PR head in 15s and ran the existing root emitted compile plus changed-test gate."
+  exact_head_ci: "PASS on PR #3639 head 919c247496255dd5d685b7d18cab2d5764a03924: CI run 50468490788; all required companion checks passed. An AIPOS evidence commit will move the PR head and requires another exact-head run."
   independent_validator: PENDING
-  measured_after: "PENDING. Current main baseline only: CI run 50452126718, validation 165s (Typecheck 23s, Build 22s)."
+  measured_after: "One before/after sample. Baseline run 50452126718: validation 165s; preflight 2s; Typecheck 23s; Build 22s. After run 50468490788 on exact PR head 919c247496255dd5d685b7d18cab2d5764a03924: workflow 8m total (09:03:15–09:11:15 UTC); validation 107s; preflight 2s; mobile typecheck 5s; Build 15s; test 3s. The relevant sequential Typecheck+Build portion was 20s vs 45s in the baseline, and validation job was 58s shorter. Not a p50/p95 or population trend. Coverage: core shards 4:14/5:09/5:06/6:17, aggregate 1:29, UI/E2E 1:57. All required companions passed."
   nexus_predecessor_run: "root-tsc-dedupe-20261219 remains preserved at integrated HEAD 0253d5f0cb39c940319b7537fa6594db93747c78; verify FAILED after two attempts. Its retry history was not edited."
-  nexus_continuation_run: "root-tsc-dedupe-continuation-20261219 is the owner-authorized successor after integrating latest main and recording the task-local pnpm refusal. Its verify step passed on implementation commit abfbc26265c374e436cdd530bcecdfa49476773c on the second attempt; the AIPOS evidence update requires a NEXUS rebase and verify on its resulting HEAD before publication."
+  nexus_continuation_run: "root-tsc-dedupe-continuation-20261219 is the owner-authorized successor after integrating latest main and recording the task-local pnpm refusal. Its verify and exact-head-ci steps passed on PR head 919c247496255dd5d685b7d18cab2d5764a03924 (CI 50468490788). This evidence update changes HEAD, so rebase and rerun verify and exact-head-ci on the resulting PR head. independent-validator remains pending."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Validation composition only; no order, runtime, Risk, permission, lease-state, or production mutation changes."
-next_permitted_action: "Commit the local validation evidence, rebase and rerun NEXUS verify on the resulting HEAD, then push and open a Draft PR. Require exact-head CI and fresh non-author validation; record after-change timing from that CI run and do not claim savings before measurement."
+next_permitted_action: "Commit and push this exact-head CI evidence, rebase and rerun NEXUS verify and exact-head CI on the resulting PR head. Keep PR #3639 in draft until a fresh non-author independent validator reviews it; do not approve or merge."

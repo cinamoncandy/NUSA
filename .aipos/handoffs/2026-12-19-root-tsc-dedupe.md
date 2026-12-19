@@ -4,7 +4,8 @@
 
 - Work order: `WO-OPS-20261219-ROOT-TSC-DEDUPE` (related to Issue #2118).
 - Branch: `codex/wo-ops-20261219-root-tsc-dedupe`; current main `9e2cafeb2ce0af9d56c771b61da1f78256f256a4` is integrated at branch sync commit `0253d5f0cb39c940319b7537fa6594db93747c78`.
-- Implementation commit `abfbc26265c374e436cdd530bcecdfa49476773c` contains the package/CI/test diff. It is on the local branch and descends from the existing remote claim commit `b4c614f7b6fc6e2be7957eea6d6adb56cfcfa2e7`; it has not been pushed yet.
+- Implementation commit `abfbc26265c374e436cdd530bcecdfa49476773c` contains the package/CI/test diff. Evidence commit `919c247496255dd5d685b7d18cab2d5764a03924` is pushed to the task branch and is the initial PR head.
+- Draft PR [#3639](https://github.com/cinamoncandy/NUSA/pull/3639) targets `main` at `9e2cafeb2ce0af9d56c771b61da1f78256f256a4`. Its exact-head CI and required companion checks passed on `919c247496255dd5d685b7d18cab2d5764a03924`; no independent review, approval, or merge has occurred.
 - Issue #2118 remains OPEN with HOLD. The owner's follow-up explicitly authorizes only this P2 duplicate-check slice; the issue and its label remain unchanged.
 - No WIP/Lease state, trading runtime, order path, risk rule, authority, or production service was changed.
 
@@ -25,12 +26,15 @@
 - The predecessor NEXUS run `root-tsc-dedupe-20261219` remains immutable with `verify FAILED:2`; no attempt was reset. The owner-authorized successor `root-tsc-dedupe-continuation-20261219` recorded a failed `pnpm run` attempt caused by automatic workspace setup targeting the unavailable global pnpm data directory, then passed the direct-equivalent validation on implementation commit `abfbc26265`.
 - Local mobile TypeScript check passed using `node_modules/.bin/tsc` directly. `pnpm run typecheck:mobile` attempted an automatic workspace install and failed at the unavailable global pnpm data directory; no install or lockfile changes occurred.
 - No dependency installation, lockfile change, or emitted root build is claimed locally. Canonical CI Build must prove the emitted root compile and changed-test gate. The workspace had about 135 MiB and 4,060 free inodes at the last measurement.
-- Exact-head CI has not started; independent validation and after-change CI timing are pending.
+- Exact-head CI run [50468490788](https://github.com/cinamoncandy/NUSA/actions/runs/50468490788) passed on PR head `919c247496255dd5d685b7d18cab2d5764a03924`. Validation took 107s; Preflight 2s; Mobile typecheck 5s; Build 15s; test 3s. All four core coverage shards passed (4:14, 5:09, 5:06, 6:17), coverage aggregation 1:29, and UI/E2E coverage 1:57.
+- Companion checks passed on the same head: Actual PAPER runtime 4:24, read-only broker verification 1:11, restricted capability guard 59s, readiness 52s, activation rehearsal 1:04, Android release configuration 2:02, and read-only CI bridge 9s. Two optional causal checks were skipped by their workflow conditions.
+- One before/after sample only: the baseline validation job took 165s with Typecheck 23s and Build 22s (45s combined); the after run took 107s with mobile typecheck 5s and Build 15s (20s combined). The measured validation job was 58s shorter. This is not a p50/p95 or a population trend.
+- Exact-head CI is complete for the initial PR head. The AIPOS evidence update will move the PR head and requires another exact-head CI run. Independent validation remains pending; the PR stays draft.
 
 ## NEXUS and next action
 
-NEXUS run `root-tsc-dedupe-20261219` records baseline and implementation as DONE and `verify` as FAILED after two attempts. It remains unchanged. Owner-authorized successor `root-tsc-dedupe-continuation-20261219` cites it; its first verify attempt recorded pnpm's auto-install refusal and its second passed the equivalent direct checks on `abfbc26265c374e436cdd530bcecdfa49476773c`. Updating AIPOS evidence changes HEAD, so the successor must rebase and verify that resulting HEAD before publication.
+NEXUS run `root-tsc-dedupe-20261219` records baseline and implementation as DONE and `verify` as FAILED after two attempts. It remains unchanged. Owner-authorized successor `root-tsc-dedupe-continuation-20261219` cites it; local `verify` and exact-head CI passed at `919c247496255dd5d685b7d18cab2d5764a03924` (CI run 50468490788). The new evidence commit changes HEAD, so rebase the successor, rerun guarded verify and exact-head CI, then keep the independent-validator step pending until a fresh non-author session reviews PR #3639.
 
-Commit the validation record, rebase and rerun NEXUS verification on that exact HEAD, then push and open a Draft PR. Obtain exact-head CI and fresh non-author review. Capture after-change timing from exact-head CI before claiming a productivity gain. Keep the PR in draft until the independent validator has reviewed it; do not approve or merge it.
+Keep PR #3639 in draft. The immediate next action is to commit and push this exact-head CI evidence, rebase and rerun NEXUS verify and exact-head CI on the resulting PR head, then arrange fresh non-author validation. Do not approve or merge it.
 
 Safety remains `PAPER_ONLY`, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY`.

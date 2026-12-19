@@ -1,15 +1,15 @@
 current_root_tsc_dedupe_20261219:
   work_order: WO-OPS-20261219-ROOT-TSC-DEDUPE
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_VALIDATOR
   priority: P2
   issue: 2118
   branch: codex/wo-ops-20261219-root-tsc-dedupe
   base_main: 9e2cafeb2ce0af9d56c771b61da1f78256f256a4
   branch_sync_commit: 0253d5f0cb39c940319b7537fa6594db93747c78
   baseline_ci: "50452126718: validation 165s; preflight 2s; typecheck 23s; build 22s. Root no-emit compile is repeated by build; one exact-main sample only."
-  implementation: "Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c contains the package, CI and regression-test change. Mobile TypeScript no-emit, full direct validation equivalents, focused regression 4/4, changed-test gate 1 file/4 tests, and diff check passed. Exact-head CI/PR/independent review remain pending."
-  blocker: "The predecessor NEXUS run root-tsc-dedupe-20261219 remains FAILED after two attempts and was not edited. The owner-authorized successor root-tsc-dedupe-continuation-20261219 cites it; the successor recorded a pnpm workspace auto-setup failure followed by passing direct-equivalent verification. Latest main is integrated. The worktree has limited space for a local emitted build; canonical CI Build is required evidence."
+  implementation: "Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c contains the package, CI and regression-test change. Draft PR #3639 is at head 919c247496255dd5d685b7d18cab2d5764a03924. Local mobile TypeScript, full direct validation equivalents, focused regression 4/4, changed-test gate 1 file/4 tests, and diff check passed. Exact-head CI run 50468490788 and required companions passed at that head; independent review remains pending."
+  blocker: "No fresh non-author independent validator is available in this session; PR #3639 remains Draft. The first exact-head CI passed on head 919c247496255dd5d685b7d18cab2d5764a03924. This AIPOS evidence commit will move the PR head, so rerun verify and exact-head CI before stopping. The predecessor NEXUS run root-tsc-dedupe-20261219 remains FAILED after two attempts and was not edited; its owner-authorized successor is in use."
   issue_hold: "Issue #2118 remains OPEN/HOLD. The owner's follow-up explicitly authorizes only this P2 duplicate-check slice; the issue itself and its broader scope are unchanged."
-  measurement: "Main CI baseline 50452126718: validation 165s; Typecheck 23s; Build 22s. No after measurement or exact-head CI yet."
-  next: "Commit the refreshed evidence, rebase/reverify the successor on the resulting HEAD, then push and open a Draft PR for exact-head CI and fresh non-author validation. Capture after-change timing from exact-head CI before claiming a productivity gain."
+  measurement: "One before/after sample: baseline CI 50452126718 validation 165s, Typecheck 23s, Build 22s; exact-head PR CI 50468490788 validation 107s, mobile typecheck 5s, Build 15s, test 3s. All required coverage and companion checks passed. The validation job was 58s shorter; no p50/p95 or population trend claimed."
+  next: "Commit and push this exact-head CI evidence, rebase and rerun NEXUS verify and exact-head CI on the resulting PR head. Keep PR #3639 draft until a fresh non-author validator reviews it; do not approve or merge."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
