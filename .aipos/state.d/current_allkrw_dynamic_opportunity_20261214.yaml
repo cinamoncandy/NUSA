@@ -1,0 +1,51 @@
+current_allkrw_dynamic_opportunity_20261214:
+  status: SIGNAL_ADAPTER_SYNTHETIC_VALIDATED_DATA_SCOPE_BLOCKED
+  work_order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+  branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
+  base_main: b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a
+  pull_request:
+    number: 3574
+    state: OPEN_DRAFT
+    reviewed_source_head: 8696dc048742a884f04519708f5be8cecb2403b8
+  candidate_scope:
+    strategies: [M0, M1, M2, M3]
+    cadence: hourly_utc
+    primary_exit: fixed_60m_only
+    alternate_exits: not_frozen_not_pass_eligible
+  prior_result_reuse:
+    broad_universe_discovery: NO_CANDIDATE; exploratory_only
+    historical_allkrw_holdouts: seen_or_spent; not_reused
+  implementation:
+    signal_adapter: scripts/alpha-lab/dynamic-opportunity-signals.js
+    synthetic_tests: tests/dynamic-opportunity-signals.test.js
+    preregistration: docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY.md
+    behavior: "Pure point-in-time M0-M3 rank only; complete universe required; fails closed on incomplete/stale/future features; no order, fill, Risk, or PAPER authority."
+  validation:
+    focused_synthetic_test: PASS_AT_905e495d9c9ae1660e60c6143d29187235d2f770
+    javascript_syntax: PASS
+    git_diff_check: PASS
+    python_work_order_yaml_parse: PASS
+    aipos_architecture_drift: PASS
+    work_order_index: PASS
+    research_architecture_guard: PASS
+    repository_js_yaml_validator: BLOCKED_MISSING_JS_YAML
+  data_access:
+    market_values: NOT_ACCESSED
+    collection_or_aggregation: NOT_AUTHORIZED
+    experiment: NOT_RUN
+    status: BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL
+  independent_review:
+    initially_reviewed_head: 72fc57ae8c2528bc3b782cef1ca86fcc3893613c
+    status: PASS_SCOPED_SYNTHETIC_REVIEW
+    reviewed_head: 905e495d9c9ae1660e60c6143d29187235d2f770
+    findings: []
+    limitation: "Read-only exact-head technical review only; not a formal GitHub review, Audit, Release, owner data authorization, or profitability evidence."
+  ci: "The repository CI failure on prior PR head dd5ca867c27143985d897c206ca013456df7ffb3 was a false name collision: the research adapter function declaration rankOpportunities was miscounted as a caller of Autopilot opportunityPlanner.ts#rankOpportunities. Renamed it to rankDynamicOpportunity; an exact standalone run of the repository detector now reports zero stale/undeclared debt entries. Focused synthetic tests, syntax, diff checks, preflight components and AIPOS guards pass. Full local build was unavailable because pnpm could not open its SQLite store and registry fetch failed. CI at source head 8696dc048742a884f04519708f5be8cecb2403b8 is in progress; the current PR head must be read from GitHub. Actual PAPER artifacts/logs remain unopened."
+  data_collection_work_order: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET; status=READY_FOR_REVIEW; AUTHOR_PLAN_ONLY
+  next: "Check exact-head CI and independent review on the current GitHub PR head; no fetch, storage, aggregation, outcome read or experiment until exact run implementation, independent review, retention approval and a separate OWNER run authorization are recorded."
+  safety:
+    PAPER_ONLY: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    FAIL_CLOSED: true

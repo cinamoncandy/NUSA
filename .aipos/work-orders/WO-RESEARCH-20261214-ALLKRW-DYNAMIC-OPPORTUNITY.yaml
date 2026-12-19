@@ -1,0 +1,72 @@
+schema_version: 1
+id: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+title: "Research M0-M3 dynamic opportunity ranking across Upbit KRW markets"
+status: IN_PROGRESS
+created: 2026-12-14
+assignee: codex
+reviewer: claude
+implementation_branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
+owner_request: "2026-12-14: develop and independently validate a dynamic opportunity-selection strategy over Upbit KRW markets; prioritize M0-M3; reuse existing data collection, Alpha Lab, Alpha Gauntlet and execution contracts; preserve NO_ELIGIBLE_STRATEGY, PAPER_ONLY, ZERO_AUTHORITY and FAIL_CLOSED."
+objective: "Establish whether a point-in-time all-KRW opportunity ranker has net economic value versus the existing fixed-market and cash benchmarks under equal costs and executable timing. No strategy is eligible until independently validated on a separately authorized, untouched evaluation span."
+scope:
+  - "Review existing broad-universe and ALLKRW candidate/results and record candidate overlap without rerunning spent experiments."
+  - "Write docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY.md freezing M0-M3 feature definitions, cadence, ranking, and primary exit before any outcome read; record the separate exit family and data-scope questions that remain unresolved."
+  - "scripts/alpha-lab/dynamic-opportunity-signals.js and tests/dynamic-opportunity-signals.test.js: a pure strategy-specific signal adapter and synthetic regressions, only because existing candidate interfaces do not expose these four exact signals. Reuse existing Alpha Lab/Alpha Gauntlet evaluation, ledger, execution-cost and verification contracts. No duplicate backtester, order book, ledger, or scanner platform."
+  - "Use current collection interfaces only after the data gate below is separately approved; do not alter or increase collection load in this work order."
+  - "Compare M0-M3 against cash and the fixed-market benchmark under matched markets, times, capital constraints, and costs; report non-trading, missing data, unfilled, and zero-variance states separately."
+  - ".aipos/state.d/current_allkrw_dynamic_opportunity_20261214.yaml and .aipos/handoffs/2026-12-14-allkrw-dynamic-opportunity.md."
+not_changed:
+  - "No production scanner, runtime, order path, Risk, TradePermission, capital allocation, market subscription, collector retention, or operational host change."
+  - "No order activation, PAPER strategy promotion, LIVE authority, or deployment."
+  - "No access to sealed/blind data, Actual PAPER artifacts, or market outcome values before the applicable preregistration and data authorization."
+  - "No reuse of spent historical/holdout outcomes as confirmation; historical discovery is labeled exploratory."
+  - "No new evaluation engine or research platform."
+data_gate:
+  status: "BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL"
+  required_before_any_market_value_access:
+    - "Owner-recorded approval naming the exact source/artifact, markets/universe, UTC dates, timeframe, provenance, and permitted operation (read, collect, aggregate, or experiment)."
+    - "Independent review of the frozen preregistration and its non-overlapping evaluation plan."
+    - "Verified point-in-time market membership including delisted markets, or an explicit FAIL_CLOSED/INSUFFICIENT result if membership cannot be reconstructed."
+    - "Verified quote/candle availability, completeness and availability-time rules; no interpolation or silent zero fill."
+    - "Exact UTC evaluation dates and frozen exit/holding family, test count, and statistical pass rule recorded before the first outcome read."
+  current_authority: "This work order authorizes candidate specification and synthetic-only implementation/verification. It does not authorize market-data retrieval, aggregation, value access, or experiments."
+design_constraints:
+  - "M0-M3 are separate preregistered hypotheses; count all candidate/exit variants in multiplicity correction. No post hoc threshold tuning."
+  - "Signal time is after a fully closed UTC observation; same-close execution is forbidden. Preserve UNFILLED/NO_NEXT_OBSERVATION where no later executable observation exists."
+  - "Use existing execution-cost floor and fee/spread/slippage contract; no duplicate cost deduction. Report gross, net, notional return and account NAV return distinctly."
+  - "Only the existing registered eligibility gates may qualify a strategy. Missing statistical prerequisites, PIT universe, execution evidence, or benchmarks yield NOT_ELIGIBLE/INSUFFICIENT, never PASS."
+  - "Do not interpret synthetic rank reversals or historical discovery results as actual-market profitability evidence."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: none
+acceptance:
+  - "M0-M3 signal formulas, ranking, hourly UTC cadence, and a single primary fixed 60-minute time exit are frozen before any market outcome access; alternate exits remain non-primary until separately frozen and included in multiplicity."
+  - "Candidate adapter uses the existing research evaluation path and carries version/data provenance without weakening existing gates."
+  - "Synthetic tests cover deterministic M0-M3 scores, ties, future-feature refusal, incomplete point-in-time universe, missing features, and no-opportunity abstention. Existing execution contracts remain the source of fill/cost behavior; this adapter creates no fill."
+  - "Independent exact-head validator and required CI complete before any result is called validated."
+  - "Any data access proceeds only under an explicit recorded data-scope authorization; otherwise stop at design/synthetic scope."
+  - "A candidate is handed to MAIN only with net results, equal-condition cash/fixed-market comparisons, risk/uncertainty, OOS/forward evidence, exact code/data versions, and independent validator decision."
+validation:
+  - "node --test tests/dynamic-opportunity-signals.test.js (synthetic-only)."
+  - "node --check scripts/alpha-lab/dynamic-opportunity-signals.js and git diff --check."
+  - "Python safe_load parse of this work order; node scripts/validate-aipos-drift.js; node scripts/aipos-work-order-index.js --check; node scripts/validate-research-architecture.js."
+  - "Existing Alpha Lab/Alpha Gauntlet validators and required repository CI on exact HEAD."
+  - "No market-data experiment is authorized by this work order."
+progress_2026_12_14_synthetic_signal_contract: >-
+  Created this work-order-named branch from main@b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a and added a draft preregistration plus a pure M0-M3 point-in-time ranker and synthetic regression file. The ranker enforces a complete 20+ market universe, exact-hour features available at decision time, no future/stale features, fixed tie order and abstention; it emits research ranks only and creates no fills/orders. Focused Node test command, JS syntax, diff check, Python YAML parse, AIPOS drift, work-order index and research architecture guard passed. The repository YAML validator could not run because js-yaml is absent. Alternative exits, exact evaluation dates, statistical pass rule, exact source and owner data-scope authorization remain unresolved. No market values, external market data, sealed data or Actual PAPER evidence were accessed; no profitability claim is made.
+progress_2026_12_14_independent_review: >-
+  Independent read-only review on PR #3574 head 72fc57ae8c2528bc3b782cef1ca86fcc3893613c found one P1: ATR14h could include the current breakout hour; and two P2 findings: M3 synthetic coverage did not show liquidity moving a rank, and the upstream feature producer still needs an independently verified window/availability contract. Corrected M2 ATR to use only the preceding 14 completed hours, added a liquidity rank-changing synthetic case, and recorded the upstream producer gate. Re-review and exact-head CI are pending. No market data was accessed.
+progress_2026_12_14_remediation_validation: >-
+  On source commit 9fa6599683fe3267d476c4044b5d472cb63b92e4, the focused synthetic ranker test exits 0; JavaScript syntax, diff check, Python parsing of both AIPOS YAML files, architecture/AIPOS drift, work-order index, and research architecture guard pass. This exact head has been pushed to Draft PR #3574; its CI and independent re-review are pending. The adapter still consumes precomputed features, so the upstream feature-builder proof remains a required pre-data gate.
+
+progress_2026_12_14_exact_head_review: >-
+  Independent read-only exact-head review of PR #3574 source commit 905e495d9c9ae1660e60c6143d29187235d2f770 passed for the scoped synthetic ranker/preregistration with no P0/P1/P2 findings. This is not a formal GitHub review, Audit, Release, data authorization, or profitability evidence. CI at that exact head had four successful workflows; CI and Actual PAPER Public-Market Runtime Evidence remained in progress. No Actual PAPER artifacts/logs were opened and no market values were accessed.
+
+progress_2026_12_14_ci_name_collision_fix: >-
+  On PR head dd5ca867c27143985d897c206ca013456df7ffb3, CI coverage-core-0 failed because the static export-call detector matched the research adapter's distinct declaration `rankOpportunities` as a production caller of the unrelated Autopilot export `opportunityPlanner.ts#rankOpportunities`. Renamed the research-only API and its test imports to `rankDynamicOpportunity`. The focused synthetic suite, syntax check, diff check, and a standalone execution of the exact detector algorithm now pass; detector result has zero stale or undeclared debt entries. `pnpm run build` could not start locally because pnpm reported an SQLite store error and registry fetch failure; individual preflight components (runtime, portability, platform-independent tests, Android release contract, AIPOS drift, work-order index, research architecture guard, Python YAML parse) passed. Exact-head CI must confirm. No market data was accessed.
