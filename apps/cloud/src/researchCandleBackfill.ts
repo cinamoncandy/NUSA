@@ -66,6 +66,8 @@ export interface BackfillStore {
   append(market: string, intervalMs: number, candles: readonly StoredResearchCandle[]): number;
   read?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number) => readonly StoredResearchCandle[];
   hasMaterialCoverage?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string) => boolean;
+  /** Optional: still-bounded runs of closes the exchange itself showed as having no candle (see ResearchCandleAbsence). */
+  listAbsence?: (market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number) => readonly ResearchCandleAbsence[];
   appendWithMaterial?: (market: string, intervalMs: number, candles: readonly StoredResearchCandle[], material: { readonly source: string; readonly sourceFingerprint: string; readonly evidenceFingerprintSha256: string; readonly missingBuckets: number; readonly incompleteBuckets: number; readonly rejectedObservations: number }) => number;
 }
 
@@ -117,6 +119,20 @@ function recordPage(store: BackfillStore, market: string, raw: unknown, toIso: s
   return eventLoopWorkTracker == null ? append() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", append);
 }
 
+/** Pure: every minute close in [fromClose, toClose] is a stored candle or inside an absence run. One sweep over both lists, no per-minute search. */
+export function everyMinuteAccountedFor(candles: readonly StoredResearchCandle[], absences: readonly Pick<ResearchCandleAbsence, "firstAbsentCloseMs" | "lastAbsentCloseMs">[], fromClose: number, toClose: number): boolean {
+  const runs = [...absences].sort((a, b) => a.firstAbsentCloseMs - b.firstAbsentCloseMs);
+  let candleIndex = 0; let runIndex = 0;
+  for (let close = fromClose; close <= toClose; close += MINUTE_MS) {
+    while (candleIndex < candles.length && candles[candleIndex]!.closeTimeMs < close) candleIndex += 1;
+    if (candleIndex < candles.length && candles[candleIndex]!.closeTimeMs === close) continue;
+    while (runIndex < runs.length && runs[runIndex]!.lastAbsentCloseMs < close) runIndex += 1;
+    if (runIndex < runs.length && runs[runIndex]!.firstAbsentCloseMs <= close) continue;
+    return false;
+  }
+  return true;
+}
+
 /** Pages between full-window receipt proofs while paging (the proof also runs on the page that reaches the goal). */
 export const RECEIPT_CHECK_EVERY_PAGES = 20;
 
@@ -148,8 +164,12 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     // are timed under RESEARCH_RECEIPT_VERIFY so /health shows whether they are the long reads. Behaviour is unchanged.
     const verifyRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", work);
     const candles = verifyRead(() => store.read!(market, MINUTE_MS, targetStart, anchor));
-    return candles.length === expectedCandles && candles.every((candle, index) => candle.closeTimeMs === targetStart + index * MINUTE_MS)
-      && verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    const everyMinuteStored = candles.length === expectedCandles && candles.every((candle, index) => candle.closeTimeMs === targetStart + index * MINUTE_MS);
+    // A minute the exchange has no candle for (nobody traded) can never be stored. Before 2026-12-19 any such minute made this proof fail for good, so a
+    // market with a single quiet minute in the 45 days never completed and every restart paged through the whole window again (about 500 s of event loop,
+    // 1,600 requests). A minute counts as accounted for when it is stored or lies inside a still-bounded, exchange-confirmed absence run.
+    if (!everyMinuteStored && !(store.listAbsence != null && everyMinuteAccountedFor(candles, verifyRead(() => store.listAbsence!(market, MINUTE_MS, targetStart, anchor)), targetStart, anchor))) return false;
+    return verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
   while (pages < maxPages) {
