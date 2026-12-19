@@ -140,6 +140,32 @@ entries:
       - { path: .aipos/work-orders/WO-OPS-20261218-CANDLE-RETENTION-TRIM.yaml }
       - { path: .aipos/work-orders/WO-OPS-20261218-STARTUP-CPU-PROFILE.yaml }
     proof: "node -r ./tests/register-dist.cjs --test tests/research-candle-retention.test.js tests/cloud-startup-cpu-profiler.test.js; production before and after from the startup CPU profile and stall summary (diagnose runs after releases 4d4f952c and 6d88cef1, 2026-12-18)"
+  - id: never-toggle-draft-after-ci-completes
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release-path, audit, delivery, draft, ready]
+    trigger: "A PR head has just finished CI and the release path has not merged it yet, or an audit run failed in its first seconds"
+    guidance: "After the CI of a head completes, an audit run named audit:<pr>:<ci run>:<head> starts by itself within seconds. Do not convert to draft or press Ready then: a draft toggle during the audit fails its re-verify step. Look for that audit run first. Only if none exists after about two minutes, recover with one draft toggle. A new head after an automatic merge of main restarts the wait for that head."
+    evidence:
+      - { path: scripts/lib/nexus-ship.js }
+      - { path: tests/nexus-ship.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261219-NEXUS-SHIP.yaml }
+    proof: "node --test tests/nexus-ship.test.js (replay of PR 3632); audit runs 50425082874 (PR 3632) and 50444329380 (PR 3633) failed at their re-verify step within seconds of a draft toggle and passed on one rerun, adding about 20 minutes each to a median lead time of 11 minutes"
+  - id: release-sha-needs-only-main-ci
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release, delivery, ci, waiting]
+    trigger: "A PR has merged and the owner is waiting for the host release SHA"
+    guidance: "A host release only requires a successful ci.yml run for the exact SHA, which finishes about 8 minutes after the merge. Give the SHA when that run succeeds. Do not wait for the other main checks (Android build, soak, dispatch), which finish 10 to 30 minutes later and are not release inputs. Batch fixes into one release when they are ready within the same hour."
+    evidence:
+      - { path: scripts/nexus-ship.js }
+      - { path: .github/workflows/paper-host-release.yml }
+      - { path: tests/nexus-ship.test.js }
+    proof: "paper-host-release.yml step Require successful exact-source CI checks only ci.yml; ci.yml on main took 7 to 9 minutes (runs 50445254901, 50426239125, 50383847151) while the SHA was given 12 to 17 minutes after it completed"
   - id: absence-needs-a-reason-code
     kind: LESSON
     status: VERIFIED

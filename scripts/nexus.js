@@ -20,6 +20,7 @@ const TOOLS = Object.freeze({
   dream: { script: "nexus-dream.js", layer: "OPTIMIZER", about: "failures to UNVERIFIED candidates (never applied)" },
   "release-check": { script: "nexus-release-check.js", layer: "ASSURANCE", about: "did a host release run get the intended SOURCE_SHA" },
   "release-need": { script: "nexus-release-need.js", layer: "ASSURANCE", about: "would a host release change what the server runs, or only move the SHA (advisory)" },
+  ship: { script: "nexus-ship.js", layer: "EXECUTION", about: "wait for a PR to merge through the release path and print the release SHA (Ready on request, never merges)" },
   metrics: { script: "nexus-metrics.js", layer: "ASSURANCE", about: "delivery time and CI failure numbers for PRs" },
 });
 
