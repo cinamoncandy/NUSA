@@ -374,3 +374,54 @@ test("the full-window receipt proof runs every few pages and on the goal page, n
   await backfillMarket({ market: MARKET, targetSpanMs: span, nowMs: NOW, store: counting, sleep: async () => undefined, fetchPage: ex.fetchPage });
   assert.ok(proofs <= Math.ceil(10 / RECEIPT_CHECK_EVERY_PAGES) + 2, `proof ran ${proofs} times`);
 });
+
+// A market with quiet minutes (nobody traded) must still reach COMPLETE, so a restart does not page through the whole window again.
+const { everyMinuteAccountedFor } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+function quietExchange(quietStarts) {
+  const calls = [];
+  const fetchPage = async (market, toIso) => {
+    calls.push(toIso);
+    const upper = toIso === undefined ? ANCHOR + M : Date.parse(`${toIso}Z`);
+    const out = [];
+    for (let start = upper - M; start >= ANCHOR - 24 * 3_600_000 && out.length < BACKFILL_PAGE_SIZE; start -= M) if (!quietStarts.has(start)) out.push(candle(start, 1000 + ((start / M) % 7)));
+    return out;
+  };
+  return { fetchPage, calls };
+}
+
+test("every minute is accounted for when it is stored or inside an absence run, and a single unexplained minute is not", () => {
+  const stored = (k) => ({ closeTimeMs: 100 * M + k * M, open: 1, high: 1, low: 1, close: 1 });
+  const candles = [0, 1, 2, 6, 7].map(stored); // closes 100..102 and 106..107; 103..105 are missing
+  const run = { firstAbsentCloseMs: 103 * M, lastAbsentCloseMs: 105 * M };
+  assert.equal(everyMinuteAccountedFor(candles, [run], 100 * M, 107 * M), true);
+  assert.equal(everyMinuteAccountedFor(candles, [], 100 * M, 107 * M), false);
+  assert.equal(everyMinuteAccountedFor(candles, [{ firstAbsentCloseMs: 103 * M, lastAbsentCloseMs: 104 * M }], 100 * M, 107 * M), false, "one minute of the gap is not covered");
+  assert.equal(everyMinuteAccountedFor(candles, [run, { firstAbsentCloseMs: 50 * M, lastAbsentCloseMs: 60 * M }], 100 * M, 107 * M), true, "runs outside the window and out of order do not matter");
+  assert.equal(everyMinuteAccountedFor(candles, [run], 100 * M, 108 * M), false, "a minute after the last candle that nothing explains");
+});
+
+test("a market with exchange-confirmed quiet minutes completes without any request, where it used to page the whole window again", async () => {
+  const store = newStore();
+  const quiet = new Set([60, 61, 62, 100].map((k) => ANCHOR - k * M - M)); // closes ANCHOR-k*M have no candle upstream
+  const ex = quietExchange(quiet);
+  const first = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: ex.fetchPage });
+  assert.equal(first.status, "INCOMPLETE", "until the quiet minutes are confirmed absent, the receipt proof cannot complete");
+  const gap = await fillRecentGaps({ market: MARKET, windowMs: 3 * 3_600_000 + M, nowMs: NOW, store, fetchPage: ex.fetchPage, sleep: async () => undefined });
+  assert.ok(gap.confirmedAbsent >= 4 || gap.absentConfirmedInWindow >= 4, "the quiet minutes are recorded as exchange-confirmed");
+  const calls = [];
+  const second = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: async (...args) => { calls.push(args); return []; } });
+  assert.equal(second.status, "COMPLETE");
+  assert.equal(calls.length, 0, "no request: the stored candles with receipts plus the confirmed absences prove the window");
+  assert.equal(second.pages, 0);
+});
+
+test("a missing minute that nothing explains still blocks completion, so lost data is never declared complete", async () => {
+  const store = newStore();
+  const ex = quietExchange(new Set());
+  await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: ex.fetchPage });
+  const victim = ANCHOR - 50 * M; // our own loss: delete one stored candle directly
+  store.db?.connection?.prepare?.("DELETE FROM research_closed_candles WHERE close_time_ms = ?").run(victim);
+  const calls = [];
+  const again = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: async (...args) => { calls.push(args); return []; } });
+  assert.notEqual(again.status, "COMPLETE");
+});
