@@ -34,8 +34,14 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 - Required exact-head CI, including the existing public-market/PAPER validation workflow: pending.
 - Hosted probe: pending; only one run is authorized after the review and CI gates, and only after the owner verifies environment protections. The run must be separately approved by the configured non-owner environment reviewer. A result never implies a claim or migration.
 
+## Published review state
+
+- Draft PR #3643: https://github.com/cinamoncandy/NUSA/pull/3643
+- Initial published head: b915ded0de3b4ae679d944ef8119b08a2634fbe9 (one commit directly on exact main 52386ad7152060974a1095d47dbbc466445ab0af).
+- The PR has exactly the six allowed files. This AIPOS reference update will advance the head once; use the resulting new head for both CI and independent review.
+
 ## Next permitted action
 
-Complete local validation, create the branch from exact remote main 52386ad7152060974a1095d47dbbc466445ab0af, publish the six allowed files in one commit, and open one Draft PR. Obtain exact-head CI and fresh independent review. Then verify environment protections directly and, if they remain valid, run the single approved read-only probe. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
+Publish the PR-reference update, verify the new exact head, and obtain exact-head CI plus fresh independent review. Then verify environment protections directly and, if they remain valid, run the single approved read-only probe. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
 
 Safety remains PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY.

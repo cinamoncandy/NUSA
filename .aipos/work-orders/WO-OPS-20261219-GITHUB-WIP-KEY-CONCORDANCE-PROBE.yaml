@@ -7,8 +7,8 @@ repository: cinamoncandy/NUSA
 base_branch: main
 base_commit: 52386ad7152060974a1095d47dbbc466445ab0af
 implementation_branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
-pull_request: PENDING_CREATION
-implementation_head: PENDING_PUBLICATION
+pull_request: 3643
+implementation_head: b915ded0de3b4ae679d944ef8119b08a2634fbe9
 created: 2026-12-19
 owner_approval: >-
   2026-12-19: OWNER approved registering this separate work order; a one-time,
@@ -106,5 +106,7 @@ verification:
   - node scripts/validate-workflow-action-pins.js
   - pnpm run preflight
   - git diff --check
-next_action: "Finish local validation, publish the exact-main feature branch and Draft PR, and obtain exact-head CI plus a fresh non-author review. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
+exact_head_ci: PENDING
+independent_review: PENDING_NON_AUTHOR
+next_action: "PR #3643 is Draft at b915ded0de3b4ae679d944ef8119b08a2634fbe9. Obtain exact-head CI plus a fresh non-author review. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
