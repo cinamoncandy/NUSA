@@ -1,7 +1,7 @@
 schema_version: 1
 id: WO-OPS-20261219-ROOT-TSC-DEDUPE
 title: "Remove the duplicate root TypeScript pass from CI and the release check"
-status: READY_FOR_REVIEW
+status: IN_PROGRESS
 priority: P2
 issue: 2118
 owner_request: "2026-12-19 OWNER P2 development-productivity directive: remove redundant checks/builds while retaining all required validation and measuring actual elapsed time. Follow-up owner instruction: resolve the reported blockers."
@@ -49,21 +49,21 @@ verification_commands:
   - "git diff --check"
   - "Exact-head GitHub Actions CI and required companion checks"
 validation:
-  status: PASS_WITH_NOTES
+  status: REVIEW_FOLLOWUP_FINDING_OPEN
   focused_tests: "PASS 4/4: node --test tests/ci-efficiency.test.js on the implemented working diff."
   static_validation: "PASS at implementation commit abfbc26265c374e436cdd530bcecdfa49476773c: runtime, repository portability, platform-independent checks, Android release contract, AIPOS YAML/repository truth/drift/conformance, architecture/research/surfaces, AI and safety architecture/invariants/inputs, and git diff --check."
   local_typecheck: "PASS for node_modules/.bin/tsc -p apps/mobile/tsconfig.json --noEmit at implementation commit abfbc26265. pnpm run typecheck:mobile itself was refused because pnpm auto-triggered a workspace install and the configured global data directory is unavailable; no install or lockfile change occurred."
   local_validation: "PASS: direct equivalents for validate:full completed at abfbc26265c374e436cdd530bcecdfa49476773c. Focused regression tests 4/4 PASS; changed-test gate 1 file, 4/4 PASS; mobile TypeScript no-emit PASS; git diff --check PASS. NEXUS records a failed pnpm workspace auto-setup attempt followed by the successful guarded direct-equivalent validation."
   local_build: "No local emitted build is claimed because of workspace space limits. Canonical CI Build passed on the exact PR head in 15s and ran the existing root emitted compile plus changed-test gate."
-  exact_head_ci: "PASS: CI run 50478539286 completed on PR code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2. Validation, test, all four core coverage shards, coverage aggregation, and UI/E2E coverage passed; optional causal jobs were skipped by their workflow conditions. The required companion checks on this head passed."
-  independent_validator: PASS
-  independent_validator_evidence: "Fresh non-author review of PR #3639 code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2 returned PASS. It confirmed the regression rejects reintroducing standalone `pnpm run typecheck` in validation while retaining mobile typecheck, Build, release:check, direct typecheck, safety and coverage gates. No GitHub approval or formal review event was submitted."
-  review_finding: "P2: tests/ci-efficiency.test.js did not assert that the CI validation job omits the root `pnpm run typecheck` step. Added a regression that preserves mobile typecheck and rejects a second root no-emit pass."
+  exact_head_ci: "PASS: CI run 50480453468 completed on PR evidence head b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e; validation, test, all four core coverage shards, coverage aggregation, and UI/E2E coverage passed. Actual PAPER Public-Market Runtime Evidence run 50480453442 also passed. The code scope is unchanged from a8e3c4aff176b7b670ef58a6a79592177d9c63d2."
+  independent_validator: PENDING_AFTER_EVIDENCE_RECORD_FIX
+  independent_validator_evidence: "The non-author code review of a8e3c4aff176b7b670ef58a6a79592177d9c63d2 returned PASS. A fresh review of evidence head b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e found a P2 record mismatch: handoff line 22, work-order line 66, and state line 16 claimed all NEXUS steps were currently DONE after the rebase had reset exact-head CI and independent review. The code and tests were unchanged. This evidence correction is in progress; fresh review is required afterward."
+  review_finding: "Original P2 guard gap: fixed in tests/ci-efficiency.test.js and focused suite 4/4 PASS. Follow-up P2 evidence mismatch: AIPOS claimed all six NEXUS steps were done at b11, while the rebased local run showed independent-review FAILED and, at the time of review, exact-head CI was pending. Exact-head CI has since passed and been recorded; reconcile the review status and rerun independent review after this correction. No production code change is required."
   review_finding_local_validation: "PASS: node --test tests/ci-efficiency.test.js (4/4) and git diff --check PASS on the committed fix at a8e3c4aff176b7b670ef58a6a79592177d9c63d2."
   measured_after: "Latest exact-code-head sample: run 50478539286 on a8e3c4aff176b7b670ef58a6a79592177d9c63d2; validation 162s, Preflight 2s, Mobile typecheck 8s, Build 20s. The measured sequential typecheck+build steps total 28s versus 45s in baseline 50452126718; validation job total was 162s versus 165s. Earlier after sample 50468490788 was 107s, showing substantial run-to-run variability. These are individual samples, not a trend or p50/p95 claim."
   nexus_predecessor_run: "root-tsc-dedupe-20261219 remains preserved at integrated HEAD 0253d5f0cb39c940319b7537fa6594db93747c78; verify FAILED after two attempts. Its retry history was not edited."
   nexus_continuation_run: "root-tsc-dedupe-continuation-20261219 remains preserved. It verified the prior exact head; the follow-up review finding is tracked in the new local NEXUS run below."
-  nexus_review_fix_run: "root-tsc-dedupe-review-fix-20261219 records review finding, implementation, focused test, exact-head CI, independent review, and final record; all six steps are DONE and run verify passed at code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2."
+  nexus_review_fix_run: "At evidence head b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e, root-tsc-dedupe-review-fix-20261219 shows review-finding, implementation, focused-test, exact-head-ci, and record DONE; independent-review FAILED with REVIEW_FINDING_P2. The b11 exact-head CI run 50480453468 passed. Reconcile this record after the evidence correction and fresh review."
   local_full_build_note: "A later local root TypeScript emit attempt could not complete because the workspace ran out of disk space (ENOSPC). Direct node --test invocation of co-located TypeScript tests also cannot resolve this repository's extensionless TS imports. The canonical exact-head CI run passed; local generated dist/cache artifacts were removed and the working tree is clean."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Validation composition only; no order, runtime, Risk, permission, lease-state, or production mutation changes."
-next_permitted_action: "Keep PR #3639 in Draft for owner review. No approval or merge was made. Continue only with independently authorized work; WIP/Lease recovery and research-owned #3574 remain blocked by their existing owner controls."
+next_permitted_action: "Correct the evidence record, rebase and verify the NEXUS run, then complete exact-head CI and fresh independent review on the corrected evidence head. Keep PR #3639 in Draft; do not approve or merge."

@@ -1,6 +1,6 @@
 current_root_tsc_dedupe_20261219:
   work_order: WO-OPS-20261219-ROOT-TSC-DEDUPE
-  status: PASS_WITH_NOTES_READY_FOR_OWNER_REVIEW
+  status: IN_PROGRESS_REVIEW_FOLLOWUP_FINDING
   priority: P2
   issue: 2118
   branch: codex/wo-ops-20261219-root-tsc-dedupe
@@ -8,11 +8,11 @@ current_root_tsc_dedupe_20261219:
   branch_sync_commit: 0253d5f0cb39c940319b7537fa6594db93747c78
   baseline_ci: "50452126718: validation 165s; preflight 2s; typecheck 23s; build 22s. Root no-emit compile is repeated by build; one exact-main sample only."
   implementation: "Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c contains the package and CI composition change. Follow-up commit a8e3c4aff176b7b670ef58a6a79592177d9c63d2 adds the missing regression assertion: validation must keep `pnpm run typecheck:mobile` and must reject a standalone root `pnpm run typecheck`. Focused tests pass 4/4."
-  blocker: "No implementation blocker remains in this scoped P2 work order. PR #3639 remains Draft and awaits owner review/decision. The branch is behind latest main only by the non-overlapping #3640 ship-release-freeze changes."
+  blocker: "A fresh review of evidence head b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e found a P2 mismatch between the AIPOS claim that all NEXUS steps were DONE and the local rebased run, where independent-review is FAILED. The b11 exact-head CI run 50480453468 has since passed and been recorded. Correct the evidence, rebase and verify the run, and obtain a fresh review. The code scope remains unchanged. PR #3639 stays Draft."
   issue_hold: "Issue #2118 remains OPEN/HOLD. The owner's follow-up explicitly authorizes only this P2 duplicate-check slice; the issue itself and its broader scope are unchanged."
   measurement: "Baseline run 50452126718: validation 165s, Preflight 2s, root+mobile Typecheck 23s, Build 22s. Latest exact-code-head run 50478539286: validation 162s, Preflight 2s, Mobile typecheck 8s, Build 20s. Relevant typecheck+Build steps were 28s versus 45s; whole validation job was 3s shorter. Prior after sample 50468490788 measured 107s, so one-run timings vary; no population trend is claimed."
-  exact_head_ci: "PASS, run 50478539286, code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2; core coverage shards, aggregate coverage, UI/E2E coverage, and test gate succeeded."
-  independent_validation: "PASS from fresh non-author review on code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2; no formal GitHub review or approval submitted."
-  nexus_run: "root-tsc-dedupe-review-fix-20261219; all six steps DONE; verify passed."
-  next: "Keep PR #3639 Draft for owner review; do not approve or merge."
+  exact_head_ci: "PASS, run 50480453468, evidence head b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e; core coverage shards, aggregate coverage, UI/E2E coverage, validation and test gate succeeded. Actual PAPER runtime evidence run 50480453442 passed."
+  independent_validation: "Original code review at a8e3c4aff176b7b670ef58a6a79592177d9c63d2 returned PASS. Follow-up review at b11d3b06b60bf8896901d8be3ecbaf7ba8c1372e found P2 evidence-record mismatch at handoff line 22, WO line 66 and this state line 16. Correct the record and rerun independent review."
+  nexus_run: "At b11, root-tsc-dedupe-review-fix-20261219 has review-finding, implementation, focused-test, exact-head-ci, and record DONE; independent-review FAILED with REVIEW_FINDING_P2. Its fresh exact-head CI run 50480453468 passed."
+  next: "Correct the evidence record, rebase and verify the NEXUS run, then obtain a fresh independent review. Keep PR #3639 Draft; do not approve or merge."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
