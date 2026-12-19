@@ -1,10 +1,10 @@
 current_nexus_rebase_classifier_guard_20261219:
   work_order: WO-OPS-20261219-NEXUS-REBASE-CLASSIFIER-GUARD
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
   branch: codex/nexus-rebase-classifier-guard
   base_main: 6e0bf821dffd706327a2ca24f4dc368d3bd6df17
   finding: "On merged PR 3631, an explicit empty/partial headBoundSteps list disabled default evidence matching; underscore-separated step ids also escaped the classifier."
   change: "Custom headBoundSteps adds names to automatic matching; list is validated; hyphen and underscore are word separators. Completed work steps stay DONE."
   validation: "nexus-run focused 25/25; all NEXUS test files 85/85; direct preflight validators, repository truth, safety, AI authority, registry validate, and diff check PASS. pnpm wrapper required a missing XDG pnpm home; separate security gate reported license verification unavailable in this dependency-light checkout."
-  next: "Open a Draft PR; verify exact-head CI and request independent review. Do not merge."
+  next: "Keep Draft pending independent review. Do not merge."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
