@@ -221,6 +221,12 @@ export function composeResearchExperiments(input: {
 
   const store = new SqliteResearchCandleStore(db);
   const datasetManifests = new SqliteResearchDatasetManifestStore(db);
+  // Index (market, interval) of every stored manifest in short slices after start, so the newest-manifest lookup can use the verified index
+  // instead of narrowing by JSON text. Until it is complete the lookup behaves as it did before; nothing is rewritten or deleted.
+  void datasetManifests.indexUntilComplete({
+    yieldControl: input.yieldControl ?? (() => new Promise<void>((resolve) => setImmediate(resolve))),
+    run: (work) => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_META_READ", work),
+  }).catch(() => undefined);
   const gapFillProgress = new SqliteResearchGapFillProgressStore(db);
   const readStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
   const metaRead = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_META_READ", work);
