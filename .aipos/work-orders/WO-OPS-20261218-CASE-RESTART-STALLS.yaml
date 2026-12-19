@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261218-CASE-RESTART-STALLS
+title: "Record: second improvement case, restart stalls caused by the candle retention delete"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 directive section 4: one real improvement case per cycle in NEXUS (finding, cause, hypothesis, implementation, independent verification, experience, follow-up), shown in the app, no new engine or store."
+evidence:
+  measured: "Host after release 6d88cef1 (process up 2026-12-18 23:12:15 UTC): 1 stall in 22 minutes (longest 2.3 s) against 115 in 22 minutes before; 20-minute CPU 657 s to 210 s; SQLite run 533 s to 52 s; backfill 536 s to 90 s (startup CPU profile summaries of releases 4d4f952c and 6d88cef1)."
+scope:
+  - .aipos/nexus/registry.yaml
+  - apps/mobile/src/improvementCases.generated.ts
+change: "Adds the CASE case-candle-retention-delete-restart-stalls to the existing NEXUS registry (six stages, Korean card text, evidence and proof); the first case follow-up now points to it; the generated mobile file is re-exported by scripts/export-improvement-cases.js. independentVerification stays PENDING until a non-author verifier is recorded. No new store, engine or screen."
+acceptance: "registry validate passes; the mobile improvement panel lists two cases, both marked verification pending."
+verification: "node scripts/nexus.js registry validate: 10 entries ok; export-improvement-cases regenerated the file; mobile model test and lint-mobile run; tsc build. Device rendering is not claimed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records and display text only; no trade, risk, limit or data path touched. Independent validation is not claimed."
