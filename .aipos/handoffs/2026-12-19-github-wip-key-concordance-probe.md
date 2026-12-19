@@ -32,7 +32,7 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 - Design draft received a fresh independent security review with no blocking, high, or medium findings. This is not the required implementation review.
 - Implementation review: pending a fresh non-author reviewer against the exact current PR head.
 - The first implementation review found that the returned tree object's SHA was not compared with `commit.tree.sha`. The code now fails closed on missing or mismatched tree SHA; both cases are in the published head `628058d5c955e20e73d48bad584e21f157a8f4de`.
-- A second implementation review required missing/invalid trusted `Date` and HTTP-denial regressions. The code already failed closed; tests now cover those paths and bounded output locally. The tests and corrected AIPOS chronology are not yet published; fresh exact-head review is pending.
+- A second implementation review required missing/invalid trusted `Date` and HTTP-denial regressions. The code already failed closed; tests now cover those paths and bounded output in the current PR head. That review also found stale AIPOS next steps; this update records the published tests and resets the next gate to exact-head CI plus a fresh review.
 - Required exact-head CI, including the existing public-market/PAPER validation workflow: pending.
 - Hosted probe: pending; only one run is authorized after the review and CI gates, and only after the owner verifies environment protections. The run must be separately approved by the configured non-owner environment reviewer. A result never implies a claim or migration.
 
@@ -40,10 +40,10 @@ The dedicated workflow has no inputs and requires the canonical repository ID/na
 
 - Draft PR #3643: https://github.com/cinamoncandy/NUSA/pull/3643
 - Initial published head: b915ded0de3b4ae679d944ef8119b08a2634fbe9 (one commit directly on exact main 52386ad7152060974a1095d47dbbc466445ab0af).
-- The PR has exactly the six allowed files. Published head `628058d5c955e20e73d48bad584e21f157a8f4de` requires `tree.truncated === false` and verifies the returned tree SHA. The latest Date/HTTP-denial regression tests are local.
+- The PR has exactly the six allowed files. The current branch tip includes the `tree.truncated === false` and returned tree SHA checks, plus missing/invalid Date and HTTP-denial regressions.
 
 ## Next permitted action
 
-Publish the missing/invalid trusted Date and HTTP-denial regression tests plus corrected AIPOS chronology, verify the new exact PR head, and obtain all required exact-head CI plus fresh independent review. Then verify environment protections directly and, if confirmed, continue only through the one approved read-only probe and its separate non-owner environment reviewer gate. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
+Verify the current exact PR head and obtain all required exact-head CI plus fresh independent review. Then verify environment protections directly and, if confirmed, continue only through the one approved read-only probe and its separate non-owner environment reviewer gate. Any STATE_UNREADABLE result stops this work; the key and state causes remain indistinguishable, and no secret replacement, migration, mutation, or claim is authorized.
 
 Safety remains PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY.

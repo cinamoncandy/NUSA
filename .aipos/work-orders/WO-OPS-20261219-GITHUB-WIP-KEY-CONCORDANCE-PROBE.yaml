@@ -108,5 +108,5 @@ verification:
   - git diff --check
 exact_head_ci: PENDING
 independent_review: PENDING_NON_AUTHOR
-next_action: "Publish the missing/invalid trusted Date and HTTP-denial regressions, with AIPOS records reflecting that the tree SHA fix is already in PR #3643. Then obtain exact-head CI and a fresh non-author review on the resulting head; verify environment protections before permitting the single read-only probe through its separate non-owner environment reviewer gate."
+next_action: "The missing/invalid trusted Date and HTTP-denial regressions are published on PR #3643. Obtain required CI and a fresh non-author review at the current exact head. Then verify environment protections before permitting the single read-only probe through the separate non-owner environment reviewer gate."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
