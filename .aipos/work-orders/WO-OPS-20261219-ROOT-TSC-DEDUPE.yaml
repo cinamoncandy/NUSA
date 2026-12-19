@@ -1,7 +1,7 @@
 schema_version: 1
 id: WO-OPS-20261219-ROOT-TSC-DEDUPE
 title: "Remove the duplicate root TypeScript pass from CI and the release check"
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 priority: P2
 issue: 2118
 owner_request: "2026-12-19 OWNER P2 development-productivity directive: remove redundant checks/builds while retaining all required validation and measuring actual elapsed time. Follow-up owner instruction: resolve the reported blockers."
@@ -26,9 +26,9 @@ baseline:
     build_root_compile_and_changed_test_gate: 22
   measurement_note: "GitHub Actions step timestamps from the successful CI run on exact main SHA; one before sample, not a trend. The 23-second Typecheck step included root and mobile checks; Build separately ran the root compiler."
 current_integration:
-  latest_main_sha: 9e2cafeb2ce0af9d56c771b61da1f78256f256a4
+  latest_main_sha: a74e49529402d7c30c1e66d296747295af7b0806
   branch_sync_commit: 0253d5f0cb39c940319b7537fa6594db93747c78
-  evidence: "Fetched and merged current origin/main. Its four commits since the baseline do not touch package.json, .github/workflows/ci.yml, or tests/ci-efficiency.test.js. The branch now contains latest main without rewriting the pushed claim commit."
+  evidence: "The task branch contains main through 9e2cafeb2ce0af9d56c771b61da1f78256f256a4. Current main is a74e49529402d7c30c1e66d296747295af7b0806; the intervening five changed paths are the ship-release-freeze work and do not overlap this work order's package, CI workflow, or regression test. PR #3639 is mergeable but marked BEHIND; no rebase or merge was needed for this scoped review."
 owner_override: "The owner explicitly instructed resolution of this scoped P2 task after Issue #2118 was confirmed OPEN with HOLD. This authorizes this deduplication slice only; the issue label and broader P0 issue remain unchanged."
 constraints:
   - "Keep full `pnpm run typecheck` semantics for direct callers: root no-emit check plus mobile no-emit check."
@@ -49,19 +49,21 @@ verification_commands:
   - "git diff --check"
   - "Exact-head GitHub Actions CI and required companion checks"
 validation:
-  status: REVIEW_FINDING_FIXED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_VALIDATOR
+  status: PASS_WITH_NOTES
   focused_tests: "PASS 4/4: node --test tests/ci-efficiency.test.js on the implemented working diff."
   static_validation: "PASS at implementation commit abfbc26265c374e436cdd530bcecdfa49476773c: runtime, repository portability, platform-independent checks, Android release contract, AIPOS YAML/repository truth/drift/conformance, architecture/research/surfaces, AI and safety architecture/invariants/inputs, and git diff --check."
   local_typecheck: "PASS for node_modules/.bin/tsc -p apps/mobile/tsconfig.json --noEmit at implementation commit abfbc26265. pnpm run typecheck:mobile itself was refused because pnpm auto-triggered a workspace install and the configured global data directory is unavailable; no install or lockfile change occurred."
   local_validation: "PASS: direct equivalents for validate:full completed at abfbc26265c374e436cdd530bcecdfa49476773c. Focused regression tests 4/4 PASS; changed-test gate 1 file, 4/4 PASS; mobile TypeScript no-emit PASS; git diff --check PASS. NEXUS records a failed pnpm workspace auto-setup attempt followed by the successful guarded direct-equivalent validation."
   local_build: "No local emitted build is claimed because of workspace space limits. Canonical CI Build passed on the exact PR head in 15s and ran the existing root emitted compile plus changed-test gate."
-  exact_head_ci: "The prior PR head 1d28b13fb81cf2a29911c70cd955d62732d43a46 passed CI run 50469842719. A fresh independent review found that the validation job could regain `pnpm run typecheck` without failing the regression. The guard is added to tests/ci-efficiency.test.js and focused tests pass 4/4; exact-head CI is pending on the repaired PR head."
-  independent_validator: PENDING_REVIEW_AFTER_FIX
+  exact_head_ci: "PASS: CI run 50478539286 completed on PR code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2. Validation, test, all four core coverage shards, coverage aggregation, and UI/E2E coverage passed; optional causal jobs were skipped by their workflow conditions. The required companion checks on this head passed."
+  independent_validator: PASS
+  independent_validator_evidence: "Fresh non-author review of PR #3639 code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2 returned PASS. It confirmed the regression rejects reintroducing standalone `pnpm run typecheck` in validation while retaining mobile typecheck, Build, release:check, direct typecheck, safety and coverage gates. No GitHub approval or formal review event was submitted."
   review_finding: "P2: tests/ci-efficiency.test.js did not assert that the CI validation job omits the root `pnpm run typecheck` step. Added a regression that preserves mobile typecheck and rejects a second root no-emit pass."
-  review_finding_local_validation: "PASS: node --test tests/ci-efficiency.test.js (4/4); git diff --check PASS. The test change is not yet committed or pushed."
-  measured_after: "One before/after sample. Baseline run 50452126718: validation 165s; preflight 2s; Typecheck 23s; Build 22s. After run 50468490788 on exact PR head 919c247496255dd5d685b7d18cab2d5764a03924: workflow 8m total (09:03:15–09:11:15 UTC); validation 107s; preflight 2s; mobile typecheck 5s; Build 15s; test 3s. The relevant sequential Typecheck+Build portion was 20s vs 45s in the baseline, and validation job was 58s shorter. Not a p50/p95 or population trend. Coverage: core shards 4:14/5:09/5:06/6:17, aggregate 1:29, UI/E2E 1:57. All required companions passed."
+  review_finding_local_validation: "PASS: node --test tests/ci-efficiency.test.js (4/4) and git diff --check PASS on the committed fix at a8e3c4aff176b7b670ef58a6a79592177d9c63d2."
+  measured_after: "Latest exact-code-head sample: run 50478539286 on a8e3c4aff176b7b670ef58a6a79592177d9c63d2; validation 162s, Preflight 2s, Mobile typecheck 8s, Build 20s. The measured sequential typecheck+build steps total 28s versus 45s in baseline 50452126718; validation job total was 162s versus 165s. Earlier after sample 50468490788 was 107s, showing substantial run-to-run variability. These are individual samples, not a trend or p50/p95 claim."
   nexus_predecessor_run: "root-tsc-dedupe-20261219 remains preserved at integrated HEAD 0253d5f0cb39c940319b7537fa6594db93747c78; verify FAILED after two attempts. Its retry history was not edited."
   nexus_continuation_run: "root-tsc-dedupe-continuation-20261219 remains preserved. It verified the prior exact head; the follow-up review finding is tracked in the new local NEXUS run below."
-  nexus_review_fix_run: "root-tsc-dedupe-review-fix-20261219 records the review finding, regression-test fix, and focused test. Exact-head CI and a fresh review of the corrected head remain pending."
+  nexus_review_fix_run: "root-tsc-dedupe-review-fix-20261219 records review finding, implementation, focused test, exact-head CI, independent review, and final record; all six steps are DONE and run verify passed at code head a8e3c4aff176b7b670ef58a6a79592177d9c63d2."
+  local_full_build_note: "A later local root TypeScript emit attempt could not complete because the workspace ran out of disk space (ENOSPC). Direct node --test invocation of co-located TypeScript tests also cannot resolve this repository's extensionless TS imports. The canonical exact-head CI run passed; local generated dist/cache artifacts were removed and the working tree is clean."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Validation composition only; no order, runtime, Risk, permission, lease-state, or production mutation changes."
-next_permitted_action: "Commit and push the regression guard and evidence update, rebase and verify the NEXUS review-fix run, then require exact-head CI and a fresh independent review of the corrected PR head. Keep PR #3639 in draft; do not approve or merge."
+next_permitted_action: "Keep PR #3639 in Draft for owner review. No approval or merge was made. Continue only with independently authorized work; WIP/Lease recovery and research-owned #3574 remain blocked by their existing owner controls."
