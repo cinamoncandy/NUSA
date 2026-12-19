@@ -208,6 +208,10 @@ export interface EventLoopStallEvent {
   readonly durationMs: number;
   /** Direct synchronous attribution; UNATTRIBUTED means no measured segment covered the sampled lateness. */
   readonly workName: EventLoopStallWorkName;
+  /** Host I/O wait ("some" pressure) accumulated between the previous sample and this one, in ms; this window is the stall itself. null when unavailable. */
+  readonly ioPressureDeltaMs: number | null;
+  /** CPU time (user + system) this process used between the previous sample and this one, in ms. Close to durationMs: the process was computing; far below it: it was not given the CPU (host or VM). null when unavailable. */
+  readonly cpuDeltaMs: number | null;
 }
 
 export interface EventLoopStallMonitor {
@@ -227,6 +231,10 @@ export interface EventLoopStallMonitorOptions {
   readonly currentWorkName?: () => EventLoopWorkName | null;
   /** Completed synchronous segments since the preceding sample, consumed once per sample. */
   readonly takeSynchronousWorkSample?: () => EventLoopSynchronousWorkSample | null;
+  /** Cumulative CPU time of this process in ms (user + system), read on every sample; null where unavailable. */
+  readonly processCpuMs?: () => number | null;
+  /** Cumulative host I/O "some" pressure in ms (see hostIoPressure.ts), read on every sample; null where unavailable. */
+  readonly hostIoPressureMs?: () => number | null;
   /** Receives threshold-crossing stalls only. Callback errors never affect monitoring. */
   readonly onStall?: (event: EventLoopStallEvent) => void;
 }
@@ -296,10 +304,24 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     } catch { return "IDLE"; }
   };
 
+  let lastIoPressureMs: number | null = null;
+  let lastCpuMs: number | null = null;
   const sample = (): void => {
     const at = now();
     const late = at - lastSampleAt - intervalMs;
     lastSampleAt = at;
+    // The previous sample ran before the stall began and this one runs after it ended, so the difference is the I/O wait during the stall.
+    let ioPressureDeltaMs: number | null = null;
+    try {
+      const io = options.hostIoPressureMs?.() ?? null;
+      if (io != null && Number.isSafeInteger(io)) { if (lastIoPressureMs != null && io >= lastIoPressureMs) ioPressureDeltaMs = io - lastIoPressureMs; lastIoPressureMs = io; }
+    } catch { /* measurement cannot affect monitoring */ }
+    // The same window for the process's own CPU time: it separates a pause spent computing from a pause spent waiting for a CPU.
+    let cpuDeltaMs: number | null = null;
+    try {
+      const cpu = options.processCpuMs?.() ?? null;
+      if (cpu != null && Number.isSafeInteger(cpu)) { if (lastCpuMs != null && cpu >= lastCpuMs) cpuDeltaMs = cpu - lastCpuMs; lastCpuMs = cpu; }
+    } catch { /* measurement cannot affect monitoring */ }
     let synchronousWork: EventLoopSynchronousWorkSample | null = null;
     try {
       const candidate = options.takeSynchronousWorkSample?.() ?? null;
@@ -327,7 +349,7 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
       lastStallActiveWorkName = activeWorkName;
       stallCountByWork[workName] += 1;
       stallCountByActiveWork[activeWorkName] += 1;
-      try { options.onStall?.(Object.freeze({ at, durationMs: Math.round(late), workName })); } catch { /* display-only observer */ }
+      try { options.onStall?.(Object.freeze({ at, durationMs: Math.round(late), workName, ioPressureDeltaMs, cpuDeltaMs })); } catch { /* display-only observer */ }
     }
   };
 

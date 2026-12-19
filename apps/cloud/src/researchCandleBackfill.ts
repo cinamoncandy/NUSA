@@ -181,7 +181,7 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
         if (fresh.length > 0) recorded += store.append(market, MINUTE_MS, fresh);
       } else {
         let group: StoredResearchCandle[] = [];
-        const flush = (): void => { if (group.length > 0) recorded += recordPage(store, market, raw, cursor, new Date(input.nowMs).toISOString(), group, parsed.rejected); group = []; };
+        const flush = (): void => { if (group.length > 0) recorded += recordPage(store, market, raw, cursor, new Date(input.nowMs).toISOString(), group, parsed.rejected, input.eventLoopWorkTracker); group = []; };
         for (const candle of eligible) {
           if (group.length > 0 && candle.closeTimeMs !== group.at(-1)!.closeTimeMs + MINUTE_MS) flush();
           group.push(candle);

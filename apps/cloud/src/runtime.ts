@@ -10,6 +10,8 @@ import { DurableCloudDashboardStateProvider } from "./durableCloudDashboardState
 import { SqliteCloudDashboardSnapshotRepository, type CloudDashboardSnapshotRepository } from "./cloudDashboardSnapshotRepository";
 import { readResearchExperimentSettings } from "./researchExperimentComposition";
 import { createProcessPauseObserver } from "./processPauseObserver";
+import { createStartupCpuProfiler } from "./startupCpuProfiler";
+import { createHostIoPressureReader } from "./hostIoPressure";
 import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
@@ -919,6 +921,8 @@ export function startCloudRuntime(
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
   const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
+    hostIoPressureMs: createHostIoPressureReader(),
+    processCpuMs: () => { const usage = process.cpuUsage(); return Math.round((usage.user + usage.system) / 1000); },
     currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
     takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
@@ -930,6 +934,12 @@ export function startCloudRuntime(
   // Display only: GC pauses and heap size, to tell a process-wide pause from a slow call (observation, no behaviour).
   const processPauseObserver = createProcessPauseObserver();
   processPauseObserver.start();
+  // Display only: a bounded CPU profile of the first minutes after start, summarised into one log line, to find the code behind the unlabelled restart stalls.
+  const startupCpuProfiler = createStartupCpuProfiler({
+    onSummary: (summary) => { console.warn(JSON.stringify({ event: "NUSA_STARTUP_CPU_PROFILE", ...summary })); },
+    onUnavailable: () => { console.warn(JSON.stringify({ event: "NUSA_STARTUP_CPU_PROFILE_UNAVAILABLE" })); },
+  });
+  if (process.env.NUSA_STARTUP_CPU_PROFILE !== "off") startupCpuProfiler.start();
   // Display only: the same research collection status the app reads, as a code and two counts for /health.
   // Today's losing sells per strategy family, recomputed at most every 30 s so /health stays cheap. Display only.
   let lossAttributionCache: PaperLossAttribution | null = null;
@@ -1158,7 +1168,7 @@ export function startCloudRuntime(
     inspectPaperRealizedPeriodForMixedBinding: (periodId) => requirePaperRealizedPeriodProducer().inspectOpenPeriodForMixedBinding(periodId),
     nextPaperRealizedPeriodIndex: () => requirePaperRealizedPeriodProducer().nextPeriodIndex(),
     listPaperRealizedPeriods: () => requirePaperRealizedPeriodProducer().listRealizedPeriods(),
-    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
+    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
   };
 }
 

@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261218-STALL-CPU-TIME
+title: "Observation: process CPU time during each event-loop stall, to tell computing from not being given a CPU"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 directive: remove the real cause of event-loop stalls; measure before and after."
+evidence:
+  measured: "Release e00ffa8e, process up since 2026-12-18 09:35:39 UTC: 69 stalls in 14 minutes, every one of the 68 with a measurement carrying an I/O wait of 4 to 22 ms against a stall of 1.1 to 5.5 s (for example 5,482 ms with 22 ms). The disk hypothesis is rejected for the restart window. All stalls are UNATTRIBUTED, GC pauses are at most 54 ms, every labelled call is short. Stalls arrive every 2 to 5 s for about ten minutes after a restart (about 446 s of stall in 10 minutes) and then stop."
+  gap: "Two explanations are left: the process is computing in unlabelled synchronous code (a code fix is possible), or it is not being given a CPU (host or VM; no code fix). Nothing in the stall record separates them."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/runtime.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/cloud-event-loop-stall-monitor.test.js
+change: "Each sample also reads the process's cumulative CPU time (process.cpuUsage, user plus system, whole ms). The difference across a stall is the CPU the process used during it; it is logged as cpuDeltaMs on NUSA_EVENT_LOOP_STALL (null when unavailable). The read-only diagnose summary counts stalls as computing (CPU of at least half the stall), notRunning or unknown and prints each long stall's CPU. No /health field, no behaviour change, no data written."
+acceptance: "After an owner host release the restart-window stalls show which case holds. Computing: take a CPU profile of the first ten minutes after a restart to find the unlabelled code and fix it with a before and after. Not running: the cause is the host; report it and stop changing code."
+verification: "tsc build; tests/cloud-event-loop-stall-monitor.test.js and tests/cloud-host-io-pressure.test.js: 15 pass (one new test for computing versus not running, and the null and throwing cases); the diagnose summary script was run on synthetic stall lines."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Reads the process's own CPU counter; display-only log field; no order, risk, limit or data path touched. Independent validation is not claimed."
