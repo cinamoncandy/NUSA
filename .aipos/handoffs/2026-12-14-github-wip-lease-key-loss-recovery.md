@@ -10,7 +10,7 @@
 
 ## Work in progress
 
-The original key is not available in this session. Owner approved a 24-hour local implementation exception on 2026-12-15 and later approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded. The P1 finding was that the migration trusted forgeable Git author/committer dates. Commit `b863547` on isolated branch `codex/wip-key-loss-verified-at-20261215`, rebased onto current `main` `b96dd635234f21eca84d718fe0966c841a992b32`, still requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. The new main commit had reverted that guard to author/committer time; the rebase preserves our guard and its regressions. Exact-head CI and review must be rerun for the rebased branch. The existing `--apply` remains prohibited until separate gates pass.
+Historical note (superseded on 2026-12-19): the original 2026-12-15 approval covered implementation and PR preparation only. The owner has since explicitly authorized updating the owner record and proceeding through the official recovery/claim path for the named research work order and branch. The P1 finding was that the migration trusted forgeable Git author/committer dates. Commit `b863547` on isolated branch `codex/wip-key-loss-verified-at-20261215`, rebased onto current `main` `b96dd635234f21eca84d718fe0966c841a992b32`, still requires `verification.verified=true`, `reason=valid`, and uses GitHub's `verification.verified_at` for the 65-minute age calculation. The new main commit had reverted that guard to author/committer time; the rebase preserves our guard and its regressions. Exact-head CI and review must be rerun for the rebased branch. The existing `--apply` remains prohibited until separate gates pass.
 
 Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082` (migration script + migration test only; based on `b96dd635234f21eca84d718fe0966c841a992b32`).
 
@@ -31,9 +31,9 @@ Code diff SHA-256: `c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340c
 - `main` advanced to `b96dd635234f21eca84d718fe0966c841a992b32` and reverted the timestamp guard. To avoid force-pushing the published PR branch, the latest main was merged into that branch; the guard remains in the resulting tree. Publish the new merge head and refresh the review request.
 - Keep the PR Draft and do not merge or execute the migration until new exact-head CI and non-author review complete.
 
-## Next permitted action
+## Current permitted action
 
-Complete local regression validation, push the latest-main merge head to PR #3580, and obtain fresh exact-head CI/review. Do not run `--apply`, change the environment secret, re-enable mutation, bootstrap, or create a claim in this work order.
+PR #3580 is already merged and its exact-head CI plus non-author review passed. The owner has authorized key recovery and one claim for the named research work order. Continue only after authenticated exact-ref reads, current PASS preflight, successful migration read-back and secret alignment, and a locally decrypted `status` response. Do not access or collect market data, evaluate strategies, use holdouts, or enable trading.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
 
