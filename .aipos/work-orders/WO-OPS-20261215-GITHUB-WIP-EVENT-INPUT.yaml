@@ -39,7 +39,8 @@ acceptance_criteria:
   - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
 validation:
   local_result: "Merged origin/main 2bd2b1435544b7cce78913934e11f63c46837a5f at 905330243e353add824f649ec53571fd848ce825. Source/test commit 5e999d0224f69b1869298ace1e886613af056ce7 passed WIP/Lease tests 38/38, workflow authority map (58 workflows), workflow action pins, strict AIPOS YAML parsing (1069 files, no duplicate keys), and git diff --check. The encrypted status fixture round-tripped byte-for-byte with mutation/preflight false and GET-only mocked API calls. Added explicit missing-event-path and empty-envelope assertions."
-  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Prior exact-head CI run 50250134531 passed only at old head eb425cdbee6b52637abd3346ef805b657a334109; the latest-main and test changes still need exact-head CI. Independent review for the updated head remains pending; keep Draft."
+  remote_result: "Pushed PR head 67e96f0f52485b282036bb931f5bba207a2c5a4a to existing Draft PR #3584. Exact-head CI run 50419067724, Actual PAPER Public-Market Runtime Evidence run 50419067751, and all four companion protection runs passed."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. The recorded exact-head result applies to 67e96f0f52485b282036bb931f5bba207a2c5a4a; this metadata-only follow-up head requires its own exact-head CI check. Independent review remains pending; keep Draft."
   commands:
     - node --test tests/github-wip-lease.test.js
     - node scripts/validate-aipos-yaml.js
