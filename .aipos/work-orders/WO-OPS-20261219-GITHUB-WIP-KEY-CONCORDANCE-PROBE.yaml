@@ -1,0 +1,110 @@
+id: WO-OPS-20261219-GITHUB-WIP-KEY-CONCORDANCE-PROBE
+title: "Owner-controlled read-only WIP/Lease key-state concordance probe"
+status: IN_PROGRESS
+priority: P0
+owner: codex
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 52386ad7152060974a1095d47dbbc466445ab0af
+implementation_branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
+pull_request: PENDING_CREATION
+implementation_head: PENDING_PUBLICATION
+created: 2026-12-19
+owner_approval: >-
+  2026-12-19: OWNER approved registering this separate work order; a one-time,
+  code-only exception for this branch and exact allowed-path list; local
+  implementation and validation; remote feature-branch publication and Draft
+  PR; the repository's existing PR validation triggers, including its
+  public-market/PAPER runtime check; and one owner-dispatched read-only probe
+  after exact-head CI and fresh non-author review pass. This does not authorize
+  changes to either coordination ref, the environment secret or variables,
+  mutation enablement, a WIP claim, protected data/holdout access, strategy
+  experiments, trading, or merge/release.
+one_time_code_work_exception:
+  branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
+  expires_at: "2026-12-20T00:00:00Z"
+  maximum_lifetime: "24 hours after OWNER approval, whichever expires first"
+  allowed_actions:
+    - "Implement and validate the read-only diagnostic within this work order's allowed_paths."
+    - "Publish the named branch and open one Draft PR after local validation."
+    - "Run required exact-head CI; the already-required public-market/PAPER validation trigger is owner-approved."
+  not_a_wip_claim: true
+  no_use_for_other_work: true
+architecture_impact:
+  acknowledged: true
+  analysis: >-
+    Adds a one-time diagnostic around the existing encrypted state reader.
+    It adds no state store, recovery engine, scheduler, mutation path, trading
+    authority, or alternate coordination system. It calls only the existing
+    WIP/Lease parsing and decryption primitives and GitHub GET endpoints.
+  references:
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+    - .aipos/decisions/ADR-OPS-20261214-WIP-LEASE-KEY-LOSS-RECOVERY.md
+scope:
+  allowed_paths:
+    - .github/workflows/github-wip-lease-key-concordance-probe.yml
+    - scripts/github-wip-lease-key-concordance-probe.js
+    - tests/github-wip-lease-key-concordance-probe.test.js
+    - .aipos/work-orders/WO-OPS-20261219-GITHUB-WIP-KEY-CONCORDANCE-PROBE.yaml
+    - .aipos/state.d/current_github_wip_key_concordance_probe_20261219.yaml
+    - .aipos/handoffs/2026-12-19-github-wip-key-concordance-probe.md
+  includes:
+    - "A new manual workflow with no inputs, exact canonical repository/name/id, main ref, workflow_dispatch, owner actor and owner triggering-actor gates."
+    - "Read-only contents permission; pinned official actions; dispatched commit SHA checkout; no artifact, cache, output, state write, secret write, variable write, or ref update."
+    - "The existing protected environment nusa-wip-lease-state and the key secret are scoped to the final probe step; mutation must still be explicitly false."
+    - "Read exact state and marker refs, pin state commit/tree/blob reads to the captured state SHA, verify the marker is an ancestor, and re-read both refs before reporting."
+    - "Reuse parseEncryptionKey and parseEncryptedState from the existing WIP/Lease library; never construct a state view or a receipt."
+    - "A bounded response reader; exact allowlisted result of STATE_DECRYPTABLE, STATE_UNREADABLE, or FAIL_CLOSED; no key, plaintext, ciphertext, state details, or ref SHA output."
+    - "Synthetic tests for key match/mismatch, corrupt state, malformed/oversized API responses, missing refs, ancestry failure, ref drift, invalid invocation gates, API errors, GET-only behavior, and workflow secret/permission scope."
+  prohibited:
+    - "Calling the existing mutating WIP/Lease workflow or job."
+    - "Any claim, status receipt, state-ref or marker-ref write, bootstrap, migration, force update, or ref deletion."
+    - "Changing any environment secret or variable or enabling mutation."
+    - "Reading any market/research dataset, protected holdout, lease payload, or artifact."
+    - "PAPER operation, strategy evaluation, trading, deployment, merge, or release."
+    - "Suppressing, skipping, or weakening any required PR/CI validation."
+state_contract:
+  canonical_repository: cinamoncandy/NUSA
+  repository_id: "1296492411"
+  state_branch: nusa-wip-lease-state
+  bootstrap_marker_branch: nusa-wip-lease-bootstrap
+  state_path: state.json
+  mutation_gate: "NUSA_GITHUB_WIP_LEASE_ENABLED must be exactly false before any read; missing or any other value fails closed."
+  api_access: "GitHub API GET only, with the job token limited to contents: read."
+  pinned_read: "Read the state commit/tree/blob at the initially captured exact state SHA. The bootstrap marker must be an ancestor of that SHA."
+  stable_snapshot: "The state ref and marker ref must have identical SHAs at both the pre-read and post-read checks."
+  result_contract: "STATE_DECRYPTABLE means the environment key authenticated and validated the state. STATE_UNREADABLE means the state envelope/payload did not authenticate or validate. FAIL_CLOSED means invocation, gate, API, structure, ancestry, timing, or ref-stability evidence was insufficient. No result distinguishes wrong key from damaged ciphertext."
+  current_metadata_snapshot:
+    observed_at: "2026-12-19T12:34:00Z"
+    main_sha: 52386ad7152060974a1095d47dbbc466445ab0af
+    state_ref_sha: d3460f1250d1ae0cef5b876e5e548a6529fd07ab
+    bootstrap_marker_sha: 65bc289200a66196018dc772ad7817c7e74a9753
+    existing_library_blob_sha: 54095a4422da4a8922a0bc6219f58e57e8172021
+    note: "Planning snapshot only. The probe re-reads refs and all relevant objects at run time; no ciphertext or decrypted state was read for this snapshot."
+execution_gates:
+  before_pr:
+    - "Targeted tests, syntax checks, local preflight components, YAML validation, and diff checks pass or any environment limitation is recorded without weakening a gate."
+    - "Open exactly one Draft PR from the named feature branch; never modify main directly."
+  before_probe:
+    - "The PR's exact head has all required CI green, including the existing public-market/PAPER validation."
+    - "A fresh non-author security review of the exact implementation head has no blocking findings."
+    - "The owner verifies the existing nusa-wip-lease-state environment is protected by a non-triggering required reviewer, prevent_self_review=true, can_admins_bypass=false, and a main-only deployment allowlist. The connected GitHub App cannot read these settings."
+    - "After the above, the owner dispatches this workflow once from main; the configured non-owner environment reviewer separately approves the job before the key becomes available."
+acceptance_criteria:
+  - "A matching key over the current stable encrypted state reports only STATE_DECRYPTABLE."
+  - "A wrong key or malformed/tampered encrypted state reports only STATE_UNREADABLE; this does not authorize migration or secret replacement."
+  - "Missing state/marker, invalid ancestry, malformed metadata/tree, oversized response, API denial/timeout, absent trusted Date, ref drift, missing/invalid key/token, wrong actor/repository/event/ref, or mutation not exactly false report only FAIL_CLOSED."
+  - "The probe never calls any mutating HTTP method and neither its workflow nor tests access a state view, receipt, request envelope, market data, or holdout."
+  - "The exact hosted run prints one allowlisted enum, stores no artifact, and observes the same state and marker refs before and after."
+  - "A STATE_DECRYPTABLE result establishes only that the environment key can read the current state; it does not recover the key locally, create a lease, or prove research readiness."
+  - "All failures and insufficient evidence are preserved; no key-loss migration, secret change, mutation enablement, or claim follows from this work order."
+verification:
+  - node --check scripts/github-wip-lease-key-concordance-probe.js
+  - node tests/github-wip-lease-key-concordance-probe.test.js
+  - pnpm exec eslint scripts/github-wip-lease-key-concordance-probe.js tests/github-wip-lease-key-concordance-probe.test.js
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-workflow-action-pins.js
+  - pnpm run preflight
+  - git diff --check
+next_action: "Finish local validation, publish the exact-main feature branch and Draft PR, and obtain exact-head CI plus a fresh non-author review. Do not dispatch until the owner confirms environment protections; then permit exactly one read-only run under the separate environment reviewer gate."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
