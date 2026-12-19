@@ -213,8 +213,8 @@ function nextStep(record) {
   return record.steps.find((s) => s.status !== "DONE") ?? null;
 }
 
-/** Step ids that hold validation evidence about a specific head (a whole word between dashes), unless the caller names the list. */
-const EVIDENCE_STEP = /(^|-)(ci|verify|validate|validation|test|tests|check|checks|audit|review|approval)(-|$)/;
+/** Step ids that hold validation evidence about a specific head (a whole word between the allowed separators). */
+const EVIDENCE_STEP = /(^|[-_])(ci|verify|validate|validation|test|tests|check|checks|audit|review|approval)(?=$|[-_])/;
 
 /**
  * The holder of the run edited its own scope files or committed, so HEAD and the scope digest moved on purpose. This re-bases the record onto the
@@ -227,11 +227,14 @@ function rebaseRun(record, { head, branch, scopeDigest, reason, now, headBoundSt
   if (typeof reason !== "string" || reason.length < 3 || reason.length > 200) fail("REBASE_REASON_INVALID");
   if (record.steps.some((step) => step.status === "IN_PROGRESS")) fail("REBASE_WHILE_IN_PROGRESS", "reconcile the step first");
   if (record.rebases.length >= MAX_HANDOFFS) fail("REBASE_LIMIT");
+  const namedHeadBoundSteps = headBoundSteps ?? [];
+  if (!Array.isArray(namedHeadBoundSteps) || new Set(namedHeadBoundSteps).size !== namedHeadBoundSteps.length || namedHeadBoundSteps.some((stepId) => typeof stepId !== "string" || !record.steps.some((step) => step.id === stepId))) fail("HEAD_BOUND_STEPS_INVALID");
   // A completed validation step (CI, verify, test, audit, review ...) is evidence about the code it ran on. When the head or the scope moves,
   // that evidence no longer describes the new code, so the step goes back to PENDING and nextStep() returns it again. Steps that only did
-  // something (implement, merge, release) are not evidence and stay done. Independent review finding on PR 3609 (2026-12-19).
+  // something (implement, merge, release) are not evidence and stay done. Caller-named evidence is additive, so it cannot disable this safety net.
   const moved = head !== record.head || scopeDigest !== record.scopeDigest;
-  const isEvidence = (id) => (headBoundSteps ?? null) !== null ? headBoundSteps.includes(id) : EVIDENCE_STEP.test(id);
+  const named = new Set(namedHeadBoundSteps);
+  const isEvidence = (id) => named.has(id) || EVIDENCE_STEP.test(id);
   const invalidatedSteps = moved ? record.steps.filter((step) => step.status === "DONE" && isEvidence(step.id)).map((step) => step.id) : [];
   const steps = record.steps.map((step) => (invalidatedSteps.includes(step.id)
     ? { ...step, status: "PENDING", key: null, attempts: 0, startedAt: null, finishedAt: null, resultDigest: null, errorClass: null }
