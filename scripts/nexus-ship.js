@@ -36,7 +36,9 @@ function reader() {
       const push = gh([`repos/${REPO}/actions/workflows/ci.yml/runs?event=push&head_sha=${pr.merge_commit_sha}&per_page=5`]).workflow_runs[0];
       mainCi = push ? { status: push.status, conclusion: push.conclusion } : null;
     }
-    return { pr: { state: pr.state, merged, draft: pr.draft === true, head, mergeSha: pr.merge_commit_sha ?? null }, checks, ciCompleted, audits: auditRuns, mainCi };
+    const releases = gh([`repos/${REPO}/actions/workflows/paper-host-release.yml/runs?per_page=5`]).workflow_runs;
+    const releaseRunning = releases.some((r) => r.status === "queued" || r.status === "in_progress" || r.status === "waiting" || r.status === "pending");
+    return { releaseRunning, pr: { state: pr.state, merged, draft: pr.draft === true, head, mergeSha: pr.merge_commit_sha ?? null }, checks, ciCompleted, audits: auditRuns, mainCi };
   };
 }
 

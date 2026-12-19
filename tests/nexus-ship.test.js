@@ -80,3 +80,17 @@ test("the loop returns STILL_WAITING at the time limit so the caller can call ag
   const result = await ship({ prNumber: 1, opts: {}, pollMs: 15_000, maxMs: 60_000, deps });
   assert.deepEqual([result.action, result.reason], ["WAIT", "STILL_WAITING"]);
 });
+
+test("nothing is marked Ready or recovered while a host release runs, because a merge would make the release skip (2026-12-19)", async () => {
+  assert.deepEqual(decide(base({ releaseRunning: true }), { ready: true }), { action: "WAIT", reason: "RELEASE_IN_PROGRESS" });
+  const quiet = withPr({ draft: false }, { releaseRunning: true, sinceCiMs: NO_AUDIT_GRACE_MS + 1 });
+  assert.deepEqual(decide(quiet, { recover: true }), { action: "WAIT", reason: "RELEASE_IN_PROGRESS" });
+  assert.equal(decide(base({ releaseRunning: false }), { ready: true }).action, "READY", "no release running: unchanged");
+  // an audit that already started is left alone either way, and waiting is not blocked by the release
+  const running = { id: 7, status: "in_progress", conclusion: null, attempt: 1 };
+  assert.equal(decide(withPr({ draft: false }, { releaseRunning: true, audits: [running] }), { ready: true }).reason, "AUDIT_RUNNING");
+  let t = 0; const acts = [];
+  const deps = { read: async () => base({ releaseRunning: true }), now: () => t, sleep: async (ms) => { t += ms; }, log: () => undefined, act: async (n) => { acts.push(n); } };
+  const result = await ship({ prNumber: 1, opts: { ready: true }, pollMs: 15_000, maxMs: 120_000, deps });
+  assert.deepEqual([acts.length, result.reason], [0, "STILL_WAITING"], "waits out the release without acting");
+});
