@@ -5,7 +5,7 @@ priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: 2bd2b1435544b7cce78913934e11f63c46837a5f
+base_commit: e5830762c470bea6a59fdfaaa326dcd9733bf36c
 implementation_branch: codex/wip-envelope-eventfile-20261215
 objective: "Remove direct workflow-expression interpolation of request_envelope and preserve the encrypted request through a structured Actions event-file read."
 architecture_impact:
@@ -38,9 +38,9 @@ acceptance_criteria:
   - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
   - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
 validation:
-  local_result: "Merged origin/main 2bd2b1435544b7cce78913934e11f63c46837a5f at 905330243e353add824f649ec53571fd848ce825. Source/test commit 5e999d0224f69b1869298ace1e886613af056ce7 passed WIP/Lease tests 38/38, workflow authority map (58 workflows), workflow action pins, strict AIPOS YAML parsing (1069 files, no duplicate keys), and git diff --check. The encrypted status fixture round-tripped byte-for-byte with mutation/preflight false and GET-only mocked API calls. Added explicit missing-event-path and empty-envelope assertions."
-  remote_result: "Pushed PR head 67e96f0f52485b282036bb931f5bba207a2c5a4a to existing Draft PR #3584. Exact-head CI run 50419067724, Actual PAPER Public-Market Runtime Evidence run 50419067751, and all four companion protection runs passed."
-  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. The recorded exact-head result applies to 67e96f0f52485b282036bb931f5bba207a2c5a4a; this metadata-only follow-up head requires its own exact-head CI check. Independent review remains pending; keep Draft."
+  local_result: "Merged latest origin/main e5830762c470bea6a59fdfaaa326dcd9733bf36c at c517073779884ebba86449edf670761c664c2723; its three changed files did not overlap this work's source or tests. WIP/Lease tests passed 38/38, workflow authority map (58 workflows), action pins, strict AIPOS YAML parsing (1070 files; 935 work orders; no duplicate keys), and git diff --check. The encrypted status fixture round-tripped byte-for-byte with mutation/preflight false and GET-only mocked API calls. Missing event path, malformed JSON, missing/empty/oversized input fail closed."
+  remote_result: "PR #3584 remains Draft. Before the latest-main merge, head c8a8dde4ccac942c9e320c2c2eeba7884a484445 had CI run 50420283317 and Actual PAPER Public-Market Runtime Evidence run 50420283298 in progress; all four companion protection runs had passed. Those runs are superseded by the latest-main integration and must not be treated as exact-head evidence for the new head."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Exact-head CI for the latest-main integration is pending after publication. Independent review remains pending; keep Draft."
   commands:
     - node --test tests/github-wip-lease.test.js
     - node scripts/validate-aipos-yaml.js
