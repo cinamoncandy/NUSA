@@ -35,20 +35,25 @@ test("CI produces core and UI/E2E coverage in parallel before a merge-only job",
   assert.doesNotMatch(mergeJob, /playwright test/);
 });
 
-test("prepared coverage modes skip only setup already proven by their CI producer", () => {
+test("build and release checks compile the root once while preserving mobile typecheck", () => {
   const workflow = read(".github/workflows/ci.yml");
   const pkg = JSON.parse(read("package.json"));
   const coverage = read("scripts/run-coverage.js");
   assert.match(workflow, /- name: Preflight\n\s+run: pnpm run preflight/);
-  assert.ok(workflow.indexOf("- name: Preflight") < workflow.indexOf("- name: Typecheck"), "Preflight must pass before Typecheck");
-  assert.ok(workflow.indexOf("- name: Typecheck") < workflow.indexOf("- name: Build"), "Typecheck must pass before Build");
+  assert.match(workflow, /- name: Mobile typecheck\n\s+run: pnpm run typecheck:mobile/);
+  assert.ok(workflow.indexOf("- name: Preflight") < workflow.indexOf("- name: Mobile typecheck"), "Preflight must pass before Mobile typecheck");
+  assert.ok(workflow.indexOf("- name: Mobile typecheck") < workflow.indexOf("- name: Build"), "Mobile typecheck must pass before Build");
+  assert.equal(pkg.scripts["typecheck:mobile"], "tsc -p apps/mobile/tsconfig.json --noEmit");
+  assert.equal(pkg.scripts.typecheck, "tsc -p tsconfig.json --noEmit && pnpm run typecheck:mobile");
+  assert.equal(pkg.scripts.build, "tsc -p tsconfig.json && node scripts/run-changed-tests-fast.js");
   assert.equal(pkg.scripts.coverage, "node scripts/run-coverage.js");
   assert.equal(pkg.scripts["coverage:prepared"], "node scripts/run-coverage.js --prepared");
   assert.equal(pkg.scripts["release:check:prepared"], "node scripts/release-readiness.js");
-  assert.match(pkg.scripts["release:check"], /preflight/);
-  assert.match(pkg.scripts["release:check"], /typecheck/);
-  assert.match(pkg.scripts["release:check"], /build/);
-  assert.match(pkg.scripts["release:check"], /release-readiness\.js/);
+  assert.equal(
+    pkg.scripts["release:check"],
+    "pnpm run preflight && pnpm run typecheck:mobile && pnpm run build && node scripts/release-readiness.js"
+  );
+  assert.doesNotMatch(pkg.scripts["release:check"], /pnpm run typecheck(?:\s|&&)/);
   assert.match(coverage, /process\.argv\.includes\("--prepared"\)/);
   assert.match(coverage, /process\.argv\.includes\("--reuse-core-v8"\)/);
   assert.match(coverage, /process\.argv\.includes\("--produce-ui-e2e"\)/);

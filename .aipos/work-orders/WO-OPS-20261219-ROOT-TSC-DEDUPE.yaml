@@ -4,7 +4,7 @@ title: "Remove the duplicate root TypeScript pass from CI and the release check"
 status: IN_PROGRESS
 priority: P2
 issue: 2118
-owner_request: "2026-12-19 OWNER P2 development-productivity directive: remove redundant checks/builds while retaining all required validation and measuring actual elapsed time."
+owner_request: "2026-12-19 OWNER P2 development-productivity directive: remove redundant checks/builds while retaining all required validation and measuring actual elapsed time. Follow-up owner instruction: resolve the reported blockers."
 objective: "Avoid compiling the root TypeScript project twice in the canonical CI validation job and local release:check command, while keeping mobile typechecking, build output, changed-test execution, coverage, safety gates, and exact-head CI intact."
 architecture_impact:
   acknowledged: true
@@ -13,10 +13,8 @@ scope:
   - package.json
   - .github/workflows/ci.yml
   - tests/ci-efficiency.test.js
-  - .aipos/work-orders/WO-OPS-20261219-ROOT-TSC-DEDUPE.yaml
-  - .aipos/state.d/current_root_tsc_dedupe_20261219.yaml
-  - .aipos/handoffs/2026-12-19-root-tsc-dedupe.md
-change: "Pending implementation. Split out the existing mobile-only typecheck command; keep the general typecheck script checking both projects. In CI and release:check, use the existing build's root tsc compile once and run the mobile check separately. Preserve changed-test execution and all downstream validation."
+scope_note: "NEXUS head-bound verification covers the changed package, workflow and regression test. AIPOS work-order/state/handoff records are evidence records and are kept outside this code verification scope so their result updates do not invalidate code checks."
+change: "Split out the existing mobile-only typecheck command; keep the general typecheck script checking both projects. In CI and release:check, use the existing build's root tsc compile once and run the mobile check separately. Preserve changed-test execution and all downstream validation. The source diff is implemented in the working branch but is not committed or opened as a PR because exact local verification could not finish."
 baseline:
   main_sha: 11657a7e7d978695d8cac51f7e119591e17f5412
   ci_run: 50452126718
@@ -27,6 +25,11 @@ baseline:
     typecheck_root_and_mobile: 23
     build_root_compile_and_changed_test_gate: 22
   measurement_note: "GitHub Actions step timestamps from the successful CI run on exact main SHA; one before sample, not a trend. The 23-second Typecheck step included root and mobile checks; Build separately ran the root compiler."
+current_integration:
+  latest_main_sha: 9e2cafeb2ce0af9d56c771b61da1f78256f256a4
+  branch_sync_commit: 0253d5f0cb39c940319b7537fa6594db93747c78
+  evidence: "Fetched and merged current origin/main. Its four commits since the baseline do not touch package.json, .github/workflows/ci.yml, or tests/ci-efficiency.test.js. The branch now contains latest main without rewriting the pushed claim commit."
+owner_override: "The owner explicitly instructed resolution of this scoped P2 task after Issue #2118 was confirmed OPEN with HOLD. This authorizes this deduplication slice only; the issue label and broader P0 issue remain unchanged."
 constraints:
   - "Keep full `pnpm run typecheck` semantics for direct callers: root no-emit check plus mobile no-emit check."
   - "Do not remove or weaken preflight, build, changed-test, coverage, security, safety, trade-path, Audit, Release, or exact-head requirements."
@@ -46,11 +49,15 @@ verification_commands:
   - "git diff --check"
   - "Exact-head GitHub Actions CI and required companion checks"
 validation:
-  status: BASELINE_CAPTURED
-  focused_tests: PENDING
-  local_validation: PENDING
-  exact_head_ci: PENDING
+  status: IN_PROGRESS_AFTER_ENVIRONMENT_REPAIR
+  focused_tests: "PASS 4/4: node --test tests/ci-efficiency.test.js on the implemented working diff."
+  static_validation: "PASS: preflight-equivalent validators, architecture truth/checks, AIPOS YAML/drift/conformance/provenance, safety architecture/invariants/inputs, repository portability, Android release contract, and git diff --check. Changed-test runner was invoked before the implementation commit and saw no committed changed tests, so its result is not counted as the focused test."
+  local_typecheck: "PENDING_SUCCESSOR_RUN. The initial run's failed history remains immutable. The current workspace's mobile dependency links are present; Corepack pnpm 11.7.0 now works from a task-local cache with Node environment-proxy support. Typecheck and validate:full have not yet been rerun."
+  local_build: "Not a separate pre-PR command in this work order; canonical exact-head CI's Build job runs the existing root emitted compile and changed-test gate. The workspace has only 135 MiB and about 4,060 free inodes, so no local emitted build is claimed."
+  exact_head_ci: NOT_STARTED
   independent_validator: PENDING
-  measured_after: PENDING
+  measured_after: "PENDING. Current main baseline only: CI run 50452126718, validation 165s (Typecheck 23s, Build 22s)."
+  nexus_predecessor_run: "root-tsc-dedupe-20261219 remains preserved at integrated HEAD 0253d5f0cb39c940319b7537fa6594db93747c78; verify FAILED after two attempts. Its retry history was not edited."
+  nexus_continuation_run: "root-tsc-dedupe-continuation-20261219 is the owner-authorized successor after repairing task-local pnpm setup and integrating latest main; it must retain the predecessor reference and use guarded steps."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Validation composition only; no order, runtime, Risk, permission, lease-state, or production mutation changes."
-next_permitted_action: "Implement the bounded package/CI composition change, then run targeted tests, mobile typecheck, repository validation and exact-head CI; keep the PR draft until a non-author reviewer validates it."
+next_permitted_action: "Preserve the failed predecessor and run the named successor through guarded mobile typecheck, validate:full, focused regression tests and diff check. If local checks pass, commit/push this exact code head, open a Draft PR, then obtain exact-head CI and fresh non-author validation. Record after-change timing from that CI run; do not claim savings before measurement."
