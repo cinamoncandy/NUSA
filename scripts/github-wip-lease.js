@@ -18,10 +18,12 @@ const {
   serializeEncryptedState,
   stateView,
 } = require("./lib/github-wip-lease");
+const { readFileSync } = require("node:fs");
 
 const API_VERSION = "2022-11-28";
 const EXPECTED_REPOSITORY = "cinamoncandy/NUSA";
 const API_BASE = "https://api.github.com";
+const MAX_REQUEST_ENVELOPE_BYTES = 64 * 1024;
 
 function fail(code) {
   throw new Error(code);
@@ -163,12 +165,15 @@ function assertInvocation(env) {
 }
 
 async function run(env = process.env, fetchImpl = fetch) {
-  assertInvocation(env);
-  const encryptionKey = env.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY;
-  const request = openRequest(env.INPUT_REQUEST_ENVELOPE, encryptionKey, env.GITHUB_ACTOR);
-  if (request.operation !== "status" && env.NUSA_GITHUB_WIP_LEASE_ENABLED !== "true") fail("MUTATION_DISABLED");
-  if (request.operation !== "status" && env.NUSA_GITHUB_WIP_LEASE_PREFLIGHT !== "true") fail("ACTIVATION_PREFLIGHT_REQUIRED");
-  const store = makeGithubStore({ token: env.GITHUB_TOKEN, repository: env.GITHUB_REPOSITORY, encryptionKey, fetchImpl });
+  const executionEnv = env.INPUT_REQUEST_ENVELOPE
+    ? env
+    : { ...env, INPUT_REQUEST_ENVELOPE: readRequestEnvelopeFromEvent(env.GITHUB_EVENT_PATH) };
+  assertInvocation(executionEnv);
+  const encryptionKey = executionEnv.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY;
+  const request = openRequest(executionEnv.INPUT_REQUEST_ENVELOPE, encryptionKey, executionEnv.GITHUB_ACTOR);
+  if (request.operation !== "status" && executionEnv.NUSA_GITHUB_WIP_LEASE_ENABLED !== "true") fail("MUTATION_DISABLED");
+  if (request.operation !== "status" && executionEnv.NUSA_GITHUB_WIP_LEASE_PREFLIGHT !== "true") fail("ACTIVATION_PREFLIGHT_REQUIRED");
+  const store = makeGithubStore({ token: executionEnv.GITHUB_TOKEN, repository: executionEnv.GITHUB_REPOSITORY, encryptionKey, fetchImpl });
   if (request.operation === "status") {
     const snapshot = await store.read({ allowUninitialized: true });
     const result = { operation: "status", stateBranchInitialized: snapshot.sha !== null, ...stateView(snapshot.state, snapshot.serverNow) };
@@ -176,8 +181,8 @@ async function run(env = process.env, fetchImpl = fetch) {
   }
 
   const allowInitialStateCreation = request.operation === "claim"
-    && env.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP === "true";
-  const result = await mutateWithCompareAndSwap(store, request, env.GITHUB_REPOSITORY_OWNER, {
+    && executionEnv.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP === "true";
+  const result = await mutateWithCompareAndSwap(store, request, executionEnv.GITHUB_REPOSITORY_OWNER, {
     allowUninitialized: allowInitialStateCreation,
   });
   const view = stateView(result.state, result.serverNow);
@@ -212,6 +217,20 @@ async function readStdin(maxBytes = MAX_ENCRYPTED_TEXT_BYTES) {
 
 const MAX_REQUEST_TEXT_BYTES = 32 * 1024;
 
+function readRequestEnvelopeFromEvent(eventPath) {
+  if (typeof eventPath !== "string" || eventPath.length === 0) fail("EVENT_PATH_REQUIRED");
+  let event;
+  try {
+    event = JSON.parse(readFileSync(eventPath, "utf8"));
+  } catch {
+    fail("WORKFLOW_EVENT_INVALID");
+  }
+  const envelope = event?.inputs?.request_envelope;
+  if (typeof envelope !== "string" || envelope.length === 0
+    || Buffer.byteLength(envelope, "utf8") > MAX_REQUEST_ENVELOPE_BYTES) fail("REQUEST_ENVELOPE_REQUIRED");
+  return envelope;
+}
+
 async function main(argv = process.argv, env = process.env) {
   const command = argv[2];
   if (command === "prepare-request") {
@@ -242,4 +261,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { assertInvocation, makeGithubStore, main, parseServerTime, run };
+module.exports = { assertInvocation, makeGithubStore, main, parseServerTime, readRequestEnvelopeFromEvent, run };

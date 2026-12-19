@@ -37,7 +37,6 @@ jobs:
       GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
       GITHUB_REF: ${{ github.ref }}
       GITHUB_RUN_ID: ${{ github.run_id }}
-      INPUT_REQUEST_ENVELOPE: ${{ inputs.request_envelope }}
       NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
       NUSA_GITHUB_WIP_LEASE_PREFLIGHT: ${{ vars.NUSA_GITHUB_WIP_LEASE_PREFLIGHT }}
       NUSA_GITHUB_WIP_LEASE_BOOTSTRAP: ${{ vars.NUSA_GITHUB_WIP_LEASE_BOOTSTRAP }}
@@ -50,7 +49,6 @@ jobs:
           test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may run this workflow"; exit 1; }
           test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::only the repository owner may trigger or rerun this workflow"; exit 1; }
           test "$GITHUB_REF" = "refs/heads/main" || { echo "::error::dispatch this workflow from main only"; exit 1; }
-          test -n "$INPUT_REQUEST_ENVELOPE" || { echo "::error::encrypted request is required"; exit 1; }
 
       - name: Set up Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
