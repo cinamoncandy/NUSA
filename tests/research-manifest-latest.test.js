@@ -81,6 +81,19 @@ test("a damaged newer target row fails closed instead of being skipped (review f
   assert.equal(throwsCode(() => ms.latest("KRW-BTC", "1m")), "MANIFEST_CHECKSUM_MISMATCH");
 }));
 
+test("an incomplete legacy index fails closed instead of skipping a damaged newer target row", () => withStore(({ db, ms, base }) => {
+  put(ms, base, { market: "KRW-BTC", interval: "1m", datasetId: "ds-btc-old" });
+  for (let i = 0; i < 24; i += 1) put(ms, base, { market: "KRW-ETH", interval: "1m", datasetId: `ds-eth-backlog-${i}` });
+  put(ms, base, { market: "KRW-BTC", interval: "1m", datasetId: "ds-btc-new" });
+  const row = db.connection.prepare("SELECT manifest_json AS j FROM research_dataset_manifests WHERE dataset_id = 'ds-btc-new'").get().j;
+  db.connection.prepare("UPDATE research_dataset_manifests SET manifest_json = ? WHERE dataset_id = 'ds-btc-new'").run(row.replace('"market":"KRW-BTC"', '"market":"KRW-ETH"'));
+  db.connection.exec("DELETE FROM research_dataset_manifest_lookup"); // Simulate an older database while background indexing is in progress.
+  const upgrading = new SqliteResearchDatasetManifestStore(db);
+  const indexOneSlice = upgrading.indexPending.bind(upgrading);
+  upgrading.indexPending = () => indexOneSlice(0); // One 25-row slice leaves the two newest rows unindexed deterministically.
+  assert.equal(throwsCode(() => upgrading.latest("KRW-BTC", "1m")), "MANIFEST_INDEX_INCOMPLETE");
+}));
+
 test("rows already stored before the index existed are verified and indexed, and the answer equals the full scan", () => withStore(({ db, ms, base }) => {
   const markets = ["KRW-BTC", "KRW-ETH"]; let n = 0;
   for (let cycle = 0; cycle < 4; cycle += 1) for (const market of markets) put(ms, base, { market, interval: "1m", datasetId: `ds-${market}-${cycle}-${n++}` });

@@ -3,7 +3,6 @@ import { calculateResearchCandleSha256, calculateResearchDatasetId, calculateRes
 import type { SqliteDatabase } from "./index";
 
 const TABLE = "research_dataset_manifests";
-const LATEST_PAGE_ROWS = 1;
 const LOOKUP = "research_dataset_manifest_lookup";
 /** Rows verified and indexed per slice, and the time one slice may take, so indexing an old table never holds the event loop. */
 const INDEX_BATCH_ROWS = 25;
@@ -130,15 +129,17 @@ export class SqliteResearchDatasetManifestStore {
   /**
    * The newest manifest for a market and interval, fully verified (checksum, dataset id, schema, and that its own market and interval are the
    * ones asked for). Once every row is indexed (see indexPending) the row is found through the side index of (market, interval) written from
-   * each verified manifest, so a row whose JSON was later damaged is still selected and fails its checksum instead of being skipped, and a
-   * row that never verified makes a lookup newer than it fail closed. Before that (a table indexed in the background after the upgrade) the
-   * lookup narrows by the JSON text as it did since 2026-12-17; before then every row was loaded and hashed on each call, which cost seconds
-   * as manifests accumulated and held the event loop. A damaged row of another market no longer fails this lookup; reading it by id still does.
+   * each verified manifest, so a row whose JSON was later damaged is still selected and fails its checksum instead of being skipped. A row
+   * that never verified makes a lookup newer than it fail closed. Until background indexing catches up after an upgrade, lookups fail with
+   * MANIFEST_INDEX_INCOMPLETE; they never return a text-narrowed older row while a newer unindexed row may exist. Before indexing, every row
+   * was loaded and hashed on each call, which cost seconds as manifests accumulated and held the event loop. A damaged row of another market
+   * no longer fails this lookup after it is indexed; reading it by id still does.
    */
   public latest(market: string, interval: string): HistoricalDatasetManifest | undefined {
     if (!/^[A-Z0-9]+-[A-Z0-9]+$/.test(market) || !/^[0-9]+[mhd]$/.test(interval)) return undefined;
     this.indexPending();
-    return this.hasUnindexedRows() ? this.latestByText(market, interval) : this.latestIndexed(market, interval);
+    if (this.hasUnindexedRows()) throw new ResearchDatasetManifestStoreError("MANIFEST_INDEX_INCOMPLETE", "dataset manifest lookup index is still being built");
+    return this.latestIndexed(market, interval);
   }
 
   private latestIndexed(market: string, interval: string): HistoricalDatasetManifest | undefined {
@@ -160,20 +161,4 @@ export class SqliteResearchDatasetManifestStore {
     return manifest;
   }
 
-  /** The text-narrowed lookup used only while rows are still waiting to be indexed. */
-  private latestByText(market: string, interval: string): HistoricalDatasetManifest | undefined {
-    const marketNeedle = `"market":"${market}"`;
-    const intervalNeedle = `"interval":"${interval}"`;
-    const page = this.db.connection.prepare(`SELECT rowid AS rid, dataset_id AS datasetId, manifest_json AS manifestJson, manifest_sha256 AS manifestSha256 FROM ${TABLE} WHERE rowid < ? AND instr(manifest_json, ?) > 0 AND instr(manifest_json, ?) > 0 ORDER BY rowid DESC LIMIT ${LATEST_PAGE_ROWS}`);
-    let before = Number.MAX_SAFE_INTEGER;
-    for (;;) {
-      const rows = page.all(before, marketNeedle, intervalNeedle) as Array<{ rid: number; datasetId: string; manifestJson: string; manifestSha256: string }>;
-      for (const row of rows) {
-        const manifest = parseVerifiedManifest(row.datasetId, row.manifestJson, row.manifestSha256);
-        if (manifest.market === market && manifest.interval === interval) return manifest;
-      }
-      if (rows.length < LATEST_PAGE_ROWS) return undefined;
-      before = Number(rows[rows.length - 1]!.rid);
-    }
-  }
 }
