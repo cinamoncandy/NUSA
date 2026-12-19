@@ -1,15 +1,15 @@
 current_root_tsc_dedupe_20261219:
   work_order: WO-OPS-20261219-ROOT-TSC-DEDUPE
-  status: IN_PROGRESS
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   priority: P2
   issue: 2118
   branch: codex/wo-ops-20261219-root-tsc-dedupe
   base_main: 9e2cafeb2ce0af9d56c771b61da1f78256f256a4
   branch_sync_commit: 0253d5f0cb39c940319b7537fa6594db93747c78
   baseline_ci: "50452126718: validation 165s; preflight 2s; typecheck 23s; build 22s. Root no-emit compile is repeated by build; one exact-main sample only."
-  implementation: "Package, CI and regression-test diff implemented locally; focused regression tests 4/4 and static/AIPOS/architecture/safety validators PASS. No commit or PR yet."
-  blocker: "The predecessor NEXUS run root-tsc-dedupe-20261219 remains FAILED after two attempts and was not edited. Its former setup failures are addressed: latest main is merged, mobile dependency links are present, and Corepack pnpm 11.7.0 works from a task-local cache with Node environment-proxy support. A separately named, owner-authorized continuation is recorded as root-tsc-dedupe-continuation-20261219. The worktree still lacks space for a local emitted build; canonical CI Build is the required build evidence."
+  implementation: "Implementation commit abfbc26265c374e436cdd530bcecdfa49476773c contains the package, CI and regression-test change. Mobile TypeScript no-emit, full direct validation equivalents, focused regression 4/4, changed-test gate 1 file/4 tests, and diff check passed. Exact-head CI/PR/independent review remain pending."
+  blocker: "The predecessor NEXUS run root-tsc-dedupe-20261219 remains FAILED after two attempts and was not edited. The owner-authorized successor root-tsc-dedupe-continuation-20261219 cites it; the successor recorded a pnpm workspace auto-setup failure followed by passing direct-equivalent verification. Latest main is integrated. The worktree has limited space for a local emitted build; canonical CI Build is required evidence."
   issue_hold: "Issue #2118 remains OPEN/HOLD. The owner's follow-up explicitly authorizes only this P2 duplicate-check slice; the issue itself and its broader scope are unchanged."
   measurement: "Main CI baseline 50452126718: validation 165s; Typecheck 23s; Build 22s. No after measurement or exact-head CI yet."
-  next: "Run the guarded successor's local checks. If they pass, push the exact head and open a Draft PR for exact-head CI and fresh non-author validation. The after-change time measurement remains pending."
+  next: "Commit the refreshed evidence, rebase/reverify the successor on the resulting HEAD, then push and open a Draft PR for exact-head CI and fresh non-author validation. Capture after-change timing from exact-head CI before claiming a productivity gain."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
