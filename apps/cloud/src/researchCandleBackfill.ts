@@ -65,11 +65,15 @@ export interface BackfillStore {
   earliestCloseTime(market: string, intervalMs: number): number | undefined;
   append(market: string, intervalMs: number, candles: readonly StoredResearchCandle[]): number;
   read?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number) => readonly StoredResearchCandle[];
+  receiptGaps?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string) => { readonly uncovered: number; readonly uncoveredWithoutVolume: number };
   hasMaterialCoverage?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string) => boolean;
   /** Optional: still-bounded runs of closes the exchange itself showed as having no candle (see ResearchCandleAbsence). */
   listAbsence?: (market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number) => readonly ResearchCandleAbsence[];
   appendWithMaterial?: (market: string, intervalMs: number, candles: readonly StoredResearchCandle[], material: { readonly source: string; readonly sourceFingerprint: string; readonly evidenceFingerprintSha256: string; readonly missingBuckets: number; readonly incompleteBuckets: number; readonly rejectedObservations: number }) => number;
 }
+
+/** An INCOMPLETE result that no further request can change: every stored minute without an exchange receipt is a live-collected row that can never get one. */
+export const LIVE_ROWS_NOT_SOURCE_VERIFIABLE = "LIVE_ROWS_NOT_SOURCE_VERIFIABLE";
 
 export interface BackfillResult {
   readonly market: string;
@@ -177,6 +181,18 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     return covered;
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
+  // Futile walk guard. The live collector writes candles from observed prices and never a volume; an exchange page always carries one, and a stored row is
+  // only receipted when it equals the fetched candle exactly (volume included), so such a row can never get an exchange receipt however many pages are fetched.
+  // When history already reaches the goal, every minute is stored or absence-recorded and the ONLY stored minutes without a receipt are such rows, paging
+  // the whole window (323 requests per market per attempt, up to four attempts per boot) cannot change the outcome. The proof itself is untouched: the result
+  // stays INCOMPLETE, never COMPLETE, and any uncovered row that could still be receipted keeps the walk.
+  if (reached() && receiptDetail?.startsWith("minutes=ACCOUNTED") === true && store.receiptGaps != null) {
+    const gaps = readStore(() => store.receiptGaps!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    if (gaps.uncovered > 0 && gaps.uncovered === gaps.uncoveredWithoutVolume) {
+      receiptDetail = `minutes=ACCOUNTED receipts=LIVE_ROWS_ONLY liveRowsWithoutReceipt=${gaps.uncoveredWithoutVolume}`;
+      return result("INCOMPLETE", LIVE_ROWS_NOT_SOURCE_VERIFIABLE);
+    }
+  }
   while (pages < maxPages) {
     let raw: unknown;
     try {

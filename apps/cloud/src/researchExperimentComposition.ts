@@ -5,7 +5,7 @@ import { ResearchAutomationRuntime } from "./researchAutomationRuntime";
 import { ResearchExperimentOrchestrator, type ResearchVariant, type TickReport } from "./researchExperimentOrchestrator";
 import { ResearchRecoveryCoordinator } from "./researchRecoveryCoordinator";
 import { ResearchRuntimeCoordinator } from "./researchRuntimeCoordinator";
-import { backfillMarket, createUpbitMinuteCandleFetcher, fillRecentGaps, type BackfillResult, type GapFillResult } from "./researchCandleBackfill";
+import { LIVE_ROWS_NOT_SOURCE_VERIFIABLE, backfillMarket, createUpbitMinuteCandleFetcher, fillRecentGaps, type BackfillResult, type GapFillResult } from "./researchCandleBackfill";
 import { AggregatedResearchCandleSource } from "./researchCandleAggregation";
 import { requiredHistoryMs } from "./researchWalkForwardWindows";
 import { materializeResearchDatasetManifestAsync, readResearchBarsInSlices } from "./researchDatasetManifestMaterializer";
@@ -113,8 +113,8 @@ export function researchBackfillSpanMs(settings: Pick<ResearchExperimentSettings
  * retries. With a deeper span only a rate limit or an error retries: an INCOMPLETE result (a hole in the older part of a long walk) would re-request every page and re-hash
  * the window on each retry without ever healing, so it is accepted as final for the run (the candle_extent probe shows the missing minutes).
  */
-export function shouldRetryBackfill(results: readonly { readonly status: string }[], markets: number, deepened: boolean): boolean {
-  const done = results.length === markets && results.every((r) => r.status === "COMPLETE");
+export function shouldRetryBackfill(results: readonly { readonly status: string; readonly errorCode?: string }[], markets: number, deepened: boolean): boolean {
+  const done = results.length === markets && results.every((r) => r.status === "COMPLETE" || r.errorCode === LIVE_ROWS_NOT_SOURCE_VERIFIABLE); // that code is final: a retry cannot change it
   if (done) return false;
   if (!deepened) return true;
   return results.length !== markets || results.some((r) => r.status === "RATE_LIMITED" || r.status === "ERROR");

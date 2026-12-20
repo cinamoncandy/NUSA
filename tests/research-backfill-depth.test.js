@@ -68,6 +68,12 @@ test("backfill retry rule: unchanged without the depth setting; with it only a r
   assert.equal(shouldRetryBackfill(r("COMPLETE", "RATE_LIMITED"), 2, true), true);
   assert.equal(shouldRetryBackfill(r("ERROR"), 1, true), true);
   assert.equal(shouldRetryBackfill(r("COMPLETE"), 2, true), true, "the run stopped before every market was tried");
+  // a result that no retry can change (live rows that can never get an exchange receipt) is final without the depth setting too
+  const final = { status: "INCOMPLETE", errorCode: "LIVE_ROWS_NOT_SOURCE_VERIFIABLE" };
+  assert.equal(shouldRetryBackfill([{ status: "COMPLETE" }, final], 2, false), false);
+  assert.equal(shouldRetryBackfill([final, final], 2, false), false);
+  assert.equal(shouldRetryBackfill([{ status: "INCOMPLETE", errorCode: "SOURCE_RECEIPTS_INCOMPLETE" }, final], 2, false), true, "any other INCOMPLETE still retries");
+  assert.equal(shouldRetryBackfill([{ status: "RATE_LIMITED" }, final], 2, false), true);
 });
 
 const backfillRun = async (extra) => {
