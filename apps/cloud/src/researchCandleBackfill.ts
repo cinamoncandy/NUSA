@@ -70,6 +70,8 @@ export interface BackfillStore {
   /** Optional: still-bounded runs of closes the exchange itself showed as having no candle (see ResearchCandleAbsence). */
   listAbsence?: (market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number) => readonly ResearchCandleAbsence[];
   appendWithMaterial?: (market: string, intervalMs: number, candles: readonly StoredResearchCandle[], material: { readonly source: string; readonly sourceFingerprint: string; readonly evidenceFingerprintSha256: string; readonly missingBuckets: number; readonly incompleteBuckets: number; readonly rejectedObservations: number }) => number;
+  /** Optional: record an exchange-confirmed absence run (both bounds must be stored; the store rejects otherwise). */
+  recordAbsence?: (absence: { readonly market: string; readonly intervalMs: number; readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly beforeCloseMs: number; readonly afterCloseMs: number; readonly evidenceFingerprintSha256: string; readonly observedAt: string }) => boolean;
 }
 
 /** An INCOMPLETE result that no further request can change: every stored minute without an exchange receipt is a live-collected row that can never get one. */
@@ -157,6 +159,7 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   let rejected = 0;
   let pages = 0;
   let cursor: string | undefined;
+  let cursorStartMs: number | undefined;
   let receiptDetail: string | undefined;
   const result = (status: BackfillResult["status"], errorCode?: string): BackfillResult => {
     const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS));
@@ -229,6 +232,27 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
         }
         flush();
       }
+      // 2026-12-21: backfill pages also prove quiet minutes. Before this, absence runs were only recorded by the recent gap fill, so a quiet minute older
+      // than its window stayed unaccounted for and the full-window proof failed on every boot (host: minutes=UNACCOUNTED for all five markets). The run
+      // rule, bounds check and evidence fingerprint are the gap fill's; the completion proof is unchanged.
+      if (store.recordAbsence != null && store.read != null) {
+        const observedAt = new Date(input.nowMs).toISOString();
+        const evidenceFingerprintSha256 = sha256({ endpoint: UPBIT_MINUTE_CANDLES_URL, market, count: BACKFILL_PAGE_SIZE, to: cursor ?? null, observedAt, response: raw });
+        const runs = absenceRunsFromPage(parsed.candles, parsed.rejected, cursorStartMs, (closeMs) => closeMs <= anchor && pageRead(() => store.read!(market, MINUTE_MS, closeMs, closeMs)).length === 1);
+        for (const run of runs) {
+          const firstAbsentCloseMs = run.beforeCloseMs + MINUTE_MS;
+          const lastAbsentCloseMs = run.afterCloseMs - MINUTE_MS;
+          if (firstAbsentCloseMs < targetStart || lastAbsentCloseMs > anchor) continue;
+          const absence = { market, intervalMs: MINUTE_MS, firstAbsentCloseMs, lastAbsentCloseMs, beforeCloseMs: run.beforeCloseMs, afterCloseMs: run.afterCloseMs, evidenceFingerprintSha256, observedAt };
+          try {
+            if (input.eventLoopWorkTracker == null) store.recordAbsence(absence);
+            else input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", () => store.recordAbsence!(absence));
+          } catch (error) {
+            const code = (error as { code?: unknown })?.code;
+            if (code !== "ABSENCE_NOT_BOUNDED" && code !== "ABSENCE_CONFLICT") throw error;
+          }
+        }
+      }
     } catch (error) {
       return result("ERROR", typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "STORE_FAILED");
     }
@@ -243,6 +267,7 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     if ((reachesGoal || pages % RECEIPT_CHECK_EVERY_PAGES === 0) && reached() && receiptsComplete()) return result("COMPLETE");
     if (reachesGoal) return result("INCOMPLETE", "SOURCE_RECEIPTS_INCOMPLETE"); // the source reaches the target but some stored candles lack verified receipts
     cursor = iso(parsed.oldestStartMs);
+    cursorStartMs = parsed.oldestStartMs;
     await input.sleep(delay);
   }
   return result("INCOMPLETE");

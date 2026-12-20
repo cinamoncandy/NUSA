@@ -449,14 +449,13 @@ test("every minute is accounted for when it is stored or inside an absence run, 
   assert.equal(everyMinuteAccountedFor(candles, [run], 100 * M, 108 * M), false, "a minute after the last candle that nothing explains");
 });
 
-test("a market with exchange-confirmed quiet minutes completes without any request, where it used to page the whole window again", async () => {
+test("a market with quiet minutes completes on the first backfill and the next boot makes no request", async () => {
   const store = newStore();
   const quiet = new Set([60, 61, 62, 100].map((k) => ANCHOR - k * M - M)); // closes ANCHOR-k*M have no candle upstream
   const ex = quietExchange(quiet);
   const first = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: ex.fetchPage });
-  assert.equal(first.status, "INCOMPLETE", "until the quiet minutes are confirmed absent, the receipt proof cannot complete");
-  const gap = await fillRecentGaps({ market: MARKET, windowMs: 3 * 3_600_000 + M, nowMs: NOW, store, fetchPage: ex.fetchPage, sleep: async () => undefined });
-  assert.ok(gap.confirmedAbsent >= 4 || gap.absentConfirmedInWindow >= 4, "the quiet minutes are recorded as exchange-confirmed");
+  assert.equal(first.status, "COMPLETE", "since 2026-12-21 the backfill pages themselves record the quiet minutes as exchange-confirmed absence");
+  assert.equal(store.listAbsence(MARKET, M, ANCHOR - 3 * 3_600_000 + M, ANCHOR).reduce((n, a) => n + (a.lastAbsentCloseMs - a.firstAbsentCloseMs) / M + 1, 0), 4);
   const calls = [];
   const second = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: async (...args) => { calls.push(args); return []; } });
   assert.equal(second.status, "COMPLETE");
@@ -473,4 +472,23 @@ test("a missing minute that nothing explains still blocks completion, so lost da
   const calls = [];
   const again = await run(store, { targetSpanMs: 3 * 3_600_000, fetchPage: async (...args) => { calls.push(args); return []; } });
   assert.notEqual(again.status, "COMPLETE");
+});
+
+test("backfill records quiet minutes as exchange-confirmed absence so the window can complete", async () => {
+  const store = newStore();
+  const quiet = (start) => start < ANCHOR - 10 * M && (start / M) % 97 === 5;
+  const fetchPage = async (market, toIso) => {
+    const upperExclusive = toIso === undefined ? ANCHOR + M : Date.parse(`${toIso}Z`);
+    const out = [];
+    for (let start = upperExclusive - M; start >= ANCHOR - 24 * 3_600_000 && out.length < BACKFILL_PAGE_SIZE; start -= M) if (!quiet(start)) out.push(candle(start, 1000 + ((start / M) % 7)));
+    return out;
+  };
+  const result = await run(store, { fetchPage });
+  assert.equal(result.status, "COMPLETE", JSON.stringify(result));
+  const absences = store.listAbsence(MARKET, M, ANCHOR - 3 * 3_600_000 + M, ANCHOR);
+  assert.ok(absences.length >= 1, "quiet minutes in the target window are recorded");
+  let calls = 0;
+  const again = await run(store, { fetchPage: async () => { calls += 1; return []; } });
+  assert.equal(again.status, "COMPLETE");
+  assert.equal(calls, 0, "the next boot makes no request");
 });
