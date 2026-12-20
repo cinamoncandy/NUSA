@@ -1,0 +1,68 @@
+schema_version: 1
+id: WO-OPS-20261220-WIP-KEYLESS-PROOF
+title: "Bind the WIP/Lease quarantine witness to exact OWNER-signed evidence"
+status: IN_PROGRESS
+priority: P0
+owner_request: >-
+  2026-12-20 OWNER approval: address the independent security review gap in the existing
+  keyless-recovery design. This approval covers a design/evidence-contract correction only;
+  it does not authorize recovery implementation, workflow dispatch, state writes, secret
+  changes, mutation enablement, a lease claim, deployment, or trading.
+parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
+objective: >-
+  Make the existing keyless-recovery proposal independently verifiable before any future
+  implementation. Bind trusted quarantine time to an exact completed checkpoint run and a
+  cryptographically verified signature whose GitHub signer identity is the repository OWNER,
+  while retaining the existing migration's unsigned-state guard and fail-closed behavior.
+architecture_impact:
+  acknowledged: true
+  analysis: >-
+    Design/evidence contract only. Reuses the existing WIP/Lease state ref, owner-only Actions
+    environment, and migration path. Adds no runtime service, state schema, alternate coordinator,
+    workflow, writer, authority, or trading behavior. Recovery remains blocked pending independent
+    review and separate OWNER implementation authorization.
+scope:
+  - docs/OPS_WIP_LEASE_KEYLESS_RECOVERY_DESIGN_2026-12-20.md
+  - .aipos/work-orders/WO-OPS-20261220-WIP-KEYLESS-PROOF.yaml
+  - .aipos/state.d/current_wip_keyless_recovery_proof_20261220.yaml
+constraints:
+  - "Do not change migration code or the existing signed-state guard."
+  - "Do not dispatch any workflow, inspect ciphertext or secret values, write state/marker refs, replace secrets, enable mutation, or claim a lease."
+  - "The proof must bind owner identity to GitHub cryptographic signature data; commit author/committer fields are not signer proof."
+  - "The proof must bind the exact workflow run ID and attempt, workflow identity, actor, ref, head SHA, result, timestamps, and exact state/marker SHAs."
+  - "Any unavailable, incomplete, conflicting, or untrusted GitHub evidence fails closed."
+  - "Do not suppress or weaken CI, environment protection, branch rules, Audit, Release, or independent review."
+acceptance:
+  - "The existing design explicitly requires a GitHub-resolved cryptographic signer equal to cinamoncandy and refuses verified=true when signer identity is unavailable."
+  - "The signed OWNER record identifies the exact completed checkpoint run, attempt, workflow source, actor, main ref, result, state SHA, and marker SHA; the record commit must be an ancestor of protected main."
+  - "The trusted 3,900,000 ms interval starts at the signed record commit's GitHub verification.verified_at, which must be later than checkpoint completion; no client or author timestamps are trusted."
+  - "Checkpoint and apply both require mutation=false, complete writer-run enumeration, exact ref equality, live protection reads, and fail-closed handling of API errors or unknown protection."
+  - "A non-force compare-and-swap race is specified to refuse if another writer wins; existing migration tests and guards remain unchanged."
+  - "The design contains a synthetic-test matrix for identity, run binding, time boundaries, refs, writer races, protection, idempotency, and non-disclosure."
+  - "Only documentation and AIPOS record validation is performed in this work order. A separate implementation work order requires independent security review, explicit OWNER approval of validation effects, exact-head CI, and non-author review before any state apply."
+verification_commands:
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/aipos-work-order-index.js"
+  - "node scripts/validate-aipos-work-order-provenance.js"
+  - "git diff --check"
+validation:
+  status: PASS_LOCAL_DOCUMENTATION_ONLY
+  design_review: "PENDING: independent reviewer must verify the evidence contract and signer/run binding."
+  local_checks: >-
+    PASS: runtime preflight, repository portability, platform-independent test policy, Android
+    release contract, strict AIPOS YAML and status, repository truth, safety architecture, AI
+    zero-authority, architecture graph, research architecture, architecture surfaces, AIPOS drift,
+    cross-AI conformance, safety invariants, safety-input literals, work-order index, provenance,
+    and git diff --check. No tests were run because this change is design and AIPOS documentation only.
+  ci: "PENDING: OWNER approved publishing the Draft PR and its existing required validation effects; no workflow has been dispatched manually."
+  state_or_secret_mutation: NONE
+next_permitted_action: >-
+  Publish a Draft PR for the validated documentation change and allow its existing required checks
+  to run. Keep recovery implementation blocked until an independent reviewer accepts the signer/run
+  proof and a separate code work order and live-action OWNER approval exist. No recovery operation.
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true

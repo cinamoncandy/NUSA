@@ -1,0 +1,12 @@
+current_wip_keyless_recovery_proof_20261220:
+  work_order: WO-OPS-20261220-WIP-KEYLESS-PROOF
+  status: IN_PROGRESS
+  branch: codex/wo-ops-20261220-wip-keyless-proof
+  parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
+  scope: existing_design_proof_correction_only
+  finding: "Independent review found that generic GitHub verified=true did not bind the checkpoint witness to the OWNER signer identity, protected-main ancestry, or exact workflow-run and state/marker tuple."
+  change: "Strengthen the existing design with exact workflow-run identity and immutable run fields, signer account verification, signed-record ancestry, server-time ordering, complete live protection checks, and fail-closed CAS race behavior."
+  validation: "PASS local documentation checks: runtime/portability/test-policy/Android preflight components, strict AIPOS YAML, repository truth, architecture and safety gates, work-order index/provenance, and git diff --check. No tests were run; no secret/state/marker/lease mutation."
+  implementation: "Not authorized by this work order. Existing migration unsigned-state guard remains unchanged."
+  next: "Publish the validated Draft PR under approved validation effects; obtain independent review. Recovery code and live actions still require separate OWNER approval."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
