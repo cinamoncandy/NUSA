@@ -262,6 +262,9 @@ jobs:
             console.log(Object.keys(out).length > 0 ? JSON.stringify(out) : "LEARNING_READOUT_EMPTY");
           } catch { console.log("LEARNING_READOUT_UNAVAILABLE"); }' "$HEALTH_PROBE_PATH")"
           errors="$(journalctl -u nusa --since "-90 minutes" --no-pager -o cat 2>&1 | grep -v "^\s*at " | tail -40 | cut -c1-300 | redact)"
+          # Backfill and gap-fill result lines of the last 26 hours (they are written once after each start, so the 40-line log tail above never shows them). One status per
+          # line with counts and fixed error codes only, newest 30 lines.
+          backfill="$(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>/dev/null | grep -E '^\[research-(backfill|gap-fill)\] ' | tail -30 | cut -c1-200 | redact)"
           autopilot="$(journalctl -u nusa-autopilot --since "-90 minutes" --no-pager -o cat 2>&1 | grep -Ei "fail|error|blocked|stopped|ready" | tail -20 | cut -c1-300 | redact)"
           # Stall events of the last 90 minutes, summarised (fixed codes and whole numbers only): how many, how long, by work label, per 10 minutes and the longest, so a periodic cause can be told from a random one.
           stalls="$(journalctl -u nusa --since "-90 minutes" --no-pager -o cat 2>/dev/null | grep NUSA_EVENT_LOOP_STALL | node -e '
@@ -305,6 +308,7 @@ jobs:
           for n in 1 2 3; do part="${readout_line:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-learning-$n" "$part"; done
           for n in 1 2 3 4 5; do part="${errors:$(( (n-1)*3500 )):3500}"; [ -n "$part" ] && emit "diag-nusa-log-$n" "$part"; done
           emit "diag-autopilot-log" "$autopilot"
+          emit "diag-backfill-lines" "backfill_lines=$backfill"
       - name: Research study history (statuses and counts only, read-only)
         if: ${{ inputs.health_only != true && inputs.health_only != 'true' }}
         shell: bash
