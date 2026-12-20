@@ -522,7 +522,7 @@ export function composeResearchExperiments(input: {
               finally { materializeMs += performance.now() - materializeStarted; }
             }
           }
-          log(`[research-gap-fill] ${market} ${result.status} missing=${result.missing} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.confirmedAbsent === undefined ? "" : ` confirmedAbsent=${result.confirmedAbsent}`}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
+          log(`[research-gap-fill] ${market} ${result.status} missing=${result.missing} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.confirmedAbsent === undefined ? "" : ` confirmedAbsent=${result.confirmedAbsent}`}${result.historyComplete === undefined ? "" : ` history=${result.historyComplete ? "COMPLETE" : "PENDING"}`}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
         } catch (error) {
           results.push({ market, status: "ERROR", missing: 0, recorded: 0, rejected: 0, pages: 0, errorCode: typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "GAP_FILL_FAILED" });
           log(`[research-gap-fill] ${market} ERROR code=${typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "GAP_FILL_FAILED"}`);
