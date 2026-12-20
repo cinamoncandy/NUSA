@@ -36,7 +36,7 @@ Legacy records without a lease are migrated only after their original schema and
 
 Records are `.aipos/runs/<run>.json` (git-ignored). Only `*.handoff.json` is committed.
 
-## Evidence (tests/nexus-run.test.js, 17 tests)
+## Evidence (tests/nexus-run.test.js, 26 tests)
 
 Corrupt, truncated, hand-edited and forged-enum checkpoints; HEAD, branch, scope and age; legacy leased-record refusal; idempotent skip; crash mid-step with a real process; retry budget and non-retryable classes; reconcile outcomes; handoff verify by the receiver; leftover lock.
 
