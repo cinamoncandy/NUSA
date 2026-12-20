@@ -123,7 +123,7 @@ entries:
       change: "PR 3627 added a bounded 20-minute startup CPU profile summary (observation only). PR 3628 finds the Nth-newest close time by one index walk and deletes only older rows (same kept set) and labels the backfill write GAP_FILL_WRITE."
       result: "Host, same 22 min after restart: stalls 115 to 1, longest 5.6 s to 2.3 s; 20-min CPU 657 s to 210 s; SQLite run 533 s to 52 s; backfill 536 s to 90 s. Local 300 pages 15,754 ms to 1,857 ms; live append 44.7 ms to 2.5 ms."
       independentVerification: PENDING
-      followUp: "Only one restart observed; read the stall counter again after hours of uptime for the normal rate. CPU still rises to 26 to 38 s per minute around minutes 6 to 8 (backfill reads and verification) without stalls over 1 s."
+      followUp: "24 h reading (same process, 2026-12-20 15:15 UTC): 12 stalls (about 0.5 per hour), longest 3.47 s unlabelled, 9 of them after 10:39 UTC and still unattributed (the diagnose looked back only 90 minutes). The restart burst is gone but the normal rate is not zero; claim no more until the 9 are attributed."
     ko:
       title: "재시작 직후 서버 멈춤: 오래된 캔들 정리 쿼리"
       finding: "재시작마다 약 10분 동안 1~5.6초 멈춤이 100번쯤 났고 모두 원인 이름표가 없었어요."
@@ -131,7 +131,7 @@ entries:
       hypothesis: "디스크·호스트·GC는 측정으로 모두 아님을 확인했어요. 이름 없는 계산 코드였고 프로파일이 그 호출을 짚었어요."
       change: "정리 기준 시각을 인덱스로 한 번에 찾아 그보다 오래된 행만 지우게 했어요. 남는 행은 그대로예요."
       result: "같은 22분 기준 멈춤 115회 → 1회, 최장 5.6초 → 2.3초, CPU 657초 → 210초예요. 수 시간 뒤 정상 가동 정지율은 아직 확인 전이에요."
-      followUp: "몇 시간 가동 후 정지 카운터를 다시 읽어 정상 정지율을 확정해요."
+      followUp: "같은 프로세스 24시간 읽기: 멈춤 12회(시간당 약 0.5회), 최장 3.47초, 이름표 없음. 10:39 UTC 이후에 9회가 몰려 있고 원인은 아직 몰라요. 재시작 직후 폭주(23분에 115회)는 사라졌지만 정상 가동에서도 0은 아니에요."
     evidence:
       - { path: packages/storage/src/researchCandleStore.ts, pr: 3628 }
       - { path: apps/cloud/src/startupCpuProfiler.ts, pr: 3627 }

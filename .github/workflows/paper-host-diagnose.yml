@@ -268,8 +268,8 @@ jobs:
           backfill="$(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>/dev/null | grep -E '^\[research-backfill\] ' | tail -15 | cut -c1-200 | redact)"
           gapfill="$(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>/dev/null | grep -E '^\[research-gap-fill\] ' | tail -10 | cut -c1-200 | redact)"
           autopilot="$(journalctl -u nusa-autopilot --since "-90 minutes" --no-pager -o cat 2>&1 | grep -Ei "fail|error|blocked|stopped|ready" | tail -20 | cut -c1-300 | redact)"
-          # Stall events of the last 90 minutes, summarised (fixed codes and whole numbers only): how many, how long, by work label, per 10 minutes and the longest, so a periodic cause can be told from a random one.
-          stalls="$(journalctl -u nusa --since "-90 minutes" --no-pager -o cat 2>/dev/null | grep NUSA_EVENT_LOOP_STALL | node -e '
+          # Stall events of the last 26 hours (the 24 h restart-stall reading showed 9 stalls that a 90 minute look-back could not see), summarised (fixed codes and whole numbers only): how many, how long, by work label, per 10 minutes and the longest, so a periodic cause can be told from a random one.
+          stalls="$(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>/dev/null | grep NUSA_EVENT_LOOP_STALL | node -e '
             const lines = require("node:fs").readFileSync(0, "utf8").split("\n");
             const events = [];
             for (const line of lines) {
