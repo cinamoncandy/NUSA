@@ -446,6 +446,7 @@ test("the composition refills restart gaps in the recent history through the pub
     assert.equal(result.recorded, 2);
     assert.equal(store.count("KRW-BTC", M), 4);
     assert.ok(lines.some((l) => l.startsWith("[research-gap-fill] KRW-BTC FILLED missing=2 recorded=2")), lines.join("\n"));
+    assert.ok(lines.some((l) => /^\[research-gap-fill\] KRW-BTC FILLED .* history=(COMPLETE|PENDING)$/.test(l)), "the line states whether the history pass has finished");
   } finally { composition.stop(); db.close(); }
 });
 
