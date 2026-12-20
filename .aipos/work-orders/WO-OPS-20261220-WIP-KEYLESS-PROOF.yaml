@@ -40,7 +40,7 @@ acceptance:
   - "The signed OWNER record identifies the exact completed checkpoint run, attempt, workflow source, actor, main ref, result, state SHA, and marker SHA; the record commit must be an ancestor of protected main."
   - "The trusted 3,900,000 ms interval starts at the signed record commit's GitHub verification.verified_at, which must be later than checkpoint completion; no client or author timestamps are trusted."
   - "The mutator workflow is disabled and mutation=false continuously across the 65-minute lease TTL plus a 5-minute margin, backed by complete paginated workflow/run/attempt inventories and fail-closed continuity evidence."
-  - "The continuity source is named and must cover workflow enablement, repository-variable changes, workflow-definition changes, run deletion and protection changes; unavailable source/event coverage, retention gaps, or incomplete pagination mean NO-GO."
+  - "The continuity source is named and must cover workflow enablement, repository-variable changes, workflow-definition changes, run creation/dispatch/rerun/attempt creation/deletion, and protection changes; unavailable source/event coverage, retention gaps, or incomplete pagination mean NO-GO."
   - "The complete workflow set is bound by workflow IDs/paths/states and exact workflow-file blob SHAs at both main SHAs; any workflow-set or definition change invalidates the checkpoint, including workflows with no runs."
   - "A non-force compare-and-swap conflict aborts without retry; an uncertain response permits read-only ALREADY_APPLIED only for the exact one-child, unchanged-marker, matching-previousStateSha, same-key-decrypt predicate."
   - "The design contains synthetic cases for identity, run binding, continuous quarantine, pagination/status, time boundaries, refs, writer races, uncertain response, protection, replay, and non-disclosure."
@@ -53,10 +53,11 @@ verification_commands:
 validation:
   status: IN_PROGRESS_REVIEW_FINDINGS_CORRECTED
   design_review: >-
-    NO-GO on PR #3655 head b29d203430cc9189714ce7b687c4450ca373b999. The independent reviewer
-    found continuous quarantine lacked a named authoritative evidence source for changes during
-    the interval, and the exhaustive workflow-set source/change detection was underspecified.
-    Corrected design requires fresh independent review before any implementation work order.
+    NO-GO on PR #3655 head 1924587902a9b3897f54e95949cc51f3ca984522. The repository owner type is
+    User, so the named organization audit-log endpoint is unavailable; no equivalent authoritative
+    source is verified. Run creation/dispatch/rerun/attempt event classes were also missing from
+    the listed coverage. Current recovery implementation/apply remains blocked until an OWNER
+    supplies an equivalent source and a fresh independent review accepts it.
   local_checks: >-
     PASS: runtime preflight, repository portability, platform-independent test policy, Android
     release contract, strict AIPOS YAML and status, repository truth, safety architecture, AI

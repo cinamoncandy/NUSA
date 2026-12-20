@@ -4,9 +4,9 @@ current_wip_keyless_recovery_proof_20261220:
   branch: codex/wo-ops-20261220-wip-keyless-proof
   parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
   scope: existing_design_proof_correction_only
-  finding: "Independent review marked PR #3655 head b29d203430cc9189714ce7b687c4450ca373b999 NO-GO: continuous quarantine lacked a named authoritative evidence source for control changes, and exhaustive workflow inventory/change detection was underspecified."
-  change: "Add required organization audit-log or equivalently authoritative coverage for control/config/run changes across the interval, with event fields, retention, query/page coverage; bind complete workflow IDs/paths/states/blob SHAs at exact main SHAs and invalidate on any workflow change. Missing source or coverage is NO-GO."
-  validation: "Second design correction in progress. No code/workflow change and no secret/state/marker/lease mutation. Fresh independent review and local documentation validations pending."
+  finding: "Independent review marked PR #3655 head 1924587902a9b3897f54e95949cc51f3ca984522 NO-GO: repository owner type is User so org audit log is unavailable, no equivalent source is verified, and run creation/dispatch/rerun event coverage was omitted."
+  change: "Record current proof source as unavailable and explicitly block implementation/apply until OWNER supplies an equivalent independently reviewable source covering controls, definitions, run/attempt creation and deletion, protection changes, retention, and pagination."
+  validation: "Third documentation correction in progress. No code/workflow change and no secret/state/marker/lease mutation. Latest-head independent re-review and local documentation validations pending."
   implementation: "Not authorized by this work order. Existing migration unsigned-state guard remains unchanged."
   next: "Validate and publish the corrected design in existing Draft PR #3655; obtain fresh independent review. Only after PASS may a dedicated implementation work order be prepared. Official recovery remains gated by all review, validation, release, and owner-execution approvals."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
