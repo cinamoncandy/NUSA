@@ -89,6 +89,23 @@ test("an empty upstream page cannot claim completion without full source-receipt
   assert.equal(result.errorCode, "SOURCE_RECEIPTS_INCOMPLETE");
 });
 
+test("an incomplete result says which half of the receipt proof failed", async () => {
+  const empty = await run(newStore(), { fetchPage: async () => [] });
+  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+$/);
+  // Every minute is stored by the live collector, but with prices that differ from the exchange's, so no source receipt can be written for them.
+  const store = newStore();
+  const span = 3 * 3_600_000;
+  const live = [];
+  for (let close = ANCHOR - span + M; close <= ANCHOR; close += M) live.push({ market: MARKET, intervalMs: M, closeTimeMs: close, open: 5, high: 6, low: 4, close: 5.5, volume: 1 });
+  store.append(MARKET, M, live);
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  const result = await run(store, { fetchPage: ex.fetchPage });
+  assert.equal(result.status, "INCOMPLETE");
+  assert.equal(result.errorCode, "SOURCE_RECEIPTS_INCOMPLETE");
+  assert.equal(result.recorded, 0);
+  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+$/);
+});
+
 test("the page budget bounds the work", async () => {
   const store = newStore();
   const result = await run(store, { targetSpanMs: 20 * 86_400_000, maxPages: 2, fetchPage: exchange(ANCHOR - 30 * 86_400_000).fetchPage });
