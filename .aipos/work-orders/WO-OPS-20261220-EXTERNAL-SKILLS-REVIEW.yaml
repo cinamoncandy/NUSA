@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261220-EXTERNAL-SKILLS-REVIEW
+title: "Review of wshobson/agents for Claude: install nothing, optional two-skill trial"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: review wshobson/agents for compatibility and duplication, select only skills for missing capability, report review result and minimum install targets to the Chief; no full plugin install."
+evidence:
+  measured: "Shallow read-only clone at ec7a90c: 94 plugins, 199 agents, 186 skills, 103 commands. Candidate plugins checked for hooks, MCP files, scripts, declared tools, network or install mentions and model alias. NUSA stack read from apps/mobile/package.json: React Native 0.86 and Skia, no Expo or Reanimated."
+scope:
+  - docs/EXTERNAL_SKILLS_REVIEW_2026-12-20.md
+change: "One review document. Nothing installed, copied or executed from the external repository."
+conclusion: "Install nothing now. Optional bounded trial of two Markdown skills (design-system-patterns, interaction-design state and feedback sections) only with Chief approval, pinned to ec7a90c, through a reviewed pull request."
+verification: "Document only; claims about the external repository come from the cloned files, claims about NUSA from its package.json. No benefit is claimed for any skill."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No code, workflow or authority change."
