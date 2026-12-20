@@ -1,12 +1,16 @@
+schema_version: 1
 id: WO-OPS-20261221-BACKFILL-RECORDS-ABSENCE
-title: Backfill records exchange-confirmed absence runs from its own pages
-owner_role: CORE
-branch: claude/backfill-absence-runs
-problem: "Host logs after release 2ef1a310 show SOURCE_RECEIPTS_INCOMPLETE minutes=UNACCOUNTED for all five markets (XRP 314, NEAR 4765 minutes). Absence runs are only written by the recent gap fill inside its window, so quiet minutes older than that window are never accounted for and the 45-day backfill pages the whole window on every boot."
+title: "Backfill records exchange-confirmed absence runs from its own pages"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 서버 (resume server work after design)."
+evidence:
+  measured: "Host logs after release 2ef1a310 show SOURCE_RECEIPTS_INCOMPLETE minutes=UNACCOUNTED for all five markets (XRP 314, NEAR 4765 minutes). Absence runs are only written by the recent gap fill inside its window, so quiet minutes older than that window are never accounted for and the 45-day backfill pages the whole window on every boot."
+  hypothesis: "Backfill never records absence, so old quiet minutes stay unaccounted."
 change: "backfillMarket records absence runs from each fetched page with the gap fill rule (absenceRunsFromPage), the same evidence fingerprint and the store bounds check, limited to the target window. ABSENCE_NOT_BOUNDED and ABSENCE_CONFLICT skip the run. The completion proof, request pacing and thresholds are unchanged."
-files:
+scope:
   - apps/cloud/src/researchCandleBackfill.ts
   - tests/research-candle-backfill.test.js
+host_release: "Batch with the next owner host release."
 safety: "PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY. Research data only; no trading, risk or permission path touched. A minute missing without exchange evidence still blocks completion (existing test)."
 verification: "npx tsc; node --test research-candle-backfill, research-backfill-depth, research-experiment-composition, research-gap-fill: 89 pass 0 fail."
 prediction: "After the next owner host release, boot backfill lines move from minutes=UNACCOUNTED to minutes=ACCOUNTED (receipts=MISSING or LIVE_ROWS_ONLY) or COMPLETE. Falsifiable: minutes=UNACCOUNTED persisting on a second boot means an unbounded quiet run or a lost minute remains."
