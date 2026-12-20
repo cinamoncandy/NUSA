@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-CONTEXT-COMPILER
+title: "NEXUS P1: Context Compiler that gives an agent only the context a work order needs"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 3: minimize unnecessary context and token use."
+evidence:
+  gap: "Agents re-read whole files and long work-order fields each session. Nothing bounded what is loaded or said what was left out."
+  measured_example: "WO-OPS-20261217-NEXUS-BUDGET-CONTROLLER at an 8000 token budget: 5471 estimated tokens included (header and 4 files), tests/nexus-run.test.js (about 6820 tokens) listed as read-by-range. Reading every scope file whole would be about 12291, so about 55 percent fewer. Token counts are estimates (characters divided by 4); the whole-file figure assumes the agent would otherwise read every scope file in full."
+scope:
+  - scripts/lib/nexus-context.js
+  - scripts/nexus-context.js
+  - tests/nexus-context.test.js
+change: "A pure compiler: the WO header (only named fields), then scope files smallest first until the token budget; every excluded file is listed with a reason (NEW_OR_MISSING, BINARY, DUPLICATE_OF, TOO_LARGE_READ_BY_RANGE over 3000 tokens, OVER_BUDGET). Deterministic. The CLI reads only inside the repository and is read-only."
+verification: "node --test tests/nexus-context.test.js: 6 pass. CLI run on a real work order."
+limits_of_the_claim: "Selection is by scope and size, not by relevance; it does not rank by what the task needs inside a file. Token counts are estimates. Not yet measured against real session token use."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only; no gate or limit changed. Independent validation is not claimed."

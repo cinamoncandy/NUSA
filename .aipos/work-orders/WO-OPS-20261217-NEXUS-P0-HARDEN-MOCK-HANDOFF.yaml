@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-P0-HARDEN-MOCK-HANDOFF
+title: "NEXUS P0: harden resume and add a mock cross-checkout handoff test (not a real cross-AI handoff)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: real Claude to Codex handoff is on hold (Codex credits exhausted); fix P0 defects and simulate the handoff with separate processes and checkouts."
+evidence:
+  review_findings: "(1) verifyResume ignored the branch, so a receiver on another branch at the same HEAD passed for a run without a lease. (2) accept read an unbounded packet. (3) docs/NEXUS_RUN_RECORD.md said the packet has no lease detail while the embedded record carries the lease id and epoch."
+scope:
+  - scripts/lib/nexus-run.js
+  - scripts/nexus-run.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS_RUN_RECORD.md
+change: "BRANCH_MISMATCH reason in the resume gate (CLI passes the current branch); packet size cap 1,000,000 bytes; doc wording corrected. New mock test: two real git checkouts (a real clone) and real processes: sender completes a step and leaves one in progress, receiver accepts the packet, verify passes, the done step is SKIPped, the in-progress step is refused until reconciled; a third checkout with changed scope and moved HEAD is refused."
+verification: "node --test tests/nexus-run.test.js: 21 pass, 0 fail."
+approval_state: "MOCK ONLY. This is not the real Claude to Codex handoff and not independent validation. Real cross-handoff and independent review stay PENDING for when Codex returns; execution evidence is kept in the test and this record."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Lease implementation untouched; no gate or limit loosened; no self-approval."

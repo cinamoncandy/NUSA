@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261218-STARTUP-CPU-PROFILE
+title: "Observation: a bounded CPU profile of the first minutes after start, to name the code behind the unlabelled restart stalls"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 directive: remove the real cause of event-loop stalls; measure before and after. Owner said do all remaining work."
+evidence:
+  measured: "Release 9e99bbca, process up since 2026-12-18 11:23:08 UTC (20:23 KST), read at 11:37 UTC: 78 stalls, 77 of 77 measured stalls were computing (process CPU time within a few percent of the stall, for example 5646 ms stall with 5724 ms CPU), 0 not running, I/O wait 4 to 25 ms per stall. All stalls UNATTRIBUTED, 1 to 5.6 s each, a stall every 2 to 5 s while the burst lasts. So the host is not the cause: some unlabelled synchronous code runs for seconds at a time after every restart."
+  gap: "A stall cannot show its own stack and no work label covers this code, so reading logs cannot name it."
+scope:
+  - apps/cloud/src/startupCpuProfiler.ts
+  - apps/cloud/src/runtime.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/cloud-startup-cpu-profiler.test.js
+change: "The V8 sampling profiler (node inspector, 5 ms interval) is switched on at start of the cloud runtime for 20 minutes and then stopped. One log line NUSA_STARTUP_CPU_PROFILE gives busy, idle and GC milliseconds, busy milliseconds per minute, the 15 functions with the most own time and the 15 application functions with the most inclusive time (function name, repository-relative file, line, ms). Text is restricted to plain characters. Fail-open: when the inspector is unavailable one NUSA_STARTUP_CPU_PROFILE_UNAVAILABLE line is written and nothing else changes. NUSA_STARTUP_CPU_PROFILE=off disables it. The read-only diagnose prints the newest summary (annotation diag-cpuprofile). No /health field, no data written, no behaviour change."
+acceptance: "After an owner host release the summary names the functions that hold the CPU during the restart burst. Then fix that code with a before and after measurement (stall count, longest stall, CPU time) and a regression test, and keep the independent verification pending."
+verification: "tsc build; tests/cloud-startup-cpu-profiler.test.js 3 pass (ranking of own and inclusive time on a synthetic profile, text restriction, start/stop/fail-open with a fake session); a smoke run with the real inspector named a 1.2 s busy loop as 1168 ms of own time. Overhead on the host is not yet measured; it is read from the stall record after release."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display-only log output of function names and numbers; no order, risk, limit or data path touched. Independent validation is not claimed."

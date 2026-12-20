@@ -30,7 +30,7 @@ The lease attestation is the existing WIP/Lease `stateView` JSON, supplied by wh
 
 ## Handoff between agents
 
-`handoff --from claude --to codex` seals a new revision and writes `.aipos/runs/<run>.handoff.json` (next step, done steps, head, scope digest, checksum, and the sealed run record itself; no lease detail). Commit that packet. The run record is git-ignored, so the packet is what lets an agent on another machine resume: the receiver runs `accept --packet <file>`, which validates the packet and the record checksum, writes the record only if there is no local copy or the local copy is strictly older on the same lineage (a newer or diverged copy is refused with `REVISION_CONFLICT`, the same packet twice is a no-op), and then must still pass `verify` with its own HEAD, scope and lease view before any step. Importing grants no authority.
+`handoff --from claude --to codex` seals a new revision and writes `.aipos/runs/<run>.handoff.json` (next step, done steps, head, scope digest, checksum, and the sealed run record itself, which holds the lease id and epoch but no secret or lease contents). Commit that packet. The run record is git-ignored, so the packet is what lets an agent on another machine resume: the receiver runs `accept --packet <file>`, which validates the packet and the record checksum, writes the record only if there is no local copy or the local copy is strictly older on the same lineage (a newer or diverged copy is refused with `REVISION_CONFLICT`, the same packet twice is a no-op), and then must still pass `verify` with its own HEAD, scope and lease view before any step. Importing grants no authority.
 
 ## Files
 

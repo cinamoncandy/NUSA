@@ -58,6 +58,9 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EXPERIMENT_READ"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("GAP_FILL_WINDOW_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_ABSENCE_LIST"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EDGE_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_PAGE_READ"));
+  assert.ok(["RESEARCH_MANIFEST_DERIVE", "RESEARCH_MATERIAL_REFS", "RESEARCH_MATERIAL_VERIFY"].every((name) => EVENT_LOOP_WORK_NAMES.includes(name)), "the manifest build is split into derive, receipt list and receipt verify");
+  assert.ok(["RESEARCH_BASE_SLICE_READ", "RESEARCH_BARS_READ"].every((name) => EVENT_LOOP_WORK_NAMES.includes(name)), "the base slice read and the bar read are labelled apart");
+  assert.ok(["RESEARCH_VALIDATE_READ", "RESEARCH_SERIES_STATS_READ", "RESEARCH_MANIFEST_META_READ"].every((name) => EVENT_LOOP_WORK_NAMES.includes(name)), "the remaining build read sites are labelled apart");
   const c = clock();
   const tracker = createEventLoopWorkTracker(c.now);
   tracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", () => c.advance(1500));

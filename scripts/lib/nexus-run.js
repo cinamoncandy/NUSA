@@ -14,11 +14,13 @@
  *  - retries are bounded, and errors of a non-retryable class (lease, permission, policy, uncertain external change) stop the run.
  */
 
-const crypto = require("node:crypto");
+const { canonical, sha256, checksumOf } = require("./nexus-seal");
 
 const SCHEMA_VERSION = 1;
 const MAX_STEPS = 64;
 const MAX_HANDOFFS = 32;
+const GUARDS = Object.freeze(["budget", "loop"]);
+const MAX_PACKET_BYTES = 1_000_000;
 const DEFAULT_RETRY_BUDGET = 2;
 const DEFAULT_MAX_AGE_MS = 24 * 3_600_000;
 const LEASE_VIEW_MAX_AGE_MS = 5 * 60_000;
@@ -41,17 +43,6 @@ class NexusError extends Error {
 }
 const fail = (code, detail) => { throw new NexusError(code, detail); };
 
-function canonical(value) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
-}
-const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
-
-function checksumOf(record) {
-  const { checksum: _ignored, ...rest } = record;
-  return sha256(canonical(rest));
-}
 
 /** Seals a record: bumps the revision and recomputes the checksum. */
 function seal(record, now) {
@@ -70,7 +61,7 @@ function scopeDigestOf(files, readFileOrNull) {
   return sha256(lines.join("\n"));
 }
 
-function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, retryBudget = DEFAULT_RETRY_BUDGET, steps, now }) {
+function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, retryBudget = DEFAULT_RETRY_BUDGET, steps, guards = [], now }) {
   if (!RUN_ID.test(runId ?? "")) fail("RUN_ID_INVALID");
   if (!WORK_ITEM.test(workItem ?? "")) fail("WORK_ITEM_INVALID");
   if (typeof branch !== "string" || branch.length < 1 || branch.length > 200) fail("BRANCH_INVALID");
@@ -78,6 +69,7 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
   if (!Array.isArray(scope) || scope.length < 1 || scope.length > 200 || scope.some((p) => typeof p !== "string" || p.length < 1 || p.length > 300 || p.startsWith("/") || p.includes(".."))) fail("SCOPE_INVALID");
   if (!SHA64.test(scopeDigest ?? "")) fail("SCOPE_DIGEST_INVALID");
   if (!Number.isSafeInteger(retryBudget) || retryBudget < 1 || retryBudget > 5) fail("RETRY_BUDGET_INVALID");
+  if (!Array.isArray(guards) || guards.some((g) => !GUARDS.includes(g)) || new Set(guards).size !== guards.length) fail("GUARDS_INVALID");
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS || new Set(steps).size !== steps.length || steps.some((id) => !STEP_ID.test(id))) fail("STEPS_INVALID");
   if (lease != null && (typeof lease.leaseId !== "string" || lease.leaseId.length < 1 || (lease.epoch != null && typeof lease.epoch !== "string"))) fail("LEASE_REF_INVALID");
   const record = {
@@ -91,17 +83,20 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
     // null means the run declares it needs no lease (read-only work); anything else is verified on every resume.
     lease: lease == null ? null : { leaseId: lease.leaseId, epoch: lease.epoch ?? null },
     retryBudget,
+    // Guards this run was started with. A guarded run is refused when a guard file is missing, so deleting a ledger cannot switch a limit off.
+    guards: [...guards].sort(),
     createdAt: now,
     updatedAt: now,
     revision: 0,
     steps: steps.map((id) => ({ id, status: "PENDING", key: null, attempts: 0, startedAt: null, finishedAt: null, resultDigest: null, errorClass: null })),
     handoffs: [],
+    rebases: [],
     checksum: "",
   };
   return seal({ ...record, revision: -1 }, now);
 }
 
-const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "createdAt", "updatedAt", "revision", "steps", "handoffs", "checksum"];
+const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "rebases", "checksum"];
 const STEP_KEYS = ["id", "status", "key", "attempts", "startedAt", "finishedAt", "resultDigest", "errorClass"];
 
 /** Parses and validates a stored record. Any deviation (extra key, bad checksum, bad enum) is CHECKPOINT_CORRUPT. */
@@ -114,6 +109,7 @@ function parseRecord(text) {
   if (!SHA64.test(record.checksum) || record.checksum !== checksumOf(record)) fail("CHECKPOINT_CORRUPT", "checksum");
   if (!RUN_ID.test(record.runId) || !WORK_ITEM.test(record.workItem) || !SHA40.test(record.head) || !SHA64.test(record.scopeDigest)) fail("CHECKPOINT_CORRUPT", "fields");
   if (!Number.isSafeInteger(record.revision) || record.revision < 0 || !Number.isSafeInteger(record.createdAt) || !Number.isSafeInteger(record.updatedAt) || record.updatedAt < record.createdAt) fail("CHECKPOINT_CORRUPT", "numbers");
+  if (!Array.isArray(record.guards) || record.guards.some((g) => !GUARDS.includes(g)) || new Set(record.guards).size !== record.guards.length) fail("CHECKPOINT_CORRUPT", "guards");
   if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > MAX_STEPS) fail("CHECKPOINT_CORRUPT", "steps");
   for (const step of record.steps) {
     if (!exact(step, STEP_KEYS) || !STEP_ID.test(step.id) || !STEP_STATUS.has(step.status) || !Number.isSafeInteger(step.attempts) || step.attempts < 0) fail("CHECKPOINT_CORRUPT", "step");
@@ -121,6 +117,7 @@ function parseRecord(text) {
   }
   if (new Set(record.steps.map((s) => s.id)).size !== record.steps.length) fail("CHECKPOINT_CORRUPT", "duplicate step");
   if (!Array.isArray(record.handoffs) || record.handoffs.length > MAX_HANDOFFS) fail("CHECKPOINT_CORRUPT", "handoffs");
+  if (!Array.isArray(record.rebases) || record.rebases.length > MAX_HANDOFFS) fail("CHECKPOINT_CORRUPT", "rebases");
   return record;
 }
 
@@ -131,6 +128,7 @@ function parseRecord(text) {
 function verifyResume(record, ctx) {
   const reasons = [];
   if (ctx.head !== record.head) reasons.push("HEAD_MISMATCH");
+  if (ctx.branch !== undefined && ctx.branch !== record.branch) reasons.push("BRANCH_MISMATCH");
   if (ctx.scopeDigest !== record.scopeDigest) reasons.push("SCOPE_CHANGED");
   const maxAge = ctx.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   if (!Number.isSafeInteger(ctx.now) || ctx.now < record.updatedAt || ctx.now - record.updatedAt > maxAge) reasons.push("CHECKPOINT_STALE");
@@ -215,6 +213,36 @@ function nextStep(record) {
   return record.steps.find((s) => s.status !== "DONE") ?? null;
 }
 
+/** Step ids that hold validation evidence about a specific head (a whole word between the allowed separators). */
+const EVIDENCE_STEP = /(^|[-_])(ci|verify|validate|validation|test|tests|check|checks|audit|review|approval)(?=$|[-_])/;
+
+/**
+ * The holder of the run edited its own scope files or committed, so HEAD and the scope digest moved on purpose. This re-bases the record onto the
+ * current HEAD, branch and scope digest and keeps the old values in `rebases`. It is refused while a step has an unknown outcome, and it is a separate,
+ * explicit act: the resume gate itself never re-bases, so an agent that merely picks the record up (a handoff) is still refused when the world differs.
+ */
+function rebaseRun(record, { head, branch, scopeDigest, reason, now, headBoundSteps }) {
+  if (!SHA40.test(head ?? "") || !SHA64.test(scopeDigest ?? "")) fail("REBASE_INVALID", "head or scope digest");
+  if (typeof branch !== "string" || branch.length < 1 || branch.length > 200) fail("REBASE_INVALID", "branch");
+  if (typeof reason !== "string" || reason.length < 3 || reason.length > 200) fail("REBASE_REASON_INVALID");
+  if (record.steps.some((step) => step.status === "IN_PROGRESS")) fail("REBASE_WHILE_IN_PROGRESS", "reconcile the step first");
+  if (record.rebases.length >= MAX_HANDOFFS) fail("REBASE_LIMIT");
+  const namedHeadBoundSteps = headBoundSteps ?? [];
+  if (!Array.isArray(namedHeadBoundSteps) || new Set(namedHeadBoundSteps).size !== namedHeadBoundSteps.length || namedHeadBoundSteps.some((stepId) => typeof stepId !== "string" || !record.steps.some((step) => step.id === stepId))) fail("HEAD_BOUND_STEPS_INVALID");
+  // A completed validation step (CI, verify, test, audit, review ...) is evidence about the code it ran on. When the head or the scope moves,
+  // that evidence no longer describes the new code, so the step goes back to PENDING and nextStep() returns it again. Steps that only did
+  // something (implement, merge, release) are not evidence and stay done. Caller-named evidence is additive, so it cannot disable this safety net.
+  const moved = head !== record.head || scopeDigest !== record.scopeDigest;
+  const named = new Set(namedHeadBoundSteps);
+  const isEvidence = (id) => named.has(id) || EVIDENCE_STEP.test(id);
+  const invalidatedSteps = moved ? record.steps.filter((step) => step.status === "DONE" && isEvidence(step.id)).map((step) => step.id) : [];
+  const steps = record.steps.map((step) => (invalidatedSteps.includes(step.id)
+    ? { ...step, status: "PENDING", key: null, attempts: 0, startedAt: null, finishedAt: null, resultDigest: null, errorClass: null }
+    : step));
+  const entry = { at: now, reason, headBefore: record.head, headAfter: head, branchBefore: record.branch, branchAfter: branch, scopeDigestBefore: record.scopeDigest, revisionBefore: record.revision, ...(invalidatedSteps.length > 0 ? { invalidatedSteps } : {}) };
+  return seal({ ...record, head, branch, scopeDigest, steps, rebases: [...record.rebases, entry] }, now);
+}
+
 /**
  * Handoff packet for another agent. It carries no secret and no authority: the receiver must pass verifyResume with its own view of HEAD,
  * scope and lease before doing anything. Recording the handoff seals a new revision so the history of who held the run is part of the record.
@@ -254,6 +282,7 @@ function recordHandoff(record, { from, to, note, now }) {
  * Returns { action: "WRITE" | "UNCHANGED", record }.
  */
 function acceptPacket(packetText, local) {
+  if (typeof packetText !== "string" || packetText.length > MAX_PACKET_BYTES) fail("PACKET_CORRUPT", "size");
   let packet;
   try { packet = JSON.parse(packetText); } catch { fail("PACKET_CORRUPT", "not JSON"); }
   if (packet === null || typeof packet !== "object" || packet.kind !== "NEXUS_HANDOFF_PACKET" || packet.schemaVersion !== SCHEMA_VERSION || packet.record == null) fail("PACKET_CORRUPT", "shape");
@@ -270,7 +299,7 @@ function acceptPacket(packetText, local) {
 }
 
 module.exports = {
-  SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
+  GUARDS, SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
   NexusError, canonical, sha256, checksumOf, scopeDigestOf, createRun, parseRecord, verifyResume,
-  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket,
+  beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket, rebaseRun,
 };

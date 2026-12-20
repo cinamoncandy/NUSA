@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-ADAPTIVE-LOOP
+title: "NEXUS P1: Adaptive Execution Loop guard that blocks repeated work with no progress"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 5: block repeated execution that produces no result."
+evidence:
+  gap: "Nothing stopped an agent from re-running the same failing attempt. The 2026-12-16 host release was retried with the same wrong SOURCE_SHA several times (runs 14 to 17), and CI reruns relied on my own discipline only."
+scope:
+  - scripts/lib/nexus-loop.js
+  - scripts/nexus-loop.js
+  - scripts/nexus-run.js
+  - tests/nexus-loop.test.js
+  - tests/nexus-run.test.js
+change: "After each attempt the caller records a workspace digest, an outcome (OK or an upper-case failure code) and an optional result digest. The guard returns STOP when the same attempt signature repeats stallLimit times in a row (default 3) or maxIterations is reached (default 12); CHANGE_APPROACH when the same failure appears twice in a row on a changed workspace; otherwise CONTINUE. State is sealed so history cannot be trimmed by hand. nexus-run begin refuses a step when the run's loop says STOP or its state is unreadable; with no loop file nothing changes."
+verification: "node --test on loop, run, budget and context tests: 33 pass. CLI smoke: three identical failures end with exit 2."
+limits_of_the_claim: "It judges only what is recorded; an agent that does not record attempts is not guarded. Thresholds (3 and 12) are starting values, not tuned from data. Not yet wired into a real run."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. It only blocks or advises; no gate or limit changed. Independent validation is not claimed."

@@ -11,6 +11,7 @@
  *   node scripts/nexus-run.js fail      --run <id> --step <s> --key <k> --error-class <CODE>
  *   node scripts/nexus-run.js reconcile --run <id> --step <s> --outcome DONE|FAILED_NO_EFFECT|UNCERTAIN [--result-digest <sha256>]
  *   node scripts/nexus-run.js handoff   --run <id> --from <who> --to <who> [--note <text>] [--out <file>]
+*   node scripts/nexus-run.js rebase    --run <id> --reason <text>   (the holder edited its own scope or committed: re-base HEAD and scope digest, recorded; refused while a step is IN_PROGRESS)
  *   node scripts/nexus-run.js accept    --packet <file>      (receiver: import a handoff packet; never overwrites a newer or diverged record)
  *   node scripts/nexus-run.js status    --run <id>
  *
@@ -24,6 +25,8 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const yaml = require("js-yaml");
 const nexus = require("./lib/nexus-run");
+const budgetLib = require("./lib/nexus-budget");
+const loopLib = require("./lib/nexus-loop");
 const { listWorkOrderEntries } = require("./lib/aipos-work-order-paths");
 
 const DEFAULT_ROOT = path.join(__dirname, "..");
@@ -98,7 +101,7 @@ function context(flags, now) {
   }
   const hours = flags["max-age-hours"] === undefined ? undefined : Number(flags["max-age-hours"]);
   if (hours !== undefined && (!Number.isFinite(hours) || hours <= 0 || hours > 168)) throw new nexus.NexusError("USAGE", "--max-age-hours");
-  return { head: git(["rev-parse", "HEAD"]), now, leaseView, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
+  return { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), now, leaseView, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
 }
 
 function gate(record, flags, now) {
@@ -125,7 +128,7 @@ function run(argv, opts = {}) {
           runId: flags.run, workItem, branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), head: git(["rev-parse", "HEAD"]), scope,
           scopeDigest: nexus.scopeDigestOf(scope, readOrNull), lease,
           ...(flags["retry-budget"] === undefined ? {} : { retryBudget: Number(flags["retry-budget"]) }),
-          steps: (flags.steps ?? "").split(",").filter(Boolean), now,
+          steps: (flags.steps ?? "").split(",").filter(Boolean), guards: (flags.guards ?? "").split(",").filter(Boolean), now,
         });
         save(record);
         return { exit: 0, out: { ok: true, runId: record.runId, revision: record.revision, next: nexus.nextStep(record)?.id ?? null } };
@@ -145,9 +148,35 @@ function run(argv, opts = {}) {
         const record = load(flags.run);
         const verdict = gate(record, flags, now);
         if (!verdict.ok) return { exit: 2, out: { ok: false, reasons: verdict.reasons } };
+        const budgetFile = path.join(ROOT, RUN_DIR, `${record.runId}.budget.json`);
+        const loopFileGuard = path.join(ROOT, RUN_DIR, `${record.runId}.loop.json`);
+        for (const [name, file] of [["budget", budgetFile], ["loop", loopFileGuard]]) {
+          if (record.guards.includes(name) && !fs.existsSync(file)) return { exit: 2, out: { ok: false, reasons: ["GUARD_MISSING", name] } };
+        }
+        if (fs.existsSync(budgetFile)) {
+          // A ledger exists for this run: STOP, or a ledger that cannot be trusted, blocks the step (fail closed).
+          let stop;
+          try { const result = budgetLib.check(budgetLib.parseLedger(fs.readFileSync(budgetFile, "utf8")), now); stop = result.verdict === "STOP" ? result.reasons : null; } catch (e) { stop = [e.code ?? "LEDGER_UNREADABLE"]; }
+          if (stop !== null) return { exit: 2, out: { ok: false, reasons: ["BUDGET_STOP", ...stop] } };
+        }
+        const loopFile = path.join(ROOT, RUN_DIR, `${record.runId}.loop.json`);
+        if (fs.existsSync(loopFile)) {
+          // A loop guard exists for this run: STOP, or state that cannot be trusted, blocks the step (fail closed).
+          let stop;
+          try { const verdict = loopLib.decide(loopLib.parseLoop(fs.readFileSync(loopFile, "utf8"))); stop = verdict.decision === "STOP" ? [verdict.reason] : null; } catch (e) { stop = [e.code ?? "LOOP_UNREADABLE"]; }
+          if (stop !== null) return { exit: 2, out: { ok: false, reasons: ["LOOP_STOP", ...stop] } };
+        }
         const { action, record: next } = nexus.beginStep(record, { stepId: flags.step, key: flags.key, now });
         if (action === "RUN") save(next);
         return { exit: 0, out: { ok: true, action, step: flags.step } };
+      });
+    }
+    case "rebase": {
+      return withLock(recordPath(flags.run), () => {
+        const record = load(flags.run);
+        const next = nexus.rebaseRun(record, { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), scopeDigest: nexus.scopeDigestOf(record.scope, readOrNull), reason: flags.reason, now });
+        save(next);
+        return { exit: 0, out: { ok: true, rebases: next.rebases.length, head: next.head } };
       });
     }
     case "complete":

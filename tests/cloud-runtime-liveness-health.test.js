@@ -859,3 +859,41 @@ test("/health publishes the judged candidates per strategy family, and drops a m
     assert.equal((await read()).bootstrapCandidateFamilies, undefined, "only while RESEARCH_NOT_DEPLOYABLE");
   }, 42594);
 });
+
+test("/health publishes only whole-number process pause fields and withdraws a malformed or extended one", async () => {
+  const pause = { gcMajorCount: 3, gcMajorTotalMs: 900, gcMajorMaxMs: 450, gcMinorCount: 40, gcMinorTotalMs: 120, gcMinorMaxMs: 9, lastMajorGcAt: 1_800_000_000_000, heapUsedMb: 310, heapLimitMb: 2048 };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, secretPath: "/etc/x" } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.deepEqual(body.runtime.processPause, pause, "only the fixed fields survive");
+  }, 41890);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, gcMajorMaxMs: 1.5 } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.processPause, undefined, "a fractional or malformed value withdraws the whole object");
+  }, 41891);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, lastMajorGcAt: null } }) }, async (handle) => {
+    assert.equal(JSON.parse((await request(handle.port, "/health")).body).runtime.processPause.lastMajorGcAt, null);
+  }, 41892);
+});
+
+test("/health tells apart a closed learning loop that is not wired, not started, reporting, or whose status was rejected", async () => {
+  const read = async (liveness, port) => {
+    let runtime;
+    await withServer({ runtimeLiveness: () => liveness }, async (handle) => { runtime = JSON.parse((await request(handle.port, "/health")).body).runtime; }, port);
+    return runtime;
+  };
+  // Each state carries a code only; no count is invented, so there is no closedLearningLoop section for the first two.
+  for (const [i, state] of ["NOT_WIRED", "NOT_STARTED", "READ_FAILED"].entries()) {
+    const runtime = await read({ ...LIVENESS, closedLearningLoopState: { state } }, 41900 + i);
+    assert.deepEqual(runtime.closedLearningLoopState, { state });
+    assert.equal(runtime.closedLearningLoop, undefined, "no section and no zeros when there is nothing to report");
+  }
+  // A status that arrived but cannot be published whole is told apart from "never reported".
+  const withdrawn = await read({ ...LIVENESS, closedLearningLoopState: { state: "REPORTING" }, closedLearningLoop: { ticks: null, bootstrap: "RUN", rollover: "OK" } }, 41903);
+  assert.deepEqual(withdrawn.closedLearningLoopState, { state: "WITHDRAWN_MALFORMED" });
+  assert.equal(withdrawn.closedLearningLoop, undefined, "the strict whole-section rule is unchanged");
+  // An unknown or hostile state value publishes nothing.
+  for (const [i, bad] of ["NOT-A-STATE", "reporting", 5, null, { state: "x".repeat(300) }].entries()) {
+    const runtime = await read({ ...LIVENESS, closedLearningLoopState: typeof bad === "object" && bad !== null ? bad : { state: bad } }, 41904 + i);
+    assert.equal(runtime.closedLearningLoopState, undefined);
+  }
+});

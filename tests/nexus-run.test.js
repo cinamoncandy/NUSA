@@ -247,6 +247,56 @@ test("accept: a handoff packet carries the sealed record, so another machine can
   assert.deepEqual(nexus.verifyResume(fresh.record, ctx({ head: HEAD2 })).reasons, ["HEAD_MISMATCH"]);
 });
 
+test("a different branch name or an oversized packet is refused", () => {
+  const record = make();
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "codex/other" })).reasons, ["BRANCH_MISMATCH"]);
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "claude/x" })), { ok: true, reasons: [] });
+  assert.equal(codeOf(() => nexus.acceptPacket(" ".repeat(1_000_001), null)), "PACKET_CORRUPT");
+});
+
+test("CLI: begin is refused when the run budget says STOP or the ledger is corrupt, and runs again when within budget", () => {
+  const budget = require("../scripts/lib/nexus-budget");
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    const file = path.join(root, ".aipos/runs/demo-run.budget.json");
+    const ledger = budget.createLedger({ runId: "demo-run", limits: { tokens: 100 }, now: Date.now() });
+    fs.writeFileSync(file, JSON.stringify(budget.charge(ledger, { tokens: 100 })));
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["BUDGET_STOP", "TOKENS_LIMIT_REACHED"]);
+    fs.writeFileSync(file, "{ broken");
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["BUDGET_STOP", "LEDGER_CORRUPT"]);
+    fs.writeFileSync(file, JSON.stringify(budget.charge(ledger, { tokens: 10 })));
+    assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.action, "RUN");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("CLI: begin is refused when the loop guard says STOP", () => {
+  const loop = require("../scripts/lib/nexus-loop");
+  const { root, cli } = sandbox();
+  try {
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    let state = loop.createLoop({ runId: "demo-run", now: Date.now() });
+    for (let i = 0; i < 3; i += 1) state = loop.record(state, { workspace: "a".repeat(16), outcome: "TEST_FAILED" }, Date.now());
+    fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.loop.json"), JSON.stringify(state));
+    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).out.reasons, ["LOOP_STOP", "NO_PROGRESS_SAME_SIGNATURE"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("rebase does not weaken handoff: a receiver whose world differs is still refused, and the rebase history travels with the packet", () => {
+  const record = nexus.beginStep(make(), { stepId: "merge", key: "k1", now: T0 + 10 }).record;
+  const done = nexus.completeStep(record, { stepId: "merge", key: "k1", now: T0 + 20 });
+  const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "codex/continue", scopeDigest: digest(), reason: "committed my own work", now: T0 + 30 });
+  assert.deepEqual([moved.head, moved.branch, moved.rebases[0].headBefore, moved.rebases[0].branchBefore, moved.rebases[0].branchAfter, moved.rebases.length], [HEAD2, "codex/continue", HEAD, "claude/x", "codex/continue", 1]);
+  const newHolderLease = leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "codex/continue", expiresAt: T0 + 3_600_000 }] });
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue", leaseView: newHolderLease })), { ok: true, reasons: [] }, "after a recorded rebase the receiver on its own branch, holding the lease there, passes the gate");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue" })).reasons, ["LEASE_LOST"], "a lease still bound to the old branch is not carried over");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "claude/x" })).reasons.sort(), ["BRANCH_MISMATCH", "LEASE_LOST"], "an agent still on the old branch is refused on both counts");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons, ["HEAD_MISMATCH", "LEASE_LOST"], "an agent on the old HEAD is not let through (and the lease is still bound to the old branch)");
+  const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 40 });
+  assert.equal(nexus.acceptPacket(JSON.stringify(packet), null).record.rebases.length, 1);
+  assert.equal(codeOf(() => nexus.rebaseRun(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 + 1 }).record, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "nope nope", now: T0 + 2 })), "REBASE_WHILE_IN_PROGRESS");
+});
+
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
   const a = sandbox(); const b = sandbox();
   try {
@@ -278,7 +328,7 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     sh(["add", "-A"]); sh(["commit", "-q", "-m", "init"]);
     // The script resolves the repository from its own location, so run a copy that lives inside the sandbox.
     fs.mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
-    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/nexus-loop.js", "scripts/lib/nexus-seal.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
     fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
     const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
     assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
@@ -288,4 +338,77 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     assert.equal(JSON.parse(refused.stdout).code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME");
     assert.ok(script.length > 0);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// MOCK cross-checkout handoff: two real git checkouts (a real clone) and real processes. This is NOT the real Claude-to-Codex handoff and
+// must not be reported as one; it only proves the packet is enough for a second checkout to resume without re-running done work.
+test("mock handoff across two real checkouts and processes", { skip: process.platform === "win32" }, () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-mock-"));
+  const A = path.join(base, "a"); const B = path.join(base, "b");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", env }).trim();
+  const run = (cwd, args) => { const r = spawnSync(process.execPath, [path.join(cwd, "scripts/nexus-run.js"), ...args], { cwd, encoding: "utf8", timeout: 60_000 }); return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null }; };
+  try {
+    fs.mkdirSync(A);
+    git(A, ["init", "-q", "-b", "main"]); git(A, ["config", "core.autocrlf", "false"]);
+    fs.mkdirSync(path.join(A, ".aipos/work-orders"), { recursive: true });
+    fs.mkdirSync(path.join(A, "scripts/lib"), { recursive: true });
+    fs.writeFileSync(path.join(A, "src.txt"), "v1");
+    fs.writeFileSync(path.join(A, ".aipos/work-orders/WO-T-1-demo.yaml"), "schema_version: 1\nid: WO-T-1\nscope:\n  - src.txt\n");
+    for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/nexus-loop.js", "scripts/lib/nexus-seal.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(A, f));
+    fs.writeFileSync(path.join(A, ".gitignore"), "node_modules\n.aipos/runs/*.json\n.aipos/runs/*.lock\n!.aipos/runs/*.handoff.json\n");
+    git(A, ["add", "-A"]); git(A, ["commit", "-q", "-m", "init"]);
+    git(base, ["clone", "-q", A, B]); git(B, ["config", "core.autocrlf", "false"]);
+    for (const d of [A, B]) fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(d, "node_modules"), "junction");
+
+    // Sender: one step done, the next one started and then the sender "dies" (its outcome is unknown).
+    assert.equal(run(A, ["init", "--run", "mock-run", "--wo", "WO-T-1", "--steps", "merge,release,measure", "--no-lease"]).status, 0);
+    assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).out.action, "RUN");
+    assert.equal(run(A, ["complete", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).status, 0);
+    assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "release", "--key", "k-release"]).out.action, "RUN");
+    const handed = run(A, ["handoff", "--run", "mock-run", "--from", "claude", "--to", "codex"]);
+    assert.equal(handed.status, 0);
+    fs.copyFileSync(path.join(A, handed.out.packet), path.join(B, "incoming.json"));
+
+    // Receiver: a different checkout with no local record.
+    assert.equal(fs.existsSync(path.join(B, ".aipos/runs/mock-run.json")), false);
+    assert.equal(run(B, ["accept", "--packet", "incoming.json"]).out.action, "WRITE");
+    assert.equal(run(B, ["verify", "--run", "mock-run"]).status, 0, "same HEAD and scope content: the gate passes");
+    assert.equal(run(B, ["begin", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).out.action, "SKIP", "a done step is never run twice");
+    const blocked = run(B, ["begin", "--run", "mock-run", "--step", "release", "--key", "k-release"]);
+    assert.equal(blocked.status, 2);
+    assert.equal(blocked.out.code, "STEP_IN_PROGRESS_UNKNOWN_OUTCOME", "the interrupted step must be reconciled, not re-run");
+    assert.equal(run(B, ["reconcile", "--run", "mock-run", "--step", "release", "--outcome", "DONE"]).status, 0);
+    assert.equal(run(B, ["begin", "--run", "mock-run", "--step", "measure", "--key", "k-measure"]).out.action, "RUN");
+
+    // The same packet is refused to act when the receiver's world differs.
+    const C = path.join(base, "c");
+    git(base, ["clone", "-q", A, C]); git(C, ["config", "core.autocrlf", "false"]);
+    fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(C, "node_modules"), "junction");
+    fs.copyFileSync(path.join(A, handed.out.packet), path.join(C, "incoming.json"));
+    fs.writeFileSync(path.join(C, "src.txt"), "v2");
+    assert.equal(run(C, ["accept", "--packet", "incoming.json"]).status, 0);
+    assert.deepEqual(run(C, ["verify", "--run", "mock-run"]).out.reasons, ["SCOPE_CHANGED"]);
+    git(C, ["commit", "-qam", "move head"]);
+    assert.deepEqual(run(C, ["verify", "--run", "mock-run"]).out.reasons.sort(), ["HEAD_MISMATCH", "SCOPE_CHANGED"]);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test("rebase invalidates completed validation evidence, so a receiver cannot treat a check on the old head as current (review finding on PR 3609)", () => {
+  const base = nexus.createRun({ runId: "demo-run", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.js"], scopeDigest: digest(), lease: null, retryBudget: 2, steps: ["implement", "exact-head-ci", "exact_head_ci", "custom-proof", "merge"], now: T0 });
+  const step = (record, id, now) => nexus.completeStep(nexus.beginStep(record, { stepId: id, key: `k-${id}`, now }).record, { stepId: id, key: `k-${id}`, now: now + 1 });
+  const done = step(step(step(step(base, "implement", T0 + 10), "exact-head-ci", T0 + 20), "exact_head_ci", T0 + 30), "custom-proof", T0 + 40);
+  const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 50 });
+  assert.equal(nexus.nextStep(moved).id, "exact-head-ci", "the check on the old head is not current");
+  assert.equal(moved.steps.find((s) => s.id === "implement").status, "DONE", "a step that only did work stays done");
+  assert.deepEqual(moved.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci"]);
+  const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 60 });
+  assert.equal(nexus.nextStep(nexus.acceptPacket(JSON.stringify(packet), null).record).id, "exact-head-ci", "the receiver starts at the check again");
+  const same = nexus.rebaseRun(done, { head: HEAD, branch: "claude/other", scopeDigest: digest(), reason: "branch rename only", now: T0 + 70 });
+  assert.equal(nexus.nextStep(same).id, "merge", "nothing moved, so the check is still current");
+  const named = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 80, headBoundSteps: ["custom-proof"] });
+  assert.deepEqual(named.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci", "custom-proof"], "caller-named evidence extends automatic detection");
+  const emptyList = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 90, headBoundSteps: [] });
+  assert.deepEqual(emptyList.rebases[0].invalidatedSteps, ["exact-head-ci", "exact_head_ci"], "an empty extension cannot disable automatic detection");
+  assert.equal(codeOf(() => nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 100, headBoundSteps: ["unknown-step"] })), "HEAD_BOUND_STEPS_INVALID");
 });
