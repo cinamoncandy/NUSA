@@ -13,6 +13,10 @@ export interface StrategyValidationSummary {
   readonly worstCostStressReturn: number; readonly outOfSampleTradeCount: number; readonly dataFingerprint: string; readonly featureFingerprint: string; readonly strategyVersion: string; readonly gitCommitSha: string; readonly engineVersion: string; readonly validatedAt: number;
 }
 export interface PaperPerformanceSummary {
+  /** Legacy tradeCount counts fills for canonical PAPER. Never infer completed trades from it. */
+  readonly filledOrderCount?: number;
+  readonly fillCount?: number;
+  readonly closedTradeCount?: number | null;
   readonly startedAt: number; readonly endedAt?: number; readonly observationDays: number; readonly tradeCount: number; readonly netReturn: number;
   readonly sharpeRatio: number; readonly profitFactor: number; readonly maximumDrawdown: number; readonly availabilityRatio: number;
   readonly unresolvedFaultCount: number; readonly killSwitchActivationCount: number; readonly executionQualityScore: number;
