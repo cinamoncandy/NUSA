@@ -68,3 +68,42 @@ test("a full-size store is trimmed in milliseconds, not by rebuilding the whole 
     assert.equal(cs.count("KRW-BTC", M), 100_000);
   });
 });
+
+// Added after the independent review of PR 3628 (Codex, non-blocking notes): pin interval isolation for the SAME market, and what a changed retention value does across a reopen.
+const M5 = 5 * M;
+const candle5 = (i) => ({ closeTimeMs: BASE + (i + 1) * M5, open: 100, high: 110, low: 90, close: 101, volume: 1 });
+const closesAt = (cs, market, interval) => cs.read(market, interval, BASE, BASE + 10_000 * interval).map((c) => c.closeTimeMs);
+
+test("the same market keeps separate retention per interval: trimming one interval never touches the other", () => {
+  withStore(4, (cs) => {
+    cs.append("KRW-BTC", M, [0, 1, 2, 3, 4, 5].map(candle));
+    cs.append("KRW-BTC", M5, [0, 1, 2].map(candle5));
+    assert.deepEqual(closesAt(cs, "KRW-BTC", M), [2, 3, 4, 5].map((i) => candle(i).closeTimeMs), "the 1-minute series is cut to its newest 4");
+    assert.deepEqual(closesAt(cs, "KRW-BTC", M5), [0, 1, 2].map((i) => candle5(i).closeTimeMs), "the 5-minute series with 3 rows is untouched");
+    cs.append("KRW-BTC", M5, [3, 4, 5, 6].map(candle5));
+    assert.deepEqual(closesAt(cs, "KRW-BTC", M5), [3, 4, 5, 6].map((i) => candle5(i).closeTimeMs));
+    assert.equal(closesAt(cs, "KRW-BTC", M).length, 4, "and the 1-minute series did not change");
+  });
+});
+
+test("reopening with another retention value: a smaller one trims at the next write, a larger one keeps everything that is there", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nusa-retention-reopen-"));
+  try {
+    let db = new SqliteDatabase(join(dir, "state.db"));
+    let cs = new SqliteResearchCandleStore(db, 6);
+    cs.append("KRW-ETH", M, [0, 1, 2, 3, 4, 5, 6, 7].map(candle));
+    assert.equal(cs.count("KRW-ETH", M), 6);
+    db.close();
+    db = new SqliteDatabase(join(dir, "state.db"));
+    cs = new SqliteResearchCandleStore(db, 3);
+    assert.equal(cs.count("KRW-ETH", M), 6, "nothing is deleted just by reopening");
+    cs.append("KRW-ETH", M, [8].map(candle));
+    assert.deepEqual(closes(cs, "KRW-ETH"), [6, 7, 8].map((i) => candle(i).closeTimeMs), "the next write trims to the new, smaller limit");
+    db.close();
+    db = new SqliteDatabase(join(dir, "state.db"));
+    cs = new SqliteResearchCandleStore(db, 10);
+    cs.append("KRW-ETH", M, [9, 10].map(candle));
+    assert.equal(cs.count("KRW-ETH", M), 5, "a larger limit never restores deleted rows and deletes nothing");
+    db.close();
+  } finally { try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold the handle a moment */ } }
+});
