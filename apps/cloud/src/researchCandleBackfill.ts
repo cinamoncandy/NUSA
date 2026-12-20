@@ -79,6 +79,8 @@ export interface BackfillResult {
   readonly pages: number;
   readonly earliestCloseMs?: number;
   readonly errorCode?: string;
+  /** Why the last full-window receipt proof failed (observation only; absent when no proof ran or it passed). */
+  readonly receiptDetail?: string;
 }
 
 export interface BackfillInput {
@@ -151,15 +153,16 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   let rejected = 0;
   let pages = 0;
   let cursor: string | undefined;
+  let receiptDetail: string | undefined;
   const result = (status: BackfillResult["status"], errorCode?: string): BackfillResult => {
     const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS));
-    return Object.freeze({ market, status, recorded, rejected, pages, ...(earliest === undefined ? {} : { earliestCloseMs: earliest }), ...(errorCode === undefined ? {} : { errorCode }) });
+    return Object.freeze({ market, status, recorded, rejected, pages, ...(earliest === undefined ? {} : { earliestCloseMs: earliest }), ...(errorCode === undefined ? {} : { errorCode }), ...(status === "INCOMPLETE" && receiptDetail !== undefined ? { receiptDetail } : {}) });
   };
   const targetStart = goal + MINUTE_MS;
   const reached = (): boolean => { const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS)); return earliest !== undefined && earliest <= targetStart; };
   const expectedCandles = (anchor - targetStart) / MINUTE_MS + 1;
   const receiptsComplete = (): boolean => {
-    if (store.read == null || store.hasMaterialCoverage == null) return false;
+    if (store.read == null || store.hasMaterialCoverage == null) { receiptDetail = "store=NO_READ_OR_COVERAGE"; return false; }
     // Measurement label (2026-12-15): this check reads up to 45 days of rows and then proves the material coverage over the same window; both
     // are timed under RESEARCH_RECEIPT_VERIFY so /health shows whether they are the long reads. Behaviour is unchanged.
     const verifyRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", work);
@@ -168,8 +171,10 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     // A minute the exchange has no candle for (nobody traded) can never be stored. Before 2026-12-19 any such minute made this proof fail for good, so a
     // market with a single quiet minute in the 45 days never completed and every restart paged through the whole window again (about 500 s of event loop,
     // 1,600 requests). A minute counts as accounted for when it is stored or lies inside a still-bounded, exchange-confirmed absence run.
-    if (!everyMinuteStored && !(store.listAbsence != null && everyMinuteAccountedFor(candles, verifyRead(() => store.listAbsence!(market, MINUTE_MS, targetStart, anchor)), targetStart, anchor))) return false;
-    return verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    if (!everyMinuteStored && !(store.listAbsence != null && everyMinuteAccountedFor(candles, verifyRead(() => store.listAbsence!(market, MINUTE_MS, targetStart, anchor)), targetStart, anchor))) { receiptDetail = `minutes=UNACCOUNTED stored=${candles.length}/${expectedCandles}`; return false; }
+    const covered = verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    receiptDetail = covered ? undefined : `minutes=ACCOUNTED receipts=MISSING stored=${candles.length}/${expectedCandles}`;
+    return covered;
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
   while (pages < maxPages) {

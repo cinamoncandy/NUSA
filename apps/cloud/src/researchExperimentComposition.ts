@@ -460,7 +460,7 @@ export function composeResearchExperiments(input: {
             await materializeConfiguredManifests(market, firstClose, lastClose, result.recorded > 0);
           }
         }
-        log(`[research-backfill] ${market} ${result.status} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
+        log(`[research-backfill] ${market} ${result.status} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}${result.receiptDetail === undefined ? "" : ` ${result.receiptDetail}`}`);
       } catch (error) {
         const errorCode = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "BACKFILL_FAILED";
         results.push({ market, status: "ERROR", recorded: 0, rejected: 0, pages: 0, errorCode });
