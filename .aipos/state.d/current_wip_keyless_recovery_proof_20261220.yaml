@@ -4,9 +4,9 @@ current_wip_keyless_recovery_proof_20261220:
   branch: codex/wo-ops-20261220-wip-keyless-proof
   parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
   scope: existing_design_proof_correction_only
-  finding: "Independent review marked PR #3655 head 16c5bf9a657d3983482d8898ce6fd04fa3a5a671 NO-GO: split checkpoint/apply did not prove continuous writer quiescence or mutation disablement; inventories/pagination and uncertain-write retry semantics were underspecified."
-  change: "Withdraw split checkpoint/apply. Require mutator workflow disabled and mutation=false continuously for 65 minutes plus 5 minutes; complete paginated run/attempt inventories; abort on any run or unknown evidence; enforce one-shot CAS and read-only exact ALREADY_APPLIED predicate after uncertain response."
-  validation: "Design correction in progress. No code or workflow change, no secret/state/marker/lease mutation. Fresh independent review and documentation validations pending."
+  finding: "Independent review marked PR #3655 head b29d203430cc9189714ce7b687c4450ca373b999 NO-GO: continuous quarantine lacked a named authoritative evidence source for control changes, and exhaustive workflow inventory/change detection was underspecified."
+  change: "Add required organization audit-log or equivalently authoritative coverage for control/config/run changes across the interval, with event fields, retention, query/page coverage; bind complete workflow IDs/paths/states/blob SHAs at exact main SHAs and invalidate on any workflow change. Missing source or coverage is NO-GO."
+  validation: "Second design correction in progress. No code/workflow change and no secret/state/marker/lease mutation. Fresh independent review and local documentation validations pending."
   implementation: "Not authorized by this work order. Existing migration unsigned-state guard remains unchanged."
   next: "Validate and publish the corrected design in existing Draft PR #3655; obtain fresh independent review. Only after PASS may a dedicated implementation work order be prepared. Official recovery remains gated by all review, validation, release, and owner-execution approvals."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

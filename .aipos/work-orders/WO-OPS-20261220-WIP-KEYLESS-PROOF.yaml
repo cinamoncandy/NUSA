@@ -40,6 +40,8 @@ acceptance:
   - "The signed OWNER record identifies the exact completed checkpoint run, attempt, workflow source, actor, main ref, result, state SHA, and marker SHA; the record commit must be an ancestor of protected main."
   - "The trusted 3,900,000 ms interval starts at the signed record commit's GitHub verification.verified_at, which must be later than checkpoint completion; no client or author timestamps are trusted."
   - "The mutator workflow is disabled and mutation=false continuously across the 65-minute lease TTL plus a 5-minute margin, backed by complete paginated workflow/run/attempt inventories and fail-closed continuity evidence."
+  - "The continuity source is named and must cover workflow enablement, repository-variable changes, workflow-definition changes, run deletion and protection changes; unavailable source/event coverage, retention gaps, or incomplete pagination mean NO-GO."
+  - "The complete workflow set is bound by workflow IDs/paths/states and exact workflow-file blob SHAs at both main SHAs; any workflow-set or definition change invalidates the checkpoint, including workflows with no runs."
   - "A non-force compare-and-swap conflict aborts without retry; an uncertain response permits read-only ALREADY_APPLIED only for the exact one-child, unchanged-marker, matching-previousStateSha, same-key-decrypt predicate."
   - "The design contains synthetic cases for identity, run binding, continuous quarantine, pagination/status, time boundaries, refs, writer races, uncertain response, protection, replay, and non-disclosure."
   - "Only documentation and AIPOS record validation is performed in this work order. A separate implementation work order requires independent security review, explicit OWNER approval of validation effects, exact-head CI, and non-author review before any state apply."
@@ -50,14 +52,18 @@ verification_commands:
   - "git diff --check"
 validation:
   status: IN_PROGRESS_REVIEW_FINDINGS_CORRECTED
-  design_review: "NO-GO on PR #3655 head 16c5bf9a657d3983482d8898ce6fd04fa3a5a671; corrected design requires fresh independent review before any implementation work order."
+  design_review: >-
+    NO-GO on PR #3655 head b29d203430cc9189714ce7b687c4450ca373b999. The independent reviewer
+    found continuous quarantine lacked a named authoritative evidence source for changes during
+    the interval, and the exhaustive workflow-set source/change detection was underspecified.
+    Corrected design requires fresh independent review before any implementation work order.
   local_checks: >-
     PASS: runtime preflight, repository portability, platform-independent test policy, Android
     release contract, strict AIPOS YAML and status, repository truth, safety architecture, AI
     zero-authority, architecture graph, research architecture, architecture surfaces, AIPOS drift,
     cross-AI conformance, safety invariants, safety-input literals, work-order index, provenance,
     and git diff --check. No tests were run because this change is design and AIPOS documentation only.
-  ci: "Pending local documentation validation and a new exact-head check run after the design correction; no workflow has been dispatched manually."
+  ci: "Pending local documentation validation and current exact-head check runs; no workflow has been dispatched manually."
   state_or_secret_mutation: NONE
 next_permitted_action: >-
   Validate and publish this documentation correction to the existing Draft PR, then obtain fresh
