@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261220-WIP-LEASE-SIMPLIFICATION-INPUT
+title: "WIP/Lease simplification: reuse inventory and proposal handed to MAIN"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: support MAIN WIP/Lease simplification by identifying duplicate registration, state and conflict functions, proposing reuse of NEXUS, AIPOS, work orders and CI, and checking failure isolation; do not duplicate MAIN-owned authority code."
+evidence:
+  measured: "git log first-parent since 2026-12-15: 64 merged pull requests (53 claude branches, 11 codex branches); files touched 142 by the claude lane, 86 by the codex lane, 18 by both. Lease maintenance surface about 3450 lines across scripts, library, workflows, tests, ADRs and design. Isolation pinned by tests/nexus-run.test.js (run without lease passes with no lease view; run with lease and no view is refused LEASE_UNVERIFIED)."
+  not_measured: "Waiting time attributable to the lease, recovery time, token consumption and real merge conflict rate are not recorded in the repository."
+scope:
+  - docs/WIP_LEASE_SIMPLIFICATION_INPUT_2026-12-20.md
+change: "One analysis document. No lease, workflow, setting or authority code is changed or duplicated."
+approval_needed: "MAIN decides the tiering and any removal. The read-only overlap report in NEXUS is implemented only after MAIN approves its scope."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No secret, ciphertext, state ref or lease operation touched."
