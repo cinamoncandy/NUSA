@@ -1,6 +1,6 @@
 import type { PersistedPaperPeriodEnvelope } from "../../../packages/contracts/src/persistedPaperPeriod";
 import { validatePaperCandidateExecutionBinding } from "./cioDecisionEngine";
-import { buildDurablePaperAccountingSource, type DurablePaperAccountingSource } from "./paperAccountingLedger";
+import { buildDurablePaperAccountingSource, projectPaperAccounting, type DurablePaperAccountingSource } from "./paperAccountingLedger";
 import { reconcileCanonicalPaperOutcomeWindow } from "./paperCanonicalOutcomeReconciliation";
 import { buildPaperPerformanceEvidence, type PaperPerformanceEvidence } from "./paperPerformanceEvidence";
 import type { PaperAccountState, PaperFillRecord } from "./paperTradingExecutionLoop";
@@ -63,8 +63,24 @@ function strategyIdentity(periodFills: readonly PaperFillRecord[], candidateId: 
 }
 
 /** Only the reconciled journal defines flatness. Never reconstruct inventory from a bounded snapshot. */
-export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "fills" | "projection">,
+export function periodCloseIds(ledger: Pick<DurablePaperAccountingSource, "initialCapital" | "fills" | "projection">,
   periodFills: readonly PaperFillRecord[], candidateId: string): readonly string[] | null {
+  // This exported helper is also used by validators/tests, so do not trust a
+  // structurally supplied journal to describe the supplied fills. Recompute
+  // the canonical projection before assigning any closing-fill identity.
+  try {
+    const marks = Object.fromEntries(ledger.projection.positions.map(position => [position.market, position.markPrice]));
+    const expected = projectPaperAccounting(ledger.initialCapital, ledger.fills, marks);
+    if (expected.fingerprintSha256 !== ledger.projection.fingerprintSha256
+      || expected.cash !== ledger.projection.cash
+      || expected.realizedPnL !== ledger.projection.realizedPnL
+      || JSON.stringify(expected.positions) !== JSON.stringify(ledger.projection.positions)
+      || JSON.stringify(expected.journal) !== JSON.stringify(ledger.projection.journal)) return null;
+  } catch {
+    return null;
+  }
+  const ledgerFillsById = new Map(ledger.fills.map(fill => [fill.id, fill]));
+  if (periodFills.some(fill => JSON.stringify(ledgerFillsById.get(fill.id)) !== JSON.stringify(fill))) return null;
   const closes = new Set(periodFills.filter(fill => fill.side === "SELL").map(fill => fill.id));
   if (!closes.size) return Object.freeze([]);
   const byId = new Map(ledger.fills.map(fill => [fill.id, fill]));

@@ -37,3 +37,12 @@ current_financial_boundary_659:
     host: Datascale
     evidence: "Nine inspected backups had no recognized control objects. Synthetic tests cover actual backup helper output, damaged digest, FK violations, old control objects, single-file close/reopen and retry refusal."
     limits: "Private offline copy only. Production mutation disabled. No automatic history inference, cutover, service action or resume."
+  projection_integrity_followup:
+    status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+    finding: "periodCloseIds accepted a structurally supplied journal that could disagree with canonical fills and falsely label a partial sell as a closed trade."
+    fix: "Recompute the projection from canonical fills and initial capital, then compare the complete journal, positions, cash, realized PnL and fingerprint before assigning closing fill IDs. Reject period fills that differ from canonical ledger fills."
+    validation: "Targeted strict TypeScript compile PASS; paperPerformanceFromLedger plus paperAccountingLedger.history: 11/11 PASS; runtime, portability, platform-independent, Android release contract, AIPOS YAML/drift, safety architecture and git diff --check PASS."
+    limits: "Exact-head CI and independent review of the new code remain pending. No runtime, host, production, PAPER order or authority change."
+  runtime_boundary_review:
+    finding: "For a managed run mode with a non-SQLite dashboard repository, readControlled returns undefined; automatic ticks require a non-null state and manual order submission returns BLOCKED. Orders fail closed, though no durable control record can be stored for an unsupported repository."
+    next: "Ask independent reviewer to confirm this fail-closed behavior or identify a precise remaining bypass. Do not edit runtime.ts in this PR because latest main also changed it and Claude owns server/runtime coordination."

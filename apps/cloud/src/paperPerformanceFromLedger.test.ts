@@ -190,13 +190,26 @@ test("only the final partial exit closes a position and unbound opening history 
   for (const id of ["aaa", "zzz"]) {
     const tied = { ...last, id, filledAt: partial.filledAt };
     const sameTime = [fill, partial, tied];
-    assert.equal(periodCloseIds({ fills: sameTime, projection: projectPaperAccounting(1000, sameTime) }, [partial, tied], candidateId), null);
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills: sameTime, projection: projectPaperAccounting(1000, sameTime) }, [partial, tied], candidateId), null);
   }
   const fills = [fill, partial, last];
   const projection = projectPaperAccounting(1000, fills);
-  assert.deepEqual(periodCloseIds({ fills, projection }, [partial], candidateId), []);
-  assert.deepEqual(periodCloseIds({ fills, projection }, [last], candidateId), ["last"]);
-  assert.equal(periodCloseIds({ fills: [{ ...fill, candidateProvenance: undefined }, partial, last], projection }, [last], candidateId), null);
+  assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills, projection }, [partial], candidateId), []);
+  assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills, projection }, [last], candidateId), ["last"]);
+  assert.equal(periodCloseIds({ initialCapital: 1000, fills: [{ ...fill, candidateProvenance: undefined }, partial, last], projection }, [last], candidateId), null);
+});
+
+test("period close IDs refuse a journal that does not match its canonical fills", () => {
+  const partial = { ...fill, side: "SELL" as const, id: "partial", orderId: "exit", quantity: 0.4, filledAt: 1600 };
+  const fills = [fill, partial];
+  const projection = projectPaperAccounting(1000, fills);
+  const inconsistent = Object.freeze({
+    ...projection,
+    journal: Object.freeze(projection.journal.map(entry => entry.fillId === partial.id
+      ? Object.freeze({ ...entry, positionQuantityAfter: 0 })
+      : entry)),
+  });
+  assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: inconsistent }, [partial], candidateId), null);
 });
 
 test("same-time sell and reopen are unknown in either ID order", () => {
@@ -204,7 +217,7 @@ test("same-time sell and reopen are unknown in either ID order", () => {
     const exit = { ...fill, id: "exit", orderId: "close", side: "SELL" as const, filledAt: 1600 };
     const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
     const fills = [fill, exit, reopen];
-    assert.equal(periodCloseIds({ fills, projection: projectPaperAccounting(1000, fills) }, [exit, reopen], candidateId), null);
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: projectPaperAccounting(1000, fills) }, [exit, reopen], candidateId), null);
   }
 });
 
@@ -214,10 +227,10 @@ test("an earlier tied exit and reentry cannot determine the next period's closin
     const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
     const last = { ...exit, id: "last", orderId: "final", filledAt: 1700 };
     const fills = [{ ...fill, candidateProvenance: undefined }, exit, reopen, last];
-    assert.equal(periodCloseIds({ fills, projection: projectPaperAccounting(1000, fills) }, [last], candidateId), null);
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: projectPaperAccounting(1000, fills) }, [last], candidateId), null);
     const next = { ...fill, id: "next", filledAt: 1800 };
     const done = { ...last, id: "done", filledAt: 1900 };
     const clean = [...fills, next, done];
-    assert.deepEqual(periodCloseIds({ fills: clean, projection: projectPaperAccounting(1000, clean) }, [done], candidateId), ["done"]);
+    assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills: clean, projection: projectPaperAccounting(1000, clean) }, [done], candidateId), ["done"]);
   }
 });

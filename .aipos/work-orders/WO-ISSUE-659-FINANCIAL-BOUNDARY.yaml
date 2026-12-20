@@ -33,3 +33,12 @@ offline_candidate:
   - "Datascale preflight showed no recognized control objects in nine inspected snapshots. This cannot prove absence before retention."
   - "node --test tests/paper-control-offline.test.js tests/transactional-control-command-service.test.js"
   - "scripts/paper-control-offline.js prepares a private copy only. Do not install, replace a runtime DB, run on protected data, start a service or resume PAPER under this work order."
+projection_integrity_followup:
+  finding: "periodCloseIds could receive a fabricated journal that did not match its fills and report a partial sell as closed."
+  implementation: "Recompute the accounting projection from canonical fills and initial capital, compare the complete journal/projection, and verify period fills against the canonical fill map."
+  regression: "A synthetic partial sell with a forged zero position must return unknown."
+  local_validation: "Targeted strict TypeScript compile PASS; paperPerformanceFromLedger and paperAccountingLedger.history tests 11/11 PASS; required local preflight components and git diff --check PASS."
+  pending: "Exact-head CI and independent review. Keep this PR Draft; no host, runtime, order-path, or authority change."
+runtime_boundary_followup:
+  assessment: "With managed mode configured on a repository without the SQLite control overlay, readControlled returns undefined. The automatic tick and manual order paths require a non-null controlled state, so order execution fails closed."
+  coordination: "runtime.ts also changed on latest main and remains Claude's server/runtime area. No edit made. Independent review should determine whether durable-stop semantics need a separately coordinated change."
