@@ -88,8 +88,8 @@ acceptance:
   - "No secret, state, marker, ruleset, environment, variable, or runtime trading state is accessed or changed."
   - "Exact-head CI and fresh non-author verification pass before official transition; main remains protected until then."
 transition_status: CODE_CANDIDATE_ONLY
-exact_head_ci: PASS_5E4F02A519281E2F9BE34AC5D22B445A25804014
+exact_head_ci: PASS_A34982ED076DF1B40B67968A421CDB01AF15FAE7 (CI run 50692736930; PAPER runtime evidence run 50692737934)
 independent_review: PASS_WITH_NOTES_INTERNAL_NON_AUTHOR_AGENT; FORMAL_EXTERNAL_REVIEW_PENDING
 official_transition: PENDING_AUDIT_RELEASE
-next_action: "Keep PR #3664 Draft pending owner-designated formal review. The automatic independent-review workflow refused the 236799-byte diff at its 150000-byte limit; a separate non-author static review returned PASS_WITH_NOTES and identified no code defect. After formal review, resolve any findings, rerun exact-head CI, then use the existing Audit/Release path. Do not change GitHub settings, secrets, coordination refs, or the PAPER writer lease."
+next_action: "Keep PR #3664 Draft pending owner-designated formal review. This status-record update requires exact-head CI again. The automatic independent-review workflow refused the 236799-byte diff at its 150000-byte limit; a separate non-author static review returned PASS_WITH_NOTES and identified no code defect. After formal review, resolve any findings, rerun exact-head CI, then use the existing Audit/Release path. Do not change GitHub settings, secrets, coordination refs, or the PAPER writer lease."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
