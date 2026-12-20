@@ -1,0 +1,12 @@
+current_github_wip_lease_retirement_20261220:
+  work_order: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
+  status: IN_PROGRESS
+  branch: codex/wip-lease-decommission-20261220
+  base_commit: 2ef1a310e764a6fcd05101f12c5b24843b8c3a8c
+  owner_approval: "2026-12-20: OWNER directed central encrypted WIP/Lease retirement and a code candidate with existing protections retained until exact-head CI, independent verification, Audit and Release."
+  scope: "Retire only repository-coordination WIP/Lease workflow, tooling and NEXUS Lease attestation. Preserve PAPER writer lease, Risk, Canonical TradePermission, protected main, CI, independent Validator, Audit and Release."
+  validation: PENDING
+  official_transition: PENDING_AUDIT_RELEASE
+  blocker: "Current GitHub settings, secrets and coordination refs were not accessed or changed; cleanup remains after formal transition approval."
+  next: "Implement and test code-only candidate, then exact-head CI and non-author review; do not merge or change GitHub settings before Audit/Release."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -1,6 +1,7 @@
 id: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
 title: "Read encrypted GitHub WIP/Lease input from the Actions event file"
-status: IN_PROGRESS
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA

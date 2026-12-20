@@ -4,28 +4,26 @@
  * NEXUS run record: step checkpoint and safe resume (P0).
  *
  * One JSON record per run, kept under `.aipos/runs/`. It is model independent: any agent (Claude, Codex or a person) reads and writes it
- * through the same functions. It adds no authority: it never claims a lease, never starts a deployment and never decides a trade.
+ * through the same functions. It adds no authority: it never starts a deployment and never decides a trade.
  *
  * Safety properties (all fail closed; a check that cannot be made is a refusal, not a pass):
  *  - a checkpoint is sealed with a SHA-256 over its canonical JSON; a changed, truncated or hand-edited record is rejected;
- *  - resume is allowed only when HEAD, the work-order scope content, the checkpoint age and the WIP/Lease attestation all still match;
+ *  - resume is allowed only when HEAD, branch, work-order scope content, and checkpoint age still match;
  *  - a step that was started but never completed (crash) is NOT re-run: its outcome is unknown, so it needs an explicit reconcile;
  *  - a completed step with the same idempotency key is skipped, a different key for the same step is refused;
- *  - retries are bounded, and errors of a non-retryable class (lease, permission, policy, uncertain external change) stop the run.
+ *  - retries are bounded, and permission, policy, or uncertain external changes stop the run.
  */
 
 const { canonical, sha256, checksumOf } = require("./nexus-seal");
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const MAX_STEPS = 64;
 const MAX_HANDOFFS = 32;
 const GUARDS = Object.freeze(["budget", "loop"]);
 const MAX_PACKET_BYTES = 1_000_000;
 const DEFAULT_RETRY_BUDGET = 2;
 const DEFAULT_MAX_AGE_MS = 24 * 3_600_000;
-const LEASE_VIEW_MAX_AGE_MS = 5 * 60_000;
-const LEASE_MIN_REMAINING_MS = 60_000;
-const NON_RETRYABLE = new Set(["LEASE_LOST", "PERMISSION_DENIED", "POLICY_VIOLATION", "UNCERTAIN_EXTERNAL_CHANGE"]);
+const NON_RETRYABLE = new Set(["PERMISSION_DENIED", "POLICY_VIOLATION", "UNCERTAIN_EXTERNAL_CHANGE"]);
 const STEP_STATUS = new Set(["PENDING", "IN_PROGRESS", "DONE", "FAILED"]);
 
 const RUN_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -61,7 +59,9 @@ function scopeDigestOf(files, readFileOrNull) {
   return sha256(lines.join("\n"));
 }
 
-function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, retryBudget = DEFAULT_RETRY_BUDGET, steps, guards = [], now }) {
+function createRun(options) {
+  if (Object.hasOwn(options ?? {}, "lease")) fail("COORDINATION_LEASE_RETIRED");
+  const { runId, workItem, branch, head, scope, scopeDigest, retryBudget = DEFAULT_RETRY_BUDGET, steps, guards = [], now } = options ?? {};
   if (!RUN_ID.test(runId ?? "")) fail("RUN_ID_INVALID");
   if (!WORK_ITEM.test(workItem ?? "")) fail("WORK_ITEM_INVALID");
   if (typeof branch !== "string" || branch.length < 1 || branch.length > 200) fail("BRANCH_INVALID");
@@ -71,7 +71,6 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
   if (!Number.isSafeInteger(retryBudget) || retryBudget < 1 || retryBudget > 5) fail("RETRY_BUDGET_INVALID");
   if (!Array.isArray(guards) || guards.some((g) => !GUARDS.includes(g)) || new Set(guards).size !== guards.length) fail("GUARDS_INVALID");
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS || new Set(steps).size !== steps.length || steps.some((id) => !STEP_ID.test(id))) fail("STEPS_INVALID");
-  if (lease != null && (typeof lease.leaseId !== "string" || lease.leaseId.length < 1 || (lease.epoch != null && typeof lease.epoch !== "string"))) fail("LEASE_REF_INVALID");
   const record = {
     schemaVersion: SCHEMA_VERSION,
     runId,
@@ -80,8 +79,6 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
     head,
     scope: [...new Set(scope)].sort(),
     scopeDigest,
-    // null means the run declares it needs no lease (read-only work); anything else is verified on every resume.
-    lease: lease == null ? null : { leaseId: lease.leaseId, epoch: lease.epoch ?? null },
     retryBudget,
     // Guards this run was started with. A guarded run is refused when a guard file is missing, so deleting a ledger cannot switch a limit off.
     guards: [...guards].sort(),
@@ -96,7 +93,8 @@ function createRun({ runId, workItem, branch, head, scope, scopeDigest, lease, r
   return seal({ ...record, revision: -1 }, now);
 }
 
-const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "rebases", "checksum"];
+const RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "rebases", "checksum"];
+const LEGACY_RECORD_KEYS = ["schemaVersion", "runId", "workItem", "branch", "head", "scope", "scopeDigest", "lease", "retryBudget", "guards", "createdAt", "updatedAt", "revision", "steps", "handoffs", "rebases", "checksum"];
 const STEP_KEYS = ["id", "status", "key", "attempts", "startedAt", "finishedAt", "resultDigest", "errorClass"];
 
 /** Parses and validates a stored record. Any deviation (extra key, bad checksum, bad enum) is CHECKPOINT_CORRUPT. */
@@ -105,6 +103,15 @@ function parseRecord(text) {
   try { record = JSON.parse(text); } catch { fail("CHECKPOINT_CORRUPT", "not JSON"); }
   const exact = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+  if (record?.schemaVersion === 1) {
+    if (!exact(record, LEGACY_RECORD_KEYS)) fail("CHECKPOINT_CORRUPT", "legacy shape");
+    if (!SHA64.test(record.checksum) || record.checksum !== checksumOf(record)) fail("CHECKPOINT_CORRUPT", "legacy checksum");
+    if (record.lease !== null) fail("LEGACY_LEASE_RUN_REQUIRES_RESTART");
+    const migrated = { ...record, schemaVersion: SCHEMA_VERSION };
+    delete migrated.lease;
+    migrated.checksum = checksumOf(migrated);
+    record = migrated;
+  }
   if (!exact(record, RECORD_KEYS) || record.schemaVersion !== SCHEMA_VERSION) fail("CHECKPOINT_CORRUPT", "shape");
   if (!SHA64.test(record.checksum) || record.checksum !== checksumOf(record)) fail("CHECKPOINT_CORRUPT", "checksum");
   if (!RUN_ID.test(record.runId) || !WORK_ITEM.test(record.workItem) || !SHA40.test(record.head) || !SHA64.test(record.scopeDigest)) fail("CHECKPOINT_CORRUPT", "fields");
@@ -122,8 +129,7 @@ function parseRecord(text) {
 }
 
 /**
- * Resume gate. Returns { ok, reasons }. ctx = { head, scopeDigest, now, leaseView, maxAgeMs }.
- * leaseView is the output of the WIP/Lease `stateView` (read by whoever has access); the lease implementation itself is not used or changed here.
+ * Resume gate. Returns { ok, reasons }. ctx = { head, branch, scopeDigest, now, maxAgeMs }.
  */
 function verifyResume(record, ctx) {
   const reasons = [];
@@ -132,21 +138,6 @@ function verifyResume(record, ctx) {
   if (ctx.scopeDigest !== record.scopeDigest) reasons.push("SCOPE_CHANGED");
   const maxAge = ctx.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   if (!Number.isSafeInteger(ctx.now) || ctx.now < record.updatedAt || ctx.now - record.updatedAt > maxAge) reasons.push("CHECKPOINT_STALE");
-  if (record.lease !== null) {
-    const view = ctx.leaseView;
-    if (view == null || typeof view !== "object" || !Array.isArray(view.leases) || !Number.isSafeInteger(view.observedAt)) {
-      reasons.push("LEASE_UNVERIFIED");
-    } else {
-      if (Math.abs(ctx.now - view.observedAt) > LEASE_VIEW_MAX_AGE_MS) reasons.push("LEASE_VIEW_STALE");
-      const lease = view.leases.find((l) => l && l.leaseId === record.lease.leaseId);
-      if (lease === undefined) reasons.push("LEASE_LOST");
-      else {
-        if (lease.workItem !== record.workItem || lease.branch !== record.branch) reasons.push("LEASE_LOST");
-        if (!Number.isSafeInteger(lease.expiresAt) || lease.expiresAt - ctx.now < LEASE_MIN_REMAINING_MS) reasons.push("LEASE_EXPIRED");
-      }
-      if ((view.epoch ?? null) !== record.lease.epoch) reasons.push("LEASE_EPOCH_CHANGED");
-    }
-  }
   return { ok: reasons.length === 0, reasons: [...new Set(reasons)] };
 }
 
@@ -245,7 +236,7 @@ function rebaseRun(record, { head, branch, scopeDigest, reason, now, headBoundSt
 
 /**
  * Handoff packet for another agent. It carries no secret and no authority: the receiver must pass verifyResume with its own view of HEAD,
- * scope and lease before doing anything. Recording the handoff seals a new revision so the history of who held the run is part of the record.
+ * branch and scope before doing anything. Recording the handoff seals a new revision so the history of who held the run is part of the record.
  */
 function recordHandoff(record, { from, to, note, now }) {
   const label = /^[A-Za-z0-9._-]{1,48}$/;
@@ -269,7 +260,7 @@ function recordHandoff(record, { from, to, note, now }) {
     to,
     next: next === null ? null : { stepId: next.id, status: next.status, attempts: next.attempts },
     done: sealed.steps.filter((s) => s.status === "DONE").map((s) => s.id),
-    rule: "Verify HEAD, scope, checkpoint age and lease before acting; an IN_PROGRESS step must be reconciled, never re-run.",
+    rule: "Verify HEAD, branch, scope and checkpoint age before acting; an IN_PROGRESS step must be reconciled, never re-run.",
     // The run record itself is git-ignored, so the committed packet carries the sealed record: that is what lets an agent on another machine resume.
     record: sealed,
   };
@@ -299,7 +290,7 @@ function acceptPacket(packetText, local) {
 }
 
 module.exports = {
-  GUARDS, SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, LEASE_VIEW_MAX_AGE_MS, NON_RETRYABLE,
+  GUARDS, SCHEMA_VERSION, DEFAULT_RETRY_BUDGET, DEFAULT_MAX_AGE_MS, NON_RETRYABLE,
   NexusError, canonical, sha256, checksumOf, scopeDigestOf, createRun, parseRecord, verifyResume,
   beginStep, completeStep, failStep, reconcileStep, nextStep, recordHandoff, acceptPacket, rebaseRun,
 };

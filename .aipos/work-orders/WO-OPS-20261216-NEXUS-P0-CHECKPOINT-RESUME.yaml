@@ -1,7 +1,8 @@
 schema_version: 1
 id: WO-OPS-20261216-NEXUS-P0-CHECKPOINT-RESUME
 title: "NEXUS P0: step checkpoint and safe resume (model independent run record)"
-status: READY_FOR_REVIEW
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 owner_request: "2026-12-16 owner approved the first P0 slice: checkpoint and resume, reusing AIPOS state, work orders, WIP/Lease and GitHub records; Harness means the whole execution system, merged into AIPOS."
 scope:
   - scripts/lib/nexus-run.js
