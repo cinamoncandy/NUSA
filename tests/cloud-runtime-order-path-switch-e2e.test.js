@@ -238,3 +238,49 @@ test("the release readiness route answers ok with all four checks true when the 
     }
   }
 });
+
+test("external committed control stop vetoes the same executable BUY through hydration and runtime restart", async () => {
+  const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
+  const { SqliteControlPlaneStore } = require("../dist/packages/storage/src/controlPlaneStore.js");
+  const { TransactionalControlCommandService } = require("../dist/apps/cloud/src/transactionalControlCommandService.js");
+  const { directory, filename } = tempDbPath();
+  const token = require("node:crypto").randomBytes(32).toString("hex");
+  const writer = new SqliteDatabase(filename);
+  const service = new TransactionalControlCommandService(new SqliteControlPlaneStore(writer),
+    () => ({ healthy: true, observedAt: 100 }));
+  const command = { userId: "operator", deviceId: "fixture", reason: "isolated test", authStrength: "STRONG", expiresAt: 500 };
+  let handle;
+  try {
+    service.initialize({ mode: "STOPPED", healthy: true, killSwitchActive: false });
+    assert.equal(service.execute(100, { ...command, id: "start", type: "RESUME_PAPER", issuedAt: 99 }).status, "ACCEPTED");
+    for (const port of [41991, 41992]) {
+      const capture = capturingFactory();
+      handle = startCloudRuntimeFromOptions({
+        env: testEnv(token, port, filename, { NUSA_PAPER_ORDER_PATH: "ON", NUSA_RUN_MODE: "PAPER_ORDERS", NUSA_REQUIRE_RUN_MODE: "1" }),
+        dashboardHydrator: candidateBoundDashboardHydrator(), marketDataClientFactory: capture.factory,
+        tradePermissionAuthority: acceptingPaperTradePermissionAuthority()
+      });
+      if (port === 41991) {
+        await capture.fire(buyTicker());
+        const before = await loadOperations(port, token);
+        assert.ok(before.paperLearning.events.some(event => event.stage === "FILL"));
+        assert.equal(service.execute(102, { ...command, id: "stop", type: "EMERGENCY_STOP", issuedAt: 101 }).status, "ACCEPTED");
+      }
+      await capture.fire(buyTicker());
+      const response = await fetch(`http://127.0.0.1:${port}/api/dashboard`, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal(response.status, 200);
+      const state = await response.json();
+      assert.equal(state.tradingAllowed, false);
+      assert.equal(state.killSwitchActive, true);
+      assert.equal(state.mode, "STOPPED");
+      const after = await loadOperations(port, token);
+      assert.equal(after.paperLearning.events.filter(event => event.stage === "FILL").length, 1);
+      await handle.stop();
+      handle = undefined;
+    }
+  } finally {
+    if (handle) await handle.stop();
+    writer.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
