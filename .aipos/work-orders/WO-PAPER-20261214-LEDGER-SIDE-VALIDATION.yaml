@@ -1,6 +1,6 @@
 id: WO-PAPER-20261214-LEDGER-SIDE-VALIDATION
 title: "Reject unsupported fill sides before PAPER accounting projection"
-status: IN_PROGRESS
+status: COMPLETED
 priority: P0
 owner: nusa-human-authority
 repository: cinamoncandy/NUSA
@@ -56,12 +56,23 @@ verification_commands:
   - "git diff --check"
 validation_record:
   reproduction_before_fix: "PASS: malformed side=CORRUPT after BUY was interpreted as SELL, returning cash=1100, realizedPnL=100, and zero position."
-  focused_and_legacy_tests: "PASS 7/7: new side-validation tests 2/2 and legacy PAPER accounting recovery tests 5/5."
-  preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS status/YAML."
-  aipos: "PASS: YAML 1004 files, architecture/AIPOS drift, work-order provenance, cross-AI conformance."
-  typecheck: "PASS: exact-head CI run 49185334445 completed the full repository TypeScript check successfully on PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189. A separately invoked narrow tsc command reported three TS2352 diagnostics in unchanged storage files; no diagnostic referenced changed files."
+  focused_and_legacy_tests: "PASS 7/7, recorded in PR #3563: side-validation regressions 2/2 and legacy PAPER accounting recovery 5/5."
+  preflight: "PASS on the implementation branch before merge: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS status/YAML."
+  aipos: "PASS on the implementation branch before merge: YAML, architecture/AIPOS drift, work-order provenance, cross-AI conformance."
+  typecheck: "PASS: exact-final-head CI run 49209135860 completed on PR head 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61. An earlier narrow tsc invocation reported three TS2352 diagnostics in unchanged storage files; the full CI TypeScript check passed."
   diff_check: PASS
-  exact_head_ci: "PASS for PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189; CI run 49185334445 completed successfully."
-  actual_paper_public_market_runtime: "PASS for PR head 4a8a2b1037bd366ce4cb1efe29b107a9ef08f189; run 49185334377 completed successfully."
-  independent_review: PENDING
-next: "Keep the PR in Draft pending fresh independent review. Keep PAPER order activation OFF and do not merge outside the governed release path."
+  exact_head_ci: "PASS: https://github.com/cinamoncandy/NUSA/actions/runs/49209135860 on PR head 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61."
+  actual_paper_public_market_runtime: "PASS: https://github.com/cinamoncandy/NUSA/actions/runs/49209136006 on PR head 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61."
+  companion_gates: "PASS on the same exact PR head: restricted transport 49209135934, read-only broker 49209135997, capability surface 49209135844, activation rehearsal 49209135910."
+  independent_review:
+    status: PASS
+    reviewer: gatinurshalisa-tech
+    submitted_at: "2026-12-14T03:55:20Z"
+    reviewed_commit: 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61
+    reference: https://github.com/cinamoncandy/NUSA/pull/3563
+  pull_request: 3563
+  merged: true
+  merge_commit: 3a40caae9a23c5c0272bf16a30510c5a192ed20d
+  merge_verified_in_main: 52386ad7152060974a1095d47dbbc466445ab0af
+  architecture_sync: "No architecture or dependency changes; this closes only the malformed-fill validation subtask under the existing PAPER accounting contract."
+next: "Parent issue #2009 remains open for SUB's research-consumer account-return contract. Reuse the canonical accounting projection; do not create a duplicate ledger calculator. PAPER order activation remains off and requires separate approved work."
