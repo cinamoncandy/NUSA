@@ -1,12 +1,12 @@
 current_wip_keyless_recovery_proof_20261220:
   work_order: WO-OPS-20261220-WIP-KEYLESS-PROOF
-  status: IN_PROGRESS
+  status: DESIGN_REVIEW_PASS_IMPLEMENTATION_BLOCKED
   branch: codex/wo-ops-20261220-wip-keyless-proof
   parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
   scope: existing_design_proof_correction_only
   finding: "Independent review marked PR #3655 head 1924587902a9b3897f54e95949cc51f3ca984522 NO-GO: repository owner type is User so org audit log is unavailable, no equivalent source is verified, and run creation/dispatch/rerun event coverage was omitted."
   change: "Record current proof source as unavailable and explicitly block implementation/apply until OWNER supplies an equivalent independently reviewable source covering controls, definitions, run/attempt creation and deletion, protection changes, retention, and pagination."
-  validation: "Third documentation correction in progress. No code/workflow change and no secret/state/marker/lease mutation. Latest-head independent re-review and local documentation validations pending."
+  validation: "PASS design-only independent review at head 7a2c4d2c65308fa24e710495a1f92bda331e3193. Current local AIPOS YAML/index/provenance and git diff checks pass. Exact-head CI pending. No code/workflow change and no secret/state/marker/lease mutation."
   implementation: "Not authorized by this work order. Existing migration unsigned-state guard remains unchanged."
-  next: "Validate and publish the corrected design in existing Draft PR #3655; obtain fresh independent review. Only after PASS may a dedicated implementation work order be prepared. Official recovery remains gated by all review, validation, release, and owner-execution approvals."
+  next: "Wait for current exact-head checks on Draft PR #3655. Recovery implementation/apply remains NO-GO until OWNER supplies an equivalent authoritative quarantine evidence source and the required independent/official reviews accept it."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

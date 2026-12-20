@@ -51,20 +51,18 @@ verification_commands:
   - "node scripts/validate-aipos-work-order-provenance.js"
   - "git diff --check"
 validation:
-  status: IN_PROGRESS_REVIEW_FINDINGS_CORRECTED
+  status: PASS_DESIGN_ONLY_IMPLEMENTATION_BLOCKED
   design_review: >-
-    NO-GO on PR #3655 head 1924587902a9b3897f54e95949cc51f3ca984522. The repository owner type is
-    User, so the named organization audit-log endpoint is unavailable; no equivalent authoritative
-    source is verified. Run creation/dispatch/rerun/attempt event classes were also missing from
-    the listed coverage. Current recovery implementation/apply remains blocked until an OWNER
-    supplies an equivalent source and a fresh independent review accepts it.
+    Independent review PASS for the corrected fail-closed design disclosure at PR #3655 head
+    7a2c4d2c65308fa24e710495a1f92bda331e3193. Recovery implementation/apply remains NO-GO because
+    the repo owner type is User, the organization audit-log endpoint is unavailable, and no
+    equivalent authoritative source is verified. OWNER must supply an independently reviewable
+    equivalent before any implementation work order or state operation.
   local_checks: >-
-    PASS: runtime preflight, repository portability, platform-independent test policy, Android
-    release contract, strict AIPOS YAML and status, repository truth, safety architecture, AI
-    zero-authority, architecture graph, research architecture, architecture surfaces, AIPOS drift,
-    cross-AI conformance, safety invariants, safety-input literals, work-order index, provenance,
-    and git diff --check. No tests were run because this change is design and AIPOS documentation only.
-  ci: "Pending local documentation validation and current exact-head check runs; no workflow has been dispatched manually."
+    PASS on current documentation: strict AIPOS YAML/status (1092 files), work-order index
+    (951 orders), provenance validation, and git diff --check. No test suite was run because this
+    change is design and AIPOS documentation only.
+  ci: "Exact-head GitHub checks are pending on PR #3655; no workflow was dispatched manually."
   state_or_secret_mutation: NONE
 next_permitted_action: >-
   Validate and publish this documentation correction to the existing Draft PR, then obtain fresh
