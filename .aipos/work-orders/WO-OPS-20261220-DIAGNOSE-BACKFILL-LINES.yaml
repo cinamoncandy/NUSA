@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261220-DIAGNOSE-BACKFILL-LINES
+title: "Read-only diagnose: show the backfill and gap-fill result lines so the cause of the ineffective backfill fix can be read from the host"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: find out why the backfill improvements (#3638, #3641) had no effect on the production server."
+evidence:
+  gap: "The backfill and gap-fill result lines ([research-backfill] and [research-gap-fill], one status per market with counts and fixed error codes) are written once after each start, 5 to 7 minutes in. The diagnose annotation shows only the last 40 log lines, so they are never visible by the time a reading is taken (searched all six saved readings of 2026-12-19: no [research-backfill] line)."
+scope:
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/oracle-host-diagnose-workflow.test.js
+change: "One more annotation, diag-backfill-lines: the last 30 [research-backfill] and [research-gap-fill] lines of the last 26 hours, each cut to 200 characters and passed through the same redaction as the other log annotations. Read only (journalctl), no restart, no new permission, no data written."
+verification: "The grep and cut pipeline run on sample lines keeps only the two prefixes; tests/oracle-host-diagnose-workflow.test.js and research-runtime-proof tests 29 pass (new pin: pattern, 26 hours, tail 30, redaction, the emit, and no systemctl restart/stop/kill); workflow action pins, action inputs and authority map validators pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only diagnostic."

@@ -422,3 +422,11 @@ test("the Research study history projection prints a time and a fixed status cod
   assert.equal(run.stdout, "2026-11-21T09:16:02 FAILED_CLOSED:V1\n2026-11-22T09:15:00 WAITING_DATA:V2\n2026-11-23T09:15:00 OTHER\nlines_without_timestamp_skipped=2\n");
   assert.doesNotMatch(run.stdout, /garbage|hunter2|price|secret|continuation|123\.4/);
 });
+
+test("the read-only diagnose shows the backfill lines and the gap-fill lines of the last 26 hours in separate bounded, redacted tails", () => {
+  assert.match(text, /backfill="\$\(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>\/dev\/null \| grep -E '\^\\\[research-backfill\\\] ' \| tail -15 \| cut -c1-200 \| redact\)"/);
+  assert.match(text, /gapfill="\$\(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>\/dev\/null \| grep -E '\^\\\[research-gap-fill\\\] ' \| tail -10 \| cut -c1-200 \| redact\)"/);
+  assert.match(text, /emit "diag-backfill-lines" "backfill_lines=\$backfill"/);
+  assert.match(text, /emit "diag-gapfill-lines" "gapfill_lines=\$gapfill"/);
+  assert.doesNotMatch(text, /systemctl\s+(restart|stop|kill|start|reload|enable|disable)/, "the diagnose never restarts or stops anything");
+});
