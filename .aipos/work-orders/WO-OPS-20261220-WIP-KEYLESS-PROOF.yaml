@@ -58,6 +58,11 @@ validation:
     the repo owner type is User, the organization audit-log endpoint is unavailable, and no
     equivalent authoritative source is verified. OWNER must supply an independently reviewable
     equivalent before any implementation work order or state operation.
+  source_assessment: >-
+    OWNER confirms read-only Actions runs, workflows, repository variables, rulesets, Git history,
+    and pagination do not form a complete continuous event log for settings changes and deleted
+    runs. The organization audit log does not apply to this user-owned repository. No authoritative
+    source has been found; this confirms NO-GO rather than permitting an alternate evidence claim.
   local_checks: >-
     PASS on current documentation: strict AIPOS YAML/status (1092 files), work-order index
     (951 orders), provenance validation, and git diff --check. No test suite was run because this

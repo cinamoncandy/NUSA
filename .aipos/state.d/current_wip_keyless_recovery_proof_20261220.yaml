@@ -4,9 +4,9 @@ current_wip_keyless_recovery_proof_20261220:
   branch: codex/wo-ops-20261220-wip-keyless-proof
   parent_work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
   scope: existing_design_proof_correction_only
-  finding: "Independent review marked PR #3655 head 1924587902a9b3897f54e95949cc51f3ca984522 NO-GO: repository owner type is User so org audit log is unavailable, no equivalent source is verified, and run creation/dispatch/rerun event coverage was omitted."
-  change: "Record current proof source as unavailable and explicitly block implementation/apply until OWNER supplies an equivalent independently reviewable source covering controls, definitions, run/attempt creation and deletion, protection changes, retention, and pagination."
-  validation: "PASS design-only independent review at head 7a2c4d2c65308fa24e710495a1f92bda331e3193. Current local AIPOS YAML/index/provenance and git diff checks pass. Exact-head CI pending. No code/workflow change and no secret/state/marker/lease mutation."
+  finding: "Owner-provided official API assessment confirms the user-owned repository has no applicable audit-log/API source covering settings changes, run deletion, and continuous 65-minute quiescence; extant-run pagination is not a deletion audit."
+  change: "Record the API-by-API limitation and retain fail-closed NO-GO. No alternative proof source or recovery implementation is asserted."
+  validation: "PASS design-only independent review at head 7a2c4d2c65308fa24e710495a1f92bda331e3193. Owner API assessment confirms source unavailable. Local documentation validations and exact-head CI must be rerun after this record update. No code/workflow or WIP state change."
   implementation: "Not authorized by this work order. Existing migration unsigned-state guard remains unchanged."
-  next: "Wait for current exact-head checks on Draft PR #3655. Recovery implementation/apply remains NO-GO until OWNER supplies an equivalent authoritative quarantine evidence source and the required independent/official reviews accept it."
+  next: "Wait for exact-head checks on the documentation record update. Recovery implementation/apply remains NO-GO; no current personal-repository GitHub API provides the required event coverage. Any alternative source requires independent verification before a separate implementation order."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
