@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261220-DIAGNOSE-BACKFILL-SPLIT
+title: "Read-only diagnose: separate tails for the backfill lines and the gap-fill lines"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: find out why the backfill improvements had no effect on the production server."
+evidence:
+  measured: "After the first version of the annotation merged (PR 3648), diagnose run 50566171749 (01:40 UTC) showed only gap-fill lines: the gap fill writes 5 lines every 15 minutes, so the last 30 lines of a shared tail are all gap-fill and the backfill lines, written once about 5 to 7 minutes after each start, never appear. The same reading shows the gap-fill history pass at 8 pages per run, alternating with a one-page head pass, so BTC, ETH, SOL and NEAR (history not complete after 38 runs, about half of the 45-day window) will take roughly another 10 hours."
+scope:
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/oracle-host-diagnose-workflow.test.js
+change: "backfill_lines is now the last 15 [research-backfill] lines and a new gapfill_lines the last 10 [research-gap-fill] lines, each of the last 26 hours, cut to 200 characters and redacted. Read only; no restart, no new permission, nothing written."
+verification: "tests/oracle-host-diagnose-workflow.test.js 27 pass (new pins for both pipelines and both emits, no systemctl restart/stop/kill); workflow action pins, action inputs and authority map validators pass."
+prediction: "If the hypothesis holds, the gap-fill history of BTC, ETH, SOL and NEAR turns complete within about 10 to 12 hours of 2026-12-20 01:40 UTC, and the next backfill after a restart can then complete. Falsifiable by the next readings."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only diagnostic."
