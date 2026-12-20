@@ -47,3 +47,12 @@ PR #3580 is already merged and its exact-head CI plus non-author review passed. 
 - Next: recover the exact migration key from a protected backup. Do not reapply the key-loss migration: current state `d3460f1250d1ae0cef5b876e5e548a6529fd07ab` is unsigned and the trusted-time guard must not be weakened. After recovering the key, validate it locally without printing it, perform a GET-only status read, and decrypt the receipt locally before any secret alignment, mutation enablement, or named claim. If no protected copy exists, prepare a separately reviewed recovery design with independently verifiable timing/provenance. Leave data collection and economic evaluation blocked pending separate run authorization and technical gates.
 
 Safety remains `PAPER_ONLY / liveAuthority=NONE / productionMutationAllowed=false / aiAuthority=ZERO_AUTHORITY`.
+
+## 2026-12-20 — read-only key-concordance probe
+
+- Probe run [#50560251790](https://github.com/cinamoncandy/NUSA/actions/runs/50560251790) completed successfully with bounded result `STATE_UNREADABLE` at `2026-12-20T01:19:35.8683279Z`; the workflow required lease mutation to remain disabled.
+- The probe cannot distinguish an absent/wrong key from damaged ciphertext. It does not authorize migration, secret replacement, mutation enablement, or a claim.
+- Read-only refs remain state `d3460f1250d1ae0cef5b876e5e548a6529fd07ab` and marker `65bc289200a66196018dc772ad7817c7e74a9753`. The current state commit remains unsigned with no trusted `verified_at`; do not repeat the migration.
+- Next permitted recovery evidence is the exact key from a protected backup, followed by a local-only format check and a GET-only status/decryption check. If that key cannot be recovered, keep this work order blocked pending a separately reviewed recovery design with independently verifiable timing and provenance.
+
+No secret, key, plaintext state, lease detail, or request payload was read or recorded.
