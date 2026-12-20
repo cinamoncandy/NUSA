@@ -134,7 +134,7 @@ function parseRecord(text) {
 function verifyResume(record, ctx) {
   const reasons = [];
   if (ctx.head !== record.head) reasons.push("HEAD_MISMATCH");
-  if (ctx.branch !== undefined && ctx.branch !== record.branch) reasons.push("BRANCH_MISMATCH");
+  if (typeof ctx.branch !== "string" || ctx.branch !== record.branch) reasons.push("BRANCH_MISMATCH");
   if (ctx.scopeDigest !== record.scopeDigest) reasons.push("SCOPE_CHANGED");
   const maxAge = ctx.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   if (!Number.isSafeInteger(ctx.now) || ctx.now < record.updatedAt || ctx.now - record.updatedAt > maxAge) reasons.push("CHECKPOINT_STALE");

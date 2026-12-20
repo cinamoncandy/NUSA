@@ -57,6 +57,15 @@ test("HEAD, scope content and checkpoint age must all still match", () => {
   assert.deepEqual(nexus.verifyResume(record, ctx({ now: T0 - 1 })).reasons, ["CHECKPOINT_STALE"], "a clock before the record is refused too");
 });
 
+test("resume requires an explicit matching branch", () => {
+  const record = make();
+  const missingBranch = ctx();
+  delete missingBranch.branch;
+  assert.deepEqual(nexus.verifyResume(record, missingBranch), { ok: false, reasons: ["BRANCH_MISMATCH"] });
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: null })), { ok: false, reasons: ["BRANCH_MISMATCH"] });
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "codex/other" })), { ok: false, reasons: ["BRANCH_MISMATCH"] });
+});
+
 test("scope digest changes when a scope file is created or deleted", () => {
   const before = nexus.scopeDigestOf(["a.txt", "c.txt"], read);
   files["c.txt"] = "new";
