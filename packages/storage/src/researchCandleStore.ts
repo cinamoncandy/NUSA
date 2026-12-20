@@ -281,7 +281,8 @@ export class SqliteResearchCandleStore {
     return Object.freeze(this.listMaterialRefs(market, intervalMs, fromCloseTimeMs, toCloseTimeMs).map((row) => this.readMaterial(market, intervalMs, row.firstCloseTimeMs, row.lastCloseTimeMs, row.storeContentSha256)));
   }
 
-  public hasMaterialCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): boolean {
+  /** Verified receipt coverage of a window: the stored candles in it and which of them a receipt of this source covers. Undefined when the window has no candle or no receipt of this source. */
+  private receiptCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): { readonly requested: readonly StoredResearchCandle[]; readonly covered: ReadonlySet<number> } | undefined {
     // Load overlapping receipt metadata first, then checksum-verify their entire union plus the
     // requested candle window with one SQLite read. The old implementation called listMaterial(),
     // whose readMaterial() re-read and re-hashed every receipt range, then read each range yet
@@ -290,7 +291,7 @@ export class SqliteResearchCandleStore {
     // content-hash proofs below, but reconstruct them from one already-verified in-memory window.
     const rows = this.db.connection.prepare(`SELECT market, interval_ms AS intervalMs, first_close_time_ms AS firstCloseTimeMs, last_close_time_ms AS lastCloseTimeMs, candle_count AS candleCount, store_content_sha256 AS storeContentSha256, source, source_fingerprint AS sourceFingerprint, evidence_fingerprint_sha256 AS evidenceFingerprintSha256, missing_buckets AS missingBuckets, incomplete_buckets AS incompleteBuckets, rejected_observations AS rejectedObservations, material_sha256 AS materialSha256 FROM ${MATERIAL_TABLE} WHERE market = ? AND interval_ms = ? AND first_close_time_ms <= ? AND last_close_time_ms >= ? ORDER BY first_close_time_ms, last_close_time_ms`).all(market, intervalMs, toCloseTimeMs, fromCloseTimeMs) as unknown as Array<ResearchDatasetMaterial & { materialSha256: string }>;
     const materials = rows.filter((row) => row.source === source && row.sourceFingerprint === sourceFingerprint && row.evidenceFingerprintSha256 != null && /^[a-f0-9]{64}$/.test(row.evidenceFingerprintSha256));
-    if (materials.length === 0) return false;
+    if (materials.length === 0) return undefined;
     let verificationFrom = fromCloseTimeMs;
     let verificationTo = toCloseTimeMs;
     for (const row of materials) {
@@ -302,7 +303,7 @@ export class SqliteResearchCandleStore {
     }
     const candles = this.read(market, intervalMs, verificationFrom, verificationTo);
     const requested = candles.filter((candle) => candle.closeTimeMs >= fromCloseTimeMs && candle.closeTimeMs <= toCloseTimeMs);
-    if (requested.length === 0) return false;
+    if (requested.length === 0) return undefined;
     const byClose = new Map(candles.map((candle) => [candle.closeTimeMs, candle] as const));
     const covered = new Set<number>();
     for (const row of materials) {
@@ -315,7 +316,29 @@ export class SqliteResearchCandleStore {
       if (receiptCandles.length !== row.candleCount || content !== row.storeContentSha256) throw new ResearchCandleStoreError("DATASET_MATERIAL_MISMATCH", "dataset material does not match candle collection");
       for (const candle of receiptCandles) if (candle.closeTimeMs >= fromCloseTimeMs && candle.closeTimeMs <= toCloseTimeMs) covered.add(candle.closeTimeMs);
     }
-    return requested.every((candle) => covered.has(candle.closeTimeMs));
+    return { requested, covered };
+  }
+
+  public hasMaterialCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): boolean {
+    const coverage = this.receiptCoverage(market, intervalMs, fromCloseTimeMs, toCloseTimeMs, source, sourceFingerprint);
+    return coverage !== undefined && coverage.requested.every((candle) => coverage.covered.has(candle.closeTimeMs));
+  }
+
+  /**
+   * Stored candles of a window that no receipt of this source covers, and how many of those carry no volume. A candle without volume was written by the
+   * live collector from observed prices; an exchange page always has a volume, so such a row can never match a fetched page and can never get an
+   * exchange receipt. Same verification as hasMaterialCoverage; nothing is written.
+   */
+  public receiptGaps(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): { readonly uncovered: number; readonly uncoveredWithoutVolume: number } {
+    const coverage = this.receiptCoverage(market, intervalMs, fromCloseTimeMs, toCloseTimeMs, source, sourceFingerprint);
+    const rows = coverage === undefined ? this.read(market, intervalMs, fromCloseTimeMs, toCloseTimeMs) : coverage.requested;
+    let uncovered = 0; let uncoveredWithoutVolume = 0;
+    for (const candle of rows) {
+      if (coverage?.covered.has(candle.closeTimeMs) === true) continue;
+      uncovered += 1;
+      if (candle.volume == null) uncoveredWithoutVolume += 1;
+    }
+    return Object.freeze({ uncovered, uncoveredWithoutVolume });
   }
 
   /** Coverage of a window by slot kind (see CandleSlotKind). One candle read plus one absence read; not for a hot path. */

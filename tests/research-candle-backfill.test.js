@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { RECEIPT_CHECK_EVERY_PAGES, backfillMarket, parseUpbitMinuteCandles, createUpbitMinuteCandleFetcher, BackfillRateLimitedError, BACKFILL_PAGE_SIZE, UPBIT_MINUTE_CANDLES_URL, UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+const { LIVE_ROWS_NOT_SOURCE_VERIFIABLE, RECEIPT_CHECK_EVERY_PAGES, backfillMarket, parseUpbitMinuteCandles, createUpbitMinuteCandleFetcher, BackfillRateLimitedError, BACKFILL_PAGE_SIZE, UPBIT_MINUTE_CANDLES_URL, UPBIT_CANDLE_SOURCE_FINGERPRINT } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
 const { readResearchExperimentSettings } = require("../dist/apps/cloud/src/researchExperimentComposition.js");
 const { SqliteDatabase, SqliteResearchCandleStore } = require("../dist/packages/storage/src/index.js");
 
@@ -104,6 +104,38 @@ test("an incomplete result says which half of the receipt proof failed", async (
   assert.equal(result.errorCode, "SOURCE_RECEIPTS_INCOMPLETE");
   assert.equal(result.recorded, 0);
   assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+$/);
+});
+
+test("live-collected rows can never be receipted, so a history that already reaches the goal makes no request (and is still INCOMPLETE)", async () => {
+  const span = 3 * 3_600_000;
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  // Live rows at the EXCHANGE's exact prices but with no volume: still never equal to a fetched candle (which carries a volume), so no receipt is possible.
+  const store = newStore();
+  const live = [];
+  for (let close = ANCHOR - span + M; close <= ANCHOR; close += M) { const c = candle(close - M, 1000 + (((close - M) / M) % 7)); live.push({ closeTimeMs: close, open: c.opening_price, high: c.high_price, low: c.low_price, close: c.trade_price }); }
+  store.append(MARKET, M, live);
+  let calls = 0;
+  const result = await run(store, { fetchPage: async (m, to) => { calls += 1; return ex.fetchPage(m, to); } });
+  assert.equal(result.status, "INCOMPLETE", "the completion proof is not relaxed");
+  assert.equal(result.errorCode, LIVE_ROWS_NOT_SOURCE_VERIFIABLE);
+  assert.equal(calls, 0, "no request can change this outcome");
+  assert.equal(result.pages, 0);
+  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=LIVE_ROWS_ONLY liveRowsWithoutReceipt=\d+$/);
+  assert.equal(store.read(MARKET, M, ANCHOR - span + M, ANCHOR).every((c) => c.volume === undefined), true, "stored rows are untouched");
+});
+
+test("an uncovered row that CAN still be receipted keeps the walk going", async () => {
+  const span = 3 * 3_600_000;
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  const store = newStore();
+  // The exchange's own candles stored without a receipt (as if the receipt table were lost): identical content, so a page can still receipt them.
+  const rows = [];
+  for (let close = ANCHOR - span + M; close <= ANCHOR; close += M) { const c = candle(close - M, 1000 + (((close - M) / M) % 7)); rows.push({ closeTimeMs: close, open: c.opening_price, high: c.high_price, low: c.low_price, close: c.trade_price, volume: c.candle_acc_trade_volume }); }
+  store.append(MARKET, M, rows);
+  let calls = 0;
+  const result = await run(store, { fetchPage: async (m, to) => { calls += 1; return ex.fetchPage(m, to); } });
+  assert.equal(result.status, "COMPLETE");
+  assert.ok(calls > 0, "pages are fetched to write the missing receipts");
 });
 
 test("the page budget bounds the work", async () => {
