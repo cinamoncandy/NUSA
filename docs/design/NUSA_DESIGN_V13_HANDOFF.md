@@ -1,7 +1,7 @@
 # NUSA 디자인 v13 — 섬의 판단 (FRONTEND 인계 명세)
 
 상태: **인계본 v1 (2026-12-21).** v12 구체B([`NUSA_MOBILE_UIUX_V12_SPHERE_B.md`](../NUSA_MOBILE_UIUX_V12_SPHERE_B.md))를 바꾸지 않고 넓힌다. 규칙은 [`NUSA_UIUX_RULES.md`](../NUSA_UIUX_RULES.md)가 우선한다.
-시안 캔버스: https://claude.ai/artifact/QKSS3MxVTRT9MJPRz3AEHd (보드 10개: 디자인 시스템, 모바일 6화면, 데스크톱, 모션, 상태). 소유자가 공유해야 다른 사람이 열 수 있다.
+시안 캔버스: https://claude.ai/artifact/QKSS3MxVTRT9MJPRz3AEHd (보드 11개: 디자인 시스템, 모바일 6화면, 데스크톱, 모션, 상태, 화면 이동). 소유자가 공유해야 다른 사람이 열 수 있다.
 PAPER_ONLY · `liveAuthority=NONE` · `productionMutationAllowed=false` · `aiAuthority=ZERO_AUTHORITY`. 화면은 표현만 하고 거래 권한·한도·위험을 바꾸지 않는다.
 
 ## 0. FRONTEND가 먼저 알아야 할 것
@@ -97,6 +97,15 @@ PAPER_ONLY · `liveAuthority=NONE` · `productionMutationAllowed=false` · `aiAu
 - 효과 큐 하나, 300ms 안 같은 종류는 합침.
 - 움직임 줄이기·OS 응답 전·데이터 없음: 모두 끔, 끝 상태 즉시.
 - 외부 기술: Motion·Shifty·TweenJS는 이징/스프링 공식만 차용. Lottie·Remotion·Motion Canvas·Manim·Two.js·CreateJS·Lume은 쓰지 않음(런타임 아님, 웹 전용, 새 의존성). AffectUI·21st.dev는 상태 칩·빈 상태 문장 패턴만 참고.
+
+## 4.5 화면 이동과 누름 (캔버스 "화면 이동 · 인터랙션" 보드)
+- 목표: 어느 화면에서든 두 번 누르면 막힌 이유까지 간다.
+- 아래 탭 5개: 지금 · 기회 · 거래(PAPER·실거래 잠김·선물 탭) · 연구(Lab·Gauntlet 탭) · 기록. NEXUS는 지금 화면 오른쪽 위.
+- 이유 줄 → 막힌 단계 화면(그 단계가 펼쳐진 채). 흐름선 칸 → 그 단계 최근 기록 5개 펼침. 숫자 → 신분·수신 시각·출처 시트. "알 수 없음" → 모르는 이유 한 줄.
+- 구체는 버튼이 아니다. 카드는 0.985배 0.15초 눌림 후 상세. 칩은 같은 화면 목록만 바꿈.
+- 탭 이동은 즉시 교체(위치 기억), 상세 진입 0.42초 아래→위 14px, 뒤로 = 안드로이드 뒤로 키·가장자리 밀기. 당겨서 새로고침은 읽기 요청 한 번.
+- 주문·한도·모드를 바꾸는 버튼은 어디에도 없다. 숨은 길게 누르기 기능 없음. "주인님 할 일" 버튼은 GitHub 화면을 브라우저로 열기만 한다.
+- 데스크톱: 왼쪽 메뉴 = 같은 다섯 + NEXUS, 상세는 오른쪽 칸에 열림.
 
 ## 5. 구현 우선순위와 난이도
 | 순서 | 일 | 난이도 | 막힘 |
