@@ -147,8 +147,13 @@ test("the same model, prompt, input and observation cannot be re-recorded with a
   try {
     assert.equal(registry.recordAiResearchJudgment(f.registryPath, record(), appendOptions(f)).status, "RECORDED");
     assert.throws(
-      () => registry.recordAiResearchJudgment(f.registryPath, record(), appendOptions(f)),
+      () => registry.recordAiResearchJudgment(
+        f.registryPath,
+        record({ observedAt: "2026-12-06T09:00:00.000Z" }),
+        { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-07T10:00:00.000Z") },
+      ),
       /AI_JUDGMENT_DUPLICATE/,
+      "retrying an identical input at a later registry time must remain idempotent",
     );
     assert.throws(
       () => registry.recordAiResearchJudgment(f.registryPath, record({ direction: "down", directionConfidence: 11 }), appendOptions(f)),
@@ -160,16 +165,77 @@ test("the same model, prompt, input and observation cannot be re-recorded with a
   }
 });
 
-test("backdated observations and unregistered hypotheses fail closed", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("registry time replaces caller observation time and unregistered hypotheses fail closed", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
   const f = fixture();
   try {
-    const stale = registry.recordAiResearchJudgment(f.registryPath, record({ observedAt: "2026-12-06T09:00:00.000Z" }), appendOptions(f));
-    assert.equal(stale.status, "INVALID");
-    assert.ok(stale.reasonCodes.includes("OBSERVED_AT_MUST_MATCH_RECORD_TIME"));
+    const recorded = registry.recordAiResearchJudgment(f.registryPath, record({ observedAt: "2026-12-06T09:00:00.000Z" }), appendOptions(f));
+    assert.equal(recorded.status, "RECORDED");
+    assert.equal(recorded.row.payload.observedAt, RECORDED_AT, "the registry clock is authoritative for the stored timestamp");
     const unregistered = registry.recordAiResearchJudgment(f.registryPath, record({ hypothesisId: "unknown-hypothesis" }), appendOptions(f));
     assert.equal(unregistered.status, "INVALID");
     assert.ok(unregistered.reasonCodes.includes("HYPOTHESIS_NOT_REGISTERED"));
-    assert.equal(registry.readRegistry(f.registryPath, f.checkpointPath).rows.length, 1);
+    assert.equal(registry.readRegistry(f.registryPath, f.checkpointPath).rows.length, 2);
+  } finally {
+    fs.rmSync(f.directory, { recursive: true, force: true });
+  }
+});
+
+test("AI judgment is rejected on and after the first evaluable UTC date, before any verdict exists", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+  const f = fixture();
+  try {
+    const atBoundary = registry.recordAiResearchJudgment(
+      f.registryPath,
+      record({ observedAt: "2026-12-08T00:00:00.000Z" }),
+      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-08T00:00:00.000Z") },
+    );
+    assert.equal(atBoundary.status, "INVALID");
+    assert.ok(atBoundary.reasonCodes.includes("EVALUATION_ALREADY_STARTED"));
+    const afterBoundary = registry.recordAiResearchJudgment(
+      f.registryPath,
+      record({ observedAt: "2026-12-09T00:00:00.000Z" }),
+      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-09T00:00:00.000Z") },
+    );
+    assert.equal(afterBoundary.status, "INVALID");
+    assert.ok(afterBoundary.reasonCodes.includes("EVALUATION_ALREADY_STARTED"));
+    assert.equal(registry.readRegistry(f.registryPath, f.checkpointPath).rows.length, 1, "no post-start judgment may append without a verdict row");
+  } finally {
+    fs.rmSync(f.directory, { recursive: true, force: true });
+  }
+});
+
+test("registry reader rejects a hash-consistent legacy AI judgment written after evaluation began", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+  const f = fixture();
+  try {
+    const registeredRow = JSON.parse(fs.readFileSync(f.registryPath, "utf8").trim());
+    const payload = validateAiResearchRecord(record({ observedAt: "2026-12-08T00:00:00.000Z" })).record;
+    const identity = registry.canonicalJson({
+      hypothesisId: payload.hypothesisId,
+      modelId: payload.modelId,
+      modelVersion: payload.modelVersion,
+      observedAt: payload.observedAt,
+      promptVersion: payload.promptVersion,
+      inputHash: payload.inputHash,
+    });
+    const body = {
+      schemaVersion: 1,
+      sequence: 2,
+      rowType: "AI_JUDGMENT",
+      id: `ai-${SHA256(identity)}`,
+      recordedAtUtc: "2026-12-08T00:00:00.000Z",
+      previousRowSha256: registeredRow.rowSha256,
+      payload,
+    };
+    const row = { ...body, rowSha256: SHA256(registry.canonicalJson(body)) };
+    const bytes = Buffer.from(`${registry.canonicalJson(registeredRow)}\n${registry.canonicalJson(row)}\n`, "utf8");
+    fs.writeFileSync(f.registryPath, bytes, { mode: 0o600 });
+    writeCanonical(f.checkpointPath, {
+      schemaVersion: 1,
+      registrySha256: SHA256(bytes),
+      registrySequence: 2,
+      tailRowSha256: row.rowSha256,
+    });
+
+    assert.throws(() => registry.readRegistry(f.registryPath, f.checkpointPath), /AI_JUDGMENT_AFTER_EVALUATION_START/);
   } finally {
     fs.rmSync(f.directory, { recursive: true, force: true });
   }

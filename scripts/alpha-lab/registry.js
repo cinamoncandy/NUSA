@@ -277,16 +277,18 @@ function applyRow(state, row) {
     if (hypothesis.retired) fail("AI_JUDGMENT_HYPOTHESIS_RETIRED");
     if (hypothesis.verdicts.length > 0) fail("AI_JUDGMENT_AFTER_OUTCOME");
     if (record.observedAt !== row.recordedAtUtc) fail("AI_JUDGMENT_NOT_RECORDED_AT_OBSERVATION");
+    if (row.recordedAtUtc.slice(0, 10) >= hypothesis.firstEvaluableDate) fail("AI_JUDGMENT_AFTER_EVALUATION_START");
 
     const identity = canonicalJson({
       hypothesisId: record.hypothesisId,
       modelId: record.modelId,
       modelVersion: record.modelVersion,
-      observedAt: record.observedAt,
       promptVersion: record.promptVersion,
       inputHash: record.inputHash,
     });
-    const recordHash = sha256(Buffer.from(canonicalJson(record), "utf8"));
+    const judgmentContent = { ...record };
+    delete judgmentContent.observedAt;
+    const recordHash = sha256(Buffer.from(canonicalJson(judgmentContent), "utf8"));
     const priorHash = state.aiJudgmentIdentities.get(identity);
     if (priorHash !== undefined) fail(priorHash === recordHash ? "AI_JUDGMENT_DUPLICATE" : "AI_JUDGMENT_IDENTITY_CONFLICT");
     const expectedId = `ai-${sha256(Buffer.from(identity, "utf8"))}`;
@@ -662,9 +664,9 @@ function recordAiResearchJudgment(registryPath, input, options = {}) {
   const validation = validateAiResearchRecord(input);
   if (validation.status !== "VALID") return validation;
 
-  const record = validation.record;
+  const inputRecord = validation.record;
   const state = readRegistry(registryPath, options.checkpointPath);
-  const hypothesis = state.hypotheses.get(record.hypothesisId);
+  const hypothesis = state.hypotheses.get(inputRecord.hypothesisId);
   if (!hypothesis) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["HYPOTHESIS_NOT_REGISTERED"]) });
   if (hypothesis.retired) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["HYPOTHESIS_RETIRED"]) });
   if (hypothesis.verdicts.length > 0) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["OUTCOME_ALREADY_RECORDED"]) });
@@ -672,15 +674,15 @@ function recordAiResearchJudgment(registryPath, input, options = {}) {
   const now = (options.now || (() => new Date()))();
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("REGISTRY_CLOCK_INVALID");
   const recordedAtUtc = now.toISOString();
-  if (record.observedAt !== recordedAtUtc) {
-    return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["OBSERVED_AT_MUST_MATCH_RECORD_TIME"]) });
+  if (recordedAtUtc.slice(0, 10) >= hypothesis.firstEvaluableDate) {
+    return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["EVALUATION_ALREADY_STARTED"]) });
   }
+  const record = Object.freeze({ ...inputRecord, observedAt: recordedAtUtc });
 
   const identity = canonicalJson({
     hypothesisId: record.hypothesisId,
     modelId: record.modelId,
     modelVersion: record.modelVersion,
-    observedAt: record.observedAt,
     promptVersion: record.promptVersion,
     inputHash: record.inputHash,
   });
