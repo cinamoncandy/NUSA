@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-UI-20261221-HOME-MARKET-STRUCTURE-PANEL
+title: "Home market structure panel: per-minute traded value line and top markets (WO C part 2b)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 제안대로 (the home chart and the top markets list, connected to the server market structure client)."
+evidence:
+  measured: "The authenticated client and the pure model are on main (PRs 3673 and 3676 context); the server read route is on main and switched off on the host. A browser mock of this screen was checked at phone and desktop width. The panel itself was type checked and linted here but not drawn on a phone."
+  hypothesis: "A panel that shows unknown as a gap or as 알 수 없음, labels estimates and old data, and stays out when the app is not connected, gives the owner the planned chart and list without ever showing a made-up value."
+scope:
+  - apps/mobile/src/marketStructureModel.ts
+  - apps/mobile/src/marketStructureModel.test.ts
+  - apps/mobile/src/marketStructurePanel.tsx
+  - apps/mobile/src/nowView.tsx
+  - apps/mobile/App.tsx
+  - tests/mobile-market-structure-panel.test.js
+change: "Model: buildMarketStructureChart (runs of known minutes, gaps at unknown minutes, real zero on the baseline) and formatKrwShort (억원 or 만원). New MarketStructurePanel: loads through loadMarketStructure once a minute with a cleaned-up timeout chain, shows a Skia line and area chart with a lime now dot (pointerEvents none so a scroll never gets captured) and up to six top markets without stablecoins, with notes for an estimate, partial records and an old snapshot; the server's reason is shown when there is no value yet; nothing is shown when the app is not connected. NowView takes optional marketStructureBaseUrl and marketStructureCredentialProvider and shows the panel only when it has an address and the screen is not blocked; App passes the same address and session Alpha Lab uses."
+verification: "marketStructureModel 7 tests pass (2 new). tests/mobile-market-structure-panel.test.js 2 source pins pass. apps/mobile tsc --noEmit passes and node scripts/lint-mobile.js passes (285 files). Of 223 mobile test files only tests/mobile-ai-island-kit.test.js fails here and it fails the same way on main (it cannot find ../apps/mobile/src/stageTraceModel without a compiled copy)."
+prediction: "If an unknown minute were drawn as zero or the line were drawn through it, the chart test fails."
+host_release: "Not needed to merge. The server option NUSA_MARKET_STRUCTURE is off on the host, so the panel shows 알 수 없음 with the server reason until the owner turns that option on."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only display data from one authenticated GET; no order, limit, risk or authority field."
