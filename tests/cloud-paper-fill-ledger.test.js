@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
 const {
   PaperTradingExecutionLoop,
@@ -178,6 +179,27 @@ test("restart fails closed when durable PAPER fill ledger bytes are tampered", (
     }
   } finally {
     fs.rmSync(f.directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("account reconciliation rejects balanced ledger fills missing from the persisted account snapshot", () => {
+  const f = fixture(0);
+  try {
+    f.repository.save(f.loop.snapshot());
+    const hiddenFills = [
+      { id: "fill:unlisted-buy", orderId: "order:unlisted-buy", market: "KRW-BTC", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: 1_000 },
+      { id: "fill:unlisted-sell", orderId: "order:unlisted-sell", market: "KRW-BTC", side: "SELL", quantity: 1, price: 100, fee: 0, filledAt: 1_001 },
+    ];
+    for (const [index, fill] of hiddenFills.entries()) {
+      const json = JSON.stringify(fill);
+      const checksum = createHash("sha256").update(json, "utf8").digest("hex");
+      f.db.connection.prepare("INSERT INTO cloud_paper_fill_ledger(account_id, sequence, fill_id, filled_at, fill_json, checksum) VALUES (?, ?, ?, ?, ?, ?)")
+        .run("paper-default", index + 1, fill.id, fill.filledAt, json, checksum);
+    }
+
+    assert.throws(() => f.repository.loadLatest(), /PAPER_FILL_LEDGER_STATE_CONFLICT/);
+  } finally {
+    closeFixture(f);
   }
 });
 
