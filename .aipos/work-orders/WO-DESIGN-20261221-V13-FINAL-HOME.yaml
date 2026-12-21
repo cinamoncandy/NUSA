@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-DESIGN-20261221-V13-FINAL-HOME
+title: "Record the final home design in the v13 handoff spec: sphere B kept and refined, aura glow, cleaned home and screens"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 명세 문서 반영해 (after choosing sphere B, the aura glow, a cleaner home without layout tabs, and no stablecoins in the top list)."
+evidence:
+  measured: "Mock checks in a desktop browser at phone and desktop widths: no page errors, no horizontal overflow, touch scroll that starts on the sphere moved the page 0 to 300 px. Aura frame cost about 0.4 to 0.6 ms. Sphere B frame cost and phone frame rate were not measured."
+  hypothesis: "Recording the owner decisions and the rejected options in the handoff spec lets FRONTEND build the sphere B refinement without reopening the sphere C and layout-tab questions."
+scope:
+  - docs/design/NUSA_DESIGN_V13_HANDOFF.md
+change: "Section 0.1 now records the final baseline: sphere B kept and refined (shading, rim glint, minute dial; the orbit ring stays rejected), the aura glow as a single exception to the matte rule, no touch on the sphere, layout tabs removed in favour of a per-minute value chart and a top list without stablecoins, other screens cleaned, and how the server work in PRs 3669 to 3673 connects. The sphere C text and the rejected alternatives are kept as an archive with their values. Build order and blockers updated. No code change."
+verification: "Documentation only. AIPOS validators pass. Numbers in the spec come from the mock code or from the merged server and app PRs; what was not measured is stated in section 7."
+prediction: "None. Documentation only."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. The spec states that the sphere and the aura grant no trading permission and that the sphere takes no touch."
