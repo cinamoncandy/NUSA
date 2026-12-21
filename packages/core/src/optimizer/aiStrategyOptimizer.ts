@@ -180,7 +180,8 @@ function applyParameters(strategy: GeneratedStrategy, parameters: readonly Optim
   const exits = strategy.dsl.exits.map((exit) => {
     if (exit.type === "TAKE_PROFIT") return { ...exit, percent: values.get("takeProfitPercent") ?? exit.percent };
     if (exit.type === "STOP_LOSS") return { ...exit, percent: values.get("stopLossPercent") ?? exit.percent };
-    return { ...exit, minutes: values.get("timeoutMinutes") ?? exit.minutes };
+    if (exit.type === "TIMEOUT") return { ...exit, minutes: values.get("timeoutMinutes") ?? exit.minutes };
+    return exit;
   });
   const dsl: StrategyDsl = {
     ...strategy.dsl,

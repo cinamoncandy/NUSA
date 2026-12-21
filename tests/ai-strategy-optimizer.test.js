@@ -43,6 +43,15 @@ test("generates a deterministic, bounded candidate grid", () => {
   assert.throws(() => generateStrategyCandidates(base, { entryPrice: [100, 101, 102] }, 2), /CANDIDATE_LIMIT/);
 });
 
+test("optimizer candidates preserve an existing trailing stop while tuning another parameter", () => {
+  const base = strategy();
+  const withTrailing = validateStrategy({ ...base, dsl: { ...base.dsl, exits: [...base.dsl.exits, { type: "TRAILING_STOP", percent: 4 }] } });
+  assert.equal(withTrailing.status, "VALIDATED");
+  const candidates = generateStrategyCandidates(withTrailing.strategy, { entryPrice: [100, 110] }, 4);
+  assert.equal(candidates.length, 2);
+  assert.ok(candidates.every((candidate) => candidate.dsl.exits.some((exit) => exit.type === "TRAILING_STOP" && exit.percent === 4)));
+});
+
 test("optimizes on train/validation, evaluates holdout once, and creates an approval-gated promotion candidate", () => {
   const value = input();
   const report = runStrategyOptimization(value);
