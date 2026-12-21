@@ -7,6 +7,7 @@ export type EntryRule =
 export type ExitRule =
   | { readonly type: "TAKE_PROFIT"; readonly percent: number }
   | { readonly type: "STOP_LOSS"; readonly percent: number }
+  | { readonly type: "TRAILING_STOP"; readonly percent: number }
   | { readonly type: "TIMEOUT"; readonly minutes: number };
 
 export interface StrategyDsl {
@@ -131,10 +132,14 @@ export function parseNaturalLanguageStrategy(sourceText: string, options: Strate
   if (!entry) errors.push("ENTRY_RULE_UNSUPPORTED");
 
   const takeProfit = numberAfter(/(?:take[- ]?profit|익절)\s*(?:at|of|=|은|\s)*\s*(\d+(?:\.\d+)?)\s*%?/i, lower);
-  const stopLoss = numberAfter(/(?:stop[- ]?loss|손절)\s*(?:at|of|=|은|\s)*\s*(\d+(?:\.\d+)?)\s*%?/i, lower);
+  const trailingStopMatch = lower.match(/(?:trailing[- ]?stop(?:[- ]?loss)?|추적(?:\s*손절)?)\s*(?:at|of|=|은|\s)*\s*(\d+(?:\.\d+)?)\s*%?/i);
+  const trailingStop = trailingStopMatch ? Number(trailingStopMatch[1]) : undefined;
+  const stopLossText = trailingStopMatch ? lower.replace(trailingStopMatch[0], " ") : lower;
+  const stopLoss = numberAfter(/(?:stop[- ]?loss|손절)\s*(?:at|of|=|은|\s)*\s*(\d+(?:\.\d+)?)\s*%?/i, stopLossText);
   const exits: ExitRule[] = [];
   if (takeProfit !== undefined) exits.push({ type: "TAKE_PROFIT", percent: takeProfit });
   if (stopLoss !== undefined) exits.push({ type: "STOP_LOSS", percent: stopLoss });
+  if (trailingStop !== undefined) exits.push({ type: "TRAILING_STOP", percent: trailingStop });
   const timeout = numberAfter(/(?:timeout|hold(?:ing)?\s+for|시간초과)\s*(?:at|of|=|은|\s)*\s*(\d+(?:\.\d+)?)\s*(?:minutes?|분)?/i, lower);
   if (timeout !== undefined) exits.push({ type: "TIMEOUT", minutes: timeout });
   if (takeProfit === undefined) errors.push("TAKE_PROFIT_REQUIRED");
@@ -181,6 +186,10 @@ export function validateStrategy(strategy: GeneratedStrategy): StrategyValidatio
   if (entry.type === "PRICE_THRESHOLD" && !finitePositive(entry.price)) errors.push("PRICE_RULE_INVALID");
   if (!exits.some((exit) => exit.type === "TAKE_PROFIT" && finitePositive(exit.percent))) errors.push("TAKE_PROFIT_INVALID");
   if (!exits.some((exit) => exit.type === "STOP_LOSS" && finitePositive(exit.percent) && exit.percent <= 100)) errors.push("STOP_LOSS_INVALID");
+  const trailingStops = exits.filter((exit): exit is Extract<ExitRule, { type: "TRAILING_STOP" }> => exit.type === "TRAILING_STOP");
+  if (trailingStops.length > 1 || trailingStops.some((exit) => !finitePositive(exit.percent) || exit.percent >= 100)) errors.push("TRAILING_STOP_INVALID");
+  const timeouts = exits.filter((exit): exit is Extract<ExitRule, { type: "TIMEOUT" }> => exit.type === "TIMEOUT");
+  if (timeouts.length > 1 || timeouts.some((exit) => !finitePositive(exit.minutes))) errors.push("TIMEOUT_INVALID");
   if (!finitePositive(risk.maxRiskPercent) || risk.maxRiskPercent > 100) errors.push("MAX_RISK_INVALID");
   if (!finitePositive(risk.maxPositionNotional)) errors.push("MAX_POSITION_INVALID");
   if (!finitePositive(risk.positionSize.value) || (risk.positionSize.mode === "PERCENT_OF_EQUITY" && risk.positionSize.value > 100)) errors.push("POSITION_SIZE_INVALID");

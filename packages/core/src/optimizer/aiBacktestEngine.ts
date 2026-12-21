@@ -200,11 +200,26 @@ function entrySignal(strategy: GeneratedStrategy, candles: readonly BacktestCand
   if (currentFast == null || currentSlow == null || previousFast == null || previousSlow == null) return false;
   return rule.direction === "ABOVE" ? previousFast <= previousSlow && currentFast > currentSlow : previousFast >= previousSlow && currentFast < currentSlow;
 }
-function exitSignal(strategy: GeneratedStrategy, position: { entryPrice: number; entryTime: number }, candle: BacktestCandle): { reason: string; triggerPrice: number } | null {
+function exitSignal(strategy: GeneratedStrategy, position: { entryPrice: number; entryTime: number; highestHigh: number }, candle: BacktestCandle): { reason: string; triggerPrice: number } | null {
   const stop = strategy.dsl.exits.find((exit) => exit.type === "STOP_LOSS");
+  const trailingStop = strategy.dsl.exits.find((exit) => exit.type === "TRAILING_STOP");
   const take = strategy.dsl.exits.find((exit) => exit.type === "TAKE_PROFIT");
   const timeout = strategy.dsl.exits.find((exit) => exit.type === "TIMEOUT");
-  if (stop?.type === "STOP_LOSS" && candle.low <= position.entryPrice * (1 - stop.percent / 100)) return { reason: "STOP_LOSS", triggerPrice: position.entryPrice * (1 - stop.percent / 100) };
+  const downsideStops: Array<{ reason: "STOP_LOSS" | "TRAILING_STOP"; triggerPrice: number; priority: number }> = [];
+  if (stop?.type === "STOP_LOSS") {
+    const triggerPrice = position.entryPrice * (1 - stop.percent / 100);
+    if (candle.low <= triggerPrice) downsideStops.push({ reason: "STOP_LOSS", triggerPrice, priority: 0 });
+  }
+  if (trailingStop?.type === "TRAILING_STOP") {
+    // Use only the high-water mark from earlier completed candles. The current bar's high
+    // must not move the threshold tested against its low; OHLC does not reveal their order.
+    const triggerPrice = position.highestHigh * (1 - trailingStop.percent / 100);
+    if (candle.low <= triggerPrice) downsideStops.push({ reason: "TRAILING_STOP", triggerPrice, priority: 1 });
+  }
+  if (downsideStops.length) {
+    downsideStops.sort((left, right) => right.triggerPrice - left.triggerPrice || left.priority - right.priority);
+    return { reason: downsideStops[0]!.reason, triggerPrice: downsideStops[0]!.triggerPrice };
+  }
   if (take?.type === "TAKE_PROFIT" && candle.high >= position.entryPrice * (1 + take.percent / 100)) return { reason: "TAKE_PROFIT", triggerPrice: position.entryPrice * (1 + take.percent / 100) };
   if (timeout?.type === "TIMEOUT" && candle.timestamp - position.entryTime >= timeout.minutes * 60_000) return { reason: "TIMEOUT", triggerPrice: candle.close };
   return null;
@@ -242,7 +257,7 @@ export function runDslBacktest(input: BacktestRunInput): BacktestReport {
   if (registered.paperOnly !== true || registered.productionMutationAllowed !== false || registered.executionAllowed !== false) throw new Error("PAPER_BOUNDARY_INVALID");
   const initialCash = input.config?.initialCash ?? DEFAULT_INITIAL_CASH; const feeRate = input.config?.feeRate ?? DEFAULT_FEE_RATE; const slippageBps = input.config?.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
   assertPositive(initialCash, "initialCash"); if (!Number.isFinite(feeRate) || feeRate < 0) throw new Error("feeRate must be non-negative"); if (!Number.isFinite(slippageBps) || slippageBps < 0 || slippageBps >= 10_000) throw new Error("slippageBps is invalid");
-  let cash = initialCash; let position: { quantity: number; entryPrice: number; entryTime: number; entryFee: number } | null = null; let feesPaid = 0; let slippageCost = 0;
+  let cash = initialCash; let position: { quantity: number; entryPrice: number; entryTime: number; entryFee: number; highestHigh: number } | null = null; let feesPaid = 0; let slippageCost = 0;
   const fills: BacktestFill[] = []; const trades: BacktestTrade[] = []; const decisions: MutableBacktestDecision[] = []; const equityCurve: Array<{ timestamp: number; equity: number }> = [];
   let pendingExecution: PendingExecution | undefined;
   for (let index = 0; index < input.candles.length; index += 1) {
@@ -259,7 +274,7 @@ export function runDslBacktest(input: BacktestRunInput): BacktestReport {
       delete decision.unfilledReason;
       if (pendingExecution.side === "BUY" && pendingExecution.quantity > 0 && price * pendingExecution.quantity + fee <= cash) {
         cash -= price * pendingExecution.quantity + fee; feesPaid += fee; slippageCost += Math.abs(referencePrice - price) * pendingExecution.quantity;
-        position = { quantity: pendingExecution.quantity, entryPrice: price, entryTime: candle.timestamp, entryFee: fee };
+        position = { quantity: pendingExecution.quantity, entryPrice: price, entryTime: candle.timestamp, entryFee: fee, highestHigh: price };
         fills.push(freeze({ side: "BUY", timestamp: candle.timestamp, signalTimestamp: decision.signalTimestamp, dataThroughTimestamp: decision.dataThroughTimestamp, quantity: pendingExecution.quantity, referencePrice, price, fee }));
         decision.outcome = "FILLED"; openedAtThisClose = true;
       } else if (pendingExecution.side === "SELL" && position && pendingExecution.quantity > 0 && pendingExecution.quantity <= position.quantity) {
@@ -284,7 +299,10 @@ export function runDslBacktest(input: BacktestRunInput): BacktestReport {
       else {
         const exit = exitSignal(registered, position, candle);
         if (exit) { const decision: MutableBacktestDecision = { ...decisionBase, action: "EXIT", outcome: "UNFILLED", reason: exit.reason, triggerPrice: exit.triggerPrice }; decisions.push(decision); queueExecution(decision, "SELL", position.quantity); }
-        else decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "NO_RULE_TRIGGERED" });
+        else {
+          position.highestHigh = Math.max(position.highestHigh, candle.high);
+          decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "NO_RULE_TRIGGERED" });
+        }
       }
     } else if (closedAtThisClose) {
       decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "POSITION_CLOSED_AT_CLOSE" });
