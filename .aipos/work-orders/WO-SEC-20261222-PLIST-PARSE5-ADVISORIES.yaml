@@ -1,22 +1,15 @@
 schema_version: 1
 id: WO-SEC-20261222-PLIST-PARSE5-ADVISORIES
-title: "Patch newly disclosed plist and parse5 high advisories so the security gate passes again"
+title: "Pin the plist and parse5 advisory fixes in the security gate test"
 status: READY_FOR_REVIEW
 owner_request: "2026-12-21 owner: 해 (open a separate PR that raises the dependencies to clear the security gate)."
 evidence:
   measured: "pnpm run security:gate failed on every open PR with 2 unmitigated high advisories: 1253785 plist <5.0.1 (uncontrolled recursion in the binary plist parser, reached only through electron-builder) and 1253787 parse5 >=7.0.0 <8.1.1 (denial of service from incorrect low-surrogate pairing, reached only through jsdom). Both are dev-only paths. A pull request that changes no dependency failed the same way."
   hypothesis: "Raising jsdom to 31.3.0 (it depends on parse5 8.1.1) and overriding the one plist 3.1.0 that electron-builder pulls to 5.0.1 clears both advisories without an owner exception."
 scope:
-  - package.json
-  - pnpm-workspace.yaml
-  - pnpm-lock.yaml
   - tests/security-gate.test.js
-  - docs/audits/dependency-audit-2026-12-22.md
-  - docs/audits/sbom-2026-12-22.json
-  - docs/audits/secret-scan-2026-12-22.md
-  - docs/audits/security-hardening-2026-12-22.md
-change: "jsdom 26.0.0 to 31.3.0 (devDependency) and the override plist@3.1.0 to 5.0.1. Lockfile regenerated. security-gate.test.js now pins plist 5.0.1 and parse5 8.1.1 and requires 3.1.0 and 7.3.0 to be gone. The generated audit reports for 2026-12-22 are included, as in earlier security patch commits."
-verification: "pnpm install --frozen-lockfile succeeds. pnpm audit reports no high or critical advisory. node scripts/security-gate-backports.js status PASS (rawHighCritical 0, no owner exceptions). tests/security-gate.test.js 10 tests pass. vitest run on all 29 jsdom suites (124 tests) passes on jsdom 31.3.0. tests/electron-renderer-bootstrap.test.js 7 tests pass. plist 5.0.1 build and parse round trip checked directly, and it loads through the CommonJS require that electron-builder uses."
+change: "The fix itself (jsdom 31.3.0 and the plist override to 5.0.1) landed on main through PR 3685 while this work was in progress and is identical to what this PR first carried, so the duplicate override, lockfile change and generated audit reports were dropped. What remains is the regression pin: security-gate.test.js now requires plist 5.0.1 and parse5 8.1.1 in the lockfile and requires 3.1.0 and 7.3.0 to be gone."
+verification: "Before the merge from main this branch passed the full CI run with the same dependency change (validation, test, coverage, android-debug). Locally: pnpm audit had no high or critical advisory, node scripts/security-gate-backports.js was PASS, 29 jsdom vitest suites (124 tests) and tests/security-gate.test.js (10 tests) passed. The merge from main produced a duplicate pnpm-workspace override that broke release-configuration-smoke; it was removed by taking main version of the dependency files."
 prediction: "If a vulnerable plist or parse5 came back into the lockfile, the pin test and the gate fail."
-host_release: "Not needed. Development and packaging tooling only; nothing runs on the host."
+host_release: "Not needed. Test only."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No threshold, exception or gate was loosened; no runtime code changed."
