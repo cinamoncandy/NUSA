@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-DESIGN-20261221-MARKET-STRUCTURE-API
+title: "Design a read-only market structure API for the sphere C home screen"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 서버 읽기 API 설계 시작."
+evidence:
+  measured: "Code read, no host change: cloudRuntimeConfig rejects more than 5 Upbit markets (line 48); researchCandleStore documents that volume is deliberately not stored for ticker-derived candles; research_trade_ticks_v2 stores every executed trade (market, traded_at_ms, price, volume, side) with a primary key prefix that supports per-market time range reads; the host diagnose shows about 2.0 million trade ticks and 434 event loop stalls in 26 hours, mostly disk waits."
+  hypothesis: "The earlier contract proposal (307 markets, per-minute traded value) cannot be served from the server. A trade-grain API over the configured research markets can, without new collection."
+scope:
+  - docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md
+  - docs/design/NUSA_MARKET_STRUCTURE_CONTRACT.md
+change: "New design document: facts and the correction, phase 1 (existing data, trade grains), phase 2 (all markets, owner decision), endpoint and response schema, event loop rules, app side, tests, work split A to D, open questions. The earlier contract document gets a correction note. No code, no server change, no new collection."
+verification: "Documentation only. Every factual claim in section 0 cites a file in the repository or the host diagnose log; section 9 lists what was not verified."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. The proposed API is read-only, authenticated, carries no authority, order, limit or risk field, and does not widen the 5 market safety cap."
