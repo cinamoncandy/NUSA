@@ -70,10 +70,10 @@ node() {
   esac
 }
 bind_runtime_source_identity() { if [ "\${BIND_DIE:-0}" = 1 ]; then die "bind failed"; fi; }
-install_units_from_release() { :; }
-enable_units() { :; }
-restart_units() { echo restart_units >> "$EVENTS"; }
-prove_post_activation_stability() { return "\${SOAK_RC:-0}"; }
+install_units_from_release() { echo "install_units_from_release \${2:-unset}" >> "$EVENTS"; }
+enable_units() { echo "enable_units \${1:-unset}" >> "$EVENTS"; }
+restart_units() { echo "restart_units \${1:-unset}" >> "$EVENTS"; }
+prove_post_activation_stability() { echo "prove_post_activation_stability \${3:-unset}" >> "$EVENTS"; return "\${SOAK_RC:-0}"; }
 recover_abandoned_writer_lease_once() { return 1; }
 rollback_schema_compatible() { return "\${SCHEMA_RC:-0}"; }
 rollback_and_restore() { echo rollback_and_restore >> "$EVENTS"; if [ "\${RESTORE_DIE:-0}" = 1 ]; then die "restore step failed"; fi; ln -sfn "$RELEASES/${OLD}" "$DEPLOY_ROOT/current"; }
@@ -239,4 +239,95 @@ test("abnormal is-active or is-enabled results, and failing stop commands, are N
   const c = sandbox();
   const r3 = runActivate(c, { READY_SEQ: "1", STOP_RC: "1" });
   assert.match(r3.stderr, /STOP NOT CONFIRMED:.*stop-failed/, "a failing stop command is never reported as a confirmed stop, even if the unit looks inactive");
+});
+
+const RETIRED = path.join("deploy", "oracle", "autopilot-retired");
+const AUTOPILOT_UNIT = path.join("deploy", "oracle", "nusa-autopilot.service");
+function stageFile(box, sha, relative) {
+  const file = path.join(box.base, "releases", sha, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+}
+
+test("a release that retires Autopilot on purpose activates without it: no Autopilot readiness, no Autopilot service check", posixOnly, () => {
+  const box = sandbox();
+  stageFile(box, NEW, RETIRED);
+  fs.rmSync(path.join(box.state, "nusa-autopilot.service"));
+  fs.rmSync(path.join(box.state, "nusa-autopilot.service.enabled"));
+  const r = runActivate(box, { AUTOPILOT_RC: "1" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /activation accepted/);
+  const log = events(box);
+  assert.match(log, /install_units_from_release true/);
+  assert.match(log, /enable_units true/);
+  assert.match(log, /restart_units true/);
+  assert.match(log, /prove_post_activation_stability true/);
+  assert.match(log, /mark_release_proven/);
+});
+
+test("a release that ships the Autopilot unit still needs Autopilot: a failing readiness stops the host", posixOnly, () => {
+  const box = sandbox();
+  stageFile(box, NEW, AUTOPILOT_UNIT);
+  const r = runActivate(box, { AUTOPILOT_RC: "1" });
+  assertStopped(box, r);
+  assert.match(events(box), /install_units_from_release false/);
+});
+
+test("a retired release whose Autopilot readiness fails is still fine, but its PAPER readiness failure still stops the host", posixOnly, () => {
+  const box = sandbox();
+  stageFile(box, NEW, RETIRED);
+  assertStopped(box, runActivate(box, { READY_SEQ: "1" }));
+});
+
+test("a release with both the Autopilot unit and the retired marker is refused before anything changes", posixOnly, () => {
+  const box = sandbox();
+  stageFile(box, NEW, RETIRED);
+  stageFile(box, NEW, AUTOPILOT_UNIT);
+  const r = runActivate(box);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /both nusa-autopilot\.service and deploy\/oracle\/autopilot-retired/);
+  assert.doesNotMatch(events(box), /restart_units|mark_release_proven|rollback_and_restore/);
+  assert.equal(fs.realpathSync(path.join(box.base, "current")), fs.realpathSync(path.join(box.base, "releases", OLD)), "the release pointer did not move");
+  for (const u of UNITS) assert.equal(active(box, u), true, `${u} untouched`);
+});
+
+test("a half-staged release (neither the unit nor the marker) keeps the existing behaviour", posixOnly, () => {
+  const box = sandbox();
+  const r = runActivate(box);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(events(box), /install_units_from_release false/);
+});
+
+test("the real unit helpers: a retired release removes the Autopilot unit and never enables or restarts it", posixOnly, () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-units-"));
+  const bin = path.join(base, "bin");
+  const log = path.join(base, "calls.log");
+  const unitDir = path.join(base, "units");
+  const dir = path.join(base, "release");
+  fs.mkdirSync(bin); fs.mkdirSync(unitDir);
+  fs.mkdirSync(path.join(dir, "deploy", "oracle"), { recursive: true });
+  for (const u of ["nusa.service", "nusa-research.service", "nusa-research.timer"]) fs.writeFileSync(path.join(dir, "deploy", "oracle", u), "");
+  fs.writeFileSync(path.join(unitDir, "nusa-autopilot.service"), "old unit");
+  fs.writeFileSync(path.join(bin, "systemctl"), `#!/usr/bin/env bash\necho "systemctl $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  const program = `${head.replace("readonly DEPLOY_ROOT=/opt/nusa", `readonly DEPLOY_ROOT=${JSON.stringify(base)}`).replace(/readonly SYSTEMD_UNIT_DIR=\S+/, `readonly SYSTEMD_UNIT_DIR=${JSON.stringify(unitDir)}`)}
+install() { echo "install $*" >> ${JSON.stringify(log)}; }
+unit_in() { printf '%s' "$1/deploy/oracle/$2"; }
+install_units_from_release "$1" "$2"
+enable_units "$2"
+restart_units "$2"
+`;
+  const file = path.join(base, "units.sh");
+  fs.writeFileSync(file, program);
+  const run = (retired) => spawnSync("bash", [file, dir, retired], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const r = run("true");
+  assert.equal(r.status, 0, r.stderr);
+  const calls = fs.readFileSync(log, "utf8");
+  assert.match(calls, /systemctl disable --now nusa-autopilot\.service/);
+  assert.doesNotMatch(calls, /systemctl enable[^\n]*nusa-autopilot/);
+  assert.doesNotMatch(calls, /systemctl restart[^\n]*nusa-autopilot/);
+  assert.equal(fs.existsSync(path.join(unitDir, "nusa-autopilot.service")), false, "the old Autopilot unit file is removed");
+  fs.rmSync(log);
+  const strict = run("false");
+  assert.notEqual(strict.status, 0, "without the unit and without the marker, a non-retired activation still dies");
+  assert.match(strict.stderr, /missing nusa-autopilot\.service/);
 });

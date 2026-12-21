@@ -91,3 +91,11 @@ export function buildLearningFunnel(raw: unknown): LearningFunnelModel | null {
     ]),
   });
 }
+
+/**
+ * The server's loop verdict as a sentence for the 학습 screen when there is no funnel to carry it (no closed-learning ledger yet, for example
+ * while the order path is off). With a funnel the funnel shows its own verdict line, so this returns null and nothing is said twice.
+ */
+export function standaloneVerdictLine(funnel: LearningFunnelModel | null, rawVerdict: unknown): string | null {
+  return funnel == null ? verdictLine(rawVerdict) : null;
+}

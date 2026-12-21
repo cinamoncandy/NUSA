@@ -37,7 +37,7 @@ test("one static floor pool of light sits under the ball, drawn behind it, dimme
   assert.match(s, /transform=\{\[\{ scaleY: 0\.14 \}\]\}/, "a flat pool, not a circle");
   assert.match(s, /r=\{size \* 0\.4\} opacity=\{live \? 0\.9 : legible \? 0\.5 : 0\.25\}>/);
   assert.match(s, /positions=\{\[0, 0\.55, 1\]\}/);
-  assert.match(s, /"rgba\(110,150,255,0\)"\]/, "the pool fades to a transparent of its own colour, not black");
+  assert.match(s, /"rgba\(143,211,242,0\)"\]/, "the pool fades to a transparent of its own colour, not black");
   assert.ok(s.indexOf("scaleY: 0.14") < s.indexOf('color="rgba(14,18,22,0.55)"'), "the pool is drawn behind the ball");
   const size = 100, R = size * 0.42, cy = size / 2;
   const bottom = cy + R * 0.97 + 0.14 * size * 0.4;
@@ -49,5 +49,5 @@ test("lit volume, rim highlight and the lattice are drawn before the nodes; pink
   assert.match(s, /SweepGradient/);
   assert.ok(s.indexOf("SweepGradient c=") < s.indexOf("scene.plain.map"), "the rim highlight is drawn before the nodes");
   assert.doesNotMatch(s, /pink[^\n]*SweepGradient|SweepGradient[^\n]*pink/i);
-  assert.match(s, /rgba\(110,150,255,0\.14\)/, "the floor pool keeps the ice-into-deep-blue tone");
+  assert.match(s, /rgba\(143,211,242,0\.12\)/, "the floor pool stays ice all the way (owner 2026-12-08: no blue-violet wash)");
 });

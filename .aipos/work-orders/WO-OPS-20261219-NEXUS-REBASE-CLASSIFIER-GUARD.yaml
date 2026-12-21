@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261219-NEXUS-REBASE-CLASSIFIER-GUARD
+title: "Fix: caller-supplied headBoundSteps could disable automatic invalidation of completed CI evidence"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: Codex independent review follow-up on merged PR 3631; keep completed validation evidence bound to the changed head."
+evidence:
+  finding: "At scripts/lib/nexus-run.js, a supplied headBoundSteps array replaced the built-in evidence-step classifier. Passing an empty or partial array preserved a DONE exact-head-ci step after a head/scope change. The default classifier also ignored underscore-separated identifiers, although STEP_ID permits underscores."
+scope:
+  - scripts/lib/nexus-run.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS.md
+  - .aipos/state.d/current_nexus_rebase_classifier_guard_20261219.yaml
+change: "Caller-supplied headBoundSteps adds custom evidence names to the built-in classifier; it cannot disable automatic matching. Validate all supplied ids against the run. Treat both hyphen and underscore as allowed whole-word separators. Existing completed side-effect steps remain DONE."
+verification: "The focused nexus-run test covers empty and partial lists, custom ids, underscore ids, handoff to a receiver, and invalid names. Run all 11 NEXUS test files."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. NEXUS development tooling only; no runtime, order, risk or data path changed."

@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261220-RESTART-STALLS-24H-READING
+title: "Restart-stall fix: 24 hour reading recorded, stall look-back widened to 26 hours"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directives: 6 h and 24 h stable-operation evidence for the restart-stall fix on the same process; record it in the NEXUS case; no unmeasured claims."
+evidence:
+  measured: "Same process as the earlier readings, ActiveEnterTimestamp 2026-12-19 14:57:26 UTC, NRestarts 0, read at 2026-12-20 15:15 UTC (diagnose run 50641448269, health_only). Health runtime scalars: eventLoopStallCount 12, eventLoopMaxStallMs 3467 (work name UNATTRIBUTED), last stall 2026-12-20 11:54:32 UTC in OBSERVATION_WRITE. Earlier readings of the same counter: 1 stall (max 2368 ms) at 05:25 UTC, 3 stalls at 10:39 UTC. So 9 stalls fell between 10:39 and 15:15 UTC. Memory used 1214 MB of 7941, disk 77G with 21G free (73 percent), load average 0.11 0.13 0.10."
+  comparison: "Before the fix: 115 stalls in 22.8 minutes after a restart (release 4d4f952c). Same fix, 24 hours: 12 stalls, about 0.5 per hour. The restart burst is gone; the longest stall (3.47 s) is longer than the 2.3 s seen right after the fix and is not attributed."
+  not_known: "What the 9 later stalls were. The diagnose summarises stalls from the last 90 minutes only, so at 15:15 UTC it showed 0 and could not see any of them. The orderbook and trade-tick retention queries in OBSERVATION_WRITE were benchmarked locally at 110 ms for a 2,000,000-row market, so they do not explain a 3.4 s stall."
+  also_observed: "The diagnose job waited about 10 minutes in the queue before the self-hosted runner picked it up (earlier runs started within seconds); cause not established."
+scope:
+  - .aipos/nexus/registry.yaml
+  - apps/mobile/src/improvementCases.generated.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/oracle-host-diagnose-workflow.test.js
+change: "The case case-candle-retention-delete-restart-stalls followUp states the 24 hour reading and what is not yet known (independentVerification stays PENDING). The diagnose stall summary looks back 26 hours instead of 90 minutes (journal lines containing the stall marker only; still read-only, bounded, fixed codes and whole numbers). The mobile improvement-cases export is regenerated."
+verification: "nexus registry validate ok (13 entries); registry and improvement-case tests pass; diagnose workflow test 28 pass including a new pin on the 26 hour look-back."
+prediction: "After this merges, the next read-only diagnose lists the 9 stalls with work label, CPU and I/O backing and per 10 minute buckets, so a periodic cause can be told from a random one. If they are I/O backed they point at the host (backups, the self-hosted runner jobs); if CPU backed with no label they point at unlabelled code."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records and a read-only diagnostic window only."

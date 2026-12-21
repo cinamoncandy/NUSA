@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261219-NEXUS-SHIP
+title: "Measure NEXUS value and replace improvised PR waiting with one tested command"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19 directive: measure whether NEXUS accelerates or slows development, reduce repeated work and waiting, with before and after evidence; no new platform."
+evidence:
+  measured: "PR lead time median 11 min (n = 6, baseline 19). 34 of 71 commits since 12-15 touch NEXUS (peak 79 percent on 12-17). 26 to 38 percent of Bash calls are wait loops. Two audit failures (#3632, #3633) coincide with a draft toggle made right after CI completed. The release SHA was given 12 to 17 minutes after the only CI run a release needs (ci.yml on main, 7 to 9 minutes after merge). Full table in docs/NEXUS_VALUE_2026-12-19.md."
+scope:
+  - scripts/nexus-ship.js
+  - scripts/lib/nexus-ship.js
+  - scripts/nexus.js
+  - tests/nexus-ship.test.js
+  - docs/NEXUS_VALUE_2026-12-19.md
+  - .aipos/nexus/registry.yaml
+change: "nexus ship --pr N [--ready] [--rerun-audit] [--recover]: reads through gh api, waits for exact-head CI, takes Ready only on request after one completed green CI run, leaves an audit that started by itself alone (no draft toggle), reruns a failed first-attempt audit once on request, and prints the release SHA when ci.yml on main succeeded. Never merges, approves or releases. Two lessons recorded in the existing registry. Registered in the single NEXUS entry; no new layer, store or record format."
+verification: "tests/nexus-ship.test.js 8 pass (decision table, and a scripted replay of PR 3632: Ready once, a new head after an automatic merge of main restarts the wait, the audit that starts by itself is not interrupted, the loop ends with the release SHA); all 12 NEXUS test files pass; the command run read-only on merged PR 3633 returned its release SHA db96c17a in one call. Savings are not claimed: the next comparison measures them."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Development tooling; the only writes are Ready, one audit rerun and one draft toggle, each on explicit request, through the same REST endpoints already used by hand. Independent validation is not claimed."

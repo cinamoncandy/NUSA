@@ -7,7 +7,7 @@ const src = (f) => fs.readFileSync(path.join(path.resolve(__dirname, ".."), "app
 
 test("the corner sphere is still, lights nothing, ignores touch and is hidden from screen readers", () => {
   const s = src("cornerSphere.tsx");
-  assert.match(s, /decisionCount=\{null\} orderCount=\{null\} live=\{false\} still/);
+  assert.match(s, /<DotSphere live=\{false\} lastMarketEventAt=\{null\} width=\{CORNER_SPHERE_SIZE\}/, "구체B: a still dot sphere");
   assert.match(s, /pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/);
   assert.match(s, /CORNER_SPHERE_SIZE = 76/);
   assert.match(s, /CORNER_SPHERE_RESERVE = CORNER_SPHERE_SIZE \+ 8/);
@@ -53,8 +53,8 @@ test("sphere header copy sizes to its text so a long description never runs unde
 
 test("notices carry their tone in one slim left bar, with a quiet hairline border instead of a bright outline", () => {
   for (const [file, bar, quiet] of [
-    ["uxPrimitives.tsx", /styles\.noticeBar, \{ backgroundColor: accent \}/, /backgroundColor: theme\.colors\.surfaceSunken, borderColor: theme\.colors\.border/],
-    ["intelligenceOs.tsx", /styles\.noticeBar, \{ backgroundColor: color \}/, /borderColor: theme\.colors\.border, backgroundColor: theme\.colors\.surfaceSunken/],
+    ["uxPrimitives.tsx", /styles\.noticeBar, \{ backgroundColor: accent \}/, /backgroundColor: "transparent", borderColor: theme\.colors\.border/],
+    ["intelligenceOs.tsx", /styles\.noticeBar, \{ backgroundColor: color \}/, /borderColor: theme\.colors\.border, backgroundColor: "transparent"/],
   ]) {
     const source = src(file);
     assert.match(source, bar);

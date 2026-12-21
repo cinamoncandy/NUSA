@@ -68,9 +68,62 @@ test("fills in different decimal scales still complete", async () => {
 
 test("transition table includes reconciliation and unknown-submission recovery without resubmission", () => {
   const table = allowedExecutionTransitions();
-  assert.deepEqual(table.SUBMISSION_UNKNOWN, ["ACCEPTED", "PARTIALLY_FILLED", "FILLED", "REJECTED", "RECONCILIATION_REQUIRED"]);
+  assert.deepEqual(table.SUBMISSION_UNKNOWN, ["ACCEPTED", "PARTIALLY_FILLED", "FILLED", "REJECTED", "CANCELED", "EXPIRED", "RECONCILIATION_REQUIRED"]);
   assert.ok(table.RECONCILIATION_REQUIRED.includes("RECONCILED"));
   assert.ok(!table.SUBMISSION_UNKNOWN.includes("SUBMITTING"));
+});
+
+test("restart recovery reconciles a persisted SUBMITTING record without resubmitting", async () => {
+  const repo = new InMemoryExecutionRepository();
+  const port = new FakeExchangeExecutionPort({ status: "ACCEPTED", exchangeOrderId: "unused-submit-result" });
+  const service = new ExecutionService(repo, port, true);
+  let record = await service.createIntent(intent());
+  record = await service.approveRisk(record.executionId, "risk-recovery");
+  record = await service.queue(record.executionId);
+  record = repo.save({ ...record, state: "SUBMITTING", version: record.version + 1, submittedAt: record.createdAt }, {
+    transitionId: "persisted-submit-start", executionId: record.executionId, fromState: "QUEUED", toState: "SUBMITTING", reasonCode: "SUBMIT_STARTED", metadata: {}, createdAt: record.createdAt, sequence: repo.transitions(record.executionId).length + 1,
+  });
+  const [recovered] = await service.replayRecovery();
+  assert.equal(recovered.state, "ACCEPTED");
+  assert.equal(port.submitCalls, 0);
+});
+
+test("unavailable lookup converts SUBMITTING to UNKNOWN and invalid snapshots stay restricted", async () => {
+  const unavailableRepo = new InMemoryExecutionRepository();
+  const unavailablePort = { submitCalls: 0, async submitOrder() { this.submitCalls += 1; return { status: "ACCEPTED", exchangeOrderId: "" }; }, async cancelOrder() { return { status: "UNKNOWN", reasonCode: "UNKNOWN" }; }, async getOrder() { throw new Error("synthetic lookup unavailable"); } };
+  const unavailableService = new ExecutionService(unavailableRepo, unavailablePort, true);
+  let record = await unavailableService.createIntent(intent());
+  record = await unavailableService.approveRisk(record.executionId, "risk-lookup-unavailable");
+  record = await unavailableService.queue(record.executionId);
+  record = await unavailableService.submit(record.executionId);
+  assert.equal(record.state, "SUBMISSION_UNKNOWN");
+  assert.equal(unavailablePort.submitCalls, 1);
+  assert.equal((await unavailableService.replayRecovery())[0].state, "SUBMISSION_UNKNOWN");
+  assert.equal(unavailablePort.submitCalls, 1);
+
+  const invalidRepo = new InMemoryExecutionRepository();
+  const invalidPort = { async submitOrder() { return { status: "UNKNOWN", reasonCode: "AMBIGUOUS" }; }, async cancelOrder() { return { status: "UNKNOWN", reasonCode: "UNKNOWN" }; }, async getOrder(request) { return { executionId: request.executionId, exchangeOrderId: null, clientOrderId: request.clientOrderId, state: "NOT_A_REAL_STATE", fills: [] }; } };
+  const invalidService = new ExecutionService(invalidRepo, invalidPort, true);
+  let invalidRecord = await invalidService.createIntent(intent());
+  invalidRecord = await invalidService.approveRisk(invalidRecord.executionId, "risk-invalid-snapshot");
+  invalidRecord = await invalidService.queue(invalidRecord.executionId);
+  invalidRecord = await invalidService.submit(invalidRecord.executionId);
+  invalidRecord = await invalidService.reconcile(invalidRecord.executionId);
+  assert.equal(invalidRecord.state, "RECONCILIATION_REQUIRED");
+});
+
+test("restart resumes a persisted cancel request once", async () => {
+  const port = new FakeExchangeExecutionPort({ status: "ACCEPTED", exchangeOrderId: "order-recovery" });
+  const repo = new InMemoryExecutionRepository();
+  const service = new ExecutionService(repo, port, true);
+  let record = await service.createIntent(intent());
+  record = await service.approveRisk(record.executionId, "risk-cancel-recovery");
+  record = await service.queue(record.executionId);
+  record = await service.submit(record.executionId);
+  record = await service.requestCancel(record.executionId);
+  [record] = await service.replayRecovery();
+  assert.equal(record.state, "CANCELED");
+  assert.equal(port.cancelCalls, 1);
 });
 
 test("fake adapter covers accepted, reject, and partial fill without production capability", async () => {

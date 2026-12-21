@@ -8,8 +8,11 @@ import {
 } from "./navigationContract";
 import { useTheme } from "./ThemeProvider";
 import { visualSystem } from "./visualSystem";
-import { aiIslandPalette, latticePalette, readableFont } from "./designSystem";
+import { readableFont, spherePalette } from "./designSystem";
 import { TabIcon } from "./tabIcons";
+
+/** How far the bar overlaps the bottom of the screen above it (px). */
+export const NAV_OVERLAP = 0;
 
 const DESCRIPTIONS: Readonly<Record<PrimaryDestination, string>> = Object.freeze({
   Home: "현재 NUSA 상태",
@@ -18,6 +21,9 @@ const DESCRIPTIONS: Readonly<Record<PrimaryDestination, string>> = Object.freeze
   Futures: "모의 선물 상태와 한도",
   More: "전략, 위험, 성과와 설정",
 });
+
+/** 구체B (owner 2026-12-13, "리퀴드글라스 없애"): a pill-shaped bar in a nearly opaque dark with one hairline; no blur, no glass edge. The selected tab is a white pill. */
+const NAV_RADIUS = 30;
 
 export function PrimaryNavigation({
   activeDestination,
@@ -31,7 +37,7 @@ export function PrimaryNavigation({
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <View style={styles.frame} pointerEvents="box-none">
-    <View style={[styles.navigation, { backgroundColor: aiIslandPalette.navGlass, borderColor: aiIslandPalette.glassEdge }]}>
+    <View style={[styles.navigation, { backgroundColor: spherePalette.navBar, borderColor: spherePalette.navLine }]}>
       <View accessibilityRole="tablist" style={styles.inner} testID="primary-navigation">
         {PRIMARY_DESTINATIONS.map((destination) => {
           const active = !obscured && activeDestination === destination;
@@ -44,13 +50,12 @@ export function PrimaryNavigation({
             onPress={() => onNavigate(destination)}
             style={({ pressed }) => [
               styles.item,
-              { backgroundColor: active ? theme.colors.primarySoft : "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
+              { backgroundColor: active ? spherePalette.white : "transparent", borderColor: "transparent", opacity: pressed ? 0.72 : active ? 1 : 0.82 },
             ]}
             testID={`tab-${destination}`}
           >
-            <View style={[styles.indicator, { backgroundColor: active ? latticePalette.ice : ui.color.border, opacity: active ? 1 : 0 }]} />
-            <TabIcon destination={destination} active={active} muted={ui.color.textMuted} />
-            <Text numberOfLines={1} style={[styles.label, { color: active ? ui.color.text : ui.color.textMuted }, active && styles.activeLabel]}>
+            <TabIcon destination={destination} active={active} muted={active ? spherePalette.ink : ui.color.textMuted} />
+            <Text numberOfLines={1} style={[styles.label, { color: active ? spherePalette.ink : ui.color.textMuted }, active && styles.activeLabel]}>
               {primaryDestinationDisplayLabels[destination]}
             </Text>
           </Pressable>;
@@ -62,12 +67,11 @@ export function PrimaryNavigation({
 
 const styles = StyleSheet.create({
   // A floating glass bar in the lattice language (UI v8); the selected tab is a faint lit cell with one ice node above its icon.
-  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", backgroundColor: aiIslandPalette.ground },
-  navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
+  // 구체B: a plain dark bar; the frame no longer overlaps the screen above (NAV_OVERLAP = 0).
+  frame: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, alignItems: "center", marginTop: -NAV_OVERLAP, zIndex: 2 },
+  navigation: { width: "100%", maxWidth: 720, borderWidth: StyleSheet.hairlineWidth, borderRadius: NAV_RADIUS, alignItems: "center", paddingHorizontal: 6, paddingVertical: 6 },
   inner: { width: "100%", flexDirection: "row" },
-  item: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: 16 },
-  // The selected tab is marked by one lit node (a small ice dot), like a node of the sphere.
-  indicator: { height: 5, width: 5, borderRadius: 999 },
-  label: { fontSize: readableFont(10), fontWeight: "600" },
+  item: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 2, borderRadius: NAV_RADIUS - 8, borderWidth: StyleSheet.hairlineWidth },
+  label: { fontSize: readableFont(11), fontWeight: "600" },
   activeLabel: { fontWeight: "700" },
 });

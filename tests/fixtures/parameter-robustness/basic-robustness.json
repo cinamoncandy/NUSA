@@ -4448,7 +4448,7 @@
     {
       "name": "BASE",
       "feeRate": 0.0005,
-      "slippageBps": 5
+      "slippageBps": 10
     },
     {
       "name": "MODERATE",

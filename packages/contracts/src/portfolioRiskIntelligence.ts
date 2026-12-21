@@ -55,7 +55,11 @@ export interface PortfolioExposure {
 
 export interface PortfolioRiskContribution {
   readonly market: string;
-  /** Share of total portfolio variance attributable to this asset, 0..1. */
+  /**
+   * Signed Euler component of total portfolio variance: weight_i * (Sigma * weight)_i / portfolioVariance.
+   * Valid shares sum to 1, but an individual share can be negative (hedge contribution) or exceed 1
+   * when another asset offsets risk. Consumers must not clamp this to 0..1.
+   */
   readonly contributionShare: number;
 }
 

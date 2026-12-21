@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-UI-20261215-DOT-COUNT-1200
+title: "Dot sphere: 1,200 dots instead of 900"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner agreed the sphere looks sparse on the phone and asked to raise the dot count."
+scope:
+  - apps/mobile/src/dotSphereModel.ts
+  - docs/NUSA_MOBILE_UIUX_V12_SPHERE_B.md
+change: "DOT_COUNT 900 -> 1200 (the reference mock uses 1,500). Same Fibonacci layout, so dots keep their even spread."
+risk: "33 percent more dots are projected and drawn per frame (30 fps cap, drawn only while data is live). The frame cost was NOT measured; if the phone shows dropped frames, lower it again."
+verification: "tsc build; tests/mobile-*.test.js 1022 pass. Device rendering and frame rate NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

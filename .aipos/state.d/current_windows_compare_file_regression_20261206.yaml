@@ -1,0 +1,23 @@
+current_windows_compare_file_regression_20261206:
+  work_order: WO-OPS-20261202-WINDOWS-STABLE-PUBLISH-ON-APP-CHANGE
+  status: LOCAL_VALIDATED_PENDING_PUBLICATION_AND_EXACT_HEAD_CI
+  related_pr: 3455
+  branch: codex/windows-impact-large-compare
+  base_sha: 22f1efbb740fc55e5270dac43a5e64f5e6aa8dc4
+  remote_start_head: 934f6de10835284cba974e4a979a2d81ad7fcfbd
+  validated_code_commit: 828f1bf7d90af6edafaf44195f26bfaa61f98824
+  external_review: "Owner supplied and selected OpenCode/DeepSeek for advisory review on this PR on 2026-12-06."
+  review_disposition:
+    p3_temp_file_path: "Fixed: test extracts and runs the workflow's complete mktemp/EXIT-trap/printf/jq file-backed block and verifies cleanup."
+    p3_payload_size: "Scoped accurately as format-equivalence/file-lifecycle coverage; the 200 KB fixture is not claimed to reproduce every platform's argument-size failure."
+    p3_bash_skip: "Fixed: skip the test if bash is unavailable, as for jq."
+  validation:
+    focused: "node --test tests/windows-desktop-stable-release-workflow.test.js: 17/17 PASS."
+    preflight_components: "Direct runtime, portability, platform-independent-test, Android contract, strict AIPOS YAML, workflow-authority, and action-pin validators all PASS."
+    syntax_diff: "node --check and git diff --check PASS."
+    wrapper_limit: "pnpm run preflight wrapper could not create its default user-level pnpm store in this runtime; components were run directly. No lockfile/dependency changes."
+  pr_status: OPEN_DRAFT
+  exact_head_ci_after_publish: PENDING
+  runtime_publish: NOT_DISPATCHED
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
+  next: "Recheck remote branch and push only to existing #3455. Verify exact-head CI and fresh review; keep Draft. No Ready, approval, merge, or Windows release dispatch."

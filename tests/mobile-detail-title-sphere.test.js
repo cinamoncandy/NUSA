@@ -8,7 +8,7 @@ const frame = fs.readFileSync(path.join(root, "apps/mobile/src/screenFrame.tsx")
 
 test("detail-screen titles use the 기록 head: index line, one big title, still corner sphere", () => {
   assert.match(frame, /<InstrumentHero index=\{detail \?\? "NUSA"\} lines=\{\[\{ text: title \}\]\} label=\{title\} reserve=\{CORNER_RESERVE\} \/>/);
-  assert.match(frame, /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still width=\{CORNER_SIZE\}/);
+  assert.match(frame, /<DotSphere live=\{false\} lastMarketEventAt=\{null\} width=\{CORNER_SIZE\}/);
   assert.match(frame, /testID="screen-title-sphere"/);
 });
 

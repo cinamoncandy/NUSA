@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-UI-20261214-NOW-EQUITY-ROW
+title: "지금: the account value as one quiet row (구체B mock row)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner: next step of the 구체B match; the phone screenshot still showed a large 평가금액 heading."
+scope:
+  - apps/mobile/src/instrumentNow.tsx
+  - tests/mobile-stage-line.test.js
+change: "InstrumentEquity: label (평가금액 · 모의투자) left, value right at 18 px, under a hairline; the change line sits right-aligned below. Unknown stays 알 수 없음, never 0."
+verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

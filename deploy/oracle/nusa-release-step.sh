@@ -231,6 +231,31 @@ unit_in() {
   printf '%s' "$path"
 }
 
+# Autopilot is mandatory for a release unless that release retires it on purpose. A release retires it by shipping the marker
+# below INSTEAD of the unit file. A release with neither, or with both, is not trusted: a half-staged release must still fail
+# closed, and an ambiguous one must not silently decide whether Autopilot runs.
+readonly AUTOPILOT_RETIRED_MARKER=deploy/oracle/autopilot-retired
+release_autopilot_state() {
+  local dir="$1" unit=false marker=false
+  if [ -f "${dir}/deploy/oracle/nusa-autopilot.service" ]; then unit=true; fi
+  if [ -f "${dir}/${AUTOPILOT_RETIRED_MARKER}" ]; then marker=true; fi
+  if [ "$unit" = true ] && [ "$marker" = true ]; then printf '%s' conflict
+  elif [ "$marker" = true ]; then printf '%s' retired
+  elif [ "$unit" = true ]; then printf '%s' required
+  else printf '%s' missing
+  fi
+}
+# Prints true when the release retires Autopilot, false otherwise; an ambiguous release stops the step (nothing has changed yet).
+autopilot_retired_for_release() {
+  local state
+  state="$(release_autopilot_state "$1")"
+  case "$state" in
+    conflict) die "release $1 has both nusa-autopilot.service and ${AUTOPILOT_RETIRED_MARKER}; refusing an ambiguous Autopilot decision" ;;
+    retired) printf '%s' true ;;
+    *) printf '%s' false ;;
+  esac
+}
+
 install_units_from_release() {
   local dir="$1"
   local legacy_ok="${2:-false}"
@@ -459,15 +484,17 @@ prune_releases() {
 recover_abandoned_writer_lease_once() {
   local dir="$1"
   local since="$2"
+  local autopilot_retired="${3:-false}"
   journalctl -u "$SERVICE" --since "$since" --no-pager -o cat 2>/dev/null | grep -q 'PAPER_WRITER_CLOCK_ANOMALY' || return 1
   printf '%s\n' "nusa-release-step: current candidate hit PAPER_WRITER_CLOCK_ANOMALY; attempting one fail-closed lease recovery" >&2
   runuser -u "$SERVICE_USER" -- bash -c 'set -a; source "$1"; set +a; exec node "$2"' _ "$RUNTIME_ENV" "$(script_in "$dir" reset-paper-writer-lease.js)" || return 1
-  restart_units
+  restart_units "$autopilot_retired"
   node "$(script_in "$dir" oracle-readiness-check.js)"
 }
 
 prove_post_activation_stability() {
   local dir="$1"
+  local autopilot_retired="${3:-false}"
   local expected_sha="$2"
   local deadline attempt=0 current_sha
   validate_sha "$expected_sha"
@@ -481,7 +508,7 @@ prove_post_activation_stability() {
       return 1
     }
     systemctl is-active --quiet "$SERVICE" || return 1
-    systemctl is-active --quiet "$AUTOPILOT_SERVICE" || return 1
+    if [ "$autopilot_retired" != true ]; then systemctl is-active --quiet "$AUTOPILOT_SERVICE" || return 1; fi
 
     # The initial activation readiness owns the long cold-start budget. During the bounded soak,
     # keep each request short but allow a 30s retry window: the 1 GB Oracle host has observed
@@ -493,8 +520,10 @@ prove_post_activation_stability() {
       NUSA_READY_TIMEOUT_MS="$POST_ACTIVATION_READY_TIMEOUT_MS" \
       NUSA_READY_RETRY_DELAY_MS="$POST_ACTIVATION_READY_RETRY_DELAY_MS" \
       node "$(script_in "$dir" oracle-readiness-check.js)" || return 1
-    NUSA_AUTOPILOT_READY_TIMEOUT_MS=5000 \
-      node "$(script_in "$dir" autopilot-readiness.js)" || return 1
+    if [ "$autopilot_retired" != true ]; then
+      NUSA_AUTOPILOT_READY_TIMEOUT_MS=5000 \
+        node "$(script_in "$dir" autopilot-readiness.js)" || return 1
+    fi
 
     printf '%s\n' "nusa-release-step: post-activation stability check $attempt passed for $expected_sha"
     (( SECONDS >= deadline )) && break
@@ -543,9 +572,10 @@ case "$verb" in
     dir="$(release_dir "$1")"
     [ -d "$dir" ] || die "release not staged: $dir"
     assert_segmented_replay_compatible "$dir"
+    autopilot_retired="$(autopilot_retired_for_release "$dir")"
     acquire_paper_activation_lock
-    install_units_from_release "$dir"
-    enable_units
+    install_units_from_release "$dir" "$autopilot_retired"
+    enable_units "$autopilot_retired"
     ;;
 
   prune)
@@ -599,10 +629,11 @@ case "$verb" in
     ;;
 
   restart)
+    autopilot_retired="$(autopilot_retired_for_release "$(active_release)")"
     acquire_paper_activation_lock
     systemctl daemon-reload
-    enable_units
-    restart_units
+    enable_units "$autopilot_retired"
+    restart_units "$autopilot_retired"
     ;;
 
   activate)
@@ -610,6 +641,8 @@ case "$verb" in
     dir="$(release_dir "$1")"
     [ -d "$dir" ] || die "release not staged: $dir"
     assert_segmented_replay_compatible "$dir"
+    # Decided before anything changes: an ambiguous release stops here with the host untouched.
+    autopilot_retired="$(autopilot_retired_for_release "$dir")"
     acquire_paper_activation_lock
     # atomic-deploy swaps the release symlink and writes the previous-release file; it restarts nothing. If it fails and BOTH
     # are exactly as before, the running processes and their pointers are unchanged and the step just fails. If either
@@ -625,18 +658,18 @@ case "$verb" in
     paper_ready=false
     # Each step that can call die (which exits) runs in a subshell, so a failure there is a failed condition that ends in the
     # safe stop below instead of ending the whole script with the new build half started.
-    if ( bind_runtime_source_identity "$1" && install_units_from_release "$dir" && enable_units && restart_units ); then
+    if ( bind_runtime_source_identity "$1" && install_units_from_release "$dir" "$autopilot_retired" && enable_units "$autopilot_retired" && restart_units "$autopilot_retired" ); then
       if node "$(script_in "$dir" oracle-readiness-check.js)"; then
         paper_ready=true
-      elif ( recover_abandoned_writer_lease_once "$dir" "$activation_started" ); then
+      elif ( recover_abandoned_writer_lease_once "$dir" "$activation_started" "$autopilot_retired" ); then
         paper_ready=true
       fi
     fi
     autopilot_ready=false
     stability_ready=false
-    if [ "$paper_ready" = true ] && node "$(script_in "$dir" autopilot-readiness.js)"; then
+    if [ "$paper_ready" = true ] && { [ "$autopilot_retired" = true ] || node "$(script_in "$dir" autopilot-readiness.js)"; }; then
       autopilot_ready=true
-      if ( prove_post_activation_stability "$dir" "$1" ); then
+      if ( prove_post_activation_stability "$dir" "$1" "$autopilot_retired" ); then
         stability_ready=true
       fi
     fi
@@ -649,7 +682,7 @@ case "$verb" in
         printf '%s\n' "nusa-release-step: activation failed for $1; restoring the proven previous release" >&2
         if ( rollback_and_restore ) \
           && node "$(script_in "$(active_release)" oracle-readiness-check.js)" \
-          && node "$(script_in "$(active_release)" autopilot-readiness.js)"; then
+          && { [ "$(release_autopilot_state "$(active_release)")" = retired ] || node "$(script_in "$(active_release)" autopilot-readiness.js)"; }; then
           exit 1
         fi
         safe_stop_after_failed_activation "$1" "the proven previous release could not be restored or did not become ready"
@@ -657,7 +690,9 @@ case "$verb" in
       safe_stop_after_failed_activation "$1" "no proven, data-compatible previous release to restore"
     fi
     systemctl is-active --quiet "$SERVICE" || safe_stop_after_failed_activation "$1" "PAPER service is not active after activation"
-    systemctl is-active --quiet "$AUTOPILOT_SERVICE" || safe_stop_after_failed_activation "$1" "Autopilot service is not active after activation"
+    if [ "$autopilot_retired" != true ]; then
+      systemctl is-active --quiet "$AUTOPILOT_SERVICE" || safe_stop_after_failed_activation "$1" "Autopilot service is not active after activation"
+    fi
     ( mark_release_proven "$dir" ) || safe_stop_after_failed_activation "$1" "the proof of the accepted release could not be recorded"
     printf '%s\n' "nusa-release-step: activation accepted for $1"
     ;;

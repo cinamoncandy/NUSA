@@ -4,7 +4,7 @@ import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { calmColors } from "./uiKitModel";
 import { HERO_FONT_SIZE, heroFontSize } from "./learningScreenModel";
 import { fieldFonts } from "./fieldFonts";
-import { aiIslandMotion, latticePalette, readableFont } from "./designSystem";
+import { aiIslandMotion, latticePalette, readableFont, spherePalette } from "./designSystem";
 
 /**
  * Instrument kit (redesign 2026-10-20, owner-chosen "계기판" direction): hairline panels with corner ticks, mono section labels,
@@ -190,7 +190,8 @@ export function Reveal({ index = 0, reducedMotion, children, style }: { readonly
 
 export const instrumentType = StyleSheet.create({
   index: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 0.2 },
-  heroLine: { color: calmColors.text, fontSize: 40, lineHeight: 44, fontWeight: "700", letterSpacing: -1.5 },
+  // 구체B (owner 2026-12-14, mock titles): a thin big title, not a heavy one.
+  heroLine: { color: calmColors.text, fontSize: 40, lineHeight: 44, fontWeight: "300", letterSpacing: -1.5 },
   sub: { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21, marginTop: 10, maxWidth: 320 },
 });
 
@@ -214,14 +215,16 @@ const styles = StyleSheet.create({
 });
 
 /** Screen opener of the instrument design: a mono index ("03 / 안전") over a large two-line statement. */
-export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0 }: { /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
+export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0, scale = 1 }: { /** Multiplies the fitted title size (0.6 to 1). The 지금 head is a sentence, so it asks for a smaller size and lets the decision number lead. Default 1 changes nothing. */ readonly scale?: number; /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
   const reduced = useReducedMotion();
   // Shrink all lines together until the widest fits the screen, so no syllable is left alone on an extra line.
   const { width } = useWindowDimensions();
-  const size = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
+  const fitted = heroFontSize(lines.map((l) => l.text), width - 40 - reserve);
+  const size = scale >= 0.6 && scale < 1 ? Math.round(fitted * scale) : fitted;
   const fit = size === HERO_FONT_SIZE ? null : { fontSize: size, lineHeight: Math.round(size * 44 / HERO_FONT_SIZE), letterSpacing: -1.5 * size / HERO_FONT_SIZE };
   return <View style={[heroStyles.wrap, reserve > 0 ? { paddingRight: 20 + reserve } : null, topGap > 0 ? { paddingTop: 12 + topGap } : null]}>
     <Text style={instrumentType.index}>{index}</Text>
+    <View style={heroStyles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
     <View style={heroStyles.lines} accessible accessibilityRole="header" accessibilityLabel={label ?? lines.map((l) => l.text).join(" ")}>
       {lines.map((l, order) => <HeroLine key={`${order}:${l.text}`} text={l.text} reduced={reduced} order={order} style={[instrumentType.heroLine, fit, l.amber ? { color: calmColors.attention } : l.color ? { color: l.color } : null]} />)}
     </View>
@@ -230,5 +233,7 @@ export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0 }:
 
 const heroStyles = StyleSheet.create({
   wrap: { paddingHorizontal: 20, paddingTop: 12 },
-  lines: { marginTop: 14 },
+  // The mock's short lime bar before the screen title.
+  bar: { width: 26, height: 3, borderRadius: 2, backgroundColor: spherePalette.lime, marginTop: 14 },
+  lines: { marginTop: 12 },
 });

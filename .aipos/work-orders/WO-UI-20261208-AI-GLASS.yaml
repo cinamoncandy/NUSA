@@ -1,0 +1,28 @@
+id: WO-UI-20261208-AI-GLASS
+title: "AI glass: gradient edge, diagonal sheen and soft ice lights behind the cards"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-ai-glass
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner said the glass looked unchanged and asked for a more refined, AI-like glassmorphism."
+objective: "The first glass pass was a flat 4% sheen and a hairline edge, too faint to notice. Cards, tiles and the menu bar now share GlassEdge: a diagonal sheen over the body and a 1 px gradient edge (bright top left, fading, a cool ice glow at the far corner), over two large soft ice lights added to the backdrop. White and ice only; no violet, teal or warm tint; no new dependency; no blur on cards."
+change:
+  - "aiKit.tsx GlassEdge (replaces GlassSheen) and backdrop lights; designSystem.ts edge, body and orb tokens."
+  - "recordsView.tsx, uiKit.tsx tiles and primaryNavigation.tsx menu bar use GlassEdge."
+  - "tests: mobile-glass-cards.test.js rewritten for the new finish; mobile-shell-nav-icon.test.js pin updated."
+not_changed:
+  - "Data, PAPER paths, Risk, permissions, capital, limits, host or deployment; no new dependency."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile lattice-sphere tests, all mobile tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering inspected; the preview was a web CSS mock-up, not the Skia result. One small Skia canvas per card: scroll performance on low-end phones is unmeasured."

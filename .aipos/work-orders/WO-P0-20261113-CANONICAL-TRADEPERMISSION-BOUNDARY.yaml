@@ -1,6 +1,7 @@
 id: WO-P0-20261113-CANONICAL-TRADEPERMISSION-BOUNDARY
 title: "Canonical TradePermission: a strategy order reaches the PAPER simulator only with an unexpired PERMIT (fail closed)"
-status: READY_FOR_REVIEW
+status: COMPLETED
+completed_at: 2026-12-08
 created: 2026-11-16
 implementation_branch: claude/permit-fix-3108
 issue: "https://github.com/cinamoncandy/NUSA/issues/3108"
@@ -27,3 +28,18 @@ validation:
 unverified: "No producer of canonical permits exists yet, so the positive path is proven only with permits made by the real engine in tests. Stage B (orders ON) still needs a producer or an owner decision on how permits are produced, a release, and a fresh written owner approval."
 acceptance:
   - "Draft until the non-author review is done; exact-head CI; Audit; separate release authorization; no restart or release merely because CI passes."
+
+completion_evidence:
+  issue_state: CLOSED_COMPLETED_2026-12-08
+  pull_request: 3150
+  reviewed_head: d04425a03ff51d55bfcd0ce6d9a757123f5301f6
+  merge_commit: 0fe06f98a42589d2bfc7606fcf60972860cdaa41
+  verified_main: 5e01e5df4870469311e7b32a662c2d08c5137b72
+  merge_commit_is_ancestor_of_verified_main: true
+  exact_head_ci: "6 workflows succeeded on the PR head"
+  audit_release_workflow_run: 43776150120
+  audit_release_jobs: PASS
+  independent_review: "The PR body records an independent Codex review at 40391f06747ade1c39e4f2996efaf0d5cebdcf1c. The diff from that reviewed tree to final head contains only docs/NUSA_STAGE_B_AND_NEXT_PLAN_2026-11-16.md; GitHub formal review submissions are empty."
+  current_main_behavior: "Both new-order and working-order continuation paths check PERMIT before Risk and again before simulator execution. Production defaults to NO_PAPER_TRADE_PERMISSION_AUTHORITY; without a producer orders remain refused."
+  scope_limit: "This closes the fail-closed boundary defect only. It does not create a production PERMIT producer, enable PAPER orders, authorize Stage B, or claim host/runtime readiness."
+  wip_lease: "The owner's Option A lift applied to this boundary change. No live claim was created; GitHub WIP/Lease candidate PR #3492 remains separate and disabled."

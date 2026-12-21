@@ -1,0 +1,13 @@
+current_canonical_tradepermission_boundary_20261208:
+  work_order: WO-P0-20261113-CANONICAL-TRADEPERMISSION-BOUNDARY
+  status: COMPLETED
+  issue: 3108
+  issue_state: CLOSED_COMPLETED
+  pull_request: 3150
+  implementation_head: d04425a03ff51d55bfcd0ce6d9a757123f5301f6
+  merge_commit: 0fe06f98a42589d2bfc7606fcf60972860cdaa41
+  verified_main: 5e01e5df4870469311e7b32a662c2d08c5137b72
+  exact_head_ci: 6_WORKFLOWS_PASS
+  audit_release_run: 43776150120_PASS
+  remaining: "No production PERMIT producer is wired; PAPER strategy orders remain fail-closed. Stage B needs a separate owner-approved producer and fresh PAPER restart approval."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

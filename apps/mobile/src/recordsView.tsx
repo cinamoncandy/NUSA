@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
+import { AiBackdropFrame, GlassEdge } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { HourDial } from "./hourDial";
 import type { MoreDestination } from "./navigationContract";
-import { RECORDS_GROUPS } from "./recordsScreenModel";
+import { RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { fieldFonts } from "./fieldFonts";
-import { LatticeSphere } from "./latticeSphere";
+import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
 import { glassSurface, readableFont } from "./designSystem";
 
@@ -29,10 +30,10 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
   const row = lastRow < 0 ? null : terrain.rows[rowIndex]!;
   const pick = (index: number) => setPickedStart(index >= lastRow ? null : terrain.rows[index]?.startAt ?? null);
   const hourEvents = row == null ? [] : events.filter((e) => e.at >= row.startAt && e.at < row.startAt + 3_600_000);
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
+  return <AiBackdropFrame><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="records-view">
     <InstrumentHero index="05 / 기록" lines={[{ text: "오늘의" }, { text: "로그" }]} />
     {/* A small lattice sphere in the corner: it never turns (this screen has no health signal, so it must not look like a healthy running system); a fresh heartbeat only keeps it white instead of grey. It lights nothing here. */}
-    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><LatticeSphere decisionCount={null} orderCount={null} live={hb != null} still width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
+    <View style={styles.corner} pointerEvents="none" testID="records-sphere"><DotSphere live={hb != null} lastMarketEventAt={null} width={CORNER_SIZE} reducedMotion={reduced} testID="records-sphere-graphic" /></View>
     {hb == null || !terrain.hasTrace || row == null ? null : <View style={styles.ridge} testID="records-ridge" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
       <SectionLabel left="하루 · 점 하나 = 한 시간" right="눌러서 고르기" />
       {width > 0 ? <HourDial model={terrain} size={Math.min(width, 300)} live={hb != null} reducedMotion={reduced} selectedRow={rowIndex} onSelectRow={pick} testID="records-ridge-graphic" /> : null}
@@ -48,21 +49,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
     </View>}
     {RECORDS_GROUPS.map((group, g) => <Reveal key={group.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={group.title} right={`${group.items.length}`} />
-      {g === 0 ? <View style={styles.tiles} testID="records-tiles">
-        {group.items.map((item, i) => <View key={item.destination} style={styles.tileCell}><PressScale
-          accessibilityRole="button"
-          accessibilityLabel={`${item.title}, ${item.hint}`}
-          onPress={() => onOpen(item.destination)}
-          style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
-          testID={`more-${item.destination}`}
-        >
-          <Text style={[fieldFonts.mono, styles.tileNo]}>{String(i + 1).padStart(2, "0")}</Text>
-          <View>
-            <Text style={styles.tileTitle}>{item.title}</Text>
-            <Text style={[styles.hint, styles.tileHint]}>{item.hint}</Text>
-          </View>
-        </PressScale></View>)}
-      </View> : group.items.map((item) => <PressScale
+      {group.items.map((item) => <PressScale
         accessibilityRole="button"
         accessibilityLabel={`${item.title}, ${item.hint}`}
         key={item.destination}
@@ -70,15 +57,18 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
         testID={`more-${item.destination}`}
       >
+        <GlassEdge radius={glassSurface.radius} />
+        <View style={styles.iconBox}><View style={styles.node} /></View>
         <View style={styles.rowMain}>
           <Text style={styles.rowTitle}>{item.title}</Text>
           <Text style={styles.hint}>{item.hint}</Text>
         </View>
-        <Text style={styles.chevron}>›</Text>
+        {recordsTileCount(item.destination, heartbeat) == null ? null : <Text style={[fieldFonts.mono, styles.tileCount]} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</Text>}
+        <View style={styles.chevron} />
       </PressScale>)}
     </Reveal>)}
     <Text style={styles.footer}>모의투자 전용 · 실거래 잠김 · AI는 의견만</Text>
-  </ScrollView>;
+  </ScrollView></AiBackdropFrame>;
 }
 
 // One log line: mono time, a tag named by the event kind, the text. The live line ends in a blinking cursor; it stops when the OS
@@ -132,22 +122,21 @@ const styles = StyleSheet.create({
   tag: { color: calmColors.muted, fontSize: readableFont(11), borderWidth: 1, borderColor: calmColors.line, paddingHorizontal: 5 },
   tagAmber: { color: calmColors.attention, borderColor: calmColors.attention },
   cursor: { width: 7, height: 14, backgroundColor: calmColors.attention },
-  screen: { flex: 1, backgroundColor: calmColors.ground },
+  // Transparent: the AiShell backdrop (ground + glow) shows through, like Lab and 선물 (owner screenshot 2026-12-08).
+  screen: { flex: 1, backgroundColor: "transparent" },
   content: { paddingBottom: 40, width: "100%", maxWidth: 720, alignSelf: "center" },
   group: { paddingHorizontal: 20, marginTop: 14 },
-  row: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, gap: 12 },
+  // 구체B (mock 기록 list): every entry is a rounded row card with an icon box, title, hint, optional count and a drawn chevron.
+  row: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 10, paddingHorizontal: 14, marginTop: 8, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, gap: 14, overflow: "hidden" },
+  iconBox: { width: 38, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  node: { width: 8, height: 8, borderRadius: 999, borderWidth: 1.2, borderColor: calmColors.text, opacity: 0.85 },
   // The four things that happened sit as a 2x2 grid of tiles (touch target well above 48 px); other groups stay as rows.
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   // PressScale wraps its Pressable in an Animated.View, so the equal-width rule sits on this cell, not on the tile.
-  tileCell: { width: "48%", flexGrow: 1 },
-  tile: { minHeight: 112, padding: 16, justifyContent: "space-between", borderWidth: StyleSheet.hairlineWidth, borderColor: glassSurface.border, borderTopColor: glassSurface.topEdge, backgroundColor: glassSurface.fill, borderRadius: glassSurface.radius },
   // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
-  tileHint: { minHeight: 34 },
-  tileNo: { color: calmColors.muted, fontSize: readableFont(12) },
-  tileTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginBottom: 2 },
+  tileCount: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { color: calmColors.text, fontSize: readableFont(16) },
   hint: { color: calmColors.muted, fontSize: readableFont(12) },
-  chevron: { color: calmColors.muted, fontSize: 20 },
+  chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, borderColor: calmColors.muted, transform: [{ rotate: "45deg" }], marginRight: 4 },
   footer: { color: calmColors.muted, fontSize: readableFont(12), paddingHorizontal: 20, marginTop: 24 },
 });

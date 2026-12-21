@@ -1,0 +1,30 @@
+id: WO-OPS-20261208-MOBILE-PERIOD-PERFORMANCE
+title: "Mobile 성과: daily/weekly/monthly account value change and per-strategy figures"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/mobile-period-performance
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner's operations/product instruction (NUSA CLAUDE) asks for daily, weekly and monthly performance in the app, using real backend data and marking unsupported figures as unavailable."
+objective: "The More > 성과 screen shows the change of the PAPER account value over 1, 7 and 30 days from the server equity points it already receives. A window is shown only when the history reaches back to its start; otherwise the row says how much history exists."
+change:
+  - "apps/mobile/src/performanceModel.ts: pure buildPeriodPerformance and PERIOD_WINDOWS; buildPerformanceScreen takes the equity points and carries the period rows."
+  - "apps/mobile/src/performanceModel.ts: pure buildStrategyPerformance (realized change credited to the later cycle strategy, fills and fees from fill events; first observed cycle is only the baseline)."
+  - "apps/mobile/src/performanceView.tsx: two more tile groups."
+  - "apps/mobile/App.tsx: passes the existing server equity series (31 days) and the clock."
+  - "tests/mobile-performance-screen.test.js: five tests and the updated source pin."
+not_changed:
+  - "Trading engine, Risk, permission, PAPER paths, server projection, data sources, host or deployment. No per-market figures (not available from this projection)."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile performance tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected. The window only works as far as the server timeline reaches back (the app may hold fewer than 30 days of events); short history is shown as such, never guessed."

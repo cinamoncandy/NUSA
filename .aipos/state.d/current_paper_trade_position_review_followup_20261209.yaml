@@ -1,0 +1,22 @@
+current_paper_trade_position_review_followup_20261209:
+  work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
+  status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI_AND_REVIEW
+  branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  pull_request: 3501
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  reviewed_old_head: 7c7154cd404e83b63f6b310303ec3858b44b775d
+  implementation_commit: d3d07d072
+  review_verdict: REQUEST_CHANGES
+  findings_fixed:
+    - P2_GENERATED_AT_MASKED_BY_PROCESS_HEARTBEAT
+    - P3_NEWEST_ORDERS_WITH_EQUAL_FILL_TIMES
+    - P3_STALE_PUBLICATION_AND_TEST_PROVENANCE
+    - P4_ANONYMOUS_FUTURE_FIELD_ALLOWLIST
+  validation:
+    focused_tests: "36/36 PASS across tests/personal-paper-operations.test.js, tests/p8-open-representative-position.test.js, tests/anonymous-paper-observation-wiring.test.js, tests/cloud-anonymous-observation-no-credential-downgrade.test.js, and tests/paper-auto-runtime-contract.test.js."
+    changed_source_typescript: "Full emit exits 2 on 11 existing apps/mobile React/AsyncStorage and dependent implicit-any diagnostics; zero diagnostics in changed Cloud/contracts files."
+    preflight: "Runtime, portability, platform-independent tests, Android contract, AIPOS provenance/drift, safety architecture, AI-zero-authority, and git diff --check passed. Strict AIPOS YAML pending dependency-path rerun."
+    exact_head_ci: "At publication PR head 033c1cc7337e9e039cf816da6178ce5f2a8c747e, CI run 48232670537 and companion checks were in progress. A subsequent state-only commit invalidates these head-bound runs. Prior run 48217932355 is only for old PR HEAD 7c7154cd."
+    independent_review: "No fresh review on successor; owner-supplied REQUEST_CHANGES review is bound to old HEAD 7c7154cd."
+  next: "After this state-only successor is published, verify its exact PR HEAD and CI, then obtain a fresh independent review. Keep PR Draft."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_liveAuthority_NONE_productionMutationAllowed_false

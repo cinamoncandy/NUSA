@@ -1,0 +1,22 @@
+schema_version: 1
+id: WO-OPS-20261220-BACKFILL-LIVE-ROWS-FUTILE-WALK
+title: "Backfill: stop the futile 45-day walk when the only unreceipted minutes are live-collected rows"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive 2: resolve the root defect of the XRP backfill (323 pages read, 0 stored, INCOMPLETE) without relaxing the integrity or completion proof."
+evidence:
+  measured: "Host diagnose runs 50568315744 and 50585872965: boot backfill of KRW-XRP pages=323 recorded=0 error=SOURCE_RECEIPTS_INCOMPLETE; XRP gap-fill history is complete, so minutes are all stored or absence-recorded. Local reproduction with a 45-day store written the way the live collector writes (no volume): before this change pages=325 requests=325 3862 ms status INCOMPLETE SOURCE_RECEIPTS_INCOMPLETE recorded 0; after pages=0 requests=0 466 ms status INCOMPLETE LIVE_ROWS_NOT_SOURCE_VERIFIABLE."
+  cause: "The live collector (researchCandleCollector) stores candles aggregated from observed prices and never a volume. A stored row is only receipted by a fetched exchange page when open, high, low, close AND volume equal the page candle (eligible filter in backfillMarket); an exchange page always carries a volume. So every live-collected minute in the window can never get an UPBIT_PUBLIC_CANDLES receipt, hasMaterialCoverage stays false, and every boot (and up to three retries 10 minutes apart) re-fetched the whole window and wrote nothing. This is a data-source contract fact, not data loss: no minute is missing."
+  not_a_defect: "The completion proof is intentional (existing test: unmatched live candles cannot be represented as source-verified evidence). It is NOT changed."
+scope:
+  - packages/storage/src/researchCandleStore.ts
+  - apps/cloud/src/researchCandleBackfill.ts
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/research-candle-backfill.test.js
+  - tests/research-backfill-depth.test.js
+change: "ResearchCandleStore.receiptGaps (read only; shares one verified-coverage routine with hasMaterialCoverage, which behaves as before) counts stored rows without a receipt and those among them without volume. backfillMarket, when history reaches the goal, every minute is stored or absence-recorded and ALL unreceipted rows have no volume, returns INCOMPLETE with LIVE_ROWS_NOT_SOURCE_VERIFIABLE before any request. Any unreceipted row that could still be receipted keeps the walk (test). shouldRetryBackfill treats that code as final, so the three 10-minute retries stop too. Nothing is written, no row or receipt is changed, COMPLETE is still only returned by the unchanged proof."
+assumption: "Upbit minute candles always carry candle_acc_trade_volume (the parser tolerates its absence). If a page omitted it a volume-less row with identical prices could match; the guard would then skip a possible match. Not observed."
+verification: "tests/research-candle-backfill.test.js, research-backfill-depth.test.js, research-experiment-composition.test.js and research-candle-store tests pass (73 + 5); new tests: live rows with the exchange exact prices but no volume make no request and stay INCOMPLETE; rows that can be receipted still walk to COMPLETE; the retry rule."
+open_decision: "A market whose 45-day window contains live-collected minutes can never reach COMPLETE under the current per-source receipt contract. Whether downstream consumers need COMPLETE (manifests are also materialized by gap-fill; shouldRetryBackfill and the log are the only readers found) or the contract should accept per-source coverage is a contract decision for the owner or an independent validator. Not changed here."
+prediction: "After the owner next releases the host, boot backfill lines read receipts=LIVE_ROWS_ONLY with pages=0 for markets whose unreceipted rows are all live rows, the backfillMarket stall label (97 s at 09a4d033) drops accordingly, and request count per boot falls by up to 323 per market per attempt. Falsifiable: a line with pages>0 or SOURCE_RECEIPTS_INCOMPLETE means some unreceipted rows do carry a volume."
+host_release: "Merged is not deployed. Batch with the next owner release after the 24 hour reading; measure backfillMarket seconds, pages and requests before and after on the host."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only decision before requests; no data, receipt, threshold or authority change."

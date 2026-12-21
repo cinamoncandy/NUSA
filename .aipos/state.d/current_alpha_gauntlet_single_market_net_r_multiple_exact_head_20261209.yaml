@@ -1,0 +1,50 @@
+current_alpha_gauntlet_single_market_net_r_multiple_exact_head_20261209:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: EXACT_CODE_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  branch: codex/wo-research-20261130-alpha-lab-p1-p3
+  pull_request: 3456
+  implementation_commit: a173d036add0461b489bcdd33c996f813b366105
+  base_commit: db34d078ee343406adbe748cdaf3e77b5eed419f
+  change: >-
+    Schema-v1 single-market Walk-Forward reports netRMultiple explicitly as
+    UNAVAILABLE/null with INITIAL_RISK_UNIT_NOT_DECLARED in training,
+    validation, test, and pooled aggregate summaries. Independent verification
+    rejects forged availability after summary and aggregate hashes are resealed.
+    No risk denominator is inferred.
+  exact_head_ci:
+    status: PASS_6_OF_6
+    ci: 48265613984
+    actual_paper_public_market_runtime: 48265613929
+    activation_rehearsal: 48265614086
+    transport_credential_readiness: 48265613925
+    capability_surface_guard: 48265613934
+    read_only_broker_credential_integration: 48265613968
+    notes: >-
+      CI validation, typecheck, build, UI/E2E, all four core coverage shards,
+      coverage aggregation, and final test passed; two optional causal checks
+      were skipped. Actual PAPER artifact and logs were not opened.
+  repository_state:
+    latest_main: ac8e78e05a53e2e68689840126015e4edfef955b
+    main_delta_from_pr_base_paths: 32
+    pr_changed_paths: 70
+    overlapping_paths: 0
+    pr_mergeable: true
+    pr_state: OPEN_DRAFT_UNMERGED
+    formal_reviews: NONE
+  independent_review: PENDING_ELIGIBLE_NON_AUTHOR_REVIEWER
+  remaining_p1: >-
+    Label horizon remains caller-declared; same-bar stop/target handling is
+    unsupported by the close-only BacktestPoint and no stop/target execution
+    contract. Other Alpha Gauntlet P1 gaps remain; this change completes only
+    the single-market unavailable-R reporting contract.
+  evidence_scope: >-
+    Synthetic fixtures only for local research tests. No sealed/blind outcomes,
+    order-book data, Actual PAPER artifact, workflow log, or profitability
+    outcomes accessed. No profitability improvement claimed.
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  next: >-
+    Keep PR #3456 OPEN/Draft. Obtain an eligible independent non-author review
+    and continue only with a ready P1 work-order slice. Do not mark ready,
+    approve, merge, or deploy.

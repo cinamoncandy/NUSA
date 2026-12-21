@@ -1,0 +1,44 @@
+current_paper_trade_position_data_20261208:
+  work_order: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
+  status: IN_PROGRESS
+  branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
+  source_commit_before_reconstruction: 0a515f185775fd543e311879d0526cc55f665691
+  source_patch_sha256: e0943bf9f704dc8e371177123ed881ef96014e4d11547f20257417750116a1dc
+  source_request: OWNER_FORWARDED_CLAUDE_READ_ONLY_DATA_CONTRACT
+  scope: "Optional bounded authenticated PAPER history/position/risk/strategy fields; only existing canonical account and Risk observations are exposed."
+  source_truth:
+    positions: CANONICAL_PAPER_ACCOUNT
+    risk: "LATEST_CANONICAL_LOSS_LIMIT_OBSERVATION_ONLY"
+    closed_trades: "EMPTY_ONLY_FOR_PRISTINE_ACCOUNT; OTHERWISE_OMITTED_WITHOUT_TRADE_UNIT_LEDGER"
+    strategy_stats: OMITTED_WITHOUT_CANONICAL_CLOSED_TRADE_ATTRIBUTION
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY
+  validation: "At implementation HEAD 949aa0f6: focused tests 36/36 PASS; scheduler source-contract 3/3 PASS; exact-head GitHub CI run 48215482305 PASS; companion safety/broker/Linux host-control/Actual PAPER workflow statuses PASS. Full tsc exits 2 only for existing missing React/AsyncStorage types and downstream mobile diagnostics; changed Cloud/contracts sources have no diagnostics."
+  review_finding: "The read-only independent reviewer returned PASS_WITH_NOTES on implementation HEAD 949aa0f6 with no new findings. No official GitHub review was submitted."
+  prior_reconstruction_next: "Superseded by the current exact-base remediation PR #3501. Keep the separate app-owned WO-UI-20261208-SHELL-NAV-ICON responsible for its locked blur dependency."
+  current_exact_base_attempt:
+    base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+    main_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+    worktree: LOCAL_EXACT_BASE_REMEDIATION
+    branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+    implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
+    pull_request: 3501
+    pr_head_before_state_reconciliation: e404256472857d579eccfca009ab0808a5ff6c25
+    pull_request_state: OPEN_DRAFT
+    state: "EXACT_BASE_REMEDIATION_VALIDATED_PENDING_COORDINATOR_RELEASE_PATH"
+    attached_patch_sha256: 5b0a37cfe0476a87443524ab5ff378ceb221481f5e2dbdba3d29637fac08ac72
+    remote_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+    matching_pr: 3501
+    review_findings_fixed: [P2_GENERATED_AT_FRESHNESS, P2_BOUNDED_RESPONSE, P3_POSITION_OVERFLOW, P3_RISK_SUMMARY_MAPPING]
+    focused_tests: "2026-12-09: 36/36 PASS at implementation HEAD 949aa0f6; scheduler source-contract 3/3 PASS."
+    implementation_head_ci: "GitHub CI run 48215482305 PASS at implementation commit 949aa0f6; required core shards, coverage floors, validation, and test jobs passed."
+    pr_head_ci_at_state_reconciliation: "Run 48217447025 was IN_PROGRESS at PR head e4042564, an AIPOS-only descendant of implementation commit 949aa0f6."
+    independent_review: "PASS_WITH_NOTES at 949aa0f6; no new finding. Read-only advisory review; no official GitHub review."
+    diff_check: PASS
+    provenance: PASS
+    full_typescript: "EXIT 2 only on existing apps/mobile missing react/AsyncStorage types and downstream implicit-any diagnostics; changed cloud/contracts sources had no diagnostics."
+    strict_aipos_yaml: "BLOCKED: validator's git ls-files subprocess returned EPERM under the sandbox; work-order status check passed."
+    publication: "Published as open Draft PR #3501. No Ready transition, merge, deployment, or production change. Actual PAPER artifact/account data not accessed."
+  next: "Keep Draft until the separate Coordinator/Release approval path. Preserve PAPER_ONLY / ZERO_AUTHORITY / FAIL_CLOSED."
+  superseded_by: "current_paper_trade_position_review_followup_20261209.yaml; owner-supplied review at PR HEAD 7c7154cd returned REQUEST_CHANGES and is recorded in the follow-up entry and handoff."

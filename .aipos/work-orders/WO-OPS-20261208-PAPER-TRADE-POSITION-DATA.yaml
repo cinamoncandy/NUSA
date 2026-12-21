@@ -1,0 +1,160 @@
+id: WO-OPS-20261208-PAPER-TRADE-POSITION-DATA
+title: "Expose source-backed PAPER trade and position data to the read-only operations API"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: codex/wo-ops-20261208-paper-trade-position-data
+base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+implementation_commit: 8095f2be8f0d1c3ea86fd5d4b7888d43de987150
+source_commit_before_reconstruction: 0a515f185775fd543e311879d0526cc55f665691
+source_patch_sha256: e0943bf9f704dc8e371177123ed881ef96014e4d11547f20257417750116a1dc
+source_request: "Owner-forwarded Claude request in codex-request-trade-position-data.md"
+owner_decision: "2026-12-08: implement an optional authenticated GET-only PAPER data contract; expose only values already owned by the PAPER account or canonical Risk observation and omit unsupported metrics."
+objective: "Extend /api/paper-operations with bounded optional closed-trade, spot-position, Risk-summary and strategy-stat contracts while preserving source truth and read-only authority."
+change:
+  - "Add strict optional schema-v1 projections and parser validation for closedTrades (max 200), spot positions (max 50), riskSummary, and strategyStats (max 100), rejecting unapproved keys and enforcing a 512 KiB UTF-8 response bound to retain the existing 1,000-row order projection."
+  - "Project all positive-quantity spot positions from the canonical PAPER account state; omit openedAt because the account position source does not own an open timestamp."
+  - "Project only consecutiveLosses and its evaluatedAt from the existing canonical Risk loss-limit observation. Omit exposure, capital, drawdown, daily loss, and strategy statistics until a canonical source is wired."
+  - "Return closedTrades=[] only for a pristine account with no executions, realized P&L, or open positions. Omit trade history after any execution because no complete canonical trade-unit ledger is available."
+  - "Add synthetic HTTP/contract tests for field preservation, omission, bounds, and the no-execution empty state."
+  - "Keep the new closedTrades, positions, riskSummary, and strategyStats projections out of opt-in anonymous observation responses; preserve them for authenticated dashboard:read requests."
+not_changed:
+  - "No order, cancel, position-mutation, TP/SL, rebalance, or other write endpoint."
+  - "No trading engine, accounting formula, Risk policy, capital, limit, execution permission, market-data, production host, mobile UI, or deployment change."
+  - "No estimate of entry time, closed trades, strategy attribution, exposure, available capital, drawdown, or daily loss."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "PASS at original implementation commit c92e854: Node 24.22.3 TypeScript build, 21 focused tests, preflight validators, validate:full constituent validators, and git diff --check."
+  - "PASS in the prior work environment at source commit 0a515f18: Node 24.22.3 focused HTTP/contract tests passed 25/25 using the recorded NODE_PATH for ws@8.23.0. This current isolated repository was reconstructed from the same exported source patch and recommitted as 8095f2be; the 25 tests have not been rerun against this reconstructed commit."
+  - "PASS in the prior work environment at source commit 0a515f18: strict TypeScript 5.9.3 check of the helper's generic omission and ReadonlySet<string> typing; server.ts transpile diagnostics 0. This is targeted helper validation, not a full project typecheck."
+  - "BLOCKED at follow-up source commit 372f0f5a in the prior work environment: full workspace TypeScript check could not be completed. The frozen install exhausted disk space (ENOSPC); the partial install lacked Node and workspace package typings, so its subsequent tsc run exited 2 with dependency/type-resolution errors. The partial node_modules created by that attempt was removed."
+  - "PASS in the prior work environment at source commit 0a515f18: preflight validators ran directly for runtime, repository portability, platform-independent tests, Android release contract, and AIPOS YAML. These checks have not been rerun against reconstructed commit 8095f2be."
+  - "PASS in the prior work environment at source commit 0a515f18: validate:full constituent validators ran directly for repository truth, safety architecture, AI zero authority, architecture/research/surfaces, AIPOS drift/conformance/provenance, safety invariants, and safety inputs. These checks have not been rerun against reconstructed commit 8095f2be."
+  - "Mobile app TypeScript check was attempted and is blocked because the available linked node_modules lacks @react-native-community/blur@4.4.1. Both apps/mobile/package.json and pnpm-lock.yaml already declare/pin it under Claude-owned WO-UI-20261208-SHELL-NAV-ICON; no mobile files or dependencies were changed in this server-contract work."
+  - "A prior pnpm run build attempt stopped before compilation because the environment's pnpm user-data directory could not be created. A retry with a temporary cache passed the lockfile supply-chain check but could not install all workspace packages because of ENOSPC."
+  - "PASS in current task worktree: exported patch applies to base e393bd50; AIPOS work-order-status and YAML validators passed; staged diff check passed. The focused tests and full typecheck/build were not rerun here."
+acceptance:
+  - "Authenticated GET response carries only validated optional projections and retains liveAuthority=NONE / productionMutationAllowed=false."
+  - "Synthetic tests show a pristine account as empty arrays and unsupported trade/Risk/strategy values as omitted."
+  - "Closed history and all new arrays are bounded; serialized contract response is at most 512 KiB."
+  - "The opt-in anonymous observation route omits new personal trade, position, Risk, and strategy projections; authenticated dashboard:read calls retain them."
+  - "Exact-head independent review is requested before any PR Ready transition."
+unverified: "No production account, live host, market feed, real order, or PAPER artifact was accessed; no device UI verification was performed. The original source commit object was unavailable, so the supplied patch was reconstructed on exact base e393bd50. PR #3501 implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4 has focused tests 37/37 PASS, targeted changed-contract TypeScript PASS, and exact-head GitHub Actions 7/7 PASS. A read-only non-author review of that exact HEAD returned PASS_WITH_NOTES and confirmed the prior freshness finding is fixed and order-recency/anonymous-field protections remain. Full workspace TypeScript and pnpm preflight remain environment-blocked as documented in the latest follow-up. PR remains OPEN/DRAFT; no official GitHub review was posted, and no Ready transition, merge, or deployment occurred. Actual PAPER workflow status was read only; its artifact was not opened. The mobile blur dependency remains owned by its separate work order."
+codex_review_remediation:
+  date: 2026-12-09
+  exact_base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  current_main_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  local_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  local_implementation_commit: 949aa0f6ad0449c8b6db708a18f606028725da31
+  remote_branch: codex/wo-ops-20261209-paper-trade-position-data-p2-remediation
+  matching_remote_pr: 3501
+  attached_patch_sha256: 5b0a37cfe0476a87443524ab5ff378ceb221481f5e2dbdba3d29637fac08ac72
+  changes:
+    - "P2: generatedAt now uses only source event timestamps; response time cannot refresh a stale heartbeat."
+    - "P2: oversized snapshots drop optional added projections first and then trim the oldest orders while preserving the newest suffix."
+    - "P3: more than 50 open positions omit the optional positions field instead of failing the whole endpoint."
+    - "P3: test coverage exercises the runtime mapping from canonical loss-limit evidence to riskSummary."
+    - "Order projection limits its source view to the newest 1,000 orders."
+    - "The existing scheduler source-text assertion accepts harmless whitespace between the two projection fields."
+  validation:
+    focused_tests: "36/36 PASS at implementation HEAD 949aa0f6: personal PAPER operations, runtime HTTP, anonymous wiring and credential boundaries. The scheduler source-contract suite passes 3/3."
+    diff_check: PASS
+    work_order_provenance: PASS
+    full_typescript: "EXIT 2 due existing missing react and AsyncStorage declarations plus downstream implicit-any diagnostics in apps/mobile; no diagnostics in changed cloud/contracts sources."
+    exact_head_ci: "PASS: GitHub CI run 48215482305 at 949aa0f6; all core shards, coverage floors, validation and test jobs passed. Companion safety, broker, Linux host-control and Actual PAPER workflow statuses also passed."
+    independent_review: "PASS_WITH_NOTES at exact implementation HEAD 949aa0f6; no new findings. Read-only, no official review submission."
+  state: "PR #3501 OPEN/DRAFT. No official review, Ready transition, merge, deployment, or production change. Actual PAPER workflow artifact and account data were not accessed."
+  next: "Keep Draft pending the repository's separate Coordinator/Release approval path; preserve PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED."
+latest_review_followup_2026_12_09:
+  reviewed_head: 7c7154cd404e83b63f6b310303ec3858b44b775d
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: REQUEST_CHANGES
+  findings_addressed_in_code_commit: d3d07d072
+  changes:
+    - "P2: generatedAt excludes the process heartbeat, so a stalled dashboard/PAPER projection remains stale even while the process heartbeat advances."
+    - "P3: newest source orders are selected before presentation sorting; ties remain newest-first, including when the response fitter trims history."
+    - "P4: anonymous operations responses use an explicit public-field allowlist; unknown future fields are withheld."
+    - "Review provenance distinguishes the pre-publication historical note from current PR state."
+    - "The five-file focused test command and total are recorded as 36/36, including the 3 scheduler source-contract cases."
+  validation:
+    focused_tests: "36/36 PASS at code commit d3d07d072 using NODE_PATH=/workspace/NUSA/node_modules and the five-file node --test command in the handoff."
+    changed_source_typecheck: "Full TypeScript emit exits 2 for 11 existing apps/mobile React/AsyncStorage and dependent implicit-any diagnostics; no diagnostics in apps/cloud/src/runtime.ts, apps/cloud/src/server.ts, or packages/contracts/src/personalPaperOperations.ts."
+    preflight: "Runtime, repository portability, platform-independent tests, Android release contract, AIPOS provenance/drift, safety architecture, AI-zero-authority, and git diff --check passed. Strict AIPOS YAML is pending re-run with the existing js-yaml dependency path."
+    exact_head_ci: "Not run for d3d07d072; previous run 48217932355 is bound to old PR HEAD 7c7154cd and is historical for this successor."
+    independent_review: "Owner-supplied read-only review is REQUEST_CHANGES at old PR HEAD 7c7154cd; no fresh review exists for d3d07d072."
+  publication_commit: 033c1cc7337e9e039cf816da6178ce5f2a8c747e
+  state: "Implementation commit d3d07d072 and AIPOS review reconciliation 033c1cc73 were published non-force to existing PR #3501. At the next checkpoint PR HEAD was 033c1cc73, OPEN/DRAFT and mergeable; exact-head CI run 48232670537 and companion checks were in progress. These runs are historical after this state-only reconciliation commit. No Ready transition, merge, deployment, artifact access, or production action."
+  next: "Superseded by independent_review_followup_2026_12_09 below."
+
+independent_review_followup_2026_12_09:
+  reviewed_head: 38830011f8f943801299c6c6321848ca54db42c4
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: REQUEST_CHANGES
+  reviewer: "Read-only non-author review in this task; advisory only, not GitHub approval, Audit, or Release."
+  finding:
+    severity: P2
+    summary: "A current canonical Risk evaluatedAt could advance top-level generatedAt while dashboard.generatedAt remained stale; the shared validator age-checked only the top-level time."
+    reproduction: "Build a snapshot with dashboard.generatedAt = now - 60_000 and riskSummary.evaluatedAt = now; before the fix the combined snapshot looked current and the validator accepted it."
+  addressed_in_commit: 48ad2afe3
+  changes:
+    - "The shared contract validator now checks overall snapshot, nested dashboard, and optional canonical Risk summary freshness independently against the same caller-supplied now and maximumAgeMs."
+    - "Regression coverage confirms a fresh Risk observation cannot mask a stale dashboard, and a fresh dashboard cannot mask a stale Risk summary."
+    - "A mobile client fixture now supplies matching dashboard and overall snapshot timestamps so it models a valid current response."
+  validation:
+    focused_tests: "37/37 PASS across tests/personal-paper-operations.test.js, tests/p8-open-representative-position.test.js, tests/anonymous-paper-observation-wiring.test.js, tests/cloud-anonymous-observation-no-credential-downgrade.test.js, and tests/paper-auto-runtime-contract.test.js."
+    focused_command: "NODE_PATH=/workspace/NUSA/node_modules node --test tests/personal-paper-operations.test.js tests/p8-open-representative-position.test.js tests/anonymous-paper-observation-wiring.test.js tests/cloud-anonymous-observation-no-credential-downgrade.test.js tests/paper-auto-runtime-contract.test.js"
+    changed_source_typecheck: "Targeted strict TypeScript check of packages/contracts/src/personalPaperOperations.ts PASS."
+    direct_preflight: "Runtime, repository portability, platform-independent tests, Android release contract, repository truth, architecture, safety architecture, AI zero authority, safety invariants, safety inputs, AIPOS drift, AIPOS provenance, strict YAML (951 files, no duplicate keys), 852 work-order statuses, and git diff --check PASS."
+    workspace_typecheck: "BLOCKED: full workspace tsc exits 2 because this isolated worktree has no node_modules and cannot resolve existing Node/workspace module typings; targeted changed-source check passes."
+    pnpm_preflight: "BLOCKED before script execution because pnpm cannot open its store SQLite database and cannot fetch the registry in this environment; constituent scripts listed above passed directly."
+    prior_head_ci: "7/7 successful at 38830011f; historical after 48ad2afe3."
+    current_head_ci: "7/7 PASS at implementation HEAD f44cfb6f90b7c6c942b9d25af3580e212e325ee4; see latest_exact_head_review_2026_12_09 for run IDs."
+  state: "This follow-up was superseded after code commit 48ad2afe3 was published on PR #3501, exact-head CI passed, and the fresh non-author review returned PASS_WITH_NOTES. PR remains OPEN/DRAFT; no official review, Ready transition, merge, deployment, or production action occurred."
+  next: "Superseded by latest_exact_head_review_2026_12_09 below."
+
+
+latest_exact_head_review_2026_12_09:
+  reviewed_head: f44cfb6f90b7c6c942b9d25af3580e212e325ee4
+  base_sha: e393bd50504b9e8eaddac03c4ec301581e967363
+  verdict: PASS_WITH_NOTES
+  reviewer: "Read-only non-author review in this task; advisory only, not GitHub approval, Audit, or Release."
+  confirmed:
+    - "The validator checks envelope, dashboard, and optional Risk evaluation timestamps independently; the stale-source masking P2 is resolved."
+    - "Recent-order selection, payload trimming, and anonymous public-field allowlist protections remain present."
+  reviewer_limits: "Reviewer did not run tests or CI, submit GitHub review, or access PAPER artifacts/accounts."
+  exact_head_ci:
+    conclusion: PASS
+    workflows: 7
+    run_ids: [48238879528, 48238879534, 48238879662, 48238879596, 48238879618, 48238879668, 48238879560]
+  focused_tests: "37/37 PASS across five files."
+  current_state: "PR #3501 OPEN/DRAFT; body and existing review-request comment updated; no Ready, merge, deployment, official review, or production action."
+  next: "Await the separate Coordinator/Audit/Release decision while preserving PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED, Risk, TradePermission, and independent approval gates."
+
+risk_summary_freshness_comment_followup_2026_12_09:
+  source_comment: "PR #3501 comment 7543175217, at HEAD 0aec999d972e410d055005a5706e482bcebbb192"
+  finding: "A stale optional canonical riskSummary.evaluatedAt rejected the entire otherwise-fresh snapshot; Risk evaluation is event-driven rather than a heartbeat."
+  change:
+    - "Keep envelope, overall snapshot, and dashboard freshness checks unchanged."
+    - "Validate Risk summary shape and values as before, but omit a structurally valid optional Risk summary when its evaluatedAt exceeds maximumAgeMs."
+    - "The desktop cached-envelope validator now returns the sanitized snapshot so stale Risk data is not restored from the original envelope."
+    - "Malformed Risk values and invalid structural projections still fail closed; PAPER_ONLY, ZERO_AUTHORITY, and GET-only behavior remain unchanged."
+  regression_coverage:
+    - "Fresh snapshot with a 20-second-old Risk observation: snapshot accepted and Risk summary omitted."
+    - "Fresh snapshot with a 10-minute-old Risk observation: snapshot accepted and Risk summary omitted."
+    - "Cached path where now equals generatedAt and Risk is 20 seconds older: snapshot/envelope accepted and Risk summary omitted."
+    - "Stale dashboard still rejected even when the overall generatedAt is fresh."
+  local_validation:
+    focused_tests: "39/39 PASS across the five PAPER operations/privacy/scheduler files recorded above."
+    root_typescript: "tsc -p tsconfig.json PASS using already-installed workspace dependencies linked into the isolated worktree."
+    strict_targeted_typescript: "Strict standalone check of personalPaperOperations.ts and personalPaperOperationsAdapter.ts PASS."
+    mobile_typescript: "Separate apps/mobile check remains blocked by missing @react-native-community/blur in the available linked node_modules; no mobile source changed."
+  implementation_commit: d331d17b29
+  publication_commit: 626414079e044cc800211c624ab35a41adfee7b1
+  exact_head_ci_at_publication_checkpoint: "4/7 successful; 3 in progress; 0 failed when checked. A documentation-only follow-up advances the PR head, so those results are historical for the next head."
+  independent_review: "Pending review of the new exact PR head; prior PASS_WITH_NOTES applies only to f44cfb6f."
+  state: "Implementation is committed as d331d17b29 for publication on the existing PR #3501 branch. PR remains OPEN/DRAFT; no Ready transition, merge, deployment, account access, or artifact access."

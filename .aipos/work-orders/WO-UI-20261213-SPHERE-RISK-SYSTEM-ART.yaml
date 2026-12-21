@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-RISK-SYSTEM-ART
+title: "위험 half-circle gauge and 시스템 상태 heartbeat line (구체B doc section 8, step 4, part 2)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: apply the full 구체B design."
+scope:
+  - apps/mobile/src/detailArt.tsx
+  - apps/mobile/src/moreDetailView.tsx
+  - tests/mobile-detail-art.test.js
+change: "Risk shows an empty dotted half-circle (no limit value from the server, so no needle). SystemStatus shows a static heartbeat line labelled 연출, 값 아님. Neither reads any data."
+verification: "tsc build; tests/mobile-*.test.js 1009 pass; lint:mobile PASS. Device rendering NOT verified. The heartbeat line is static (the mock animates it)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Illustration only, labelled; no fake data."

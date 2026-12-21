@@ -11,7 +11,6 @@ export interface Lattice { readonly vertices: readonly Vec3[]; readonly edges: r
 export interface LatticePulse { readonly born: number; readonly order: boolean; readonly origin: Vec3 }
 
 export const LATTICE_PULSE_MS = 2600;
-export const LATTICE_FILL_MS = 1400;
 export const LATTICE_MAX_PULSES = 8;
 export const LATTICE_NODE_COUNT = 162;
 export const LATTICE_EDGE_COUNT = 480;
@@ -26,11 +25,15 @@ let cached: Lattice | null = null;
 
 /** The same icosphere (frequency 4) every time. */
 export function buildLattice(): Lattice {
-  if (cached != null) return cached;
+  if (cached == null) cached = buildIcosphere(2);
+  return cached;
+}
+
+function buildIcosphere(rounds: number): Lattice {
   const phi = (1 + Math.sqrt(5)) / 2;
   let vertices: Vec3[] = ([[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]] as Vec3[]).map(normalize);
   let faces: (readonly [number, number, number])[] = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let round = 0; round < 2; round += 1) {
+  for (let round = 0; round < rounds; round += 1) {
     const midpoint = new Map<number, number>();
     const mid = (a: number, b: number): number => {
       const key = Math.min(a, b) * 100_000 + Math.max(a, b);
@@ -54,8 +57,7 @@ export function buildLattice(): Lattice {
     const lo = Math.min(p, q), hi = Math.max(p, q), key = lo * 100_000 + hi;
     if (!seen.has(key)) { seen.add(key); edges.push([lo, hi]); }
   }
-  cached = Object.freeze({ vertices: Object.freeze(vertices), edges: Object.freeze(edges) });
-  return cached;
+  return Object.freeze({ vertices: Object.freeze(vertices), edges: Object.freeze(edges) });
 }
 
 /** Rotate a model-space point by yaw (around the vertical axis) then tilt (around the horizontal axis). */
@@ -104,36 +106,6 @@ export function nodeLight(vertex: Vec3, pulses: readonly LatticePulse[], now: nu
     if (p.order && l > order) order = l;
   }
   return { light, order };
-}
-
-/** Whole-sphere white wash (0..1) `ms` after a real fill. */
-export function fillWash(ms: number): number {
-  if (!(ms >= 0) || ms > LATTICE_FILL_MS) return 0;
-  const k = ms / LATTICE_FILL_MS;
-  return Math.pow(1 - k, 2) * Math.min(1, ms / 100);
-}
-
-/** Afterglow (owner 2026-12-03, proposal W): a node a ring has passed stays a little lit and fades out over LATTICE_AFTERGLOW_MS. It only changes how bright the node is. */
-export const LATTICE_AFTERGLOW_MS = 5000;
-export const LATTICE_AFTERGLOW_PEAK = 0.55;
-
-export interface Afterglow { readonly glow: number; readonly order: boolean }
-
-/**
- * Afterglow (0..LATTICE_AFTERGLOW_PEAK) of a node from the rings still within their afterglow window: zero until the travelling
- * ring has reached the node, then a linear fade. `order` is true when the strongest glow came from an order ring. Pure.
- */
-export function afterglow(vertex: Vec3, pulses: readonly LatticePulse[], now: number): Afterglow {
-  let glow = 0, order = false;
-  for (const p of pulses) {
-    const age = now - p.born;
-    if (!(age > 0) || age > LATTICE_PULSE_MS + LATTICE_AFTERGLOW_MS) continue;
-    const passedAt = (angleBetween(vertex, p.origin) / (Math.PI * 1.05)) * LATTICE_PULSE_MS;
-    if (age < passedAt) continue;
-    const g = LATTICE_AFTERGLOW_PEAK * Math.max(0, 1 - (age - passedAt) / LATTICE_AFTERGLOW_MS);
-    if (g > glow) { glow = g; order = p.order; }
-  }
-  return { glow, order };
 }
 
 /** Opacity of a node by depth z (-1 back .. 1 front) and state. No data: grey and dimmer. */
@@ -193,78 +165,124 @@ export function studyMarkers(count: number, yaw: number, tilt: number): readonly
   return Object.freeze(ordered.map((c) => Object.freeze({ node: c.i, x: c.p[0], y: c.p[1] })));
 }
 
-/**
- * Aurora tint (owner 2026-12-07, proposal 4): a faint violet/teal colour wash on the ball that drifts around it. It follows only the
- * turning angle (no data, no randomness) at 0.6 of the turning speed, so it stands still whenever the sphere does. Radians, 0..2pi.
- */
-export function auroraAngle(yaw: number): number {
-  if (!Number.isFinite(yaw)) return 0;
-  const a = (yaw * 0.6) % (Math.PI * 2);
-  return a < 0 ? a + Math.PI * 2 : a;
-}
-
 /** Depth blur (owner 2026-12-07, proposal 3): the blur radius in pixels for the back nodes and back lines. Front stays sharp. */
 export const LATTICE_BACK_BLUR = 1.2;
+/** Floor reflection (owner 2026-12-08): the front lines mirrored under the ball, squashed to this fraction of their height and faded out downwards. It must fit in the canvas below the ball (0.08 * size). */
+export const LATTICE_REFLECT_SQUASH = 0.09;
+export const LATTICE_REFLECT_FADE = 0.08;
+/** Glass refraction (owner 2026-12-08): the lines behind the glass skin sit slightly larger and shifted, as seen through a lens (fractions of the ball radius). */
+export const LATTICE_REFRACT_SCALE = 1.05;
+export const LATTICE_REFRACT_SHIFT = Object.freeze({ x: -0.025, y: 0.02 });
 
 /**
- * Holographic tint (owner 2026-12-08, proposal 1) and film grain (proposal 5). Pure and deterministic.
- * The tint gives the plain front nodes and the front lines a faint cyan/violet/pink shift that depends on where they sit on the
- * screen and slowly on the turning angle; lit (event) nodes keep their own colours. The grain is a fixed set of tiny dots.
+ * Neural links and thinking dots (owner 2026-12-08, proposals 1 and 5). When a new decision arrives (not an order), short lines
+ * spread from the node nearest the decision's origin to its nearest neighbours for LATTICE_NEURAL_MS, and three small dots under
+ * the ball blink in turn for LATTICE_THINK_MS. Event-bound only: the dots are NOT a loading indicator and say nothing about the
+ * server; nothing shows without a real new decision. Pure: no randomness, no clock.
  */
-/** How many tint steps there are (the colours are latticePalette.iris in the design system). */
-export const LATTICE_IRIS_COUNT = 4;
+export const LATTICE_NEURAL_MS = 1500;
+export const LATTICE_NEURAL_LINKS = 9;
+export const LATTICE_THINK_MS = 1500;
+const LATTICE_THINK_STEP_MS = 300;
 
-/** Phase 0..1 of the tint at screen position (x, y in -1..1 on the ball) for a turning angle. */
-export function irisPhase(x: number, y: number, yaw: number): number {
-  const t = 0.3 + (Number.isFinite(x) ? x : 0) * 0.5 + (Number.isFinite(y) ? y : 0) * 0.35 + (Number.isFinite(yaw) ? yaw : 0) * 0.15;
-  return t - Math.floor(t);
-}
-
-/** Which tint step a phase picks. */
-export function irisIndex(phase: number): number {
-  const i = Math.floor((Number.isFinite(phase) ? phase : 0) * LATTICE_IRIS_COUNT);
-  return Math.min(LATTICE_IRIS_COUNT - 1, Math.max(0, i));
-}
-
-/** `count` fixed points inside the unit disc (xorshift, seeded): the same dots every time, never random at draw time. */
-export function grainPoints(count: number, seed: number): readonly (readonly [number, number])[] {
-  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(4000, count)) : 0;
-  let state = (Number.isSafeInteger(seed) ? seed : 1) >>> 0 || 0x9e3779b9;
-  const next = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 0x1_0000_0000; };
-  const out: (readonly [number, number])[] = [];
-  while (out.length < n) {
-    const x = next() * 2 - 1, y = next() * 2 - 1;
-    if (x * x + y * y <= 1) out.push([x, y]);
+/** The vertex nearest to a model-space origin (ties: the lower index). */
+export function neuralOriginIndex(vertices: readonly Vec3[], origin: Vec3): number {
+  let best = 0, bestDot = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < vertices.length; i += 1) {
+    const v = vertices[i]!;
+    const dot = v[0] * origin[0] + v[1] * origin[1] + v[2] * origin[2];
+    if (dot > bestDot + 1e-12) { bestDot = dot; best = i; }
   }
-  return Object.freeze(out);
+  return best;
+}
+
+/** The `count` vertices nearest to vertex `from` (not itself), nearest first; ties by index. Fixed for a given lattice. */
+export function neuralTargets(vertices: readonly Vec3[], from: number, count: number = LATTICE_NEURAL_LINKS): readonly number[] {
+  const origin = vertices[from];
+  const n = Number.isSafeInteger(count) ? Math.max(0, Math.min(32, count)) : 0;
+  if (origin == null || n === 0) return Object.freeze([]);
+  const ranked = vertices.map((v, i) => ({ i, d: angleBetween(origin, v) })).filter((e) => e.i !== from)
+    .sort((a, b) => a.d - b.d || a.i - b.i);
+  return Object.freeze(ranked.slice(0, n).map((e) => e.i));
+}
+
+/** Opacity (0..1) of the links `ms` after the decision: quick in, slow out; 0 outside the window. */
+export function neuralAlpha(ms: number): number {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_NEURAL_MS) return 0;
+  return Math.min(1, ms / 120) * (1 - ms / LATTICE_NEURAL_MS);
 }
 
 /**
- * Scan line (owner 2026-12-08, proposal 1): when a new decision arrives, one thin band of light sweeps down the ball from top to
- * bottom and is gone. It lights nodes and a soft band only (brightness, never size or position). Pure: nothing happens without a
- * scan age, so the ball never scans by itself.
+ * Anamorphic streak (owner 2026-12-08): one thin horizontal ice-white line sweeps across the sphere once per new decision.
+ * `x` runs 0 (left of the ball) to 1 (right of it), eased out; `alpha` peaks mid-sweep. Null outside the window.
  */
-export const LATTICE_SCAN_MS = 1400;
-export const LATTICE_SCAN_PEAK = 0.85;
-const LATTICE_SCAN_HALF_WIDTH = 0.12;
-
-/** Height of the band on the ball (1 = top, -1 = bottom) `ms` after the scan began, or null outside the scan. */
-export function scanPosition(ms: number): number | null {
-  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_SCAN_MS) return null;
-  return 1 - 2 * (ms / LATTICE_SCAN_MS);
+export const LATTICE_STREAK_MS = 900;
+export function streakAt(ms: number): { readonly x: number; readonly alpha: number } | null {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_STREAK_MS) return null;
+  const t = ms / LATTICE_STREAK_MS;
+  return Object.freeze({ x: 1 - (1 - t) * (1 - t), alpha: Math.sin(Math.PI * t) });
 }
 
-/** Fade of the whole scan: 0 at both ends, 1 in the middle. */
-export function scanEnvelope(ms: number): number {
-  return scanPosition(ms) == null ? 0 : Math.sin(Math.PI * (ms / LATTICE_SCAN_MS));
+/** Brightness (0..1) of the three dots `ms` after the decision: one bright dot chasing round, 0 outside the window. */
+export function thinkingDots(ms: number): readonly [number, number, number] {
+  if (!Number.isFinite(ms) || ms < 0 || ms > LATTICE_THINK_MS) return [0, 0, 0];
+  const phase = (ms / LATTICE_THINK_STEP_MS) % 3;
+  const envelope = Math.min(1, ms / 150, (LATTICE_THINK_MS - ms) / 250);
+  const dot = (i: number): number => {
+    const d = Math.abs(phase - i);
+    return envelope * (0.25 + 0.75 * Math.max(0, 1 - Math.min(d, 3 - d)));
+  };
+  return [dot(0), dot(1), dot(2)];
 }
 
-/** Light (0..LATTICE_SCAN_PEAK) the scan puts on a node at screen height `y` (-1..1), `ms` after it began. */
-export function scanLight(y: number, ms: number): number {
-  const pos = scanPosition(ms);
-  if (pos == null || !Number.isFinite(y)) return 0;
-  const d = (y - pos) / LATTICE_SCAN_HALF_WIDTH;
-  return LATTICE_SCAN_PEAK * scanEnvelope(ms) * Math.exp(-d * d);
+/**
+ * Neural firing (owner 2026-12-08): the signal of a new decision spreads along the lattice edges hop by hop from the node nearest
+ * its origin, like a neuron firing: only some branches carry it (a fixed pattern from the edge ends and the decision's second),
+ * and each lit edge and node fades behind the wavefront. Brightness only; nothing moves. Pure: no randomness, no clock.
+ */
+export const LATTICE_FIRE_HOP_MS = 85;
+export const LATTICE_FIRE_BRANCH_PERCENT = 55;
+
+/** Hop distance of every vertex from `from` along the edges (breadth first); a vertex that cannot be reached gets -1. */
+export function hopDistances(lattice: Lattice, from: number): readonly number[] {
+  const count = lattice.vertices.length;
+  const hops = new Array<number>(count).fill(-1);
+  if (!Number.isSafeInteger(from) || from < 0 || from >= count) return Object.freeze(hops);
+  const next: number[][] = Array.from({ length: count }, () => []);
+  for (const [a, b] of lattice.edges) { next[a]!.push(b); next[b]!.push(a); }
+  hops[from] = 0;
+  const queue = [from];
+  for (let head = 0; head < queue.length; head += 1) {
+    const at = queue[head]!;
+    for (const to of next[at]!) if (hops[to] === -1) { hops[to] = hops[at]! + 1; queue.push(to); }
+  }
+  return Object.freeze(hops);
+}
+
+/** Whether the edge (a, b) carries this decision's signal: always next to the origin, otherwise a fixed share by a hash of the ends and the seed. */
+export function fireBranch(a: number, b: number, seed: number, hopLow: number): boolean {
+  if (hopLow === 0) return true;
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const h = (Math.imul(lo + 1, 73856093) ^ Math.imul(hi + 1, 19349663) ^ Math.imul((seed | 0) + 1, 83492791)) >>> 0;
+  return h % 100 < LATTICE_FIRE_BRANCH_PERCENT;
+}
+
+/** Brightness (0..1) of an edge whose ends are `hopLow` and `hopHigh` hops from the origin, `ms` after the decision: a bump riding the wavefront. */
+export function edgeFire(ms: number, hopLow: number, hopHigh: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(hopLow) || !Number.isFinite(hopHigh) || hopLow < 0 || hopHigh < hopLow) return 0;
+  const alpha = neuralAlpha(ms);
+  if (alpha <= 0) return 0;
+  const d = (ms / LATTICE_FIRE_HOP_MS - (hopLow + hopHigh + 1) / 2) / 1.1;
+  return alpha * Math.exp(-d * d);
+}
+
+/** Brightness (0..1) of a node `hop` hops from the origin, `ms` after the decision. */
+export function nodeFire(ms: number, hop: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(hop) || hop < 0) return 0;
+  const alpha = neuralAlpha(ms);
+  if (alpha <= 0) return 0;
+  const d = (ms / LATTICE_FIRE_HOP_MS - hop) / 0.9;
+  return alpha * Math.exp(-d * d);
 }
 
 /** UI v11: the highlight arc on the rim stands still at this angle (radians). Nothing sweeps, turns or pulses on or behind the ball. */

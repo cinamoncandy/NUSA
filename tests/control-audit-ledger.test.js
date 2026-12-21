@@ -121,3 +121,24 @@ test("returns frozen records and replay state", () => {
   assert.equal(Object.isFrozen(ledger[0].event), true);
   assert.equal(Object.isFrozen(state), true);
 });
+
+test("hash binds issuance and only accepted commands advance ordering", () => {
+  const [first] = appendControlAuditEvent([], event({ issuedAt: 50 }));
+  assert.throws(() => replayControlAuditLedger([{ ...first, event: event({ issuedAt: 49 }) }]), /hash mismatch/);
+  for (const issuedAt of [49, 50]) {
+    assert.throws(() => appendControlAuditEvent([first], event({ commandId: "second", issuedAt })), /strictly increase/);
+  }
+  assert.throws(() => appendControlAuditEvent([], event({ issuedAt: 101 })), /after decision/);
+  const rejected = appendControlAuditEvent([first], event({ status: "REJECTED", commandId: "second", issuedAt: 90 }));
+  const duplicate = appendControlAuditEvent(rejected, event({ status: "DUPLICATE", issuedAt: 95 }));
+  assert.equal(replayControlAuditLedger(duplicate).lastAcceptedCommandAt, 50);
+});
+
+test("legacy replay requires a strictly later emergency stop before accepting a timestamped boundary", () => {
+  const legacy = appendControlAuditEvent([], event());
+  const stop = event({ commandId: "stop", issuedAt: 101, decidedAt: 110, type: "EMERGENCY_STOP", cancelOpenOrders: true });
+  assert.throws(() => appendControlAuditEvent(legacy, { ...stop, issuedAt: 100 }), /legacy control transition/);
+  assert.throws(() => appendControlAuditEvent(legacy, event({ commandId: "new", issuedAt: 101, decidedAt: 110 })), /legacy control transition/);
+  const locked = appendControlAuditEvent(legacy, stop);
+  assert.throws(() => appendControlAuditEvent(locked, event({ commandId: "old-format", decidedAt: 120 })), /missing command timestamp/);
+});

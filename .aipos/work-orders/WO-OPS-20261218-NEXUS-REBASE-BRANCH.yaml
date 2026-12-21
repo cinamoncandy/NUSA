@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261218-NEXUS-REBASE-BRANCH
+title: "NEXUS: rebase also moves the run record to the receiver's branch (defect found by rehearsing the Codex handoff)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 owner: Codex credits are back; hand over with NEXUS."
+evidence:
+  found_by: "Rehearsing the receiver procedure (accept, rebase, verify) in a scratch clone of the committed handoff packet. After the rebase verify still refused with BRANCH_MISMATCH because rebase re-based HEAD and the scope digest but not the branch, so a receiver on any other branch could never pass the gate."
+scope:
+  - scripts/lib/nexus-run.js
+  - scripts/nexus-run.js
+  - tests/nexus-run.test.js
+change: "rebaseRun now also records the receiver's current branch (history keeps branchBefore and branchAfter). The resume gate is unchanged: a receiver on another branch or HEAD without a recorded rebase is still refused, and a lease stays bound to the branch it was issued for, so the new holder needs its own lease view (LEASE_LOST otherwise)."
+verification: "node --test tests/nexus-*.test.js: 83 pass. Rehearsal in a scratch clone repeated after the fix (mock, not the real Codex handoff)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Only the holder re-bases, explicitly and on the record; grants nothing. Independent validation is not claimed."
