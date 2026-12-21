@@ -1,6 +1,6 @@
 id: WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT
 title: "Separate Core DSL backtest signal time from first executable fill time"
-status: IN_PROGRESS
+status: COMPLETED
 priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
@@ -68,10 +68,23 @@ pull_request: 3566
 prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
 ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
 code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
-code_commit_ci: PASS_LOCAL_ONLY_EXACT_HEAD_CI_PENDING
+code_commit_ci: PASS_EXACT_HEAD
 main_sync_sha: 7eec9fc43330720e949a0a102522dd1ce38e93f6
 integration_commit: 87e1504ae67545d9c2506a243f536548398183a5
 local_validation: "Focused Core/optimizer/Cloud 31/31, typecheck PASS, validate:full PASS, security:gate PASS, git diff --check PASS at integration commit 87e1504ae67545d9c2506a243f536548398183a5. Direct focused tests required a non-incremental TypeScript compile because the clean environment's incremental cache omitted dist outputs."
 lease_claim_run: 49430047012
 previous_exact_head_ci: "Run 49331133205 was in progress at prior head 0047d9afb44f7f3086e3658aea1509ae6e61c1a1 when the explicit latest-main sync began; it does not validate the synchronized head."
-next: "Push the PR branch containing integration commit 87e1504ae67545d9c2506a243f536548398183a5 and the AIPOS checkpoint, verify exact-head GitHub CI, and obtain fresh independent review from gatinurshalisa-tech. Do not merge, deploy, or activate orders until all required checks and independent approval pass."
+next: "Implementation completed by merged PR #3566. Production deployment and PAPER activation were not performed or claimed."
+completion_evidence:
+  pull_request: 3566
+  exact_pr_head: 5e93de6d36e1f381a79e35aea672c3b71a11de1d
+  merged_main_commit: c607530904a77c9e84e357b3b00d27acb1fd8046
+  merged_at: "2026-12-15T03:39:40Z"
+  independent_review: APPROVED
+  exact_head_ci_run: 49444848124
+  exact_head_ci: PASS
+  release_authorized_status_run: 49446131509
+  release_authorized_status: PASS
+  main_ancestry: VERIFIED
+  deployment_or_paper_activation: NOT_CLAIMED
+  source: "GitHub PR #3566 metadata and exact-head check rollup read on 2026-12-21; merge commit is an ancestor of current origin/main."
