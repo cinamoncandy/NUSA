@@ -1,0 +1,11 @@
+current_research_eval_fill_consumer_20261221:
+  work_order: WO-CORE-20261221-RESEARCH-EVAL-FILL-CONSUMER
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-2009-backtest-evaluator-fill-contract
+  base_sha: d1bfda08481479fdba8d7886a263d65eef5be7b8
+  source: ISSUE_2009_AND_WO_CORE_20261214_BACKTEST_FILL_TIMING_CONTRACT
+  finding: "Cloud rejected valid Core NEXT_OBSERVATION_CLOSE_V1 fills because it compared the signal timestamp to the data-through timestamp and ignored execution/fill correlation."
+  change: "Cloud now requires each FILLED decision to correlate one-to-one with a fill at a supplied observation strictly after data-through, with matching signal, execution, and side fields; duplicates, missing evidence, or mismatches fail closed."
+  validation: "Targeted Cloud and mobile Core TypeScript compilation PASS; evaluator and Core timing tests 19/19 PASS; pnpm --config.verify-deps-before-run=warn run preflight PASS; git diff --check PASS. Default pnpm preflight could not create /home/agent/.local/share/pnpm before validation. Full repository tsc was not completed because workspace disk is full."
+  next: "Open one Draft PR after commit/push; obtain exact-head CI and non-author review. Do not merge, activate, deploy, or change authority."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -204,13 +204,30 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
     if (entries.length === 0) return fail("NO_TRADES_NOT_ESTIMABLE", "no entry was attempted; zero cash return is not candidate performance evidence");
     if (filled === 0) return fail("NO_FILLS", "entry attempts produced no fills; execution quality is not estimable");
 
-    // The current DSL engine uses a completed candle's close both to decide and to
-    // fill. That is not an executable fill. Until the shared engine publishes a
-    // distinct signal/data-through and execution timestamp, do not let this
-    // research evaluator turn the result into candidate-selection metrics.
     const filledActions = report.decisions.filter((decision) => decision.outcome === "FILLED" && decision.action !== "HOLD");
-    if (filledActions.some((decision) => decision.timestamp <= decision.dataThroughTimestamp)) {
-      return fail("NON_EXECUTABLE_FILL_TIMING", "a fill shares its decision data-through timestamp; the shared execution contract must provide a later executable observation");
+    const observationTimes = new Set(candles.map((candle) => candle.timestamp));
+    const fillsBySignalTime = new Map<number, typeof report.fills[number]>();
+    for (const fill of report.fills) {
+      if (fillsBySignalTime.has(fill.signalTimestamp)) {
+        return fail("NON_EXECUTABLE_FILL_TIMING", "the backtest contains duplicate fill evidence for one signal");
+      }
+      fillsBySignalTime.set(fill.signalTimestamp, fill);
+    }
+    if (report.fills.length !== filledActions.length || filledActions.some((decision) => {
+      const fill = fillsBySignalTime.get(decision.signalTimestamp);
+      return !Number.isSafeInteger(decision.signalTimestamp)
+        || decision.timestamp !== decision.signalTimestamp
+        || decision.dataThroughTimestamp !== decision.signalTimestamp
+        || !Number.isSafeInteger(decision.executionTimestamp)
+        || decision.executionTimestamp! <= decision.dataThroughTimestamp
+        || !observationTimes.has(decision.executionTimestamp!)
+        || !fill
+        || fill.signalTimestamp !== decision.signalTimestamp
+        || fill.dataThroughTimestamp !== decision.dataThroughTimestamp
+        || fill.timestamp !== decision.executionTimestamp
+        || (decision.action === "ENTRY" ? fill.side !== "BUY" : fill.side !== "SELL");
+    })) {
+      return fail("NON_EXECUTABLE_FILL_TIMING", "a filled decision lacks one matching fill at a later supplied observation");
     }
 
     if (m.closedTradeCount === 0) return fail("NO_CLOSED_TRADES_NOT_ESTIMABLE", "the evaluation window has no completed trade outcome");

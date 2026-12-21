@@ -1,0 +1,46 @@
+id: WO-CORE-20261221-RESEARCH-EVAL-FILL-CONSUMER
+title: "Consume the Core next-observation fill contract in Cloud research evaluation"
+status: IN_PROGRESS
+priority: P0
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: d1bfda08481479fdba8d7886a263d65eef5be7b8
+issue: 2009
+related_work_order: WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT
+authority_impact: none
+owner_approval: >-
+  2026-12-21: OWNER directed completion of the existing core transaction,
+  ledger, risk, TradePermission, and research/execution contract backlog.
+  This is a narrow follow-up to the existing fill-timing contract and issue
+  #2009; it does not authorize activation, promotion, deployment, or live orders.
+objective: >-
+  Let Cloud research evaluation consume valid Core fills whose first
+  executable timestamp is the next supplied observation, while rejecting
+  missing, mismatched, non-observed, or non-later execution evidence.
+scope:
+  - apps/cloud/src/backtestResearchEvaluator.ts
+  - tests/backtest-research-evaluator.test.js
+  - .aipos/work-orders/WO-CORE-20261221-RESEARCH-EVAL-FILL-CONSUMER.yaml
+  - .aipos/state.d/current_research_eval_fill_consumer_20261221.yaml
+exclusions:
+  - Core or Desktop backtest engine changes
+  - Strategy, signal, selection, qualification, or promotion policy changes
+  - Ledger, Risk, TradePermission, orders, PAPER activation, or LIVE authority changes
+  - Market-data access, host access, deployment, release, or production mutation
+invariants:
+  - Filled decision signal and data-through timestamps must match the correlated fill.
+  - Execution timestamp must equal the fill timestamp and be a supplied observation strictly after data-through.
+  - Every filled action has exactly one correlated fill; unmatched or duplicate evidence fails closed.
+  - UNFILLED/NO_NEXT_OBSERVATION is never counted as a fill.
+  - Metrics remain derived from the canonical Core backtest result and explicit existing costs.
+verification:
+  - Focused evaluator and Core backtest timing tests
+  - Targeted TypeScript compilation for Cloud evaluator and runtime coordinator
+  - Targeted TypeScript compilation for mobile Core backtest contracts
+  - 19/19 changed evaluator and Core timing tests
+  - git diff --check
+  - Exact-head GitHub CI and independent review
+safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
+local_validation: "Reproduced the prior NON_EXECUTABLE_FILL_TIMING refusal. Cloud evaluator and coordinator targeted TypeScript compilation passed; Core mobile strategy/backtest targeted compilation passed; evaluator plus Core timing tests passed 19/19; pnpm --config.verify-deps-before-run=warn run preflight passed all runtime, portability, platform, Android contract, and strict AIPOS YAML checks. Default pnpm preflight first failed before starting because it could not create /home/agent/.local/share/pnpm; warning-mode preflight reported the existing dependency override sync warning. Full repository build was not completed because the workspace filesystem is at 100% with about 53 MB free."
+next: "Publish the locally validated branch as a Draft PR for exact-head CI and non-author review; remain unmerged and unactivated."
