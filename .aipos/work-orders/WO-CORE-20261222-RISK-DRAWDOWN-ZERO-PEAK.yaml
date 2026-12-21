@@ -38,8 +38,9 @@ local_validation:
   focused_risk_tests: "PASS: 25/25 independent-risk gateway, reason-code coverage, and fail-closed property tests."
   risk_budget_projection_tests: "PASS: 2/2."
   strict_typescript_compile: "PASS: targeted compile of the canonical Risk gateway and desktop risk-budget projection."
-  preflight_components: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML (1120 files), AIPOS drift, provenance, and cross-AI conformance. The pnpm wrapper could not create its default store under /home/agent/.local/share/pnpm, so dependencies were not installed."
+  preflight_components: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML (1122 files), AIPOS drift, provenance, and cross-AI conformance. The pnpm wrapper could not create its default store in the managed environment, so dependencies were not installed."
   diff_check: PASS
+prior_ci_failure: "Run 50883407796 failed because an AIPOS validation note embedded the managed runner's absolute home path; removed the path and reran repository portability plus AIPOS checks successfully."
 pull_request: 3685
 validated_head: 1f07bedd5277d85cb44fdb71afd639278cfc82ae
 exact_head_ci: PENDING

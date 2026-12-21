@@ -5,9 +5,10 @@ current_core_zero_peak_drawdown_20261222:
   base_sha: a8115f27b6026932e30cfbe4d5cfc8ffd63d1bf2
   finding: "Canonical Risk returned ALLOW for sessionPeakEquity=0 and sessionEquity=-1 because it skipped drawdown evaluation when peak equity was not positive."
   scope: "Align canonical session drawdown calculation with the existing risk-budget projection for non-positive peak equity; no threshold or authority changes."
-  validation: "Reproduced pre-fix ALLOW; targeted compile PASS; independent Risk tests 25/25 PASS; projection tests 2/2 PASS; preflight constituents, AIPOS YAML, drift, provenance, and cross-AI conformance PASS. pnpm preflight wrapper blocked while trying to install dependencies under unwritable /home/agent path."
+  validation: "Reproduced pre-fix ALLOW; targeted compile PASS; independent Risk tests 25/25 PASS; projection tests 2/2 PASS; preflight constituents, AIPOS YAML, drift, provenance, and cross-AI conformance PASS. pnpm preflight wrapper blocked while trying to initialize its store in the managed environment."
   pull_request: 3685
   validated_head: 1f07bedd5277d85cb44fdb71afd639278cfc82ae
   pending: "Exact-head CI and non-author review."
+  prior_ci_failure: "Run 50883407796 rejected an absolute environment path in the AIPOS note; the path was removed and repository portability validation passes locally."
   next: "Keep PR draft while exact-head CI runs; obtain an OWNER-designated non-author reviewer for this PR before marking it ready."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
