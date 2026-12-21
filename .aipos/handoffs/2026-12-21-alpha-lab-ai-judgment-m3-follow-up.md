@@ -13,6 +13,7 @@ The registry now replaces the caller's `observedAt` with its recorded timestamp 
 
 ## Validation
 
+- Baseline reproduction: archived the pre-fix `origin/codex/wo-research-20261130-market-state-m3` source at `88c806df7095e2198cae21f9a4f4180ea0e53765` into a disposable `/dev/shm` directory and ran the updated synthetic regression file against that source. Four regressions failed as expected: timestamp-sensitive duplicate retry, caller timestamp not replaced by registry time, append allowed on/after `firstEvaluableDate`, and replay accepted a hash-consistent post-start AI judgment. No repository files were changed by the reproduction.
 - `node tests/alpha-lab-ai-research-record.test.js`: 10/10 passed.
 - `node tests/alpha-lab-ai-research-record-boundary.test.js`: 1/1 passed.
 - `node tests/alpha-lab-registry.test.js`: 39/39 passed.
