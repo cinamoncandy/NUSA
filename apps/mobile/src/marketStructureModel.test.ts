@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, marketStructureViewState, newMarketStructureReactionKeys } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureViewState, newMarketStructureReactionKeys } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -79,4 +79,30 @@ test("only genuinely new grains react, capped at 6, with no burst on first load 
   assert.deepEqual(newMarketStructureReactionKeys({ kind: "UNKNOWN", reason: "x" }, after), []);
   const staleNext = marketStructureViewState(ready(snap(later, [trade(100)])), later + 400_000);
   assert.deepEqual(newMarketStructureReactionKeys(before, staleNext), []);
+});
+
+test("the chart plots known minutes in runs, breaks the line at an unknown minute, and never turns unknown into zero", () => {
+  const series = [{ t: 0, valueKrw: 100 }, { t: 60_000, valueKrw: 300 }, { t: 120_000, valueKrw: null }, { t: 180_000, valueKrw: 0 }, { t: 240_000, valueKrw: 150 }];
+  const chart = buildMarketStructureChart(series, 400, 100, 10);
+  assert.equal(chart.runs.length, 2, "the unknown minute splits the line");
+  assert.equal(chart.runs[0]?.length, 2);
+  assert.equal(chart.runs[1]?.length, 2);
+  assert.equal(chart.maxKrw, 300);
+  assert.equal(chart.runs[0]?.[1]?.y, 10, "the maximum sits at the top padding");
+  assert.equal(chart.runs[1]?.[0]?.y, chart.baselineY, "a real zero sits on the baseline");
+  assert.equal(chart.nowX, 400);
+  assert.equal(chart.runs[0]?.[0]?.x, 0);
+  const empty = buildMarketStructureChart([], 400, 100);
+  assert.deepEqual(empty.runs, []);
+  assert.equal(empty.nowX, null);
+  const allUnknown = buildMarketStructureChart([{ t: 0, valueKrw: null }, { t: 1, valueKrw: null }], 400, 100);
+  assert.deepEqual(allUnknown.runs, []);
+});
+
+test("short KRW amounts read in 억원 or 만원 and refuse junk", () => {
+  assert.equal(formatKrwShort(1_680_000_000), "16.8억원");
+  assert.equal(formatKrwShort(25_000_000_000), "250억원");
+  assert.equal(formatKrwShort(45_000_000), "4,500만원");
+  assert.equal(formatKrwShort(0), "0만원");
+  for (const bad of [null, Number.NaN, -1, Number.POSITIVE_INFINITY]) assert.equal(formatKrwShort(bad), null);
 });
