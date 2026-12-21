@@ -56,12 +56,14 @@ test("consecutive-loss count and limit must be non-negative safe integers", () =
     const decision = evaluatePreTradeRisk(input, identity, limits);
     assert.equal(decision.status, "HALT", `invalid count ${count} must halt`);
     assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+    assert.deepEqual(verifyPreTradeRiskDecision(input, identity, limits, decision).errors, []);
   }
 
   for (const maxConsecutiveLosses of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     const decision = evaluatePreTradeRisk(request(), identity, { ...limits, maxConsecutiveLosses });
     assert.equal(decision.status, "HALT", `invalid limit ${maxConsecutiveLosses} must halt`);
     assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+    assert.deepEqual(verifyPreTradeRiskDecision(request(), identity, { ...limits, maxConsecutiveLosses }, decision).errors, []);
   }
 });
 
