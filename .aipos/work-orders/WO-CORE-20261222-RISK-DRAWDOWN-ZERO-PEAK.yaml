@@ -14,10 +14,11 @@ objective: "Ensure the canonical independent Risk gateway does not skip its sess
 finding:
   file: packages/core/src/independentRiskGateway.ts
   function: evaluatePreTradeRisk
-  reproduction: "With an otherwise healthy baseline request, sessionPeakEquity=0, sessionEquity=-1, and maxSessionDrawdownRatio=0.2, the gateway returned ALLOW because drawdown was only evaluated when the peak was positive. The existing risk-budget projection reports full drawdown usage for the same state."
+  reproduction: "With an otherwise healthy baseline request, sessionPeakEquity=0, sessionEquity=-1, and maxSessionDrawdownRatio=0.2, the gateway returned ALLOW because drawdown was only evaluated when the peak was positive. The existing risk-budget projection reports full drawdown usage for the same state. After the gateway fix, the independent verifier still derived ALLOW until it received the same fallback contract."
 scope:
   - "Use the existing zero/non-positive peak fallback semantics from the shared risk-budget projection in the canonical Risk gateway."
-  - "Add a deterministic regression asserting a below-peak state cannot ALLOW and carries SESSION_DRAWDOWN_LIMIT."
+  - "Keep the independent PAPER risk decision verifier consistent with the canonical gateway for non-positive peak equity."
+  - "Add a deterministic regression asserting a below-peak state cannot ALLOW, carries SESSION_DRAWDOWN_LIMIT, and passes independent verification."
   - "Preserve all configured thresholds, reason-code ordering, and normal positive-peak calculations."
 exclusions:
   - "Do not change maxSessionDrawdownRatio or any other Risk policy or limit."
@@ -34,15 +35,14 @@ verification_commands:
   - "pnpm run typecheck"
   - "git diff --check"
 local_validation:
-  reproduced_before_fix: "FAIL as expected: zero-peak, negative-equity baseline returned ALLOW with no reason codes."
-  focused_risk_tests: "PASS: 25/25 independent-risk gateway, reason-code coverage, and fail-closed property tests."
-  risk_budget_projection_tests: "PASS: 2/2."
+  reproduced_before_fix: "FAIL as expected: zero-peak, negative-equity baseline returned ALLOW with no reason codes; after the gateway-only fix, the independent verifier reported unexpected SESSION_DRAWDOWN_LIMIT and independently derived ALLOW."
+  focused_risk_tests: "PASS: 25/25 independent-risk gateway, reason-code coverage, and fail-closed property tests after synchronizing the independent verifier."
+  risk_budget_projection_tests: "PASS: 2/2; 27/27 across all focused risk and projection tests."
   strict_typescript_compile: "PASS: targeted compile of the canonical Risk gateway and desktop risk-budget projection."
   preflight_components: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML (1122 files), AIPOS drift, provenance, and cross-AI conformance. The pnpm wrapper could not create its default store in the managed environment, so dependencies were not installed."
   diff_check: PASS
 prior_ci_failure: "Run 50883407796 failed because an AIPOS validation note embedded the managed runner's absolute home path; removed the path and reran repository portability plus AIPOS checks successfully."
 pull_request: 3685
-validated_head: 1f07bedd5277d85cb44fdb71afd639278cfc82ae
 exact_head_ci: PENDING
 independent_review: PENDING
 next: "Keep PR #3685 draft while exact-head CI runs; obtain an OWNER-designated non-author reviewer for this PR before marking it ready."

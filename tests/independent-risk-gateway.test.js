@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluatePreTradeRisk, evaluateDeploymentSafety } = require("../dist/apps/desktop/src/risk/independentRiskGateway.js");
+const { verifyPreTradeRiskDecision } = require("../scripts/lib/paper-risk-gateway-verifier.js");
 const { identity, limits, request, descriptor } = require("./fixtures/risk-gateway-baseline.js");
 
 test("allows a fully healthy Paper request without granting production authority", () => {
@@ -71,6 +72,7 @@ test("a zero equity peak does not skip the session drawdown breaker", () => {
   const decision = evaluatePreTradeRisk(input, identity, limits);
   assert.notEqual(decision.status, "ALLOW");
   assert.ok(decision.reasonCodes.includes("SESSION_DRAWDOWN_LIMIT"));
+  assert.deepEqual(verifyPreTradeRiskDecision(input, identity, limits, decision).errors, []);
 });
 
 test("a null request does not throw and does not allow", () => {

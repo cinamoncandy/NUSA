@@ -170,9 +170,10 @@ function derivePreTradeReasons(request, identity, limits) {
   const session = request.sessionState;
   if (session.dailyRealizedPnL < 0 && Math.abs(session.dailyRealizedPnL) >= limits.maxDailyLoss) found.add("DAILY_LOSS_LIMIT");
   if (limits.consecutiveLossLimitEnabled !== false && session.consecutiveLossCount >= limits.maxConsecutiveLosses) found.add("CONSECUTIVE_LOSS_LIMIT");
-  if (session.sessionPeakEquity > 0 && (session.sessionPeakEquity - session.sessionEquity) / session.sessionPeakEquity >= limits.maxSessionDrawdownRatio) {
-    found.add("SESSION_DRAWDOWN_LIMIT");
-  }
+  const drawdown = session.sessionPeakEquity <= 0
+    ? session.sessionEquity < session.sessionPeakEquity ? 1 : 0
+    : Math.max(0, (session.sessionPeakEquity - session.sessionEquity) / session.sessionPeakEquity);
+  if (drawdown >= limits.maxSessionDrawdownRatio) found.add("SESSION_DRAWDOWN_LIMIT");
 
   return REASON_ORDER.filter((code) => found.has(code));
 }
