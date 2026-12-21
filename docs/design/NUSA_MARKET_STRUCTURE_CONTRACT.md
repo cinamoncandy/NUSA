@@ -1,5 +1,8 @@
 # 시장 모양 화면의 실제 데이터 계약 (제안, 2026-12-21)
 
+> **정정 (2026-12-21):** 이 문서는 "공개 거래소 307개 종목, 분당 거래대금"을 서버가 줄 수 있다고 가정했지만 서버 코드를 확인하니 맞지 않다. 서버는 최대 5개 종목만 보고, 1분 봉에는 거래대금이 거의 저장되지 않는다(체결 한 건 한 건은 `research_trade_ticks_v2`에 있다). 실제 API 설계는 [`NUSA_MARKET_STRUCTURE_API_DESIGN.md`](NUSA_MARKET_STRUCTURE_API_DESIGN.md)를 따른다. 아래 로컬 검증 결과(공개 시세 307종목)는 시안과 화면 의미를 확인한 자료로만 쓴다.
+
+
 대상 시안: `조직` / `지형` / `균사` (캔버스 시안 "NUSA 시장의 모양"). 이 문서는 **제안**이다. 서버 변경은 별도 작업 지시와 소유자 확인 뒤에만 한다.
 안전: PAPER_ONLY, liveAuthority=NONE, productionMutationAllowed=false, aiAuthority=ZERO_AUTHORITY. 읽기 전용 관측값이며 거래 권한을 주지 않는다.
 
