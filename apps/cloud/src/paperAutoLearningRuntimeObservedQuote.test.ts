@@ -122,6 +122,23 @@ test("rejects a malformed market with a fixed PAPER data code instead of leaking
   assert.equal(capture.tick, undefined);
 });
 
+test("rejects null and non-object observations with a fixed PAPER input code", () => {
+  for (const malformedObservation of [null, "KRW-BTC"]) {
+    const capture: { tick?: PaperExecutionTick } = {};
+    const runtime = new PaperAutoLearningRuntime({
+      execution: executionSpy(capture),
+      decisions: () => Object.freeze([decision]),
+      control: () => Object.freeze({ killSwitchActive: false, tradingAllowed: true, overallHealth: "HEALTHY" as const }),
+    });
+
+    const snapshot = runtime.onMarketObservation(malformedObservation as never);
+
+    assert.equal(snapshot.status, "ERROR");
+    assert.equal(snapshot.lastError, "PAPER_MARKET_INPUT_INVALID");
+    assert.equal(capture.tick, undefined);
+  }
+});
+
 test("rejects a malformed observed-quote identity with a fixed PAPER data code", () => {
   const capture: { tick?: PaperExecutionTick } = {};
   const runtime = new PaperAutoLearningRuntime({
