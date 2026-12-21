@@ -11,7 +11,7 @@ const records = read("apps/mobile/src/recordsView.tsx");
 const app = read("apps/mobile/App.tsx");
 
 test("the safety rings are build facts with no server input and stop with reduce-motion", () => {
-  assert.match(safety, /<SafetyCircuit \/>/, "no props: nothing a response says can change it");
+  assert.match(safety, /<FrozenLockSphere \/>/, "no props: nothing a response says can change it (the circuit was replaced by the frozen sphere on 2026-12-21; the circuit file itself still holds its own checks below)");
   assert.match(rings, /const reducedMotion = useReducedMotion\(\);/);
   assert.match(kit, /isReduceMotionEnabled\(\)/);
   assert.match(rings, /if \(reducedMotion !== false \|\| w <= 0\) return undefined;/);
