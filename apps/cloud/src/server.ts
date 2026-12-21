@@ -62,6 +62,7 @@ import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./l
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
 import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
+import { handleMarketStructureHttp, marketStructureSchemaValuesFromUrl } from "./marketStructureHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
@@ -181,6 +182,8 @@ export interface CloudDashboardServerOptions {
   readonly loadEngineeringOperations?: EngineeringOperationsHttpDependencies["loadSnapshot"];
   readonly loadEvolutionLearning?: EvolutionLearningSupervisorHttpDependencies["loadSnapshot"];
   readonly loadAlphaLabStatus?: () => unknown;
+  /** Present only when the market structure option is on. Absent means the route does not exist (404). */
+  readonly loadMarketStructure?: () => unknown;
   readonly submitPaperOrder?: PersonalPaperOrderHttpDependencies["submitOrder"];
   readonly investmentAllocationSettings?: InvestmentAllocationSettingsRepository;
   readonly uxTelemetryStorage?: UxTelemetryStorage;
@@ -1165,6 +1168,11 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
           tokenVerifier: requestTokenVerifier,
           loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
         }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
+      // Read-only market structure projection for the grain sphere: authenticated, absent from the anonymous allowlist, and only served when the option is on.
+      if (path === "/api/market-structure" && options.loadMarketStructure != null) {
+        respond("market_structure", handleMarketStructureHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadMarketStructure }, marketStructureSchemaValuesFromUrl(req.url ?? "/")));
         return;
       }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }

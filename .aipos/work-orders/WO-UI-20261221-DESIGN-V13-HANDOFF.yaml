@@ -1,0 +1,10 @@
+schema_version: 1
+id: WO-UI-20261221-DESIGN-V13-HANDOFF
+title: "NUSA design v13 (island judgment): design system extension and FRONTEND handoff spec"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 design focus directive until 2026-12-22 16:00 KST: unified design system, main screens, OFT, trade and risk, Alpha Lab, Alpha Gauntlet, NEXUS, motion design, FRONTEND implementation spec."
+scope:
+  - docs/design/NUSA_DESIGN_V13_HANDOFF.md
+change: "One handoff document that extends the v12 sphere B system (two new tokens, horizon and shoreline, seven-step flow, four value identities, six states, nine event-driven motions) and maps each screen to existing mobile files and server fields. Mockups live in the design canvas linked from the document. No app code changes."
+verification: "Document only. Mockups checked in the canvas viewer (all ten artboards render). Not verified: device rendering, frame rate, data contracts for OFT, Gauntlet and NEXUS (marked as missing)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no trading permission, limit or authority is granted or shown as changeable."
