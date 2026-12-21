@@ -368,9 +368,9 @@ blocker.
 ## 19. Shared work and operational improvement
 
 GitHub is the source of truth for work state and code changes. Reuse the
-existing AIPOS work orders, WIP/Lease where the task requires it, branches,
-pull requests, CI, and handoff records to coordinate CORE/Main, Sub, and Claude
-work. Do not create a parallel status store or duplicate management workflow.
+existing AIPOS work orders, branches, pull requests, CI, and handoff records to
+coordinate CORE/Main, Sub, and Claude work. Do not create a parallel status
+store or duplicate management workflow.
 
 Before claiming or editing a task, inspect its work order, active owner, branch,
 PR, CI, and relevant file/function scope. Check for existing work on the same
@@ -415,7 +415,10 @@ fail-closed behavior, and the existing safety boundaries. Do not add dashboards
 or tracking infrastructure solely to measure these values.
 
 Never expand agent authority, enable automatic merge/deployment/order
-activation, or bypass WIP/Lease, independent Validator, Audit, or Release.
+activation, or bypass protected branches, PR review, exact-head CI, independent
+Validator, Audit, or Release. The retired GitHub coordination Lease is not a
+replacement for these controls. The distinct PAPER writer lease remains in
+force.
 
 ## 20. Priority and technical debt
 

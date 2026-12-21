@@ -1,6 +1,7 @@
 id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
 title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
-status: BLOCKED
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA

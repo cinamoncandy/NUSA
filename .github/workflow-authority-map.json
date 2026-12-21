@@ -401,13 +401,6 @@
       ],
       "secrets": false,
       "environment": null
-    },
-    "github-wip-lease.yml:wip-lease": {
-      "write": [
-        "contents"
-      ],
-      "secrets": true,
-      "environment": "nusa-wip-lease-state"
     }
   },
   "acknowledgedDebt": {}
