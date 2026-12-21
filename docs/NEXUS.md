@@ -1,12 +1,12 @@
 # NEXUS (NUSA Execution and Intelligence System)
 
-One page. NEXUS is AIPOS plus the execution functions that used to live only in chat: checkpoint and resume, budgets, loop control, context, memory, measurement. It runs inside this repository, needs no server, and works the same for Claude and Codex. It grants no authority: PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY` are unchanged, and Canonical TradePermission, Risk, WIP/Lease and the independent Validator, Audit and Release path are not touched.
+One page. NEXUS is AIPOS plus the execution functions that used to live only in chat: checkpoint and resume, budgets, loop control, context, memory, measurement. It runs inside this repository, needs no server, and works the same for Claude and Codex. It grants no authority: PAPER_ONLY, `liveAuthority=NONE`, `productionMutationAllowed=false`, `aiAuthority=ZERO_AUTHORITY` are unchanged. Canonical TradePermission, Risk, protected branches, PR review, exact-head CI, independent Validator, Audit and Release remain the safety and integration controls. The separate PAPER writer lease is unchanged.
 
 Entry point: `node scripts/nexus.js help` (each tool keeps its own arguments and exit codes).
 
 **Daily use is two commands** (`node scripts/nexus.js flow ...`):
 
-1. `start --run <id> --wo <WO-id> --steps a,b,c --tokens N --minutes N --retries N (--lease-id <id> | --no-lease)` creates the guarded run record, budget ledger, loop state, compiled context and the matching registry lessons.
+1. `start --run <id> --wo <WO-id> --steps a,b,c --tokens N --minutes N --retries N` creates the guarded run record, budget ledger, loop state, compiled context and the matching registry lessons.
 2. `step --run <id> --step <s> -- <command...>` runs the command through every gate (resume gate, guard files, budget, loop), records the result, and charges a retry on failure. `report --run <id> [--append true]` shows the state and appends one measurement line to `.aipos/nexus/measurements.jsonl`.
 
 A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`GUARD_MISSING`) and removing the guards from the record breaks its seal. Commands run outside `step` are not guarded.
@@ -16,7 +16,7 @@ A `rebase` that moves the HEAD or the scope digest sends completed validation st
 | Tool | Layer | What it does | Doc or test |
 |---|---|---|---|
 | `flow` | EXECUTION | start and step: the two-command path that applies every gate and records measurements | `tests/nexus-flow.test.js` |
-| `run` | RESILIENCE | sealed run record, resume gate (HEAD, branch, scope content, age, lease view), idempotent steps, handoff packet and `accept` | `docs/NEXUS_RUN_RECORD.md`, `tests/nexus-run.test.js` |
+| `run` | RESILIENCE | sealed run record, resume gate (HEAD, branch, scope content, age), idempotent steps, handoff packet and `accept` | `docs/NEXUS_RUN_RECORD.md`, `tests/nexus-run.test.js` |
 | `budget` | CONTROL | token, credit, minute, retry limits: ALLOW, WARN at 80%, STOP; `run begin` refuses on STOP | `tests/nexus-budget.test.js` |
 | `loop` | CONTROL | STOP after the same attempt repeats 3 times or 12 iterations; advise a new approach when the same failure repeats on a changed workspace | `tests/nexus-loop.test.js` |
 | `context` | INTELLIGENCE | work-order header plus scope files, smallest first, within a token budget; lists what was left out and why | `tests/nexus-context.test.js` |
@@ -27,7 +27,7 @@ A `rebase` that moves the HEAD or the scope digest sends completed validation st
 | `ship` | EXECUTION | waits for a PR to merge through the release path and prints the release SHA when ci.yml on main succeeded; `--ready` takes Ready once after one completed green CI run, never toggles draft while an audit exists for the head, never merges | `tests/nexus-ship.test.js`, measured in `docs/NEXUS_VALUE_2026-12-19.md` |
 | `metrics` | ASSURANCE | lead time and CI failures per PR; baseline in `docs/NEXUS_BASELINE_2026-12-17.md` | `tests/nexus-metrics.test.js` |
 
-The EXECUTION layer is `flow` on top of the existing AIPOS work orders, WIP/Lease and the release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.
+The EXECUTION layer is `flow` on top of existing AIPOS work orders, Git branches and pull requests, and the protected release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.
 
 ## Rules every tool follows
 
