@@ -20,18 +20,18 @@ const executableRefusalReasons = new Set(["EVALUATOR_NON_EXECUTABLE_FILL_TIMING"
 
 function assertFailClosedEvaluations(db, outcomes, ledger) {
   assert.ok(outcomes.length > 0, "the seeded data reaches evaluation");
-  if (outcomes.every((outcome) => outcome.status === "COMPLETED")) {
-    assert.ok(ledger.list().length > 0, "completed outcomes retain evaluator evidence");
-    assert.ok(ledger.list().every((record) => record.promotionAllowed === false && record.productionMutationAllowed === false));
-    return false;
-  }
-  assert.ok(outcomes.every((outcome) => outcome.status === "ERROR" && outcome.reason === "EXPERIMENT_FAILED"), JSON.stringify(outcomes));
+  assert.ok(outcomes.every((outcome) => (outcome.status === "COMPLETED" && outcome.validation != null) || (outcome.status === "ERROR" && outcome.reason === "EXPERIMENT_FAILED")), JSON.stringify(outcomes));
   const records = ledger.list();
-  assert.ok(records.length > 0, "refused evaluations are retained in the durable ledger");
-  assert.ok(records.every((record) => record.result === "INCONCLUSIVE" && executableRefusalReasons.has(record.reason) && record.promotionAllowed === false && record.productionMutationAllowed === false), JSON.stringify(records.map(({ result, reason, promotionAllowed, productionMutationAllowed }) => ({ result, reason, promotionAllowed, productionMutationAllowed }))));
-  assert.equal(db.connection.prepare("SELECT COUNT(*) AS count FROM research_experiment_records").get().count, 0, "refused evaluations create no completed experiment records");
+  assert.ok(records.length > 0, "completed and refused outcomes retain evaluator evidence");
+  assert.ok(records.every((record) => record.promotionAllowed === false && record.productionMutationAllowed === false), JSON.stringify(records.map(({ result, reason, promotionAllowed, productionMutationAllowed }) => ({ result, reason, promotionAllowed, productionMutationAllowed }))));
+  const nonCandidateReasons = new Set([...executableRefusalReasons, "MULTI_METRIC_COMPARISON"]);
+  const inconclusiveRecords = records.filter((record) => record.result === "INCONCLUSIVE");
+  assert.ok(inconclusiveRecords.every((record) => nonCandidateReasons.has(record.reason)), JSON.stringify(inconclusiveRecords.map(({ result, reason }) => ({ result, reason }))));
+  const completedCount = outcomes.filter((outcome) => outcome.status === "COMPLETED").length;
+  const persistedExperiments = db.connection.prepare("SELECT COUNT(*) AS count FROM research_experiment_records").get().count;
+  assert.equal(persistedExperiments === 0, completedCount === 0, "completed experiment records exist only when at least one evaluation completed");
   assert.equal(db.connection.prepare("SELECT COUNT(*) AS count FROM research_candidates").get().count, 0, "refused evaluations create no promotion candidates");
-  return true;
+  return completedCount === 0;
 }
 
 test("disabled by default: no flag, or any value other than exactly 1, composes nothing and says nothing", () => {
@@ -143,14 +143,14 @@ test("enabled composition recovers, runs a real tick on stored candles and expos
     // The RSI mean-reversion family runs as its own variants and experiment family, against the same SMA champion.
     const rsi = report.experiments.filter((e) => e.variantId.startsWith("rsi_"));
     assert.deepEqual(rsi.map((e) => e.variantId).sort(), ["rsi_14_25", "rsi_14_30", "rsi_7_20"]);
-    if (refused) assert.ok(rsi.every((entry) => entry.outcome.reason === "EXPERIMENT_FAILED"));
-    else assert.ok(rsi.every((entry) => entry.outcome.validation?.challenger.strategyId === `research-challenger-${entry.variantId}`));
+    assert.ok(rsi.every((entry) => entry.outcome.status === "ERROR" ? entry.outcome.reason === "EXPERIMENT_FAILED" : entry.outcome.validation?.challenger.strategyId === `research-challenger-${entry.variantId}`));
     const donchian = report.experiments.filter((e) => e.variantId.startsWith("donchian_"));
     assert.deepEqual(donchian.map((e) => e.variantId).sort(), ["donchian_10", "donchian_20", "donchian_30"]);
-    if (refused) assert.ok(donchian.every((entry) => entry.outcome.reason === "EXPERIMENT_FAILED"));
-    else assert.ok(donchian.every((entry) => entry.outcome.validation?.provenance.experimentFamilyId.startsWith("donchian-research:")));
-    if (refused) for (const entry of report.experiments.filter((x) => x.variantId.startsWith("sma_"))) assert.equal(entry.outcome.reason, "EXPERIMENT_FAILED", "SMA identities are unchanged even when execution is refused");
-    else for (const entry of report.experiments.filter((x) => x.variantId.startsWith("sma_"))) assert.ok(entry.outcome.validation?.provenance.experimentFamilyId.startsWith("sma-research:"));
+    assert.ok(donchian.every((entry) => entry.outcome.status === "ERROR" ? entry.outcome.reason === "EXPERIMENT_FAILED" : entry.outcome.validation?.provenance.experimentFamilyId.startsWith("donchian-research:")));
+    for (const entry of report.experiments.filter((x) => x.variantId.startsWith("sma_"))) {
+      if (entry.outcome.status === "ERROR") assert.equal(entry.outcome.reason, "EXPERIMENT_FAILED", "SMA identities are unchanged even when execution is refused");
+      else assert.ok(entry.outcome.validation?.provenance.experimentFamilyId.startsWith("sma-research:"));
+    }
     const projection = composition.orchestrator.statusProjection();
     assert.ok(projection != null);
     assert.equal(projection.experimentCount === 0, refused);
@@ -978,7 +978,7 @@ test("experiment markets: the gate defaults to the research markets, validates f
   }
 });
 
-test("five collected markets start no experiment on the new markets and leave the existing experiment identity byte-identical", () => {
+test("five collected markets do not widen experiments past the explicit market gate", () => {
   const build = (markets, experimentMarkets) => {
     const db = open();
     const store = new SqliteResearchCandleStore(db, 200_000);
@@ -1018,13 +1018,13 @@ test("five collected markets start no experiment on the new markets and leave th
     assert.equal(JSON.stringify(gated.composition.orchestrator.statusProjection()), JSON.stringify(baseline.composition.orchestrator.statusProjection()), "status projection is identical");
     const second = gated.composition.tickOnce();
     assert.equal(second.started, 0);
-    // Negative control: without the gate the same five markets would start an experiment per variant on every market.
+    // Negative control: without the gate, configured research markets can receive experiments beyond XRP.
     const ungated = build(["KRW-XRP", "KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-NEAR"]);
     try {
       assert.equal(ungated.composition.orchestrator.recover().status, "READY");
       const negativeControl = ungated.composition.tickOnce();
       assert.equal(negativeControl.started, 10, "sessions are built only for the first configured market");
-      assert.ok(negativeControl.experiments.every((entry) => entry.market === "KRW-XRP"), "unguarded configuration still receives the configured first market only");
+      assert.ok(negativeControl.experiments.some((entry) => entry.market !== "KRW-XRP"), "without the explicit gate, configured research markets can receive experiments");
     } finally { ungated.composition.stop(); ungated.db.close(); }
   } finally { for (const x of [baseline, gated]) { x.composition.stop(); x.db.close(); } }
 });

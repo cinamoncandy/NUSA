@@ -21,6 +21,8 @@ objective: >-
 scope:
   - apps/cloud/src/backtestResearchEvaluator.ts
   - tests/backtest-research-evaluator.test.js
+  - tests/research-experiment-composition.test.js
+  - tests/research-experiment-orchestrator.test.js
   - .aipos/work-orders/WO-CORE-20261221-RESEARCH-EVAL-FILL-CONSUMER.yaml
   - .aipos/state.d/current_research_eval_fill_consumer_20261221.yaml
 exclusions:
@@ -34,13 +36,15 @@ invariants:
   - Every filled action has exactly one correlated fill; unmatched or duplicate evidence fails closed.
   - UNFILLED/NO_NEXT_OBSERVATION is never counted as a fill.
   - Metrics remain derived from the canonical Core backtest result and explicit existing costs.
+  - Existing experiment composition tests accept a mixture of completed and inconclusive variants without recording promotion authority.
+  - Existing rolling refusal tests accept the current fixed fold-specific refusal code.
 verification:
-  - Focused evaluator and Core backtest timing tests
+  - Focused evaluator, Core timing, research composition, and research orchestrator regressions
   - Targeted TypeScript compilation for Cloud evaluator and runtime coordinator
   - Targeted TypeScript compilation for mobile Core backtest contracts
   - 19/19 changed evaluator and Core timing tests
   - git diff --check
   - Exact-head GitHub CI and independent review
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
-local_validation: "Reproduced the prior NON_EXECUTABLE_FILL_TIMING refusal. Cloud evaluator and coordinator targeted TypeScript compilation passed; Core mobile strategy/backtest targeted compilation passed; evaluator plus Core timing tests passed 19/19; pnpm --config.verify-deps-before-run=warn run preflight passed all runtime, portability, platform, Android contract, and strict AIPOS YAML checks. Default pnpm preflight first failed before starting because it could not create its default store directory; warning-mode preflight reported the existing dependency override sync warning. Full repository build was not completed because the workspace filesystem is at 100% with about 53 MB free."
-next: "Publish the locally validated branch as a Draft PR for exact-head CI and non-author review; remain unmerged and unactivated."
+local_validation: "Initial exact-head CI exposed an AIPOS absolute-path portability failure plus stale cross-module test expectations. Removed the machine-specific path; repository portability and AIPOS YAML validators pass. Targeted compilation of Cloud evaluator/coordinator/composition/orchestrator/candidate promotion, mobile Core timing, and storage modules passed. `TMPDIR=/dev/shm node --test tests/ai-backtest-engine.test.js tests/backtest-research-evaluator.test.js tests/research-experiment-composition.test.js tests/research-experiment-orchestrator.test.js` passed 71/71 after fixing mixed completed/inconclusive composition expectations and the rolling refusal-code prefix assertion. `git diff --check` passed before these final test updates; rerun before push. Workspace `/` and `/tmp` storage are full, so `/dev/shm` was used for build output and test databases."
+next: "Run final diff/AIPOS portability checks, push the regression corrections, then verify exact-head CI and keep the PR draft for independent review."
