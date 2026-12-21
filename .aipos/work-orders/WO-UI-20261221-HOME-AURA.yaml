@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261221-HOME-AURA
+title: "Home background aura: a soft edge light that answers market, decision and fill events"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 제안대로 (the background light from the final home design, rules relaxed for this one glow)."
+evidence:
+  measured: "The model and its tests run here. The mock in the design artifact was checked in a desktop browser. The Skia component was type checked and linted here but not drawn on a phone."
+  hypothesis: "A static faint edge light that pulses once per event and fades gives the owner the felt rhythm of the flow without any number, while costing nothing at rest."
+scope:
+  - apps/mobile/src/auraModel.ts
+  - apps/mobile/src/backgroundAura.tsx
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-aura.test.js
+change: "New pure auraModel (event detection from the three heartbeat counters, linear 1.8 s fade, stronger event keeps its colour, idle light faint white or faint amber when the flow is stopped, token to rgba helper). New BackgroundAura Skia canvas with a bottom band and two side bands, pointerEvents none, drawn behind the scroll, no blur, a requestAnimationFrame loop only while a pulse is fading, no pulses under reduced motion. NowView mounts it after the backdrop unless blocked, stale or without a heartbeat. Colours come from design tokens (lime tick, amber stop, ice pass, mint fill, white idle)."
+verification: "tests/mobile-aura.test.js passes. apps/mobile tsc --noEmit passes and node scripts/lint-mobile.js passes. Frame rate and battery on a phone are not measured."
+prediction: "If a first reading, a stale heartbeat or a null counter fired a pulse, or the canvas took touch, the tests fail."
+host_release: "Not needed. App-only change."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; reads counters the heartbeat already carries; no order, limit, risk or authority field."
