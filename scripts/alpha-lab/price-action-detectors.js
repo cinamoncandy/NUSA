@@ -106,7 +106,9 @@ function normalizeClosedCandles(candles, intervalMs, asOfMs) {
       return { error: "INVALID_CANDLE_TIME", inputIndex };
     }
     const closeTimeMs = candle.openTimeMs + intervalMs;
-    if (!Number.isSafeInteger(closeTimeMs)) return { error: "INVALID_CANDLE_TIME", inputIndex };
+    if (!Number.isSafeInteger(closeTimeMs) || candle.openTimeMs % intervalMs !== 0) {
+      return { error: "INVALID_CANDLE_TIME", inputIndex };
+    }
 
     // Filter by theoretical interval close before reading OHLC. A forming or
     // future candle cannot change a result at this cutoff, even if its prices

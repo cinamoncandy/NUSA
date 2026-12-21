@@ -171,3 +171,16 @@ progress_2026_12_09_single_market_net_r_multiple_exact_head_ci: >-
   OPEN/Draft and obtain eligible independent non-author review before any
   Ready transition. PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED,
   liveAuthority=NONE, and productionMutationAllowed=false remain unchanged.
+progress_2026_12_21_x2_interval_alignment: >-
+  On exact X2 PR #3507 parent 6f996cd4563539815a13a003b7573ef7c2515995,
+  reproduced that a 5-minute candle beginning at 1 ms returned READY. Added a
+  fail-closed interval-start alignment check to the shared closed-candle
+  normalizer and regressions for misaligned 5-minute pattern candles, 5-minute
+  CRT candles, and 1-hour CRT candles. The detector suite passes 17/17; syntax
+  and diff checks pass. The worktree is local only; no push, CI dispatch, Ready
+  transition, merge, market-data access, or holdout access occurred. The pnpm
+  AIPOS/preflight wrapper is blocked by its SQLite store error and unavailable
+  registry fetch. Exact-head CI and fresh non-author review remain pending for
+  a published successor. Keep the PR Draft and do not publish until the
+  official WIP/Lease transition permits branch updates. No economic or
+  profitability evidence is claimed.

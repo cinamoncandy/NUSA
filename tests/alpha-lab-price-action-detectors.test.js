@@ -215,13 +215,41 @@ test("invalid closed candles and overlapping bars do not produce observations", 
   const overlapping = detectCandlePatterns({
     candles: [
       bar(0, 100, 101, 99, 100),
-      bar(FIVE_MINUTES_MS - 1, 100, 101, 99, 100)
+      bar(0, 100, 101, 99, 100)
     ],
     asOfMs,
     rules: TEST_PATTERN_RULES
   });
   assert.equal(overlapping.status, "INVALID_INPUT");
   assert.equal(overlapping.reason, "DUPLICATE_OR_OVERLAPPING_CANDLES");
+});
+
+test("5m and 1h candles must begin on their declared interval boundary", () => {
+  const fiveMinuteMisaligned = detectCandlePatterns({
+    candles: [bar(1, 100, 101, 99, 100)],
+    asOfMs: FIVE_MINUTES_MS + 1,
+    rules: TEST_PATTERN_RULES
+  });
+  assert.equal(fiveMinuteMisaligned.status, "INVALID_INPUT");
+  assert.equal(fiveMinuteMisaligned.reason, "INVALID_CANDLE_TIME");
+
+  const hourlyMisaligned = detectCrtRangeEvents({
+    hourlyCandles: [bar(1, 105, 110, 100, 105)],
+    fiveMinuteCandles: crtFiveMinuteBars(),
+    asOfMs: 2 * ONE_HOUR_MS,
+    rules: TEST_CRT_RULES
+  });
+  assert.equal(hourlyMisaligned.status, "INVALID_INPUT");
+  assert.equal(hourlyMisaligned.reason, "HOURLY_INVALID_CANDLE_TIME");
+
+  const fiveMinuteCrtMisaligned = detectCrtRangeEvents({
+    hourlyCandles: [bar(0, 105, 110, 100, 105)],
+    fiveMinuteCandles: [bar(ONE_HOUR_MS + 1, 102, 104, 101, 103)],
+    asOfMs: 2 * ONE_HOUR_MS,
+    rules: TEST_CRT_RULES
+  });
+  assert.equal(fiveMinuteCrtMisaligned.status, "INVALID_INPUT");
+  assert.equal(fiveMinuteCrtMisaligned.reason, "FIVE_MINUTE_INVALID_CANDLE_TIME");
 });
 
 function crtFiveMinuteBars({ secondSwingLow = 100, finalLow = 99.5, finalClose = 104, finalHigh = 105 } = {}) {

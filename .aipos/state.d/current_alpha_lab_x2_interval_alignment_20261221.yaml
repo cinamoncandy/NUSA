@@ -1,0 +1,19 @@
+current_alpha_lab_x2_interval_alignment_20261221:
+  work_order: WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3
+  status: LOCAL_SYNTHETIC_VALIDATED_PENDING_OFFICIAL_WIP_TRANSITION
+  branch: codex/wo-research-20261130-alpha-lab-x2-candle-detectors
+  pull_request: 3507
+  parent_sha: 6f996cd4563539815a13a003b7573ef7c2515995
+  change: "Reject candle start timestamps that are not aligned to their declared interval; cover 5m pattern, 5m CRT, and 1h CRT inputs."
+  validation:
+    baseline: "Exact parent accepted openTimeMs=1 for a closed 5m candle and returned READY."
+    focused_synthetic_tests: "PASS 17/17: node tests/alpha-lab-price-action-detectors.test.js"
+    syntax: PASS
+    diff_check: PASS
+    aipos_pnpm_wrapper: "BLOCKED: pnpm SQLite store could not open; registry fetch unavailable."
+    exact_head_ci: PENDING_PUBLICATION
+    independent_review: PENDING_SUCCESSOR_HEAD
+    economic_or_profitability_evidence: NONE
+    data_access: "Synthetic-only. No market or protected holdout data accessed."
+  next: "Preserve the local candidate. Publish only after the official WIP/Lease transition permits branch updates; then obtain exact-head CI and fresh independent review."
+  safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
