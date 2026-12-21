@@ -1,6 +1,7 @@
 id: WO-OPS-20261219-GITHUB-WIP-KEY-CONCORDANCE-PROBE
 title: "Owner-controlled read-only WIP/Lease key-state concordance probe"
-status: IN_PROGRESS
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA

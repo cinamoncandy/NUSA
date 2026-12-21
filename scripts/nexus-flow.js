@@ -5,8 +5,8 @@
  * NEXUS flow: one command to start a guarded run and one to execute each step, so the tools are not called by hand one by one.
  *
  *   node scripts/nexus-flow.js start --run <id> --wo <WO-id> --steps a,b,c [--tokens N] [--credits N] [--minutes N] [--retries N]
- *                                    [--stall-limit N] [--context-tokens N] (--lease-id <id> | --no-lease)
- *   node scripts/nexus-flow.js step  --run <id> --step <s> [--key <k>] [--lease-view <file>] -- <command> [args...]
+ *                                    [--stall-limit N] [--context-tokens N]
+ *   node scripts/nexus-flow.js step  --run <id> --step <s> [--key <k>] -- <command> [args...]
  *   node scripts/nexus-flow.js rebase --run <id> --reason <text>     (you edited your own scope files or committed: re-base the record; recorded in it)
  *   node scripts/nexus-flow.js report --run <id> [--append true]   (--append adds one measurement line to .aipos/nexus/measurements.jsonl)
  *
@@ -41,7 +41,7 @@ function parse(argv) {
   const flags = {};
   for (let i = 0; i < rest.length; i += 1) {
     const key = rest[i].replace(/^--/, "");
-    if (key === "no-lease") { flags[key] = true; continue; }
+    if (["no-lease", "lease-id", "lease-epoch", "lease-view"].includes(key)) throw new nexusRunRecord.NexusError("COORDINATION_LEASE_RETIRED");
     flags[key] = rest[i + 1]; i += 1;
   }
   return { name, flags, command };
@@ -60,7 +60,7 @@ function loadWorkOrder(root, id) {
 function start(flags, o) {
   const limits = Object.fromEntries(["tokens", "credits", "minutes", "retries"].filter((k) => flags[k] !== undefined).map((k) => [k, Number(flags[k])]));
   if (Object.keys(limits).length === 0) return { exit: 1, out: { ok: false, code: "USAGE", message: "give at least one of --tokens --credits --minutes --retries" } };
-  const initArgs = ["init", "--run", flags.run, "--wo", flags.wo, "--steps", flags.steps ?? "", "--guards", "budget,loop", ...(flags["no-lease"] ? ["--no-lease"] : ["--lease-id", flags["lease-id"] ?? ""])];
+  const initArgs = ["init", "--run", flags.run, "--wo", flags.wo, "--steps", flags.steps ?? "", "--guards", "budget,loop"];
   const init = nexusRun.run(initArgs, o);
   if (init.exit !== 0) return init;
   writeJson(runFile(o.root, flags.run, ".budget.json"), budgetLib.createLedger({ runId: flags.run, limits, now: o.now }));
@@ -87,7 +87,6 @@ function step(flags, command, o) {
   const missingGuards = ["budget", "loop"].filter((guard) => !record.guards.includes(guard));
   if (missingGuards.length > 0) return { exit: 2, out: { ok: false, ran: false, code: "FLOW_GUARDS_REQUIRED", missingGuards } };
   const beginArgs = ["begin", "--run", flags.run, "--step", flags.step, "--key", key];
-  if (flags["lease-view"] !== undefined) beginArgs.push("--lease-view", flags["lease-view"]);
   const begin = nexusRun.run(beginArgs, o);
   if (begin.exit !== 0 || begin.out.action !== "RUN") return { exit: begin.exit, out: { ...begin.out, ran: false } };
   const started = Date.now();
@@ -146,9 +145,12 @@ function main(argv, opts = {}) {
     git: opts.git ?? ((args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim()),
     exec: opts.exec ?? ((cmd, args) => spawnSync(cmd, args, { cwd: root, stdio: ["ignore", "inherit", "inherit"] })),
   };
-  const { name, flags, command } = parse(argv);
-  if (!/^[a-z0-9][a-z0-9-]{2,63}$/.test(flags.run ?? "")) return { exit: 1, out: { ok: false, code: "USAGE", message: "--run <id>" } };
+  let name;
   try {
+    const parsed = parse(argv);
+    name = parsed.name;
+    const { flags, command } = parsed;
+    if (!/^[a-z0-9][a-z0-9-]{2,63}$/.test(flags.run ?? "")) return { exit: 1, out: { ok: false, code: "USAGE", message: "--run <id>" } };
     if (name === "start") return start(flags, o);
     if (name === "step") return step(flags, command, o);
     if (name === "report") return report(flags, o);

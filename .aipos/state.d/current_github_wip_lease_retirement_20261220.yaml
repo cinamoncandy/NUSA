@@ -1,0 +1,12 @@
+current_github_wip_lease_retirement_20261220:
+  work_order: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
+  status: IN_PROGRESS
+  branch: codex/wip-lease-decommission-20261220
+  base_commit: 2ef1a310e764a6fcd05101f12c5b24843b8c3a8c
+  owner_approval: "2026-12-20: OWNER directed central encrypted WIP/Lease retirement and a code candidate with existing protections retained until exact-head CI, independent verification, Audit and Release."
+  scope: "Retire only repository-coordination WIP/Lease workflow, tooling and NEXUS Lease attestation. Preserve PAPER writer lease, Risk, Canonical TradePermission, protected main, CI, independent Validator, Audit and Release."
+  validation: "Local regressions and repository validators passed. Exact-head GitHub CI PASS at a34982ed076df1b40b67968a421cdb01af15fae7 (run 50692736930); PAPER runtime evidence PASS (run 50692737934); restricted LIVE guard/rehearsal/readiness and read-only broker checks PASS. Automatic review run 50679459996 refused the 236799-byte diff at its 150000-byte cap; separate non-author static review returned PASS_WITH_NOTES, with no code findings. Formal external review remains pending."
+  official_transition: PENDING_AUDIT_RELEASE
+  blocker: "Current GitHub settings, secrets and coordination refs were not accessed or changed; cleanup remains after formal transition approval."
+  next: "Keep PR #3664 Draft pending owner-designated formal review. Since this status-record change creates a new HEAD, rerun exact-head CI before review/transition; resolve any findings and obtain independent Validator, Audit and Release. Do not change GitHub settings, secrets, coordination refs or PAPER writer lease before the authorized transition."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

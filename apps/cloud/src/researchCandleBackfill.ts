@@ -69,6 +69,7 @@ export interface BackfillStore {
   hasMaterialCoverage?: (market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string) => boolean;
   /** Optional: still-bounded runs of closes the exchange itself showed as having no candle (see ResearchCandleAbsence). */
   listAbsence?: (market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number) => readonly ResearchCandleAbsence[];
+  latestCloseTime?: (market: string, intervalMs: number) => number | undefined;
   appendWithMaterial?: (market: string, intervalMs: number, candles: readonly StoredResearchCandle[], material: { readonly source: string; readonly sourceFingerprint: string; readonly evidenceFingerprintSha256: string; readonly missingBuckets: number; readonly incompleteBuckets: number; readonly rejectedObservations: number }) => number;
   /** Optional: record an exchange-confirmed absence run (both bounds must be stored; the store rejects otherwise). */
   recordAbsence?: (absence: { readonly market: string; readonly intervalMs: number; readonly firstAbsentCloseMs: number; readonly lastAbsentCloseMs: number; readonly beforeCloseMs: number; readonly afterCloseMs: number; readonly evidenceFingerprintSha256: string; readonly observedAt: string }) => boolean;
@@ -141,6 +142,41 @@ export function everyMinuteAccountedFor(candles: readonly StoredResearchCandle[]
   return true;
 }
 
+/** Pure: the runs of minute closes in [fromClose, toClose] that are neither a stored candle nor inside an absence run (what everyMinuteAccountedFor rejects). */
+export function unaccountedRuns(candles: readonly StoredResearchCandle[], absences: readonly Pick<ResearchCandleAbsence, "firstAbsentCloseMs" | "lastAbsentCloseMs">[], fromClose: number, toClose: number): readonly { readonly firstCloseMs: number; readonly lastCloseMs: number }[] {
+  const runs = [...absences].sort((a, b) => a.firstAbsentCloseMs - b.firstAbsentCloseMs);
+  const out: { firstCloseMs: number; lastCloseMs: number }[] = [];
+  let candleIndex = 0; let runIndex = 0;
+  for (let close = fromClose; close <= toClose; close += MINUTE_MS) {
+    while (candleIndex < candles.length && candles[candleIndex]!.closeTimeMs < close) candleIndex += 1;
+    if (candleIndex < candles.length && candles[candleIndex]!.closeTimeMs === close) continue;
+    while (runIndex < runs.length && runs[runIndex]!.lastAbsentCloseMs < close) runIndex += 1;
+    if (runIndex < runs.length && runs[runIndex]!.firstAbsentCloseMs <= close) continue;
+    const last = out.at(-1);
+    if (last != null && last.lastCloseMs === close - MINUTE_MS) last.lastCloseMs = close; else out.push({ firstCloseMs: close, lastCloseMs: close });
+  }
+  return Object.freeze(out.map((run) => Object.freeze(run)));
+}
+
+/** One short log fragment: how many unaccounted runs, the oldest, the newest and the longest (UTC, minute precision). */
+export function describeUnaccounted(runs: readonly { readonly firstCloseMs: number; readonly lastCloseMs: number }[]): string {
+  if (runs.length === 0) return "runs=0";
+  const at = (ms: number): string => new Date(ms).toISOString().slice(5, 16).replace("T", " ");
+  const len = (run: { firstCloseMs: number; lastCloseMs: number }): number => (run.lastCloseMs - run.firstCloseMs) / MINUTE_MS + 1;
+  const longest = runs.reduce((best, run) => (len(run) > len(best) ? run : best), runs[0]!);
+  const oldest = runs[0]!; const newest = runs.at(-1)!;
+  return `runs=${runs.length} oldest=${at(oldest.firstCloseMs)}+${len(oldest)} newest=${at(newest.firstCloseMs)}+${len(newest)} longest=${at(longest.firstCloseMs)}+${len(longest)}`;
+}
+
+/**
+ * The proof covers the window up to the newest stored minute when that is at most this old. The live collector stores closed minutes with a lag, and a quiet
+ * market has no candle after its last trade, so the minutes just before the call's clock can be neither stored nor provable as absent (an absence run needs a
+ * stored candle after it). Host lines on 2026-12-21 showed exactly that: one unaccounted run of 6 to 21 minutes at the newest edge for every market, no
+ * older gap, so the proof failed on every boot and each boot paged 300 pages per market. A newer edge belongs to the collector and the gap fill. An edge
+ * older than this stays unproven, so a stopped collector still reads INCOMPLETE.
+ */
+export const PROOF_TRAILING_GRACE_MS = 60 * MINUTE_MS;
+
 /** Pages between full-window receipt proofs while paging (the proof also runs on the page that reaches the goal). */
 export const RECEIPT_CHECK_EVERY_PAGES = 20;
 
@@ -160,6 +196,9 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   let pages = 0;
   let cursor: string | undefined;
   let cursorStartMs: number | undefined;
+  let absenceRecorded = 0;
+  let holesFilled = 0;
+  const absenceStats = { seen: 0, inserted: 0, duplicate: 0, notBounded: 0, conflict: 0, outsideWindow: 0 };
   let receiptDetail: string | undefined;
   const result = (status: BackfillResult["status"], errorCode?: string): BackfillResult => {
     const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS));
@@ -167,20 +206,36 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   };
   const targetStart = goal + MINUTE_MS;
   const reached = (): boolean => { const earliest = readStore(() => store.earliestCloseTime(market, MINUTE_MS)); return earliest !== undefined && earliest <= targetStart; };
-  const expectedCandles = (anchor - targetStart) / MINUTE_MS + 1;
+  const proofEnd = (): number => {
+    const newest = store.latestCloseTime == null ? undefined : readStore(() => store.latestCloseTime!(market, MINUTE_MS));
+    if (newest === undefined || newest >= anchor || newest < targetStart || newest < anchor - PROOF_TRAILING_GRACE_MS) return anchor;
+    return newest;
+  };
+  let lastProofEnd = anchor;
   const receiptsComplete = (): boolean => {
     if (store.read == null || store.hasMaterialCoverage == null) { receiptDetail = "store=NO_READ_OR_COVERAGE"; return false; }
     // Measurement label (2026-12-15): this check reads up to 45 days of rows and then proves the material coverage over the same window; both
     // are timed under RESEARCH_RECEIPT_VERIFY so /health shows whether they are the long reads. Behaviour is unchanged.
     const verifyRead = <T>(work: () => T): T => input.eventLoopWorkTracker == null ? work() : input.eventLoopWorkTracker.withSynchronousWork("RESEARCH_RECEIPT_VERIFY", work);
-    const candles = verifyRead(() => store.read!(market, MINUTE_MS, targetStart, anchor));
+    const end = proofEnd();
+    lastProofEnd = end;
+    const expectedCandles = (end - targetStart) / MINUTE_MS + 1;
+    const trailing = `trailingMinutes=${(anchor - end) / MINUTE_MS}`;
+    const candles = verifyRead(() => store.read!(market, MINUTE_MS, targetStart, end));
     const everyMinuteStored = candles.length === expectedCandles && candles.every((candle, index) => candle.closeTimeMs === targetStart + index * MINUTE_MS);
     // A minute the exchange has no candle for (nobody traded) can never be stored. Before 2026-12-19 any such minute made this proof fail for good, so a
     // market with a single quiet minute in the 45 days never completed and every restart paged through the whole window again (about 500 s of event loop,
     // 1,600 requests). A minute counts as accounted for when it is stored or lies inside a still-bounded, exchange-confirmed absence run.
-    if (!everyMinuteStored && !(store.listAbsence != null && everyMinuteAccountedFor(candles, verifyRead(() => store.listAbsence!(market, MINUTE_MS, targetStart, anchor)), targetStart, anchor))) { receiptDetail = `minutes=UNACCOUNTED stored=${candles.length}/${expectedCandles}`; return false; }
-    const covered = verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
-    receiptDetail = covered ? undefined : `minutes=ACCOUNTED receipts=MISSING stored=${candles.length}/${expectedCandles}`;
+    if (!everyMinuteStored) {
+      const absences = store.listAbsence == null ? [] : verifyRead(() => store.listAbsence!(market, MINUTE_MS, targetStart, end));
+      if (!everyMinuteAccountedFor(candles, absences, targetStart, end)) {
+        const a = absenceStats;
+        receiptDetail = `minutes=UNACCOUNTED stored=${candles.length}/${expectedCandles} absenceRecorded=${absenceRecorded} holesFilled=${holesFilled} absenceRuns=${a.seen}/${a.inserted}/${a.duplicate}/${a.notBounded}/${a.conflict}/${a.outsideWindow} ${describeUnaccounted(unaccountedRuns(candles, absences, targetStart, end))} ${trailing}`;
+        return false;
+      }
+    }
+    const covered = verifyRead(() => store.hasMaterialCoverage!(market, MINUTE_MS, targetStart, end, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    receiptDetail = covered ? undefined : `minutes=ACCOUNTED receipts=MISSING stored=${candles.length}/${expectedCandles} ${trailing}`;
     return covered;
   };
   if (reached() && receiptsComplete()) return result("COMPLETE");
@@ -190,7 +245,7 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
   // the whole window (323 requests per market per attempt, up to four attempts per boot) cannot change the outcome. The proof itself is untouched: the result
   // stays INCOMPLETE, never COMPLETE, and any uncovered row that could still be receipted keeps the walk.
   if (reached() && receiptDetail?.startsWith("minutes=ACCOUNTED") === true && store.receiptGaps != null) {
-    const gaps = readStore(() => store.receiptGaps!(market, MINUTE_MS, targetStart, anchor, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
+    const gaps = readStore(() => store.receiptGaps!(market, MINUTE_MS, targetStart, lastProofEnd, "UPBIT_PUBLIC_CANDLES", UPBIT_CANDLE_SOURCE_FINGERPRINT));
     if (gaps.uncovered > 0 && gaps.uncovered === gaps.uncoveredWithoutVolume) {
       receiptDetail = `minutes=ACCOUNTED receipts=LIVE_ROWS_ONLY liveRowsWithoutReceipt=${gaps.uncoveredWithoutVolume}`;
       return result("INCOMPLETE", LIVE_ROWS_NOT_SOURCE_VERIFIABLE);
@@ -214,10 +269,15 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
     try {
       // Existing rows are only re-recorded as material after appendWithMaterial proves their exact content matches the fetched source page.
       const ceiling = readStore(() => store.earliestCloseTime(market, MINUTE_MS)) ?? Number.POSITIVE_INFINITY;
+      // 2026-12-21: a minute the exchange has and the store lacks, older than the newest stored close, is a hole (a restart or feed gap the live collector
+      // skipped). The recent gap fill only repairs its own window, so older holes stayed UNACCOUNTED for good. The check below is the gap fill's: no row exists
+      // for the key (read in the same synchronous step as the append), and the minute is older than the newest stored one, so it cannot race the collector.
+      const latestStored = store.latestCloseTime == null ? Number.NEGATIVE_INFINITY : readStore(() => store.latestCloseTime!(market, MINUTE_MS)) ?? Number.NEGATIVE_INFINITY;
       const pageCandles = parsed.candles.filter((candle) => candle.closeTimeMs >= targetStart && candle.closeTimeMs <= anchor);
       const existing = store.read == null || pageCandles.length === 0 ? new Map<number, StoredResearchCandle>() : new Map(pageRead(() => store.read!(market, MINUTE_MS, pageCandles[0]!.closeTimeMs, pageCandles.at(-1)!.closeTimeMs)).map((candle) => [candle.closeTimeMs, candle]));
       const eligible = pageCandles.filter((candle) => {
         const prior = existing.get(candle.closeTimeMs);
+        if (prior == null && candle.closeTimeMs >= ceiling && candle.closeTimeMs < latestStored) { holesFilled += 1; return true; }
         return candle.closeTimeMs < ceiling || (prior != null && prior.open === candle.open && prior.high === candle.high && prior.low === candle.low && prior.close === candle.close && prior.volume === candle.volume);
       });
       if (store.appendWithMaterial == null) {
@@ -242,14 +302,16 @@ export async function backfillMarket(input: BackfillInput): Promise<BackfillResu
         for (const run of runs) {
           const firstAbsentCloseMs = run.beforeCloseMs + MINUTE_MS;
           const lastAbsentCloseMs = run.afterCloseMs - MINUTE_MS;
-          if (firstAbsentCloseMs < targetStart || lastAbsentCloseMs > anchor) continue;
+          absenceStats.seen += 1;
+          if (firstAbsentCloseMs < targetStart || lastAbsentCloseMs > anchor) { absenceStats.outsideWindow += 1; continue; }
           const absence = { market, intervalMs: MINUTE_MS, firstAbsentCloseMs, lastAbsentCloseMs, beforeCloseMs: run.beforeCloseMs, afterCloseMs: run.afterCloseMs, evidenceFingerprintSha256, observedAt };
           try {
-            if (input.eventLoopWorkTracker == null) store.recordAbsence(absence);
-            else input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", () => store.recordAbsence!(absence));
+            const inserted = input.eventLoopWorkTracker == null ? store.recordAbsence(absence) : input.eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", () => store.recordAbsence!(absence));
+            if (inserted) { absenceRecorded += (lastAbsentCloseMs - firstAbsentCloseMs) / MINUTE_MS + 1; absenceStats.inserted += 1; } else absenceStats.duplicate += 1;
           } catch (error) {
             const code = (error as { code?: unknown })?.code;
             if (code !== "ABSENCE_NOT_BOUNDED" && code !== "ABSENCE_CONFLICT") throw error;
+            if (code === "ABSENCE_NOT_BOUNDED") absenceStats.notBounded += 1; else absenceStats.conflict += 1;
           }
         }
       }
