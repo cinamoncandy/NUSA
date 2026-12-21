@@ -30,6 +30,7 @@ import { readPreviousRuntimeFailure, recordRuntimeFailure } from "./runtimeFailu
 import { paperExecutionObservedAt } from "./paperExecutionObservation";
 import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudReadinessSnapshot } from "./server";
 import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
+import { MarketStructureRefresher, MarketStructureTickerStore } from "./marketStructureTicker";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
@@ -1078,6 +1079,9 @@ export function startCloudRuntime(
     return Object.freeze({ schemaVersion: 1, status, ...(result.reason ? { reason: result.reason } : {}), ...(order ? { order } : {}), ...(status === "FILLED" ? { snapshot } : {}), liveAuthority: "NONE", productionMutationAllowed: false });
   };
 
+  // Optional and OFF by default: one public GET per minute for the screen-only market structure projection. Read-only, no authority.
+  const marketStructureStore = env.NUSA_MARKET_STRUCTURE === "1" ? new MarketStructureTickerStore() : undefined;
+  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore);
   const handle = startCloudDashboardServer({
     port: config.port,
     // The PAPER loop runs off a persistent ticker subscription, so its liveness is only visible
@@ -1143,12 +1147,14 @@ export function startCloudRuntime(
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
     loadAlphaLabStatus: loadAlphaLabStatusFromRepository,
+    ...(marketStructureStore == null ? {} : { loadMarketStructure: () => marketStructureStore.snapshot() }),
     submitPaperOrder,
     investmentAllocationSettings
   });
   process.stdout.write(`[cloud-runtime] listening on ${handle.host}:${handle.port}\n`);
   // Display only: evaluate the learning-pipeline alarm once a minute even when nobody reads /health.
   const pipelineAlarmTimer = setInterval(() => { handle.observeLearningPipeline(); }, 60_000);
+  marketStructureRefresher?.start();
   pipelineAlarmTimer.unref?.();
   // Display only, off unless the server owner sets NUSA_HEALTH_EXPORT_URL and a write-only NUSA_HEALTH_EXPORT_TOKEN:
   // appends this process's own public /health (nothing more) to an external append-only store. Never read back.
@@ -1184,7 +1190,7 @@ export function startCloudRuntime(
     inspectPaperRealizedPeriodForMixedBinding: (periodId) => requirePaperRealizedPeriodProducer().inspectOpenPeriodForMixedBinding(periodId),
     nextPaperRealizedPeriodIndex: () => requirePaperRealizedPeriodProducer().nextPeriodIndex(),
     listPaperRealizedPeriods: () => requirePaperRealizedPeriodProducer().listRealizedPeriods(),
-    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
+    stop: async () => { try { clearInterval(pipelineAlarmTimer); marketStructureRefresher?.stop(); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
   };
 }
 

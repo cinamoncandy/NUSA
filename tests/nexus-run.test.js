@@ -14,13 +14,20 @@ const T0 = 1_800_000_000_000;
 const files = { "a.txt": "one", "b.txt": "two" };
 const read = (f) => (Object.hasOwn(files, f) ? files[f] : null);
 const digest = () => nexus.scopeDigestOf(["a.txt", "b.txt"], read);
-const leaseView = (over = {}) => ({ observedAt: T0, epoch: undefined, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + 3_600_000 }], ...over });
 const make = (over = {}) => nexus.createRun({
   runId: "run-one", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.txt", "b.txt"], scopeDigest: digest(),
-  lease: { leaseId: "L1" }, steps: ["merge", "release", "measure"], now: T0, ...over,
+  steps: ["merge", "release", "measure"], now: T0, ...over,
 });
-const ctx = (over = {}) => ({ head: HEAD, scopeDigest: digest(), now: T0 + 1000, leaseView: leaseView({ observedAt: T0 + 1000 }), ...over });
+const ctx = (over = {}) => ({ head: HEAD, branch: "claude/x", scopeDigest: digest(), now: T0 + 1000, ...over });
 const codeOf = (fn) => { try { fn(); } catch (e) { return e.code; } return null; };
+
+function legacyRecord(lease) {
+  const current = make();
+  const { checksum, ...base } = current;
+  const legacy = { ...base, schemaVersion: 1, lease, checksum: "" };
+  legacy.checksum = nexus.checksumOf(legacy);
+  return legacy;
+}
 
 test("a fresh record round-trips and a clean context may resume", () => {
   const record = make();
@@ -45,9 +52,18 @@ test("HEAD, scope content and checkpoint age must all still match", () => {
   files["b.txt"] = "changed";
   assert.deepEqual(nexus.verifyResume(record, ctx({ scopeDigest: digest() })).reasons, ["SCOPE_CHANGED"]);
   files["b.txt"] = "two";
-  const stale = nexus.verifyResume(record, ctx({ now: T0 + nexus.DEFAULT_MAX_AGE_MS + 1, leaseView: leaseView({ observedAt: T0 + nexus.DEFAULT_MAX_AGE_MS + 1, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + nexus.DEFAULT_MAX_AGE_MS + 3_600_000 }] }) }));
+  const stale = nexus.verifyResume(record, ctx({ now: T0 + nexus.DEFAULT_MAX_AGE_MS + 1 }));
   assert.deepEqual(stale.reasons, ["CHECKPOINT_STALE"]);
   assert.deepEqual(nexus.verifyResume(record, ctx({ now: T0 - 1 })).reasons, ["CHECKPOINT_STALE"], "a clock before the record is refused too");
+});
+
+test("resume requires an explicit matching branch", () => {
+  const record = make();
+  const missingBranch = ctx();
+  delete missingBranch.branch;
+  assert.deepEqual(nexus.verifyResume(record, missingBranch), { ok: false, reasons: ["BRANCH_MISMATCH"] });
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: null })), { ok: false, reasons: ["BRANCH_MISMATCH"] });
+  assert.deepEqual(nexus.verifyResume(record, ctx({ branch: "codex/other" })), { ok: false, reasons: ["BRANCH_MISMATCH"] });
 });
 
 test("scope digest changes when a scope file is created or deleted", () => {
@@ -58,16 +74,12 @@ test("scope digest changes when a scope file is created or deleted", () => {
   assert.notEqual(before, after);
 });
 
-test("lease loss fails closed in every form", () => {
-  const record = make();
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: null })).reasons, ["LEASE_UNVERIFIED"]);
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: { observedAt: T0 + 1000 } })).reasons, ["LEASE_UNVERIFIED"]);
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [] }) })).reasons, ["LEASE_LOST"]);
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-OTHER", branch: "claude/x", expiresAt: T0 + 3_600_000 }] }) })).reasons, ["LEASE_LOST"], "a lease for another work item is not ours");
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "claude/x", expiresAt: T0 + 30_000 }] }) })).reasons, ["LEASE_EXPIRED"], "less than a minute left is treated as expired");
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 - 10 * 60_000 }) })).reasons, ["LEASE_VIEW_STALE"]);
-  assert.deepEqual(nexus.verifyResume(record, ctx({ leaseView: leaseView({ observedAt: T0 + 1000, epoch: "e2" }) })).reasons, ["LEASE_EPOCH_CHANGED"], "a recovered or migrated lease state is a different epoch");
-  assert.equal(nexus.verifyResume(make({ lease: null }), ctx({ leaseView: null })).ok, true, "a run that declares no lease (read-only work) needs none");
+test("legacy read-only checkpoints migrate, while any checkpoint carrying an old Lease is refused", () => {
+  const readOnly = nexus.parseRecord(JSON.stringify(legacyRecord(null)));
+  assert.equal(readOnly.schemaVersion, 2);
+  assert.equal(Object.hasOwn(readOnly, "lease"), false);
+  const legacyLeased = legacyRecord({ leaseId: "L1", epoch: null });
+  assert.equal(codeOf(() => nexus.parseRecord(JSON.stringify(legacyLeased))), "LEGACY_LEASE_RUN_REQUIRES_RESTART");
 });
 
 test("a completed step is skipped on repeat, never executed twice, and a different key is refused", () => {
@@ -125,7 +137,7 @@ test("handoff to another agent: the packet names the next step and the receiver 
   assert.deepEqual(packet.next, { stepId: "release", status: "PENDING", attempts: 0 });
   assert.deepEqual(packet.done, ["merge"]);
   assert.equal(packet.checksum, handed.checksum);
-  assert.equal(JSON.stringify(packet).includes("expiresAt"), false, "no lease detail or secret travels in the packet");
+  assert.equal(Object.hasOwn(packet.record, "lease"), false, "retired coordination lease data is absent from handoff packets");
   assert.equal(handed.handoffs.length, 1);
   // The receiving agent reads the sealed record, then must pass its own gate.
   const received = nexus.parseRecord(JSON.stringify(handed));
@@ -165,7 +177,7 @@ function sandbox() {
 test("CLI: a step left in flight (crash) blocks a repeat until reconciled, then the side effect is skipped", () => {
   const { root, cli } = sandbox();
   try {
-    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release,measure", "--no-lease"]).exit, 0);
+    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release,measure"]).exit, 0);
     assert.equal(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]).out.action, "RUN");
     // The process performing the side effect dies before `complete`: only the IN_PROGRESS record is on disk.
     const again = cli(["begin", "--run", "demo-run", "--step", "release", "--key", "sha-1"]);
@@ -180,7 +192,7 @@ test("CLI: a step left in flight (crash) blocks a repeat until reconciled, then 
 test("CLI: a moved HEAD, a changed scope file and a corrupted record are all refused", () => {
   const { root, state, cli } = sandbox();
   try {
-    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]);
     assert.equal(cli(["verify", "--run", "demo-run"]).exit, 0);
     fs.writeFileSync(path.join(root, "src.txt"), "v2");
     assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["SCOPE_CHANGED"]);
@@ -194,16 +206,12 @@ test("CLI: a moved HEAD, a changed scope file and a corrupted record are all ref
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("CLI: lease required but not supplied fails closed; a matching lease view passes; a leftover lock is never broken", () => {
+test("CLI refuses retired coordination-lease flags and still never breaks a leftover lock", () => {
   const { root, cli } = sandbox();
   try {
-    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--lease-id", "L1"]);
-    assert.deepEqual(cli(["verify", "--run", "demo-run"]).out.reasons, ["LEASE_UNVERIFIED"]);
-    const view = path.join(root, "lease.json");
-    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch: "claude/demo", expiresAt: Date.now() + 3_600_000 }] }));
-    assert.equal(cli(["verify", "--run", "demo-run", "--lease-view", view]).exit, 0);
-    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [] }));
-    assert.deepEqual(cli(["begin", "--run", "demo-run", "--step", "release", "--key", "k", "--lease-view", view]).out.reasons, ["LEASE_LOST"]);
+    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--lease-id", "L1"]).out.code, "COORDINATION_LEASE_RETIRED");
+    assert.equal(cli(["verify", "--run", "demo-run", "--lease-view", path.join(root, "lease.json")]).out.code, "COORDINATION_LEASE_RETIRED");
+    assert.equal(cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]).exit, 0);
     fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.json.lock"), "");
     assert.equal(cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]).out.code, "RUN_LOCKED");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -212,7 +220,7 @@ test("CLI: lease required but not supplied fails closed; a matching lease view p
 test("CLI: handoff writes a packet another agent can verify against the sealed record", () => {
   const { root, cli } = sandbox();
   try {
-    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]);
     const handed = cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
     assert.equal(handed.exit, 0);
     const packet = JSON.parse(fs.readFileSync(path.join(root, handed.out.packet), "utf8"));
@@ -258,7 +266,7 @@ test("CLI: begin is refused when the run budget says STOP or the ledger is corru
   const budget = require("../scripts/lib/nexus-budget");
   const { root, cli } = sandbox();
   try {
-    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]);
     const file = path.join(root, ".aipos/runs/demo-run.budget.json");
     const ledger = budget.createLedger({ runId: "demo-run", limits: { tokens: 100 }, now: Date.now() });
     fs.writeFileSync(file, JSON.stringify(budget.charge(ledger, { tokens: 100 })));
@@ -274,7 +282,7 @@ test("CLI: begin is refused when the loop guard says STOP", () => {
   const loop = require("../scripts/lib/nexus-loop");
   const { root, cli } = sandbox();
   try {
-    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]);
     let state = loop.createLoop({ runId: "demo-run", now: Date.now() });
     for (let i = 0; i < 3; i += 1) state = loop.record(state, { workspace: "a".repeat(16), outcome: "TEST_FAILED" }, Date.now());
     fs.writeFileSync(path.join(root, ".aipos/runs/demo-run.loop.json"), JSON.stringify(state));
@@ -287,20 +295,22 @@ test("rebase does not weaken handoff: a receiver whose world differs is still re
   const done = nexus.completeStep(record, { stepId: "merge", key: "k1", now: T0 + 20 });
   const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "codex/continue", scopeDigest: digest(), reason: "committed my own work", now: T0 + 30 });
   assert.deepEqual([moved.head, moved.branch, moved.rebases[0].headBefore, moved.rebases[0].branchBefore, moved.rebases[0].branchAfter, moved.rebases.length], [HEAD2, "codex/continue", HEAD, "claude/x", "codex/continue", 1]);
-  const newHolderLease = leaseView({ observedAt: T0 + 1000, leases: [{ leaseId: "L1", workItem: "WO-X", branch: "codex/continue", expiresAt: T0 + 3_600_000 }] });
-  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue", leaseView: newHolderLease })), { ok: true, reasons: [] }, "after a recorded rebase the receiver on its own branch, holding the lease there, passes the gate");
-  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue" })).reasons, ["LEASE_LOST"], "a lease still bound to the old branch is not carried over");
-  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "claude/x" })).reasons.sort(), ["BRANCH_MISMATCH", "LEASE_LOST"], "an agent still on the old branch is refused on both counts");
-  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons, ["HEAD_MISMATCH", "LEASE_LOST"], "an agent on the old HEAD is not let through (and the lease is still bound to the old branch)");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "codex/continue" })), { ok: true, reasons: [] }, "the holder passes only when the recorded HEAD, branch and scope match");
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD2, branch: "claude/x" })).reasons, ["BRANCH_MISMATCH"]);
+  assert.deepEqual(nexus.verifyResume(moved, ctx({ head: HEAD })).reasons.sort(), ["BRANCH_MISMATCH", "HEAD_MISMATCH"]);
   const { packet } = nexus.recordHandoff(moved, { from: "claude", to: "codex", now: T0 + 40 });
   assert.equal(nexus.acceptPacket(JSON.stringify(packet), null).record.rebases.length, 1);
   assert.equal(codeOf(() => nexus.rebaseRun(nexus.beginStep(make(), { stepId: "merge", key: "k", now: T0 + 1 }).record, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "nope nope", now: T0 + 2 })), "REBASE_WHILE_IN_PROGRESS");
 });
 
+test("new records reject retired coordination-lease input", () => {
+  assert.equal(codeOf(() => nexus.createRun({ ...make(), lease: null })), "COORDINATION_LEASE_RETIRED");
+});
+
 test("CLI: accept imports a packet into a second checkout and does not let it act on a different HEAD", () => {
   const a = sandbox(); const b = sandbox();
   try {
-    a.cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]);
+    a.cli(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]);
     const handed = a.cli(["handoff", "--run", "demo-run", "--from", "claude", "--to", "codex"]);
     const packetFile = path.join(b.root, "incoming.json");
     fs.copyFileSync(path.join(a.root, handed.out.packet), packetFile);
@@ -331,7 +341,7 @@ test("CLI process: the record on disk survives a killed writer", { skip: process
     for (const f of ["scripts/nexus-run.js", "scripts/lib/nexus-run.js", "scripts/lib/nexus-budget.js", "scripts/lib/nexus-loop.js", "scripts/lib/nexus-seal.js", "scripts/lib/aipos-work-order-paths.js"]) fs.copyFileSync(path.join(__dirname, "..", f), path.join(root, f));
     fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(root, "node_modules"), "junction");
     const run = (args) => spawnSync(process.execPath, [path.join(root, "scripts/nexus-run.js"), ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
-    assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release", "--no-lease"]).status, 0);
+    assert.equal(run(["init", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "release"]).status, 0);
     assert.equal(JSON.parse(run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]).stdout).action, "RUN");
     const refused = run(["begin", "--run", "demo-run", "--step", "release", "--key", "k"]);
     assert.equal(refused.status, 2);
@@ -362,7 +372,7 @@ test("mock handoff across two real checkouts and processes", { skip: process.pla
     for (const d of [A, B]) fs.symlinkSync(path.join(__dirname, "..", "node_modules"), path.join(d, "node_modules"), "junction");
 
     // Sender: one step done, the next one started and then the sender "dies" (its outcome is unknown).
-    assert.equal(run(A, ["init", "--run", "mock-run", "--wo", "WO-T-1", "--steps", "merge,release,measure", "--no-lease"]).status, 0);
+    assert.equal(run(A, ["init", "--run", "mock-run", "--wo", "WO-T-1", "--steps", "merge,release,measure"]).status, 0);
     assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).out.action, "RUN");
     assert.equal(run(A, ["complete", "--run", "mock-run", "--step", "merge", "--key", "k-merge"]).status, 0);
     assert.equal(run(A, ["begin", "--run", "mock-run", "--step", "release", "--key", "k-release"]).out.action, "RUN");
@@ -395,7 +405,7 @@ test("mock handoff across two real checkouts and processes", { skip: process.pla
 });
 
 test("rebase invalidates completed validation evidence, so a receiver cannot treat a check on the old head as current (review finding on PR 3609)", () => {
-  const base = nexus.createRun({ runId: "demo-run", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.js"], scopeDigest: digest(), lease: null, retryBudget: 2, steps: ["implement", "exact-head-ci", "exact_head_ci", "custom-proof", "merge"], now: T0 });
+  const base = nexus.createRun({ runId: "demo-run", workItem: "WO-X", branch: "claude/x", head: HEAD, scope: ["a.js"], scopeDigest: digest(), retryBudget: 2, steps: ["implement", "exact-head-ci", "exact_head_ci", "custom-proof", "merge"], now: T0 });
   const step = (record, id, now) => nexus.completeStep(nexus.beginStep(record, { stepId: id, key: `k-${id}`, now }).record, { stepId: id, key: `k-${id}`, now: now + 1 });
   const done = step(step(step(step(base, "implement", T0 + 10), "exact-head-ci", T0 + 20), "exact_head_ci", T0 + 30), "custom-proof", T0 + 40);
   const moved = nexus.rebaseRun(done, { head: HEAD2, branch: "claude/x", scopeDigest: digest(), reason: "edited scoped source", now: T0 + 50 });

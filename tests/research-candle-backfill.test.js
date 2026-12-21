@@ -91,7 +91,7 @@ test("an empty upstream page cannot claim completion without full source-receipt
 
 test("an incomplete result says which half of the receipt proof failed", async () => {
   const empty = await run(newStore(), { fetchPage: async () => [] });
-  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+$/);
+  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+ absenceRecorded=\d+ holesFilled=\d+ absenceRuns=[\d\/]+ runs=1 oldest=.+ newest=.+ longest=.+$/);
   // Every minute is stored by the live collector, but with prices that differ from the exchange's, so no source receipt can be written for them.
   const store = newStore();
   const span = 3 * 3_600_000;
@@ -103,7 +103,7 @@ test("an incomplete result says which half of the receipt proof failed", async (
   assert.equal(result.status, "INCOMPLETE");
   assert.equal(result.errorCode, "SOURCE_RECEIPTS_INCOMPLETE");
   assert.equal(result.recorded, 0);
-  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+$/);
+  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+ trailingMinutes=\d+$/);
 });
 
 test("live-collected rows can never be receipted, so a history that already reaches the goal makes no request (and is still INCOMPLETE)", async () => {
@@ -491,4 +491,67 @@ test("backfill records quiet minutes as exchange-confirmed absence so the window
   const again = await run(store, { fetchPage: async () => { calls += 1; return []; } });
   assert.equal(again.status, "COMPLETE");
   assert.equal(calls, 0, "the next boot makes no request");
+});
+
+test("backfill fills an older hole the exchange has, so the window completes and the next boot makes no request", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  const first = await run(store, { fetchPage: ex.fetchPage });
+  assert.equal(first.status, "COMPLETE");
+  const victim = ANCHOR - 50 * M; // a restart gap: the row is missing, the exchange still has the candle
+  store.db?.connection?.prepare?.("DELETE FROM research_closed_candles WHERE close_time_ms = ?").run(victim);
+  assert.equal(store.read(MARKET, M, victim, victim).length, 0, "the hole exists");
+  const again = await run(store, { fetchPage: ex.fetchPage });
+  assert.equal(again.status, "COMPLETE", JSON.stringify(again));
+  assert.equal(store.read(MARKET, M, victim, victim).length, 1, "the hole is filled from the exchange page");
+  const third = []; const last = await run(store, { fetchPage: async (...args) => { third.push(args); return []; } });
+  assert.equal(last.status, "COMPLETE");
+  assert.equal(third.length, 0, "no request once the window is proven");
+});
+
+test("holes between live rows are filled from the exchange while the differing live rows stay untouched", async () => {
+  const store = newStore();
+  const live = [];
+  for (let i = 29; i >= 0; i -= 1) if (i !== 15) live.push({ closeTimeMs: ANCHOR - i * M, open: 5, high: 6, low: 4, close: 5.5 });
+  store.append(MARKET, M, live);
+  await run(store, { fetchPage: exchange(ANCHOR - 24 * 3_600_000).fetchPage });
+  const hole = store.read(MARKET, M, ANCHOR - 15 * M, ANCHOR - 15 * M);
+  assert.equal(hole.length, 1, "the hole between live rows is filled from the exchange");
+  assert.notEqual(hole[0].open, 5, "the filled row is the exchange candle");
+  const kept = store.read(MARKET, M, ANCHOR - 29 * M, ANCHOR).filter((c) => c.closeTimeMs !== ANCHOR - 15 * M);
+  assert.equal(kept.length, 29);
+  assert.ok(kept.every((c) => c.open === 5 && c.close === 5.5), "every differing live row is untouched");
+});
+
+test("unaccountedRuns lists exactly the minutes that are neither stored nor inside an absence run", () => {
+  const { unaccountedRuns, describeUnaccounted, everyMinuteAccountedFor } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+  const c = (k) => ({ closeTimeMs: k * M, open: 1, high: 2, low: 1, close: 1.5 });
+  const candles = [c(10), c(11), c(14), c(20)];
+  const absences = [{ firstAbsentCloseMs: 12 * M, lastAbsentCloseMs: 12 * M }];
+  const runs = unaccountedRuns(candles, absences, 10 * M, 20 * M);
+  assert.deepEqual(runs.map((r) => [r.firstCloseMs / M, r.lastCloseMs / M]), [[13, 13], [15, 19]]);
+  assert.equal(everyMinuteAccountedFor(candles, absences, 10 * M, 20 * M), false, "agrees with the proof");
+  assert.deepEqual(unaccountedRuns([c(10), c(11)], [], 10 * M, 11 * M), []);
+  assert.match(describeUnaccounted(runs), /^runs=2 oldest=\d\d-\d\d \d\d:\d\d\+1 newest=\d\d-\d\d \d\d:\d\d\+5 longest=\d\d-\d\d \d\d:\d\d\+5$/);
+  assert.equal(describeUnaccounted([]), "runs=0");
+});
+
+test("the proof ends at the newest stored minute when the collector lags by under an hour, so the next boot makes no request", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  // The first boot ran 6 minutes ago: everything up to then is stored and receipted, nothing newer is stored yet (collector lag).
+  assert.equal((await run(store, { fetchPage: ex.fetchPage, nowMs: NOW - 6 * M })).status, "COMPLETE");
+  const calls = [];
+  const again = await run(store, { fetchPage: async (...args) => { calls.push(args); return []; } });
+  assert.equal(again.status, "COMPLETE", JSON.stringify(again));
+  assert.equal(calls.length, 0, "no request: the window up to the newest stored minute is proven");
+});
+
+test("a collector that stopped more than an hour ago does not read as complete", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  assert.equal((await run(store, { fetchPage: ex.fetchPage, nowMs: NOW - 90 * M })).status, "COMPLETE");
+  const again = await run(store, { fetchPage: async () => [] });
+  assert.notEqual(again.status, "COMPLETE");
+  assert.match(String(again.receiptDetail), /trailingMinutes=0/, "beyond the grace the edge stays the call clock");
 });

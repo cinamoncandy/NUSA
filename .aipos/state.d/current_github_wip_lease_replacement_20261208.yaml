@@ -1,6 +1,7 @@
 current_github_wip_lease_replacement_20261208:
+  status: SUPERSEDED
+  superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
   work_order: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
-  status: MERGED_DISABLED_KEY_LOSS_RECOVERY_REQUIRED
   branch: codex/github-wip-lease-replacement-20261208
   pull_request: 3492
   implementation_commit: 19c53bfcbd12ff73ccd494f278c53cc14299b23a

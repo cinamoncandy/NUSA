@@ -1,6 +1,7 @@
 current_github_wip_key_concordance_probe_20261219:
+  status: SUPERSEDED
+  superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
   work_order: WO-OPS-20261219-GITHUB-WIP-KEY-CONCORDANCE-PROBE
-  status: IN_PROGRESS
   branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
   base_commit: 52386ad7152060974a1095d47dbbc466445ab0af
   pull_request: 3643

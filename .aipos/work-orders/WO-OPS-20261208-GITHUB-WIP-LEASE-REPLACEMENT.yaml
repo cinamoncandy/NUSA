@@ -1,6 +1,7 @@
 id: WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT
 title: "Owner-controlled GitHub-native WIP/Lease candidate"
-status: READY_FOR_REVIEW
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 priority: P0
 owner: codex
 recovery_implementer: "Codex is the sole active implementer per OWNER comment #7671046542, superseding Claude; no concurrent recovery edits are authorized. Expires 2026-12-14T10:33:21Z."
