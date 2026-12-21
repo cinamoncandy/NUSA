@@ -91,7 +91,7 @@ test("an empty upstream page cannot claim completion without full source-receipt
 
 test("an incomplete result says which half of the receipt proof failed", async () => {
   const empty = await run(newStore(), { fetchPage: async () => [] });
-  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+$/);
+  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+ absenceRecorded=\d+ holesFilled=\d+$/);
   // Every minute is stored by the live collector, but with prices that differ from the exchange's, so no source receipt can be written for them.
   const store = newStore();
   const span = 3 * 3_600_000;
@@ -491,4 +491,34 @@ test("backfill records quiet minutes as exchange-confirmed absence so the window
   const again = await run(store, { fetchPage: async () => { calls += 1; return []; } });
   assert.equal(again.status, "COMPLETE");
   assert.equal(calls, 0, "the next boot makes no request");
+});
+
+test("backfill fills an older hole the exchange has, so the window completes and the next boot makes no request", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  const first = await run(store, { fetchPage: ex.fetchPage });
+  assert.equal(first.status, "COMPLETE");
+  const victim = ANCHOR - 50 * M; // a restart gap: the row is missing, the exchange still has the candle
+  store.db?.connection?.prepare?.("DELETE FROM research_closed_candles WHERE close_time_ms = ?").run(victim);
+  assert.equal(store.read(MARKET, M, victim, victim).length, 0, "the hole exists");
+  const again = await run(store, { fetchPage: ex.fetchPage });
+  assert.equal(again.status, "COMPLETE", JSON.stringify(again));
+  assert.equal(store.read(MARKET, M, victim, victim).length, 1, "the hole is filled from the exchange page");
+  const third = []; const last = await run(store, { fetchPage: async (...args) => { third.push(args); return []; } });
+  assert.equal(last.status, "COMPLETE");
+  assert.equal(third.length, 0, "no request once the window is proven");
+});
+
+test("holes between live rows are filled from the exchange while the differing live rows stay untouched", async () => {
+  const store = newStore();
+  const live = [];
+  for (let i = 29; i >= 0; i -= 1) if (i !== 15) live.push({ closeTimeMs: ANCHOR - i * M, open: 5, high: 6, low: 4, close: 5.5 });
+  store.append(MARKET, M, live);
+  await run(store, { fetchPage: exchange(ANCHOR - 24 * 3_600_000).fetchPage });
+  const hole = store.read(MARKET, M, ANCHOR - 15 * M, ANCHOR - 15 * M);
+  assert.equal(hole.length, 1, "the hole between live rows is filled from the exchange");
+  assert.notEqual(hole[0].open, 5, "the filled row is the exchange candle");
+  const kept = store.read(MARKET, M, ANCHOR - 29 * M, ANCHOR).filter((c) => c.closeTimeMs !== ANCHOR - 15 * M);
+  assert.equal(kept.length, 29);
+  assert.ok(kept.every((c) => c.open === 5 && c.close === 5.5), "every differing live row is untouched");
 });

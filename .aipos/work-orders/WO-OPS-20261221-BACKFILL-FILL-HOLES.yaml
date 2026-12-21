@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261221-BACKFILL-FILL-HOLES
+title: "Backfill fills older holes the exchange has and logs what it recorded"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 해 (server work, check the effect of the backfill absence release)."
+evidence:
+  measured: "Read-only host diagnose 50710415585 on release 06403f339 (PR 3663 included) after the restart: all five markets still log SOURCE_RECEIPTS_INCOMPLETE minutes=UNACCOUNTED pages=301-323 recorded=0. PR 3663 therefore did not close the window. Gap fill lines show for example KRW-SOL missing=228 absentConfirmedInWindow=198 and KRW-NEAR fillableMissing=15: some missing minutes are exchange candles the store lacks (fillable), not quiet minutes."
+  hypothesis: "backfillMarket only writes candles older than the earliest stored close (the ceiling) or exact matches of stored rows, so a hole inside stored history that the exchange has is never written, and an absence run next to such a hole has an unstored bound. The window stays UNACCOUNTED and every boot repeats 300+ pages."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-candle-backfill.test.js
+change: "backfillMarket also writes an exchange candle when no row exists for its close and the close is older than the newest stored close (the gap fill rule, read and append in one synchronous step, so it cannot race the collector). The UNACCOUNTED detail gains absenceRecorded=N holesFilled=N so the next host line says what happened. Completion proof, request pacing and thresholds unchanged; existing rows are never overwritten."
+verification: "npx tsc; research-candle-backfill, research-backfill-depth, research-experiment-composition, research-gap-fill tests: 91 pass 0 fail, including new tests for a deleted row refilled from the exchange and for holes between differing live rows."
+prediction: "After the next owner host release, boot backfill lines show holesFilled>0 on the first boot and then COMPLETE or minutes=ACCOUNTED receipts=... with no 300-page walk on the following boot. Falsifiable: minutes=UNACCOUNTED persisting with holesFilled=0 and absenceRecorded=0 means the missing minutes are neither holes the exchange has nor quiet runs, and the cause is elsewhere."
+host_release: "Batch with the next owner host release."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research candle data only; no trading, risk or permission path touched."
