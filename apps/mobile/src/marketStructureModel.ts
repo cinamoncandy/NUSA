@@ -110,3 +110,36 @@ export function newMarketStructureReactionKeys(previous: MarketStructureViewStat
       .slice(0, MARKET_STRUCTURE_MAX_REACTIONS),
   );
 }
+
+/** KRW as a short Korean amount: 억원 from 100 million, otherwise 만원. Null for a value that is not a finite non-negative number. */
+export function formatKrwShort(valueKrw: number | null): string | null {
+  if (valueKrw == null || !Number.isFinite(valueKrw) || valueKrw < 0) return null;
+  if (valueKrw >= 1e8) return `${(valueKrw / 1e8).toFixed(valueKrw >= 1e10 ? 0 : 1)}억원`;
+  return `${Math.round(valueKrw / 1e4).toLocaleString("ko-KR")}만원`;
+}
+
+export interface MarketStructureChart {
+  /** Runs of consecutive known minutes as plot points. An unknown minute ends a run, so the line is never drawn through a gap. */
+  readonly runs: readonly (readonly { readonly x: number; readonly y: number }[])[];
+  readonly maxKrw: number;
+  readonly baselineY: number;
+  /** x of the newest minute, for the "now" marker; null when there are no minutes. */
+  readonly nowX: number | null;
+}
+/** Plots the minute series into a width x height box with `pad` pixels above and below. Pure; unknown minutes are gaps, not zeros. */
+export function buildMarketStructureChart(series: readonly MarketStructureSeriesPoint[], width: number, height: number, pad = 6): MarketStructureChart {
+  const n = series.length;
+  const baselineY = Math.max(pad, height - pad);
+  let maxKrw = 0;
+  for (const point of series) if (point.valueKrw != null && point.valueKrw > maxKrw) maxKrw = point.valueKrw;
+  const runs: { x: number; y: number }[][] = [];
+  let current: { x: number; y: number }[] | null = null;
+  series.forEach((point, index) => {
+    if (point.valueKrw == null) { current = null; return; }
+    const x = n <= 1 ? width / 2 : (index / (n - 1)) * width;
+    const y = maxKrw <= 0 ? baselineY : baselineY - (point.valueKrw / maxKrw) * (baselineY - pad);
+    if (current == null) { current = []; runs.push(current); }
+    current.push({ x, y });
+  });
+  return Object.freeze({ runs: Object.freeze(runs.map((run) => Object.freeze(run))), maxKrw, baselineY, nowX: n === 0 ? null : n <= 1 ? width / 2 : width });
+}
