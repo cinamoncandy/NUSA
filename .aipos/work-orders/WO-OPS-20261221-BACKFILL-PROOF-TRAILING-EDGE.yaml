@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261221-BACKFILL-PROOF-TRAILING-EDGE
+title: "Backfill proof ends at the newest stored minute when the collector lags by under an hour"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 해 (server work, find why the 45 day backfill never completes on the host)."
+evidence:
+  measured: "Read-only host diagnose 50730176154 on release 137f80eca (PR 3666 logging): for all five markets the UNACCOUNTED proof lists exactly one unaccounted run and it sits at the newest edge of the window, for example ETH runs=1 oldest=12-21 04:31+6, SOL 04:32+6, NEAR 04:19+21 (UTC, the walk ended about 04:37). absenceRuns seen/inserted/duplicate = 154/0/154 (ETH), 855/0/854 (SOL), 3319/0/3311 (NEAR): every older quiet run is already recorded. absenceRecorded=0 holesFilled=0. So nothing older than the newest 6 to 21 minutes is unaccounted."
+  cause: "The proof covers [target start, the call clock]. The newest minutes are not stored yet (collector lag, or a quiet market with no candle after its last trade, where an absence run cannot be proven because it needs a stored candle after it). That edge is the collector's and the gap fill's, but the proof demanded it, so it failed on every boot and each boot paged 300+ pages per market. PR 3663 and 3665 were aimed at older minutes and changed nothing."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-candle-backfill.test.js
+change: "The full-window proof (read, absence list, accounting, material coverage, receipt gaps) ends at the newest stored close when that close is not older than PROOF_TRAILING_GRACE_MS (60 minutes) and not before the window start; otherwise it ends at the call clock as before. The log detail ends with trailingMinutes=N. A collector stopped for more than an hour still reads INCOMPLETE. Nothing else changes: writes, pacing, thresholds, the rule that every older minute is stored or absence-proven, and the receipt requirement."
+verification: "npx tsc; research-candle-backfill, research-backfill-depth, research-experiment-composition, research-gap-fill tests: 94 pass 0 fail. The new lag test fails on the previous code (INCOMPLETE) and passes with the change. A second new test shows a collector stopped 90 minutes ago stays INCOMPLETE."
+prediction: "After the next owner host release the boot lines show COMPLETE, or minutes=ACCOUNTED with receipts=LIVE_ROWS_ONLY and pages=0 (the guard from PR 3654), instead of a 300 page walk, and the research-backfill stall label disappears from the boot. Falsifiable: UNACCOUNTED with runs=1 and trailingMinutes=0 means the newest stored minute is older than an hour."
+host_release: "Needed to observe the effect; batch with the next server change."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research candle bookkeeping only. The proof is not loosened for any minute older than the newest stored one."
