@@ -91,7 +91,7 @@ test("an empty upstream page cannot claim completion without full source-receipt
 
 test("an incomplete result says which half of the receipt proof failed", async () => {
   const empty = await run(newStore(), { fetchPage: async () => [] });
-  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+ absenceRecorded=\d+ holesFilled=\d+$/);
+  assert.match(empty.receiptDetail, /^minutes=UNACCOUNTED stored=0\/\d+ absenceRecorded=\d+ holesFilled=\d+ absenceRuns=[\d\/]+ runs=1 oldest=.+ newest=.+ longest=.+$/);
   // Every minute is stored by the live collector, but with prices that differ from the exchange's, so no source receipt can be written for them.
   const store = newStore();
   const span = 3 * 3_600_000;
@@ -521,4 +521,17 @@ test("holes between live rows are filled from the exchange while the differing l
   const kept = store.read(MARKET, M, ANCHOR - 29 * M, ANCHOR).filter((c) => c.closeTimeMs !== ANCHOR - 15 * M);
   assert.equal(kept.length, 29);
   assert.ok(kept.every((c) => c.open === 5 && c.close === 5.5), "every differing live row is untouched");
+});
+
+test("unaccountedRuns lists exactly the minutes that are neither stored nor inside an absence run", () => {
+  const { unaccountedRuns, describeUnaccounted, everyMinuteAccountedFor } = require("../dist/apps/cloud/src/researchCandleBackfill.js");
+  const c = (k) => ({ closeTimeMs: k * M, open: 1, high: 2, low: 1, close: 1.5 });
+  const candles = [c(10), c(11), c(14), c(20)];
+  const absences = [{ firstAbsentCloseMs: 12 * M, lastAbsentCloseMs: 12 * M }];
+  const runs = unaccountedRuns(candles, absences, 10 * M, 20 * M);
+  assert.deepEqual(runs.map((r) => [r.firstCloseMs / M, r.lastCloseMs / M]), [[13, 13], [15, 19]]);
+  assert.equal(everyMinuteAccountedFor(candles, absences, 10 * M, 20 * M), false, "agrees with the proof");
+  assert.deepEqual(unaccountedRuns([c(10), c(11)], [], 10 * M, 11 * M), []);
+  assert.match(describeUnaccounted(runs), /^runs=2 oldest=\d\d-\d\d \d\d:\d\d\+1 newest=\d\d-\d\d \d\d:\d\d\+5 longest=\d\d-\d\d \d\d:\d\d\+5$/);
+  assert.equal(describeUnaccounted([]), "runs=0");
 });
