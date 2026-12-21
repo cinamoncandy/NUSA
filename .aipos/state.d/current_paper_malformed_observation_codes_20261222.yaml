@@ -1,0 +1,10 @@
+key: current_paper_malformed_observation_codes_20261222
+work_order: WO-PAPER-20261222-MALFORMED-OBSERVATION-CODES
+status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+base_sha: 4b10972880941e2b805feb4396612edf4c30cae9
+first_broken_transition: "untrusted market/quote identity -> PAPER observation validation -> bounded fail-closed evidence"
+reproduction: "Before the fix, market undefined and observedQuote.market undefined both returned ERROR with raw TypeError text in lastError; the execution spy confirmed no processTick call."
+implementation: "PaperAutoLearningRuntime now rejects non-object observation, non-string market, and non-object/non-string quote market with fixed PAPER input codes. Regression covers both malformed identities and no execution dispatch."
+validation: "pnpm exec tsc -p tsconfig.json PASS; focused observation test 5/5 PASS; PAPER flow suite 99/99 PASS when run with required localhost/child-process permission; preflight PASS (Node 24.22.3, YAML 1,115 files); AIPOS drift/provenance/conformance PASS. Exact-head CI pending."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
+next: "Run preflight, publish Draft PR, verify exact-head CI; independent review/Audit/Release remain separate."
