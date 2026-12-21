@@ -23,3 +23,10 @@ test("source pin: 지금 shows the panel only with a server address and not whil
   const app = read("apps/mobile/App.tsx");
   assert.match(app, /marketStructureBaseUrl=\{getConfiguredPaperEndpoint\(\) \?\? ""\} marketStructureCredentialProvider=\{credentialSession\.credentialProvider\}/);
 });
+
+test("source pin: the panel shows the signal line from the model only, with the testID, and never the word 기회", () => {
+  const panel = read("apps/mobile/src/marketStructurePanel.tsx");
+  assert.match(panel, /signalCandidatesLine\(state\.signals\)/);
+  assert.match(panel, /testID="market-structure-signals"/);
+  assert.doesNotMatch(panel, /기회|비용을 넘/);
+});

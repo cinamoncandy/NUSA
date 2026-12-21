@@ -1,0 +1,23 @@
+schema_version: 1
+id: WO-FEAT-20261221-SIGNAL-CANDIDATES
+title: "Signal candidates over all KRW markets (OFT link, honestly named)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: OFT is the count of opportunities that beat cost; chose option 1 (connect, but name it honestly as signal candidates, cost not verified)."
+evidence:
+  measured: "The repository has no producer of a cost-beating opportunity count: probabilityEdgeEngine is called by nothing, no model probability exists, and the one-minute ticker has no spread. The CIO rule already runs over all KRW tickers in the CI market selector. A synthetic reading with +2 percent 24h change is already rated BUY, so the signal is a simple momentum rule and not a cost test."
+  hypothesis: "Counting CIO BUY markets on the existing one-minute ticker reading gives the owner a real all-market number for the opportunity slot without claiming cost was checked."
+scope:
+  - packages/contracts/src/marketStructure.ts
+  - apps/cloud/src/marketStructureSignals.ts
+  - apps/cloud/src/marketStructureSignals.test.ts
+  - apps/cloud/src/marketStructureTicker.ts
+  - apps/mobile/src/marketStructureModel.ts
+  - apps/mobile/src/marketStructureModel.test.ts
+  - apps/mobile/src/marketStructurePanel.tsx
+  - tests/mobile-market-structure-panel.test.js
+  - docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md
+change: "Contract gains an optional strict key signals {basis CIO_BUY_COST_UNVERIFIED, evaluated, candidates, top} that must satisfy candidates <= evaluated and top only when there is a candidate. New pure evaluateSignalCandidates reuses upbitTickerToIntelligenceObservation and decideCio (the selector's rule) on the same payload the refresher already fetches, so no extra external request. The ticker store keeps the latest result and adds it to the snapshot. The app model carries it and a pure signalCandidatesLine builds the text; the home panel shows 신호 후보 N개 / M종목, 비용 검증 전, 1순위. The words opportunity and beat-cost are never used (tests). Design doc section 11 records the decision and limits."
+verification: "Server and contract suites 23 tests pass (5 new). Mobile model 9 tests pass (2 new). Panel source pin 3 tests pass (1 new). Root tsc, apps/mobile tsc --noEmit and lint-mobile pass."
+prediction: "If the line said opportunity or beat-cost, a candidate count exceeded the evaluated count, or a stale reading was counted, the tests fail."
+host_release: "Not needed to merge. The option NUSA_MARKET_STRUCTURE stays off on the host; the owner decides separately when to turn it on. Because the contract gained an optional key, update the app before turning the server option on."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only: no order, limit, risk or authority field, no new external request, no host config change."

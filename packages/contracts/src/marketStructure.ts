@@ -7,6 +7,12 @@ export const MARKET_STRUCTURE_STATUSES = Object.freeze(["OK", "PARTIAL", "STALE"
 export const MARKET_STRUCTURE_BASES = Object.freeze(["EXECUTED_TRADES", "TICKER_DELTA_ESTIMATE"] as const);
 export const MARKET_STRUCTURE_SIDES = Object.freeze(["ASK", "BID"] as const);
 
+/**
+ * Signal candidates: how many KRW markets the canonical CIO rule rates BUY on one public ticker reading. It is NOT a count of
+ * opportunities that beat cost: no spread, slippage or model probability is known here, so the basis name says so.
+ */
+export const MARKET_STRUCTURE_SIGNAL_BASES = Object.freeze(["CIO_BUY_COST_UNVERIFIED"] as const);
+
 export const MARKET_STRUCTURE_MAX_MARKETS = 400;
 export const MARKET_STRUCTURE_MAX_GRAINS = 1_500;
 export const MARKET_STRUCTURE_MINUTE_MS = 60_000;
@@ -41,6 +47,16 @@ export interface MarketStructureGrain {
   readonly side: MarketStructureSide | null;
 }
 
+export interface MarketStructureSignals {
+  readonly basis: (typeof MARKET_STRUCTURE_SIGNAL_BASES)[number];
+  /** Markets that produced a usable, fresh ticker observation. */
+  readonly evaluated: number;
+  /** Markets among them that the CIO rule rates BUY. Cost is not checked. */
+  readonly candidates: number;
+  /** The candidate with the largest 24h traded value, or null when there is none. */
+  readonly top: string | null;
+}
+
 export interface MarketStructureSnapshot {
   readonly schemaVersion: 1;
   readonly asOfMs: number;
@@ -50,6 +66,8 @@ export interface MarketStructureSnapshot {
   readonly markets: readonly MarketStructureMarket[];
   readonly minutes: readonly MarketStructureMinute[];
   readonly grains: readonly MarketStructureGrain[];
+  /** Optional: absent when the server does not evaluate signals. Old readers that reject extra keys must be updated together. */
+  readonly signals?: MarketStructureSignals;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -76,8 +94,19 @@ function fail(code: string): never {
 
 /** Rejects extra fields, out-of-range numbers and inconsistent shapes so nothing else can ride along. */
 export function validateMarketStructureSnapshot(value: unknown): MarketStructureSnapshot {
-  if (!isRecord(value) || !hasExactKeys(value, ["schemaVersion", "asOfMs", "windowMinutes", "status", "basis", "markets", "minutes", "grains"]) || value.schemaVersion !== 1) {
+  const baseKeys = ["schemaVersion", "asOfMs", "windowMinutes", "status", "basis", "markets", "minutes", "grains"];
+  if (!isRecord(value) || !hasExactKeys(value, "signals" in value ? [...baseKeys, "signals"] : baseKeys) || value.schemaVersion !== 1) {
     return fail("SCHEMA_INVALID");
+  }
+  let signals: MarketStructureSignals | undefined;
+  if ("signals" in value) {
+    const raw = value.signals;
+    if (!isRecord(raw) || !hasExactKeys(raw, ["basis", "evaluated", "candidates", "top"])) return fail("SIGNALS_INVALID");
+    if (!MARKET_STRUCTURE_SIGNAL_BASES.includes(raw.basis as MarketStructureSignals["basis"])) return fail("SIGNALS_INVALID");
+    if (!isNonNegativeInt(raw.evaluated) || !isNonNegativeInt(raw.candidates) || raw.candidates > raw.evaluated || raw.evaluated > MARKET_STRUCTURE_MAX_MARKETS) return fail("SIGNALS_INVALID");
+    if (raw.top !== null && (typeof raw.top !== "string" || !/^KRW-[A-Z0-9]{1,15}$/.test(raw.top))) return fail("SIGNALS_INVALID");
+    if ((raw.top === null) !== (raw.candidates === 0)) return fail("SIGNALS_INVALID");
+    signals = Object.freeze({ basis: raw.basis as MarketStructureSignals["basis"], evaluated: raw.evaluated, candidates: raw.candidates, top: raw.top as string | null });
   }
   if (!isNonNegativeInt(value.asOfMs)) return fail("AS_OF_INVALID");
   const windowMinutes = value.windowMinutes;
@@ -139,5 +168,6 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
     markets: Object.freeze(markets),
     minutes: Object.freeze(minutes),
     grains: Object.freeze(grains),
+    ...(signals === undefined ? {} : { signals }),
   });
 }
