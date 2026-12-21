@@ -1,6 +1,7 @@
 current_github_wip_event_input_20261215:
+  status: SUPERSEDED
+  superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
   work_order: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
-  status: IN_PROGRESS
   branch: codex/wip-envelope-eventfile-20261215
   base_commit: e5830762c470bea6a59fdfaaa326dcd9733bf36c
   latest_main_merge: c517073779884ebba86449edf670761c664c2723

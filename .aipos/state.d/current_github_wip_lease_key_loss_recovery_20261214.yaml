@@ -1,6 +1,7 @@
 current_github_wip_lease_key_loss_recovery_20261214:
+  status: SUPERSEDED
+  superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
   work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
-  status: BLOCKED
   branch: codex/wip-key-loss-verified-at-20261215
   owner_record_update_branch: codex/wip-lease-recovery-owner-approval-20261219
   prior_pull_request: 3565

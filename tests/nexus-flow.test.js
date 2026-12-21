@@ -19,7 +19,7 @@ function sandbox() {
   const git = (args) => (args.includes("--abbrev-ref") ? "claude/demo" : args[0] === "rev-parse" ? state.head : "");
   const exec = (cmd, args) => { state.calls.push([cmd, ...args]); const next = state.statuses.shift(); if (next === "THROW") throw new Error("killed"); return { status: next ?? 0 }; };
   const run = (argv, extra = {}) => { try { return flow.main(argv, { root, git, exec, now: Date.now(), ...extra }); } catch (error) { return { exit: 99, out: { thrown: error.message } }; } };
-  const start = (extra = []) => run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--no-lease", "--retries", "5", "--minutes", "60", ...extra]);
+  const start = (extra = []) => run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--retries", "5", "--minutes", "60", ...extra]);
   return { root, state, run, start, file: (suffix) => path.join(root, ".aipos/runs", `demo-run${suffix}`) };
 }
 const step = (s, name, ...cmd) => s.run(["step", "--run", "demo-run", "--step", name, "--", ...cmd]);
@@ -68,7 +68,7 @@ test("a failing step is recorded, charges a retry, and identical failures are st
 test("budget STOP blocks the next step", () => {
   const s = sandbox();
   try {
-    s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--no-lease", "--retries", "1"]);
+    s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build,release", "--retries", "1"]);
     s.state.statuses.push(1);
     assert.equal(step(s, "build", "make").out.budget, "STOP");
     const blocked = step(s, "release", "deploy");
@@ -97,7 +97,7 @@ test("bypass: flow step refuses a valid lower-level run record without both guar
     const scopeDigest = runRecord.scopeDigestOf(scope, (file) => fs.readFileSync(path.join(s.root, file), "utf8"));
     const record = runRecord.createRun({
       runId: "demo-run", workItem: "WO-T-1", branch: "claude/demo", head: "c".repeat(40), scope, scopeDigest,
-      lease: null, steps: ["build"], guards: [], now: Date.now(),
+      steps: ["build"], guards: [], now: Date.now(),
     });
     fs.mkdirSync(path.dirname(s.file(".json")), { recursive: true });
     fs.writeFileSync(s.file(".json"), JSON.stringify(record));
@@ -123,20 +123,19 @@ test("bypass: a hand-edited ledger or record is refused, not trusted", () => {
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
-test("leased flow step forwards its lease view to the resume gate and fails closed when the lease is absent", () => {
+test("flow refuses retired coordination-lease flags and executes only the current scoped, guarded run", () => {
   const s = sandbox();
   try {
-    const started = s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build", "--lease-id", "L1", "--retries", "2"]);
+    const retiredStart = s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build", "--lease-id", "L1", "--retries", "2"]);
+    assert.equal(retiredStart.out.code, "COORDINATION_LEASE_RETIRED");
+    const started = s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "build", "--retries", "2"]);
     assert.equal(started.exit, 0);
-    const view = path.join(s.root, "lease.json");
-    fs.writeFileSync(view, JSON.stringify({ observedAt: Date.now(), leases: [{ leaseId: "L1", workItem: "WO-T-1", branch: "claude/demo", expiresAt: Date.now() + 3_600_000 }] }));
-    const ran = s.run(["step", "--run", "demo-run", "--step", "build", "--lease-view", view, "--", "make", "all"]);
+    const retiredStep = s.run(["step", "--run", "demo-run", "--step", "build", "--lease-view", "retired.json", "--", "make", "all"]);
+    assert.equal(retiredStep.out.code, "COORDINATION_LEASE_RETIRED");
+    assert.equal(s.state.calls.length, 0, "retired lease flags never run the side effect");
+    const ran = s.run(["step", "--run", "demo-run", "--step", "build", "--", "make", "all"]);
     assert.deepEqual([ran.exit, ran.out.ran], [0, true]);
     assert.equal(s.state.calls.length, 1);
-
-    const missing = s.run(["step", "--run", "demo-run", "--step", "build", "--", "make", "all"]);
-    assert.deepEqual([missing.exit, missing.out.ran, missing.out.reasons], [2, false, ["LEASE_UNVERIFIED"]]);
-    assert.equal(s.state.calls.length, 1, "missing lease evidence never runs the command");
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
@@ -200,7 +199,7 @@ test("rebase is refused while a step has an unknown outcome and needs a reason",
 test("usage errors fail closed", () => {
   const s = sandbox();
   try {
-    assert.equal(s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "a", "--no-lease"]).exit, 1, "no limits given");
+    assert.equal(s.run(["start", "--run", "demo-run", "--wo", "WO-T-1", "--steps", "a"]).exit, 1, "no limits given");
     assert.equal(s.run(["step", "--run", "demo-run", "--step", "build"]).exit, 1, "no command given");
     assert.equal(s.run(["step", "--run", "BAD", "--step", "build", "--", "x"]).exit, 1);
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }

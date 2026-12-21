@@ -4,9 +4,9 @@
 /**
  * NEXUS run record CLI (P0): checkpoint and safe resume for repeated, side-effecting steps. Any agent can use it the same way.
  *
- *   node scripts/nexus-run.js init      --run <id> --wo <WO-id> --steps a,b,c (--lease-id <id> [--lease-epoch <e>] | --no-lease) [--retry-budget N]
- *   node scripts/nexus-run.js verify    --run <id> [--lease-view <stateView.json>] [--max-age-hours N]
- *   node scripts/nexus-run.js begin     --run <id> --step <s> --key <k> [--lease-view <file>]   -> RUN | SKIP (exit 0); refusal exits 2
+ *   node scripts/nexus-run.js init      --run <id> --wo <WO-id> --steps a,b,c [--retry-budget N]
+ *   node scripts/nexus-run.js verify    --run <id> [--max-age-hours N]
+ *   node scripts/nexus-run.js begin     --run <id> --step <s> --key <k>   -> RUN | SKIP (exit 0); refusal exits 2
  *   node scripts/nexus-run.js complete  --run <id> --step <s> --key <k> [--result-digest <sha256>]
  *   node scripts/nexus-run.js fail      --run <id> --step <s> --key <k> --error-class <CODE>
  *   node scripts/nexus-run.js reconcile --run <id> --step <s> --outcome DONE|FAILED_NO_EFFECT|UNCERTAIN [--result-digest <sha256>]
@@ -17,7 +17,7 @@
  *
  * Exit codes: 0 allowed, 2 refused (fail closed: the reason codes are printed), 1 usage or I/O error.
  * Records live in `.aipos/runs/<run>.json`. They are git-ignored except `*.handoff.json`, which is what is committed to hand a run to another agent.
- * The lease check reads a WIP/Lease `stateView` JSON supplied by whoever can read the lease; this tool never claims, renews or releases a lease.
+ * Legacy records that require the retired GitHub coordination lease are refused and must be restarted. The separate PAPER writer lease is unaffected.
  */
 
 const fs = require("node:fs");
@@ -42,7 +42,7 @@ function parseArgs(argv) {
     const arg = rest[i];
     if (!arg.startsWith("--")) throw new nexus.NexusError("USAGE", `unexpected ${arg}`);
     const name = arg.slice(2);
-    if (name === "no-lease") { flags[name] = true; continue; }
+    if (["no-lease", "lease-id", "lease-epoch", "lease-view"].includes(name)) throw new nexus.NexusError("COORDINATION_LEASE_RETIRED");
     const value = rest[i + 1];
     if (value === undefined || value.startsWith("--")) throw new nexus.NexusError("USAGE", `--${name} needs a value`);
     flags[name] = value;
@@ -95,13 +95,9 @@ const load = (runId) => {
 const save = (record) => writeAtomic(recordPath(record.runId), `${JSON.stringify(record, null, 2)}\n`);
 
 function context(flags, now) {
-  let leaseView = null;
-  if (flags["lease-view"] !== undefined) {
-    try { leaseView = JSON.parse(fs.readFileSync(flags["lease-view"], "utf8")); } catch { throw new nexus.NexusError("LEASE_VIEW_UNREADABLE"); }
-  }
   const hours = flags["max-age-hours"] === undefined ? undefined : Number(flags["max-age-hours"]);
   if (hours !== undefined && (!Number.isFinite(hours) || hours <= 0 || hours > 168)) throw new nexus.NexusError("USAGE", "--max-age-hours");
-  return { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), now, leaseView, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
+  return { head: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), now, ...(hours === undefined ? {} : { maxAgeMs: hours * 3_600_000 }) };
 }
 
 function gate(record, flags, now) {
@@ -119,14 +115,12 @@ function run(argv, opts = {}) {
   switch (command) {
     case "init": {
       const { workItem, scope } = workOrderScope(flags.wo ?? "");
-      const lease = flags["no-lease"] === true ? null : { leaseId: flags["lease-id"], epoch: flags["lease-epoch"] };
-      if (lease !== null && !lease.leaseId) throw new nexus.NexusError("USAGE", "--lease-id or --no-lease is required");
       const file = recordPath(flags.run);
       return withLock(file, () => {
         if (fs.existsSync(file)) throw new nexus.NexusError("RUN_EXISTS", flags.run);
         const record = nexus.createRun({
           runId: flags.run, workItem, branch: git(["rev-parse", "--abbrev-ref", "HEAD"]), head: git(["rev-parse", "HEAD"]), scope,
-          scopeDigest: nexus.scopeDigestOf(scope, readOrNull), lease,
+          scopeDigest: nexus.scopeDigestOf(scope, readOrNull),
           ...(flags["retry-budget"] === undefined ? {} : { retryBudget: Number(flags["retry-budget"]) }),
           steps: (flags.steps ?? "").split(",").filter(Boolean), guards: (flags.guards ?? "").split(",").filter(Boolean), now,
         });
