@@ -257,10 +257,10 @@ export function evaluatePreTradeRisk(
   // trade; they are limits on the operator, not on any single order.
   if (request.sessionState.dailyRealizedPnL < 0 && Math.abs(request.sessionState.dailyRealizedPnL) >= limits.maxDailyLoss) reasons.add("DAILY_LOSS_LIMIT");
   if (limits.consecutiveLossLimitEnabled !== false && request.sessionState.consecutiveLossCount >= limits.maxConsecutiveLosses) reasons.add("CONSECUTIVE_LOSS_LIMIT");
-  if (request.sessionState.sessionPeakEquity > 0) {
-    const drawdown = (request.sessionState.sessionPeakEquity - request.sessionState.sessionEquity) / request.sessionState.sessionPeakEquity;
-    if (drawdown >= limits.maxSessionDrawdownRatio) reasons.add("SESSION_DRAWDOWN_LIMIT");
-  }
+  const drawdown = request.sessionState.sessionPeakEquity <= 0
+    ? request.sessionState.sessionEquity < request.sessionState.sessionPeakEquity ? 1 : 0
+    : Math.max(0, (request.sessionState.sessionPeakEquity - request.sessionState.sessionEquity) / request.sessionState.sessionPeakEquity);
+  if (drawdown >= limits.maxSessionDrawdownRatio) reasons.add("SESSION_DRAWDOWN_LIMIT");
 
   return sealDecision(RISK_REASON_ORDER.filter((code) => reasons.has(code)), evaluatedAt, request);
 }

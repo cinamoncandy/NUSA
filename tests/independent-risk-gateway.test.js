@@ -64,6 +64,15 @@ test("consecutive-loss count and limit must be non-negative safe integers", () =
   }
 });
 
+test("a zero equity peak does not skip the session drawdown breaker", () => {
+  const input = request();
+  input.sessionState.sessionPeakEquity = 0;
+  input.sessionState.sessionEquity = -1;
+  const decision = evaluatePreTradeRisk(input, identity, limits);
+  assert.notEqual(decision.status, "ALLOW");
+  assert.ok(decision.reasonCodes.includes("SESSION_DRAWDOWN_LIMIT"));
+});
+
 test("a null request does not throw and does not allow", () => {
   const decision = evaluatePreTradeRisk(null, identity, limits);
   assert.equal(decision.status, "HALT");

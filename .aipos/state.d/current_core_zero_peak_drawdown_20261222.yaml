@@ -1,0 +1,10 @@
+current_core_zero_peak_drawdown_20261222:
+  work_order: WO-CORE-20261222-RISK-DRAWDOWN-ZERO-PEAK
+  status: IN_PROGRESS
+  branch: WO-CORE-20261222-RISK-DRAWDOWN-ZERO-PEAK
+  base_sha: a8115f27b6026932e30cfbe4d5cfc8ffd63d1bf2
+  finding: "Canonical Risk returned ALLOW for sessionPeakEquity=0 and sessionEquity=-1 because it skipped drawdown evaluation when peak equity was not positive."
+  scope: "Align canonical session drawdown calculation with the existing risk-budget projection for non-positive peak equity; no threshold or authority changes."
+  validation: "Reproduced pre-fix ALLOW; targeted compile PASS; independent Risk tests 25/25 PASS; projection tests 2/2 PASS; preflight constituents, AIPOS YAML, drift, provenance, and cross-AI conformance PASS. pnpm preflight wrapper blocked while trying to install dependencies under unwritable /home/agent path."
+  pending: "Exact-head CI and non-author review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

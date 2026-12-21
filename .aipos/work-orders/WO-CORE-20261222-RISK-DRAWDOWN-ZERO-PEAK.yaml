@@ -1,0 +1,45 @@
+schema_version: 1
+id: WO-CORE-20261222-RISK-DRAWDOWN-ZERO-PEAK
+title: Keep zero-peak session drawdown fail-closed
+status: IN_PROGRESS
+priority: P0
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: a8115f27b6026932e30cfbe4d5cfc8ffd63d1bf2
+branch: WO-CORE-20261222-RISK-DRAWDOWN-ZERO-PEAK
+authority_impact: risk-safety-gate
+owner_authorization: "OWNER's 2026-12-22 NUSA Core work order: select an unowned core defect and fix it with a regression test and exact-head CI; preserve PAPER_ONLY and fail-closed Risk behavior."
+objective: "Ensure the canonical independent Risk gateway does not skip its session drawdown circuit breaker when sessionPeakEquity is zero or negative."
+finding:
+  file: packages/core/src/independentRiskGateway.ts
+  function: evaluatePreTradeRisk
+  reproduction: "With an otherwise healthy baseline request, sessionPeakEquity=0, sessionEquity=-1, and maxSessionDrawdownRatio=0.2, the gateway returned ALLOW because drawdown was only evaluated when the peak was positive. The existing risk-budget projection reports full drawdown usage for the same state."
+scope:
+  - "Use the existing zero/non-positive peak fallback semantics from the shared risk-budget projection in the canonical Risk gateway."
+  - "Add a deterministic regression asserting a below-peak state cannot ALLOW and carries SESSION_DRAWDOWN_LIMIT."
+  - "Preserve all configured thresholds, reason-code ordering, and normal positive-peak calculations."
+exclusions:
+  - "Do not change maxSessionDrawdownRatio or any other Risk policy or limit."
+  - "Do not change order, execution, PAPER activation, LIVE, authority, deployment, or persistence behavior."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "node --test tests/independent-risk-gateway.test.js tests/independent-risk-gateway-coverage.test.js tests/independent-risk-gateway-fail-closed-property.test.js"
+  - "pnpm run preflight"
+  - "pnpm run typecheck"
+  - "git diff --check"
+local_validation:
+  reproduced_before_fix: "FAIL as expected: zero-peak, negative-equity baseline returned ALLOW with no reason codes."
+  focused_risk_tests: "PASS: 25/25 independent-risk gateway, reason-code coverage, and fail-closed property tests."
+  risk_budget_projection_tests: "PASS: 2/2."
+  strict_typescript_compile: "PASS: targeted compile of the canonical Risk gateway and desktop risk-budget projection."
+  preflight_components: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML (1120 files), AIPOS drift, provenance, and cross-AI conformance. The pnpm wrapper could not create its default store under /home/agent/.local/share/pnpm, so dependencies were not installed."
+  diff_check: PASS
+exact_head_ci: PENDING
+independent_review: PENDING
+next: "Fetch latest main, preserve local validation, commit and push this scoped branch, then verify exact-head CI and request non-author review."
