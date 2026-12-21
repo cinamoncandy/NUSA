@@ -21,15 +21,17 @@ test("menu bar (구체B): one hairline, 11 px labels, 56 px cells", () => {
   assert.match(nav, /fontSize: readableFont\(11\)/);
 });
 
-test("app icon (구체B): soft lime spot, dot sphere and one lime landing point, no orbit ring, and every icon file is still well-formed", () => {
-  const gen = read("scripts/generate-lattice-icon.js");
-  assert.match(gen, /function glowPath/);
-  assert.match(gen, /one lime landing point/);
+test("app icon (구체B + 분 눈금, owner pick 2026-12-21): shaded dot sphere, a 60 tick minute dial with the current minute and its trail in lime, no orbit ring, and every icon file is still well-formed", () => {
+  const gen = read("scripts/nusa-icon-mark.js");
+  assert.match(gen, /60 tick minute dial/);
+  assert.match(gen, /HOT_MINUTE/);
   assert.doesNotMatch(gen, /orbit\b.*ellipse|ellipse\(c\.x, c\.y, R \* 1\.42/, "no orbit ring around the ball");
+  assert.match(read("scripts/generate-lattice-icon.js"), /require\("\.\/nusa-icon-mark"\)/);
   const res = "apps/mobile/android/app/src/main/res";
   for (const f of ["drawable/ic_nusa_logo_foreground.xml", "drawable/ic_nusa_splash.xml", "drawable/ic_nusa_logo.xml", "mipmap-anydpi-v24/ic_launcher.xml", "mipmap-anydpi-v24/ic_launcher_round.xml"]) {
     const x = read(`${res}/${f}`);
-    assert.match(x, /android:type="radial"/, `${f} carries the soft glow`);
+    assert.match(x, /strokeColor="#FFC4F54A"/, `${f} draws the current minute tick in lime`);
+    assert.doesNotMatch(x, /android:type="radial"/, `${f} has no glow outside the rim`);
     assert.equal((x.match(/<vector/g) || []).length, 1);
     assert.ok(x.trimEnd().endsWith("</vector>"));
   }
