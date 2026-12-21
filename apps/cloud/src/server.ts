@@ -62,9 +62,11 @@ import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./l
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
 import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
+import { handleMarketStructureHttp, marketStructureSchemaValuesFromUrl } from "./marketStructureHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
+import { EVENT_LOOP_ACTIVE_WORK_NAMES, EVENT_LOOP_STALL_WORK_NAMES, EVENT_LOOP_WORK_NAMES, type EventLoopActiveWorkName, type EventLoopStallWorkName, type EventLoopWorkName } from "./eventLoopStallMonitor";
 
 /**
  * Evidence that the continuous PAPER runtime is alive, not merely that the process answers HTTP.
@@ -94,10 +96,28 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly lastError: string | null;
   /** Why the previous runtime process stopped, when a failure record exists. */
   readonly previousStop?: string;
-  /** Display-only event-loop stall measurement (milliseconds, a count and a timestamp), present when the runtime measures it. */
+  /** Display-only event-loop stall measurements (milliseconds, counts and timestamps), present when the runtime measures them. */
   readonly eventLoopMaxStallMs?: number;
   readonly eventLoopStallCount?: number;
   readonly lastEventLoopStallAt?: number | null;
+  /** Current fixed work label; overlap/correlation only, not evidence of the stall's cause. */
+  readonly eventLoopCurrentWorkName?: "IDLE" | EventLoopWorkName;
+  /** Direct synchronous attribution; UNATTRIBUTED means no measured segment covered the sampled lateness. */
+  readonly lastEventLoopStallWorkName?: EventLoopStallWorkName | null;
+  /** Operation active at the last stall sample; correlation only. */
+  readonly lastEventLoopStallActiveWorkName?: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution for the maximum stall; otherwise UNATTRIBUTED. */
+  readonly eventLoopMaxStallWorkName?: EventLoopStallWorkName | null;
+  /** Operation active at the maximum stall sample; correlation only. */
+  readonly eventLoopMaxStallActiveWorkName?: EventLoopActiveWorkName | null;
+  /** Direct synchronous attribution counts; uncovered stalls count as UNATTRIBUTED. */
+  readonly eventLoopStallCountByWork?: Readonly<Partial<Record<EventLoopStallWorkName, number>>>;
+  /** Counts by active operation at the sample; IDLE means no instrumented work label was active. */
+  readonly eventLoopStallCountByActiveWork?: Readonly<Partial<Record<EventLoopActiveWorkName, number>>>;
+  /** Cumulative synchronous-segment timings by fixed work label and the active operation around it: whole numbers only. */
+  readonly eventLoopWorkTimings?: unknown;
+  /** GC pause counts and heap size (whole numbers only); observation for stalls that no work label covers. */
+  readonly processPause?: unknown;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -122,12 +142,14 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly researchExperimentTicks?: { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> };
   /** Display-only outcome of the hourly REST gap fill (the candle series head writer): fixed codes and integers. */
   readonly researchRollingHoldout?: Readonly<Record<string, object>>;
-  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: Readonly<Record<string, number>> };
+  readonly researchGapFill?: { readonly lastRunAt?: number; readonly runs: number; readonly deferred: number; readonly counts: Readonly<Record<string, number>>; readonly lastByMarket?: Readonly<Record<string, { readonly lastAttemptAt: number; readonly status: string; readonly missing: number; readonly recorded: number; readonly rejected: number; readonly pages: number; readonly confirmedAbsent?: number; readonly absentConfirmedInWindow?: number; readonly fillableMissing?: number; readonly historyComplete?: boolean; readonly errorCode?: string }>>; readonly lastErrorCode?: string; readonly timingsMs?: { readonly lastFillMs: number; readonly lastReadMs: number; readonly lastMaterializeMs: number; readonly maxFillMs: number; readonly maxReadMs: number; readonly maxMaterializeMs: number } };
   /** The same research experiment summaries keyed by bar length ("1m", "15m", "60m", "240m"). */
   readonly researchExperimentTicksByInterval?: Readonly<Record<string, { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> }>>;
   /** Canonical PAPER ledger identity: a 64-hex fingerprint of ledger truth and integer counts/times only. */
   readonly paperLedger?: { readonly ledgerFingerprintSha256: string; readonly fillCount: number; readonly openPositionCount: number; readonly lastFillAt?: number; readonly ledgerUpdatedAt: number };
   /** Production closed-learning loop status: fixed codes and integers only. */
+  /** Why the closedLearningLoop section is present or absent: one fixed code. */
+  readonly closedLearningLoopState?: unknown;
   readonly closedLearningLoop?: Readonly<Record<string, string | number | undefined | readonly string[] | Readonly<Record<string, string | number | undefined>>>>;
   /** Full lowercase 40-hex build commit of the running process; omitted when absent or malformed. */
   readonly sourceCommitSha?: string;
@@ -160,6 +182,8 @@ export interface CloudDashboardServerOptions {
   readonly loadEngineeringOperations?: EngineeringOperationsHttpDependencies["loadSnapshot"];
   readonly loadEvolutionLearning?: EvolutionLearningSupervisorHttpDependencies["loadSnapshot"];
   readonly loadAlphaLabStatus?: () => unknown;
+  /** Present only when the market structure option is on. Absent means the route does not exist (404). */
+  readonly loadMarketStructure?: () => unknown;
   readonly submitPaperOrder?: PersonalPaperOrderHttpDependencies["submitOrder"];
   readonly investmentAllocationSettings?: InvestmentAllocationSettingsRepository;
   readonly uxTelemetryStorage?: UxTelemetryStorage;
@@ -284,6 +308,32 @@ const auditHttpResponse = (
   });
 };
 
+type PrivatePaperOperationField = "closedTrades" | "positions" | "riskSummary" | "strategyStats";
+
+const ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS: ReadonlySet<string> = new Set([
+  "schemaVersion",
+  "generatedAt",
+  "mode",
+  "health",
+  "readyForPaperOperations",
+  "dashboard",
+  "research",
+  "ai",
+  "operations",
+  "portfolio",
+  "orders",
+  "markets",
+  "paperLearning",
+  "liveAuthority",
+  "productionMutationAllowed"
+]);
+
+function projectAnonymousPaperOperations<T extends object>(snapshot: T): Omit<T, PrivatePaperOperationField> {
+  return Object.freeze(Object.fromEntries(
+    Object.entries(snapshot).filter(([key]) => ANONYMOUS_PUBLIC_PAPER_OPERATION_FIELDS.has(key))
+  )) as Omit<T, PrivatePaperOperationField>;
+}
+
 const PUBLIC_LIVENESS_TIMESTAMPS = ["startedAt", "lastHeartbeatAt", "lastMarketEventAt", "lastPaperDecisionAt", "lastPaperOrderAt", "lastPaperFillAt"] as const;
 const PUBLIC_LIVENESS_COUNTERS = ["eventCount", "decisionCount", "paperOrderCount", "paperFillCount"] as const;
 const PUBLIC_LIVENESS_ERROR_CODE = /^[A-Z0-9_.:-]{1,160}$/;
@@ -349,10 +399,69 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const maxStall = optionalNumber("eventLoopMaxStallMs");
   const stallCount = optionalNumber("eventLoopStallCount");
   const lastStallAt = source.lastEventLoopStallAt === null ? null : optionalNumber("lastEventLoopStallAt");
+  const rawCurrentWorkName = source.eventLoopCurrentWorkName;
+  const currentWorkName = rawCurrentWorkName === "IDLE" || (typeof rawCurrentWorkName === "string" && (EVENT_LOOP_WORK_NAMES as readonly string[]).includes(rawCurrentWorkName)) ? rawCurrentWorkName as "IDLE" | EventLoopWorkName : undefined;
+  const rawLastStallWorkName = source.lastEventLoopStallWorkName;
+  const lastStallWorkName = rawLastStallWorkName === null || (typeof rawLastStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawLastStallWorkName)) ? rawLastStallWorkName as EventLoopStallWorkName | null : undefined;
+  const rawLastStallActiveWorkName = source.lastEventLoopStallActiveWorkName;
+  const lastStallActiveWorkName = rawLastStallActiveWorkName === null || (typeof rawLastStallActiveWorkName === "string" && (EVENT_LOOP_ACTIVE_WORK_NAMES as readonly string[]).includes(rawLastStallActiveWorkName)) ? rawLastStallActiveWorkName as EventLoopActiveWorkName | null : undefined;
+  const rawMaxStallWorkName = source.eventLoopMaxStallWorkName;
+  const maxStallWorkName = rawMaxStallWorkName === null || (typeof rawMaxStallWorkName === "string" && (EVENT_LOOP_STALL_WORK_NAMES as readonly string[]).includes(rawMaxStallWorkName)) ? rawMaxStallWorkName as EventLoopStallWorkName | null : undefined;
+  const rawMaxStallActiveWorkName = source.eventLoopMaxStallActiveWorkName;
+  const maxStallActiveWorkName = rawMaxStallActiveWorkName === null || (typeof rawMaxStallActiveWorkName === "string" && (EVENT_LOOP_ACTIVE_WORK_NAMES as readonly string[]).includes(rawMaxStallActiveWorkName)) ? rawMaxStallActiveWorkName as EventLoopActiveWorkName | null : undefined;
+  const rawStallCountByWork = source.eventLoopStallCountByWork as Record<string, unknown> | null | undefined;
+  const stallCountByWork: Partial<Record<EventLoopStallWorkName, number>> = {};
+  if (rawStallCountByWork != null && typeof rawStallCountByWork === "object" && !Array.isArray(rawStallCountByWork)) {
+    for (const key of EVENT_LOOP_STALL_WORK_NAMES) {
+      const count = rawStallCountByWork[key];
+      if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByWork[key] = Number(count);
+    }
+  }
+  const rawStallCountByActiveWork = source.eventLoopStallCountByActiveWork as Record<string, unknown> | null | undefined;
+  const stallCountByActiveWork: Partial<Record<EventLoopActiveWorkName, number>> = {};
+  if (rawStallCountByActiveWork != null && typeof rawStallCountByActiveWork === "object" && !Array.isArray(rawStallCountByActiveWork)) {
+    for (const key of EVENT_LOOP_ACTIVE_WORK_NAMES) {
+      const count = rawStallCountByActiveWork[key];
+      if (Number.isSafeInteger(count) && Number(count) >= 0) stallCountByActiveWork[key] = Number(count);
+    }
+  }
+  // Work timings: only the fixed label pairs and six non-negative integers each; anything else is dropped.
+  const rawTimings = source.eventLoopWorkTimings as Record<string, unknown> | null | undefined;
+  const workTimings: Record<string, Record<string, Record<string, number>>> = {};
+  if (rawTimings != null && typeof rawTimings === "object" && !Array.isArray(rawTimings)) {
+    for (const work of EVENT_LOOP_WORK_NAMES) {
+      const byActive = rawTimings[work] as Record<string, unknown> | null | undefined;
+      if (byActive == null || typeof byActive !== "object" || Array.isArray(byActive)) continue;
+      for (const active of EVENT_LOOP_ACTIVE_WORK_NAMES) {
+        const t = byActive[active] as Record<string, unknown> | null | undefined;
+        if (t == null || typeof t !== "object") continue;
+        const fields = ["count", "totalMs", "maxMs", "over50Ms", "over250Ms", "over1000Ms"] as const;
+        if (!fields.every((f) => Number.isSafeInteger(t[f]) && Number(t[f]) >= 0)) continue;
+        (workTimings[work] ??= {})[active] = Object.fromEntries(fields.map((f) => [f, Number(t[f])]));
+      }
+    }
+  }
+  // Process pauses: fixed whole-number fields only; anything else is dropped.
+  const rawPause = source.processPause as Record<string, unknown> | null | undefined;
+  const PAUSE_FIELDS = ["gcMajorCount", "gcMajorTotalMs", "gcMajorMaxMs", "gcMinorCount", "gcMinorTotalMs", "gcMinorMaxMs", "heapUsedMb", "heapLimitMb"] as const;
+  const processPause: Record<string, number | null> = {};
+  if (rawPause != null && typeof rawPause === "object" && !Array.isArray(rawPause) && PAUSE_FIELDS.every((f) => Number.isSafeInteger(rawPause[f]) && Number(rawPause[f]) >= 0)) {
+    for (const f of PAUSE_FIELDS) processPause[f] = Number(rawPause[f]);
+    processPause.lastMajorGcAt = rawPause.lastMajorGcAt === null ? null : Number.isSafeInteger(rawPause.lastMajorGcAt) && Number(rawPause.lastMajorGcAt) >= 0 ? Number(rawPause.lastMajorGcAt) : null;
+  }
   const stall = {
+    ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
+    ...(currentWorkName === undefined ? {} : { eventLoopCurrentWorkName: currentWorkName }),
+    ...(lastStallWorkName === undefined ? {} : { lastEventLoopStallWorkName: lastStallWorkName }),
+    ...(lastStallActiveWorkName === undefined ? {} : { lastEventLoopStallActiveWorkName: lastStallActiveWorkName }),
+    ...(maxStallWorkName === undefined ? {} : { eventLoopMaxStallWorkName: maxStallWorkName }),
+    ...(maxStallActiveWorkName === undefined ? {} : { eventLoopMaxStallActiveWorkName: maxStallActiveWorkName }),
+    ...(Object.keys(stallCountByWork).length === 0 ? {} : { eventLoopStallCountByWork: stallCountByWork }),
+    ...(Object.keys(stallCountByActiveWork).length === 0 ? {} : { eventLoopStallCountByActiveWork: stallCountByActiveWork }),
+    ...(Object.keys(workTimings).length === 0 ? {} : { eventLoopWorkTimings: workTimings }),
   };
   // Research collection status: one of four fixed codes plus two counts, nothing else (no market, time or detail).
   // Decision funnel: keys are fixed stage/status/reason codes and values are integers, at most 80 keys; anything else is dropped.
@@ -423,7 +532,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     const timingKeys = ["lastFillMs", "lastReadMs", "lastMaterializeMs", "maxFillMs", "maxReadMs", "maxMaterializeMs"] as const;
     const timingsMs = rawTimings != null && typeof rawTimings === "object" && !Array.isArray(rawTimings) && timingKeys.every((key) => Number.isSafeInteger(rawTimings[key]) && Number(rawTimings[key]) >= 0)
       ? { timingsMs: Object.fromEntries(timingKeys.map((key) => [key, Number(rawTimings[key])])) } : {};
-    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; errorCode?: string }> = {};
+    const lastByMarket: Record<string, { lastAttemptAt: number; status: string; missing: number; recorded: number; rejected: number; pages: number; confirmedAbsent?: number; absentConfirmedInWindow?: number; fillableMissing?: number; historyComplete?: boolean; errorCode?: string }> = {};
     const rawByMarket = rawGap.lastByMarket as Record<string, unknown> | null | undefined;
     if (rawByMarket != null && typeof rawByMarket === "object" && !Array.isArray(rawByMarket)) {
       for (const [market, rawResult] of Object.entries(rawByMarket)) {
@@ -440,6 +549,10 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
           recorded: Number(result.recorded),
           rejected: Number(result.rejected),
           pages: Number(result.pages),
+          ...(typeof result.confirmedAbsent === "number" && Number.isSafeInteger(result.confirmedAbsent) && result.confirmedAbsent >= 0 ? { confirmedAbsent: result.confirmedAbsent } : {}),
+          ...(typeof result.absentConfirmedInWindow === "number" && Number.isSafeInteger(result.absentConfirmedInWindow) && result.absentConfirmedInWindow >= 0 ? { absentConfirmedInWindow: result.absentConfirmedInWindow } : {}),
+          ...(typeof result.fillableMissing === "number" && Number.isSafeInteger(result.fillableMissing) && result.fillableMissing >= 0 ? { fillableMissing: result.fillableMissing } : {}),
+          ...(typeof result.historyComplete === "boolean" ? { historyComplete: result.historyComplete } : {}),
           ...(typeof result.errorCode === "string" && /^[A-Z][A-Z0-9_]{1,47}$/.test(result.errorCode) ? { errorCode: result.errorCode } : {}),
         };
       }
@@ -605,6 +718,14 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     }
     if (loop.bootstrap !== undefined && loop.rollover !== undefined) closedLearningLoop = { closedLearningLoop: loop };
   }
+  // The state code: the runtime's own (NOT_WIRED, NOT_STARTED, READ_FAILED, REPORTING). A status that arrived but could not be published whole is
+  // WITHDRAWN_MALFORMED, so "present but rejected" is told apart from "never reported". Anything else publishes no state.
+  const rawLoopState = (source.closedLearningLoopState as { state?: unknown } | null | undefined)?.state;
+  const LOOP_STATES = ["NOT_WIRED", "NOT_STARTED", "READ_FAILED", "REPORTING"] as const;
+  const loopState = rawLoop != null && typeof rawLoop === "object" && closedLearningLoop.closedLearningLoop === undefined
+    ? "WITHDRAWN_MALFORMED"
+    : typeof rawLoopState === "string" && (LOOP_STATES as readonly string[]).includes(rawLoopState) ? rawLoopState : undefined;
+  const closedLearningLoopState = loopState === undefined ? {} : { closedLearningLoopState: { state: loopState } };
   // Microstructure recorder: non-negative integer counters and one timestamp only.
   const rawMicro = source.microstructureRecorder as Record<string, unknown> | null | undefined;
   let microstructure: { microstructureRecorder?: Record<string, number> } = {};
@@ -680,7 +801,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const sourceCommitSha = typeof source.sourceCommitSha === "string" && /^[0-9a-f]{40}$/.test(source.sourceCommitSha) ? { sourceCommitSha: source.sourceCommitSha } : {};
   const runMode = source.runMode === "COLLECT_ONLY" || source.runMode === "PAPER_ORDERS" ? { runMode: source.runMode } : {};
   const orderPathReady = typeof source.orderPathReady === "boolean" ? { orderPathReady: source.orderPathReady } : {};
-  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
+  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...closedLearningLoopState, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
 }
 
 const PUBLIC_HEALTH_REASONS = new Set(["EVIDENCE_HEALTHY", "EVIDENCE_DEGRADED", "EVIDENCE_FAILED", "EVIDENCE_STALE", "EVIDENCE_MISSING", "EVIDENCE_INVALID_TIME", "RECOVERY_NOT_VERIFIED"]);
@@ -1023,7 +1144,18 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
         }));
         return;
       }
-      if (req.url === "/api/paper-operations") { respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); }) })); return; }
+      if (req.url === "/api/paper-operations") {
+        const loadSnapshot = options.loadPaperOperations ?? (() => { throw new Error("PAPER operations snapshot not configured"); });
+        respond("paper_operations", handlePersonalPaperOperationsHttp(observationRequest, {
+          tokenVerifier: observationTokenVerifier,
+          loadSnapshot: principal => {
+            const snapshot = loadSnapshot(principal);
+            // Unknown and future fields stay private unless they are explicitly approved here.
+            return servedAnonymously ? projectAnonymousPaperOperations(snapshot) : snapshot;
+          }
+        }));
+        return;
+      }
       if (req.url === "/api/shadow-operations") { respond("shadow_operations", handleShadowOperationsHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadShadowOperations ?? (() => { throw new Error("SHADOW operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/real-readonly-operations") { respond("real_readonly_operations", handleRealReadOnlyOperationsHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadRealReadOnlyOperations ?? (() => { throw new Error("REAL_READ_ONLY operations snapshot not configured"); }) })); return; }
       if (req.url === "/api/live-readiness") { respond("live_readiness", handleLiveReadinessHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadSnapshot: options.loadLiveReadiness ?? (() => { throw new Error("LIVE readiness source not configured"); }) })); return; }
@@ -1036,6 +1168,11 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
           tokenVerifier: requestTokenVerifier,
           loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
         }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
+      // Read-only market structure projection for the grain sphere: authenticated, absent from the anonymous allowlist, and only served when the option is on.
+      if (path === "/api/market-structure" && options.loadMarketStructure != null) {
+        respond("market_structure", handleMarketStructureHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadMarketStructure }, marketStructureSchemaValuesFromUrl(req.url ?? "/")));
         return;
       }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }

@@ -118,3 +118,29 @@ test("gap location: runs, the longest run and where the newest gap ends are repo
   assert.equal(r.candleLatestGapEndMs, NOW - 80 * M, "the newest gap ends at the last missing close");
   assert.equal(r.status, "WARN");
 });
+
+test("gap minutes split into those with an exact absence record and those without; status and the other counts do not change", () => {
+  const d = db();
+  d.exec("CREATE TABLE research_candle_absence (market TEXT, interval_ms INTEGER, first_absent_close_ms INTEGER, last_absent_close_ms INTEGER, before_close_ms INTEGER, after_close_ms INTEGER, evidence_fingerprint_sha256 TEXT, observed_at TEXT, checksum TEXT)");
+  const del = d.prepare("DELETE FROM research_closed_candles WHERE close_time_ms = ?");
+  // Gap A: three minutes (closes NOW-100M, NOW-101M, NOW-102M missing) with an exact record; gap B: one minute (NOW-90M) without one.
+  for (const k of [100, 101, 102, 90]) del.run(NOW - k * M);
+  d.prepare("INSERT INTO research_candle_absence VALUES ('KRW-BTC', ?, ?, ?, ?, ?, 'f', 'o', 'c')").run(M, NOW - 102 * M, NOW - 100 * M, NOW - 103 * M, NOW - 99 * M);
+  const r = probe({ db: d, now: NOW });
+  assert.equal(r.candleMissing7d, 4);
+  assert.equal(r.candleGapMinutesWithAbsenceRecord7d, 3);
+  assert.equal(r.candleGapMinutesWithoutRecord7d, 1);
+  assert.equal(r.status, "WARN", "the split is display only: any missing minute still warns");
+  assert.equal(r.candleGapMinutesWithAbsenceRecord7d + r.candleGapMinutesWithoutRecord7d, r.candleMissing7d);
+});
+
+test("without the absence table every gap minute counts as no record, and a record that does not match the run exactly does not count", () => {
+  const d = db();
+  d.prepare("DELETE FROM research_closed_candles WHERE close_time_ms = ?").run(NOW - 100 * M);
+  const none = probe({ db: d, now: NOW });
+  assert.equal(none.candleGapMinutesWithAbsenceRecord7d, 0);
+  assert.equal(none.candleGapMinutesWithoutRecord7d, 1);
+  d.exec("CREATE TABLE research_candle_absence (market TEXT, interval_ms INTEGER, first_absent_close_ms INTEGER, last_absent_close_ms INTEGER, before_close_ms INTEGER, after_close_ms INTEGER, evidence_fingerprint_sha256 TEXT, observed_at TEXT, checksum TEXT)");
+  d.prepare("INSERT INTO research_candle_absence VALUES ('KRW-BTC', ?, ?, ?, ?, ?, 'f', 'o', 'c')").run(M, NOW - 100 * M, NOW - 100 * M, NOW - 105 * M, NOW - 99 * M);
+  assert.equal(probe({ db: d, now: NOW }).candleGapMinutesWithAbsenceRecord7d, 0, "a record with different boundaries is not the same run");
+});

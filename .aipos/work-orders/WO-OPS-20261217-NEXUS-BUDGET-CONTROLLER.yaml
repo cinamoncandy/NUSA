@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-BUDGET-CONTROLLER
+title: "NEXUS P1: Budget Controller for tokens, credits, minutes and retries"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 4: manage credit, token, time and retry limits."
+evidence:
+  gap: "Only a per-step retry budget existed inside a run record. Nothing bounded tokens, credits or wall-clock time, and Codex credits were exhausted without any guard."
+scope:
+  - scripts/lib/nexus-budget.js
+  - scripts/nexus-budget.js
+  - scripts/nexus-run.js
+  - tests/nexus-budget.test.js
+  - tests/nexus-run.test.js
+change: "A sealed ledger per run (limits and reported usage, SHA-256 over canonical JSON). check returns ALLOW, WARN at 80%, or STOP at a limit. Minutes come from the clock, never from a caller. A dimension nobody reported is UNMEASURED and listed, never counted as zero. Limits cannot be raised by editing the file (seal) or by re-init (LEDGER_EXISTS). nexus-run begin refuses to start a step when a ledger for the run says STOP or cannot be trusted; with no ledger nothing changes."
+verification: "node --test tests/nexus-budget.test.js tests/nexus-run.test.js: 24 pass. CLI smoke: 90 of 100 tokens WARN exit 0, 110 STOP exit 2."
+limits_of_the_claim: "It records what is reported. It cannot see real token or credit use by itself; callers must charge it. Not yet wired into any real run."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. It only blocks; it never grants anything or loosens a gate. Independent validation is not claimed."

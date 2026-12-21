@@ -13,6 +13,8 @@ export interface NowScreenInput {
   readonly phaseDetail: string;
   /** Set when the values shown come from a cached snapshot (e.g. "마지막 확인 2분 전"). */
   readonly staleLabel: string | null;
+  /** True while the app re-proves its session after coming back to the foreground; the saved values shown meanwhile are not a failure. */
+  readonly reconnecting?: boolean;
   readonly equity: number | null;
   readonly totalPnl: number | null;
   readonly startingEquity: number | null;
@@ -67,11 +69,14 @@ export function buildNowScreen(input: NowScreenInput): NowScreenModel {
   const stale = input.staleLabel != null;
   const healthy = !stale && (input.phase === "CONNECTED" || input.phase === "ATTENTION");
   const tone: CalmTone = input.phase === "HALTED" ? "LOSS" : healthy ? "NORMAL" : "ATTENTION";
-  const headline = stale ? "최근 값을 보여주고 있어요"
+  const reconnecting = stale && input.reconnecting === true;
+  const headline = reconnecting ? "다시 연결하는 중이에요"
+    : stale ? "최근 값을 보여주고 있어요"
     : input.phase === "CONNECTED" && input.collectOnly === true ? COLLECT_ONLY_HEADLINE
     : input.phase === "CONNECTED" ? "모두 정상이에요"
     : input.phaseHeadline.replace(/\n/g, " ");
-  const sub = stale ? `${input.staleLabel} · 연결되면 자동으로 바뀌어요`
+  const sub = reconnecting ? `${input.staleLabel} · 곧 새 값으로 바뀌어요`
+    : stale ? `${input.staleLabel} · 연결되면 자동으로 바뀌어요`
     : input.phase === "CONNECTED" && input.collectOnly === true ? COLLECT_ONLY_SUB
     : input.phase === "CONNECTED" ? PAPER_ONLY_SUB
     : input.phaseDetail;
@@ -83,7 +88,7 @@ export function buildNowScreen(input: NowScreenInput): NowScreenModel {
     headline,
     sub,
     dim: unverified,
-    equity: krwText(input.equity),
+    equity: input.equity == null || !Number.isFinite(input.equity) ? "알 수 없음" : krwText(input.equity),
     delta: deltaText(input.totalPnl, input.startingEquity),
     deltaTone: calmDeltaTone(input.totalPnl),
     why,

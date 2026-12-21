@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-FEAT-20261221-MARKET-STRUCTURE-SERVER
+title: "Market structure server read path: ticker store, 1 minute refresher, authenticated route (WO B, default OFF)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: WO B 시작해. 방법 1 (전 종목 현재가 1분 1회), 화면용 상위 5종목(BTC ETH 스테이블 제외), 하루 한 번 고정."
+evidence:
+  measured: "Public all-KRW ticker from the sandbox: 307 markets, about 242 KB, 0.24 to 0.86 s, parse about 1.7 ms, 137 of 307 markets changed in about 50 s; limit group ticker allows 600 per minute (design PR 3669 section 10). Not measured on the host."
+  hypothesis: "One public GET per minute held in memory is enough to serve a 60 minute estimate for 5 display markets without reading any database on the request path."
+scope:
+  - apps/cloud/src/marketStructureTicker.ts
+  - apps/cloud/src/marketStructureHttp.ts
+  - apps/cloud/src/server.ts
+  - apps/cloud/src/runtime.ts
+  - packages/contracts/src/marketStructure.ts
+  - packages/contracts/src/marketStructureBuilder.ts
+change: "Memory-only ticker store (minute value estimates from accumulated value deltas, daily fixed top 5 display markets excluding BTC, ETH and stablecoins, KST day), a non-overlapping 1 minute refresher (public GET, redirect error, 10 s timeout, 3 minute backoff on HTTP 429, fixed error codes only), and an authenticated GET /api/market-structure?schema=1 route (401, 405, 400, 503 when missing, invalid or older than 10 minutes, STALE after 3 minutes). Contract amended so TICKER_DELTA_ESTIMATE has null counts, null trade counts and null sides. Everything is OFF unless NUSA_MARKET_STRUCTURE=1; without it the route does not exist and no request is made."
+verification: "tsc has no errors. New tests: marketStructureTicker 5 and marketStructureHttp 3 pass; contract tests 10 pass. Existing cloud-runtime-launcher, cloud-event-loop-work-timings and anonymous observation scope tests still pass. The route is absent from the anonymous allowlist."
+prediction: "If a reset, gap or failed fetch were counted as zero, the unknown-interval test would fail. If the request path read anything but memory, the loader-call test would fail."
+host_release: "Needed only to turn it on. Merging does not change the host: NUSA_MARKET_STRUCTURE is unset. Turning it on adds one public GET per minute and needs an owner decision and an observation only first run."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only, authenticated, no order, limit, risk or authority field. No database read or write. Research and trading markets (deploy/oracle/paper-markets.json) are untouched."

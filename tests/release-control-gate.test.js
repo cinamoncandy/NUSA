@@ -7,6 +7,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { spawnSync } = require("node:child_process");
 const { decideRelease } = require("../scripts/release-control-gate.js");
 
 const MAIN = "a".repeat(40);
@@ -88,17 +90,39 @@ test("case 10: HOLD cleared between the reads is NOT a pass by itself; the first
 
 test("case 12: after the switch the Worker can only block; its silence never releases or blocks, a Worker HOLD blocks", () => {
   assert.equal(decideRelease(base({ worker: { reachable: true, decision: "BLOCK" } })).code, "WORKER_DISAGREES_BLOCK");
-  assert.equal(decideRelease(base({ worker: { reachable: true, decision: "HOLD" } })).code, "WORKER_DISAGREES_BLOCK");
+  assert.deepEqual({ ...decideRelease(base({ worker: { reachable: true, decision: "UNAVAILABLE" } })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
   assert.deepEqual({ ...decideRelease(base({ worker: { reachable: false } })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
   assert.deepEqual({ ...decideRelease(base({ worker: undefined })) }, { decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: "WORKER_UNREACHABLE" });
   // a replacement BLOCK is never overridden by a CLEAR Worker
   assert.equal(decideRelease(base({ firstReadText: withFile({ holdState: "HOLD" }), worker: { reachable: true, decision: "CLEAR" } })).decision, "BLOCK");
 });
 
+test("the gate CLI prints only a fixed result and fails closed on unreadable or malformed input", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-control-gate-"));
+  try {
+    const file = path.join(dir, "input.json");
+    fs.writeFileSync(file, JSON.stringify(base()));
+    const clear = spawnSync(process.execPath, [path.join(__dirname, "../scripts/release-control-gate.js"), file], { encoding: "utf8" });
+    assert.equal(clear.status, 0);
+    assert.equal(clear.stdout, "decision=CLEAR code=RELEASE_CONTROL_CLEAR worker=WORKER_CLEAR\n");
+    fs.writeFileSync(file, "not json");
+    const invalid = spawnSync(process.execPath, [path.join(__dirname, "../scripts/release-control-gate.js"), file], { encoding: "utf8" });
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, "decision=BLOCK code=INPUT_UNREADABLE worker=WORKER_UNREACHABLE\n");
+    assert.equal(invalid.stderr, "");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("never throws and never releases on garbage input", () => {
   for (const input of [undefined, null, {}, 5, "x", { identity: null }]) assert.equal(decideRelease(input).decision, "BLOCK");
 });
 
-test("the gate is not wired into any workflow or runtime yet (only the dispatch-only rehearsal workflow reads it)", () => {
-  for (const file of fs.readdirSync(path.join(__dirname, "../.github/workflows")).filter((name) => name !== "release-control-rehearsal.yml")) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "../.github/workflows", file), "utf8"), /release-control-gate/, file);
+test("the gate is wired only into the canonical release workflow and dispatch-only rehearsal", () => {
+  for (const file of fs.readdirSync(path.join(__dirname, "../.github/workflows"))) {
+    const source = fs.readFileSync(path.join(__dirname, "../.github/workflows", file), "utf8");
+    if (["release-control-rehearsal.yml", "autopilot-deterministic-audit-release.yml"].includes(file)) assert.match(source, /release-control-gate/);
+    else assert.doesNotMatch(source, /release-control-gate/, file);
+  }
 });

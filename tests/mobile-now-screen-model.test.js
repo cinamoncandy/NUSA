@@ -55,7 +55,7 @@ test("halt is red and keeps the runtime's own headline; unverified phases are am
 
 test("unknown money and counts show a dash, never zero or a colour", () => {
   const m = buildNowScreen({ ...base, equity: null, totalPnl: null, startingEquity: null, decisionCount: null, paperOrderCount: null, fillCount: null });
-  assert.equal(m.equity, "—");
+  assert.equal(m.equity, "알 수 없음");
   assert.equal(m.delta, null);
   assert.equal(m.deltaTone, "MUTED");
   assert.deepEqual(m.stats.map((s) => s.value), ["—", "—", "—"]);
@@ -100,20 +100,26 @@ test("the zero note appears only for a healthy live COLLECT_ONLY server that rea
   assert.equal(buildNowScreen({ ...zero, phase: "ATTENTION", phaseHeadline: "H", phaseDetail: "D" }).countNote, null, "an attention state never gets the calm explanation");
 });
 
-test("source pin: the note is hidden while blocked and the big number is 64 px", () => {
-  const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
-  assert.match(view, /countNote=\{blocked \? null : model\.countNote\}/);
+test("source pin (구체B, 2026-12-13): 지금 is banner (attention only) -> sphere -> stage line; the old headline, 판단·오늘 number and note are gone", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.match(inst, /<Odometer value=\{decisionCount\} size=\{64\}/);
+  assert.doesNotMatch(inst, /<InstrumentHero|<Odometer|styles\.countWrap|styles\.ledger/);
+  assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a banner only when something needs attention");
+  assert.ok(inst.indexOf('testID="now-banner"') < inst.indexOf("<DotSphere "), "banner, then the sphere");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine model={stageLine} />"), "sphere before the stage line");
+  assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
+  assert.match(inst, /const SPHERE_MAX = 340;/);
+  assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
+  const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
+  assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; every stage unknown (—) while blocked");
 });
 
-test("source pin: on 지금 the decision number comes before the sphere, and the label says the server counts (not 'LIVE')", () => {
-  const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
-  assert.ok(inst.indexOf("style={styles.countWrap}") < inst.indexOf("<LatticeSphere "), "number first, above the fold");
-  assert.ok(inst.indexOf("<LatticeSphere ") < inst.indexOf("<GlassPanel style={styles.ledger}>"));
-  assert.match(inst, /right=\{live \? "서버 집계" : "—"\}/);
-  assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
-  assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
-  assert.match(inst, /const SPHERE_MAX = 300;/);
-  assert.match(inst, /empty: \{ color: calmColors\.muted, fontSize: 40, lineHeight: 48 \}/, "the no-count dash is small");
+test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {
+  const { buildNowScreen } = require("../dist/apps/mobile/src/nowScreenModel.js");
+  const base = { phase: "RECOVERING", phaseHeadline: "x", phaseDetail: "y", staleLabel: "마지막 확인 19분 전", equity: null, totalPnl: null, startingEquity: null, orderReasonText: null, whyLines: [], decisionCount: null, paperOrderCount: null, fillCount: null };
+  const reconnecting = buildNowScreen({ ...base, reconnecting: true });
+  assert.equal(reconnecting.headline, "다시 연결하는 중이에요");
+  assert.match(reconnecting.sub, /곧 새 값으로 바뀌어요/);
+  assert.equal(reconnecting.dim, true, "the values stay dimmed; they are still old");
+  const plain = buildNowScreen({ ...base });
+  assert.equal(plain.headline, "최근 값을 보여주고 있어요");
 });

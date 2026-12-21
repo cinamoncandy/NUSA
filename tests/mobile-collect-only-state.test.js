@@ -36,7 +36,7 @@ test("the COLLECT_ONLY snapshot reads as collecting with orders off, not as a fa
   assert.equal(model.phase, "CONNECTED");
   assert.equal(model.headline, "수집 전용\n주문 꺼짐");
   assert.doesNotMatch(`${model.headline} ${model.detail}`, /확인 필요|서버 상태가 정상으로 확인되지/);
-  assert.match(model.detail, /주문은 발생하지 않습니다/);
+  assert.match(model.detail, /주문은 나가지 않아요/);
   assert.equal(model.states.paper, "ORDERS OFF");
 });
 

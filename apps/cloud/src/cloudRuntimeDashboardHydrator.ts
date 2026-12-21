@@ -133,15 +133,19 @@ export class CloudRuntimeDashboardHydrator {
           maxGrossShare: 1
         }
       }).plan;
+      // Control-plane modes outlive individual feed generations.
+      const mode = previous?.mode ?? "PAPER";
+      const controlBlocked = mode !== "PAPER";
       const state: MobileDashboardApiInput = Object.freeze({
         now,
-        mode: "PAPER",
-        killSwitchActive: !hasExecutableMarketData,
-        overallHealth: hasExecutableMarketData ? "HEALTHY" : "DOWN",
-        headline: hasExecutableMarketData ? "Paper runtime evaluating live public market data" : "Paper runtime awaiting market data",
-        issues: Object.freeze(hasExecutableMarketData
-          ? []
-          : ["Market data unavailable", "Trading is blocked by the kill switch"]),
+        mode,
+        killSwitchActive: controlBlocked || !hasExecutableMarketData,
+        overallHealth: !controlBlocked && hasExecutableMarketData ? "HEALTHY" : "DOWN",
+        headline: controlBlocked ? "Paper runtime " + mode : hasExecutableMarketData ? "Paper runtime evaluating live public market data" : "Paper runtime awaiting market data",
+        issues: Object.freeze([
+          ...(controlBlocked ? ["Runtime control: " + mode] : []),
+          ...(!hasExecutableMarketData ? ["Market data unavailable", "Trading is blocked by the kill switch"] : []),
+        ]),
         portfolio,
         decisions: Object.freeze(decisions),
         intelligence

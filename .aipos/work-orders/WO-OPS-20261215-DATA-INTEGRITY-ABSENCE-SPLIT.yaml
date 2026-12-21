@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261215-DATA-INTEGRITY-ABSENCE-SPLIT
+title: "Data integrity probe: split gap minutes into with and without an absence record (display only)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 72-hour plan item P1 data quality: tell real no-trade minutes from missing data."
+evidence:
+  source: "paper-host-diagnose health_only run 49533883402 (release c6075309)"
+  numbers: "data_integrity WARN with candleMissing7d 720 and 580 gap runs, while researchGapFill reports most missing minutes as confirmed absent in the window (NEAR 660 of 675, SOL 119 of 149, ETH 30 of 60). The probe counts all of them as missing, so WARN never clears."
+scope:
+  - scripts/run-data-integrity-probe.js
+  - scripts/run-data-integrity-probe.test.js
+change: "Two new integer fields in the DATA_INTEGRITY line and /health runtime.dataIntegrity: candleGapMinutesWithAbsenceRecord7d (gap runs whose exact boundaries have a row in research_candle_absence) and candleGapMinutesWithoutRecord7d (all other gap minutes). Their sum equals candleMissing7d for 1-minute series."
+unchanged: "status, WARN/FAIL rules and every existing field are unchanged, so no gate or threshold is loosened. A gap with no exact record counts as 'no record'; an older DB without the table counts every gap as 'no record'. The probe does not re-verify absence checksums (the store does when it lists absence); the field name says 'record', not 'verified'."
+verification: "scripts/run-data-integrity-probe.test.js 11 pass (2 new); tsc build; cloud data-integrity tests pass. The /health projection already passes any integer field with a key of at most 40 characters (longest new key is 35). Effect on the host is NOT measured: it needs an owner release and the next daily probe."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only probe; nothing is generated, filled or hidden. Independent validation is not claimed."

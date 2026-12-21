@@ -19,7 +19,7 @@ function toneColor(theme: ReturnType<typeof useTheme>["theme"], tone: Intelligen
 export function AuthorityRail({ detail, status, tone = "success", testID }: Readonly<{ detail: string; status: string; tone?: IntelligenceTone; testID?: string }>) {
   const { theme } = useTheme();
   const color = toneColor(theme, tone);
-  return <View style={[styles.authorityRail, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]} testID={testID}>
+  return <View style={[styles.authorityRail, { borderColor: theme.colors.border, backgroundColor: "transparent" }]} testID={testID}>
     <View style={styles.authorityBrandRow}>
       <View style={[styles.authorityDot, { borderColor: color }]} />
       <Text style={[styles.authorityMode, { color: theme.colors.text }]}>모의투자 전용</Text>
@@ -84,7 +84,7 @@ export function FactRow({ label, value, note, tone = "neutral", testID }: Readon
 export function StateNotice({ title, detail, tone = "warning", testID }: Readonly<{ title: string; detail: string; tone?: IntelligenceTone; testID?: string }>) {
   const { theme } = useTheme();
   const color = toneColor(theme, tone);
-  return <View style={[styles.notice, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceSunken }]} testID={testID}>
+  return <View style={[styles.notice, { borderColor: theme.colors.border, backgroundColor: "transparent" }]} testID={testID}>
     <View style={[styles.noticeBar, { backgroundColor: color }]} />
     <Text style={[styles.noticeTitle, { color }]}>{title}</Text>
     <Text style={[styles.noticeDetail, { color: theme.colors.textMuted }]}>{detail}</Text>

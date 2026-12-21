@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-OPS-20261217-MANIFEST-READ-LABELS-3
+title: "Event loop: label the remaining manifest build read sites (validate read, series stats, manifest meta)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: identify the bottleneck section and compare before and after."
+evidence:
+  measured_after_release_58e42b77: "25 minutes up (started 12:49:24 UTC), 119 stalls (about 282 per hour; 228 and 234 per hour in the two earlier releases), max 15,733 ms, 107 of 119 UNATTRIBUTED. RESEARCH_BASE_SLICE_READ 90 calls 1.8 s max 28 ms; RESEARCH_BARS_READ 90 calls 2.1 s max 35 ms; MANIFEST_DERIVE 18 calls max 6 ms; MATERIAL_REFS 18 calls max 66 ms; MATERIAL_VERIFY 35,491 calls 24.5 s max 4 ms. Left under the generic RESEARCH_STORE_READ in GAP_FILL_RUN: 107 calls, 59.2 s, max 15,705 ms, 18 over 1 s. 18 builds ran, so about one slow read per build."
+  reading: "Five candidate sites were rejected one by one. The remaining sites of a build are: the unsliced one-minute range read of the validate phase (15m and 60m builds with gaps, up to 100,000 rows in one call), the series stats lookups (count, earliest, latest), and the existing-manifest and retry-schedule reads. This is a reading, not proof."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchDatasetManifestMaterializer.ts
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "Three fixed work labels: RESEARCH_VALIDATE_READ, RESEARCH_SERIES_STATS_READ, RESEARCH_MANIFEST_META_READ. Behaviour, manifests and hashes unchanged."
+acceptance: "After an owner host release, /health shows which label carries the 18 over-1-second reads. Only then change behaviour (for example slice the validate-phase read), and compare stalls per hour and max stall on the same uptime window. NOT yet measured."
+verification: "tsc build; event-loop, manifest golden, candle material and gap-fill slice tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Observation labels only; no gate, limit or data changed. Independent validation is not claimed."

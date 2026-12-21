@@ -1,0 +1,27 @@
+id: WO-UI-20261208-STAGE-LABEL-KOREAN
+title: "지금 화면: show the known server stage codes in plain Korean"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-stage-labels
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for UI/UX design improvement (NUSA CLAUDE master instruction, section 6)."
+objective: "The 지금 screen showed the raw server code 'PAPER_EXECUTION_LOOP' in '현재 단계: ...'. Known codes now read in Korean; any other code is still shown verbatim."
+change:
+  - "apps/mobile/src/intelligenceFieldModel.ts: stageLabel with two known codes (PAPER_EXECUTION_LOOP, READ_ONLY_DASHBOARD)."
+  - "tests/mobile-intelligence-field.test.js: pins for the known codes, the raw code gone, and an unknown code verbatim."
+not_changed:
+  - "Every other wording, tone, phase and decision logic; data sources, PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile intelligence-field tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected. Only the two known codes are translated; other codes stay raw on purpose (no guessed meaning)."

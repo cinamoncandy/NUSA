@@ -1,0 +1,95 @@
+id: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
+title: "Retire the GitHub coordination WIP/Lease and NEXUS lease attestation"
+status: IN_PROGRESS
+priority: P0
+owner: codex
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: 2ef1a310e764a6fcd05101f12c5b24843b8c3a8c
+implementation_branch: codex/wip-lease-decommission-20261220
+created: 2026-12-20
+owner_approval: >-
+  2026-12-20: OWNER directed central encrypted WIP/Lease retirement, reuse of
+  PR #3659 analysis, removal of unnecessary Lease dependencies, preservation
+  of existing protection until completion, regression and exact-head CI, and
+  independent verification before official transition. This authorizes the
+  code-only retirement candidate and Draft PR. It does not authorize direct
+  main changes, changing GitHub settings, reading or changing secrets,
+  deleting/updating coordination refs, merge, deployment, or trading.
+architecture_impact:
+  acknowledged: true
+  analysis: >-
+    Remove only repository-work coordination authority. Preserve PR review,
+    protected-main, exact-head CI, Audit and Release controls. Preserve the
+    separate PAPER writer lease, Risk and Canonical TradePermission. The
+    candidate does not disable current-main protections before official
+    release.
+scope:
+  allowed_paths:
+    - .github/workflows/github-wip-lease.yml
+    - .github/workflows/github-wip-lease-key-concordance-probe.yml
+    - .github/workflow-authority-map.json
+    - scripts/github-wip-lease.js
+    - scripts/github-wip-lease-preflight.js
+    - scripts/github-wip-lease-key-loss-migration.js
+    - scripts/github-wip-lease-key-concordance-probe.js
+    - scripts/lib/github-wip-lease.js
+    - scripts/lib/nexus-run.js
+    - scripts/nexus-run.js
+    - scripts/nexus-flow.js
+    - tests/github-wip-lease.test.js
+    - tests/github-wip-lease-preflight.test.js
+    - tests/github-wip-lease-key-loss-migration.test.js
+    - tests/github-wip-lease-key-concordance-probe.test.js
+    - tests/nexus-run.test.js
+    - tests/nexus-flow.test.js
+    - tests/workflow-authority-map.test.js
+    - docs/NEXUS.md
+    - docs/NEXUS_RUN_RECORD.md
+    - docs/NUSA_CORE_MASTER_INSTRUCTIONS.md
+    - AGENTS.md
+    - .aipos/work-orders/WO-OPS-20261208-GITHUB-WIP-LEASE-REPLACEMENT.yaml
+    - .aipos/work-orders/WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY.yaml
+    - .aipos/work-orders/WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT.yaml
+    - .aipos/work-orders/WO-OPS-20261216-NEXUS-P0-CHECKPOINT-RESUME.yaml
+    - .aipos/work-orders/WO-OPS-20261219-GITHUB-WIP-KEY-CONCORDANCE-PROBE.yaml
+    - .aipos/work-orders/WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT.yaml
+    - .aipos/state.d/current_github_wip_lease_replacement_20261208.yaml
+    - .aipos/state.d/current_github_wip_lease_key_loss_recovery_20261214.yaml
+    - .aipos/state.d/current_github_wip_key_concordance_probe_20261219.yaml
+    - .aipos/state.d/current_github_wip_lease_retirement_20261220.yaml
+  includes:
+    - "Delete the GitHub coordination WIP/Lease mutator, key-loss helper, preflight, and read-only concordance probe from the code candidate."
+    - "Remove NEXUS's GitHub Lease attestation inputs and checks while retaining sealed HEAD, branch, work-order scope, budget, loop, idempotency, reconcile, and handoff checks."
+    - "Refuse resumption of any legacy NEXUS run record that contains a non-null Lease attestation; preserve safe legacy no-Lease records only if their checksum and all other gates validate."
+    - "Update existing AIPOS work orders and NEXUS operating docs so recovery/claim/probe are superseded and the PAPER writer lease is explicitly out of scope."
+    - "Use protected main, pull request review, exact-head CI, independent Validator, Audit, and Release as the existing code integration gates."
+  prohibited:
+    - "Disabling or deleting current GitHub Environment protections, repository variables, secrets, coordination refs, or branch rulesets."
+    - "Reading, printing, decrypting, or replacing any secret or encrypted coordination state."
+    - "Deleting/resetting/force-updating state or bootstrap refs."
+    - "Changing the PAPER writer lease, Risk, Canonical TradePermission, PAPER operation, or LIVE authority."
+    - "Merging, deploying, enabling orders, or changing protected main directly."
+verification:
+  - node --test tests/nexus-run.test.js tests/nexus-flow.test.js
+  - node --test tests/workflow-authority-map.test.js
+  - node scripts/validate-workflow-authority-map.js
+  - node scripts/validate-workflow-action-pins.js
+  - node scripts/validate-aipos-yaml.js
+  - node scripts/validate-aipos-work-order-provenance.js
+  - pnpm run preflight
+  - pnpm run architecture:check
+  - git diff --check
+acceptance:
+  - "The candidate contains no active GitHub coordination workflow, CLI, encryption/migration library, or NEXUS Lease attestation path."
+  - "A legacy leased NEXUS checkpoint cannot resume after the retirement; HEAD, branch, scope, checksum, budget and loop failures remain fail-closed."
+  - "Synthetic simultaneous Git changes produce an explicit merge conflict or are serialized by the existing protected PR/Release path; no direct-main path is introduced."
+  - "All references to PAPER_WRITER_LEASE_LOST and the PAPER writer lease remain unchanged."
+  - "No secret, state, marker, ruleset, environment, variable, or runtime trading state is accessed or changed."
+  - "Exact-head CI and fresh non-author verification pass before official transition; main remains protected until then."
+transition_status: CODE_CANDIDATE_ONLY
+exact_head_ci: PASS_A34982ED076DF1B40B67968A421CDB01AF15FAE7 (CI run 50692736930; PAPER runtime evidence run 50692737934)
+independent_review: PASS_WITH_NOTES_INTERNAL_NON_AUTHOR_AGENT; FORMAL_EXTERNAL_REVIEW_PENDING
+official_transition: PENDING_AUDIT_RELEASE
+next_action: "Keep PR #3664 Draft pending owner-designated formal review. This status-record update requires exact-head CI again. The automatic independent-review workflow refused the 236799-byte diff at its 150000-byte limit; a separate non-author static review returned PASS_WITH_NOTES and identified no code defect. After formal review, resolve any findings, rerun exact-head CI, then use the existing Audit/Release path. Do not change GitHub settings, secrets, coordination refs, or the PAPER writer lease."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-NEURAL-DOTS
+title: "지금 판단 구: neural links and thinking dots on a new decision"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-neural-dots
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner chose proposals 1 (neural links) and 5 (thinking dots); the confidence ring (6) waits for a real data source."
+objective: "When a new decision arrives, short lines spread from its node to the nearest nodes (1.5 s) and three dots blink under the ball (1.5 s). Event-bound only; the dots are not a loading indicator."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure neuralOriginIndex, neuralTargets, neuralAlpha, thinkingDots and constants."
+  - "apps/mobile/src/latticeSphere.tsx: draw the links and dots, gated moving && live, decisions only."
+  - "tests/mobile-lattice-sphere.test.js: one test."
+not_changed:
+  - "Ball radius, node positions, event rings, node colours, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word. Stacked on the removal PR until that merges."
+unverified: "No device rendering was inspected; line and dot strength may need tuning."

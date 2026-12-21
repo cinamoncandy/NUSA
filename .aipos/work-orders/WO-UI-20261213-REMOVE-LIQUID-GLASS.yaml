@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-UI-20261213-REMOVE-LIQUID-GLASS
+title: "Remove the liquid glass look: plain dark menu bar, hairline cards"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: why is the liquid glass design still there (phone screenshot of the bottom menu)."
+cause: "The 2026-12-12 liquid glass request (blurred, see-through bar plus a specular catch, light streak and lower rim on every card edge) was never removed when the 구체B mock replaced it; the mock's bar is a nearly opaque dark pill."
+scope:
+  - apps/mobile/src/primaryNavigation.tsx
+  - apps/mobile/src/aiKit.tsx
+  - apps/mobile/src/designSystem.ts
+  - tests (glass pins moved to the new look)
+change: "Menu bar: nearly opaque dark (spherePalette.navBar), one hairline, no blur, no glass edge, no overlap over the screen. GlassEdge: one hairline and a faint lit top line; the specular catch, light streak and lower rim are gone. The blur package stays in package.json (removing a native dependency is a separate decision)."
+verification: "tsc build; tests/mobile-*.test.js 1017 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

@@ -1,0 +1,28 @@
+id: WO-UI-20261208-STATUS-COPY-HAEYO
+title: "지금 화면 status copy: formal endings to the plain 해요체 used on the main tabs"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ux-copy-haeyo
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner agreed to unify the tone to 해요체 (answer '1' to the design question)."
+objective: "The main tab models already use 해요체; the status banners (intelligenceFieldModel, the PAPER halt line in fieldScreensModel) still ended in formal -습니다. They now match."
+change:
+  - "apps/mobile/src/intelligenceFieldModel.ts: nine strings (starting, reconnecting, halted, collect-only, degraded, no-order, normal, stale note)."
+  - "apps/mobile/src/fieldScreensModel.ts: the PAPER halt detail."
+  - "tests/mobile-intelligence-field.test.js and tests/mobile-collect-only-state.test.js: the two pinned phrases."
+not_changed:
+  - "Meaning, tone colour, phase logic, data, security and settings wording (formal there on purpose), PAPER paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, mobile intelligence-field / collect-only / halt / field / now / futures tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Draft until the owner says Ready."
+unverified: "No device rendering was inspected. About 280 other formal-ending strings remain (security, settings, desktop, errors); they are left on purpose until the owner decides how far to go."

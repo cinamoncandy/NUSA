@@ -1,0 +1,28 @@
+id: WO-UI-20261208-SPHERE-NEURAL-FIRE
+title: "지금 판단 구: neural firing along the lattice edges on every decision"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: claude/ui-sphere-neural-fire
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-08: owner asked for a good-looking effect while only decisions are running, done as a neural network."
+objective: "Each new decision sends a signal along the lattice edges hop by hop from the node nearest its origin, on about 55% of the branches, fading behind the wavefront (1.5 s). It replaces the short straight links."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure hopDistances, fireBranch, edgeFire, nodeFire and constants."
+  - "apps/mobile/src/latticeSphere.tsx: draw the fired edges in three brightness levels and the wavefront nodes; remove the straight links."
+  - "tests/mobile-lattice-sphere.test.js: one test."
+not_changed:
+  - "Ball radius, node positions and sizes, event rings, core, thinking dots, data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests, mobile tsc --noEmit, lint-mobile, AIPOS, portability."
+acceptance:
+  - "UI PR: Ready only on the owner's word."
+unverified: "No device rendering was inspected; edge brightness and branch share may need tuning. Decisions arrive about every 17 s, so the effect is event-bound, not continuous."

@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261219-MANIFEST-INDEX-FAIL-CLOSED
+title: "Fix: latest manifest lookup must fail closed during background index migration"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: independent review follow-up on merged PR 3632; prevent stale manifest selection while the lookup index is incomplete."
+evidence:
+  finding: "SqliteResearchDatasetManifestStore.latest() fell back to matching JSON text while legacy rows remained unindexed. A newer target manifest whose JSON market or interval had been damaged could evade the text filter and cause an older target manifest to be returned."
+scope:
+  - packages/storage/src/researchDatasetManifest.ts
+  - tests/research-manifest-latest.test.js
+  - .aipos/state.d/current_manifest_latest_incomplete_index_20261219.yaml
+change: "Remove the text-narrowed fallback. If a bounded index slice leaves legacy rows unindexed, latest() throws MANIFEST_INDEX_INCOMPLETE; after indexing completes, the verified side index selects and verifies the newest row. Add deterministic coverage for an unindexed damaged newer target row."
+verification: "Run the regression and full research-manifest-latest suite on built output, storage/Cloud typecheck, YAML and safety validators, exact-head CI, and independent review."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Metadata research lookup only; no strategy, order, risk, runtime authority or deployment changes."

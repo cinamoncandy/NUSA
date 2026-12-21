@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261218-STALL-IO-PRESSURE
+title: "Observation: record the host I/O wait during each event-loop stall, to tell a disk pause from a code pause"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 directive: remove the real cause of event-loop stalls; improvement must be proven by before and after measurement."
+evidence:
+  measured: "Release e711221a, process up since 2026-12-18 08:24:45 UTC: stall counter 107 at 30 minutes, all in the first 15 minutes after the restart (log buckets 08:20 1 and 08:30 106 match the counter exactly). In the 24 minutes before that restart, while the owner release ran its backup step (08:06 to 08:24 UTC), the old process logged 61 stalls (log buckets 08:00 31, 08:10 29), where its normal running showed almost none. GC is not the cause (major max 54 ms, minor max 39 ms). Every labelled call is short. A pause that follows disk work (database backup, database read at start) fits a host disk pause; today nothing in the stall record says so."
+  gap: "/proc/pressure/io total is cumulative since host boot (135,663 s on 2026-12-18 versus 130,243 s on 2026-12-16), so a manual reading cannot be compared with one stall."
+scope:
+  - apps/cloud/src/hostIoPressure.ts
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/runtime.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/cloud-host-io-pressure.test.js
+  - tests/cloud-event-loop-stall-monitor.test.js
+change: "The stall monitor already samples every 250 ms. It now also reads the kernel's cumulative I/O 'some' pressure (one small file, whole milliseconds) on every sample; the difference between the sample before a stall and the sample after it is the I/O wait during the stall. Each NUSA_EVENT_LOOP_STALL log line gains ioPressureDeltaMs (null where the file is missing or unreadable). The read-only diagnose summary classifies stalls as backed (I/O wait of at least half the stall), notBacked or unknown and prints each long stall's I/O wait. No /health field, no behaviour change, no data written; errors never reach monitoring."
+acceptance: "After an owner host release, the diagnose summary says whether the restart-window and backup-window stalls are I/O backed. If most are, the cause is the host disk and the fix is scheduling and reducing disk work (for example not running the backup while the runtime starts, or reading less at start), measured before and after. If they are not, the pause is something else (CPU steal, the VM) and code is not the lever. NOT yet measured."
+verification: "tsc build; tests/cloud-host-io-pressure.test.js (3), tests/cloud-event-loop-stall-monitor.test.js (2 new, 1 updated expectation), event-loop work timings and /health liveness tests: 67 pass. The diagnose summary script was run on synthetic stall lines (3 backed, 2 not backed, 2 unknown)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Reads one kernel pressure file; display-only log field; no order, risk, limit or data path touched. Independent validation is not claimed."

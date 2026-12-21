@@ -178,7 +178,7 @@ export function HomeView({
   const position = account?.position ?? null;
   const hasPosition = Boolean(position && Number(position.quantity) > 0);
   const openOrders = snapshot?.portfolio?.openOrderCount ?? null;
-  const pnlColor = totalPnl == null ? theme.colors.text : totalPnl >= 0 ? theme.colors.success : theme.colors.danger;
+  const pnlColor = totalPnl == null || totalPnl === 0 ? theme.colors.text : totalPnl > 0 ? theme.colors.success : theme.colors.danger;
   const connectionLabelText = connectionLabel({ recovering, stale, disconnected, readOnlyError: Boolean(readOnlyError), readyForPaperOperations: Boolean(snapshot?.readyForPaperOperations), collectOnly: fieldInput.collectOnly === true });
   // A trusted device whose session is being recovered is not a setup problem: project it as
   // reconnecting. SETUP remains only for a configuration or trust failure that needs the owner.
@@ -332,6 +332,7 @@ export function HomeView({
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="이 판단의 근거"
         accessibilityState={{ expanded: detailsOpen }}
         onPress={() => setDetailsOpen((open) => !open)}
         style={({ pressed }) => [styles.disclosure, { borderTopColor: theme.colors.border, borderBottomColor: theme.colors.border, opacity: pressed ? 0.72 : 1 }]}

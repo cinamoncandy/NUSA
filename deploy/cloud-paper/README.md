@@ -22,8 +22,8 @@ This deployment layer runs the canonical supervised Cloud PAPER runtime continuo
 - Cloud PAPER unit: `/etc/systemd/system/nusa.service`
 - Research unit: `/etc/systemd/system/nusa-research.service`
 - Research timer: `/etc/systemd/system/nusa-research.timer`
-- Persistent Autopilot unit: `/etc/systemd/system/nusa-autopilot.service`
-- Persistent Autopilot state: `/var/lib/nusa/autopilot/runtime-state.json`
+- Persistent Autopilot unit (RETIRED: a release that ships `deploy/oracle/autopilot-retired` instead of `deploy/oracle/nusa-autopilot.service` does not install, enable, restart or check it, and the release helper disables and removes an old copy): `/etc/systemd/system/nusa-autopilot.service`
+- Persistent Autopilot state (left in place, no longer written): `/var/lib/nusa/autopilot/runtime-state.json`
 
 The canonical Oracle unit templates live under `deploy/oracle/`.
 
@@ -32,13 +32,14 @@ The canonical Oracle unit templates live under `deploy/oracle/`.
 1. Build the exact protected-main SHA into `/opt/nusa/releases/<sha>` with Node 24+ and pnpm 11.7.0+, then atomically point `/opt/nusa/current` at that immutable release.
 2. Create the dedicated unprivileged `nusa` user/group and writable `/var/lib/nusa` state directory.
 3. Create `/etc/nusa/cloud-runtime.env`, set `NUSA_SOURCE_COMMIT` to the exact deployed 40-hex protected-main SHA, keep `NUSA_MODE=PAPER`, `NUSA_LIVE_MUTATION=PROHIBITED`, and use a durable `NUSA_CLOUD_STATE_DB_PATH` (never `:memory:`). `chmod 0600` the file.
-4. Install the runtime, Research, and persistent Autopilot systemd units from the exact current release through the root-owned release helper (the helper is the only privileged writer):
+4. Install the runtime and Research systemd units (and the persistent Autopilot unit only for a release that still ships it; see the retirement note above) from the exact current release through the root-owned release helper (the helper is the only privileged writer):
 
 ```bash
 sudo /opt/nusa/bin/nusa-release-step install-units <exact-protected-main-sha>
 sudo systemctl enable --now nusa.service
 sudo systemctl enable --now nusa-research.timer
-sudo systemctl enable --now nusa-autopilot.service
+# Only for a release that still ships nusa-autopilot.service (Autopilot is retired otherwise):
+# sudo systemctl enable --now nusa-autopilot.service
 ```
 
 5. Verify the runtime and scheduler:
@@ -48,7 +49,8 @@ systemctl is-active nusa.service
 systemctl is-enabled nusa-research.timer
 systemctl is-active nusa-research.timer
 systemctl list-timers nusa-research.timer --no-pager
-systemctl is-active nusa-autopilot.service
+# Only for a release that still ships nusa-autopilot.service:
+# systemctl is-active nusa-autopilot.service
 ```
 
 The Autopilot unit is a persistent, restartable control loop. It calls the

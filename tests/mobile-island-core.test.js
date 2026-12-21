@@ -45,9 +45,9 @@ test("row colour runs violet at the back to cyan at the front, and fog fades the
   assert.ok(m.rowOpacity(0.5, 4, 0) > m.rowOpacity(0.5, 3, 0), "every fifth row is stronger");
 });
 
-test("the Now tab now draws the lattice sphere (2026-11-25); the island core still has its badge rule and serves the still islands", () => {
+test("the Now tab now draws the dot sphere (구체B, 2026-12-12; the lattice sphere before it, 2026-11-25); the island core still has its badge rule and serves the still islands", () => {
   const now = read("instrumentNow.tsx");
-  assert.match(now, /import \{ LatticeSphere \} from "\.\/latticeSphere";/);
+  assert.match(now, /import \{ DotSphere \} from "\.\/dotSphere";/);
   assert.doesNotMatch(now, /WaveCore|ContourCore/);
   const core = read("islandCore.tsx");
   assert.match(core, /const badgeText = still != null \? still\.badge : validCount \? `오늘 판단 \$\{decisionCount\.toLocaleString\("en-US"\)\}` : null;/);
@@ -74,9 +74,9 @@ test("선물 island is low and grey before start, coloured once running, and use
 });
 
 test("실거래 draws a still lattice sphere (UI v8) and 선물 a still lattice sphere from real values", () => {
-  assert.match(read("liveReadinessMonitorView.tsx"), /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still width=\{Math\.min\(w, 220\)\} reducedMotion=\{reducedMotion\} testID="live-island" \/>/);
+  assert.match(read("liveReadinessMonitorView.tsx"), /<LockRing reducedMotion=\{reducedMotion\} \/>/, "구체B: the 실거래 screen shows a lock ring, not a sphere");
   assert.doesNotMatch(read("liveReadinessMonitorView.tsx"), /IslandCore/);
-  assert.match(read("futuresView.tsx"), /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{false\} still width=\{Math\.min\(w, 260\)\} reducedMotion=\{reduced\} testID="futures-sphere" \/>/, "선물 draws the still grey lattice sphere (UI v7 phase 5a), not the island");
+  assert.match(read("futuresView.tsx"), /<DotSphere live=\{false\} lastMarketEventAt=\{null\} width=\{Math\.min\(w, 260\)\} reducedMotion=\{reduced\} testID="futures-sphere" \/>/, "선물 draws the still dot sphere (구체B), not the island");
   assert.doesNotMatch(read("futuresView.tsx"), /IslandCore/);
   const core = read("islandCore.tsx");
   // A still island animates only when it breathes, and then only as the OS reduce-motion setting allows.

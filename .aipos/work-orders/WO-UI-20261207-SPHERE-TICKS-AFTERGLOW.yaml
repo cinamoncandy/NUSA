@@ -1,0 +1,28 @@
+id: WO-UI-20261207-SPHERE-TICKS-AFTERGLOW
+title: "지금 판단 구: 60-second tick ring (L) and afterglow (W), no motion of the ball"
+status: IN_PROGRESS
+created: 2026-12-07
+implementation_branch: claude/ui-sphere-ticks-afterglow
+assignee: claude
+reviewer: owner
+owner_decision: "2026-12-07: after all event motion was removed from the decision sphere, the owner chose proposals L (tick ring) and W (afterglow) from the example sheet."
+objective: "Show recent decision activity without moving the ball, its nodes or its lines: each real decision, order or fill rise leaves one tick on a 60-second clock ring around the ball, and nodes a ring has passed stay a little lit and fade over five seconds."
+change:
+  - "apps/mobile/src/latticeSphereModel.ts: pure afterglow (zero until the ring reaches a node, linear fade over 5 s, peak 0.55), tickAngle, tickAlpha and liveTicks (60 s window, at most 40)."
+  - "apps/mobile/src/latticeSphere.tsx: keep trails and ticks refs, brighten passed nodes, draw ticks and a thin ring at 1.07 to 1.15 of the ball radius (inside the canvas), only with motion allowed and live data."
+  - "tests/mobile-lattice-sphere.test.js: pins for purity, gating, the fade, the clock-face angles, the window, the cap and the canvas bound."
+not_changed:
+  - "Ball size, node and line positions, the turning, the floor light, the rim, the ripple-free design agreed on 2026-12-03, node colours (ice, pink, white), data sources, PAPER order paths, Risk, permission, capital, limits, host or deployment."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+authority_impact: none
+validation:
+  - "tsc, compiled lattice tests (45), mobile tsc --noEmit, lint-mobile, AIPOS, portability. Mutations caught: glow before the ring passes, fade rate, tick cap, tick angle, ticks never expire, afterglow without the motion gate, ticks outside the canvas."
+acceptance:
+  - "Draft until the owner says Ready. Independent review of the exact head."
+unverified: "No device rendering was inspected; the look of the tick ring and the afterglow is shown only by a redrawn example sheet, not by the phone app."

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteDatabase } from "./index";
-import { SqliteMarketMicrostructureStore } from "./marketMicrostructureStore";
+import { SqliteMarketMicrostructureStore, TRIM_EVERY_WRITES } from "./marketMicrostructureStore";
 
 function withStore(run: (store: SqliteMarketMicrostructureStore) => void, samples = 600_000, ticks = 2_000_000): void {
   const dir = mkdtempSync(join(tmpdir(), "nusa-micro-"));
@@ -108,5 +108,18 @@ describe("market microstructure store", () => {
     assert.deepEqual(store.readOrderBookSamples("KRW-BTC", 0, 100).map((s) => s.capturedAtMs), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     store.appendTradeTicks("KRW-ETH", Array.from({ length: 12 }, (_, i) => tick(i, i + 1)));
     assert.equal(store.readTradeTicks("KRW-ETH", 0, 100).length, 10);
+  }, 10, 10));
+});
+
+describe("market microstructure store: row cap trim cadence", () => {
+  it("trims on the first write of a market and then every TRIM_EVERY_WRITES writes, never keeping more than the cap plus the untrimmed writes", () => withStore((store) => {
+    const s = (at: number) => ({ capturedAtMs: at, bestBid: 100, bestAsk: 101, bidSize5: 5, askSize5: 6, totalBidSize: 50, totalAskSize: 60 });
+    const count = () => store.readOrderBookSamples("KRW-BTC", 0, 1e9).length;
+    store.appendOrderBookSamples("KRW-BTC", Array.from({ length: 15 }, (_, i) => s(i + 1)));
+    assert.equal(count(), 10, "the first write trims to the cap");
+    for (let i = 0; i < TRIM_EVERY_WRITES - 1; i += 1) store.appendOrderBookSamples("KRW-BTC", [s(100 + i)]);
+    assert.ok(count() > 10, "between trims the market may exceed the cap");
+    store.appendOrderBookSamples("KRW-BTC", [s(10_000)]);
+    assert.equal(count(), 10, "the next scheduled trim restores the cap");
   }, 10, 10));
 });

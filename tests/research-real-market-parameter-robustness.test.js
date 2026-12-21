@@ -55,9 +55,9 @@ test("canonical real-market run builds fixed parameter robustness evidence from 
     }
   });
   assert.deepEqual(first.costConditions, [
-    { name: "BASE", feeRate: 0.0005, slippageBps: 5 },
-    { name: "MODERATE", feeRate: 0.00075, slippageBps: 10 },
-    { name: "SEVERE", feeRate: 0.001, slippageBps: 30 }
+    { name: "BASE", feeRate: 0.0005, slippageBps: 7.5 },
+    { name: "MODERATE", feeRate: 0.00075, slippageBps: 15 },
+    { name: "SEVERE", feeRate: 0.001, slippageBps: 45 }
   ]);
 });
 

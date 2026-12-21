@@ -1,4 +1,5 @@
 import type { StoredOrderBookSample } from "../../../packages/storage/src/marketMicrostructureStore";
+import type { EventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 /**
  * Research-only collector of the public Upbit order book for every KRW market (owner decision 2026-10-13, option A;
@@ -89,6 +90,8 @@ export class ResearchOrderBookCollector {
       readonly sleep?: (ms: number) => Promise<void>;
       /** How long books are kept; defaults to ORDERBOOK_COLLECTOR_RETENTION_MS. */
       readonly retentionMs?: number;
+      /** Display-only timer around the synchronous SQLite observation write. */
+      readonly eventLoopWorkTracker?: EventLoopWorkTracker;
     } = {},
   ) {}
 
@@ -149,7 +152,9 @@ export class ResearchOrderBookCollector {
               },
             };
           });
-          const result = this.sink.appendOrderBookRound(rows);
+          const result = this.options.eventLoopWorkTracker == null
+            ? this.sink.appendOrderBookRound(rows)
+            : this.options.eventLoopWorkTracker.withSynchronousWork("OBSERVATION_WRITE", () => this.sink.appendOrderBookRound(rows));
           stored += result.stored;
           this.rejected += result.rejected;
         } catch { this.failures += 1; }

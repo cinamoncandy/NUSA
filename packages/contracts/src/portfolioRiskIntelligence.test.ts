@@ -122,6 +122,20 @@ describe("portfolio risk intelligence", () => {
     assert.ok((eth?.contributionShare ?? 0) > (btc?.contributionShare ?? 0));
   });
 
+  it("preserves signed Euler variance contributions for negatively correlated assets", () => {
+    const result = summarizePortfolioRisk({
+      equity: 1000,
+      assets: [{ market: "BTC-USD", marketValue: 500 }, { market: "ETH-USD", marketValue: 500 }],
+      correlations: { "BTC-USD|ETH-USD": -0.9 },
+      volatility: { "BTC-USD": 0.02, "ETH-USD": 0.03 },
+    });
+    const btc = result.riskContributions?.find((entry) => entry.market === "BTC-USD");
+    const eth = result.riskContributions?.find((entry) => entry.market === "ETH-USD");
+    assert.ok((btc?.contributionShare ?? 0) < 0);
+    assert.ok((eth?.contributionShare ?? 0) > 1);
+    assert.ok(Math.abs((btc?.contributionShare ?? 0) + (eth?.contributionShare ?? 0) - 1) < 1e-9);
+  });
+
   it("computes current drawdown from an equity curve", () => {
     const result = summarizePortfolioRisk({
       equity: 900,

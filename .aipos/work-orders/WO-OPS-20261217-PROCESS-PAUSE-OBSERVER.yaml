@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-OPS-20261217-PROCESS-PAUSE-OBSERVER
+title: "Observation: GC pauses and heap size in /health, to test the process-wide pause explanation for UNATTRIBUTED stalls"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: reproduce the event-loop stall cause and identify the bottleneck; compare before and after."
+evidence:
+  measured: "Release 9a234979, 31 minutes: 121 stalls, 108 (89 percent) UNATTRIBUTED, max 6,606 ms. Every labelled call was short (derive 7 ms, receipt list 47 ms, receipt verify 107 ms); the same reads take about 10 ms per slice locally and 190 ms on average in production. A pause that no synchronous label covers fits a garbage-collection pause or a VM or disk pause."
+  gap: "Nothing in /health says whether the process was in a GC pause or what the heap was."
+scope:
+  - apps/cloud/src/processPauseObserver.ts
+  - apps/cloud/src/runtime.ts
+  - apps/cloud/src/server.ts
+  - tests/cloud-process-pause-observer.test.js
+  - tests/cloud-runtime-liveness-health.test.js
+change: "A PerformanceObserver on gc entries counts major and minor pauses (count, total, max, last major time) and reports used heap and heap limit in megabytes, published as /health runtime.processPause with whole numbers only; the server sanitizer keeps exactly the fixed fields and withdraws the object when any is malformed. No behaviour changes; observer errors are swallowed."
+acceptance: "After an owner host release, compare lastEventLoopStallAt and the stall times with gcMajorMaxMs and lastMajorGcAt over the same uptime. If major pauses of 1 s or more line up with stalls, the cause is GC and the next change is memory (smaller arrays, release of baseCandles), measured before and after. If they do not, the pause is the VM or disk and code cannot fix it. NOT yet measured."
+verification: "tsc build; process pause observer tests, health sanitizer test, event-loop and manifest tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display-only observation of the process; no gate, limit, order or data touched. Independent validation is not claimed."

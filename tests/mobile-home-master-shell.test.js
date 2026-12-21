@@ -30,8 +30,7 @@ test("bottom navigation is restrained and does not restore the legacy neon pill 
   assert.doesNotMatch(app, /borderColor: active \? appTheme\.colors\.neonBlue/);
   assert.doesNotMatch(app, /shadowColor: active \? appTheme\.colors\.neonBlue/);
   assert.doesNotMatch(app, /color: active \? appTheme\.colors\.neonTeal/);
-  assert.match(navigation, /backgroundColor: active \? theme\.colors\.primarySoft : "transparent"/);
-  assert.match(navigation, /backgroundColor: active \? latticePalette\.ice : ui\.color\.border/);
-  assert.match(navigation, /color: active \? ui\.color\.text : ui\.color\.textMuted/);
+  assert.match(navigation, /backgroundColor: active \? spherePalette\.white : "transparent", borderColor: "transparent"/, "구체B (doc §8): the selected tab is a white pill (still no neon)");
+  assert.match(navigation, /color: active \? spherePalette\.ink : ui\.color\.textMuted/);
   assert.match(navigation, /navigation/);
 });

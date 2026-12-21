@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 "use strict";
 
-// Cloudflare removal S3b preparation (docs/CLOUDFLARE_REMOVAL_S3_DESIGN_2026-11-20.md section 3): the pure decision of the future
-// authoritative release-control gate, so the rehearsal cases can be tested offline BEFORE anything is switched.
-// NOT WIRED into any workflow yet: the Worker stays authoritative, nothing here runs in the audit. It reads no network and writes nothing.
+// Cloudflare removal S3b: the pure decision of the authoritative release-control gate.
+// The audit workflow fetches this helper and its checker from the immutable audited base, then supplies two reads of the control file.
+// This module reads no network. Its CLI accepts a JSON input path and prints only a fixed decision/code line.
 //
 // Inputs (all read by the caller from the AUDITED BASE, never from the PR head; the PR head's copy of the file is deliberately not an input):
 //   firstReadText / secondReadText  the text of config/release-control.json at the first and the second read
 //   auditedBase                     the base sha the audit bound to
 //   mainHeadAtSecondRead            the head sha of main at the second read
 //   identity                        { repository, prNumber, headSha, baseSha } (baseSha must equal auditedBase)
-//   worker                          { reachable: boolean, decision: "CLEAR" | "BLOCK" | other } (the reversed shadow after the switch)
+//   worker                          { reachable: boolean, decision: "CLEAR" | "BLOCK" | "UNAVAILABLE" } (reversed shadow)
 // Every doubt blocks. The result carries the first blocking code or RELEASE_CONTROL_CLEAR and a `worker` note that can only block.
 
 const { evaluateReleaseControl } = require("./release-control-check");
@@ -43,7 +43,11 @@ function readDecision(text, identity) {
 function decideRelease(input) {
   const i = input || {};
   const identity = i.identity || {};
-  const workerNote = i.worker && i.worker.reachable === true ? (i.worker.decision === "CLEAR" ? "WORKER_CLEAR" : "WORKER_BLOCK") : "WORKER_UNREACHABLE";
+  const workerNote = i.worker && i.worker.reachable === true && i.worker.decision === "CLEAR"
+    ? "WORKER_CLEAR"
+    : i.worker && i.worker.reachable === true && i.worker.decision === "BLOCK"
+      ? "WORKER_BLOCK"
+      : "WORKER_UNREACHABLE";
   if (typeof i.auditedBase !== "string" || !SHA.test(i.auditedBase) || typeof i.mainHeadAtSecondRead !== "string" || !SHA.test(i.mainHeadAtSecondRead)) return block("BASE_UNKNOWN", workerNote);
   if (typeof identity.baseSha !== "string" || identity.baseSha.toLowerCase() !== i.auditedBase.toLowerCase()) return block("IDENTITY_BASE_MISMATCH", workerNote);
   // Stale base: a HOLD or freeze merged to main after the PR's base would be invisible.
@@ -58,3 +62,16 @@ function decideRelease(input) {
 }
 
 module.exports = { decideRelease };
+
+if (require.main === module) {
+  const fs = require("node:fs");
+  let result;
+  try {
+    const input = JSON.parse(fs.readFileSync(process.argv[2] || "", "utf8"));
+    result = decideRelease(input);
+  } catch {
+    result = block("INPUT_UNREADABLE", "WORKER_UNREACHABLE");
+  }
+  process.stdout.write(`decision=${result.decision} code=${result.code} worker=${result.worker}\n`);
+  process.exit(result.decision === "CLEAR" ? 0 : 1);
+}
