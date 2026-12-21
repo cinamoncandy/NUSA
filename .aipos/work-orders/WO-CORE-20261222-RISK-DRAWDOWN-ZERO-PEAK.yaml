@@ -40,6 +40,8 @@ local_validation:
   strict_typescript_compile: "PASS: targeted compile of the canonical Risk gateway and desktop risk-budget projection."
   preflight_components: "PASS: runtime, repository portability, platform-independent tests, Android release contract, strict AIPOS YAML (1120 files), AIPOS drift, provenance, and cross-AI conformance. The pnpm wrapper could not create its default store under /home/agent/.local/share/pnpm, so dependencies were not installed."
   diff_check: PASS
+pull_request: 3685
+validated_head: 1f07bedd5277d85cb44fdb71afd639278cfc82ae
 exact_head_ci: PENDING
 independent_review: PENDING
-next: "Fetch latest main, preserve local validation, commit and push this scoped branch, then verify exact-head CI and request non-author review."
+next: "Keep PR #3685 draft while exact-head CI runs; obtain an OWNER-designated non-author reviewer for this PR before marking it ready."
