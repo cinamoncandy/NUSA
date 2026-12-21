@@ -7,8 +7,8 @@ function clock(start = 1_000_000) {
   return { now: () => value, advance: (ms) => { value += ms; } };
 }
 
-const workCounts = (overrides = {}) => ({ RESEARCH_MANIFEST_BUILD: 0, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 0, RESEARCH_STORE_READ: 0, OBSERVATION_WRITE: 0, UNATTRIBUTED: 0, ...overrides });
-const activeWorkCounts = (overrides = {}) => ({ RESEARCH_MANIFEST_BUILD: 0, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 0, RESEARCH_STORE_READ: 0, OBSERVATION_WRITE: 0, IDLE: 0, ...overrides });
+const workCounts = (overrides = {}) => ({ RESEARCH_MANIFEST_BUILD: 0, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 0, RESEARCH_STORE_READ: 0, RESEARCH_RECEIPT_VERIFY: 0, RESEARCH_EXPERIMENT_READ: 0, GAP_FILL_WINDOW_READ: 0, RESEARCH_ABSENCE_LIST: 0, RESEARCH_EDGE_READ: 0, RESEARCH_PAGE_READ: 0, RESEARCH_MANIFEST_DERIVE: 0, RESEARCH_MATERIAL_REFS: 0, RESEARCH_MATERIAL_VERIFY: 0, RESEARCH_BASE_SLICE_READ: 0, RESEARCH_BARS_READ: 0, RESEARCH_VALIDATE_READ: 0, RESEARCH_SERIES_STATS_READ: 0, RESEARCH_MANIFEST_META_READ: 0, OBSERVATION_WRITE: 0, UNATTRIBUTED: 0, ...overrides });
+const activeWorkCounts = (overrides = {}) => ({ RESEARCH_MANIFEST_BUILD: 0, GAP_FILL_RUN: 0, GAP_FILL_WRITE: 0, RESEARCH_STORE_READ: 0, RESEARCH_RECEIPT_VERIFY: 0, RESEARCH_EXPERIMENT_READ: 0, GAP_FILL_WINDOW_READ: 0, RESEARCH_ABSENCE_LIST: 0, RESEARCH_EDGE_READ: 0, RESEARCH_PAGE_READ: 0, RESEARCH_MANIFEST_DERIVE: 0, RESEARCH_MATERIAL_REFS: 0, RESEARCH_MATERIAL_VERIFY: 0, RESEARCH_BASE_SLICE_READ: 0, RESEARCH_BARS_READ: 0, RESEARCH_VALIDATE_READ: 0, RESEARCH_SERIES_STATS_READ: 0, RESEARCH_MANIFEST_META_READ: 0, OBSERVATION_WRITE: 0, IDLE: 0, ...overrides });
 
 test("on-time samples report no stall", () => {
   const c = clock();
@@ -80,7 +80,7 @@ test("a threshold stall separates direct attribution from the active correlation
     eventLoopStallCountByWork: workCounts({ UNATTRIBUTED: 1 }),
     eventLoopStallCountByActiveWork: activeWorkCounts({ RESEARCH_MANIFEST_BUILD: 1 }),
   });
-  assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "UNATTRIBUTED" }]);
+  assert.deepEqual(events, [{ at: c.now(), durationMs: 4_500, workName: "UNATTRIBUTED", ioPressureDeltaMs: null, cpuDeltaMs: null }]);
   active = null;
   c.advance(250 + 2_000);
   monitor.sample();
@@ -158,4 +158,45 @@ test("start is idempotent, the timer does not keep the process alive, and stop c
   monitor.stop();
   monitor.stop();
   assert.equal(monitor.snapshot().eventLoopStallCount, 0);
+});
+
+test("a stall event carries the host I/O wait that accumulated during the stall, and null when it cannot be read", () => {
+  const c = clock();
+  let io = 5_000;
+  const events = [];
+  const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, hostIoPressureMs: () => io, onStall: (e) => events.push(e) });
+  monitor.start();
+  c.advance(250); io += 3; monitor.sample();            // a calm tick: 3 ms of background I/O wait
+  c.advance(250 + 3_000); io += 2_900; monitor.sample(); // a 3 s stall during which the disk was waited on for 2.9 s
+  c.advance(250 + 2_000); io += 40; monitor.sample();   // a 2 s stall with almost no I/O wait: not the disk
+  assert.deepEqual(events.map((e) => [e.durationMs, e.ioPressureDeltaMs]), [[3000, 2900], [2000, 40]]);
+  monitor.stop();
+});
+
+test("without a readable I/O pressure source the stall is still recorded and the field is null; a counter that goes backwards is not trusted", () => {
+  const c = clock();
+  const events = [];
+  const noSource = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, hostIoPressureMs: () => null, onStall: (e) => events.push(e) });
+  noSource.start(); c.advance(250 + 1_500); noSource.sample();
+  const values = [10_000, 9_000];
+  const c2 = clock();
+  const backwards = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c2.now, hostIoPressureMs: () => values.shift() ?? null, onStall: (e) => events.push(e) });
+  backwards.start(); c2.advance(250); backwards.sample(); c2.advance(250 + 1_500); backwards.sample();
+  assert.deepEqual(events.map((e) => e.ioPressureDeltaMs), [null, null]);
+  const throwing = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: clock().now, hostIoPressureMs: () => { throw new Error("no proc"); } });
+  assert.doesNotThrow(() => throwing.sample());
+});
+
+test("a stall event carries the CPU time the process used during the stall: computing versus not being given a CPU", () => {
+  const c = clock();
+  let cpu = 100;
+  const events = [];
+  const monitor = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: c.now, processCpuMs: () => cpu, onStall: (e) => events.push(e) });
+  monitor.start();
+  c.advance(250); cpu += 4; monitor.sample();
+  c.advance(250 + 3_000); cpu += 2_950; monitor.sample();   // 3 s stall, 2.95 s of CPU: the process was computing
+  c.advance(250 + 2_000); cpu += 30; monitor.sample();      // 2 s stall, 30 ms of CPU: the process was not running
+  assert.deepEqual(events.map((e) => [e.durationMs, e.cpuDeltaMs]), [[3000, 2950], [2000, 30]]);
+  const none = []; const broken = createEventLoopStallMonitor({ intervalMs: 250, thresholdMs: 1_000, now: clock().now, processCpuMs: () => { throw new Error("x"); }, onStall: (e) => none.push(e) });
+  assert.doesNotThrow(() => broken.sample());
 });

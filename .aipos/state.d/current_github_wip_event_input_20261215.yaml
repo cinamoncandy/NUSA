@@ -1,0 +1,17 @@
+current_github_wip_event_input_20261215:
+  status: SUPERSEDED
+  superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
+  work_order: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
+  branch: codex/wip-envelope-eventfile-20261215
+  base_commit: e5830762c470bea6a59fdfaaa326dcd9733bf36c
+  latest_main_merge: c517073779884ebba86449edf670761c664c2723
+  implementation_commit: 5e999d0224f69b1869298ace1e886613af056ce7
+  published_pr_head: 67e96f0f52485b282036bb931f5bba207a2c5a4a
+  scope: "Read the encrypted request input from GITHUB_EVENT_PATH and retain the existing fail-closed status/mutation boundary."
+  validation: "After merging latest origin/main e5830762c470bea6a59fdfaaa326dcd9733bf36c (merge c517073779884ebba86449edf670761c664c2723): WIP/Lease tests 38/38; workflow authority map (58), action pins, strict AIPOS YAML (1070 files; 935 work orders; duplicate keys rejected), and diff checks PASS. Encrypted status input round-tripped byte-for-byte with mutation/preflight false and GET-only mocks; missing event path, malformed JSON, missing/empty/oversized input fail closed."
+  pull_request: 3584
+  pull_request_state: DRAFT
+  exact_head_ci: "PENDING for the latest-main integration. Prior PR head 67e96f0f52485b282036bb931f5bba207a2c5a4a passed CI run 50419067724, Actual PAPER Public-Market Runtime Evidence run 50419067751, and four companion protection runs. Head c8a8dde4ccac942c9e320c2c2eeba7884a484445 had checks in progress when main advanced and is superseded."
+  independent_review: PENDING
+  next: "Publish the latest-main integration, verify exact-head CI, and obtain a non-author review before marking ready. Keep Draft until reviewed. No WIP/Lease workflow dispatch, configured key access, state write, or mutation enablement."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

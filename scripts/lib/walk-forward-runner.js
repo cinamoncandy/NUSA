@@ -464,6 +464,9 @@ function summarizeHacMeanInterval(values) {
     sampleCount,
     bandwidth: null,
     standardError: null,
+    tStatisticMethod: "MEAN_DIVIDED_BY_NEWEY_WEST_BARTLETT_STANDARD_ERROR",
+    tStatistic: null,
+    tStatisticUse: "DESCRIPTIVE_ONLY; NO_P_VALUE_OR_PROMOTION_GATE",
     lowerBound: null,
     upperBound: null
   };
@@ -484,12 +487,15 @@ function summarizeHacMeanInterval(values) {
     return { ...base, status: "NON_POSITIVE_LONG_RUN_VARIANCE", bandwidth };
   }
   const standardError = Math.sqrt(longRunVariance / sampleCount);
+  const tStatistic = mean / standardError;
+  if (!Number.isFinite(tStatistic)) return { ...base, status: "NON_FINITE_T_STATISTIC", bandwidth, standardError };
   const halfWidth = OOS_HAC_Z_95 * standardError;
   return {
     ...base,
     status: "AVAILABLE",
     bandwidth,
     standardError,
+    tStatistic,
     lowerBound: mean - halfWidth,
     upperBound: mean + halfWidth
   };

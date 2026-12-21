@@ -6,7 +6,7 @@
  */
 export type V3 = readonly [number, number, number];
 
-export const DOT_COUNT = 900;
+export const DOT_COUNT = 1200;
 export const DOT_TILT = 0.38;
 export const DOT_CAMERA = 4.2;
 /** Market tick: seconds to drop onto the surface, then seconds the landing ring and wave last. */
@@ -140,4 +140,53 @@ export function scanY(seconds: number): number {
 }
 export function scanLight(ry: number, seconds: number): number {
   return Math.exp(-((ry - scanY(seconds)) ** 2) / 0.006);
+}
+
+/** Latitudes (radians) of the faint parallels drawn on the sphere (구체B mock: five quiet lines). */
+export const DOT_LATITUDES: readonly number[] = Object.freeze([-1.0, -0.5, 0, 0.5, 1.0]);
+/** Points of one parallel, front half only is drawn by the caller (z > 0). Deterministic. */
+export function parallelPoints(lat: number, steps = 48): readonly V3[] {
+  const out: V3[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const th = (i / steps) * Math.PI * 2;
+    out.push([Math.cos(lat) * Math.cos(th), Math.sin(lat), Math.cos(lat) * Math.sin(th)]);
+  }
+  return out;
+}
+
+/** 70 specks of dust on a loose shell around the sphere (구체B mock), deterministic so every frame and every device agree. */
+export const DOT_DUST: readonly V3[] = Object.freeze((() => {
+  let seed = 20261214;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const out: V3[] = [];
+  for (let i = 0; i < 70; i += 1) {
+    const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, r = 1.3 + rnd() * 0.5, s = Math.sqrt(1 - u * u);
+    out.push([r * s * Math.cos(th), r * u, r * s * Math.sin(th)]);
+  }
+  return out;
+})());
+
+/** 24 hour sectors around the sphere (구체B, reference image: dots that rise off the surface in patches). */
+export const RELIEF_SECTORS = 24;
+export interface ReliefSectors { readonly decision: readonly number[]; readonly order: readonly number[] }
+/**
+ * Turns the server's hourly counts (decisions, orders) into 0..1 heights per sector. A missing count is 0 height (nothing rises), never a
+ * made-up bump. Heights are scaled by the larger of the two maxima so the two can be compared.
+ */
+export function buildRelief(rows: readonly { readonly hour: number; readonly decisionCount: number | null; readonly orderCount: number | null }[]): ReliefSectors | null {
+  const decision = new Array<number>(RELIEF_SECTORS).fill(0), order = new Array<number>(RELIEF_SECTORS).fill(0);
+  let peak = 0;
+  for (const r of rows) {
+    if (!Number.isInteger(r.hour) || r.hour < 0 || r.hour >= RELIEF_SECTORS) continue;
+    const d = r.decisionCount != null && Number.isFinite(r.decisionCount) && r.decisionCount > 0 ? r.decisionCount : 0;
+    const o = r.orderCount != null && Number.isFinite(r.orderCount) && r.orderCount > 0 ? r.orderCount : 0;
+    decision[r.hour] = d; order[r.hour] = o; peak = Math.max(peak, d, o);
+  }
+  if (peak === 0) return null;
+  return Object.freeze({ decision: Object.freeze(decision.map((v) => v / peak)), order: Object.freeze(order.map((v) => v / peak)) });
+}
+/** The hour sector (0..23) a dot belongs to, by its longitude on the unturned sphere. */
+export function sectorOf(v: V3): number {
+  const th = Math.atan2(v[2], v[0]);
+  return Math.min(RELIEF_SECTORS - 1, Math.floor(((th + Math.PI) / (Math.PI * 2)) * RELIEF_SECTORS));
 }

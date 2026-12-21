@@ -114,11 +114,25 @@ function sha256File(file) {
   return hash.digest("hex");
 }
 
+// Counts recorded at backup time, printed in the PASS line, so a later restore (scripts/backup-restore.js reports the same
+// schemaSha256 and per-table counts) can prove it got back exactly this snapshot.
+let lastFacts = null;
 function verifyAndManifest(output) {
   const checkDb = new DatabaseSync(output, { readOnly: true });
   try {
     const check = checkDb.prepare("PRAGMA integrity_check").get();
     if (!Object.values(check).includes("ok")) throw new Error("backup integrity check failed");
+    const violations = checkDb.prepare("PRAGMA foreign_key_check").all();
+    if (violations.length > 0) throw new Error(`backup foreign_key_check found ${violations.length} broken reference(s)`);
+    const objects = checkDb.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all();
+    const schemaSha256 = crypto.createHash("sha256").update(JSON.stringify(objects.map((row) => [row.type, row.name, row.tbl_name, row.sql ?? null]))).digest("hex");
+    let totalRows = 0, tableCount = 0;
+    for (const row of objects) {
+      if (row.type !== "table") continue;
+      tableCount += 1;
+      totalRows += Number(checkDb.prepare(`SELECT COUNT(*) AS n FROM "${String(row.name).replaceAll('"', '""')}"`).get().n);
+    }
+    lastFacts = { schemaSha256, tableCount, totalRows };
   } finally {
     checkDb.close();
   }
@@ -165,4 +179,4 @@ try {
 } finally {
   db.close();
 }
-console.log(JSON.stringify({ status: "PASS", output: daily, sha256: dailyDigest, dailyRetention: DAILY_RETENTION, weeklyRetention: WEEKLY_RETENTION }));
+console.log(JSON.stringify({ status: "PASS", output: daily, sha256: dailyDigest, ...(lastFacts ?? {}), dailyRetention: DAILY_RETENTION, weeklyRetention: WEEKLY_RETENTION }));

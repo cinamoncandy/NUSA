@@ -365,18 +365,60 @@ can poll or verify the state. If an asynchronous operation is genuinely still
 running and no available tool can wait for it, report the precise operation and
 blocker.
 
-## 19. Operational improvement
+## 19. Shared work and operational improvement
 
-Repeated manual work is an automation candidate. Consider absorbing repeated
-exact-head checks, deployment revision synchronization, Worker health checks,
-dogfood dispatch generation, CI failure classification, and stale-PR handling
-into NUSA's durable, idempotent, bounded automation when an accepted work
-order requires it.
+GitHub is the source of truth for work state and code changes. Reuse the
+existing AIPOS work orders, branches, pull requests, CI, and handoff records to
+coordinate CORE/Main, Sub, and Claude work. Do not create a parallel status
+store or duplicate management workflow.
 
-Automation must be event-driven and resumable. It must use durable state,
-checkpoint/resume, idempotency, deduplication, bounded timeouts, and bounded
-retry. Never add `while(true)`, unbounded retry, unbounded PR creation, or
-duplicate schedulers.
+Before claiming or editing a task, inspect its work order, active owner, branch,
+PR, CI, and relevant file/function scope. Check for existing work on the same
+feature and coordinate through the existing work order or PR. Keep one active
+branch and PR per task; avoid simultaneous edits to the same files or behavior.
+Run independent, non-overlapping tasks in parallel when their inputs and
+ownership are clear. Split or sequence overlapping work through the existing
+work order and review path.
+
+A handoff should point to the exact implementation and evidence rather than
+repeat a status narrative. Record the responsible owner, scope, exact SHA,
+completed behavior, validation evidence, remaining blockers, and the next
+owner's concrete action. Sub-to-Main strategy evidence must include its exact
+source SHA and evidence links, the evaluation contract and data provenance,
+eligibility result, limitations, and the decision the recipient must make.
+Claude operational or data-contract changes must identify the changed
+contract/version, affected producers and consumers, compatibility or migration
+requirements, and consumer validation evidence.
+
+Reduce avoidable coordination overhead by reusing these records, giving one
+concise update at meaningful milestones, and asking OWNER only when a decision,
+approval, or environment action is actually required. Preserve all explicitly
+required safety, independent validation, and human approval steps. Identify
+dependency cycles that block implementation and resolve them through an
+approved contract or work-order sequencing; never remove a safety gate to make
+a dependency appear clear. Parallelize only work that has distinct ownership,
+files, or interfaces.
+
+Operational automation is appropriate only when an accepted work order shows
+that existing GitHub/AIPOS capabilities cannot meet the need. Prefer removing
+duplicate steps and reusing bounded, idempotent workflows over adding
+automation. Never add a new AI collaboration platform, agent, orchestrator,
+central management server, or unnecessary messenger integration.
+
+Keep implementation of the PAPER trade engine and the acquisition of properly
+qualified strategy evidence ahead of collaboration-process work. Do not turn
+the collaboration system into a product objective or let process changes delay
+those deliverables. Judge improvement using evidence already present in work
+orders and PRs: duplicate work avoided, handoff time, blocked time, and
+completed implementation, while retaining independent review, Audit, Release,
+fail-closed behavior, and the existing safety boundaries. Do not add dashboards
+or tracking infrastructure solely to measure these values.
+
+Never expand agent authority, enable automatic merge/deployment/order
+activation, or bypass protected branches, PR review, exact-head CI, independent
+Validator, Audit, or Release. The retired GitHub coordination Lease is not a
+replacement for these controls. The distinct PAPER writer lease remains in
+force.
 
 ## 20. Priority and technical debt
 

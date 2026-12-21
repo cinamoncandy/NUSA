@@ -199,6 +199,8 @@ export interface PersonalPaperRuntimeHeartbeat {
   readonly todayRealized?: PersonalPaperTodayRealized;
   /** Display only: candidates tested -> discovery -> holdout -> cycles. Absent when the closed-learning loop reports no ledger. */
   readonly learningFunnel?: PersonalPaperLearningFunnel;
+  /** Display only: the server's loop verdict on its own, so it is still sent when there is no closed-learning ledger (and therefore no learningFunnel). Fixed labels and codes; a malformed value is dropped. */
+  readonly learningLoopVerdict?: PersonalPaperLearningLoopVerdict;
   /** Display only: measured learning-loop numbers (see PersonalPaperLearningLoop). Absent when the closed-learning loop reports no ledger. */
   readonly learningLoop?: PersonalPaperLearningLoop;
   /** Display only: the pre-registered ORDERBOOK study result (see PersonalPaperOrderBookStudy). Absent until the host writes a valid result. */
@@ -739,6 +741,7 @@ function dropMalformedDisplayCounters(heartbeat: PersonalPaperRuntimeHeartbeat |
   if (record.todayRealized !== undefined && !isValidTodayRealized(record.todayRealized)) delete record.todayRealized;
   if (record.decisionTrace !== undefined && !isValidDecisionTrace(record.decisionTrace)) delete record.decisionTrace;
   if (record.futures !== undefined && !isValidFuturesSnapshot(record.futures)) delete record.futures;
+  if (record.learningLoopVerdict !== undefined && !isValidLoopVerdict(record.learningLoopVerdict)) delete record.learningLoopVerdict;
   if (record.learningLoop !== undefined && !isValidLearningLoop(record.learningLoop)) delete record.learningLoop;
   if (record.orderBookStudy !== undefined && !isValidOrderBookStudy(record.orderBookStudy)) delete record.orderBookStudy;
   if (record.studySchedule !== undefined && !isValidStudySchedule(record.studySchedule)) delete record.studySchedule;
@@ -772,6 +775,18 @@ function isValidOrderBookStudy(value: unknown): boolean {
   return v.schemaVersion === 1 && (v.studyId === "ML_ORDERBOOK_60M_20261029" || v.studyId === "ML_ORDERBOOK_60M_20261111" || v.studyId === "ML_ORDERBOOK_60M_20261126") && (v.status === "HOLDOUT_PASS" || v.status === "HOLDOUT_FAIL")
     && typeof v.eligible === "number" && Number.isSafeInteger(v.eligible) && v.eligible >= 0 && v.eligible <= 1_000_000
     && typeof v.discoveryPass === "boolean" && (v.resultFileMtimeMs === undefined || isTimeMs(v.resultFileMtimeMs));
+}
+
+const LOOP_VERDICTS = ["LOOP_VERIFIED", "PARTIAL", "BLOCKED", "FAILED", "UNKNOWN"];
+const LOOP_WAITS = ["NONE", "NO_DEPLOYABLE_CANDIDATE", "EVALUATION_WINDOW", "UNKNOWN"];
+/** Display only. Exactly the four published fields, the verdict and the wait from their fixed lists, the two codes as upper-case identifiers. */
+export function isValidLoopVerdict(value: unknown): boolean {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const keys = Object.keys(v);
+  if (keys.length !== 4 || keys.some((k) => !["verdict", "firstBrokenTransition", "firstBrokenCode", "cycleWaitingFor"].includes(k))) return false;
+  const code = (x: unknown): boolean => typeof x === "string" && /^[A-Z][A-Z0-9_]{0,47}$/.test(x);
+  return typeof v.verdict === "string" && LOOP_VERDICTS.includes(v.verdict) && typeof v.cycleWaitingFor === "string" && LOOP_WAITS.includes(v.cycleWaitingFor) && code(v.firstBrokenTransition) && code(v.firstBrokenCode);
 }
 
 const LEARNING_LOOP_COUNT_KEYS = ["experiments", "configurations", "discoveryPasses", "holdoutPasses", "paperPeriodsConsumed", "shadowSince", "shadowTrades", "shadowWins", "shadowGrossGainBp", "shadowGrossLossBp", "shadowFeeBp", "nullSince", "nullSeed", "nullBaseTrades", "nullHoldMarkets", "nullRandTrades", "nullRandWins", "nullRandSkipped"] as const;

@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-OPS-20261217-MANIFEST-DERIVE-LABELS
+title: "Event loop: split the manifest build derive step, receipt list and receipt verify into their own work labels"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: reproduce the event-loop stall and identify the bottleneck section; compare before and after."
+evidence:
+  production: "2026-12-17 00:28 UTC, release 30f189eb up 10.2 h: 504 stalls (about 50 per hour), max 14,957 ms; by direct attribution RESEARCH_STORE_READ 291, UNATTRIBUTED 210, all other labels 3. In the log each manifest build's duration (1.6 to 2.2 s) matches the stall printed with it (1.86 to 2.07 s), and the derive_and_hash phase is 1.4 to 2.2 s even for a 60-minute series of 288 candles."
+  local_reproduction: "Synthetic store of 100,000 one-minute candles with 500 receipts, async manifest build: total 522 to 790 ms, derive_and_hash 261 to 348 ms, longest hold between yields 13 to 100 ms (3 configurations). So the build code yields correctly in isolation; production holds the loop about 100 times longer in one step. The difference is not reproduced locally."
+  reading: "The derive step (AggregatedResearchCandleSource.read over the whole base history) is a single unchunked synchronous call and is not labelled, which fits the 210 UNATTRIBUTED stalls; the per-receipt readMaterial and the receipt list are labelled only as the generic RESEARCH_STORE_READ (291). This is a hypothesis; the next reading decides."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchDatasetManifestMaterializer.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "Three fixed work labels: RESEARCH_MANIFEST_DERIVE (the derive call), RESEARCH_MATERIAL_REFS (listMaterialRefs), RESEARCH_MATERIAL_VERIFY (each readMaterial). Behaviour, manifests and hashes are unchanged; only the label active around each synchronous call."
+acceptance: "After an owner host release, /health eventLoopWorkTimings and eventLoopStallCountByWork show which of the three holds the loop. Only then change behaviour (for example chunk the derive step), and compare stall count per hour and max stall before and after on the same uptime window. NOT yet measured."
+verification: "tsc build; cloud-event-loop-stall-monitor, cloud-event-loop-work-timings, research-manifest-golden and research-candle-material tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Observation labels only; no gate, limit or data changed. Independent validation is not claimed."

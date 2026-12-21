@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-REGISTRY
+title: "NEXUS P1: Memory and Skill Registry of verified development experience"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 6: integrate memory and skill registry; reuse verified development experience."
+evidence:
+  gap: "Lessons lived in 109 prose handoffs and in chat. Nothing could be searched by trigger, and nothing marked which lessons were proven versus guessed."
+scope:
+  - scripts/lib/nexus-registry.js
+  - scripts/nexus-registry.js
+  - tests/nexus-registry.test.js
+  - .aipos/nexus/registry.yaml
+change: "One registry of LESSON and SKILL entries with a trigger, guidance, origin (MANUAL or DREAMING) and status. VERIFIED requires evidence files that exist in the repository and a named proof; a DREAMING entry can never be VERIFIED (a model cannot promote its own output). Keyword find ranks VERIFIED above CANDIDATE and returns evidence with each hit. Seeded with 5 VERIFIED entries from this work (release SHA from the log, Windows CI spawn limits, advisory pin, label-before-optimize, sealed records) and 1 CANDIDATE (ready only after the current head CI). A test validates the real registry, so a deleted evidence file breaks CI."
+verification: "node --test tests/nexus-registry.test.js: 5 pass; node scripts/nexus-registry.js validate: 6 entries ok; find returns the SHA lesson for release sha mismatch."
+limits_of_the_claim: "Search is plain word overlap, not semantic. Evidence existence is checked, but that the proof still passes is only checked when its test runs in CI. The existing handoffs and known-limitations.yaml are not migrated; they stay the source of record."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only registry; gives advice only, no authority. Independent validation is not claimed."

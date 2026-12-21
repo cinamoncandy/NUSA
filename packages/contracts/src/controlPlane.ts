@@ -26,6 +26,8 @@ export interface ControlAuditEvent {
   readonly deviceId: string;
   readonly type: ControlCommandType;
   readonly status: ControlDecisionStatus;
+  // Absent only in historical audit records.
+  readonly issuedAt?: number;
   readonly decidedAt: number;
   readonly reason: string;
   readonly resultingMode: ControlRuntimeSnapshot["mode"];

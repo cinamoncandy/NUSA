@@ -1,0 +1,15 @@
+current_paper_ledger_side_validation_20261214:
+  work_order: WO-PAPER-20261214-LEDGER-SIDE-VALIDATION
+  status: COMPLETED
+  branch: codex/nusa-main-trade-engine-completion-20261214
+  base_sha: 0fc7e0d1af8336d34f25d8901729922a3baa76be
+  pull_request: 3563
+  implementation_sha: 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61
+  merge_commit: 3a40caae9a23c5c0272bf16a30510c5a192ed20d
+  verified_main_sha: 52386ad7152060974a1095d47dbbc466445ab0af
+  finding: "projectPaperAccounting treated any side other than BUY as SELL; a malformed fill could close a position and create realized PnL."
+  scope: "Reject unsupported PAPER fill sides at the canonical ledger boundary; no order activation or risk-policy change."
+  validation: "Malformed CORRUPT side was reproduced as a false SELL before the fix; focused and legacy PAPER tests passed 7/7. Exact-final-head CI 49209135860 and Actual PAPER public-market evidence 49209136006 passed on 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61. Independent GitHub review APPROVED by gatinurshalisa-tech on that head at 2026-12-14T03:55:20Z. PR #3563 merged as 3a40caae9a23c5c0272bf16a30510c5a192ed20d, verified ancestor of main 52386ad7152060974a1095d47dbbc466445ab0af. Companion restricted transport, read-only broker, capability surface, and activation rehearsal gates passed."
+  independent_review: "APPROVED by gatinurshalisa-tech; exact reviewed commit 36de5dfe7abcc2c1848d01facb5f6d1fabe2ad61; https://github.com/cinamoncandy/NUSA/pull/3563"
+  next: "Parent issue #2009 remains open for SUB's research-consumer account-return contract; consume the canonical ledger projection and do not add a duplicate calculator. Keep PAPER order activation off."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

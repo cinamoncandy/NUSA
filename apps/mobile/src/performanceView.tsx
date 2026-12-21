@@ -1,11 +1,12 @@
 import React from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { ScreenFrame, ScreenTitle } from "./screenFrame";
 import { CalmTiles } from "./uiKit";
 import { useTheme } from "./ThemeProvider";
 import { visualSystem } from "./visualSystem";
 import type { PerformanceScreen } from "./performanceModel";
 import { fieldRadii } from "./designSystem";
+import { HourDots, HOUR_DOTS_WIDTH } from "./hourDots";
 
 /** More → 성과: read-only PAPER performance rows, or one honest line when no server record is connected. */
 export function PerformanceView({ screen, onClose }: Readonly<{ screen: PerformanceScreen; onClose: () => void }>) {
@@ -18,6 +19,8 @@ export function PerformanceView({ screen, onClose }: Readonly<{ screen: Performa
   return <ScreenFrame testID="more-detail-Performance">
     <ScreenTitle title="성과" detail="PAPER · 읽기 전용" />
     <Text style={[styles.headline, { color: visual.color.text }]} testID="performance-headline">{screen.headline}</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: HOUR_DOTS_WIDTH }} testID="performance-hour-dots"><HourDots hours={screen.hours} /></ScrollView>
+    <Text style={[styles.caption, { color: visual.color.textMuted }]}>{screen.hours.every((h) => h === "empty") ? "최근 24시간 · 기록된 값이 없어 점이 비어 있어요" : "최근 24시간 · 흰색 상승, 빨강 하락, 반투명 변화 없음, 빈 점 기록 없음"}</Text>
     {tiles.length > 0 ? <CalmTiles rows={tiles} testID="performance-tiles" /> : null}
     {strategyTiles.length > 0 ? <CalmTiles rows={strategyTiles} testID="performance-strategies" /> : null}
     {periodTiles.length > 0 ? <CalmTiles rows={periodTiles} testID="performance-periods" /> : null}
@@ -28,6 +31,7 @@ export function PerformanceView({ screen, onClose }: Readonly<{ screen: Performa
 }
 
 const styles = StyleSheet.create({
+  caption: { fontSize: 12 },
   headline: { fontSize: 15, lineHeight: 22 },
   button: { alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: fieldRadii.md, paddingHorizontal: 16, marginTop: 10 },
   buttonText: { fontSize: 14, fontWeight: "700" },

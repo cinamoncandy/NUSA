@@ -17,43 +17,30 @@ import { STAGE_STEP_MS, traceLabelOpacity, type AiChip, type TraceStep } from ".
  */
 export const aiEase = Easing.bezier(...aiIslandMotion.curve);
 
-const GRID_STEP = 28;
 const GLOW_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.glowMint, amber: aiIslandPalette.glowAmber, red: aiIslandPalette.glowRed, neutral: aiIslandPalette.glowNeutral };
 
-/** The deep ground with a soft glow at the top and a faint dot matrix (instead of lines) that fades out towards the edges and the bottom. */
+/** 60 fixed specks in 0..1 space (deterministic, so every frame and every device agree). */
+const SPECKS: readonly { readonly x: number; readonly y: number }[] = Object.freeze((() => {
+  let seed = 20261215;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  return Array.from({ length: 60 }, () => ({ x: rnd(), y: rnd() }));
+})());
+const HORIZON_COLORS: Record<AmbientTone, string> = { mint: aiIslandPalette.horizonMint, amber: aiIslandPalette.horizonAmber, red: aiIslandPalette.horizonRed, neutral: aiIslandPalette.horizonNeutral };
+
+/**
+ * 구체B backdrop (owner 2026-12-15: the whole UI follows the new sphere reference): a deep indigo-black ground, 60 scattered cyan specks and a faint arc
+ * of light along the top edge, tinted by the system state. Nothing else. The old muddy washes, ice orbs and the dot matrix are gone.
+ */
 export function AiBackdrop({ width, height, glow = "neutral" }: { readonly width: number; readonly height: number; readonly glow?: AmbientTone }) {
-  const dots = useMemo(() => {
-    const points: { x: number; y: number }[] = [];
-    for (let x = GRID_STEP; x < width; x += GRID_STEP) for (let y = GRID_STEP; y < height; y += GRID_STEP) points.push({ x, y });
-    return points;
-  }, [width, height]);
   if (width <= 0 || height <= 0) return null;
+  const arcH = Math.min(height * 0.28, 240);
+  const specks = SPECKS.map((p) => ({ x: p.x * width, y: p.y * height }));
   return <Canvas style={[StyleSheet.absoluteFill, { width, height }]} pointerEvents="none">
     <Rect x={0} y={0} width={width} height={height} color={aiIslandPalette.ground} />
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(width / 2, 0)} r={Math.max(width, height * 0.6)} colors={[aiIslandPalette.groundGlow, "transparent"]} />
-    </Rect>
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(width / 2, 0)} r={width * 0.9} colors={[GLOW_COLORS[glow], "transparent"]} />
-    </Rect>
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(width * 0.82, height * 0.12)} r={width * 0.75} colors={[aiIslandPalette.aurora, "transparent"]} />
-    </Rect>
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(0, height * 0.9)} r={width * 0.9} colors={[aiIslandPalette.auroraLow, "transparent"]} />
-    </Rect>
-    {/* Two soft ice lights behind the cards (middle left, lower right): glass picks up their light. */}
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(width * 0.1, height * 0.55)} r={width * 0.75} colors={[aiIslandPalette.orbMid, "transparent"]} />
-    </Rect>
-    <Rect x={0} y={0} width={width} height={height}>
-      <RadialGradient c={vec(width * 0.95, height * 0.82)} r={width * 0.85} colors={[aiIslandPalette.orbLow, "transparent"]} />
-    </Rect>
-    {/* layer: the dstIn mask must apply to the grid alone, not to the ground and glow drawn before it. */}
-    <Group layer>
-      <Points points={dots} mode="points" style="stroke" strokeCap="round" strokeWidth={1.6} color={aiIslandPalette.grid} />
-      <Rect x={0} y={0} width={width} height={height} blendMode="dstIn">
-        <RadialGradient c={vec(width / 2, height * 0.32)} r={width * 0.8} colors={["black", "transparent"]} />
+    <Points points={specks} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={aiIslandPalette.speck} />
+    <Group transform={[{ scaleY: arcH / (width * 0.9) }]}>
+      <Rect x={0} y={0} width={width} height={width * 0.9}>
+        <RadialGradient c={vec(width / 2, 0)} r={width * 0.9} colors={[HORIZON_COLORS[glow], "transparent"]} />
       </Rect>
     </Group>
   </Canvas>;
@@ -86,24 +73,14 @@ export const GLASS_SPECULAR_X = 0.88;
 export const GLASS_SPECULAR_MAX_R = 120;
 
 export function GlassEdge({ radius }: { readonly radius: number }) {
+  // 구체B (owner 2026-12-13, "리퀴드글라스 없애"): no sheen, specular catch, streak or lower rim any more. A card is one quiet hairline with a faint
+  // lit line along its top edge (the mock's glass-card rhythm). The name and the call sites stay so every card keeps the same edge.
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
     {size.width < 8 || size.height < 8 ? null : <Canvas style={{ width: size.width, height: size.height }}>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(size.width * 0.7, size.height)} colors={[aiIslandPalette.glassBodyLit, aiIslandPalette.glassBodyMid, aiIslandPalette.glassBodyFar]} positions={[0, 0.5, 1]} />
-      </RoundedRect>
-      {/* Liquid glass: a specular catch in the top right corner (never behind the label at the top left) and a soft diagonal light streak. */}
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={Math.min(size.height - 1, size.height * 0.55)} r={radius}>
-        <RadialGradient c={vec(size.width * GLASS_SPECULAR_X, 0)} r={Math.min(GLASS_SPECULAR_MAX_R, Math.max(40, size.width * 0.35))} colors={[aiIslandPalette.glassSpecular, "transparent"]} />
-      </RoundedRect>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius}>
-        <LinearGradient start={vec(size.width * 0.3, 0)} end={vec(size.width * 0.7, size.height)} colors={["transparent", aiIslandPalette.glassStreak, "transparent"]} positions={[0.35, 0.5, 0.65]} />
-      </RoundedRect>
-      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1}>
-        <LinearGradient start={vec(0, 0)} end={vec(size.width, size.height)} colors={[aiIslandPalette.glassEdgeLit, aiIslandPalette.glassEdgeMid, aiIslandPalette.glassEdgeFar]} positions={[0, 0.55, 1]} />
-      </RoundedRect>
-      <RoundedRect x={1.5} y={1.5} width={size.width - 3} height={size.height - 3} r={Math.max(0, radius - 1)} style="stroke" strokeWidth={1}>
-        <LinearGradient start={vec(0, size.height)} end={vec(size.width, size.height)} colors={["transparent", aiIslandPalette.glassRimLow, "transparent"]} positions={[0, 0.5, 1]} />
+      <RoundedRect x={0.5} y={0.5} width={size.width - 1} height={size.height - 1} r={radius} style="stroke" strokeWidth={1} color={aiIslandPalette.glassEdge} />
+      <RoundedRect x={radius} y={0.5} width={Math.max(0, size.width - radius * 2)} height={1} r={0.5}>
+        <LinearGradient start={vec(radius, 0)} end={vec(size.width - radius, 0)} colors={["transparent", aiIslandPalette.glassEdgeLit, "transparent"]} />
       </RoundedRect>
     </Canvas>}
   </View>;

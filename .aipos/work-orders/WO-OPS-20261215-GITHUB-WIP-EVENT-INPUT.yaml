@@ -1,0 +1,51 @@
+id: WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT
+title: "Read encrypted GitHub WIP/Lease input from the Actions event file"
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
+priority: P0
+owner: codex
+repository: cinamoncandy/NUSA
+base_branch: main
+base_commit: e5830762c470bea6a59fdfaaa326dcd9733bf36c
+implementation_branch: codex/wip-envelope-eventfile-20261215
+objective: "Remove direct workflow-expression interpolation of request_envelope and preserve the encrypted request through a structured Actions event-file read."
+architecture_impact:
+  acknowledged: true
+  analysis: "This changes only input transport for the existing manual GitHub WIP/Lease workflow. Request authentication, the mutation gate, state refs, and operating authority remain unchanged."
+  references:
+    - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
+scope:
+  allowed_paths:
+    - .github/workflows/github-wip-lease.yml
+    - scripts/github-wip-lease.js
+    - tests/github-wip-lease.test.js
+    - .aipos/work-orders/WO-OPS-20261215-GITHUB-WIP-EVENT-INPUT.yaml
+    - .aipos/state.d/current_github_wip_event_input_20261215.yaml
+    - .aipos/handoffs/2026-12-15-github-wip-event-input.md
+  includes:
+    - "Read request_envelope from GITHUB_EVENT_PATH as parsed JSON, without interpolating the input into workflow env or shell source."
+    - "Reject a missing, empty, malformed, or oversized event request without echoing its contents."
+    - "Exercise only an AES-256-GCM encrypted status request while NUSA_GITHUB_WIP_LEASE_ENABLED=false and verify no API write occurs."
+prohibited:
+  - "reading, logging, or printing any configured encryption secret"
+  - "dispatching the real GitHub WIP/Lease workflow or changing GitHub variables, secrets, environment rules, or coordination refs"
+  - "claiming, renewing, or releasing WIP/Lease state"
+  - cloudflare_api_or_worker_use
+  - paper_or_live_trading_authority
+acceptance_criteria:
+  - "The workflow contains no direct inputs.request_envelope expression in an environment assignment."
+  - "An encrypted status request round-trips intact from a synthetic Actions event file and produces a decryptable encrypted status receipt."
+  - "Status validation completes with mutation and preflight variables false, and the API test double observes GET requests only."
+  - "Focused tests and workflow/AIPOS checks pass; no real secret is accessed or emitted."
+  - "No GitHub WIP/Lease workflow dispatch, WIP state mutation, PR merge, secret change, or mutation enablement occurs."
+validation:
+  local_result: "Merged latest origin/main e5830762c470bea6a59fdfaaa326dcd9733bf36c at c517073779884ebba86449edf670761c664c2723; its three changed files did not overlap this work's source or tests. WIP/Lease tests passed 38/38, workflow authority map (58 workflows), action pins, strict AIPOS YAML parsing (1070 files; 935 work orders; no duplicate keys), and git diff --check. The encrypted status fixture round-tripped byte-for-byte with mutation/preflight false and GET-only mocked API calls. Missing event path, malformed JSON, missing/empty/oversized input fail closed."
+  remote_result: "PR #3584 remains Draft. Before the latest-main merge, head c8a8dde4ccac942c9e320c2c2eeba7884a484445 had CI run 50420283317 and Actual PAPER Public-Market Runtime Evidence run 50420283298 in progress; all four companion protection runs had passed. Those runs are superseded by the latest-main integration and must not be treated as exact-head evidence for the new head."
+  limitation: "No GitHub WIP/Lease dispatch, configured secret access, coordination-ref write, or WIP mutation occurred. Exact-head CI for the latest-main integration is pending after publication. Independent review remains pending; keep Draft."
+  commands:
+    - node --test tests/github-wip-lease.test.js
+    - node scripts/validate-aipos-yaml.js
+    - node scripts/validate-workflow-authority-map.js
+    - node scripts/validate-workflow-action-pins.js
+    - git diff --check origin/main
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

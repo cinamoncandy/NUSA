@@ -156,6 +156,13 @@ test("the verifier independently recomputes risk metrics and sequential mark-to-
   assert.equal(riskCheck.status, "FAIL");
   assert.ok(riskCheck.errors.some((message) => message.includes("riskMetrics.sharpeRatio mismatch")));
 
+  const forgedHacStatistic = structuredClone(result);
+  forgedHacStatistic.aggregate.riskMetrics.meanReturnInterval95Hac.tStatistic += 1;
+  forgedHacStatistic.hashes.aggregateResultSha256 = canonicalHash(forgedHacStatistic.aggregate);
+  const hacStatisticCheck = verifyWalkForwardResult(request, forgedHacStatistic);
+  assert.equal(hacStatisticCheck.status, "FAIL");
+  assert.ok(hacStatisticCheck.errors.some((message) => message.includes("meanReturnInterval95Hac.tStatistic mismatch")));
+
   const forgedDrawdown = structuredClone(result);
   forgedDrawdown.aggregate.aggregateMaxDrawdown = Math.min(1, forgedDrawdown.aggregate.aggregateMaxDrawdown + 0.05);
   forgedDrawdown.hashes.aggregateResultSha256 = canonicalHash(forgedDrawdown.aggregate);
