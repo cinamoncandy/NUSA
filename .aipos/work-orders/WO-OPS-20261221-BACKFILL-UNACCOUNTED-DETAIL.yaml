@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261221-BACKFILL-UNACCOUNTED-DETAIL
+title: "Backfill log names the unaccounted minute runs and what the absence recording did"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 해 (server work, check the effect of the backfill releases)."
+evidence:
+  measured: "Read-only host diagnose 50717698370 on release c216664d4 (PR 3663 and 3665 included): all five markets still log SOURCE_RECEIPTS_INCOMPLETE minutes=UNACCOUNTED with pages=301-323 recorded=0 and the new counters absenceRecorded=0 holesFilled=0. Neither the absence recording from backfill pages nor the hole fill changed anything, so both earlier hypotheses are not what blocks the window. Data integrity (7 days) reports every missing minute with an absence record, so the unaccounted minutes are older than 7 days."
+  hypothesis: "None yet. The missing minutes are neither holes the exchange has nor runs a page can prove by the current rule. The log does not say which minutes they are."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-candle-backfill.test.js
+change: "The UNACCOUNTED detail gains absenceRuns=seen/inserted/duplicate/notBounded/conflict/outsideWindow (what recordAbsence did with the runs the pages proved) and a summary of the unaccounted runs: runs=N oldest=MM-DD HH:MM+len newest=... longest=... (UTC). Pure helpers unaccountedRuns and describeUnaccounted, tested against everyMinuteAccountedFor. No behaviour change: completion proof, writes, pacing and thresholds are untouched."
+verification: "npx tsc; research-candle-backfill, research-backfill-depth, research-experiment-composition, research-gap-fill tests: 92 pass 0 fail."
+prediction: "After the next owner host release the boot line says where the unaccounted minutes are (edge of the window, a page boundary, one old outage) and whether absence runs were seen, duplicate or not bounded. That decides the third fix. Falsifiable: runs=0 on a line that still says UNACCOUNTED would mean the proof and the helper disagree."
+host_release: "Batch with the next owner host release. Observation only."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Log text only."
