@@ -1,19 +1,29 @@
 current_github_wip_lease_key_loss_recovery_20261214:
   work_order: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
-  status: IN_PROGRESS
+  status: BLOCKED
   branch: codex/wip-key-loss-verified-at-20261215
+  owner_record_update_branch: codex/wip-lease-recovery-owner-approval-20261219
   prior_pull_request: 3565
   pull_request: 3580
   base_commit: b96dd635234f21eca84d718fe0966c841a992b32
   local_only_exception: "The initial owner exception was local-only; OWNER subsequently approved remote branch publication and draft PR creation. No merge, migration, secret change, or claim."
   code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
-  current_state_ref_snapshot: ee93a0144c914fccad91a497acaaa0954980d255
+  historical_pre_migration_state_ref_snapshot: ee93a0144c914fccad91a497acaaa0954980d255
+  pre_migration_state_ref_snapshot: 833d4fcb27c2a71dc7a91381f031860d8e2cad84
+  current_state_ref_snapshot: d3460f1250d1ae0cef5b876e5e548a6529fd07ab
   current_marker_ref_snapshot: 65bc289200a66196018dc772ad7817c7e74a9753
-  current_state_commit_verified_at: "2026-12-15T02:06:13Z"
-  owner_approval: "2026-12-14: key-loss migration implementation approved; live execution, secret replacement, re-enable, and claim remain outside scope. 2026-12-15: owner approved 24-hour local implementation/testing, then explicitly approved remote branch publication and draft PR creation. Merge, migration, secret change, mutation enablement, and claim remain excluded."
-  implementation: "Commit ce236f3 on isolated branch codex/wip-key-loss-verified-at-20261215, rebased onto exact current main SHA above. Draft PR #3580 published; GitHub PR is the source of truth for its exact current head. Migration age uses GitHub commit verification metadata verified=true/reason=valid and server-side verification.verified_at; user-controlled author/committer dates are ignored. Regression tests cover backdated dates and invalid/missing/future verification metadata. Migration still requires current preflight, exact head/marker ancestry, mutation disable, non-force child commit, schema-v3 provenance, and encrypted read-back. No merge or migration."
+  current_state_ref_source: "GitHub connector GET verified both state and marker refs on 2026-12-19; state ref matches owner screenshot."
+  pre_migration_state_commit_verified_at: "2026-12-15T12:26:14Z"
+  current_state_commit_verification: "GitHub API commit metadata for d3460f1250d1ae0cef5b876e5e548a6529fd07ab reports verified=false, reason=unsigned, verified_at=null. The merged migration CLI requires a valid verified_at and must refuse a second migration against this commit."
+  owner_approval: "2026-12-14/15: implementation and PR #3580 approved; PR #3580 later merged after exact-head CI and non-author approval. 2026-12-19: repository owner cinamoncandy explicitly authorized updating the owner record and proceeding through official recovery/claim for WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY on codex/wo-research-20261214-allkrw-dynamic-opportunity. Secret replacement and mutation enablement are permitted only as required by that fail-closed path. No market-data access, collection, experiments, PAPER operation, deployment, or trading authority."
+  implementation: "PR #3580 head 5b243970df65caa229a697bc810f529edad864c3 merged at 3b0fd20fadf749dd1ca7fd216a0e35f61e29e064. Exact-head checks passed and non-author review by gatinurshalisa-tech was APPROVED. The migration uses valid GitHub server-side verification.verified_at; user-controlled author/committer timestamps are ignored. Owner screenshots report a completed schema-v3 migration from 833d4fcb27c2a71dc7a91381f031860d8e2cad84 to d3460f1250d1ae0cef5b876e5e548a6529fd07ab with mutation disabled, zero active claims and zero receipts; not independently verified from this session."
   validation: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37; local CLI subprocess blocked by sandbox spawnSync EPERM. Prior PR-head CI passed, but the latest main had reverted the guard; this updated merge head requires fresh exact-head CI and review."
-  exact_head_ci: PENDING_MERGED_HEAD
-  independent_review: PENDING_NON_AUTHOR
-  next: "Push the latest-main merge head to PR #3580, rerun exact-head CI, refresh the non-author review request, and keep the PR Draft. No merge, migration, secret replacement, mutation re-enable, or claim under current approval."
+  exact_head_ci: PASS_PR3580_HEAD
+  independent_review: APPROVED_PR3580_HEAD
+  workflow_failures: "Runs 50286421000 and 50294083687 both failed while decrypting/parsing the status request with ENCRYPTED_PAYLOAD_INVALID, before reading the state ref. Their Actions logs show NUSA_GITHUB_WIP_LEASE_ENABLED=false. The request could be malformed or encrypted with a different key; the failures do not identify which side is wrong and do not mutate the state."
+  latest_secret_updated_at: "2026-12-15T14:31:52Z (owner screenshot; metadata only)."
+  local_key_probe: "Owner-provided PowerShell output on 2026-12-19: the current process has no string in either NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY or $key (both length 0). prepare-request returned ENCRYPTION_KEY_INVALID before the GitHub API was called. This does not reveal or test the write-only GitHub secret against the persisted state."
+  current_secret_value: "Not readable from GitHub CLI/API; gh secret list exposes metadata only. Secret/state concordance remains unverified. No secret was changed by this check."
+  latest_concordance_probe: "Read-only Actions probe run 50560251790 completed successfully; bounded result STATE_UNREADABLE at 2026-12-20T01:19:35.8683279Z. Mutation was required disabled. The result cannot distinguish a missing/wrong key from damaged ciphertext and does not authorize migration, secret replacement, mutation enablement, or a claim. State ref remained d3460f1250d1ae0cef5b876e5e548a6529fd07ab; marker remained 65bc289200a66196018dc772ad7817c7e74a9753."
+  next: "Recover the exact key used by the completed migration from a protected backup. Do not reapply the key-loss migration: current state d3460f1250d1ae0cef5b876e5e548a6529fd07ab is unsigned and the merged trusted-time guard must fail closed. After restoring the exact key, validate format locally without printing it, perform a GET-only status read, and decrypt the receipt locally before any secret alignment, mutation enablement, or named claim. If no protected key copy exists, prepare a separately reviewed recovery design with independently verifiable timing/provenance. No claim, market-data access, or experiment until that gate is resolved."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

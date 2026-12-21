@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildLearningFunnel } from "./learningFunnelModel";
+import { buildLearningFunnel, standaloneVerdictLine } from "./learningFunnelModel";
 
 test("418 -> 15 -> 0 narrows, a zero stage stays visible and is marked for attention", () => {
   const m = buildLearningFunnel({ configurations: 418, discoveryPasses: 15, holdoutPasses: 0, cyclesEvaluated: 0, evaluatedAt: 1 });
@@ -52,4 +52,15 @@ test("the verdict line reads the server's fixed labels in plain Korean and shows
   }
   const unknownStage = buildLearningFunnel({ ...base, loopVerdict: { verdict: "PARTIAL", firstBrokenTransition: "SOMETHING_NEW", firstBrokenCode: "SOMETHING_NEW_CODE", cycleWaitingFor: "NONE" } })!;
   assert.match(unknownStage.verdictLine!, /연구나 학습 쪽은 아직 안 닫혔어요/, "an unknown stage never produces made-up wording");
+});
+
+test("without a funnel (no closed-learning ledger, for example while the order path is off) the server's verdict is still shown, and with a funnel it is not said twice", () => {
+  const verdict = { verdict: "PARTIAL", firstBrokenTransition: "DECISION", firstBrokenCode: "DECISION_NONE", cycleWaitingFor: "UNKNOWN" };
+  const line = standaloneVerdictLine(null, verdict);
+  assert.ok(line != null && line.length > 0);
+  assert.match(line, /판단/, "names the stage the server says stopped");
+  const funnel = buildLearningFunnel({ configurations: 453, discoveryPasses: 15, holdoutPasses: 0, cyclesEvaluated: 0, evaluatedAt: 1, loopVerdict: verdict });
+  assert.ok(funnel);
+  assert.equal(standaloneVerdictLine(funnel, verdict), null, "the funnel carries its own verdict line");
+  for (const bad of [undefined, null, [], "PARTIAL", { verdict: "GREAT", firstBrokenTransition: "X", firstBrokenCode: "Y", cycleWaitingFor: "NONE" }]) assert.equal(standaloneVerdictLine(null, bad), null, JSON.stringify(bad));
 });

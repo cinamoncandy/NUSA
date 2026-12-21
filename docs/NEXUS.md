@@ -11,6 +11,8 @@ Entry point: `node scripts/nexus.js help` (each tool keeps its own arguments and
 
 A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`GUARD_MISSING`) and removing the guards from the record breaks its seal. Commands run outside `step` are not guarded.
 
+A `rebase` that moves the HEAD or the scope digest sends completed validation steps (a step id with a whole word `ci`, `verify`, `validate`, `test`, `check`, `audit`, `review` or `approval`, separated by `-` or `_`, for example `exact-head-ci` or `exact_head_ci`) back to PENDING and lists them in the rebase entry as `invalidatedSteps`: a check on the old code is not evidence about the new code, and a receiver of a handoff starts at that check again. Library callers may add nonstandard evidence step ids with `headBoundSteps`; this only extends automatic detection, never disables it. Steps that only did work (implement, merge, release) stay done.
+
 | Tool | Layer | What it does | Doc or test |
 |---|---|---|---|
 | `flow` | EXECUTION | start and step: the two-command path that applies every gate and records measurements | `tests/nexus-flow.test.js` |
@@ -22,6 +24,7 @@ A guarded run cannot be unguarded: deleting a ledger or loop file is refused (`G
 | `dream` | OPTIMIZER | recorded failures to UNVERIFIED candidates (registry entry, `test.todo` stub, note); never applied | `tests/nexus-dream.test.js` |
 | `release-check` | ASSURANCE | did a host release run receive the intended SOURCE_SHA (read from the Build log) | `tests/nexus-release-check.test.js` |
 | `release-need` | ASSURANCE | advisory: do the changes since the host SHA touch anything the host runs (conservative; unknown counts as required) | `tests/nexus-release-need.test.js` |
+| `ship` | EXECUTION | waits for a PR to merge through the release path and prints the release SHA when ci.yml on main succeeded; `--ready` takes Ready once after one completed green CI run, never toggles draft while an audit exists for the head, never merges | `tests/nexus-ship.test.js`, measured in `docs/NEXUS_VALUE_2026-12-19.md` |
 | `metrics` | ASSURANCE | lead time and CI failures per PR; baseline in `docs/NEXUS_BASELINE_2026-12-17.md` | `tests/nexus-metrics.test.js` |
 
 The EXECUTION layer is `flow` on top of the existing AIPOS work orders, WIP/Lease and the release path. `scripts/lib/nexus-seal.js` is the single sealing code shared by run, budget and loop.

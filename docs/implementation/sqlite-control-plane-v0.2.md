@@ -40,3 +40,17 @@ On restart, the service replays the stored audit records and compares the result
 ## Safety boundary
 
 Supported commands remain `PAUSE`, `EMERGENCY_STOP`, and strongly authenticated `RESUME_PAPER`. Live activation and exchange order execution are intentionally absent.
+
+## Datascale offline candidate, PAPER only
+
+The operator reported a matching dashboard database without control tables and nine inspected backups without recognized control objects. Retention limits prevent concluding that control history never existed. Investigate any prior stop or missing history before considering first installation.
+
+The offline tool is for a trusted standalone snapshot in a private directory on the same host. Build the reviewed commit first. Use synthetic data for development. Processing a production backup requires separate authorization. Never send a backup to a developer machine. Keep the existing host I/O limits and ensure room for a second database and temporary SQLite files.
+
+```sh
+node scripts/paper-control-offline.js "$ABSOLUTE_SNAPSHOT" "$NEW_PRIVATE_DIRECTORY" "$EXPECTED_SHA256"
+```
+
+Use an independently recorded digest from the approved backup run. The adjacent manifest alone does not authenticate a backup. The tool requires a new directory, verifies the copied bytes, rejects residual control objects, runs integrity and foreign key checks, and reopens the stopped copy for canonical replay. The output contains the full sensitive database. Treat interrupted directories as unverified and keep them private. Never reuse an output directory.
+
+`STOPPED_COPY_VERIFIED` covers only that snapshot. The control singleton starts STOPPED with healthy false, no accepted timestamp and an empty audit chain. The dashboard can report FAULTED until independent health is established. No stop is fabricated and no resume is authorized. The candidate may already lag the writer. Never substitute it for the live database. Cutover, writer fencing, history reconciliation, independent approval and rollback remain separate decisions.

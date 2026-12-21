@@ -22,5 +22,5 @@ test("a module that is reachable or gone is removed from the baseline", () => {
 test("the baseline is sorted, unique and one-way", () => {
   assert.equal(new Set(baseline.modules).size, baseline.modules.length);
   assert.deepEqual([...baseline.modules].sort(), baseline.modules);
-  assert.ok(baseline.modules.length <= 84, "the baseline can only shrink; lower this cap when entries are removed");
+  assert.ok(baseline.modules.length <= 82, "the baseline can only shrink; lower this cap when entries are removed");
 });

@@ -1,0 +1,55 @@
+name: GitHub WIP Lease Key Concordance Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-wip-lease-key-concordance
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: >-
+      github.repository == 'cinamoncandy/NUSA' &&
+      github.repository_id == '1296492411' &&
+      github.repository_owner == 'cinamoncandy' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'cinamoncandy' &&
+      github.triggering_actor == 'cinamoncandy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment:
+      name: nusa-wip-lease-state
+    steps:
+      - name: Check out the owner-controlled main workflow
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          check-latest: false
+
+      - name: Require lease mutation to remain disabled
+        shell: bash
+        env:
+          MUTATION_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
+        run: |
+          if [[ "$MUTATION_ENABLED" != "false" ]]; then
+            printf 'FAIL_CLOSED\n'
+            exit 1
+          fi
+
+      - name: Check key and state concordance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUSA_GITHUB_WIP_LEASE_ENABLED: ${{ vars.NUSA_GITHUB_WIP_LEASE_ENABLED }}
+          NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY: ${{ secrets.NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY }}
+        run: node scripts/github-wip-lease-key-concordance-probe.js
