@@ -148,3 +148,15 @@ export function buildMarketStructureSnapshot(input: {
     grains,
   };
 }
+
+/** Per-minute value bounds in KRW for sizes 1..4 of a ticker-derived grain (one grain is one market and one minute). */
+export const MARKET_STRUCTURE_MINUTE_SIZE_BOUNDS_KRW = Object.freeze([1_000_000, 10_000_000, 100_000_000, 1_000_000_000] as const);
+
+export function marketStructureMinuteSize(valueKrw: number): MarketStructureSize {
+  const bounds = MARKET_STRUCTURE_MINUTE_SIZE_BOUNDS_KRW;
+  if (valueKrw < bounds[0]) return 1;
+  if (valueKrw < bounds[1]) return 2;
+  if (valueKrw < bounds[2]) return 3;
+  if (valueKrw < bounds[3]) return 4;
+  return 5;
+}

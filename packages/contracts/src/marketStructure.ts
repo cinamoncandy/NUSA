@@ -20,13 +20,15 @@ export type MarketStructureSize = 1 | 2 | 3 | 4 | 5;
 export interface MarketStructureMarket {
   readonly id: string;
   readonly rank: number;
-  readonly tradeCount: number;
+  /** null when the basis cannot observe trade counts (TICKER_DELTA_ESTIMATE). */
+  readonly tradeCount: number | null;
   readonly valueKrw: number;
   readonly lastTradeAtMs: number | null;
 }
 
 export interface MarketStructureMinute {
   readonly t: number;
+  /** All null under TICKER_DELTA_ESTIMATE: counts are not observable there. */
   readonly counts: readonly (number | null)[];
   readonly valuesKrw: readonly (number | null)[];
 }
@@ -35,7 +37,8 @@ export interface MarketStructureGrain {
   readonly m: number;
   readonly agoMs: number;
   readonly v: MarketStructureSize;
-  readonly side: MarketStructureSide;
+  /** null under TICKER_DELTA_ESTIMATE: the side of a ticker-derived grain is unknown. */
+  readonly side: MarketStructureSide | null;
 }
 
 export interface MarketStructureSnapshot {
@@ -82,15 +85,17 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
   if (!MARKET_STRUCTURE_STATUSES.includes(value.status as MarketStructureStatus)) return fail("STATUS_INVALID");
   if (!MARKET_STRUCTURE_BASES.includes(value.basis as MarketStructureBasis)) return fail("BASIS_INVALID");
   if (!Array.isArray(value.markets) || value.markets.length > MARKET_STRUCTURE_MAX_MARKETS) return fail("MARKETS_INVALID");
+  const estimate = value.basis === "TICKER_DELTA_ESTIMATE";
   const ids = new Set<string>();
   const markets = value.markets.map((raw: unknown, index: number): MarketStructureMarket => {
     if (!isRecord(raw) || !hasExactKeys(raw, ["id", "rank", "tradeCount", "valueKrw", "lastTradeAtMs"])) return fail("MARKET_INVALID");
     if (typeof raw.id !== "string" || !/^KRW-[A-Z0-9]{1,15}$/.test(raw.id) || ids.has(raw.id)) return fail("MARKET_ID_INVALID");
     ids.add(raw.id);
     if (raw.rank !== index + 1) return fail("MARKET_RANK_INVALID");
-    if (!isNonNegativeInt(raw.tradeCount) || !isNonNegativeFinite(raw.valueKrw)) return fail("MARKET_NUMBER_INVALID");
+    if (estimate ? raw.tradeCount !== null : !isNonNegativeInt(raw.tradeCount)) return fail("MARKET_NUMBER_INVALID");
+    if (!isNonNegativeFinite(raw.valueKrw)) return fail("MARKET_NUMBER_INVALID");
     if (raw.lastTradeAtMs !== null && !isNonNegativeInt(raw.lastTradeAtMs)) return fail("MARKET_LAST_TRADE_INVALID");
-    return Object.freeze({ id: raw.id, rank: raw.rank, tradeCount: raw.tradeCount, valueKrw: raw.valueKrw, lastTradeAtMs: raw.lastTradeAtMs as number | null });
+    return Object.freeze({ id: raw.id, rank: raw.rank, tradeCount: raw.tradeCount as number | null, valueKrw: raw.valueKrw, lastTradeAtMs: raw.lastTradeAtMs as number | null });
   });
   if (!Array.isArray(value.minutes) || value.minutes.length !== windowMinutes) return fail("MINUTES_INVALID");
   let previousT = -1;
@@ -101,6 +106,10 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
     if (!Array.isArray(raw.counts) || !Array.isArray(raw.valuesKrw) || raw.counts.length !== markets.length || raw.valuesKrw.length !== markets.length) return fail("MINUTE_SHAPE_INVALID");
     const counts = raw.counts.map((count: unknown, index: number): number | null => {
       const amount = (raw.valuesKrw as unknown[])[index];
+      if (estimate) {
+        if (count !== null || (amount !== null && !isNonNegativeFinite(amount))) return fail("MINUTE_NUMBER_INVALID");
+        return null;
+      }
       if (count === null || amount === null) {
         if (count !== amount) return fail("MINUTE_UNKNOWN_MISMATCH");
         return null;
@@ -118,8 +127,8 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
     if (!isNonNegativeInt(raw.m) || raw.m >= markets.length) return fail("GRAIN_MARKET_INVALID");
     if (!isNonNegativeInt(raw.agoMs) || raw.agoMs > maxAgo) return fail("GRAIN_AGO_INVALID");
     if (raw.v !== 1 && raw.v !== 2 && raw.v !== 3 && raw.v !== 4 && raw.v !== 5) return fail("GRAIN_SIZE_INVALID");
-    if (!MARKET_STRUCTURE_SIDES.includes(raw.side as MarketStructureSide)) return fail("GRAIN_SIDE_INVALID");
-    return Object.freeze({ m: raw.m, agoMs: raw.agoMs, v: raw.v, side: raw.side as MarketStructureSide });
+    if (estimate ? raw.side !== null : !MARKET_STRUCTURE_SIDES.includes(raw.side as MarketStructureSide)) return fail("GRAIN_SIDE_INVALID");
+    return Object.freeze({ m: raw.m, agoMs: raw.agoMs, v: raw.v, side: raw.side as MarketStructureSide | null });
   });
   return Object.freeze({
     schemaVersion: 1 as const,

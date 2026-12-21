@@ -144,3 +144,26 @@ test("an empty market list is a valid but PARTIAL snapshot with no columns", () 
   assert.equal(snapshot.status, "PARTIAL");
   assert.equal(validateMarketStructureSnapshot(JSON.parse(JSON.stringify(snapshot))).markets.length, 0);
 });
+
+test("ticker estimate basis: counts, trade counts and sides are unknown (null), values may be known or unknown", () => {
+  const base = valid();
+  const estimate = {
+    ...base,
+    basis: "TICKER_DELTA_ESTIMATE",
+    markets: [{ ...base.markets[0], tradeCount: null }],
+    minutes: base.minutes.map((m: { t: number }, index: number) => ({ t: m.t, counts: [null], valuesKrw: [index % 2 === 0 ? null : 1_000] })),
+    grains: [{ m: 0, agoMs: 1_000, v: 2, side: null }],
+  };
+  const ok = validateMarketStructureSnapshot(JSON.parse(JSON.stringify(estimate)));
+  assert.equal(ok.basis, "TICKER_DELTA_ESTIMATE");
+  const bad = (change: (v: typeof estimate) => void) => {
+    const value = JSON.parse(JSON.stringify(estimate));
+    change(value);
+    assert.throws(() => validateMarketStructureSnapshot(value));
+  };
+  bad((v) => { v.markets[0].tradeCount = 3 as never; });
+  bad((v) => { v.minutes[1].counts = [2] as never; });
+  bad((v) => { v.minutes[1].valuesKrw = [-1]; });
+  bad((v) => { v.grains[0].side = "BID" as never; });
+  assert.throws(() => validateMarketStructureSnapshot({ ...valid(), grains: [{ m: 0, agoMs: 1, v: 1, side: null }] }));
+});
