@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-FLOW-GUARDS
+title: "NEXUS P0: guarded flow that connects checkpoint, budget, loop, context and registry in two commands"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive: connect Budget Controller and Loop Guard to the real execution flow, remove manual repeated tool calls, find and close bypass paths, and accumulate real measurements."
+evidence:
+  gap: "The budget and loop guards only applied when their files happened to exist, so deleting a ledger switched a limit off, and each tool had to be called by hand."
+scope:
+  - scripts/nexus-flow.js
+  - scripts/nexus.js
+  - scripts/nexus-run.js
+  - scripts/lib/nexus-run.js
+  - scripts/lib/nexus-context.js
+  - tests/nexus-flow.test.js
+  - docs/NEXUS.md
+change: "nexus-flow start creates the run record with guards [budget, loop] sealed into it, the ledger, the loop state, a compiled context bundle and the matching registry lessons in one call. nexus-flow step runs begin (resume gate, guard files, budget, loop), the command, complete or fail, then records the loop attempt and the retry charge; the command is not run when any gate refuses. Bypass closed: a guarded run is refused with GUARD_MISSING when a guard file is deleted, and removing guards from the record breaks its seal. A hand-edited ledger is refused. report --append writes one measurement line (measured_* and estimate_* kept apart, unknown is null) to .aipos/nexus/measurements.jsonl."
+verification: "All NEXUS test files: 71 pass, including normal run, failure, loop stop before re-execution, budget stop, both bypass cases, interruption (never re-run blindly) and measurement output."
+limits_of_the_claim: "Commands run outside nexus-flow step are not guarded and cannot be seen. Token and credit use is recorded only if a caller charges it; the flow charges retries and minutes only. Effect on productivity is not yet shown; measurements start with this work."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Only blocks, never grants; no gate or limit loosened. Independent validation is not claimed."

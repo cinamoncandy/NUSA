@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261216-STORE-READ-SITE-LABELS
+title: "Event loop timings: split the remaining store reads by call site (measurement only)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-16 owner: continue finding the long reads."
+evidence:
+  measured: "release b9ab119b, up 30 min: OBSERVATION_WRITE fell from 85 s to 3.9 s (the cap DELETE cadence fix worked). RESEARCH_STORE_READ inside GAP_FILL_RUN is unchanged: 32,264 calls, 79.7 s, 18 over 1 s, max 13.2 s. GAP_FILL_WINDOW_READ (max 7 ms) and RESEARCH_ABSENCE_LIST (max 30 ms) are ruled out."
+  conclusion: "The long reads are among the remaining call sites: newest/oldest close lookups, the per-page range read, or the per-minute presence reads. Cause not proven; may be waits on the DB file rather than row count."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "Two new fixed labels: RESEARCH_EDGE_READ (latest/earliest close lookups in gap fill and backfill) and RESEARCH_PAGE_READ (the per-page range read). The per-minute presence reads stay on RESEARCH_STORE_READ. Behaviour, results and SQL are unchanged."
+acceptance: "After an owner release, /health shows which of the three still has the over-1-second reads. NOT yet measured."
+verification: "tsc build; tests/cloud-*.test.js, research-candle-backfill and gap-fill tests pass; AIPOS validators run before push."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Measurement labels only. Independent validation is not claimed."

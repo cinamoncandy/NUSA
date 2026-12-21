@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261216-MICROSTRUCTURE-TRIM-CADENCE
+title: "Microstructure store: enforce the per-market row cap every 100 writes instead of on every write"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-16 owner: choose option A (reduce the OBSERVATION_WRITE cost)."
+evidence:
+  measured: "release a593930d, up 5.2 h: OBSERVATION_WRITE IDLE 10,882 calls, 979,425 ms (about 90 ms each, about 190 s per hour), 1,182 calls over 250 ms, max 803 ms."
+  cause_hypothesis: "NOT proven. appendOrderBookSamples and appendTradeTicks run a DELETE whose subquery walks up to the cap (600,000 samples or 2,000,000 ticks) newest index entries after every write. The other possibility is the fsync of synchronous=FULL, which this change does not touch."
+scope:
+  - packages/storage/src/marketMicrostructureStore.ts
+  - packages/storage/src/marketMicrostructureStore.test.ts
+change: "The cap DELETE runs on the first write of each market (per process) and then every TRIM_EVERY_WRITES (100) writes. A market may exceed its cap by at most 100 writes of rows between trims. These are market observation rows for research; no orders, fills, ledger or authority data."
+acceptance: "After an owner release, OBSERVATION_WRITE total per hour should fall clearly below about 190 s. If it does not, the cost is the fsync and the next step is batching transactions. NOT yet measured."
+verification: "tsc build; marketMicrostructureStore tests 12 pass (1 new); orderbook-archive-prune-study test pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Retention cap only loosened by at most 100 writes; no risk limit, threshold or capital change. Independent validation is not claimed."

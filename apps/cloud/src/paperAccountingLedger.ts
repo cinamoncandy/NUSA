@@ -332,6 +332,7 @@ function describeReconciliationMismatch(
 export interface DurablePaperAccountingSource {
   readonly durableCompleteJournal: true;
   readonly reconciled: true;
+  readonly initialCapital: number;
   readonly historyStartAt: number;
   readonly historyEndAt: number;
   readonly fills: readonly PaperFillRecord[];
@@ -407,6 +408,7 @@ export function buildDurablePaperAccountingSource(
   return Object.freeze({
     durableCompleteJournal: true as const,
     reconciled: true as const,
+    initialCapital: end.initialCapital,
     historyStartAt: ordered[0]!.updatedAt,
     historyEndAt: end.updatedAt,
     fills,

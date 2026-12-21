@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-OPS-20261217-REGISTRY-READY-RACE
+title: "Registry: record the Ready-event race that stalled PR 3612 and how it was recovered"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: fix defects found in real use and keep them as regression knowledge."
+evidence:
+  observed: "PR 3612 was marked Ready seconds after its last check finished. The bridge answered NOOP github-executor-ready-ci-replay-unresolved (resolver requires exactly one completed canonical CI run for the head) and no audit started for 40 minutes. A draft toggle and a second Ready produced the audit within about 10 seconds and the merge. The same query run afterwards returned exactly one completed run."
+scope:
+  - .aipos/nexus/registry.yaml
+change: "The earlier CANDIDATE lesson ready-only-after-current-head-ci becomes VERIFIED with both races, the resolver as evidence, and the recovery (draft toggle, never an empty commit)."
+verification: "node scripts/nexus-registry.js validate; registry tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Knowledge record only. Independent validation is not claimed."

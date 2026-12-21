@@ -1,0 +1,112 @@
+{
+  "kind": "NEXUS_HANDOFF_PACKET",
+  "schemaVersion": 1,
+  "runId": "codex-return-review",
+  "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
+  "branch": "claude/codex-return-handoff",
+  "head": "9c074cb47861a3fc0e3a170450499fe982bb4e97",
+  "scopeDigest": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
+  "revision": 1,
+  "checksum": "6ac149eb1089bf2f607cf6c55c5dac4bd6e22fe2d8a07c277b4a8c4c7af61b8d",
+  "from": "claude",
+  "to": "codex",
+  "next": {
+    "stepId": "review-runtime-health",
+    "status": "PENDING",
+    "attempts": 0
+  },
+  "done": [],
+  "rule": "Verify HEAD, scope, checkpoint age and lease before acting; an IN_PROGRESS step must be reconciled, never re-run.",
+  "record": {
+    "schemaVersion": 1,
+    "runId": "codex-return-review",
+    "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
+    "branch": "claude/codex-return-handoff",
+    "head": "9c074cb47861a3fc0e3a170450499fe982bb4e97",
+    "scope": [
+      ".aipos/handoffs/2026-12-18-main-handoff.md",
+      ".aipos/nexus/registry.yaml",
+      "docs/NEXUS.md"
+    ],
+    "scopeDigest": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
+    "lease": null,
+    "retryBudget": 2,
+    "guards": [],
+    "createdAt": 1797567013435,
+    "updatedAt": 1797567013523,
+    "revision": 1,
+    "steps": [
+      {
+        "id": "review-runtime-health",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      },
+      {
+        "id": "review-storage-manifest",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      },
+      {
+        "id": "review-nexus-tooling",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      },
+      {
+        "id": "review-app-case",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      },
+      {
+        "id": "confirm-measurements",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      },
+      {
+        "id": "reverse-handoff",
+        "status": "PENDING",
+        "key": null,
+        "attempts": 0,
+        "startedAt": null,
+        "finishedAt": null,
+        "resultDigest": null,
+        "errorClass": null
+      }
+    ],
+    "handoffs": [
+      {
+        "from": "claude",
+        "to": "codex",
+        "at": 1797567013523,
+        "revisionBefore": 0,
+        "note": "Independent review of the 33 PRs in the handoff document, in the order of the steps; then hand a packet back to claude."
+      }
+    ],
+    "rebases": [],
+    "checksum": "6ac149eb1089bf2f607cf6c55c5dac4bd6e22fe2d8a07c277b4a8c4c7af61b8d"
+  }
+}

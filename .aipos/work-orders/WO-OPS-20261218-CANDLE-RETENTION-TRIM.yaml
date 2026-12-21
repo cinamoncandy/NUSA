@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261218-CANDLE-RETENTION-TRIM
+title: "Fix: candle store retention delete rebuilt a 100,000-row set on every page and blocked the event loop for about ten minutes after each restart"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 directive: remove the real cause of event-loop stalls; measure before and after; regression test."
+evidence:
+  measured: "Release 4d4f952c, process up since 2026-12-18 19:59:41 UTC, startup CPU profile over 20 minutes: busy 656.9 s of 1200 s, 533 s of it in one SQLite statement call (run). Inclusive time: backfillMarket 536 s, recordPage 501 s, appendWithMaterial 499 s, its transaction body 488 s. Busy time per minute rose from 21 s to 57 s over 14 minutes and fell to 1.6 to 3.2 s once the backfill finished. 115 stalls (1 to 5.6 s) by minute 23. Earlier measurement: 77 of 77 restart stalls were computing, 0 not running, I/O wait 4 to 25 ms."
+  cause: "SqliteResearchCandleStore.append and appendWithMaterial ran DELETE ... WHERE close_time_ms NOT IN (SELECT close_time_ms ... ORDER BY close_time_ms DESC LIMIT 100000) after every write. Each market holds 100,000 rows (the cap), so every 200-candle page rebuilt a 100,000-row set. The research backfill pages through the 45-day window on every start and writes every page, so this ran hundreds of times per restart. The write call also carried no work label (flush did not pass the tracker), which is why every stall was UNATTRIBUTED."
+scope:
+  - packages/storage/src/researchCandleStore.ts
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-candle-retention.test.js
+change: "Retention now finds the Nth-newest close time with one index walk (ORDER BY close_time_ms DESC LIMIT 1 OFFSET N-1) and deletes only older rows; the kept set is identical (newest N per market and interval, none deleted below N). The backfill write now passes the work tracker so it is labelled GAP_FILL_WRITE. No data, limit, gate or retention size changed."
+measurement: "Local, one market at the 100,000-row cap, SQLite file: 300 backfill-style pages of 200 candles with receipts: 15,754 ms before, 1,857 ms after (52 ms to 6 ms per page, 8.5 times). Median page write 55.7 ms to 3.9 ms; a one-candle live append 44.7 ms to 2.5 ms. The host is slower than this machine, so its absolute numbers differ; the host before and after is read from the stall record and the startup CPU profile after the next release."
+acceptance: "After an owner host release of the merged SHA: the restart-window stall count and longest stall fall sharply (before: about 100 stalls in the first 15 minutes, longest 5.6 s, 533 s of SQLite run time in 20 minutes). If a remainder is left, the next startup CPU profile names it. Independent verification stays pending."
+verification: "tsc build; tests/research-candle-retention.test.js 5 pass (random old, new and overlapping batches against a reference model of newest N, limit edges, an old page written to a full store, independent markets, and a timing bound that fails on the old code); the same file run on the old code fails the timing test; research candle store, backfill, depth, material, collector, slot coverage and manifest tests: 71 pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research candle storage only; the rows kept are the same; no order, risk, limit or gate path touched. Independent validation is not claimed."

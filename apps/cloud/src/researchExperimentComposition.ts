@@ -5,7 +5,7 @@ import { ResearchAutomationRuntime } from "./researchAutomationRuntime";
 import { ResearchExperimentOrchestrator, type ResearchVariant, type TickReport } from "./researchExperimentOrchestrator";
 import { ResearchRecoveryCoordinator } from "./researchRecoveryCoordinator";
 import { ResearchRuntimeCoordinator } from "./researchRuntimeCoordinator";
-import { backfillMarket, createUpbitMinuteCandleFetcher, fillRecentGaps, type BackfillResult, type GapFillResult } from "./researchCandleBackfill";
+import { LIVE_ROWS_NOT_SOURCE_VERIFIABLE, backfillMarket, createUpbitMinuteCandleFetcher, fillRecentGaps, type BackfillResult, type GapFillResult } from "./researchCandleBackfill";
 import { AggregatedResearchCandleSource } from "./researchCandleAggregation";
 import { requiredHistoryMs } from "./researchWalkForwardWindows";
 import { materializeResearchDatasetManifestAsync, readResearchBarsInSlices } from "./researchDatasetManifestMaterializer";
@@ -113,8 +113,8 @@ export function researchBackfillSpanMs(settings: Pick<ResearchExperimentSettings
  * retries. With a deeper span only a rate limit or an error retries: an INCOMPLETE result (a hole in the older part of a long walk) would re-request every page and re-hash
  * the window on each retry without ever healing, so it is accepted as final for the run (the candle_extent probe shows the missing minutes).
  */
-export function shouldRetryBackfill(results: readonly { readonly status: string }[], markets: number, deepened: boolean): boolean {
-  const done = results.length === markets && results.every((r) => r.status === "COMPLETE");
+export function shouldRetryBackfill(results: readonly { readonly status: string; readonly errorCode?: string }[], markets: number, deepened: boolean): boolean {
+  const done = results.length === markets && results.every((r) => r.status === "COMPLETE" || r.errorCode === LIVE_ROWS_NOT_SOURCE_VERIFIABLE); // that code is final: a retry cannot change it
   if (done) return false;
   if (!deepened) return true;
   return results.length !== markets || results.some((r) => r.status === "RATE_LIMITED" || r.status === "ERROR");
@@ -221,8 +221,15 @@ export function composeResearchExperiments(input: {
 
   const store = new SqliteResearchCandleStore(db);
   const datasetManifests = new SqliteResearchDatasetManifestStore(db);
+  // Index (market, interval) of every stored manifest in short slices after start, so the newest-manifest lookup can use the verified index
+  // instead of narrowing by JSON text. Until it is complete the lookup behaves as it did before; nothing is rewritten or deleted.
+  void datasetManifests.indexUntilComplete({
+    yieldControl: input.yieldControl ?? (() => new Promise<void>((resolve) => setImmediate(resolve))),
+    run: (work) => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_META_READ", work),
+  }).catch(() => undefined);
   const gapFillProgress = new SqliteResearchGapFillProgressStore(db);
   const readStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_STORE_READ", work);
+  const metaRead = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("RESEARCH_MANIFEST_META_READ", work);
   const writeGapFillStore = <T>(work: () => T): T => eventLoopWorkTracker == null ? work() : eventLoopWorkTracker.withSynchronousWork("GAP_FILL_WRITE", work);
   const requestedHistoryPages = input.historyPagesPerRun ?? RESEARCH_GAP_FILL_HISTORY_PAGES_PER_RUN;
   // Fail closed to the smallest bounded pass on an invalid override; never above the published ceiling.
@@ -389,10 +396,10 @@ export function composeResearchExperiments(input: {
       const intervalMs = minutes * M;
       const intervalName = `${minutes}m`;
       try {
-        const existing = readStore(() => datasetManifests.latest(market, intervalName));
+        const existing = metaRead(() => datasetManifests.latest(market, intervalName));
         const currentIntervalClose = Math.floor(lastClose / intervalMs) * intervalMs;
         const inputAdvanced = existing != null && currentIntervalClose > existing.endCloseTime;
-        const retryState = readStore(() => manifestRetrySchedule.lastAttempt(market, intervalName));
+        const retryState = metaRead(() => manifestRetrySchedule.lastAttempt(market, intervalName));
         const sourceAdvancedSinceAttempt = retryState != null && currentIntervalClose > retryState.inputWatermarkMs;
         const missingRetryDue = existing == null && (retryState == null || sourceAdvancedSinceAttempt || now() - retryState.atMs >= MISSING_MANIFEST_RETRY_MS);
         if (!sourceChanged && !inputAdvanced && !missingRetryDue) {
@@ -453,7 +460,7 @@ export function composeResearchExperiments(input: {
             await materializeConfiguredManifests(market, firstClose, lastClose, result.recorded > 0);
           }
         }
-        log(`[research-backfill] ${market} ${result.status} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
+        log(`[research-backfill] ${market} ${result.status} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}${result.receiptDetail === undefined ? "" : ` ${result.receiptDetail}`}`);
       } catch (error) {
         const errorCode = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "BACKFILL_FAILED";
         results.push({ market, status: "ERROR", recorded: 0, rejected: 0, pages: 0, errorCode });
@@ -515,7 +522,7 @@ export function composeResearchExperiments(input: {
               finally { materializeMs += performance.now() - materializeStarted; }
             }
           }
-          log(`[research-gap-fill] ${market} ${result.status} missing=${result.missing} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.confirmedAbsent === undefined ? "" : ` confirmedAbsent=${result.confirmedAbsent}`}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
+          log(`[research-gap-fill] ${market} ${result.status} missing=${result.missing} recorded=${result.recorded} rejected=${result.rejected} pages=${result.pages}${result.confirmedAbsent === undefined ? "" : ` confirmedAbsent=${result.confirmedAbsent}`}${result.historyComplete === undefined ? "" : ` history=${result.historyComplete ? "COMPLETE" : "PENDING"}`}${result.errorCode === undefined ? "" : ` error=${result.errorCode}`}`);
         } catch (error) {
           results.push({ market, status: "ERROR", missing: 0, recorded: 0, rejected: 0, pages: 0, errorCode: typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "GAP_FILL_FAILED" });
           log(`[research-gap-fill] ${market} ERROR code=${typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "GAP_FILL_FAILED"}`);

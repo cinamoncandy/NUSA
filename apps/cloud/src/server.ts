@@ -62,6 +62,7 @@ import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./l
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
 import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
+import { handleMarketStructureHttp, marketStructureSchemaValuesFromUrl } from "./marketStructureHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
@@ -115,6 +116,8 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopStallCountByActiveWork?: Readonly<Partial<Record<EventLoopActiveWorkName, number>>>;
   /** Cumulative synchronous-segment timings by fixed work label and the active operation around it: whole numbers only. */
   readonly eventLoopWorkTimings?: unknown;
+  /** GC pause counts and heap size (whole numbers only); observation for stalls that no work label covers. */
+  readonly processPause?: unknown;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -145,6 +148,8 @@ export interface CloudRuntimeLivenessSnapshot {
   /** Canonical PAPER ledger identity: a 64-hex fingerprint of ledger truth and integer counts/times only. */
   readonly paperLedger?: { readonly ledgerFingerprintSha256: string; readonly fillCount: number; readonly openPositionCount: number; readonly lastFillAt?: number; readonly ledgerUpdatedAt: number };
   /** Production closed-learning loop status: fixed codes and integers only. */
+  /** Why the closedLearningLoop section is present or absent: one fixed code. */
+  readonly closedLearningLoopState?: unknown;
   readonly closedLearningLoop?: Readonly<Record<string, string | number | undefined | readonly string[] | Readonly<Record<string, string | number | undefined>>>>;
   /** Full lowercase 40-hex build commit of the running process; omitted when absent or malformed. */
   readonly sourceCommitSha?: string;
@@ -177,6 +182,8 @@ export interface CloudDashboardServerOptions {
   readonly loadEngineeringOperations?: EngineeringOperationsHttpDependencies["loadSnapshot"];
   readonly loadEvolutionLearning?: EvolutionLearningSupervisorHttpDependencies["loadSnapshot"];
   readonly loadAlphaLabStatus?: () => unknown;
+  /** Present only when the market structure option is on. Absent means the route does not exist (404). */
+  readonly loadMarketStructure?: () => unknown;
   readonly submitPaperOrder?: PersonalPaperOrderHttpDependencies["submitOrder"];
   readonly investmentAllocationSettings?: InvestmentAllocationSettingsRepository;
   readonly uxTelemetryStorage?: UxTelemetryStorage;
@@ -434,7 +441,16 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
       }
     }
   }
+  // Process pauses: fixed whole-number fields only; anything else is dropped.
+  const rawPause = source.processPause as Record<string, unknown> | null | undefined;
+  const PAUSE_FIELDS = ["gcMajorCount", "gcMajorTotalMs", "gcMajorMaxMs", "gcMinorCount", "gcMinorTotalMs", "gcMinorMaxMs", "heapUsedMb", "heapLimitMb"] as const;
+  const processPause: Record<string, number | null> = {};
+  if (rawPause != null && typeof rawPause === "object" && !Array.isArray(rawPause) && PAUSE_FIELDS.every((f) => Number.isSafeInteger(rawPause[f]) && Number(rawPause[f]) >= 0)) {
+    for (const f of PAUSE_FIELDS) processPause[f] = Number(rawPause[f]);
+    processPause.lastMajorGcAt = rawPause.lastMajorGcAt === null ? null : Number.isSafeInteger(rawPause.lastMajorGcAt) && Number(rawPause.lastMajorGcAt) >= 0 ? Number(rawPause.lastMajorGcAt) : null;
+  }
   const stall = {
+    ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
     ...(lastStallAt === undefined ? {} : { lastEventLoopStallAt: lastStallAt }),
@@ -702,6 +718,14 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     }
     if (loop.bootstrap !== undefined && loop.rollover !== undefined) closedLearningLoop = { closedLearningLoop: loop };
   }
+  // The state code: the runtime's own (NOT_WIRED, NOT_STARTED, READ_FAILED, REPORTING). A status that arrived but could not be published whole is
+  // WITHDRAWN_MALFORMED, so "present but rejected" is told apart from "never reported". Anything else publishes no state.
+  const rawLoopState = (source.closedLearningLoopState as { state?: unknown } | null | undefined)?.state;
+  const LOOP_STATES = ["NOT_WIRED", "NOT_STARTED", "READ_FAILED", "REPORTING"] as const;
+  const loopState = rawLoop != null && typeof rawLoop === "object" && closedLearningLoop.closedLearningLoop === undefined
+    ? "WITHDRAWN_MALFORMED"
+    : typeof rawLoopState === "string" && (LOOP_STATES as readonly string[]).includes(rawLoopState) ? rawLoopState : undefined;
+  const closedLearningLoopState = loopState === undefined ? {} : { closedLearningLoopState: { state: loopState } };
   // Microstructure recorder: non-negative integer counters and one timestamp only.
   const rawMicro = source.microstructureRecorder as Record<string, unknown> | null | undefined;
   let microstructure: { microstructureRecorder?: Record<string, number> } = {};
@@ -777,7 +801,7 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
   const sourceCommitSha = typeof source.sourceCommitSha === "string" && /^[0-9a-f]{40}$/.test(source.sourceCommitSha) ? { sourceCommitSha: source.sourceCommitSha } : {};
   const runMode = source.runMode === "COLLECT_ONLY" || source.runMode === "PAPER_ORDERS" ? { runMode: source.runMode } : {};
   const orderPathReady = typeof source.orderPathReady === "boolean" ? { orderPathReady: source.orderPathReady } : {};
-  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
+  return Object.freeze({ ...sourceCommitSha, ...runMode, ...orderPathReady, ...paperLedger, ...timestamps, ...counters, ...(lastPaperDecisionOutcome === undefined ? {} : { lastPaperDecisionOutcome }), lastError, ...(previousStop === undefined ? {} : { previousStop }), ...stall, ...research, ...funnel, ...lossSession, ...lossAttribution, ...experimentTicks, ...experimentTicksByInterval, ...researchGapFill, ...rollingHoldout, ...closedLearningLoop, ...closedLearningLoopState, ...microstructure, ...orderBookCollector, ...orderBookCoverage, ...tradeTickCoverage, ...futuresCollector, ...dataIntegrity }) as unknown as CloudRuntimeLivenessSnapshot;
 }
 
 const PUBLIC_HEALTH_REASONS = new Set(["EVIDENCE_HEALTHY", "EVIDENCE_DEGRADED", "EVIDENCE_FAILED", "EVIDENCE_STALE", "EVIDENCE_MISSING", "EVIDENCE_INVALID_TIME", "RECOVERY_NOT_VERIFIED"]);
@@ -1144,6 +1168,11 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
           tokenVerifier: requestTokenVerifier,
           loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
         }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
+      // Read-only market structure projection for the grain sphere: authenticated, absent from the anonymous allowlist, and only served when the option is on.
+      if (path === "/api/market-structure" && options.loadMarketStructure != null) {
+        respond("market_structure", handleMarketStructureHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadMarketStructure }, marketStructureSchemaValuesFromUrl(req.url ?? "/")));
         return;
       }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }

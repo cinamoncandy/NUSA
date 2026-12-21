@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261218-CASE-LONG-UPTIME-RESULT
+title: "Improvement case: record the 8.2-hour long-uptime result of the manifest lookup fix"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 directive: prove improvement with measured before and after, not by adding observation alone."
+evidence:
+  measured: "Read-only diagnose run 50189387038 on 2026-12-18 00:07 UTC, release d40a3890, up since 2026-12-17 15:54:05 UTC (8.2 h, NRestarts 0): 106 stalls total, 104 inside the first 15 minutes after the restart, 2 in the next 7.9 h (about 0.3 per hour); none in the last 90 minutes; max stall 5,179 ms (restart window); MANIFEST_META_READ 891 calls 1.9 s max 15 ms, none over 1 s; GC major max pause 63 ms, minor 49 ms, heap 31 MB. Before the fix (release 30f189eb, 10.2 h): 504 stalls, max 14.96 s, about 41 per hour after the restart window."
+scope:
+  - .aipos/nexus/registry.yaml
+  - apps/mobile/src/improvementCases.generated.ts
+change: "The case result and follow-up (English and the Korean card text) now carry the long-uptime measurement and the remaining restart-window stalls. Generated app copy regenerated; drift test passes."
+limits_of_the_claim: "One 8.2-hour window after one release; the 41 per hour baseline is derived from the 504-stall, 10.2-hour reading minus an estimated restart window. Independent verification is still PENDING."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Record only. Independent validation is not claimed."
