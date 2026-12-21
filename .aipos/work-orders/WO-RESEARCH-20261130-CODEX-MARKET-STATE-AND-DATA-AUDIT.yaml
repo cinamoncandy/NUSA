@@ -25,3 +25,14 @@ blocked_until_owner:
   - "Any AI model call and its budget (M2 decision)"
   - "Arms 2-6 of the forecast value test (need the Gauntlet evaluator, work order WO-RESEARCH-20261130-CODEX-ALPHA-LAB-P1-P3, P1)"
 report_in_pr: "what changed, tests run, what was not verified, and that no blind-window data, network or model was used."
+latest_local_follow_up_2026_12_21:
+  subtask: M3
+  branch: codex/wo-research-20261130-market-state-m3
+  local_commit: 47935cf0a9ee5c38eb11224b158e6012847df745
+  based_on_pr_head: 88c806df7095e2198cae21f9a4f4180ea0e53765
+  changes: "Registry-owned judgment timestamps; reject recorded dates on/after firstEvaluableDate during write and replay; derive judgment identity independent of registry timestamp so changed-time retries cannot evade idempotency."
+  tests: "alpha-lab-ai-research-record.test.js 10/10; alpha-lab-ai-research-record-boundary.test.js 1/1; alpha-lab-registry.test.js 39/39; git diff --check PASS."
+  status: LOCAL_VALIDATED_NOT_PUBLISHED
+  blocker: "Central WIP/Lease retirement remains PENDING_AUDIT_RELEASE. The AIPOS state insert helper could not run because js-yaml is unavailable in this workspace; no dependency was installed."
+  next: "After official transition and AIPOS state recording, publish only through the authorized existing PR path; obtain exact-head CI and fresh non-author review."
+  safety: "Synthetic local fixtures only; no market, blind-window, production registry, secret, or remote ref access; PAPER_ONLY; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED."
