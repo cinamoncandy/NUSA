@@ -1,0 +1,24 @@
+current_alpha_lab_ai_judgment_m3_follow_up_20261221:
+  work_order: WO-RESEARCH-20261130-CODEX-MARKET-STATE-AND-DATA-AUDIT
+  subtask: M3
+  status: LOCAL_VALIDATED_NOT_PUBLISHED
+  branch: codex/wo-research-20261130-market-state-m3
+  based_on_pr_head: 88c806df7095e2198cae21f9a4f4180ea0e53765
+  implementation_commit: 47935cf0a9ee5c38eb11224b158e6012847df745
+  evidence_commit: 02e33eb0e6579ae01588092ddb1bd22416ee7e48
+  fixes:
+    - "Registry-owned recordedAt replaces caller observedAt during write and replay validation."
+    - "Writes and replay reject AI judgment at or after firstEvaluableDate, even when no verdict row exists."
+    - "Judgment identity excludes registry timestamp, so retry with another timestamp remains idempotent while changed judgment content conflicts."
+  verification:
+    ai_research_record_synthetic_tests: "10/10 PASS"
+    ai_research_record_boundary_tests: "1/1 PASS"
+    alpha_lab_registry_synthetic_tests: "39/39 PASS"
+    diff_check: PASS
+    state_insert_helper: "PASS using existing repository-pinned js-yaml via NODE_PATH; no dependency installation."
+    exact_head_ci: PENDING_UNPUBLISHED
+    fresh_independent_review: REQUIRED_FOR_SUCCESSOR
+  limitations: "Synthetic fixtures only; no market or holdout data, model/network call, production registry/checkpoint, or remote ref accessed. No profitability evidence. Existing formal approval is for the older PR head and does not cover this successor."
+  blocker: "Official central WIP/Lease transition remains PENDING_AUDIT_RELEASE; no authorized remote update."
+  next: "After official transition, publish only through existing PR #3464, then obtain exact-head CI and fresh non-author review. Keep Draft and do not initialize or append to the production registry."
+  safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY; FAIL_CLOSED"
