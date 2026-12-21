@@ -1,4 +1,4 @@
-key: current_paper_malformed_observation_codes_20261222
+current_paper_malformed_observation_codes_20261222:
   work_order: WO-PAPER-20261222-MALFORMED-OBSERVATION-CODES
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   base_sha: 4b10972880941e2b805feb4396612edf4c30cae9
