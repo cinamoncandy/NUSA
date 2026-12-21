@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 28911)
-Total output lines: 1652
-
 import { createHash, randomUUID } from "node:crypto";
 import type { SqliteDatabase } from "../../../packages/storage/src/index";
 import { validatePersonalPaperOrderCommand, type PersonalPaperOrderCommand } from "../../../packages/contracts/src/personalPaperOrderCommand";
@@ -803,7 +800,261 @@ function validateState(state: PaperAccountState, accountingMode: PaperAccounting
   for (const order of state.workingOrders ?? []) {
     if (!order.id.trim() || orderIds.has(order.id) || workingOrderIds.has(order.id) || !order.idempotencyKey.trim() || idempotencyKeys.has(order.idempotencyKey) || workingIdempotencyKeys.has(order.idempotencyKey) || !order.market.trim()) throw new Error("paper working order identity is invalid");
     if (order.orderType !== "MARKET" && order.orderType !== "LIMIT") throw new Error("paper working order type is invalid");
-    if (!Nu…3911 tokens truncated…mand(command); } catch { return this.result("FAILED", "invalid PAPER order command"); }
+    if (!Number.isFinite(order.requestedQuantity) || order.requestedQuantity <= 0 || !Number.isSafeInteger(order.createdAt) || order.createdAt < 0 || !SHA256.test(order.requestFingerprint)) throw new Error("paper working order fields are invalid");
+    if (order.orderType === "LIMIT" && (!Number.isFinite(order.limitPrice) || (order.limitPrice ?? 0) <= 0)) throw new Error("paper working limit price is invalid");
+    const lifecycle = validatePaperOrderLifecycle(order.lifecycle);
+    if (lifecycle.requestedQuantity !== order.requestedQuantity || lifecycle.status === "FILLED" || lifecycle.status === "CANCELLED" || lifecycle.status === "REJECTED") throw new Error("paper working order lifecycle is terminal or mismatched");
+    if ((order.executionIntent == null) !== (order.candidateProvenance == null)) throw new Error("paper strategy working-order provenance is incomplete");
+    if (order.executionIntent != null) {
+      const intent = validatePaperExecutionIntent(order.executionIntent);
+      const provenance = order.candidateProvenance!;
+      const binding = validatePaperCandidateExecutionBinding(provenance.binding, provenance.decisionAt);
+      if (order.orderType !== "MARKET" ||
+          order.idempotencyKey !== paperExecutionIntentCommandId(intent) ||
+          order.requestFingerprint !== intent.intentFingerprintSha256 ||
+          order.market !== intent.market ||
+          order.side !== intent.side ||
+          order.requestedQuantity !== intent.quantity ||
+          provenance.source !== "CIO_DECISION_BINDING" ||
+          provenance.decisionAt !== intent.decisionDecidedAt ||
+          binding.candidateId !== intent.candidateId ||
+          binding.bindingFingerprintSha256 !== intent.candidateBindingFingerprintSha256) {
+        throw new Error("paper strategy working-order identity is invalid");
+      }
+      const lastOrderBookObservedAt = order.lastOrderBookObservedAt ?? 0;
+      if (!Number.isSafeInteger(lastOrderBookObservedAt) || lastOrderBookObservedAt < 0 || lastOrderBookObservedAt > state.updatedAt) {
+        throw new Error("paper strategy working-order depth cursor is invalid");
+      }
+      if (intent.side === "BUY") {
+        if (typeof order.remainingAllocationCapital !== "number" || !Number.isFinite(order.remainingAllocationCapital) || order.remainingAllocationCapital < 0 ||
+            order.remainingAllocationCapital > intent.allocationCapital + 1e-8) {
+          throw new Error("paper strategy working-order residual budget is invalid");
+        }
+      } else if (order.remainingAllocationCapital !== null) {
+        throw new Error("paper strategy SELL working-order budget must be null");
+      }
+    } else if (order.remainingAllocationCapital !== undefined || order.lastOrderBookObservedAt !== undefined) {
+      throw new Error("manual paper working order cannot carry strategy execution state");
+    }
+    workingOrderIds.add(order.id); workingIdempotencyKeys.add(order.idempotencyKey);
+  }
+  const fillIds = new Set<string>();
+  const fillsByOrder = new Map<string, PaperFillRecord[]>();
+  const workingById = new Map((state.workingOrders ?? []).map((order) => [order.id, order] as const));
+  const terminalById = new Map(state.orders.map((order) => [order.id, order] as const));
+  const knownOrderIds = new Set([...orderIds, ...workingOrderIds]);
+  for (const fill of state.fills) {
+    if (!fill.id.trim() || fillIds.has(fill.id) || !knownOrderIds.has(fill.orderId) || !fill.market.trim()) throw new Error("paper fill identity is invalid");
+    fillIds.add(fill.id);
+    const grouped = fillsByOrder.get(fill.orderId) ?? [];
+    grouped.push(fill);
+    fillsByOrder.set(fill.orderId, grouped);
+    finiteNonNegative(fill.quantity, "paper fill quantity"); finiteNonNegative(fill.price, "paper fill price"); finiteNonNegative(fill.fee, "paper fill fee");
+    if (fill.quantity <= 0 || fill.price <= 0 || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0) throw new Error("paper fill accounting fields are invalid");
+    if (fill.orderBookQuoteReceipt != null) {
+      try { validatePaperOrderBookQuoteReceipt(fill.orderBookQuoteReceipt, fill.market, fill.filledAt, 5_000); }
+      catch (error) { throw new Error(`paper fill order-book quote receipt is invalid: ${error instanceof Error ? error.message : "unknown error"}`); }
+    }
+    validateFillCandidateProvenance(fill);
+    let intent: PaperExecutionIntent | undefined;
+    if (fill.executionIntent != null) {
+      intent = validatePaperExecutionIntent(fill.executionIntent);
+      if (intent.market !== fill.market || intent.side !== fill.side) throw new Error("paper fill execution intent mismatch");
+      if (fill.candidateProvenance == null ||
+          intent.candidateId !== fill.candidateProvenance.binding.candidateId ||
+          intent.candidateBindingFingerprintSha256 !== fill.candidateProvenance.binding.bindingFingerprintSha256) {
+        throw new Error("paper fill execution intent provenance mismatch");
+      }
+    }
+    const parent = workingById.get(fill.orderId) ?? terminalById.get(fill.orderId);
+    if (fill.orderBookExecutionReceipt != null) {
+      if (fill.orderBookQuoteReceipt == null) throw new Error("paper depth execution requires order-book quote receipt");
+      const workingIntentMatch = intent != null && parent?.lifecycle?.requestedQuantity === intent.quantity;
+      try {
+        validatePaperOrderBookExecutionReceipt(fill.orderBookExecutionReceipt, {
+          market: fill.market,
+          side: fill.side,
+          filledQuantity: fill.quantity,
+          fillPrice: fill.price,
+          quoteReceipt: fill.orderBookQuoteReceipt,
+          ...(workingIntentMatch ? { allowPartial: true } : intent == null ? {} : { intentQuantity: intent.quantity }),
+          ...(workingIntentMatch || intent?.side !== "BUY" ? {} : { allocationCapital: intent.allocationCapital }),
+        });
+      } catch (error) {
+        throw new Error(`paper fill order-book execution receipt is invalid: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    } else if (intent != null && intent.quantity !== fill.quantity) {
+      if (parent?.lifecycle?.requestedQuantity !== intent.quantity ||
+          parent.executionProfile?.fingerprintSha256 !== fill.executionProfileFingerprintSha256 ||
+          fill.executionEngineVersion !== parent.executionProfile?.engineVersion) {
+        throw new Error("paper fill execution intent mismatch");
+      }
+    }
+    validateRuntimeExecutionCostEvidence(fill);
+    validateObservedExecutionCostAttribution(fill);
+  }
+  for (const order of state.orders) {
+    const fills = fillsByOrder.get(order.id) ?? [];
+    const quantity = round8(fills.reduce((sum, fill) => sum + fill.quantity, 0));
+    const fee = round8(fills.reduce((sum, fill) => sum + fill.fee, 0));
+    const notional = fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0);
+    const averagePrice = quantity > 0 ? round8(notional / quantity) : 0;
+    const lastFilledAt = fills.reduce((latest, fill) => Math.max(latest, fill.filledAt), 0);
+    const fillShapeMismatch = fills.some((fill) => fill.market !== order.market || fill.side !== order.side) || quantity !== order.quantity || fee !== order.fee;
+    if (order.status === "FILLED") {
+      if (fills.length === 0 || fillShapeMismatch || averagePrice !== order.price || lastFilledAt !== order.filledAt) throw new Error("paper order/fill reconciliation mismatch");
+    } else if (fillShapeMismatch || (fills.length > 0 && (averagePrice !== order.price || lastFilledAt > order.filledAt))) {
+      throw new Error("paper cancelled order/fill reconciliation mismatch");
+    }
+  }
+  for (const order of state.workingOrders ?? []) {
+    const fills = fillsByOrder.get(order.id) ?? [];
+    const quantity = round8(fills.reduce((sum, fill) => sum + fill.quantity, 0));
+    if (quantity !== order.lifecycle.filledQuantity || fills.some((fill) => fill.market !== order.market || fill.side !== order.side)) throw new Error("paper working order/fill reconciliation mismatch");
+    if (order.executionIntent != null) {
+      const intent = validatePaperExecutionIntent(order.executionIntent);
+      if (intent.side === "BUY") {
+        const cumulativeGross = round8(fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0));
+        const expectedRemaining = round8(Math.max(0, intent.allocationCapital - cumulativeGross));
+        if (order.remainingAllocationCapital !== expectedRemaining) throw new Error("paper strategy working-order residual budget mismatch");
+      }
+      const latestConsumedDepthAt = fills.reduce((latest, fill) => Math.max(latest, fill.orderBookQuoteReceipt?.observedAt ?? 0), 0);
+      if ((order.lastOrderBookObservedAt ?? 0) < latestConsumedDepthAt) throw new Error("paper strategy working-order depth cursor mismatch");
+    }
+  }
+  if (state.processedIdempotencyKeys.some((key) => !key.trim()) || new Set(state.processedIdempotencyKeys).size !== state.processedIdempotencyKeys.length || state.orders.some((order) => !state.processedIdempotencyKeys.includes(order.idempotencyKey)) || (state.workingOrders ?? []).some((order) => !state.processedIdempotencyKeys.includes(order.idempotencyKey))) throw new Error("paper idempotency ledger mismatch");
+  // Strict accounting replay is valid only while the bounded order history still represents
+  // every processed execution identity. Open/cancelled orders may legitimately have zero fills,
+  // and one order may have multiple partial fills, so fill-count equality is not a valid gate.
+  const representedIdempotencyKeys = new Set([
+    ...state.orders.map((order) => order.idempotencyKey),
+    ...(state.workingOrders ?? []).map((order) => order.idempotencyKey)
+  ]);
+  const completeExecutionHistory =
+    state.processedIdempotencyKeys.length > 0
+    && representedIdempotencyKeys.size === state.processedIdempotencyKeys.length
+    && state.processedIdempotencyKeys.every((key) => representedIdempotencyKeys.has(key));
+  if (completeExecutionHistory) {
+    const accountingInput = {
+      initialCapital: state.initialCapital,
+      fills: [...state.fills].reverse(),
+      cash: state.cash,
+      realizedPnL: state.realizedPnL,
+      positions: state.positions
+    };
+    try {
+      assertPaperAccountingReconciled(accountingInput);
+    } catch (error) {
+      if (accountingMode !== "canonical-or-recognized-legacy" ||
+          !(error instanceof Error) ||
+          error.message !== "PAPER_LEDGER_RECONCILIATION_REQUIRED") {
+        throw error;
+      }
+      assertRecognizedLegacyPaperAccountingV1(accountingInput);
+    }
+  }
+  const expectedEquity = round8(state.cash + state.positions.reduce((sum, position) => sum + position.quantity * position.markPrice, 0));
+  const expectedUnrealized = round8(state.positions.reduce((sum, position) => sum + position.unrealizedPnL, 0));
+  if (state.equity !== expectedEquity || state.unrealizedPnL !== expectedUnrealized) throw new Error("paper account projection mismatch");
+}
+
+function manualCommandFingerprint(command: PersonalPaperOrderCommand): string {
+  const canonical = JSON.stringify({
+    schemaVersion: command.schemaVersion,
+    authority: command.authority,
+    productionMutationAllowed: command.productionMutationAllowed,
+    idempotencyKey: command.idempotencyKey,
+    market: command.market.trim().toUpperCase(),
+    side: command.side,
+    orderType: command.orderType,
+    quantity: command.quantity,
+    limitPrice: command.limitPrice ?? null
+  });
+  return createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
+export interface PaperExecutionTick {
+  readonly now: number;
+  readonly market: string;
+  readonly price: number;
+  readonly quantity?: number;
+  /** Planned portfolio state used by the canonical production boundary. */
+  readonly portfolio?: PortfolioPlan;
+  /** Immutable PortfolioPlan-derived execution intent. Raw simulator callers may omit it. */
+  readonly executionIntent?: PaperExecutionIntent;
+  readonly observedAt: number;
+  readonly mode: MobileDashboardApiInput["mode"];
+  readonly killSwitchActive: boolean;
+  readonly tradingAllowed: boolean;
+  readonly overallHealth: MobileDashboardApiInput["overallHealth"];
+  readonly decisions: readonly CioDecision[];
+  readonly investmentPercent?: number;
+  readonly observedQuote?: PaperObservedExecutionQuote;
+}
+export interface PaperManualOrderContext {
+  readonly now: number;
+  readonly marketPrice: number;
+  readonly observedAt: number;
+  readonly mode: MobileDashboardApiInput["mode"];
+  readonly killSwitchActive: boolean;
+  readonly tradingAllowed: boolean;
+  readonly overallHealth: MobileDashboardApiInput["overallHealth"];
+}
+export interface PaperExecutionResult {
+  readonly status: "FILLED" | "WAIT" | "BLOCKED" | "REJECTED" | "DUPLICATE" | "FAILED";
+  readonly reason?: string;
+  readonly orders: readonly PaperOrderRecord[];
+  readonly fills: readonly PaperFillRecord[];
+  readonly state: PaperAccountState;
+  readonly risk?: Readonly<{ readonly status: "ALLOW" | "REJECT" | "HALT"; readonly reasonCodes: readonly string[] }>;
+}
+export interface PaperExecutionSafetyState { readonly openP0: boolean; }
+export interface PaperTradingExecutionLoopOptions {
+  readonly initialCapital: number;
+  readonly feeRate?: number;
+  readonly slippageBps?: number;
+  readonly spreadBps?: number;
+  readonly maxFillRatio?: number;
+  readonly latencyTicks?: number;
+  readonly staleWindowMs?: number;
+  readonly repository?: PaperAccountRepository;
+  readonly restoredState?: PaperAccountState;
+  readonly readP0State?: () => PaperExecutionSafetyState;
+}
+
+export class PaperTradingExecutionLoop {
+  private state: PaperAccountState;
+  private lastPersistenceFailure: string | null = null;
+
+  /** Why the most recent PAPER account save failed (see describePersistenceFailure), or null when none has failed. Diagnostic only. */
+  public persistenceFailureDetail(): string | null { return this.lastPersistenceFailure; }
+
+  private readonly feeRate: number;
+  private readonly executionProfile: PaperExecutionProfile;
+  private readonly staleWindowMs: number;
+  private readonly repository?: PaperAccountRepository;
+  private readonly readP0State?: () => PaperExecutionSafetyState;
+
+  public constructor(options: PaperTradingExecutionLoopOptions) {
+    if (!Number.isFinite(options.initialCapital) || options.initialCapital <= 0) throw new Error("paper initial capital must be positive");
+    this.feeRate = options.feeRate ?? 0.0005;
+    this.executionProfile = buildExecutionProfile({ feeRate: this.feeRate, slippageBps: options.slippageBps ?? 0, spreadBps: options.spreadBps ?? 0, maxFillRatio: options.maxFillRatio ?? 1, latencyTicks: options.latencyTicks ?? 0 });
+    this.staleWindowMs = options.staleWindowMs ?? 30_000;
+    if (!Number.isFinite(this.feeRate) || this.feeRate < 0) throw new Error("paper fee rate must be non-negative");
+    if (!Number.isSafeInteger(this.staleWindowMs) || this.staleWindowMs < 1_000) throw new Error("paper stale window is invalid");
+    this.repository = options.repository;
+    this.readP0State = options.readP0State;
+    const restored = options.restoredState ?? this.repository?.loadLatest();
+    this.state = restored == null ? initialState(options.initialCapital) : restored;
+    if (Math.abs(this.state.initialCapital - options.initialCapital) > Number.EPSILON) throw new Error("paper initial capital mismatch");
+    validateState(this.state);
+  }
+
+  public snapshot(): PaperAccountState { return this.state; }
+
+  public openLimitOrder(command: PersonalPaperOrderCommand, context: PaperManualOrderContext): PaperExecutionResult {
+    let validated: PersonalPaperOrderCommand;
+    try { validated = validatePersonalPaperOrderCommand(command); } catch { return this.result("FAILED", "invalid PAPER order command"); }
     if (validated.orderType !== "LIMIT") return this.result("REJECTED", "PAPER_WORKING_ORDER_REQUIRES_LIMIT");
     const gate = this.executionGate(context);
     if (gate != null) return this.result("BLOCKED", gate);
