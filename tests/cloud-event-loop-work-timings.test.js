@@ -69,7 +69,7 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   assert.equal(t.RESEARCH_RECEIPT_VERIFY.IDLE.over1000Ms, 1);
   assert.equal(t.RESEARCH_EXPERIMENT_READ.IDLE.over250Ms, 1);
   const read = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-  assert.match(read("apps/cloud/src/researchCandleBackfill.ts"), /verifyRead\(\(\) => store\.read!\(market, MINUTE_MS, targetStart, anchor\)\)/);
+  assert.match(read("apps/cloud/src/researchCandleBackfill.ts"), /verifyRead\(\(\) => store\.read!\(market, MINUTE_MS, targetStart, end\)\)/);
   assert.match(read("apps/cloud/src/researchCandleBackfill.ts"), /verifyRead\(\(\) => store\.hasMaterialCoverage!/);
   assert.match(read("apps/cloud/src/researchExperimentComposition.ts"), /withSynchronousWork\("RESEARCH_EXPERIMENT_READ"/);
   assert.match(read("apps/cloud/src/researchExperimentComposition.ts"), /candles: experimentBars, holdout/);
