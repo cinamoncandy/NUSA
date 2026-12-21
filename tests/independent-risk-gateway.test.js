@@ -48,6 +48,22 @@ test("a missing state block fails closed rather than skipping its checks", () =>
   }
 });
 
+test("consecutive-loss count and limit must be non-negative safe integers", () => {
+  for (const count of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const input = request();
+    input.sessionState.consecutiveLossCount = count;
+    const decision = evaluatePreTradeRisk(input, identity, limits);
+    assert.equal(decision.status, "HALT", `invalid count ${count} must halt`);
+    assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+  }
+
+  for (const maxConsecutiveLosses of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const decision = evaluatePreTradeRisk(request(), identity, { ...limits, maxConsecutiveLosses });
+    assert.equal(decision.status, "HALT", `invalid limit ${maxConsecutiveLosses} must halt`);
+    assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+  }
+});
+
 test("a null request does not throw and does not allow", () => {
   const decision = evaluatePreTradeRisk(null, identity, limits);
   assert.equal(decision.status, "HALT");

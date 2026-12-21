@@ -136,6 +136,7 @@ export interface RiskIdentityState {
 
 const isFinite_ = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isNonNegativeFinite = (value: unknown): value is number => isFinite_(value) && value >= 0;
+const isNonNegativeSafeInteger = (value: unknown): value is number => isNonNegativeFinite(value) && Number.isSafeInteger(value);
 
 function isStructurallyValid(request: PreTradeRiskRequest, identity: RiskIdentityState, limits: IndependentRiskLimits): boolean {
   if (request == null || typeof request !== "object" || request.schemaVersion !== 1) return false;
@@ -162,18 +163,19 @@ function isStructurallyValid(request: PreTradeRiskRequest, identity: RiskIdentit
   if (![rateState.ordersInLastSecond, rateState.ordersInLastMinute, rateState.sameSideStreak].every(isNonNegativeFinite)) return false;
   if (![exposureState.symbolExposureNotional, exposureState.portfolioExposureNotional,
     exposureState.dailyBuyNotional, exposureState.dailySellNotional].every(isNonNegativeFinite)) return false;
-  if (![sessionState.dailyRealizedPnL, sessionState.consecutiveLossCount,
-    sessionState.sessionPeakEquity, sessionState.sessionEquity].every(isFinite_)) return false;
+  if (![sessionState.dailyRealizedPnL, sessionState.sessionPeakEquity, sessionState.sessionEquity].every(isFinite_)) return false;
+  if (!isNonNegativeSafeInteger(sessionState.consecutiveLossCount)) return false;
 
   if (identity == null || typeof identity !== "object") return false;
   if (![identity.seenSignalIds, identity.seenCommandIds, identity.seenClientOrderIds].every((set) => set instanceof Set)) return false;
 
   if (limits == null || typeof limits !== "object") return false;
   if (limits.consecutiveLossLimitEnabled !== undefined && typeof limits.consecutiveLossLimitEnabled !== "boolean") return false;
-  return [limits.maxOrderNotional, limits.maxPositionNotional, limits.maxOpenOrders, limits.maxOrdersPerSecond,
+  const limitsAreValid = [limits.maxOrderNotional, limits.maxPositionNotional, limits.maxOpenOrders, limits.maxOrdersPerSecond,
     limits.maxOrdersPerMinute, limits.maxSameSideStreak, limits.maxSymbolExposureNotional, limits.maxPortfolioExposureNotional,
-    limits.maxDailyBuyNotional, limits.maxDailySellNotional, limits.maxDailyLoss, limits.maxConsecutiveLosses,
+    limits.maxDailyBuyNotional, limits.maxDailySellNotional, limits.maxDailyLoss,
     limits.maxSessionDrawdownRatio, limits.maxPriceDeviationRatio].every(isNonNegativeFinite);
+  return limitsAreValid && isNonNegativeSafeInteger(limits.maxConsecutiveLosses);
 }
 
 /** Evaluates an immutable Paper request without changing it, account state, or execution state. */
