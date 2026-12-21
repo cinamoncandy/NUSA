@@ -103,7 +103,7 @@ test("an incomplete result says which half of the receipt proof failed", async (
   assert.equal(result.status, "INCOMPLETE");
   assert.equal(result.errorCode, "SOURCE_RECEIPTS_INCOMPLETE");
   assert.equal(result.recorded, 0);
-  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+$/);
+  assert.match(result.receiptDetail, /^minutes=ACCOUNTED receipts=MISSING stored=\d+\/\d+ trailingMinutes=\d+$/);
 });
 
 test("live-collected rows can never be receipted, so a history that already reaches the goal makes no request (and is still INCOMPLETE)", async () => {
@@ -534,4 +534,24 @@ test("unaccountedRuns lists exactly the minutes that are neither stored nor insi
   assert.deepEqual(unaccountedRuns([c(10), c(11)], [], 10 * M, 11 * M), []);
   assert.match(describeUnaccounted(runs), /^runs=2 oldest=\d\d-\d\d \d\d:\d\d\+1 newest=\d\d-\d\d \d\d:\d\d\+5 longest=\d\d-\d\d \d\d:\d\d\+5$/);
   assert.equal(describeUnaccounted([]), "runs=0");
+});
+
+test("the proof ends at the newest stored minute when the collector lags by under an hour, so the next boot makes no request", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  // The first boot ran 6 minutes ago: everything up to then is stored and receipted, nothing newer is stored yet (collector lag).
+  assert.equal((await run(store, { fetchPage: ex.fetchPage, nowMs: NOW - 6 * M })).status, "COMPLETE");
+  const calls = [];
+  const again = await run(store, { fetchPage: async (...args) => { calls.push(args); return []; } });
+  assert.equal(again.status, "COMPLETE", JSON.stringify(again));
+  assert.equal(calls.length, 0, "no request: the window up to the newest stored minute is proven");
+});
+
+test("a collector that stopped more than an hour ago does not read as complete", async () => {
+  const store = newStore();
+  const ex = exchange(ANCHOR - 24 * 3_600_000);
+  assert.equal((await run(store, { fetchPage: ex.fetchPage, nowMs: NOW - 90 * M })).status, "COMPLETE");
+  const again = await run(store, { fetchPage: async () => [] });
+  assert.notEqual(again.status, "COMPLETE");
+  assert.match(String(again.receiptDetail), /trailingMinutes=0/, "beyond the grace the edge stays the call clock");
 });
