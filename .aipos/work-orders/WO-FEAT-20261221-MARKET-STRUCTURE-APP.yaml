@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-FEAT-20261221-MARKET-STRUCTURE-APP
+title: "Market structure app client and pure home model (WO C part 1, no screen change)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: WO C 어떻게해 -> 2 (Claude does it)."
+evidence:
+  measured: "Existing alphaLabStatusClient pattern read; apps/mobile dotSphere.tsx and dotSphereModel.ts exist (sphere B). The server read path exists on the WO B branch and is OFF by default."
+  hypothesis: "A client with the same security rules and a pure model separate the data work from the renderer, so the home screen can be built and measured on a device without touching the data rules."
+scope:
+  - apps/mobile/src/marketStructureClient.ts
+  - apps/mobile/src/marketStructureModel.ts
+change: "New authenticated client for GET /api/market-structure?schema=1 (verified https endpoint only, no redirect, 10 s timeout, discards the response if the session or endpoint changes, 503 and bad shapes are UNAVAILABLE, never an empty success). New pure model for the final home design (sphere B, a per-minute value chart and a top list): view state UNKNOWN or READY (stale after 3 minutes, partial, estimate flags), a minute series that keeps unknown as null, a top list that leaves out stablecoins, stable grain keys and the new-grain reaction picker (at most 6, none on first load or when stale). No screen, renderer or navigation change."
+verification: "tsc has no errors. marketStructureModel 5 tests and marketStructureClient 4 tests pass. Tests cover unknown never drawn as zero, the stablecoin-free top list and its shares, stale and partial and estimate flags, the reaction cap and no burst on first load or when stale, a newly arrived trade not renumbering older grains, and the fail-closed client paths."
+prediction: "If a refresh renumbered older grains or a first load burst, the reaction tests fail."
+host_release: "Not needed. The app is not wired to the client yet."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only display data; no order, limit, risk or authority field; credentials are sent only to the verified secure endpoint."
