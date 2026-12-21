@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluatePreTradeRisk, evaluateDeploymentSafety } = require("../dist/apps/desktop/src/risk/independentRiskGateway.js");
+const { verifyPreTradeRiskDecision } = require("../scripts/lib/paper-risk-gateway-verifier.js");
 const { identity, limits, request, descriptor } = require("./fixtures/risk-gateway-baseline.js");
 
 test("allows a fully healthy Paper request without granting production authority", () => {
@@ -55,13 +56,25 @@ test("consecutive-loss count and limit must be non-negative safe integers", () =
     const decision = evaluatePreTradeRisk(input, identity, limits);
     assert.equal(decision.status, "HALT", `invalid count ${count} must halt`);
     assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+    assert.deepEqual(verifyPreTradeRiskDecision(input, identity, limits, decision).errors, []);
   }
 
   for (const maxConsecutiveLosses of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     const decision = evaluatePreTradeRisk(request(), identity, { ...limits, maxConsecutiveLosses });
     assert.equal(decision.status, "HALT", `invalid limit ${maxConsecutiveLosses} must halt`);
     assert.deepEqual(decision.reasonCodes, ["INVALID_REQUEST"]);
+    assert.deepEqual(verifyPreTradeRiskDecision(request(), identity, { ...limits, maxConsecutiveLosses }, decision).errors, []);
   }
+});
+
+test("a zero equity peak does not skip the session drawdown breaker", () => {
+  const input = request();
+  input.sessionState.sessionPeakEquity = 0;
+  input.sessionState.sessionEquity = -1;
+  const decision = evaluatePreTradeRisk(input, identity, limits);
+  assert.notEqual(decision.status, "ALLOW");
+  assert.ok(decision.reasonCodes.includes("SESSION_DRAWDOWN_LIMIT"));
+  assert.deepEqual(verifyPreTradeRiskDecision(input, identity, limits, decision).errors, []);
 });
 
 test("a null request does not throw and does not allow", () => {
