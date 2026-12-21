@@ -33,6 +33,7 @@ import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
 import { MarketStructurePanel } from "./marketStructurePanel";
+import { BackgroundAura } from "./backgroundAura";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 type Snapshot = Extract<PersonalPaperOperationsLoadResult, { status: "READY" }>["snapshot"];
@@ -109,6 +110,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View style={styles.shell} testID="now-screen" onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
     <AiBackdrop width={size.width} height={size.height} glow={blocked || heartbeat == null ? "neutral" : ambientToneFor(field.tone)} />
+    {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
       {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} stageLine={blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount })} relief={blocked ? null : buildRelief(terrain.rows)} />}
