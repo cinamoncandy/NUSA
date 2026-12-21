@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureViewState, newMarketStructureReactionKeys } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -105,4 +105,20 @@ test("short KRW amounts read in 억원 or 만원 and refuse junk", () => {
   assert.equal(formatKrwShort(45_000_000), "4,500만원");
   assert.equal(formatKrwShort(0), "0만원");
   for (const bad of [null, Number.NaN, -1, Number.POSITIVE_INFINITY]) assert.equal(formatKrwShort(bad), null);
+});
+
+test("signal candidates line never says opportunity or beat cost, and is null when the server reports nothing", () => {
+  assert.equal(signalCandidatesLine(null), null);
+  assert.equal(signalCandidatesLine({ evaluated: 0, candidates: 0, top: null }), "신호를 계산할 수 있는 종목이 아직 없어요");
+  assert.equal(signalCandidatesLine({ evaluated: 281, candidates: 17, top: "KRW-XRP" }), "신호 후보 17개 / 281종목 · 비용 검증 전 · 1순위 XRP");
+  assert.equal(signalCandidatesLine({ evaluated: 5, candidates: 0, top: null }), "신호 후보 0개 / 5종목 · 비용 검증 전");
+  for (const s of [signalCandidatesLine({ evaluated: 9, candidates: 2, top: "KRW-AAA" }), signalCandidatesLine({ evaluated: 0, candidates: 0, top: null })]) assert.doesNotMatch(s ?? "", /기회|넘은|수익/);
+});
+
+test("the view state carries the server's signals and stays null without them", () => {
+  const base = snap(NOW, [trade(10_000)]);
+  const without = marketStructureViewState(ready(base), NOW);
+  assert.equal(without.kind === "READY" ? without.signals : "x", null);
+  const withSignals = marketStructureViewState(ready({ ...base, signals: { basis: "CIO_BUY_COST_UNVERIFIED", evaluated: 10, candidates: 3, top: "KRW-AAA" } }), NOW);
+  assert.deepEqual(withSignals.kind === "READY" ? withSignals.signals : null, { evaluated: 10, candidates: 3, top: "KRW-AAA" });
 });
