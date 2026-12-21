@@ -272,7 +272,9 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     const stateJson = JSON.stringify(state);
     this.db.transaction(() => {
       this.assertLeaseHeld();
-      this.appendFillLedgerRows(state.fills);
+      // Account snapshots retain fills newest-first. Reverse before assigning a
+      // durable sequence so same-millisecond fills keep their execution order.
+      this.appendFillLedgerRows([...state.fills].reverse());
       this.assertFillLedgerReconcilesState(state);
       this.db.connection.prepare(`
         INSERT INTO cloud_paper_accounts (account_id, schema_version, updated_at, state_json, checksum, status)
@@ -331,7 +333,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     return createHash("sha256").update(JSON.stringify(fill), "utf8").digest("hex");
   }
   private appendFillLedgerRows(fills: readonly PaperFillRecord[]): void {
-    const ordered = [...fills].sort((left, right) => left.filledAt - right.filledAt || left.id.localeCompare(right.id));
+    const ordered = [...fills].sort((left, right) => left.filledAt - right.filledAt);
     let sequence = Number((this.db.connection.prepare(
       "SELECT COALESCE(MAX(sequence), 0) AS sequence FROM cloud_paper_fill_ledger WHERE account_id = ?"
     ).get(this.accountId) as Record<string, number | bigint>).sequence);
@@ -408,7 +410,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     validateState(sourceState, "canonical-or-recognized-legacy");
     const accountingInput = {
       initialCapital: sourceState.initialCapital,
-      fills: sourceState.fills,
+      fills: [...sourceState.fills].reverse(),
       cash: sourceState.cash,
       realizedPnL: sourceState.realizedPnL,
       positions: sourceState.positions,
@@ -446,7 +448,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
         orderIdByKey.set(order.idempotencyKey, order.id);
         orderKeyById.set(order.id, order.idempotencyKey);
       }
-      for (const fill of state.fills) {
+      for (const fill of [...state.fills].reverse()) {
         if (!orderKeyById.has(fill.orderId)) {
           throw new Error("PAPER_LEGACY_RECONCILIATION_ORPHAN_FILL_IDENTITY");
         }
@@ -465,7 +467,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
         throw new Error("PAPER_LEGACY_RECONCILIATION_HISTORY_INCOMPLETE");
       }
     }
-    const fills = Object.freeze([...fillsById.values()].sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id)));
+    const fills = Object.freeze([...fillsById.values()].sort((a, b) => a.filledAt - b.filledAt));
     const marks = Object.fromEntries(sourceState.positions.map((position) => [position.market, position.markPrice]));
     const canonical = projectPaperAccounting(sourceState.initialCapital, fills, marks);
     if (round8(sourceState.cash) !== round8(canonical.cash)) {
@@ -640,7 +642,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     const states = this.loadHistory();
     const fillsById = new Map<string, PaperFillRecord>();
     for (const state of states) {
-      for (const fill of state.fills) {
+      for (const fill of [...state.fills].reverse()) {
         const previous = fillsById.get(fill.id);
         if (previous != null && JSON.stringify(previous) !== JSON.stringify(fill)) throw new Error("PAPER_FILL_LEDGER_HISTORY_CONFLICT");
         fillsById.set(fill.id, fill);
@@ -927,7 +929,7 @@ function validateState(state: PaperAccountState, accountingMode: PaperAccounting
   if (completeExecutionHistory) {
     const accountingInput = {
       initialCapital: state.initialCapital,
-      fills: state.fills,
+      fills: [...state.fills].reverse(),
       cash: state.cash,
       realizedPnL: state.realizedPnL,
       positions: state.positions
