@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-OPS-20261216-GAPFILL-READ-LABELS
+title: "Event loop timings: separate labels for the gap-fill window read and the absence list (measurement only)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-16 owner: do both proposals (find the remaining long reads; read-only closedLearningLoop projection)."
+evidence:
+  measured: "release eceb2ae5, up 48 min: RESEARCH_RECEIPT_VERIFY fell from 598 s to 35 s (88 calls). RESEARCH_STORE_READ inside GAP_FILL_RUN is still 53,926 calls, 121,516 ms, 36 over 1 s, max 12,825 ms; the last stalls were 1.5 s reads."
+  conclusion: "A 12 s single read is not explained by row count (the window read is sliced at 1,000 rows, listAbsence reads two rows per absence row). The cause is NOT proven; it may be disk or checkpoint waits rather than code. Labels will show which call site blocks."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+  - tests/research-gap-fill-sliced-read.test.js
+change: "Two new fixed labels GAP_FILL_WINDOW_READ (readClosesInSlices) and RESEARCH_ABSENCE_LIST (store.listAbsence). Behaviour, results and SQL are unchanged."
+acceptance: "After an owner release, /health eventLoopWorkTimings splits the old RESEARCH_STORE_READ time so the fix target is chosen from numbers. NOT yet measured."
+verification: "tsc build; cloud event loop and research candle tests pass; AIPOS validators run before push."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Measurement labels only. Independent validation is not claimed."

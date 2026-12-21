@@ -52,7 +52,7 @@ function canonicalFillOrder(fills: readonly PaperFillRecord[]): readonly PaperFi
   for (const fill of ordered) {
     if (!fill.id.trim() || ids.has(fill.id)) throw new Error("PAPER_LEDGER_DUPLICATE_FILL");
     ids.add(fill.id);
-    if (!fill.orderId.trim() || !fill.market.trim() || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0) throw new Error("PAPER_LEDGER_INVALID_FILL");
+    if (!fill.orderId.trim() || !fill.market.trim() || (fill.side !== "BUY" && fill.side !== "SELL") || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0) throw new Error("PAPER_LEDGER_INVALID_FILL");
     if (![fill.quantity, fill.price, fill.fee].every(Number.isFinite) || fill.quantity <= 0 || fill.price <= 0 || fill.fee < 0) throw new Error("PAPER_LEDGER_INVALID_FILL");
   }
   return ordered;
@@ -332,6 +332,7 @@ function describeReconciliationMismatch(
 export interface DurablePaperAccountingSource {
   readonly durableCompleteJournal: true;
   readonly reconciled: true;
+  readonly initialCapital: number;
   readonly historyStartAt: number;
   readonly historyEndAt: number;
   readonly fills: readonly PaperFillRecord[];
@@ -407,6 +408,7 @@ export function buildDurablePaperAccountingSource(
   return Object.freeze({
     durableCompleteJournal: true as const,
     reconciled: true as const,
+    initialCapital: end.initialCapital,
     historyStartAt: ordered[0]!.updatedAt,
     historyEndAt: end.updatedAt,
     fills,

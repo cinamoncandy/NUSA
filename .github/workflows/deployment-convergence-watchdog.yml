@@ -141,6 +141,8 @@ jobs:
 
           # Repair the canonical one-shot handoff failure mode first. Each downstream
           # workflow independently re-verifies current main and exact-head CI.
+          # The PAPER host release is intentionally not dispatched here; the watchdog
+          # only repairs public runtime evidence and distribution convergence.
           dispatch_bounded \
             "Cloudflare Deploy" \
             "Autopilot Cloudflare Deploy" \

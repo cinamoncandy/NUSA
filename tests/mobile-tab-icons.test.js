@@ -20,8 +20,8 @@ test("every primary tab has a lattice-style icon inside the 24 grid (UI v8)", ()
 
 test("the tab bar draws the icon under the selected-only indicator and keeps the text label", () => {
   const nav = read("primaryNavigation.tsx");
-  assert.match(nav, /<TabIcon destination=\{destination\} active=\{active\} muted=\{ui\.color\.textMuted\} \/>/);
-  assert.match(nav, /opacity: active \? 1 : 0 \}/);
+  assert.match(nav, /<TabIcon destination=\{destination\} active=\{active\} muted=\{active \? spherePalette\.ink : ui\.color\.textMuted\} \/>/);
+  assert.doesNotMatch(nav, /indicator/, "구체B: the selected tab is a white pill, no indicator dot");
   assert.match(nav, /primaryDestinationDisplayLabels\[destination\]/);
 });
 

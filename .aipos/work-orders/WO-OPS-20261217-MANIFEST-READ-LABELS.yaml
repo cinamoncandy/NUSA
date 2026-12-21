@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261217-MANIFEST-READ-LABELS
+title: "Event loop: label the manifest base slice read and the bar read apart from the generic store read"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: find the bottleneck section and compare before and after."
+evidence:
+  measured_after_release_9a234979: "31 minutes up, 121 stalls (about 234 per hour, same as 228 per hour before), max 6,606 ms. MANIFEST_DERIVE 18 calls 35 ms max 7 ms; MATERIAL_REFS 18 calls 246 ms max 47 ms; MATERIAL_VERIFY 33,744 calls 23.2 s max 107 ms. Left under RESEARCH_STORE_READ in GAP_FILL_RUN: 286 calls, 54.4 s, max 6,609 ms, 18 over 1 s. UNATTRIBUTED stalls are 108 of 121."
+  reading: "The derive, receipt list and receipt verify hypotheses are rejected. The 286 remaining reads match the manifest build's 4,000-candle base reads (about 15 builds of 25 slices) or the per-interval bar reads; local reproduction of the same reads takes about 10 ms per slice, so the 190 ms average and 6.6 s maximum point at the environment (disk or cache) more than at the code. This is a reading, not proof."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchDatasetManifestMaterializer.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "Two fixed work labels: RESEARCH_BASE_SLICE_READ (the base candle slice reads of the manifest build) and RESEARCH_BARS_READ (the per-interval bar reads). Behaviour, manifests and hashes unchanged."
+acceptance: "After an owner host release, /health shows which of the two holds the long reads. Only a label that carries the over-1-second reads justifies a behaviour change (for example smaller slices); compare stalls per hour and max stall on the same uptime window. NOT yet measured. If UNATTRIBUTED stays near 90 percent the cause is process-wide (disk, GC or the VM) and further labels will not narrow it."
+verification: "tsc build; cloud-event-loop-stall-monitor, cloud-event-loop-work-timings, research-manifest-golden, research-candle-material and research-gap-fill-sliced-read tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Observation labels only; no gate, limit or data changed. Independent validation is not claimed."

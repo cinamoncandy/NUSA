@@ -117,6 +117,9 @@ test("aggregate risk metrics state their window-return basis and report unannual
   assert.equal(risk.meanReturnInterval95Hac.method, "NEWEY_WEST_BARTLETT_NORMAL_95");
   assert.equal(risk.meanReturnInterval95Hac.status, "AVAILABLE");
   assert.equal(risk.meanReturnInterval95Hac.sampleCount, values.length);
+  assert.equal(risk.meanReturnInterval95Hac.tStatisticMethod, "MEAN_DIVIDED_BY_NEWEY_WEST_BARTLETT_STANDARD_ERROR");
+  assert.equal(risk.meanReturnInterval95Hac.tStatisticUse, "DESCRIPTIVE_ONLY; NO_P_VALUE_OR_PROMOTION_GATE");
+  assert.ok(Math.abs(risk.meanReturnInterval95Hac.tStatistic - mean / risk.meanReturnInterval95Hac.standardError) < 1e-12);
   assert.ok(risk.meanReturnInterval95Hac.lowerBound <= mean);
   assert.ok(risk.meanReturnInterval95Hac.upperBound >= mean);
   assert.equal(
@@ -132,6 +135,7 @@ test("HAC interval stays unavailable when fewer than eight test windows are avai
   const interval = result.aggregate.riskMetrics.meanReturnInterval95Hac;
   assert.ok(interval.sampleCount < interval.minimumTestWindows);
   assert.equal(interval.status, "INSUFFICIENT_TEST_WINDOWS");
+  assert.equal(interval.tStatistic, null);
   assert.equal(interval.lowerBound, null);
   assert.equal(interval.upperBound, null);
 });

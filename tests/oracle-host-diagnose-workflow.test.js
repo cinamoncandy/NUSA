@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-const text = fs.readFileSync(".github/workflows/oracle-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
+const text = fs.readFileSync(".github/workflows/paper-host-diagnose.yml", "utf8").replace(/\r\n/g, "\n");
 
 test("the host diagnosis is dispatch-only, read-only and secret-free", () => {
   assert.match(text, /^on:\n  workflow_dispatch:\n    inputs:\n      health_only:\n/m);
@@ -67,8 +67,8 @@ test("log output is bounded and redacted, and a separate concurrency group avoid
   assert.match(text, /tail -80/);
   assert.match(text, /redact\(\)/);
   assert.match(text, /\[hex\]/);
-  assert.match(text, /group: oracle-host-diagnose/);
-  assert.doesNotMatch(text, /group: oracle-paper-release/);
+  assert.match(text, /group: paper-host-diagnose/);
+  assert.doesNotMatch(text, /group: paper-host-release/);
 });
 
 test("the diagnosis does not walk the release directory, so it cannot load the host it measures", () => {
@@ -421,4 +421,17 @@ test("the Research study history projection prints a time and a fixed status cod
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, "2026-11-21T09:16:02 FAILED_CLOSED:V1\n2026-11-22T09:15:00 WAITING_DATA:V2\n2026-11-23T09:15:00 OTHER\nlines_without_timestamp_skipped=2\n");
   assert.doesNotMatch(run.stdout, /garbage|hunter2|price|secret|continuation|123\.4/);
+});
+
+test("the stall summary looks back 26 hours so stalls hours after a start can be attributed, still read-only and bounded", () => {
+  assert.match(text, /stalls="\$\(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>\/dev\/null \| grep NUSA_EVENT_LOOP_STALL \| node -e/);
+  assert.doesNotMatch(text, /stalls="\$\(journalctl -u nusa --since "-90 minutes"/);
+});
+
+test("the read-only diagnose shows the backfill lines and the gap-fill lines of the last 26 hours in separate bounded, redacted tails", () => {
+  assert.match(text, /backfill="\$\(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>\/dev\/null \| grep -E '\^\\\[research-backfill\\\] ' \| tail -15 \| cut -c1-200 \| redact\)"/);
+  assert.match(text, /gapfill="\$\(journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>\/dev\/null \| grep -E '\^\\\[research-gap-fill\\\] ' \| tail -10 \| cut -c1-200 \| redact\)"/);
+  assert.match(text, /emit "diag-backfill-lines" "backfill_lines=\$backfill"/);
+  assert.match(text, /emit "diag-gapfill-lines" "gapfill_lines=\$gapfill"/);
+  assert.doesNotMatch(text, /systemctl\s+(restart|stop|kill|start|reload|enable|disable)/, "the diagnose never restarts or stops anything");
 });

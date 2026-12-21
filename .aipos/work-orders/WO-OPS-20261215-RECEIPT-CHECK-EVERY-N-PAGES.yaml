@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261215-RECEIPT-CHECK-EVERY-N-PAGES
+title: "Candle backfill: run the full-window receipt proof every 20 pages instead of after every page"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner: measure first, then fix the event loop blocking (items 1 and 2)."
+evidence:
+  measured: "release 9d94550b, about 34 min after boot: RESEARCH_RECEIPT_VERIFY IDLE 1,592 calls, 598,040 ms total, max 532 ms, all over 250 ms. This is the whole former IDLE block of about 600 s that every boot pays (6,363 IDLE calls = 1,592 + 4,771 small ones at 2.4 s)."
+  cause: "backfillMarket called receiptsComplete (reads up to 45 days = 64,800 rows, then hasMaterialCoverage checksum-verifies the same window) after every fetched page once history already reached the target span, so it ran about 800 times per boot at about 375 ms each."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - tests/research-candle-backfill.test.js
+change: "receiptsComplete now runs every RECEIPT_CHECK_EVERY_PAGES (20) pages and on the page that reaches the goal. The proof itself is unchanged and COMPLETE is only returned after the same full-window verification; the final INCOMPLETE/COMPLETE outcome for a given store is the same. Only the early-exit point can move by up to 19 pages."
+acceptance: "After an owner release, RESEARCH_RECEIPT_VERIFY IDLE total should fall from about 598 s to about 30 s per boot. NOT yet measured."
+verification: "tsc build; tests/research-candle-backfill.test.js 23 pass (1 new) and the other research and cloud backfill tests pass; AIPOS validators run before push."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No cache, no skipped verification, no threshold change. Independent validation is not claimed."

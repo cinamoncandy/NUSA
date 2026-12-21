@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-OPS-20261218-REGISTRY-ABSENCE-REASON
+title: "Registry: record why the closedLearningLoop section was absent and how it was resolved"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 owner: closedLearningLoop correction; keep the experience reusable."
+evidence:
+  production: "After release 03c55c63 (up since 2026-12-18 01:56:20 UTC) /health runtime.closedLearningLoopState is NOT_STARTED with runMode COLLECT_ONLY. closedLearningProductionRuntime.ts schedules the closed-learning tick only when orderPathEnabled, so with the order path off the loop never observes and the section is absent by design."
+scope:
+  - .aipos/nexus/registry.yaml
+change: "One VERIFIED lesson: when something is absent for days, publish a fixed reason code instead of a guess or a zero, then read production."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Knowledge record only. Independent validation is not claimed."

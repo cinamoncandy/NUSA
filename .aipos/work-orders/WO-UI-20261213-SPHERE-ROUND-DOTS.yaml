@@ -1,0 +1,11 @@
+schema_version: 1
+id: WO-UI-20261213-SPHERE-ROUND-DOTS
+title: "Sphere dots: round caps and a cooler white (owner phone screenshot 2026-12-13)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner sent a phone screenshot; dots looked square and olive."
+scope:
+  - apps/mobile/src/dotSphere.tsx
+  - apps/mobile/src/designSystem.ts
+change: "Points strokeCap square -> round; spherePalette.dotFront #E1EBD7 -> #EDF2F5. No data, motion or authority change."
+verification: "tsc build; tests/mobile-*.test.js 1002 pass. Device rendering NOT verified; the owner checks on the phone."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

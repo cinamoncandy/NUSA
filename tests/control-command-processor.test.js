@@ -17,7 +17,7 @@ const request = (overrides = {}) => ({
 const state = (overrides = {}) => ({ runtime: runtime(), processedCommandIds: new Set(), ...overrides });
 
 test("accepts strongly authenticated paper resume", () => {
-  const result = processControlCommand({ now: 150, request: request(), state: state() });
+  const result = processControlCommand({ now: 150, runtimeHealth: { healthy: true, observedAt: 150 }, request: request(), state: state() });
   assert.equal(result.status, "ACCEPTED");
   assert.equal(result.runtime.mode, "PAPER");
   assert.equal(result.audit.resultingMode, "PAPER");
@@ -65,7 +65,7 @@ test("fails closed when runtime cannot resume", () => {
     runtime({ killSwitchActive: true }),
     runtime({ mode: "FAULTED" })
   ]) {
-    const result = processControlCommand({ now: 150, request: request(), state: state({ runtime: unsafe }) });
+    const result = processControlCommand({ now: 150, runtimeHealth: { healthy: true, observedAt: 150 }, request: request(), state: state({ runtime: unsafe }) });
     assert.equal(result.status, "REJECTED");
     assert.notEqual(result.runtime.mode, "PAPER");
   }
@@ -79,4 +79,8 @@ test("is deterministic and immutable", () => {
   assert.equal(Object.isFrozen(first), true);
   assert.equal(Object.isFrozen(first.runtime), true);
   assert.equal(Object.isFrozen(first.audit), true);
+});
+
+test("direct resume cannot rely on stored health alone", () => {
+  assert.equal(processControlCommand({ now: 150, request: request(), state: state() }).status, "REJECTED");
 });

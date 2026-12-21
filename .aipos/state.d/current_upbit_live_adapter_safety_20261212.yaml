@@ -1,0 +1,22 @@
+current_upbit_live_adapter_safety_20261212:
+  work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
+  issue: 659
+  branch: codex/issue-659-order-rehearsal-safety-20261212
+  base_sha: 85b358b2c2588dbf994a4bab4096aeb5f895f11b
+  implementation_commit: e9dab1e29c9fdfc7f5c16f1f2901438a689b7ddf
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  scope: "Existing Issue #659 order rehearsal and fail-closed boundary; no actual LIVE activation or mutation."
+  finding: "A dormant delegating LIVE adapter factory could be enabled by environment flags plus an injected adapter and forgeable confirmation object. The authenticated Upbit order-test method could make an external POST. Neither had a production callsite; both exceeded the current read-only/rehearsal surface."
+  prior_art: "PR #646/#692/#849 merged; PR #1085 closed after OWNER rejected real submit/cancel/cancel-all paths; WO-0035/0036 completed with mutation prohibited; WO-0051 remains human/environment only."
+  implementation: "Removed the delegating LIVE execution adapter, made its factory permanently fail-closed, pinned liveOrderMutationEnabled=false, restricted UpbitExecutionRestClient to GET, and blocked order-test before fetch."
+  inventory: "Local mock lifecycle, partial fills, durable idempotency, unknown-outcome recovery, restart replay, reconciliation contracts, environment binding, and fail-closed kill-switch tests exist. Real Upbit create/cancel transport and actual account reconciliation/recovery are blocked or unwired by policy."
+  validation:
+    targeted_synthetic_suite: PASS_91_OF_91
+    root_typescript: PASS
+    preflight_components: PASS
+    architecture_safety_restricted_live_broker_guards: PASS
+    repository_truth: PASS
+    aipos_yaml_drift_conformance_provenance_evidence: PASS
+    exact_head_github_ci: PENDING
+  next: "Open a Draft PR on this branch and verify required GitHub checks against its exact head; preserve all LIVE and real-money blockers."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

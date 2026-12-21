@@ -1,0 +1,24 @@
+id: WO-OPS-20261212-RESTORE-LEDGER-FACTS
+title: "Stronger restore verification: foreign-key check, schema fingerprint and per-table row counts (18.3-5)"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+implementation_branch: claude/restore-integrity-18-3
+authority_impact: none
+owner_approval: "2026-12-12 owner directive 18.3 (Claude): 'strengthen ledger and data consistency verification after recovery'"
+objective: "A restore drill proved only that pages were intact (quick_check, integrity_check). It did not prove that ledger rows still point at existing parents, nor that the restored copy is the same snapshot that was backed up. Add a foreign_key_check (any broken reference fails closed) and report a schema fingerprint and per-table row counts for the restored copy; the nightly backup prints the same fingerprint and totals in its PASS line, so a drill can be compared with the backup it came from."
+scope:
+  - "scripts/backup-restore.js: verifySqliteIntegrity adds foreignKeyCheck and schemaSha256, tableCount, totalRows, tableRowCounts (read-only)."
+  - "scripts/sqlite-backup.js: the verified backup also passes foreign_key_check; its PASS line adds schemaSha256, tableCount and totalRows."
+  - "tests/backup-restore.test.js: the two drill tests check the new fields; new tests for a broken ledger reference and for matching or changed counts."
+exclusions:
+  - "No destructive restore, no change to the live database, retention, sidecars, the release step or the runtime. No new files are written next to backups."
+safety:
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+rollback: "Revert the change."
+verification_commands:
+  - node --test tests/backup-restore.test.js tests/sqlite-backup-readonly-source.test.js tests/disaster-recovery-restore-verification.test.js tests/recovery-backup-scan-copy-atomicity.test.js tests/backup-authorization-secret.test.js
+residual: "Counting rows reads every table of the backup copy once; on the 1-vCPU host this adds disk reads to the nightly backup and to drills (not to the trading runtime). The size of the real database is not known to this session (the runner cannot read /var/lib/nusa), so the added time is not measured. Domain-specific ledger rules (for example account balance against fills) are not checked here."

@@ -116,6 +116,19 @@ export const latticePalette = Object.freeze({
   fill: "#7CE3B0",
 });
 
+/** Dot sphere (구체B, owner 2026-12-12): lime is the market-tick colour, aqua the leading edge of its wave, white the rim and tail. Ice stays the decision colour, pink the order colour and mint (latticePalette.fill) the fill colour. */
+export const spherePalette = Object.freeze({
+  lime: "#C4F54A",
+  aqua: "#78EBEB",
+  white: "#F4F4F2",
+  dotFront: "#EDF2F5",
+  /** Dark glyph and label on the white selected pill of the bottom menu (구체B, doc §8). */
+  ink: "#0A0E13",
+  /** Bottom menu bar (구체B mock): a nearly opaque dark bar with one hairline, no blur and no glass edge. */
+  navBar: "rgba(14,14,14,0.96)",
+  navLine: "#2A2A2A",
+} as const);
+
 export const wavePalette = Object.freeze({
   // UI v8 lattice language (owner 2026-11-27: "구체에 따라 모든 디자인을 리뉴얼"): the former blue/cyan/violet light is retuned to the
   // sphere's ice tones; pink stays only for my PAPER orders.
@@ -150,7 +163,7 @@ export const islandPalette = Object.freeze({
  */
 export const aiIslandPalette = Object.freeze({
   // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
-  ground: "#05080D",
+  ground: "#05071A",
   groundGlow: "#0B1520",
   /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
   aurora: "rgba(143,211,242,0.16)",
@@ -161,6 +174,13 @@ export const aiIslandPalette = Object.freeze({
   glowAmber: "rgba(255,194,102,0.16)",
   glowRed: "rgba(255,92,92,0.18)",
   glowNeutral: "rgba(162,173,184,0.08)",
+  /** Horizon glow (owner 2026-12-15: the whole UI follows the new sphere reference, so the ground is a deep indigo-black and the glow a faint ice arc); it takes the state colour (grey unknown, mint healthy, amber attention, red halted). */
+  horizonNeutral: "rgba(143,211,242,0.12)",
+  horizonMint: "rgba(124,227,176,0.10)",
+  horizonAmber: "rgba(255,194,102,0.14)",
+  /** Scattered cyan specks on the ground (reference image): sparse, tiny, no meaning. */
+  speck: "rgba(143,211,242,0.35)",
+  horizonRed: "rgba(255,92,92,0.14)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
@@ -171,6 +191,14 @@ export const aiIslandPalette = Object.freeze({
   glassEdgeMid: "rgba(191,233,255,0.08)",
   glassEdgeFar: "rgba(191,233,255,0.30)",
   /** The glass body: a diagonal sheen from a light top left to a faint ice tint at the bottom right. */
+  /**
+   * Liquid glass (owner 2026-12-12): a specular catch at the top RIGHT corner, a soft diagonal light streak and a faint lower rim, all white.
+   * Readability fix (2026-12-12): the catch sat at the top left, right behind each panel's label, and pushed small labels to about 2:1.
+   * It now lives in the corner that holds no text and is weaker; NUSA_UIUX_RULES R-C3 and tests/mobile-glass-readability.test.js keep it there.
+   */
+  glassSpecular: "rgba(255,255,255,0.18)",
+  glassStreak: "rgba(255,255,255,0.04)",
+  glassRimLow: "rgba(255,255,255,0.07)",
   glassBodyLit: "rgba(255,255,255,0.10)",
   glassBodyMid: "rgba(255,255,255,0.015)",
   glassBodyFar: "rgba(143,211,242,0.06)",
@@ -193,7 +221,7 @@ export const aiIslandPalette = Object.freeze({
   chipEdge: "rgba(191,233,255,0.26)",
   idleFill: "rgba(162,173,184,0.08)",
   idleEdge: "rgba(162,173,184,0.26)",
-  label: "#8A97A4",
+  label: "#95A2AE",
   traceIdle: "rgba(162,173,184,0.22)",
 } as const);
 

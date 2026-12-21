@@ -15,7 +15,7 @@
 - 만료 시각: `grant-status`의 `expiresAt`을 초로 바꿔 `TZ=Asia/Seoul date -d @<초>`로 확인해요(손계산 금지).
 
 ## 3. 주문이 나왔는지
-- GitHub Actions `Oracle Host Diagnose`를 `health_only`로 실행하고 `paperOrderCount`, `paperFillCount`, `decisionCount`, `runMode`, `orderPathReady`를 읽어요(허가 중에는 `runMode: PAPER_ORDERS`).
+- GitHub Actions `PAPER Host Diagnose`를 `health_only`로 실행하고 `paperOrderCount`, `paperFillCount`, `decisionCount`, `runMode`, `orderPathReady`를 읽어요(허가 중에는 `runMode: PAPER_ORDERS`).
 - 폰 주문 이력의 "시운전 · 전략 증거 아님" 라벨 행.
 - 기준 전략은 SMA 5/20 교차 때만 거래해서 허가 시간 안에 **0건이어도 정상**이에요. 클라우드가 허가를 받아들였다는 직접 신호는 주문이 나올 때에야 보여요.
 

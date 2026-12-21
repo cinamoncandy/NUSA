@@ -51,6 +51,15 @@ export class ResearchRuntimeError extends Error {
 }
 
 const supportedStates = new Set(["RESEARCHING", "VALIDATED", "PAPER_CANDIDATE", "PAPER_ACTIVE", "CHAMPION", "CHALLENGER"]);
+const safeEvaluatorFailureCodes = new Set([
+  "NON_EXECUTABLE_FILL_TIMING",
+  "NO_TRADES_NOT_ESTIMABLE",
+  "NO_FILLS",
+  "NO_CLOSED_TRADES_NOT_ESTIMABLE",
+  "SHARPE_NOT_ESTIMABLE",
+  "METRIC_NOT_ESTIMABLE",
+  "NO_NEXT_OBSERVATION",
+]);
 const freeze = <T>(value: T): T => Object.freeze(value);
 const clonePoint = (point: unknown): ResearchInputSnapshot["marketData"][number] => {
   if (point !== null && typeof point === "object" && !Array.isArray(point)) {
@@ -59,6 +68,13 @@ const clonePoint = (point: unknown): ResearchInputSnapshot["marketData"][number]
   return freeze({ market: "", price: 0, observedAt: 0 });
 };
 const reason = (reasons: readonly string[]): string => [...new Set(reasons)].sort().join(",");
+function evaluatorFailureReason(error: unknown): string {
+  if (error !== null && typeof error === "object") {
+    const code = (error as { readonly code?: unknown }).code;
+    if (typeof code === "string" && safeEvaluatorFailureCodes.has(code)) return `EVALUATOR_${code}`;
+  }
+  return "EVALUATOR_EXCEPTION";
+}
 const invalidInputHash = createHash("sha256").update("NUSA_RESEARCH_INPUT_CANONICALIZATION_FAILED_V1", "utf8").digest("hex");
 
 interface CanonicalHashResult {
@@ -251,8 +267,8 @@ export class ResearchRuntimeCoordinator {
     try {
       champion = freeze(this.options.champion.evaluate(context));
       challenger = freeze(this.options.challenger.evaluate(context));
-    } catch {
-      const record = evidence(input, canonicalInputHash, "INCONCLUSIVE", "EVALUATOR_EXCEPTION", null, null, executionInputFingerprint);
+    } catch (error) {
+      const record = evidence(input, canonicalInputHash, "INCONCLUSIVE", evaluatorFailureReason(error), null, null, executionInputFingerprint);
       this.persist(record);
       return record;
     }

@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261218-CLOSED-LEARNING-LOOP-STATE
+title: "/health: say why the closedLearningLoop section is absent (not wired, not started, read failed, reporting, or withdrawn as malformed)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 owner: do the read-only closedLearningLoop correction."
+evidence:
+  observed: "The daily host check found no closedLearningLoop section in the learning readout from 2026-12-12 to 2026-12-18. ClosedLearningLoopStatusTracker.snapshot() returns null until its first observation, the runtime then publishes nothing, and the /health sanitizer also withdraws the whole section when any required field is not a safe integer. 'Absent' therefore meant four different things and could not be told apart."
+  rejected_earlier: "Filling the empty values was rejected on 2026-12-16 because the existing tests withdraw a malformed section on purpose and filled zeros could feed a fake zero into the learning verdict. This change adds no value to the section and leaves the withdrawal rule unchanged."
+scope:
+  - apps/cloud/src/runtime.ts
+  - apps/cloud/src/server.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/cloud-runtime-liveness-health.test.js
+change: "A separate, tiny /health runtime field closedLearningLoopState { state } with one fixed code: NOT_WIRED (no status source composed), NOT_STARTED (wired, no observation yet), READ_FAILED (the status read threw), REPORTING (a status exists), or WITHDRAWN_MALFORMED (a status arrived but the sanitizer could not publish the whole section). The full closedLearningLoop section, its strict whole-section withdrawal and every number in it are unchanged; no count or zero is ever invented. An unknown or hostile state value publishes nothing. The read-only diagnose readout now also prints this object."
+acceptance: "After an owner host release, the daily check prints closedLearningLoopState and shows which of the five states the production runtime is in. NOT yet measured."
+verification: "tsc build; tests/cloud-runtime-liveness-health.test.js 48 pass (one new test covering the states, the withdrawn case, no invented section, and invalid values) plus the cloud runtime wiring tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display-only code; no input to Risk, qualification, research or learning verdict. Independent validation is not claimed."

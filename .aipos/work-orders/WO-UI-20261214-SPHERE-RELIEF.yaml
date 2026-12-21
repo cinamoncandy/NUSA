@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-UI-20261214-SPHERE-RELIEF
+title: "Sphere relief: hourly decisions and orders rise off the surface (reference image)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-14 owner sent a reference image of a dotted sphere whose dots rise off the surface in coloured patches."
+scope:
+  - apps/mobile/src/dotSphereModel.ts
+  - apps/mobile/src/dotSphere.tsx
+  - apps/mobile/src/instrumentNow.tsx
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-sphere-relief.test.js
+change: "The sphere is split into 24 hour sectors by longitude. From the server's hourly decision and order counts, dots in a sector rise by up to 16 percent of the radius: ice where decisions happened, pink (the order colour) where orders happened. No count, a zero or an unknown hour lifts nothing. Only while the data is live (not stale or blocked)."
+note: "Today the server reports 0 decisions, so the sphere stays flat. The effect shows up with the first real decisions; it was verified only by model tests, not on a device."
+verification: "tsc build; tests/mobile-*.test.js 1022 pass; lint:mobile PASS. Device rendering NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no value is invented."

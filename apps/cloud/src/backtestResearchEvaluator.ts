@@ -43,7 +43,10 @@ export class BacktestEvaluatorError extends Error {
 }
 
 const fail = (code: string, message: string): never => { throw new BacktestEvaluatorError(code, message); };
-const finiteOr = (value: number | null | undefined, fallback: number): number => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+const finite = (value: number, label: string): number => {
+  if (!Number.isFinite(value)) return fail("METRIC_NOT_ESTIMABLE", `${label} is not finite`);
+  return value;
+};
 
 /** Builds a validated SMA-crossover research strategy (the DSL requires both a take-profit and a stop-loss exit). */
 export function buildSmaResearchStrategy(input: {
@@ -194,12 +197,26 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
     const registry = new StrategyRegistry();
     const registered = registry.register(strategy);
     const report = runDslBacktest({ candles, dataset, strategy: registered, registry, config: this.options.backtest });
+    const m = report.metrics;
 
     const entries = report.decisions.filter((decision) => decision.action === "ENTRY");
     const filled = entries.filter((decision) => decision.outcome === "FILLED").length;
+    if (entries.length === 0) return fail("NO_TRADES_NOT_ESTIMABLE", "no entry was attempted; zero cash return is not candidate performance evidence");
+    if (filled === 0) return fail("NO_FILLS", "entry attempts produced no fills; execution quality is not estimable");
+
+    // The current DSL engine uses a completed candle's close both to decide and to
+    // fill. That is not an executable fill. Until the shared engine publishes a
+    // distinct signal/data-through and execution timestamp, do not let this
+    // research evaluator turn the result into candidate-selection metrics.
+    const filledActions = report.decisions.filter((decision) => decision.outcome === "FILLED" && decision.action !== "HOLD");
+    if (filledActions.some((decision) => decision.timestamp <= decision.dataThroughTimestamp)) {
+      return fail("NON_EXECUTABLE_FILL_TIMING", "a fill shares its decision data-through timestamp; the shared execution contract must provide a later executable observation");
+    }
+
+    if (m.closedTradeCount === 0) return fail("NO_CLOSED_TRADES_NOT_ESTIMABLE", "the evaluation window has no completed trade outcome");
+    if (m.sharpeRatio == null) return fail("SHARPE_NOT_ESTIMABLE", "the evaluation window does not support a Sharpe estimate");
     const lastAction = report.decisions[report.decisions.length - 1]?.action ?? "HOLD";
-    const m = report.metrics;
-    const netReturn = finiteOr(m.totalReturn, 0);
+    const netReturn = finite(m.totalReturn, "netReturn");
     return Object.freeze({
       strategyId: this.strategyId,
       strategyVersion: this.strategyVersion,
@@ -210,15 +227,13 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
         netReturn,
         // The engine already deducts explicit fees and slippage from equity, so the cost-adjusted return is the same figure.
         costAdjustedReturn: netReturn,
-        maximumDrawdown: finiteOr(m.maxDrawdown, 0),
-        // A null Sharpe (no variance or no trades) is treated as 0, never as a favourable value.
-        sharpeRatio: finiteOr(m.sharpeRatio, 0),
-        // Share of intended entries that actually filled under the cash and risk limits (1 when none were attempted).
-        executionQuality: entries.length === 0 ? 1 : filled / entries.length,
+        maximumDrawdown: finite(m.maxDrawdown, "maximumDrawdown"),
+        sharpeRatio: finite(m.sharpeRatio, "sharpeRatio"),
+        executionQuality: filled / entries.length,
         tradeCount: m.tradeCount,
         closedTradeCount: m.closedTradeCount,
-        feesPaid: finiteOr(m.feesPaid, 0),
-        slippageCost: finiteOr(m.slippageCost, 0),
+        feesPaid: finite(m.feesPaid, "feesPaid"),
+        slippageCost: finite(m.slippageCost, "slippageCost"),
       }),
       signal: lastAction === "ENTRY" ? "BUY" : lastAction === "EXIT" ? "SELL" : "HOLD",
     });

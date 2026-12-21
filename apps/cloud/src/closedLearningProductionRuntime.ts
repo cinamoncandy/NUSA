@@ -58,6 +58,7 @@ import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
 import { ClosedLearningRolloverScheduler, type ClosedLearningRolloverResult } from "./closedLearningRolloverScheduler";
 import { ClosedLearningInitialPaperBootstrap, type ClosedLearningInitialPaperBootstrapResult } from "./closedLearningInitialPaperBootstrap";
 import { buildPaperPerformanceFromLedger, type PaperPerformanceFromLedgerResult } from "./paperPerformanceFromLedger";
+import { createEventLoopWorkTracker } from "./eventLoopStallMonitor";
 
 /**
  * Startup timing (WO-OPS-20261109-STARTUP-PHASE-TIMING): one fixed-name line per synchronous startup phase with the time since process
@@ -175,7 +176,8 @@ export function startClosedLearningProductionRuntime(env: NodeJS.ProcessEnv = pr
   startupMark("cloud-ai-runtime");
 
   let longBarTickEvery = 1;
-  researchExperiments = composeResearchExperiments({ env, database, log: (line) => console.log(line), longBarTickEvery: () => longBarTickEvery });
+  const eventLoopWorkTracker = createEventLoopWorkTracker();
+  researchExperiments = composeResearchExperiments({ env, database, log: (line) => console.log(line), longBarTickEvery: () => longBarTickEvery, eventLoopWorkTracker });
   startupMark("research-compose");
 
   // Own the canonical PAPER repository/loop at this composition root so the same process can
@@ -196,12 +198,12 @@ export function startClosedLearningProductionRuntime(env: NodeJS.ProcessEnv = pr
   // Continuous research experiments: disabled unless NUSA_CLOUD_RESEARCH_EXPERIMENTS=1 (see researchExperimentComposition.ts).
   // Meta-learning steering (researchMetaLearning.ts): starts NORMAL and follows the latest meta-learning evaluation.
   // Research-only recording of the public order book and trades already streamed (Upbit keeps no history of either).
-  const microstructureRecorder = microstructureRecorderEnabled(env) ? new MarketMicrostructureRecorder(new SqliteMarketMicrostructureStore(database)) : undefined;
+  const microstructureRecorder = microstructureRecorderEnabled(env) ? new MarketMicrostructureRecorder(new SqliteMarketMicrostructureStore(database), Date.now, 5_000, 5_000, eventLoopWorkTracker) : undefined;
   // Research-only all-KRW order book, once a minute; markets the WebSocket recorder samples are left to it.
   const orderBookRetention = researchOrderBookRetention(env);
   if (orderBookRetention.warning != null) console.warn(orderBookRetention.warning);
   const orderBookCollector = researchOrderBookCollectorEnabled(env)
-    ? new ResearchOrderBookCollector(new SqliteMarketMicrostructureStore(database), { skipMarkets: () => microstructureRecorder?.recordedMarkets() ?? new Set<string>(), retentionMs: orderBookRetention.retentionMs })
+    ? new ResearchOrderBookCollector(new SqliteMarketMicrostructureStore(database), { skipMarkets: () => microstructureRecorder?.recordedMarkets() ?? new Set<string>(), retentionMs: orderBookRetention.retentionMs, eventLoopWorkTracker })
     : undefined;
   // Research-only public Binance futures data (BTCUSDT, ETHUSDT); never an order path.
   const futuresCollector = researchFuturesCollectorEnabled(env) ? new ResearchFuturesCollector(new SqliteFuturesPublicStore(database)) : undefined;
@@ -228,6 +230,7 @@ export function startClosedLearningProductionRuntime(env: NodeJS.ProcessEnv = pr
     deferResearchRecovery: true,
     researchAutomation: researchExperiments?.orchestrator,
     aiRuntime: cloudAiRuntime,
+    eventLoopWorkTracker,
     closedLearningStatus: () => loopStatus.snapshot(),
     researchIntervalTicks: () => researchExperiments?.experimentTicksByInterval() ?? null,
     researchRollingHoldout: () => researchExperiments?.rollingHoldoutByInterval() ?? null,

@@ -1,0 +1,10 @@
+current_manifest_latest_incomplete_index_20261219:
+  work_order: WO-OPS-20261219-MANIFEST-INDEX-FAIL-CLOSED
+  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  branch: codex/manifest-incomplete-index-fail-closed
+  base_main: 6e0bf821dffd706327a2ca24f4dc368d3bd6df17
+  finding: "Merged PR 3632 still returned a JSON-text-narrowed result while legacy manifest rows remained unindexed; a damaged newer target row could be omitted and an older row returned."
+  change: "Remove the unsafe fallback and throw MANIFEST_INDEX_INCOMPLETE when bounded indexing leaves rows outstanding."
+  validation: "Isolated SQLite harness passed pending and completed index states. Exact PR-head CI passed at 69c1979105ea5cae4acb4e0552e9b8fc8a7f27ab; validation/build ran the changed research-manifest-latest test file, and all required CI, coverage, safety, readiness and PAPER-evidence checks passed. Direct runtime, portability, platform-independent, Android, safety architecture, AI-zero-authority, strict YAML and NEXUS registry validators passed locally."
+  next: "Keep the Draft PR pending independent review. Do not merge."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

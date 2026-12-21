@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261215-EVENT-LOOP-READ-LABELS
+title: "Event loop timings: separate labels for the receipt check and the experiment candle reads (measurement only)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner: do items 1 and 2 (label the suspected reads first, measure, then fix)."
+evidence:
+  before_fix: "release c6075309: RESEARCH_STORE_READ inside GAP_FILL_RUN 317,297 calls, 646 s, 234 over 1 s, max 2.6 s; IDLE 6,359 calls, 597 s."
+  after_fix: "release 3b0fd20f (contains the sliced window read of #3579), up 1.1 h: GAP_FILL_RUN 52,358 calls, 109 s, 36 over 1 s (about 33 per hour, the same rate as before), max 7.3 s; IDLE 6,363 calls, 606 s (the same as the 8 hour reading, so a per-boot cost, not a per-hour one); OBSERVATION_WRITE IDLE 2,269 calls, 199 s."
+  conclusion: "The sliced 7-day window read in #3579 is not what produces the long reads. Suspects, NOT yet proven: researchCandleBackfill.receiptsComplete (reads up to 45 days of rows, then hasMaterialCoverage re-reads and checksum-verifies the same window) and the first experiment tick after a boot (about 540 variants over their windows)."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/researchCandleBackfill.ts
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "Two new fixed labels RESEARCH_RECEIPT_VERIFY and RESEARCH_EXPERIMENT_READ. receiptsComplete times its two reads under the first; the experiment candle source reads go through a Proxy that times store.read under the second. Behaviour, results, SQL and thresholds are unchanged. /health picks the labels up through the existing fixed-label projection."
+acceptance: "After an owner release, /health eventLoopWorkTimings splits the old RESEARCH_STORE_READ time into the three labels, so the fix target is chosen from numbers. NOT yet measured."
+verification: "tsc build; tests/cloud-*.test.js and tests/research-*.test.js 992 pass (1 new); AIPOS and platform validators pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Measurement labels only; no thresholds, no stored data, no authority change. Independent validation is not claimed."

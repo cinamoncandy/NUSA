@@ -5,6 +5,8 @@ import {
   ControlRuntimeSnapshot
 } from "../../../packages/contracts/src/controlPlane";
 
+const RESUME_HEALTH_MAX_AGE_MS = 30_000;
+
 export interface ControlCommandProcessorState {
   readonly runtime: ControlRuntimeSnapshot;
   readonly processedCommandIds: ReadonlySet<string>;
@@ -14,6 +16,7 @@ export interface ProcessControlCommandInput {
   readonly now: number;
   readonly request: ControlCommandRequest;
   readonly state: ControlCommandProcessorState;
+  readonly runtimeHealth?: { readonly healthy: boolean; readonly observedAt: number };
 }
 
 const assertText = (value: string, field: string): void => {
@@ -43,13 +46,14 @@ const audit = (
   deviceId: request.deviceId.trim(),
   type: request.type,
   status,
+  issuedAt: request.issuedAt,
   decidedAt: now,
   reason,
   resultingMode: runtime.mode,
   cancelOpenOrders
 });
 
-export const processControlCommand = ({ now, request, state }: ProcessControlCommandInput): ControlCommandResult => {
+export const processControlCommand = ({ now, request, state, runtimeHealth }: ProcessControlCommandInput): ControlCommandResult => {
   assertTimestamp(now, "now");
   assertText(request.id, "request.id");
   assertText(request.userId, "request.userId");
@@ -108,7 +112,10 @@ export const processControlCommand = ({ now, request, state }: ProcessControlCom
           audit: audit(request, now, "REJECTED", "strong authentication required", current, false)
         });
       }
-      if (!current.healthy || current.killSwitchActive || current.mode === "FAULTED") {
+      if (runtimeHealth?.healthy !== true || !Number.isSafeInteger(runtimeHealth.observedAt)
+        || runtimeHealth.observedAt < request.issuedAt || runtimeHealth.observedAt > now
+        || now - runtimeHealth.observedAt >= RESUME_HEALTH_MAX_AGE_MS
+        || !current.healthy || current.killSwitchActive || current.mode === "FAULTED") {
         return Object.freeze({
           status: "REJECTED",
           runtime: current,

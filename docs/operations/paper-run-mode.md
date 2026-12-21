@@ -25,7 +25,7 @@ The host needs no change: the runner's sudo rule already allows exactly `nusa-co
 ## Use
 
 GitHub app or web: **Actions, PAPER Run Mode, Run workflow**, choose `stop` or `collect`. A notification asks for your approval; approve it. The job prints the
-controller's answer and the controller status. A start takes between 7 seconds and 5 minutes before `/health` answers; read it with **Oracle Host Diagnose**.
+controller's answer and the controller status. A start takes between 7 seconds and 5 minutes before `/health` answers; read it with **PAPER Host Diagnose**.
 
 ## Limits
 
