@@ -184,7 +184,9 @@ export class PaperAutoLearningRuntime {
   }
 
   private validateObservation(observation: PaperAutoLearningObservation): void {
+    if (observation == null || typeof observation !== "object") throw new Error("PAPER_MARKET_INPUT_INVALID");
     if (!observation.trusted) throw new Error("PAPER_MARKET_INPUT_UNTRUSTED");
+    if (typeof observation.market !== "string") throw new Error("PAPER_MARKET_INVALID");
     const market = observation.market.trim().toUpperCase();
     if (!market) throw new Error("PAPER_MARKET_INVALID");
     if (!Number.isFinite(observation.price) || observation.price <= 0) throw new Error("PAPER_MARKET_PRICE_INVALID");
@@ -193,6 +195,9 @@ export class PaperAutoLearningRuntime {
     if (this.lastChronologyNow !== undefined && observation.now < this.lastChronologyNow) throw new Error("PAPER_RUNTIME_CLOCK_REGRESSION");
     if (observation.now - observation.observedAt >= this.maxObservationAgeMs) throw new Error("PAPER_MARKET_INPUT_STALE");
     if (observation.observedQuote != null) {
+      if (typeof observation.observedQuote !== "object" || typeof observation.observedQuote.market !== "string") {
+        throw new Error("PAPER_OBSERVED_QUOTE_INVALID");
+      }
       if (observation.observedQuote.market.trim().toUpperCase() !== market) throw new Error("PAPER_OBSERVED_QUOTE_MARKET_MISMATCH");
       if (observation.observedQuote.observedAt > observation.now || observation.now - observation.observedQuote.observedAt >= this.maxObservationAgeMs) throw new Error("PAPER_OBSERVED_QUOTE_STALE");
     }
