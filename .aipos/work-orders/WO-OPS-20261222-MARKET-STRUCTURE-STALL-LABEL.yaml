@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-OPS-20261222-MARKET-STRUCTURE-STALL-LABEL
+title: "Label the synchronous part of the market structure refresh in the event loop stall monitor"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 다음 (the remaining optional item: the event loop work label for the market structure refresh)."
+evidence:
+  measured: "Before this change a stall caused by the market structure refresh would be counted under UNATTRIBUTED, the same bucket as 25 of the 44 stalls seen since the 2026-12-21 start, so it could not be told apart. Earlier label additions (for example 57b7403ec) updated the two count helpers in tests/cloud-event-loop-stall-monitor.test.js the same way."
+  hypothesis: "A fixed label on the synchronous part of the refresh (building samples, updating the in-memory store, counting signal candidates) lets the daily host check show whether the option causes stalls, without changing behaviour."
+scope:
+  - apps/cloud/src/eventLoopStallMonitor.ts
+  - apps/cloud/src/marketStructureTicker.ts
+  - apps/cloud/src/runtime.ts
+  - apps/cloud/src/marketStructureSignals.test.ts
+  - tests/cloud-event-loop-stall-monitor.test.js
+  - tests/cloud-event-loop-work-timings.test.js
+change: "New fixed label MARKET_STRUCTURE_INGEST in the work name list and in the three zero-initialised records. MarketStructureRefresher takes an optional tracker as its fifth argument and runs the synchronous part of each refresh inside withSynchronousWork; an empty or invalid payload is still counted as BAD_PAYLOAD and not as a success. runtime.ts passes the same tracker the stall monitor reads. With no tracker the refresher behaves exactly as before. The two count helpers in the stall monitor test and one list pin in the work timings test now include the label."
+verification: "Root tsc passes. The two ticker suites (11 tests, 1 new covering the label, the timings entry, the bad payload case and the no-tracker case) pass. Of 55 test files that read runtime.ts or the event loop sources, all pass after the two helper updates except tests/paper-startup-lease-budget-2770.test.js, whose 2 failures are database.connection.setAuthorizer is not a function (needs Node 24, not available in this sandbox) and are not related."
+prediction: "If the label were missing from any of the three records, tsc fails; if a failed fetch or an empty payload counted as a success, the new test fails."
+host_release: "Needed only to see the label on the host (a normal release). The option stays off."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. A fixed label name added to an operational counter; no new data, endpoint or request."
