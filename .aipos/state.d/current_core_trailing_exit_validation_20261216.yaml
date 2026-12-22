@@ -1,7 +1,8 @@
 current_core_trailing_exit_validation_20261216:
   work_order: WO-CORE-20261216-TRAILING-EXIT-CONTRACT
-  status: LOCAL_VALIDATION_PASS_PENDING_LATEST_BASE_EXACT_HEAD_CI
-  base_sha: a593930d5199be68d2fd72650995f5551577b171
+  status: MERGED_VALIDATED
+  implementation_head: dd2281ef9b838a5b30b2f0e6cfc62169cdd6b0ec
+  merge_commit: 6831764fa8ee14f889016b468c0c90487466aeac
   focused_tests: 24/24_PASS
   core_optimizer_isolated_typescript_compile: PASS
   full_typecheck: BLOCKED_MISSING_MOBILE_REACT_DEPENDENCIES
@@ -11,8 +12,10 @@ current_core_trailing_exit_validation_20261216:
   aipos_cross_ai_conformance: PASS
   git_diff_check: PASS
   prior_head_exact_ci: PASS_AT_43d04efe2f82462dfe04a8f00ecb357aa9012182
-  latest_base_exact_head_ci: PENDING
-  independent_review: PENDING
+  latest_base_exact_head_ci: PASS_RUN_50808488382
+  companion_ci: [50808488367, 50808488248, 50808488295, 50808488270, 50808488372]
+  independent_review: APPROVED_ON_IMPLEMENTATION_HEAD
+  merged: true
   production_integration: PROHIBITED
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
   evidence:
@@ -21,4 +24,4 @@ current_core_trailing_exit_validation_20261216:
     - "tests/ai-backtest-engine.test.js covers entry-bar exclusion, prior-bar high-water causality, stop priority, next-close fill, friction accounting, and terminal unfilled exit."
     - "tests/ai-backtest-engine.test.js confirms timeout deadline signals fill at the next observation close."
     - "tests/ai-strategy-optimizer.test.js verifies candidate preservation of the optional trailing rule."
-  next: "Await exact-head CI on latest main; independent review remains unrequested and PR stays draft."
+  next: "No code follow-up. Runtime integration and strategy eligibility are outside this work order and remain unclaimed."
