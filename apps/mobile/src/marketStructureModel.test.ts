@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -121,4 +121,81 @@ test("the view state carries the server's signals and stays null without them", 
   assert.equal(without.kind === "READY" ? without.signals : "x", null);
   const withSignals = marketStructureViewState(ready({ ...base, signals: { basis: "CIO_BUY_COST_UNVERIFIED", evaluated: 10, candidates: 3, top: "KRW-AAA" } }), NOW);
   assert.deepEqual(withSignals.kind === "READY" ? withSignals.signals : null, { evaluated: 10, candidates: 3, top: "KRW-AAA" });
+});
+
+// All inputs below are synthetic and exist only to exercise the screen states. They are not market data.
+const readyOf = (snapshot: MarketStructureSnapshot, now: number) => {
+  const state = marketStructureViewState(ready(snapshot), now);
+  assert.equal(state.kind, "READY");
+  return state as Extract<typeof state, { kind: "READY" }>;
+};
+const syntheticSnapshot = (over: Partial<MarketStructureSnapshot> & { valuesKrw?: (number | null)[][]; marketValues?: number[] }): MarketStructureSnapshot => {
+  const t0 = Math.floor(NOW / MIN) * MIN - 4 * MIN;
+  const markets = ["KRW-AAA", "KRW-BBB"].map((id, i) => ({ id, rank: i + 1, tradeCount: null, valueKrw: over.marketValues?.[i] ?? 0, lastTradeAtMs: null }));
+  const rows = over.valuesKrw ?? [[null, null], [null, null], [null, null], [null, null], [null, null]];
+  const minutes = rows.map((v, i) => ({ t: t0 + i * MIN, counts: [null, null] as (number | null)[], valuesKrw: v }));
+  return { schemaVersion: 1, asOfMs: NOW, windowMinutes: minutes.length, status: "PARTIAL", basis: "TICKER_DELTA_ESTIMATE", markets, minutes, grains: [], ...(over.signals ? { signals: over.signals } : {}), ...(over.status ? { status: over.status } : {}) };
+};
+
+test("the now marker is only drawn when the newest minute is known, and sits on that minute's own value", () => {
+  const known = buildMarketStructureChart([{ t: 0, valueKrw: 100 }, { t: 1, valueKrw: 300 }, { t: 2, valueKrw: 200 }], 400, 100, 10);
+  assert.equal(known.nowX, 400);
+  assert.equal(known.nowY, known.runs[0]?.[2]?.y);
+  // The newest minute is unknown: an older known minute must not be shown as "now".
+  const gapAtEnd = buildMarketStructureChart([{ t: 0, valueKrw: 100 }, { t: 1, valueKrw: 300 }, { t: 2, valueKrw: null }], 400, 100, 10);
+  assert.equal(gapAtEnd.nowX, null);
+  assert.equal(gapAtEnd.nowY, null);
+  assert.equal(gapAtEnd.runs[0]?.length, 2, "the known minutes are still drawn");
+  assert.equal(buildMarketStructureChart([], 400, 100).nowY, null);
+  // A single known minute sits at the middle.
+  const one = buildMarketStructureChart([{ t: 0, valueKrw: 50 }], 400, 100, 10);
+  assert.equal(one.nowX, 200);
+  assert.ok(one.nowY !== null);
+});
+
+test("an axis with no known minute says unknown, a real zero says zero, and an unknown newest minute is named", () => {
+  assert.equal(marketStructureAxisText(null), "");
+  const unknown = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: null }, { t: 1, valueKrw: null }], 400, 100));
+  assert.match(unknown, /알 수 없음/);
+  assert.doesNotMatch(unknown, /최대/, "never claims a maximum it does not have");
+  const zero = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 0 }, { t: 1, valueKrw: 0 }], 400, 100));
+  assert.equal(zero, "최대 0만원 · 오른쪽 끝이 지금", "a recorded zero is a real zero");
+  const gap = marketStructureAxisText(buildMarketStructureChart([{ t: 0, valueKrw: 5e8 }, { t: 1, valueKrw: null }], 400, 100));
+  assert.match(gap, /가장 최근 분은 아직 알 수 없어요/);
+  assert.doesNotMatch(gap, /오른쪽 끝이 지금/);
+});
+
+test("screen states: no value yet, real zero, partial, stale and an empty top list are told apart", () => {
+  // Collecting: every minute unknown, so the server's market totals are 0 only because nothing is known yet.
+  const collecting = readyOf(syntheticSnapshot({}), NOW);
+  assert.equal(collecting.top.length, 0);
+  assert.equal(collecting.partial, true);
+  assert.match(marketStructureEmptyTopText(collecting), /집계 중/);
+  assert.match(marketStructureEmptyTopText(collecting), /알 수 없음/);
+  // Complete and genuinely zero: the top list is empty because nothing traded, which is a different sentence.
+  const quiet = readyOf(syntheticSnapshot({ status: "OK", valuesKrw: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] }), NOW);
+  assert.equal(quiet.partial, false);
+  assert.match(marketStructureEmptyTopText(quiet), /거래가 기록된 종목이 없어요/);
+  assert.doesNotMatch(marketStructureEmptyTopText(quiet), /집계 중/);
+  // Old snapshot: marked stale from 3 minutes.
+  const old = readyOf(syntheticSnapshot({}), NOW + 4 * MIN);
+  assert.equal(old.stale, true);
+  assert.ok(marketStructureNotes(old).includes("마지막 갱신이 3분을 넘었어요"));
+  assert.ok(!marketStructureNotes(collecting).includes("마지막 갱신이 3분을 넘었어요"));
+});
+
+test("the share caveat appears with the top list, and the screen reader label carries every caveat, value and share", () => {
+  const withTop = readyOf(syntheticSnapshot({ marketValues: [3e8, 1e8], valuesKrw: [[1e8, 1e8], [1e8, null], [null, null], [1e8, 0], [0, 0]], signals: { basis: "CIO_BUY_COST_UNVERIFIED", evaluated: 10, candidates: 2, top: "KRW-AAA" } }), NOW + 5 * MIN);
+  const notes = marketStructureNotes(withTop);
+  assert.ok(notes.includes("비중은 위에 보이는 종목끼리의 비율이에요"));
+  const chart = buildMarketStructureChart(withTop.series, 320, 96);
+  const label = marketStructureAccessibilityLabel(withTop, chart);
+  for (const needle of ["추정", "AAA", "3.0억원", "비중 75.0퍼센트", "BBB", "신호 후보 2개 / 10종목 · 비용 검증 전", "마지막 갱신이 3분을 넘었어요", "일부 구간은 아직 기록이 없어요", "하루 누적 거래대금의 차이로 계산한 추정"]) {
+    assert.ok(label.includes(needle), `the label includes ${needle}`);
+  }
+  assert.doesNotMatch(label, /기회|비용을 넘/);
+  // Nothing known yet: the label says unknown, not zero.
+  const none = marketStructureAccessibilityLabel(readyOf(syntheticSnapshot({}), NOW), buildMarketStructureChart(readyOf(syntheticSnapshot({}), NOW).series, 320, 96));
+  assert.match(none, /아직 알 수 없음/);
+  assert.match(none, /집계 중/);
 });
