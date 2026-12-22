@@ -1,0 +1,10 @@
+current_risk_comparison_order_20261222:
+  work_order: WO-CORE-20261222-RISK-LOSS-COMPARISON-ORDER
+  issue: 2575
+  status: LOCAL_VALIDATED_PENDING_PREFLIGHT
+  branch: codex/issue-2575-lifecycle-check
+  base_sha: 71a6112b9ef59f3a2176850c988812ca4074f957
+  finding: "Distinct completed sells with identical timestamps were ordered by opaque orderId, so the offline loss-limit comparison invented execution order and could change streak outcomes."
+  validation: "Focused comparison tests PASS 6/6 via isolated transpilation; targeted strict TypeScript compile PASS; no risk threshold or runtime behavior changed."
+  next: "Run preflight and final exact-head CI before independent review; do not interpret censored limit 4/5 output as evidence."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

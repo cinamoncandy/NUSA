@@ -1,0 +1,47 @@
+id: WO-CORE-20261222-RISK-LOSS-COMPARISON-ORDER
+title: Reject ambiguous same-time completed sells in loss-limit comparison
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 71a6112b9ef59f3a2176850c988812ca4074f957
+branch: codex/issue-2575-lifecycle-check
+issue: 2575
+authority_impact: none
+owner_authorization: "Owner's issue #2575 instruction to verify loss-limit comparison on one deterministic sequence; this corrects the existing offline comparison tool without changing runtime risk policy."
+objective: "Make the offline 3/4/5 consecutive-loss comparison fail closed when distinct completed sells share a timestamp and no canonical execution sequence is available."
+finding:
+  file: apps/cloud/src/consecutiveLossLimitComparison.ts
+  function: compareConsecutiveLossLimits
+  reproduction: "Two distinct sells at one completedAt were ordered by opaque orderId, so reversing their PnLs could change streak and blocked-count results without any execution-order evidence."
+scope:
+  - "Retain identical duplicate-order deduplication and conflicting duplicate rejection."
+  - "Reject distinct completed sells with tied timestamps rather than inventing a sequence from IDs."
+  - "Add deterministic regressions proving both input orders fail closed."
+exclusions:
+  - "No consecutive-loss threshold, canonical KST reset, runtime Risk, or order behavior changes."
+  - "No claim that censored 4/5 results from a limit-3 ledger are economic evidence."
+  - "No PAPER activation, production mutation, or LIVE authority."
+acceptance:
+  - "Distinct same-time completed sells are rejected independent of input order."
+  - "Existing deduplication, censoring, KST reset, and 3/4/5 synthetic regressions remain green."
+  - "Targeted strict TypeScript check and exact-head CI pass before independent review."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "node --test dist/apps/cloud/src/consecutiveLossLimitComparison.test.js"
+  - "Targeted strict TypeScript compile for apps/cloud/src/consecutiveLossLimitComparison.ts and its direct dependencies."
+  - "pnpm run preflight"
+  - "git diff --check"
+local_validation:
+  focused_tests: "PASS: 6/6 tests via isolated TypeScript transpilation to /tmp; no repo build output modified."
+  typescript: "PASS: strict targeted tsc compile using the shared TypeScript 5.9.3 installation and existing @types tree."
+  diff_check: PASS
+exact_head_ci: PENDING
+independent_review: PENDING
+next: "Run the required repository preflight, then commit/push only if it passes; open or update one draft PR and request non-author review."
