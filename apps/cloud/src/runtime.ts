@@ -1107,6 +1107,7 @@ export function startCloudRuntime(
       ...(heartbeat.lastPaperDecisionOutcome === null ? {} : { lastPaperDecisionOutcome: heartbeat.lastPaperDecisionOutcome }),
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
+      ...(marketStructureRefresher === undefined || marketStructureStore === undefined ? {} : { marketStructureRefresh: Object.freeze({ ...marketStructureRefresher.diagnostics(), lastSuccessAt: marketStructureStore.asOfMs() ?? null }) }),
       ...stallMonitor.snapshot(),
       eventLoopWorkTimings: workTracker.workTimings(),
       processPause: processPauseObserver.snapshot(),

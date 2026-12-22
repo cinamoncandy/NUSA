@@ -113,11 +113,20 @@ export const MARKET_STRUCTURE_TICKER_URL = "https://api.upbit.com/v1/ticker/all?
 const FETCH_TIMEOUT_MS = 10_000;
 const RATE_LIMIT_BACKOFF_MS = 3 * 60_000;
 
+/** Fixed codes only: the diagnostics never carry a message, path or response text. */
+export const MARKET_STRUCTURE_REFRESH_CODES = Object.freeze(["NONE", "HTTP_ERROR", "RATE_LIMITED", "BAD_PAYLOAD", "NETWORK", "BACKING_OFF"] as const);
+export type MarketStructureRefreshCode = (typeof MARKET_STRUCTURE_REFRESH_CODES)[number];
+
 export interface MarketStructureRefresherDiagnostics {
   readonly okCount: number;
   readonly failCount: number;
   readonly lastDurationMs: number | null;
-  readonly lastErrorCode: "NONE" | "HTTP_ERROR" | "RATE_LIMITED" | "BAD_PAYLOAD" | "NETWORK" | "BACKING_OFF";
+  readonly lastErrorCode: MarketStructureRefreshCode;
+}
+
+/** Read-only liveness view of the refresher: counts, one fixed code, one duration and the time of the last good fetch. */
+export interface MarketStructureRefreshLiveness extends MarketStructureRefresherDiagnostics {
+  readonly lastSuccessAt: number | null;
 }
 
 /** One public GET per interval, never overlapping. Failures keep the previous snapshot and fixed codes only (no paths or messages). */
@@ -128,7 +137,7 @@ export class MarketStructureRefresher {
   private ok = 0;
   private fail = 0;
   private duration: number | null = null;
-  private code: MarketStructureRefresherDiagnostics["lastErrorCode"] = "NONE";
+  private code: MarketStructureRefreshCode = "NONE";
 
   constructor(
     private readonly store: MarketStructureTickerStore,
