@@ -83,6 +83,7 @@ export function projectPaperAccounting(initialCapital: number, fills: readonly P
       const average = previous.quantity === 0n ? 0n : (previous.costBasis * SCALE) / previous.quantity;
       const pnl = ((price - average) * quantity) / SCALE - fee;
       cash += notional - fee;
+      if (cash < 0n) throw new Error("PAPER_LEDGER_INSUFFICIENT_CASH");
       realized += pnl;
       previous.realizedPnL += pnl;
       previous.costBasis -= (average * quantity) / SCALE;
