@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261222-MARKET-STRUCTURE-ENABLE-GUIDE
+title: "Owner guide for turning on the market structure server option, observe-only first"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 추천대로 (the recommended option: write the guide for turning on the server option and the load indicators to watch, before building the all-market ranking work)."
+evidence:
+  measured: "The option is read in apps/cloud/src/runtime.ts and is off by default. The host service reads /etc/nusa/cloud-runtime.env. The 2026-12-22 read-only host check gave the baseline: 44 event loop stalls in 17.2 hours, max stall 3546 ms, disk 83 percent. MarketStructureRefresher.diagnostics() exists but nothing exposes it. No repository flow was found that edits the host environment file."
+  hypothesis: "A written order of steps, a before-baseline and a stop rule let the owner turn the option on and judge the host load without guessing."
+scope:
+  - docs/operations/market-structure-enable-guide.md
+change: "New guide: what the option does, what must be updated first (the app, because the contract gained an optional key), how the owner turns it on and off at the host, what normal looks like in the first hour, what to watch using the existing daily host check, what cannot be seen today (refresher diagnostics are not exported), a proposed stop rule, and what was and was not measured."
+verification: "Documentation only. Every code fact in it was read from the repository in this session; the baseline numbers come from the 2026-12-22 host check. The way to edit the host environment file was not found in a repository flow and is marked as unconfirmed."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed. The guide does not change the host."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only; no host change, restart or secret read."
