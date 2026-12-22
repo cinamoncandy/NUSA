@@ -98,3 +98,44 @@ test("source pin: 지금 draws the dot sphere from the server's market timestamp
   const palette = read("designSystem.ts");
   assert.match(palette, /export const spherePalette = Object\.freeze\(\{[^}]*lime: "#C4F54A"/);
 });
+
+test("dot shading: the lit side is brighter than the far side, the rim glints, and shade steps are ordered and clamped (구체B refinement)", () => {
+  const lit = m.dotShade({ nx: -0.48, ny: 0.56, z: 0.68 });
+  const far = m.dotShade({ nx: 0.48, ny: -0.56, z: 0.68 });
+  assert.ok(lit.brightness > far.brightness + 0.4);
+  const rim = m.dotShade({ nx: 0.9, ny: 0, z: 0.05 });
+  const flat = m.dotShade({ nx: 0.2, ny: 0, z: 0.98 });
+  assert.ok(rim.edge > 0.8 && flat.edge < 0.01, "only dots near the silhouette get the rim boost");
+  assert.ok(Math.abs(rim.brightness - (0.16 + 0.3 * rim.edge)) < 1e-9, "a rim dot on the dark side is lifted by the rim boost only");
+  for (const v of [lit, far, rim, flat]) assert.ok(v.brightness >= 0 && v.brightness <= 1);
+  assert.equal(m.shadeStep(0), 0);
+  assert.equal(m.shadeStep(1), m.DOT_SHADE_STEPS - 1);
+  assert.equal(m.shadeStep(Number.NaN), 0);
+  assert.ok(m.shadeStep(lit.brightness) > m.shadeStep(far.brightness));
+  assert.equal(m.DOT_SHADE_OPACITY.length, m.DOT_SHADE_STEPS);
+  assert.equal(m.DOT_SHADE_WIDTH.length, m.DOT_SHADE_STEPS);
+  for (let i = 1; i < m.DOT_SHADE_STEPS; i += 1) assert.ok(m.DOT_SHADE_OPACITY[i] > m.DOT_SHADE_OPACITY[i - 1] && m.DOT_SHADE_WIDTH[i] > m.DOT_SHADE_WIDTH[i - 1]);
+});
+
+test("project also returns the turned unit coordinates that the shading reads", () => {
+  const p = m.project([1, 0, 0], 0, 100, 100, 50);
+  assert.ok(Math.abs(p.nx - 1) < 1e-9 && Number.isFinite(p.ny));
+});
+
+test("minute dial: 60 ticks, a long one every 5th, the current minute and three before it lime, and nothing hot when the minute is unknown", () => {
+  const dial = m.minuteDial(17);
+  assert.equal(dial.length, 60);
+  assert.equal(dial.filter((t) => t.kind === "long").length, 12);
+  assert.equal(dial[0]?.angle, -Math.PI / 2);
+  assert.deepEqual([17, 16, 15, 14].map((i) => dial[i]?.hot), [1, 0.65, 0.4, 0.22]);
+  assert.equal(dial.filter((t) => t.hot > 0).length, 4);
+  const wrap = m.minuteDial(1);
+  assert.deepEqual([1, 0, 59, 58].map((i) => wrap[i]?.hot), [1, 0.65, 0.4, 0.22], "the trail wraps past the top");
+  for (const bad of [null, -1, 60, 1.5, Number.NaN]) assert.equal(m.minuteDial(bad).filter((t) => t.hot > 0).length, 0);
+});
+
+test("minuteOfHour reads the minute of a server timestamp and refuses junk", () => {
+  assert.equal(m.minuteOfHour(Date.UTC(2026, 11, 21, 3, 17, 45)), 17);
+  assert.equal(m.minuteOfHour(Date.UTC(2026, 11, 21, 12, 0, 0)), 0);
+  for (const bad of [null, Number.NaN, -5, Number.POSITIVE_INFINITY]) assert.equal(m.minuteOfHour(bad), null);
+});

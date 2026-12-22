@@ -1,0 +1,33 @@
+schema_version: 1
+id: WO-UI-20261221-APP-ICON-SPHERE-DIAL
+title: "App icon: shaded sphere B with a 60 tick minute dial (owner pick 나)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 앱아이콘도 바꿔, then picked candidate 나 (sphere plus minute dial) from the candidate sheet."
+evidence:
+  measured: "The adaptive vector icon on main was the 2026-12-12 sphere B with an N lit in dots; the legacy mipmap PNGs and build/icon files still showed older marks (a blue wave mark and a hairline N). scripts/generate-lattice-icon.js is the source the island mark test checks the vectors against."
+  hypothesis: "One shared geometry module that writes the vectors, the legacy PNGs and the desktop files keeps every icon file the same mark and keeps the test that regenerates the vectors green."
+scope:
+  - scripts/nusa-icon-mark.js
+  - scripts/generate-lattice-icon.js
+  - build/generate-nusa-appicon.js
+  - apps/mobile/android/app/src/main/res/drawable/ic_nusa_logo.xml
+  - apps/mobile/android/app/src/main/res/drawable/ic_nusa_logo_foreground.xml
+  - apps/mobile/android/app/src/main/res/drawable/ic_nusa_logo_monochrome.xml
+  - apps/mobile/android/app/src/main/res/drawable/ic_nusa_notification.xml
+  - apps/mobile/android/app/src/main/res/drawable/ic_nusa_splash.xml
+  - apps/mobile/android/app/src/main/res/mipmap-anydpi-v24
+  - apps/mobile/android/app/src/main/res/mipmap-mdpi
+  - apps/mobile/android/app/src/main/res/mipmap-hdpi
+  - apps/mobile/android/app/src/main/res/mipmap-xhdpi
+  - apps/mobile/android/app/src/main/res/mipmap-xxhdpi
+  - apps/mobile/android/app/src/main/res/mipmap-xxxhdpi
+  - build/icon.png
+  - build/icon-1024.png
+  - build/nusa-appicon.svg
+  - build/nusa-a4p.ico
+  - tests/mobile-shell-nav-icon.test.js
+change: "New icon: the dot sphere shaded from the upper left (dots vary in size and brightness, brighter near the rim), a thin white rim with one light glint, and a 60 tick minute dial whose current minute and three trailing minutes are lime (#C4F54A); white and lime on #0B0C0E, no orbit ring and no glow outside the rim. Geometry moves to scripts/nusa-icon-mark.js; scripts/generate-lattice-icon.js writes the Android vectors from it and build/generate-nusa-appicon.js writes the legacy PNGs, SVG and ICO from it (the old N monogram generator is replaced). The notification and themed monochrome icons stay white only. tests/mobile-shell-nav-icon.test.js is updated to the new design: it used to require the 2026-12-12 soft lime glow and landing point, and now requires the lime minute tick, no glow and no orbit ring."
+verification: "node scripts/generate-lattice-icon.js is deterministic; the island mark test that regenerates the vectors passes; mobile-brand-concept1, mobile-design-system-v1, mobile-island-mark, mobile-shell-nav-icon, brand-ui, control-room and windows-packaging tests pass. All seven vector files parse as XML. The vectors were also drawn as SVG at 432, 96 and 48 px to look at them."
+prediction: "If any icon file drifts from the generator, the island mark test that regenerates the vectors fails."
+host_release: "Not needed. The icon changes in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Images and generator scripts only; no runtime, order, limit or authority change."

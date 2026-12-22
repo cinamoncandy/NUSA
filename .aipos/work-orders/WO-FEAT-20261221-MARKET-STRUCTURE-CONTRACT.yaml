@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-FEAT-20261221-MARKET-STRUCTURE-CONTRACT
+title: "Market structure contract and pure snapshot builder (WO A, no wiring)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: WO A 시작해. 전체 종목 확장은 OFT 때문에 진행하기로 결정."
+evidence:
+  measured: "Design PR 3669 section 3 defines the response. Public all-KRW ticker measured from the sandbox: 307 markets, about 242 KB, 0.24 to 0.86 s, 137 of 307 markets changed in about 50 s."
+  hypothesis: "A strict contract with an explicit unknown (null) versus zero distinction lets later server and app work share one validated shape, and the builder can be tested without a database or a clock."
+scope:
+  - packages/contracts/src/marketStructure.ts
+  - packages/contracts/src/marketStructureBuilder.ts
+  - packages/contracts/src/marketStructure.test.ts
+  - packages/contracts/src/index.ts
+change: "New response contract with a strict validator (exact keys, ranges, shape checks, up to 400 markets, up to 1500 grains, basis field EXECUTED_TRADES or TICKER_DELTA_ESTIMATE). New pure builder that turns already-read executed trades into minute counts, ranks and grains, keeps recorded-zero and unknown separate, and classifies freshness (STALE at 3 min, unavailable at 10 min). Not wired to any route, store or app."
+verification: "tsc compile has no errors; marketStructure.test.js runs 9 tests, 9 pass. Tests cover unknown versus zero, rank and tie-break, dropping invalid and future trades, grain cap, size bounds, freshness thresholds, and rejection of extra, authority and price fields."
+prediction: "If the validator or builder breaks the unknown versus zero rule, the unknown-minutes test and the validator mismatch cases fail."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. The contract has no price, order, limit, risk or authority field and the validator rejects any extra field. No route, no collection and no host change."

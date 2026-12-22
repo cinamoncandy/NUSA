@@ -1,3 +1,4 @@
+import { MARKET_STRUCTURE_REFRESH_CODES, type MarketStructureRefreshLiveness } from "./marketStructureTicker";
 import { learningPipelineProjection, type LearningPipelineProjection } from "./learningPipelineStage";
 import { learningLoopVerdict, type LearningLoopVerdict } from "./learningLoopVerdict";
 import { LearningPipelineAlarmTracker, type LearningPipelineAlarmSnapshot } from "./learningPipelineAlarm";
@@ -62,6 +63,7 @@ import { handleLiveReadinessHttp, type LiveReadinessHttpDependencies } from "./l
 import { handleEngineeringOperationsHttp, type EngineeringOperationsHttpDependencies } from "./engineeringOperationsHttp";
 import { handleEvolutionLearningSupervisorHttp, type EvolutionLearningSupervisorHttpDependencies } from "./evolutionLearningSupervisorHttp";
 import { alphaLabStatusSchemaValuesFromUrl, handleAlphaLabStatusHttp } from "./alphaLabStatusHttp";
+import { handleMarketStructureHttp, marketStructureSchemaValuesFromUrl } from "./marketStructureHttp";
 import { handleUxTelemetryEventHttp } from "./uxTelemetryHttp";
 import type { UxTelemetryStorage } from "./uxTelemetryJournal";
 import { COMPONENT_HEALTH_STATES, type ComponentHealthResult } from "./componentHealth";
@@ -117,6 +119,8 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopWorkTimings?: unknown;
   /** GC pause counts and heap size (whole numbers only); observation for stalls that no work label covers. */
   readonly processPause?: unknown;
+  /** Market structure refresher (present only when the option is on): counts, one fixed code, one duration, the last good fetch time. Display only. */
+  readonly marketStructureRefresh?: MarketStructureRefreshLiveness;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -181,6 +185,8 @@ export interface CloudDashboardServerOptions {
   readonly loadEngineeringOperations?: EngineeringOperationsHttpDependencies["loadSnapshot"];
   readonly loadEvolutionLearning?: EvolutionLearningSupervisorHttpDependencies["loadSnapshot"];
   readonly loadAlphaLabStatus?: () => unknown;
+  /** Present only when the market structure option is on. Absent means the route does not exist (404). */
+  readonly loadMarketStructure?: () => unknown;
   readonly submitPaperOrder?: PersonalPaperOrderHttpDependencies["submitOrder"];
   readonly investmentAllocationSettings?: InvestmentAllocationSettingsRepository;
   readonly uxTelemetryStorage?: UxTelemetryStorage;
@@ -446,7 +452,21 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     for (const f of PAUSE_FIELDS) processPause[f] = Number(rawPause[f]);
     processPause.lastMajorGcAt = rawPause.lastMajorGcAt === null ? null : Number.isSafeInteger(rawPause.lastMajorGcAt) && Number(rawPause.lastMajorGcAt) >= 0 ? Number(rawPause.lastMajorGcAt) : null;
   }
+  const rawRefresh = source.marketStructureRefresh as Record<string, unknown> | null | undefined;
+  const wholeOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
+  const marketStructureRefresh: MarketStructureRefreshLiveness | undefined = rawRefresh != null && typeof rawRefresh === "object"
+    && wholeOrNull(rawRefresh.okCount) !== null && wholeOrNull(rawRefresh.failCount) !== null
+    && (MARKET_STRUCTURE_REFRESH_CODES as readonly unknown[]).includes(rawRefresh.lastErrorCode)
+    ? Object.freeze({
+      okCount: rawRefresh.okCount as number,
+      failCount: rawRefresh.failCount as number,
+      lastDurationMs: wholeOrNull(rawRefresh.lastDurationMs),
+      lastErrorCode: rawRefresh.lastErrorCode as MarketStructureRefreshLiveness["lastErrorCode"],
+      lastSuccessAt: wholeOrNull(rawRefresh.lastSuccessAt),
+    })
+    : undefined;
   const stall = {
+    ...(marketStructureRefresh === undefined ? {} : { marketStructureRefresh }),
     ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
@@ -1165,6 +1185,11 @@ export function startCloudDashboardServer(options: CloudDashboardServerOptions):
           tokenVerifier: requestTokenVerifier,
           loadSnapshot: options.loadAlphaLabStatus ?? (() => { throw new Error("Alpha Lab status source not configured"); }),
         }, alphaLabStatusSchemaValuesFromUrl(req.url ?? "/")));
+        return;
+      }
+      // Read-only market structure projection for the grain sphere: authenticated, absent from the anonymous allowlist, and only served when the option is on.
+      if (path === "/api/market-structure" && options.loadMarketStructure != null) {
+        respond("market_structure", handleMarketStructureHttp(dashboardRequest, { tokenVerifier: requestTokenVerifier, loadSnapshot: options.loadMarketStructure }, marketStructureSchemaValuesFromUrl(req.url ?? "/")));
         return;
       }
       if (req.url === "/api/dashboard") { respond("dashboard", handleMobileDashboardHttp(observationRequest, { tokenVerifier: observationTokenVerifier, loadDashboard: options.loadDashboard })); return; }

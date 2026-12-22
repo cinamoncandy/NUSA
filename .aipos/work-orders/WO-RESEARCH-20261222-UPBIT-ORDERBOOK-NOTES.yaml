@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-RESEARCH-20261222-UPBIT-ORDERBOOK-NOTES
+title: "Research notes: the Upbit order book API for an all-market spread read"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 업비트 호가 문서 읽기 시작해 (the first step of the all-market order book research that follows the cost basis decisions)."
+evidence:
+  measured: "Read from the official Upbit developer documentation on 2026-12-22 (REST order book, WebSocket order book, rate limits). One public request for all 307 KRW markets returned 200 for every market: count=1 gave 71245 bytes in about 0.41 s, count=5 gave 178667 bytes in about 0.62 s, and the Remaining-Req header showed group=orderbook. Only status codes, counts, sizes and times were read; no price or size value was read or stored."
+  hypothesis: "One REST order book request per minute with count=1 is enough to read every KRW market's best bid and ask, which gives the spread the cost basis design needs, without an event stream."
+scope:
+  - docs/research/upbit-orderbook-api-notes.md
+change: "New research notes: what the documentation says (multi-market REST, count and level, response fields, the request time meaning of timestamp, the separate orderbook rate group at 10 per second per IP, WebSocket limits, the Origin header rule), the one structural measurement, what it implies for the cost basis and for the event-based order flow contract (no sequence field is documented, so event-based OFI stays impossible), what was not measured, and a proposed next step."
+verification: "Documentation only. The sequence claim rests on a search of the documentation pages and the example payloads, not on a live stream capture. The measurement is a single sample from this sandbox, not from the host."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Notes only; one read-only public GET pair for structure; no value stored; no host, option or configuration change."

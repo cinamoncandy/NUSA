@@ -172,6 +172,30 @@ export interface PaperAccountState {
   readonly workingOrders?: readonly PaperWorkingOrderRecord[];
   readonly updatedAt: number;
 }
+
+/** Derive cash committed by unfinished BUY orders so persisted schema-v1 accounts need no migration. */
+function workingBuyCashReservation(order: PaperWorkingOrderRecord): number {
+  if (order.side !== "BUY") return 0;
+  const feeRate = order.executionProfile.feeRate;
+  if (order.executionIntent != null) {
+    const remainingBudget = order.remainingAllocationCapital ?? 0;
+    return round8(remainingBudget + round8(remainingBudget * feeRate));
+  }
+  const remainingNotional = round8(order.lifecycle.remainingQuantity * (order.limitPrice ?? 0));
+  return round8(remainingNotional + round8(remainingNotional * feeRate));
+}
+
+function reservedWorkingBuyCash(state: PaperAccountState, excludingOrderId?: string): number {
+  return round8((state.workingOrders ?? []).reduce((sum, order) =>
+    sum + (order.id === excludingOrderId ? 0 : workingBuyCashReservation(order)), 0));
+}
+
+/** Derive position committed by unfinished SELL orders from persisted lifecycle residuals. */
+function reservedWorkingSellQuantity(state: PaperAccountState, market: string, excludingOrderId?: string): number {
+  return round8((state.workingOrders ?? []).reduce((sum, order) =>
+    sum + (order.side === "SELL" && order.market === market && order.id !== excludingOrderId
+      ? order.lifecycle.remainingQuantity : 0), 0));
+}
 export interface PaperAccountRepository { save(state: PaperAccountState): void; loadLatest(): PaperAccountState | undefined; loadHistory?: () => readonly PaperAccountState[]; loadFills?: () => readonly PaperFillRecord[]; clear(): void; startWriterLease?: () => void; close?: () => void; }
 
 /**
@@ -272,7 +296,9 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     const stateJson = JSON.stringify(state);
     this.db.transaction(() => {
       this.assertLeaseHeld();
-      this.appendFillLedgerRows(state.fills);
+      // Account snapshots retain fills newest-first. Reverse before assigning a
+      // durable sequence so same-millisecond fills keep their execution order.
+      this.appendFillLedgerRows([...state.fills].reverse());
       this.assertFillLedgerReconcilesState(state);
       this.db.connection.prepare(`
         INSERT INTO cloud_paper_accounts (account_id, schema_version, updated_at, state_json, checksum, status)
@@ -331,7 +357,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     return createHash("sha256").update(JSON.stringify(fill), "utf8").digest("hex");
   }
   private appendFillLedgerRows(fills: readonly PaperFillRecord[]): void {
-    const ordered = [...fills].sort((left, right) => left.filledAt - right.filledAt || left.id.localeCompare(right.id));
+    const ordered = [...fills].sort((left, right) => left.filledAt - right.filledAt);
     let sequence = Number((this.db.connection.prepare(
       "SELECT COALESCE(MAX(sequence), 0) AS sequence FROM cloud_paper_fill_ledger WHERE account_id = ?"
     ).get(this.accountId) as Record<string, number | bigint>).sequence);
@@ -370,9 +396,18 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
   private assertFillLedgerReconcilesState(state: PaperAccountState): void {
     const fills = this.readFillLedgerRows();
     if (fills.length === 0 && state.fills.length === 0) return;
-    const byId = new Map(fills.map((fill) => [fill.id, JSON.stringify(fill)]));
-    for (const fill of state.fills) {
-      if (byId.get(fill.id) !== JSON.stringify(fill)) throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
+    // Account snapshots intentionally retain a bounded newest-first fill window;
+    // it must still be the exact suffix of the append-only canonical ledger. A
+    // subset check plus aggregate PnL reconciliation can miss omitted fills when
+    // their financial effects cancel (for example, same-price buy then sell).
+    const stateFillsInLedgerOrder = [...state.fills].reverse();
+    if (stateFillsInLedgerOrder.length > fills.length || (fills.length > 0 && stateFillsInLedgerOrder.length === 0)) {
+      throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
+    }
+    const ledgerSuffix = fills.slice(fills.length - stateFillsInLedgerOrder.length);
+    if (ledgerSuffix.length !== stateFillsInLedgerOrder.length || ledgerSuffix.some((fill, index) =>
+      JSON.stringify(fill) !== JSON.stringify(stateFillsInLedgerOrder[index]))) {
+      throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
     }
     assertPaperAccountingReconciled({
       initialCapital: state.initialCapital,
@@ -395,9 +430,8 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
       "SELECT COUNT(*) AS count FROM cloud_paper_fill_ledger WHERE account_id = ?"
     ).get(this.accountId) as Record<string, number | bigint>).count);
     if (ledgerCount !== 0) {
-      // Preserve constructor-time fail-closed integrity checks without replaying the
-      // full account-history projection. This validates sequence, identity and checksum
-      // for canonical fill truth while keeping startup work bounded to the fill ledger.
+      // Canonical fills are reconciled against the current account projection by
+      // backfillFillLedgerFromHistory() before the writer lease becomes ready.
       this.readFillLedgerRows();
       return;
     }
@@ -408,7 +442,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     validateState(sourceState, "canonical-or-recognized-legacy");
     const accountingInput = {
       initialCapital: sourceState.initialCapital,
-      fills: sourceState.fills,
+      fills: [...sourceState.fills].reverse(),
       cash: sourceState.cash,
       realizedPnL: sourceState.realizedPnL,
       positions: sourceState.positions,
@@ -446,7 +480,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
         orderIdByKey.set(order.idempotencyKey, order.id);
         orderKeyById.set(order.id, order.idempotencyKey);
       }
-      for (const fill of state.fills) {
+      for (const fill of [...state.fills].reverse()) {
         if (!orderKeyById.has(fill.orderId)) {
           throw new Error("PAPER_LEGACY_RECONCILIATION_ORPHAN_FILL_IDENTITY");
         }
@@ -465,7 +499,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
         throw new Error("PAPER_LEGACY_RECONCILIATION_HISTORY_INCOMPLETE");
       }
     }
-    const fills = Object.freeze([...fillsById.values()].sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id)));
+    const fills = Object.freeze([...fillsById.values()].sort((a, b) => a.filledAt - b.filledAt));
     const marks = Object.fromEntries(sourceState.positions.map((position) => [position.market, position.markPrice]));
     const canonical = projectPaperAccounting(sourceState.initialCapital, fills, marks);
     if (round8(sourceState.cash) !== round8(canonical.cash)) {
@@ -640,7 +674,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
     const states = this.loadHistory();
     const fillsById = new Map<string, PaperFillRecord>();
     for (const state of states) {
-      for (const fill of state.fills) {
+      for (const fill of [...state.fills].reverse()) {
         const previous = fillsById.get(fill.id);
         if (previous != null && JSON.stringify(previous) !== JSON.stringify(fill)) throw new Error("PAPER_FILL_LEDGER_HISTORY_CONFLICT");
         fillsById.set(fill.id, fill);
@@ -857,6 +891,10 @@ function validateState(state: PaperAccountState, accountingMode: PaperAccounting
       }
     }
     const parent = workingById.get(fill.orderId) ?? terminalById.get(fill.orderId);
+    if (parent?.executionProfile != null) {
+      const expectedFee = round8(fill.quantity * fill.price * parent.executionProfile.feeRate);
+      if (fill.fee !== expectedFee) throw new Error("paper fill fee/execution profile mismatch");
+    }
     if (fill.orderBookExecutionReceipt != null) {
       if (fill.orderBookQuoteReceipt == null) throw new Error("paper depth execution requires order-book quote receipt");
       const workingIntentMatch = intent != null && parent?.lifecycle?.requestedQuantity === intent.quantity;
@@ -927,7 +965,7 @@ function validateState(state: PaperAccountState, accountingMode: PaperAccounting
   if (completeExecutionHistory) {
     const accountingInput = {
       initialCapital: state.initialCapital,
-      fills: state.fills,
+      fills: [...state.fills].reverse(),
       cash: state.cash,
       realizedPnL: state.realizedPnL,
       positions: state.positions
@@ -1064,6 +1102,15 @@ export class PaperTradingExecutionLoop {
       orderType: "LIMIT", requestedQuantity: validated.quantity, limitPrice: validated.limitPrice,
       createdAt: context.now, requestFingerprint: fingerprint, lifecycle, executionProfile: this.executionProfile, observedTicks: 0,
     });
+    if (order.side === "BUY" && reservedWorkingBuyCash(this.state) + workingBuyCashReservation(order) > this.state.cash + 1e-8) {
+      return this.result("REJECTED", "insufficient paper cash");
+    }
+    if (order.side === "SELL") {
+      const positionQuantity = this.state.positions.find((position) => position.market === order.market)?.quantity ?? 0;
+      if (reservedWorkingSellQuantity(this.state, order.market) + order.lifecycle.remainingQuantity > positionQuantity + 1e-8) {
+        return this.result("REJECTED", "insufficient paper position");
+      }
+    }
     const working = Object.freeze({ ...this.state, workingOrders: Object.freeze([order, ...(this.state.workingOrders ?? [])].slice(0, 1_000)), processedIdempotencyKeys: Object.freeze([validated.idempotencyKey, ...this.state.processedIdempotencyKeys]), updatedAt: context.now });
     try { this.repository?.save(working); } catch (error) { this.lastPersistenceFailure = describePersistenceFailure(error); return this.result("FAILED", "paper account persistence failed"); }
     this.state = working;
@@ -1077,7 +1124,10 @@ export class PaperTradingExecutionLoop {
     const eventId = fillEventId?.trim();
     if (eventId != null) {
       const priorEventFill = this.state.fills.find((fill) => fill.id === `fill-event:${eventId}`);
-      if (priorEventFill != null) return Object.freeze({ status: "DUPLICATE", reason: eventId, orders: Object.freeze([]), fills: Object.freeze([priorEventFill]), state: this.state });
+      if (priorEventFill != null) {
+        if (priorEventFill.orderId !== orderId) return this.result("REJECTED", "PAPER_FILL_EVENT_ID_CONFLICT");
+        return Object.freeze({ status: "DUPLICATE", reason: eventId, orders: Object.freeze([]), fills: Object.freeze([priorEventFill]), state: this.state });
+      }
     }
     const workingOrders = [...(this.state.workingOrders ?? [])];
     const index = workingOrders.findIndex((order) => order.id === orderId);
@@ -1119,13 +1169,13 @@ export class PaperTradingExecutionLoop {
     let position: PaperAccountPosition;
     const notional = round8(fillQuantity * fillPrice);
     if (current.side === "BUY") {
-      if (notional + fee > cash) return this.result("REJECTED", "insufficient paper cash");
+      if (notional + fee > cash - reservedWorkingBuyCash(this.state, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper cash");
       const nextQuantity = round8(previous.quantity + fillQuantity);
       const costBasis = toScaledLedgerAmount(previous.averageEntryPrice * previous.quantity + notional + fee);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
       cash = round8(cash - notional - fee);
     } else {
-      if (fillQuantity > previous.quantity + Number.EPSILON) return this.result("REJECTED", "insufficient paper position");
+      if (fillQuantity > previous.quantity - reservedWorkingSellQuantity(this.state, current.market, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper position");
       const realized = round8((fillPrice - previous.averageEntryPrice) * fillQuantity - fee);
       const nextQuantity = round8(previous.quantity - fillQuantity);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: nextQuantity === 0 ? 0 : previous.averageEntryPrice, realizedPnL: round8(previous.realizedPnL + realized), markPrice: fillPrice };
@@ -1299,13 +1349,13 @@ export class PaperTradingExecutionLoop {
     let position: PaperAccountPosition;
     const notional = round8(fillQuantity * fillPrice);
     if (current.side === "BUY") {
-      if (notional + fee > cash) return this.result("REJECTED", "insufficient paper cash");
+      if (notional + fee > cash - reservedWorkingBuyCash(this.state, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper cash");
       const nextQuantity = round8(previous.quantity + fillQuantity);
       const costBasis = toScaledLedgerAmount(previous.averageEntryPrice * previous.quantity + notional + fee);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
       cash = round8(cash - notional - fee);
     } else {
-      if (fillQuantity > previous.quantity + Number.EPSILON) return this.result("REJECTED", "insufficient paper position");
+      if (fillQuantity > previous.quantity - reservedWorkingSellQuantity(this.state, current.market, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper position");
       const realized = round8((fillPrice - previous.averageEntryPrice) * fillQuantity - fee);
       const nextQuantity = round8(previous.quantity - fillQuantity);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: nextQuantity === 0 ? 0 : previous.averageEntryPrice, realizedPnL: round8(previous.realizedPnL + realized), markPrice: fillPrice };
@@ -1481,10 +1531,13 @@ export class PaperTradingExecutionLoop {
       if (quantity <= 0) return this.result("REJECTED", decision.action === "SELL" ? "insufficient paper position" : "decision allocation is zero");
       const side = decision.action === "BUY" ? "BUY" : "SELL";
       if (side === "BUY") {
-        const treasury = { totalAssets: working.cash, tradingCapital: working.cash, reserveCapital: 0, pendingDepositCapital: 0, reservations: [], reservedWithdrawalCapital: 0, deployableCapital: working.cash, activeReservations: [] };
+        const availableCash = Math.max(0, working.cash - reservedWorkingBuyCash(working));
+        const treasury = { totalAssets: availableCash, tradingCapital: availableCash, reserveCapital: 0, pendingDepositCapital: 0, reservations: [], reservedWithdrawalCapital: 0, deployableCapital: availableCash, activeReservations: [] };
         const requestedAmount = quantity * tick.price * (1 + this.feeRate);
         try { guardCashInvestmentAllocation(treasury, [{ id: key, bucket: "SPOT", amount: requestedAmount }], investmentPercent); }
         catch (error) { return this.result("REJECTED", error instanceof Error ? error.message : "cash investment allocation exceeded"); }
+      } else if (side === "SELL" && reservedWorkingSellQuantity(working, tick.market) + quantity > (position?.quantity ?? 0) + 1e-8) {
+        return this.result("REJECTED", "insufficient paper position");
       }
       const candidateProvenance: PaperFillCandidateProvenance | undefined = decision.paperCandidateBinding == null ? undefined : Object.freeze({
         schemaVersion: 1,
@@ -1515,6 +1568,9 @@ export class PaperTradingExecutionLoop {
           remainingAllocationCapital: side === "BUY" ? canonicalExecutionIntent.allocationCapital : null,
           lastOrderBookObservedAt: 0,
         });
+        if (side === "BUY" && reservedWorkingBuyCash(working) + workingBuyCashReservation(strategyWorking) > working.cash + 1e-8) {
+          return this.result("REJECTED", "insufficient paper cash");
+        }
         let opened: PaperAccountState = Object.freeze({
           ...working,
           workingOrders: Object.freeze([strategyWorking, ...(working.workingOrders ?? [])].slice(0, 1_000)),
