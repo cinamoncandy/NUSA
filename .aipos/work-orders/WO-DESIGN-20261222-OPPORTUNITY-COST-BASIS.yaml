@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-DESIGN-20261222-OPPORTUNITY-COST-BASIS
+title: "Design proposal: what counts as an opportunity that beats cost, and when the app may show a number"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 다음 (the remaining item: the cost basis design for the count of opportunities that beat cost)."
+evidence:
+  measured: "The repository has no producer of a model probability and the probability edge engine has no server caller. The study scripts already fix the cost rule: buy at the best ask, sell at the best bid, fee 0.05 percent per side, stress with doubled fee plus 5 bp per side; computed round trip about 10.0 bp base and 30.0 bp stress before spread. The 2026-12-22 read-only host check shows the order book study and the cross market study both HOLDOUT_FAIL with negative net means, and both trade flow studies INSUFFICIENT_DATA."
+  hypothesis: "Defining an opportunity as a signal from a pre-registered strategy that passed the holdout bar, counted against the observed spread plus stress cost, keeps the app from showing a cost-beating number the research does not support."
+scope:
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
+change: "New design proposal: why no cost-beating count can be shown today, the cost basis taken from the existing studies, a proposed definition and three display stages, what is needed and not measured (all-market order books, host load, the real fee tier), and four owner decisions with recommendations."
+verification: "Documentation only. Study numbers are from the 2026-12-22 read-only host check; the cost arithmetic was computed; the cost rule was read from scripts/run-orderbook-study.js. The Upbit order book API limits and multi-market support were not read and are marked as unverified."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Proposal only: no code, order, limit or authority change."
