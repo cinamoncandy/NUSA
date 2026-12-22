@@ -31,6 +31,28 @@ const sellLimitOrder = (idempotencyKey: string, quantity: number, limitPrice: nu
 });
 
 describe("PAPER working-order execution invariants", () => {
+  it("fails closed when one fill event ID is reused for a different order", () => {
+    const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0 });
+    const first = loop.openLimitOrder(limitOrder("event-owner-order-0001", 1, 100), context(100));
+    const second = loop.openLimitOrder(limitOrder("event-owner-order-0002", 1, 100), context(100, 1_001));
+    const firstId = first.state.workingOrders?.find((order) => order.idempotencyKey === "event-owner-order-0001")?.id;
+    const secondId = second.state.workingOrders?.find((order) => order.idempotencyKey === "event-owner-order-0002")?.id;
+    assert.ok(firstId);
+    assert.ok(secondId);
+
+    const accepted = loop.fillWorkingOrder(firstId, 0.5, context(100, 1_002), "shared-fill-event-1");
+    assert.equal(accepted.status, "WAIT");
+    const cashAfterFirst = accepted.state.cash;
+    const fillsAfterFirst = accepted.state.fills.length;
+
+    const conflict = loop.fillWorkingOrder(secondId, 0.5, context(100, 1_003), "shared-fill-event-1");
+    assert.equal(conflict.status, "REJECTED");
+    assert.equal(conflict.reason, "PAPER_FILL_EVENT_ID_CONFLICT");
+    assert.equal(conflict.state.cash, cashAfterFirst);
+    assert.equal(conflict.state.fills.length, fillsAfterFirst);
+    assert.equal(conflict.state.workingOrders?.find((order) => order.id === secondId)?.lifecycle.filledQuantity, 0);
+  });
+
   it("reserves held position across open SELL limits and releases it on cancellation", () => {
     const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0 });
     const buy = loop.openLimitOrder(limitOrder("seed-position-0001", 1, 100), context(100));
