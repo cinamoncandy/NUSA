@@ -38,6 +38,12 @@ test("a conflicting duplicate order fails instead of depending on input order, a
   assert.equal(compareConsecutiveLossLimits([bad, sell("ok", 0, -1)], [3])[0].tradeCount, 1);
 });
 
+test("distinct sells with the same completion timestamp fail closed without a canonical sequence", () => {
+  const sells = [sell("a", 0, -5), sell("b", 0, 10)];
+  assert.throws(() => compareConsecutiveLossLimits(sells, [3]), /ambiguous completed-sell execution order/);
+  assert.throws(() => compareConsecutiveLossLimits([...sells].reverse(), [3]), /ambiguous completed-sell execution order/);
+});
+
 test("limits above the limit the ledger was recorded under are flagged censored", () => {
   const sells = [sell("a", 0, -1), sell("b", 1, -1), sell("c", 2, -1), sell("d", 3, 5)];
   const [l3, l4, l5] = compareConsecutiveLossLimits(sells, [3, 4, 5]);
