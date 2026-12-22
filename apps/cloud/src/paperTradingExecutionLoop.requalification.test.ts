@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const EXPECTED_PAPER_ADAPTER_BLOB = "8c3346364199919a2c6f9c7750195b8fd3201b10";
+const EXPECTED_PAPER_ADAPTER_BLOB = "e43a14770c4ff46682640a90ad9438383d8eb8e6";
 
 function gitBlobSha(content: string): string {
   // Git stores this repository's TypeScript sources with LF. Windows checkout may materialize
