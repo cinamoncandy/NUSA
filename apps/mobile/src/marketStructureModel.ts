@@ -126,8 +126,10 @@ export interface MarketStructureChart {
   readonly runs: readonly (readonly { readonly x: number; readonly y: number }[])[];
   readonly maxKrw: number;
   readonly baselineY: number;
-  /** x of the newest minute, for the "now" marker; null when there are no minutes. */
+  /** x of the newest minute, for the "now" marker; null when there are no minutes or the newest minute is unknown. */
   readonly nowX: number | null;
+  /** y of the newest minute; null exactly when nowX is null. An unknown newest minute gets no marker, so the marker never shows an older value as "now". */
+  readonly nowY: number | null;
 }
 /** Plots the minute series into a width x height box with `pad` pixels above and below. Pure; unknown minutes are gaps, not zeros. */
 export function buildMarketStructureChart(series: readonly MarketStructureSeriesPoint[], width: number, height: number, pad = 6): MarketStructureChart {
@@ -144,7 +146,54 @@ export function buildMarketStructureChart(series: readonly MarketStructureSeries
     if (current == null) { current = []; runs.push(current); }
     current.push({ x, y });
   });
-  return Object.freeze({ runs: Object.freeze(runs.map((run) => Object.freeze(run))), maxKrw, baselineY, nowX: n === 0 ? null : n <= 1 ? width / 2 : width });
+  const newest = series[n - 1];
+  const newestKnown = n > 0 && newest != null && newest.valueKrw != null;
+  const lastRun = runs[runs.length - 1];
+  const lastPoint = newestKnown && lastRun != null ? lastRun[lastRun.length - 1] : undefined;
+  return Object.freeze({
+    runs: Object.freeze(runs.map((run) => Object.freeze(run))),
+    maxKrw,
+    baselineY,
+    nowX: lastPoint == null ? null : lastPoint.x,
+    nowY: lastPoint == null ? null : lastPoint.y,
+  });
+}
+
+type ReadyState = Extract<MarketStructureViewState, { readonly kind: "READY" }>;
+
+/** The caveat lines under the panel. Shared by the screen and the screen reader label, so a reader never hears less than a sighted user sees. */
+export function marketStructureNotes(state: ReadyState): readonly string[] {
+  const notes: string[] = [];
+  if (state.estimate) notes.push("분당 값은 하루 누적 거래대금의 차이로 계산한 추정이에요");
+  if (state.partial) notes.push("일부 구간은 아직 기록이 없어요");
+  if (state.stale) notes.push("마지막 갱신이 3분을 넘었어요");
+  if (state.top.length > 0) notes.push("비중은 위에 보이는 종목끼리의 비율이에요");
+  return Object.freeze(notes);
+}
+
+/** What the chart axis says. No known minute at all is "unknown", never "최대 0" (which would claim a real zero). */
+export function marketStructureAxisText(chart: MarketStructureChart | null): string {
+  if (chart == null) return "";
+  if (chart.runs.length === 0) return "분당 값이 아직 없어요 (알 수 없음, 0이 아니에요)";
+  return `최대 ${formatKrwShort(chart.maxKrw) ?? "알 수 없음"}${chart.nowX == null ? " · 가장 최근 분은 아직 알 수 없어요" : " · 오른쪽 끝이 지금"}`;
+}
+
+/** The text shown when the top list is empty: collecting (partial snapshot) is not the same as no trades. */
+export function marketStructureEmptyTopText(state: ReadyState): string {
+  return state.partial ? "아직 집계 중이라 종목별 값이 없어요 (0이 아니라 알 수 없음)" : "아직 거래가 기록된 종목이 없어요.";
+}
+
+/** One accessibility label for the whole panel: chart, top list with values and shares, the signal line and every caveat. */
+export function marketStructureAccessibilityLabel(state: ReadyState, chart: MarketStructureChart | null): string {
+  const parts: string[] = [`시장 구조, ${state.estimate ? "추정, 공개 시세" : "공개 시세"}`];
+  if (chart != null) parts.push(chart.runs.length === 0 ? "분당 거래대금은 아직 알 수 없음" : `분당 거래대금 선 그래프, ${marketStructureAxisText(chart)}`);
+  parts.push(state.top.length === 0
+    ? marketStructureEmptyTopText(state)
+    : `상위 종목 ${state.top.map((r, i) => `${i + 1}위 ${r.id.replace(/^KRW-/, "")} ${formatKrwShort(r.valueKrw) ?? "알 수 없음"} 비중 ${(r.share * 100).toFixed(1)}퍼센트`).join(", ")}`);
+  const signal = signalCandidatesLine(state.signals);
+  if (signal != null) parts.push(signal);
+  parts.push(...marketStructureNotes(state));
+  return parts.join(". ");
 }
 
 /**
