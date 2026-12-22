@@ -26,6 +26,40 @@ const limitOrder = (idempotencyKey: string, quantity: number, limitPrice: number
 });
 
 describe("PAPER working-order execution invariants", () => {
+  it("reserves available cash across open BUY limits and releases it on cancellation", () => {
+    const loop = new PaperTradingExecutionLoop({ initialCapital: 100, feeRate: 0 });
+    const first = loop.openLimitOrder(limitOrder("reserve-first-0001", 0.75, 100), context(100));
+    assert.equal(first.status, "WAIT");
+    const firstOrderId = first.state.workingOrders?.[0]?.id;
+    assert.ok(firstOrderId);
+    const overcommitted = loop.openLimitOrder(limitOrder("reserve-second-0001", 0.5, 100), context(100, 1_001));
+    assert.equal(overcommitted.status, "REJECTED");
+    assert.equal(overcommitted.reason, "insufficient paper cash");
+    assert.equal(overcommitted.state.cash, 100);
+    assert.equal(overcommitted.state.workingOrders?.length, 1);
+    assert.equal(loop.cancelWorkingOrder(firstOrderId, 1_002).status, "WAIT");
+    assert.equal(loop.openLimitOrder(limitOrder("reserve-second-0001", 0.5, 100), context(100, 1_003)).status, "WAIT");
+  });
+
+  it("reduces the cash reservation after a partial fill and retains it across restart", () => {
+    let persisted: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined;
+    const repository = {
+      save: (state: ReturnType<PaperTradingExecutionLoop["snapshot"]>) => { persisted = state; },
+      loadLatest: () => persisted,
+      clear: () => { persisted = undefined; },
+    };
+    const firstLoop = new PaperTradingExecutionLoop({ initialCapital: 100, feeRate: 0, repository });
+    const first = firstLoop.openLimitOrder(limitOrder("reserve-partial-0001", 0.75, 100), context(100));
+    const firstOrderId = first.state.workingOrders?.[0]?.id;
+    assert.ok(firstOrderId);
+    const partial = firstLoop.fillWorkingOrder(firstOrderId, 0.5, context(100, 1_001));
+    assert.equal(partial.status, "WAIT");
+    assert.equal(partial.state.cash, 50);
+    const restored = new PaperTradingExecutionLoop({ initialCapital: 100, feeRate: 0, repository });
+    assert.equal(restored.openLimitOrder(limitOrder("reserve-partial-0002", 0.25, 100), context(100, 1_002)).status, "WAIT");
+  });
+
+
   it("converges a capped partial fill to terminal FILLED when the remaining quantity fits the original-order liquidity cap", () => {
     const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000_000, maxFillRatio: 0.5 });
     const opened = loop.openLimitOrder(limitOrder("partial-terminal", 2, 100), context(100));
