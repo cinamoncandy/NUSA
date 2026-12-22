@@ -7,6 +7,7 @@ current_allkrw_dynamic_opportunity_20261214:
     number: 3574
     state: OPEN_DRAFT
     prior_head: 339039369c4fc53b4b081110d9a375f54dfbbacd
+    v2_head: f16fe56d214b86b772963031a3e644ebb8d1f04d
     reviewed_source_head: 8696dc048742a884f04519708f5be8cecb2403b8
   candidate_scope:
     strategies: [M0, M1, M2, M3]
@@ -29,7 +30,8 @@ current_allkrw_dynamic_opportunity_20261214:
     v2_architecture_drift: PASS_LOCAL
     v2_work_order_index: PASS_LOCAL
     v2_research_architecture_guard: PASS_LOCAL
-    v2_exact_head_ci: PENDING
+    v2_exact_head_ci: PASS_RUN_51045981242
+    v2_actual_paper_read_only: PASS_RUN_51045981355
     focused_synthetic_test: PASS_AT_905e495d9c9ae1660e60c6143d29187235d2f770
     javascript_syntax: PASS
     git_diff_check: PASS
@@ -52,7 +54,7 @@ current_allkrw_dynamic_opportunity_20261214:
     v2_status: PENDING
   ci: "The repository CI failure on prior PR head dd5ca867c27143985d897c206ca013456df7ffb3 was a false name collision: the research adapter function declaration rankOpportunities was miscounted as a caller of Autopilot opportunityPlanner.ts#rankOpportunities. Renamed it to rankDynamicOpportunity; an exact standalone run of the repository detector now reports zero stale/undeclared debt entries. Focused synthetic tests, syntax, diff checks, preflight components and AIPOS guards pass. Full local build was unavailable because pnpm could not open its SQLite store and registry fetch failed. CI at source head 8696dc048742a884f04519708f5be8cecb2403b8 is in progress; the current PR head must be read from GitHub. Actual PAPER artifacts/logs remain unopened."
   data_collection_work_order: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET; status=READY_FOR_REVIEW; AUTHOR_PLAN_ONLY
-  next: "Finish local synthetic/YAML checks, update the existing draft PR with v2 only after local validation, then require exact-head CI and independent review. No fetch, storage, aggregation, outcome read or experiment until all data-gate approvals are recorded."
+  next: "Obtain an OWNER-designated non-author review of v2 head f16fe56d214b86b772963031a3e644ebb8d1f04d. No fetch, storage, aggregation, outcome read or experiment until all data-gate approvals are recorded."
   safety:
     PAPER_ONLY: true
     liveAuthority: NONE
