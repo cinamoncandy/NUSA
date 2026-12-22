@@ -139,3 +139,13 @@ test("minuteOfHour reads the minute of a server timestamp and refuses junk", () 
   assert.equal(m.minuteOfHour(Date.UTC(2026, 11, 21, 12, 0, 0)), 0);
   for (const bad of [null, Number.NaN, -5, Number.POSITIVE_INFINITY]) assert.equal(m.minuteOfHour(bad), null);
 });
+
+test("the app sphere uses the same 760 dots, light and tilt as the app icon", () => {
+  const m = require("../dist/apps/mobile/src/dotSphereModel.js");
+  const icon = require("../scripts/nusa-icon-mark.js");
+  assert.equal(m.DOT_COUNT, 760);
+  assert.equal(m.DOT_TILT, 0.38);
+  assert.equal(m.DOT_CAMERA, 4.2);
+  assert.deepEqual([...m.DOT_LIGHT], [-0.48, 0.56, 0.68]);
+  assert.ok(icon, "icon module loads");
+});

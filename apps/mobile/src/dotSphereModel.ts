@@ -6,7 +6,8 @@
  */
 export type V3 = readonly [number, number, number];
 
-export const DOT_COUNT = 1200;
+/** Same 760 dots as the app icon (scripts/nusa-icon-mark.js), so the sphere and the icon are one design (owner 2026-12-22). */
+export const DOT_COUNT = 760;
 export const DOT_TILT = 0.38;
 export const DOT_CAMERA = 4.2;
 /** Market tick: seconds to drop onto the surface, then seconds the landing ring and wave last. */
