@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261222-MARKET-STRUCTURE-PANEL-VERIFY
+title: "Market structure panel: screen state accuracy, screen reader label and now marker fixes"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 platform brief: verify the merged market structure panel on a device, check the screen states, scrolling, layout and legibility, fix defects with the existing structure and add regression tests."
+evidence:
+  measured: "No Android emulator, adb or ANDROID_HOME exists in this sandbox, so nothing was run on a device or emulator. The panel and its model were read in full and every state was exercised with synthetic inputs in unit tests (synthetic inputs only; they are not market data). The merged panel had five defects: the now marker was drawn at the right edge at the height of an older minute when the newest minute was unknown; the axis said a maximum of zero when no minute was known at all; an empty top list said no trades were recorded while the snapshot was still collecting; the single accessibility label dropped the estimate, partial, stale and signal sentences and every value and share, so a screen reader user heard less than a sighted user saw; the percentage beside each market reads as a market share although it is a share among the few markets shown."
+  hypothesis: "Moving the caveat, axis, empty list and label text into pure model functions that the screen and the screen reader both use removes the five defects without changing the data contract."
+scope:
+  - apps/mobile/src/marketStructureModel.ts
+  - apps/mobile/src/marketStructureModel.test.ts
+  - apps/mobile/src/marketStructurePanel.tsx
+  - tests/mobile-market-structure-panel.test.js
+change: "buildMarketStructureChart now returns nowX and nowY and both are null unless the newest minute is known. New pure functions marketStructureNotes (adds a caveat that the percentage is a share among the markets shown), marketStructureAxisText (no known minute reads unknown, a real zero reads zero, an unknown newest minute is named), marketStructureEmptyTopText (collecting is told apart from no trades) and marketStructureAccessibilityLabel (chart, every top row with value and share, the signal line and every caveat). The panel uses them, draws the marker only with both coordinates, and the value text no longer shrinks so its digits are not cut by an ellipsis at a large font scale. Scroll behaviour is unchanged: the card is a plain View, the chart canvas takes no touch, and the panel has no touch handler or nested scroller; this is now pinned by source tests."
+verification: "marketStructureModel 13 tests pass (4 new); a mutation check restoring the old marker and axis behaviour made two of the new tests fail. tests/mobile-market-structure-panel.test.js 6 tests pass (3 new pins). All 226 mobile test files pass in this sandbox except tests/mobile-ai-island-kit.test.js, which fails the same way without these changes (Cannot find module stageTraceModel without a compiled copy). apps/mobile tsc --noEmit and lint-mobile pass. NOT verified: rendering on a device or emulator, real scroll feel, frame rate, layout at small or large screens and font scales, TalkBack output."
+prediction: "If the marker followed an older minute, the axis claimed a zero maximum with no known minute, the empty list said no trades while collecting, or the label dropped a caveat, the new tests fail."
+host_release: "Not needed. App only. The server option NUSA_MARKET_STRUCTURE was not touched and stays off; no cost verified opportunity figure was added or changed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; no new data, request or authority."

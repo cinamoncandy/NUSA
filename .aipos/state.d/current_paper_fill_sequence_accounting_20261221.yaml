@@ -1,0 +1,10 @@
+current_paper_fill_sequence_accounting_20261221:
+  work_order: WO-PAPER-20261221-FILL-SEQUENCE-ACCOUNTING
+  issue: 2009
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  branch: WO-PAPER-20261221-FILL-SEQUENCE-ACCOUNTING
+  base_sha: d2f48be1c33537dac1441ae4e7a427d5979a51e4
+  finding: "Equal-time canonical PAPER fills were sorted by opaque fill ID, which can reverse execution order; account snapshots store fills newest-first while the durable ledger already has an explicit sequence."
+  validation: "pnpm exec tsc -p tsconfig.json PASS; targeted projection, history, legacy recovery, and durable-ledger tests PASS (4/4 files; durable ledger 5/5); pnpm run preflight and AIPOS validators PASS on base d2f48be1c33537dac1441ae4e7a427d5979a51e4."
+  next: "Push the validated branch, open draft PR, record exact-head CI, and hand off for independent non-author review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
