@@ -8,7 +8,7 @@ evidence:
   hypothesis: "Defining an opportunity as a signal from a pre-registered strategy that passed the holdout bar, counted against the observed spread plus stress cost, keeps the app from showing a cost-beating number the research does not support."
 scope:
   - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
-change: "New design proposal: why no cost-beating count can be shown today, the cost basis taken from the existing studies, a proposed definition and three display stages, what is needed and not measured (all-market order books, host load, the real fee tier), and four owner decisions with recommendations."
+change: "New design (the four owner decisions of 2026-12-22, adopt the recommendations, are recorded in section 5):  why no cost-beating count can be shown today, the cost basis taken from the existing studies, a proposed definition and three display stages, what is needed and not measured (all-market order books, host load, the real fee tier), and four owner decisions with recommendations."
 verification: "Documentation only. Study numbers are from the 2026-12-22 read-only host check; the cost arithmetic was computed; the cost rule was read from scripts/run-orderbook-study.js. The Upbit order book API limits and multi-market support were not read and are marked as unverified."
 prediction: "Not applicable (documentation)."
 host_release: "Not needed."
