@@ -55,6 +55,9 @@ export const EVENT_LOOP_WORK_NAMES = [
   "RESEARCH_SERIES_STATS_READ",
   "RESEARCH_MANIFEST_META_READ",
   "OBSERVATION_WRITE",
+  // Added 2026-12-22 with the market structure option: the synchronous part of its once-a-minute refresh (turning the ticker list into samples,
+  // updating the in-memory store and counting signal candidates). Without this label a stall caused by the option would be counted as UNATTRIBUTED.
+  "MARKET_STRUCTURE_INGEST",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
 export const EVENT_LOOP_ACTIVE_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "IDLE"] as const;
@@ -122,6 +125,7 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     RESEARCH_SERIES_STATS_READ: 0,
     RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
+    MARKET_STRUCTURE_INGEST: 0,
   };
 
   const timings = new Map<string, { count: number; totalMs: number; maxMs: number; over50Ms: number; over250Ms: number; over1000Ms: number }>();
@@ -271,6 +275,7 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_SERIES_STATS_READ: 0,
     RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
+    MARKET_STRUCTURE_INGEST: 0,
     UNATTRIBUTED: 0,
   };
   const stallCountByActiveWork: Record<EventLoopActiveWorkName, number> = {
@@ -293,6 +298,7 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     RESEARCH_SERIES_STATS_READ: 0,
     RESEARCH_MANIFEST_META_READ: 0,
     OBSERVATION_WRITE: 0,
+    MARKET_STRUCTURE_INGEST: 0,
     IDLE: 0,
   };
   let timer: ReturnType<typeof setInterval> | undefined;

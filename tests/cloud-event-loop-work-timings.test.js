@@ -56,6 +56,7 @@ test("measurement labels (2026-12-15): the receipt check and the experiment cand
   const { EVENT_LOOP_WORK_NAMES } = require("../dist/apps/cloud/src/eventLoopStallMonitor.js");
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_RECEIPT_VERIFY"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EXPERIMENT_READ"));
+  assert.ok(EVENT_LOOP_WORK_NAMES.includes("MARKET_STRUCTURE_INGEST"), "the market structure refresh is labelled, not UNATTRIBUTED");
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("GAP_FILL_WINDOW_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_ABSENCE_LIST"));
   assert.ok(EVENT_LOOP_WORK_NAMES.includes("RESEARCH_EDGE_READ") && EVENT_LOOP_WORK_NAMES.includes("RESEARCH_PAGE_READ"));
   assert.ok(["RESEARCH_MANIFEST_DERIVE", "RESEARCH_MATERIAL_REFS", "RESEARCH_MATERIAL_VERIFY"].every((name) => EVENT_LOOP_WORK_NAMES.includes(name)), "the manifest build is split into derive, receipt list and receipt verify");

@@ -5,6 +5,7 @@ import {
   type MarketStructureSnapshot,
 } from "../../../packages/contracts/src/marketStructure";
 import { evaluateSignalCandidates } from "./marketStructureSignals";
+import type { EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { MARKET_STRUCTURE_WINDOW_MINUTES, marketStructureMinuteSize } from "../../../packages/contracts/src/marketStructureBuilder";
 
 /** Screen-only display set: top 5 by 24h traded value, fixed once per Korean day. It never touches research or trading markets. */
@@ -144,6 +145,8 @@ export class MarketStructureRefresher {
     private readonly fetchImpl: MarketStructureFetch = (url, init) => fetch(url, init) as ReturnType<MarketStructureFetch>,
     private readonly now: () => number = Date.now,
     private readonly intervalMs = 60_000,
+    /** Optional: labels the synchronous part of each refresh so a stall it causes is named, not UNATTRIBUTED. */
+    private readonly workTracker?: EventLoopWorkTracker,
   ) {}
 
   start(): void {
@@ -172,16 +175,21 @@ export class MarketStructureRefresher {
       if (!response.ok) { this.fail += 1; this.code = "HTTP_ERROR"; return; }
       const payload = await response.json();
       if (!Array.isArray(payload)) { this.fail += 1; this.code = "BAD_PAYLOAD"; return; }
-      const samples: MarketStructureTickerSample[] = [];
-      for (const row of payload as unknown[]) {
-        if (row === null || typeof row !== "object") continue;
-        const r = row as Record<string, unknown>;
-        if (typeof r.market !== "string" || typeof r.acc_trade_price !== "number" || typeof r.acc_trade_price_24h !== "number") continue;
-        samples.push({ market: r.market, accTradePrice: r.acc_trade_price, accTradePrice24h: r.acc_trade_price_24h, tradeTimestampMs: typeof r.trade_timestamp === "number" ? r.trade_timestamp : null });
-      }
-      if (samples.length === 0) { this.fail += 1; this.code = "BAD_PAYLOAD"; return; }
-      this.store.ingest(samples, startedAt);
-      this.store.setSignals(evaluateSignalCandidates(payload, startedAt));
+      const ingest = (): boolean => {
+        const samples: MarketStructureTickerSample[] = [];
+        for (const row of payload as unknown[]) {
+          if (row === null || typeof row !== "object") continue;
+          const r = row as Record<string, unknown>;
+          if (typeof r.market !== "string" || typeof r.acc_trade_price !== "number" || typeof r.acc_trade_price_24h !== "number") continue;
+          samples.push({ market: r.market, accTradePrice: r.acc_trade_price, accTradePrice24h: r.acc_trade_price_24h, tradeTimestampMs: typeof r.trade_timestamp === "number" ? r.trade_timestamp : null });
+        }
+        if (samples.length === 0) return false;
+        this.store.ingest(samples, startedAt);
+        this.store.setSignals(evaluateSignalCandidates(payload, startedAt));
+        return true;
+      };
+      const accepted = this.workTracker === undefined ? ingest() : this.workTracker.withSynchronousWork("MARKET_STRUCTURE_INGEST", ingest);
+      if (!accepted) { this.fail += 1; this.code = "BAD_PAYLOAD"; return; }
       this.ok += 1;
       this.code = "NONE";
     } catch {
