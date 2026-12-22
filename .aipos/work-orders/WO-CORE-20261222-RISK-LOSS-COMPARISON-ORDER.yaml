@@ -42,6 +42,6 @@ local_validation:
   focused_tests: "PASS: 6/6 tests via isolated TypeScript transpilation to /tmp; no repo build output modified."
   typescript: "PASS: strict targeted tsc compile using the shared TypeScript 5.9.3 installation and existing @types tree."
   diff_check: PASS
-exact_head_ci: PENDING
+exact_head_ci: "PASS on implementation HEAD 5ddf201604c2222e216ce7ccebbc3c3d13f7a486: CI run 50970931203 (validation, all four core coverage shards, UI/E2E, aggregate coverage, and test succeeded); Actual PAPER run 50970931248 succeeded; four companion safety workflows 50970931155, 50970931167, 50970931265, and 50970931273 succeeded."
 independent_review: PENDING
-next: "Run the required repository preflight, then commit/push only if it passes; open or update one draft PR and request non-author review."
+next: "Keep PR #3706 draft until an OWNER-designated non-author review is completed. Do not merge or activate."
