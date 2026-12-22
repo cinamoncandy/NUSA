@@ -53,3 +53,28 @@ test("the contract still accepts a snapshot without signals and rejects malforme
     null,
   ]) assert.throws(() => validateMarketStructureSnapshot(withSignals(bad)), /MARKET_STRUCTURE_SIGNALS_INVALID|MARKET_STRUCTURE_SCHEMA_INVALID/);
 });
+
+test("the refresh labels its synchronous part so a stall it causes is named, and failed fetches are not labelled", async () => {
+  const { createEventLoopWorkTracker, EVENT_LOOP_WORK_NAMES } = await import("./eventLoopStallMonitor");
+  assert.ok((EVENT_LOOP_WORK_NAMES as readonly string[]).includes("MARKET_STRUCTURE_INGEST"));
+  const names = ["BTC", "ETH", ...Array.from({ length: 60 }, (_, i) => `M${i}`)];
+  const payload = names.map((name, index) => row(`KRW-${name}`, 0.05, (1_000 - index) * 1e9));
+  const tracker = createEventLoopWorkTracker();
+  const seen: string[] = [];
+  const spy = { ...tracker, withSynchronousWork: <T>(name: never, work: () => T): T => { seen.push(name); return tracker.withSynchronousWork(name, work); } };
+  const good = new MarketStructureRefresher(new MarketStructureTickerStore(), async () => ({ ok: true, status: 200, json: async () => payload }), () => NOW, 60_000, spy as never);
+  await good.tick();
+  assert.deepEqual(seen, ["MARKET_STRUCTURE_INGEST"]);
+  assert.equal(good.diagnostics().okCount, 1);
+  const timings = tracker.workTimings() as Record<string, unknown>;
+  assert.ok(timings.MARKET_STRUCTURE_INGEST !== undefined, "the label shows up in the work timings");
+  // An empty payload is rejected inside the labelled part and counted as a bad payload, never as a success.
+  const empty = new MarketStructureRefresher(new MarketStructureTickerStore(), async () => ({ ok: true, status: 200, json: async () => [{ market: "BTC-USD" }] }), () => NOW, 60_000, spy as never);
+  await empty.tick();
+  assert.equal(empty.diagnostics().lastErrorCode, "BAD_PAYLOAD");
+  assert.equal(empty.diagnostics().okCount, 0);
+  // Without a tracker nothing changes (the option works unlabelled, as before).
+  const plain = new MarketStructureRefresher(new MarketStructureTickerStore(), async () => ({ ok: true, status: 200, json: async () => payload }), () => NOW);
+  await plain.tick();
+  assert.equal(plain.diagnostics().okCount, 1);
+});
