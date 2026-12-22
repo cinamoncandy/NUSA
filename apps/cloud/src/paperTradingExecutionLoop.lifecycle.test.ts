@@ -31,6 +31,29 @@ const sellLimitOrder = (idempotencyKey: string, quantity: number, limitPrice: nu
 });
 
 describe("PAPER working-order execution invariants", () => {
+  it("rejects restored fill fees that disagree with the immutable execution profile", () => {
+    const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0.01 });
+    const opened = loop.openLimitOrder(limitOrder("fee-profile-check-0001", 1, 100), context(100));
+    const orderId = opened.state.workingOrders?.[0]?.id;
+    assert.ok(orderId);
+    const filled = loop.fillWorkingOrder(orderId, 1, context(100, 1_001));
+    assert.equal(filled.status, "FILLED");
+
+    const inconsistent = {
+      ...filled.state,
+      cash: 900,
+      equity: 1_000,
+      unrealizedPnL: 0,
+      orders: filled.state.orders.map((order) => ({ ...order, fee: 0 })),
+      fills: filled.state.fills.map((fill) => ({ ...fill, fee: 0 })),
+      positions: filled.state.positions.map((position) => ({ ...position, averageEntryPrice: 100, unrealizedPnL: 0 })),
+    };
+    assert.throws(
+      () => new PaperTradingExecutionLoop({ initialCapital: 1_000, restoredState: inconsistent }),
+      /paper fill fee\/execution profile mismatch/,
+    );
+  });
+
   it("fails closed when one fill event ID is reused for a different order", () => {
     const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0 });
     const first = loop.openLimitOrder(limitOrder("event-owner-order-0001", 1, 100), context(100));
