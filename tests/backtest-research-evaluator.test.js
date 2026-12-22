@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { BacktestResearchEvaluator, BacktestEvaluatorError, buildDonchianResearchStrategy, buildRsiResearchStrategy, buildSmaResearchStrategy } = require("../dist/apps/cloud/src/backtestResearchEvaluator.js");
+const { BacktestResearchEvaluator, BacktestEvaluatorError, buildDonchianResearchStrategy, buildRsiResearchStrategy, buildSmaResearchStrategy, hasOneToOneExecutableFillEvidence } = require("../dist/apps/cloud/src/backtestResearchEvaluator.js");
 const { ResearchRuntimeCoordinator } = require("../dist/apps/cloud/src/researchRuntimeCoordinator.js");
 
 const M = 60_000;
@@ -25,6 +25,20 @@ test("accepts only fills correlated to a later supplied observation", () => {
   assert.ok(result.metrics.netReturn > 0);
   assert.ok(result.metrics.feesPaid > 0);
   assert.ok(result.metrics.slippageCost > 0);
+});
+
+test("rejects duplicate filled decisions that reuse one fill and leave another fill unmatched", () => {
+  const decision = (signalTimestamp, executionTimestamp) => ({
+    action: "ENTRY", outcome: "FILLED", timestamp: signalTimestamp, signalTimestamp,
+    dataThroughTimestamp: signalTimestamp, executionTimestamp,
+  });
+  const fill = (signalTimestamp, timestamp) => ({
+    side: "BUY", signalTimestamp, dataThroughTimestamp: signalTimestamp, timestamp,
+  });
+  assert.equal(hasOneToOneExecutableFillEvidence({
+    decisions: [decision(100, 200), decision(100, 200)],
+    fills: [fill(100, 200), fill(300, 400)],
+  }, new Set([100, 200, 300, 400])), false);
 });
 
 test("the research comparison coordinator receives valid delayed-fill evaluation evidence", () => {

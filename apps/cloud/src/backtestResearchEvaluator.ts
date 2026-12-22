@@ -1,5 +1,5 @@
 import type { ResearchEvaluation, ResearchEvaluationContext } from "../../../packages/contracts/src/researchRuntime";
-import { runDslBacktest, type BacktestCandle } from "../../../packages/core/src/optimizer/aiBacktestEngine";
+import { runDslBacktest, type BacktestCandle, type BacktestReport } from "../../../packages/core/src/optimizer/aiBacktestEngine";
 import { StrategyRegistry, validateStrategy, type GeneratedStrategy } from "../../../packages/core/src/optimizer/aiStrategyEngine";
 import { candleChecksum } from "./closedCandleAggregator";
 
@@ -47,6 +47,41 @@ const finite = (value: number, label: string): number => {
   if (!Number.isFinite(value)) return fail("METRIC_NOT_ESTIMABLE", `${label} is not finite`);
   return value;
 };
+
+/** Returns true only when every filled decision consumes one distinct, matching executable fill. */
+export function hasOneToOneExecutableFillEvidence(
+  report: Pick<BacktestReport, "decisions" | "fills">,
+  observationTimes: ReadonlySet<number>,
+): boolean {
+  const filledActions = report.decisions.filter((decision) => decision.outcome === "FILLED" && decision.action !== "HOLD");
+  if (report.fills.length !== filledActions.length) return false;
+
+  const fillsBySignalTime = new Map<number, BacktestReport["fills"][number]>();
+  for (const fill of report.fills) {
+    if (fillsBySignalTime.has(fill.signalTimestamp)) return false;
+    fillsBySignalTime.set(fill.signalTimestamp, fill);
+  }
+
+  const matchedSignalTimes = new Set<number>();
+  for (const decision of filledActions) {
+    const signalTimestamp = decision.signalTimestamp;
+    if (!Number.isSafeInteger(signalTimestamp) || matchedSignalTimes.has(signalTimestamp)) return false;
+    const fill = fillsBySignalTime.get(signalTimestamp);
+    if (decision.timestamp !== signalTimestamp
+      || decision.dataThroughTimestamp !== signalTimestamp
+      || !Number.isSafeInteger(decision.executionTimestamp)
+      || decision.executionTimestamp! <= decision.dataThroughTimestamp
+      || !observationTimes.has(decision.executionTimestamp!)
+      || !fill
+      || fill.signalTimestamp !== signalTimestamp
+      || fill.dataThroughTimestamp !== decision.dataThroughTimestamp
+      || fill.timestamp !== decision.executionTimestamp
+      || (decision.action === "ENTRY" ? fill.side !== "BUY" : fill.side !== "SELL")) return false;
+    matchedSignalTimes.add(signalTimestamp);
+  }
+
+  return matchedSignalTimes.size === fillsBySignalTime.size;
+}
 
 /** Builds a validated SMA-crossover research strategy (the DSL requires both a take-profit and a stop-loss exit). */
 export function buildSmaResearchStrategy(input: {
@@ -204,29 +239,8 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
     if (entries.length === 0) return fail("NO_TRADES_NOT_ESTIMABLE", "no entry was attempted; zero cash return is not candidate performance evidence");
     if (filled === 0) return fail("NO_FILLS", "entry attempts produced no fills; execution quality is not estimable");
 
-    const filledActions = report.decisions.filter((decision) => decision.outcome === "FILLED" && decision.action !== "HOLD");
     const observationTimes = new Set(candles.map((candle) => candle.timestamp));
-    const fillsBySignalTime = new Map<number, typeof report.fills[number]>();
-    for (const fill of report.fills) {
-      if (fillsBySignalTime.has(fill.signalTimestamp)) {
-        return fail("NON_EXECUTABLE_FILL_TIMING", "the backtest contains duplicate fill evidence for one signal");
-      }
-      fillsBySignalTime.set(fill.signalTimestamp, fill);
-    }
-    if (report.fills.length !== filledActions.length || filledActions.some((decision) => {
-      const fill = fillsBySignalTime.get(decision.signalTimestamp);
-      return !Number.isSafeInteger(decision.signalTimestamp)
-        || decision.timestamp !== decision.signalTimestamp
-        || decision.dataThroughTimestamp !== decision.signalTimestamp
-        || !Number.isSafeInteger(decision.executionTimestamp)
-        || decision.executionTimestamp! <= decision.dataThroughTimestamp
-        || !observationTimes.has(decision.executionTimestamp!)
-        || !fill
-        || fill.signalTimestamp !== decision.signalTimestamp
-        || fill.dataThroughTimestamp !== decision.dataThroughTimestamp
-        || fill.timestamp !== decision.executionTimestamp
-        || (decision.action === "ENTRY" ? fill.side !== "BUY" : fill.side !== "SELL");
-    })) {
+    if (!hasOneToOneExecutableFillEvidence(report, observationTimes)) {
       return fail("NON_EXECUTABLE_FILL_TIMING", "a filled decision lacks one matching fill at a later supplied observation");
     }
 
