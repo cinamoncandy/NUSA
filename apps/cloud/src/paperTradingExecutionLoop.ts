@@ -189,6 +189,13 @@ function reservedWorkingBuyCash(state: PaperAccountState, excludingOrderId?: str
   return round8((state.workingOrders ?? []).reduce((sum, order) =>
     sum + (order.id === excludingOrderId ? 0 : workingBuyCashReservation(order)), 0));
 }
+
+/** Derive position committed by unfinished SELL orders from persisted lifecycle residuals. */
+function reservedWorkingSellQuantity(state: PaperAccountState, market: string, excludingOrderId?: string): number {
+  return round8((state.workingOrders ?? []).reduce((sum, order) =>
+    sum + (order.side === "SELL" && order.market === market && order.id !== excludingOrderId
+      ? order.lifecycle.remainingQuantity : 0), 0));
+}
 export interface PaperAccountRepository { save(state: PaperAccountState): void; loadLatest(): PaperAccountState | undefined; loadHistory?: () => readonly PaperAccountState[]; loadFills?: () => readonly PaperFillRecord[]; clear(): void; startWriterLease?: () => void; close?: () => void; }
 
 /**
@@ -1094,6 +1101,12 @@ export class PaperTradingExecutionLoop {
     if (order.side === "BUY" && reservedWorkingBuyCash(this.state) + workingBuyCashReservation(order) > this.state.cash + 1e-8) {
       return this.result("REJECTED", "insufficient paper cash");
     }
+    if (order.side === "SELL") {
+      const positionQuantity = this.state.positions.find((position) => position.market === order.market)?.quantity ?? 0;
+      if (reservedWorkingSellQuantity(this.state, order.market) + order.lifecycle.remainingQuantity > positionQuantity + 1e-8) {
+        return this.result("REJECTED", "insufficient paper position");
+      }
+    }
     const working = Object.freeze({ ...this.state, workingOrders: Object.freeze([order, ...(this.state.workingOrders ?? [])].slice(0, 1_000)), processedIdempotencyKeys: Object.freeze([validated.idempotencyKey, ...this.state.processedIdempotencyKeys]), updatedAt: context.now });
     try { this.repository?.save(working); } catch (error) { this.lastPersistenceFailure = describePersistenceFailure(error); return this.result("FAILED", "paper account persistence failed"); }
     this.state = working;
@@ -1155,7 +1168,7 @@ export class PaperTradingExecutionLoop {
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
       cash = round8(cash - notional - fee);
     } else {
-      if (fillQuantity > previous.quantity + Number.EPSILON) return this.result("REJECTED", "insufficient paper position");
+      if (fillQuantity > previous.quantity - reservedWorkingSellQuantity(this.state, current.market, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper position");
       const realized = round8((fillPrice - previous.averageEntryPrice) * fillQuantity - fee);
       const nextQuantity = round8(previous.quantity - fillQuantity);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: nextQuantity === 0 ? 0 : previous.averageEntryPrice, realizedPnL: round8(previous.realizedPnL + realized), markPrice: fillPrice };
@@ -1335,7 +1348,7 @@ export class PaperTradingExecutionLoop {
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
       cash = round8(cash - notional - fee);
     } else {
-      if (fillQuantity > previous.quantity + Number.EPSILON) return this.result("REJECTED", "insufficient paper position");
+      if (fillQuantity > previous.quantity - reservedWorkingSellQuantity(this.state, current.market, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper position");
       const realized = round8((fillPrice - previous.averageEntryPrice) * fillQuantity - fee);
       const nextQuantity = round8(previous.quantity - fillQuantity);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: nextQuantity === 0 ? 0 : previous.averageEntryPrice, realizedPnL: round8(previous.realizedPnL + realized), markPrice: fillPrice };
@@ -1516,6 +1529,8 @@ export class PaperTradingExecutionLoop {
         const requestedAmount = quantity * tick.price * (1 + this.feeRate);
         try { guardCashInvestmentAllocation(treasury, [{ id: key, bucket: "SPOT", amount: requestedAmount }], investmentPercent); }
         catch (error) { return this.result("REJECTED", error instanceof Error ? error.message : "cash investment allocation exceeded"); }
+      } else if (side === "SELL" && reservedWorkingSellQuantity(working, tick.market) + quantity > (position?.quantity ?? 0) + 1e-8) {
+        return this.result("REJECTED", "insufficient paper position");
       }
       const candidateProvenance: PaperFillCandidateProvenance | undefined = decision.paperCandidateBinding == null ? undefined : Object.freeze({
         schemaVersion: 1,
