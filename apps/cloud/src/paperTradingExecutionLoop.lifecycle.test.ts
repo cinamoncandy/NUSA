@@ -25,7 +25,55 @@ const limitOrder = (idempotencyKey: string, quantity: number, limitPrice: number
   limitPrice,
 });
 
+const sellLimitOrder = (idempotencyKey: string, quantity: number, limitPrice: number): PersonalPaperOrderCommand => ({
+  ...limitOrder(idempotencyKey, quantity, limitPrice),
+  side: "SELL",
+});
+
 describe("PAPER working-order execution invariants", () => {
+  it("reserves held position across open SELL limits and releases it on cancellation", () => {
+    const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0 });
+    const buy = loop.openLimitOrder(limitOrder("seed-position-0001", 1, 100), context(100));
+    const buyId = buy.state.workingOrders?.[0]?.id;
+    assert.ok(buyId);
+    assert.equal(loop.fillWorkingOrder(buyId, 1, context(100, 1_001)).status, "FILLED");
+
+    const firstSell = loop.openLimitOrder(sellLimitOrder("reserve-sell-first-0001", 0.75, 100), context(100, 1_002));
+    assert.equal(firstSell.status, "WAIT");
+    const firstSellId = firstSell.state.workingOrders?.[0]?.id;
+    assert.ok(firstSellId);
+    const overcommitted = loop.openLimitOrder(sellLimitOrder("reserve-sell-second-0001", 0.5, 100), context(100, 1_003));
+    assert.equal(overcommitted.status, "REJECTED");
+    assert.equal(overcommitted.reason, "insufficient paper position");
+    assert.equal(overcommitted.state.positions.find((position) => position.market === "KRW-BTC")?.quantity, 1);
+
+    assert.equal(loop.cancelWorkingOrder(firstSellId, 1_004).status, "WAIT");
+    assert.equal(loop.openLimitOrder(sellLimitOrder("reserve-sell-second-0001", 0.5, 100), context(100, 1_005)).status, "WAIT");
+  });
+
+  it("reduces SELL position reservation after a partial fill and retains it across restart", () => {
+    let persisted: ReturnType<PaperTradingExecutionLoop["snapshot"]> | undefined;
+    const repository = {
+      save: (state: ReturnType<PaperTradingExecutionLoop["snapshot"]>) => { persisted = state; },
+      loadLatest: () => persisted,
+      clear: () => { persisted = undefined; },
+    };
+    const loop = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0, repository });
+    const buy = loop.openLimitOrder(limitOrder("seed-position-0002", 1, 100), context(100));
+    const buyId = buy.state.workingOrders?.[0]?.id;
+    assert.ok(buyId);
+    assert.equal(loop.fillWorkingOrder(buyId, 1, context(100, 1_001)).status, "FILLED");
+    const sell = loop.openLimitOrder(sellLimitOrder("reserve-sell-partial-0001", 0.75, 100), context(100, 1_002));
+    const sellId = sell.state.workingOrders?.find((order) => order.idempotencyKey === "reserve-sell-partial-0001")?.id;
+    assert.ok(sellId);
+    const partial = loop.fillWorkingOrder(sellId, 0.5, context(100, 1_003));
+    assert.equal(partial.status, "WAIT");
+    assert.equal(partial.state.positions.find((position) => position.market === "KRW-BTC")?.quantity, 0.5);
+
+    const restored = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0, repository });
+    assert.equal(restored.openLimitOrder(sellLimitOrder("reserve-sell-partial-0002", 0.25, 100), context(100, 1_004)).status, "WAIT");
+  });
+
   it("reserves available cash across open BUY limits and releases it on cancellation", () => {
     const loop = new PaperTradingExecutionLoop({ initialCapital: 100, feeRate: 0 });
     const first = loop.openLimitOrder(limitOrder("reserve-first-0001", 0.75, 100), context(100));
