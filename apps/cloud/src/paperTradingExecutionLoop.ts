@@ -1120,7 +1120,10 @@ export class PaperTradingExecutionLoop {
     const eventId = fillEventId?.trim();
     if (eventId != null) {
       const priorEventFill = this.state.fills.find((fill) => fill.id === `fill-event:${eventId}`);
-      if (priorEventFill != null) return Object.freeze({ status: "DUPLICATE", reason: eventId, orders: Object.freeze([]), fills: Object.freeze([priorEventFill]), state: this.state });
+      if (priorEventFill != null) {
+        if (priorEventFill.orderId !== orderId) return this.result("REJECTED", "PAPER_FILL_EVENT_ID_CONFLICT");
+        return Object.freeze({ status: "DUPLICATE", reason: eventId, orders: Object.freeze([]), fills: Object.freeze([priorEventFill]), state: this.state });
+      }
     }
     const workingOrders = [...(this.state.workingOrders ?? [])];
     const index = workingOrders.findIndex((order) => order.id === orderId);
