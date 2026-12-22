@@ -372,9 +372,18 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
   private assertFillLedgerReconcilesState(state: PaperAccountState): void {
     const fills = this.readFillLedgerRows();
     if (fills.length === 0 && state.fills.length === 0) return;
-    const byId = new Map(fills.map((fill) => [fill.id, JSON.stringify(fill)]));
-    for (const fill of state.fills) {
-      if (byId.get(fill.id) !== JSON.stringify(fill)) throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
+    // Account snapshots intentionally retain a bounded newest-first fill window;
+    // it must still be the exact suffix of the append-only canonical ledger. A
+    // subset check plus aggregate PnL reconciliation can miss omitted fills when
+    // their financial effects cancel (for example, same-price buy then sell).
+    const stateFillsInLedgerOrder = [...state.fills].reverse();
+    if (stateFillsInLedgerOrder.length > fills.length || (fills.length > 0 && stateFillsInLedgerOrder.length === 0)) {
+      throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
+    }
+    const ledgerSuffix = fills.slice(fills.length - stateFillsInLedgerOrder.length);
+    if (ledgerSuffix.length !== stateFillsInLedgerOrder.length || ledgerSuffix.some((fill, index) =>
+      JSON.stringify(fill) !== JSON.stringify(stateFillsInLedgerOrder[index]))) {
+      throw new Error("PAPER_FILL_LEDGER_STATE_CONFLICT");
     }
     assertPaperAccountingReconciled({
       initialCapital: state.initialCapital,
@@ -397,9 +406,8 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
       "SELECT COUNT(*) AS count FROM cloud_paper_fill_ledger WHERE account_id = ?"
     ).get(this.accountId) as Record<string, number | bigint>).count);
     if (ledgerCount !== 0) {
-      // Preserve constructor-time fail-closed integrity checks without replaying the
-      // full account-history projection. This validates sequence, identity and checksum
-      // for canonical fill truth while keeping startup work bounded to the fill ledger.
+      // Canonical fills are reconciled against the current account projection by
+      // backfillFillLedgerFromHistory() before the writer lease becomes ready.
       this.readFillLedgerRows();
       return;
     }
