@@ -57,6 +57,11 @@ PAPER_ONLY · `liveAuthority=NONE` · `productionMutationAllowed=false` · `aiAu
 - 지금 서버 응답은 화면용 5종목만 준다. 시안의 "상위 종목 6개, 전체 비중"은 **전 종목 단계(WO D)에서 순위·비중 값을 추가해야** 앱에서 같은 모양이 나온다. 그전에는 5종목 안에서의 순위·비중이다.
 - 시안의 7칸 흐름·기회·위험 한도·순손익은 예시이고 서버 연결이 없다(기존 계약만 사용).
 
+### F. 앱 아이콘과 구현 상태 (12-21 기준, main 반영 완료)
+- 앱 아이콘(소유자 선택 "나"): 음영 점 구체 + 얇은 테두리와 빛 반사 + 60칸 분 눈금. 지금 분과 직전 3칸은 라임 `#C4F54A`, 나머지는 흰색, 배경 `#0B0C0E`. 궤도 고리와 테두리 밖 빛 없음. 기준 모양은 `scripts/nusa-icon-mark.js`(점 760개, YAW .6, TILT .38)이고 안드로이드 벡터·레거시 PNG·`build/*`가 모두 여기서 만들어진다. **실제 폰 마스크(둥근/원형)에서의 모양은 확인하지 못했다.**
+- 앱에 들어간 것: 구체B 개선판(#3676), 홈 시장 구조 패널(#3677), 배경 빛(#3679), Lab 5단계 점 트랙(#3680), 실거래 얼린 구체와 자물쇠(#3681), 기록 타임라인 세로선(#3683). 서버 쪽은 계약(#3670)·읽기 경로(#3671, 기본 꺼짐)·신호 후보(#3686).
+- 아직 안 한 것: 전 종목 순위·비중(WO D), 비용을 넘는 기회 수(별도 연구 필요, 문서 `NUSA_MARKET_STRUCTURE_API_DESIGN.md` §11). 폰에서의 프레임·배터리·모양은 모두 측정하지 못했다.
+
 ### 보관: 구체C (입자 구체, 2026-12-21 오전 기준안 — 대체됨)
 소유자가 구체B를 최종으로 정하면서 **적용하지 않는다.** 입자 색 "중간안"(평소 흰색, 이벤트 때 A안의 절반 세기로 색), 작고 탱탱한 반응(반응 범위 시세 약 31°·멈춤 약 29°·통과 약 37°·체결 약 46°, 스프링 1,500~2,300·감쇠 48)은 구체C를 다시 쓸 때의 값이다. 입자 구체 시안: https://claude.ai/artifact/WVRRPFN3fkE8FkpY5ZFRJX (작은 반응) · https://claude.ai/artifact/A98F5bCsvM4wWHDYbvAAUk (움직임 비교) · https://claude.ai/artifact/Fgd5zGgACk57e42vmVBYYc (패턴 비교) · https://claude.ai/artifact/FFVCsm2cRP37qrSwUDaNvJ (등고선) · https://claude.ai/artifact/FiDnsvADHmheVxG9r4KAHi (파형 띠·격자 물결). 이 중 소유자가 고른 것은 없고 모두 "별로/아닌 듯"이었다. 아래 본문은 당시 기준안 그대로 둔다.
 살아 있는 시안(소유자가 공유해야 다른 사람이 연다): https://claude.ai/artifact/R9heDgkYYC4e1DtdEhRi9L (앱 전체) · https://claude.ai/artifact/QhrsMWtYqhZoSLVddFTdz4 (입자 반응·배치만).
