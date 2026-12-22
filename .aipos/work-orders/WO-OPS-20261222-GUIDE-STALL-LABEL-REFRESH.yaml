@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261222-GUIDE-STALL-LABEL-REFRESH
+title: "Enable guide: the market structure refresh now has its own stall label"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 다음 (follow through on the guide sentence that said the stall label was missing, now that the label is merged)."
+evidence:
+  measured: "PR 3700 is merged: MARKET_STRUCTURE_INGEST is in the event loop work label list and the refresher runs its synchronous part under it. The guide on main still said the label was missing and told the owner that UNATTRIBUTED could not be separated."
+  hypothesis: "Correcting the two sentences lets the owner read a stall caused by the option directly, and states what the label does not cover."
+scope:
+  - docs/operations/market-structure-enable-guide.md
+change: "Replaced the not-visible bullet with the label description, including what lies outside it (waiting for the request and reading the response body), and the watch bullet now says to compare MARKET_STRUCTURE_INGEST counts with the UNATTRIBUTED counts."
+verification: "Documentation only. The label name and its coverage match the merged code (the synchronous sample building, store update and signal count). Not observed on the host: the option is off and the release carrying the code has not been made."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only."
