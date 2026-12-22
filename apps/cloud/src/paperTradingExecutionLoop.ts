@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 29142)
+Total output lines: 1669
+
 import { createHash, randomUUID } from "node:crypto";
 import type { SqliteDatabase } from "../../../packages/storage/src/index";
 import { validatePersonalPaperOrderCommand, type PersonalPaperOrderCommand } from "../../../packages/contracts/src/personalPaperOrderCommand";
@@ -172,6 +175,24 @@ export interface PaperAccountState {
   readonly workingOrders?: readonly PaperWorkingOrderRecord[];
   readonly updatedAt: number;
 }
+
+/** Derive cash committed by unfinished BUY orders so persisted schema-v1 accounts need no migration. */
+function workingBuyCashReservation(order: PaperWorkingOrderRecord): number {
+  if (order.side !== "BUY") return 0;
+  const feeRate = order.executionProfile.feeRate;
+  if (order.executionIntent != null) {
+    const remainingBudget = order.remainingAllocationCapital ?? 0;
+    return round8(remainingBudget + round8(remainingBudget * feeRate));
+  }
+  const remainingNotional = round8(order.lifecycle.remainingQuantity * (order.limitPrice ?? 0));
+  return round8(remainingNotional + round8(remainingNotional * feeRate));
+}
+
+function reservedWorkingBuyCash(state: PaperAccountState, excludingOrderId?: string): number {
+  return round8((state.workingOrders ?? []).reduce((sum, order) =>
+    sum + (order.id === excludingOrderId ? 0 : workingBuyCashReservation(order)), 0));
+}
+
 export interface PaperAccountRepository { save(state: PaperAccountState): void; loadLatest(): PaperAccountState | undefined; loadHistory?: () => readonly PaperAccountState[]; loadFills?: () => readonly PaperFillRecord[]; clear(): void; startWriterLease?: () => void; close?: () => void; }
 
 /**
@@ -668,504 +689,7 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
         const heartbeatAt = Number(row.heartbeat_at_ms);
         const leaseUntil = Number(row.lease_until_ms);
         if (!Number.isSafeInteger(heartbeatAt) || heartbeatAt < 0 || !Number.isSafeInteger(leaseUntil) || leaseUntil < heartbeatAt) throw new Error("PAPER_WRITER_LEASE_CORRUPTED");
-        if (now < heartbeatAt) throw new Error("PAPER_WRITER_CLOCK_REGRESSION");
-        if (now - heartbeatAt > this.maxTakeoverAgeMs) throw new Error("PAPER_WRITER_CLOCK_ANOMALY");
-      }
-      if (row != null && String(row.owner_id) !== this.ownerId && Number(row.lease_until_ms) > now) throw new Error("PAPER_WRITER_ALREADY_ACTIVE");
-      this.db.connection.prepare(`
-        INSERT INTO cloud_paper_writer_leases (account_id, owner_id, lease_until_ms, heartbeat_at_ms) VALUES (?, ?, ?, ?)
-        ON CONFLICT(account_id) DO UPDATE SET owner_id=excluded.owner_id, lease_until_ms=excluded.lease_until_ms, heartbeat_at_ms=excluded.heartbeat_at_ms
-      `).run(this.accountId, this.ownerId, now + this.leaseDurationMs, now);
-    });
-    this.lastObservedNowMs = now;
-  }
-  private heartbeatLease(): void {
-    if (this.closed || this.leaseLost) return;
-    try { this.db.transaction(() => this.assertLeaseHeld()); } catch (error) {
-      this.leaseFailure ??= error;
-      this.leaseLost = true;
-    }
-  }
-  private assertLeaseHeld(): void {
-    if (!this.writerLeaseStarted) throw new Error("PAPER_WRITER_LEASE_NOT_STARTED");
-    if (this.closed || this.leaseLost) throw new Error("PAPER_WRITER_LEASE_LOST", { cause: this.leaseFailure });
-    const now = this.now();
-    if (!Number.isSafeInteger(now) || now < 0) { this.leaseLost = true; const error = new Error("PAPER_WRITER_CLOCK_INVALID"); this.leaseFailure ??= error; throw error; }
-    if (now < this.lastObservedNowMs) { this.leaseLost = true; const error = new Error("PAPER_WRITER_CLOCK_REGRESSION"); this.leaseFailure ??= error; throw error; }
-    if (now - this.lastObservedNowMs > this.maxClockAdvanceMs) { this.leaseLost = true; const error = new Error("PAPER_WRITER_CLOCK_ANOMALY"); this.leaseFailure ??= error; throw error; }
-    const result = this.db.connection.prepare(`UPDATE cloud_paper_writer_leases SET lease_until_ms = ?, heartbeat_at_ms = ? WHERE account_id = ? AND owner_id = ? AND lease_until_ms > ?`).run(now + this.leaseDurationMs, now, this.accountId, this.ownerId, now);
-    if (Number(result.changes) !== 1) {
-      this.leaseLost = true;
-      let code = "PAPER_WRITER_LEASE_RENEWAL_REJECTED";
-      try {
-        const row = this.db.connection.prepare("SELECT owner_id, lease_until_ms FROM cloud_paper_writer_leases WHERE account_id = ?").get(this.accountId) as { owner_id: string; lease_until_ms: number } | undefined;
-        if (row == null) code = "PAPER_WRITER_LEASE_ROW_MISSING";
-        else if (row.owner_id !== this.ownerId) code = "PAPER_WRITER_LEASE_OWNER_MISMATCH";
-        else if (Number.isSafeInteger(row.lease_until_ms) && row.lease_until_ms <= now) code = "PAPER_WRITER_LEASE_EXPIRED";
-      } catch { /* Diagnosis must not mask the rejected renewal or recover authority. */ }
-      this.leaseFailure ??= new Error(code);
-      throw new Error("PAPER_WRITER_LEASE_LOST", { cause: this.leaseFailure });
-    }
-    this.lastObservedNowMs = now;
-  }
-}
-
-function accountChecksum(state: PaperAccountState): string { return createHash("sha256").update(JSON.stringify(state), "utf8").digest("hex"); }
-function validateFillCandidateProvenance(fill: PaperFillRecord): void {
-  const provenance = fill.candidateProvenance;
-  if (provenance == null) return;
-  if (provenance.schemaVersion !== 1 || provenance.source !== "CIO_DECISION_BINDING") throw new Error("paper fill candidate provenance is invalid");
-  if (!Number.isSafeInteger(provenance.decisionAt) || provenance.decisionAt < 0 || provenance.decisionAt > fill.filledAt) throw new Error("paper fill candidate decision time is invalid");
-  validatePaperCandidateExecutionBinding(provenance.binding, provenance.decisionAt);
-}
-function validateRuntimeExecutionCostEvidence(fill: PaperFillRecord): void {
-  const evidence = fill.runtimeExecutionCostEvidence;
-  if (evidence == null) return;
-  if (fill.candidateProvenance == null) throw new Error("paper runtime execution-cost evidence requires candidate provenance");
-  const rebuilt = buildPaperRuntimeExecutionCostEvidence(fill, evidence.quotePrice);
-  if (JSON.stringify(evidence) !== JSON.stringify(rebuilt)) throw new Error("paper runtime execution-cost evidence is invalid");
-}
-function validateObservedExecutionCostAttribution(fill: PaperFillRecord): void {
-  const attribution = fill.executionCostAttribution;
-  if (attribution == null) return;
-  if (attribution.evidenceKind !== "OBSERVED") {
-    if (attribution.source !== "PAPER_EXECUTION_BOUNDARY" || attribution.schemaVersion !== 1 || !attribution.evidenceId.trim() || !SHA256.test(attribution.evidenceFingerprintSha256)) throw new Error("paper modeled execution-cost attribution identity is invalid");
-    if (attribution.candidateId !== canonicalCandidateIdForFill(fill) || attribution.fillPrice !== fill.price || attribution.feeAmount !== fill.fee || ![attribution.quotePrice, attribution.spreadAmount, attribution.slippageAmount].every(Number.isFinite) || attribution.quotePrice <= 0 || attribution.fillPrice <= 0 || attribution.feeAmount < 0 || attribution.spreadAmount < 0 || attribution.slippageAmount < 0) throw new Error("paper modeled execution-cost attribution is invalid");
-    return;
-  }
-  const quoteEvidenceId = attribution.quoteEvidenceId;
-  const quoteFingerprint = attribution.quoteEvidenceFingerprintSha256;
-  const quoteObservedAt = attribution.quoteObservedAt;
-  const quoteBidPrice = attribution.quoteBidPrice;
-  const quoteAskPrice = attribution.quoteAskPrice;
-  if (fill.orderBookQuoteReceipt == null || typeof quoteEvidenceId !== "string" || typeof quoteFingerprint !== "string" || !Number.isSafeInteger(quoteObservedAt) || typeof quoteBidPrice !== "number" || typeof quoteAskPrice !== "number") throw new Error("paper observed execution-cost quote provenance is missing");
-  validatePaperObservedExecutionCostAttribution(fill, {
-    schemaVersion: 1,
-    source: "UPBIT_PUBLIC_ORDERBOOK",
-    market: fill.market,
-    observedAt: fill.orderBookQuoteReceipt.observedAt,
-    bidPrice: fill.orderBookQuoteReceipt.bestBidPrice,
-    askPrice: fill.orderBookQuoteReceipt.bestAskPrice,
-    evidenceId: quoteEvidenceId,
-    evidenceFingerprintSha256: quoteFingerprint,
-    receipt: fill.orderBookQuoteReceipt,
-  }, attribution);
-}
-
-function canonicalCandidateIdForFill(fill: PaperFillRecord): string {
-  const provenance = fill.candidateProvenance;
-  if (provenance == null) throw new Error("paper execution-cost attribution requires candidate provenance");
-  try { return validatePaperCandidateExecutionBinding(provenance.binding, provenance.decisionAt).candidateId; }
-  catch { throw new Error("paper execution-cost attribution candidate provenance is invalid"); }
-}
-
-type PaperAccountingValidationMode = "canonical" | "canonical-or-recognized-legacy";
-function validateState(state: PaperAccountState, accountingMode: PaperAccountingValidationMode = "canonical"): void {
-  if (state.version !== 1) throw new Error("unsupported paper account state version");
-  for (const [name, value] of [["initialCapital", state.initialCapital], ["cash", state.cash], ["equity", state.equity], ["realizedPnL", state.realizedPnL], ["unrealizedPnL", state.unrealizedPnL]] as const) if (!Number.isFinite(value)) throw new Error(`${name} must be finite`);
-  if (state.initialCapital <= 0 || state.cash < 0 || state.equity < 0) throw new Error("paper account balance invariant failed");
-  if (!Number.isSafeInteger(state.updatedAt) || state.updatedAt < 0) throw new Error("paper account updatedAt is invalid");
-  const positionMarkets = new Set<string>();
-  for (const position of state.positions) {
-    if (!position.market.trim() || positionMarkets.has(position.market)) throw new Error("paper position identity is invalid");
-    positionMarkets.add(position.market);
-    finiteNonNegative(position.quantity, "position.quantity"); finiteNonNegative(position.averageEntryPrice, "position.averageEntryPrice"); finiteNonNegative(position.markPrice, "position.markPrice");
-    if (![position.realizedPnL, position.unrealizedPnL].every(Number.isFinite)) throw new Error("paper position PnL is invalid");
-  }
-  const orderIds = new Set<string>();
-  const idempotencyKeys = new Set<string>();
-  for (const order of state.orders) {
-    if (!order.id.trim() || orderIds.has(order.id) || !order.idempotencyKey.trim() || idempotencyKeys.has(order.idempotencyKey) || !order.market.trim() || (order.status !== "FILLED" && order.status !== "CANCELLED")) throw new Error("paper order identity is invalid");
-    orderIds.add(order.id); idempotencyKeys.add(order.idempotencyKey);
-    finiteNonNegative(order.quantity, "paper order quantity"); finiteNonNegative(order.price, "paper order price"); finiteNonNegative(order.fee, "paper order fee");
-    if ((order.status === "FILLED" && order.quantity <= 0) || order.price <= 0 || !Number.isSafeInteger(order.createdAt) || !Number.isSafeInteger(order.filledAt) || order.createdAt < 0 || order.filledAt < order.createdAt) throw new Error("paper order accounting fields are invalid");
-    if (order.requestFingerprint !== undefined && !/^[a-f0-9]{64}$/.test(order.requestFingerprint)) throw new Error("paper order request fingerprint is invalid");
-    if (order.lifecycle !== undefined) {
-      const lifecycle = validatePaperOrderLifecycle(order.lifecycle);
-      if (lifecycle.status !== order.status || lifecycle.filledQuantity !== order.quantity || lifecycle.lastTransitionAt !== order.filledAt) throw new Error("paper order lifecycle reconciliation mismatch");
-      if (order.status === "FILLED" && (lifecycle.requestedQuantity !== order.quantity || lifecycle.remainingQuantity !== 0)) throw new Error("paper filled order lifecycle reconciliation mismatch");
-    }
-    if (order.executionProfile !== undefined) validateExecutionProfile(order.executionProfile);
-  }
-  const workingOrderIds = new Set<string>();
-  const workingIdempotencyKeys = new Set<string>();
-  for (const order of state.workingOrders ?? []) {
-    if (!order.id.trim() || orderIds.has(order.id) || workingOrderIds.has(order.id) || !order.idempotencyKey.trim() || idempotencyKeys.has(order.idempotencyKey) || workingIdempotencyKeys.has(order.idempotencyKey) || !order.market.trim()) throw new Error("paper working order identity is invalid");
-    if (order.orderType !== "MARKET" && order.orderType !== "LIMIT") throw new Error("paper working order type is invalid");
-    if (!Number.isFinite(order.requestedQuantity) || order.requestedQuantity <= 0 || !Number.isSafeInteger(order.createdAt) || order.createdAt < 0 || !SHA256.test(order.requestFingerprint)) throw new Error("paper working order fields are invalid");
-    if (order.orderType === "LIMIT" && (!Number.isFinite(order.limitPrice) || (order.limitPrice ?? 0) <= 0)) throw new Error("paper working limit price is invalid");
-    const lifecycle = validatePaperOrderLifecycle(order.lifecycle);
-    if (lifecycle.requestedQuantity !== order.requestedQuantity || lifecycle.status === "FILLED" || lifecycle.status === "CANCELLED" || lifecycle.status === "REJECTED") throw new Error("paper working order lifecycle is terminal or mismatched");
-    if ((order.executionIntent == null) !== (order.candidateProvenance == null)) throw new Error("paper strategy working-order provenance is incomplete");
-    if (order.executionIntent != null) {
-      const intent = validatePaperExecutionIntent(order.executionIntent);
-      const provenance = order.candidateProvenance!;
-      const binding = validatePaperCandidateExecutionBinding(provenance.binding, provenance.decisionAt);
-      if (order.orderType !== "MARKET" ||
-          order.idempotencyKey !== paperExecutionIntentCommandId(intent) ||
-          order.requestFingerprint !== intent.intentFingerprintSha256 ||
-          order.market !== intent.market ||
-          order.side !== intent.side ||
-          order.requestedQuantity !== intent.quantity ||
-          provenance.source !== "CIO_DECISION_BINDING" ||
-          provenance.decisionAt !== intent.decisionDecidedAt ||
-          binding.candidateId !== intent.candidateId ||
-          binding.bindingFingerprintSha256 !== intent.candidateBindingFingerprintSha256) {
-        throw new Error("paper strategy working-order identity is invalid");
-      }
-      const lastOrderBookObservedAt = order.lastOrderBookObservedAt ?? 0;
-      if (!Number.isSafeInteger(lastOrderBookObservedAt) || lastOrderBookObservedAt < 0 || lastOrderBookObservedAt > state.updatedAt) {
-        throw new Error("paper strategy working-order depth cursor is invalid");
-      }
-      if (intent.side === "BUY") {
-        if (typeof order.remainingAllocationCapital !== "number" || !Number.isFinite(order.remainingAllocationCapital) || order.remainingAllocationCapital < 0 ||
-            order.remainingAllocationCapital > intent.allocationCapital + 1e-8) {
-          throw new Error("paper strategy working-order residual budget is invalid");
-        }
-      } else if (order.remainingAllocationCapital !== null) {
-        throw new Error("paper strategy SELL working-order budget must be null");
-      }
-    } else if (order.remainingAllocationCapital !== undefined || order.lastOrderBookObservedAt !== undefined) {
-      throw new Error("manual paper working order cannot carry strategy execution state");
-    }
-    workingOrderIds.add(order.id); workingIdempotencyKeys.add(order.idempotencyKey);
-  }
-  const fillIds = new Set<string>();
-  const fillsByOrder = new Map<string, PaperFillRecord[]>();
-  const workingById = new Map((state.workingOrders ?? []).map((order) => [order.id, order] as const));
-  const terminalById = new Map(state.orders.map((order) => [order.id, order] as const));
-  const knownOrderIds = new Set([...orderIds, ...workingOrderIds]);
-  for (const fill of state.fills) {
-    if (!fill.id.trim() || fillIds.has(fill.id) || !knownOrderIds.has(fill.orderId) || !fill.market.trim()) throw new Error("paper fill identity is invalid");
-    fillIds.add(fill.id);
-    const grouped = fillsByOrder.get(fill.orderId) ?? [];
-    grouped.push(fill);
-    fillsByOrder.set(fill.orderId, grouped);
-    finiteNonNegative(fill.quantity, "paper fill quantity"); finiteNonNegative(fill.price, "paper fill price"); finiteNonNegative(fill.fee, "paper fill fee");
-    if (fill.quantity <= 0 || fill.price <= 0 || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0) throw new Error("paper fill accounting fields are invalid");
-    if (fill.orderBookQuoteReceipt != null) {
-      try { validatePaperOrderBookQuoteReceipt(fill.orderBookQuoteReceipt, fill.market, fill.filledAt, 5_000); }
-      catch (error) { throw new Error(`paper fill order-book quote receipt is invalid: ${error instanceof Error ? error.message : "unknown error"}`); }
-    }
-    validateFillCandidateProvenance(fill);
-    let intent: PaperExecutionIntent | undefined;
-    if (fill.executionIntent != null) {
-      intent = validatePaperExecutionIntent(fill.executionIntent);
-      if (intent.market !== fill.market || intent.side !== fill.side) throw new Error("paper fill execution intent mismatch");
-      if (fill.candidateProvenance == null ||
-          intent.candidateId !== fill.candidateProvenance.binding.candidateId ||
-          intent.candidateBindingFingerprintSha256 !== fill.candidateProvenance.binding.bindingFingerprintSha256) {
-        throw new Error("paper fill execution intent provenance mismatch");
-      }
-    }
-    const parent = workingById.get(fill.orderId) ?? terminalById.get(fill.orderId);
-    if (fill.orderBookExecutionReceipt != null) {
-      if (fill.orderBookQuoteReceipt == null) throw new Error("paper depth execution requires order-book quote receipt");
-      const workingIntentMatch = intent != null && parent?.lifecycle?.requestedQuantity === intent.quantity;
-      try {
-        validatePaperOrderBookExecutionReceipt(fill.orderBookExecutionReceipt, {
-          market: fill.market,
-          side: fill.side,
-          filledQuantity: fill.quantity,
-          fillPrice: fill.price,
-          quoteReceipt: fill.orderBookQuoteReceipt,
-          ...(workingIntentMatch ? { allowPartial: true } : intent == null ? {} : { intentQuantity: intent.quantity }),
-          ...(workingIntentMatch || intent?.side !== "BUY" ? {} : { allocationCapital: intent.allocationCapital }),
-        });
-      } catch (error) {
-        throw new Error(`paper fill order-book execution receipt is invalid: ${error instanceof Error ? error.message : "unknown error"}`);
-      }
-    } else if (intent != null && intent.quantity !== fill.quantity) {
-      if (parent?.lifecycle?.requestedQuantity !== intent.quantity ||
-          parent.executionProfile?.fingerprintSha256 !== fill.executionProfileFingerprintSha256 ||
-          fill.executionEngineVersion !== parent.executionProfile?.engineVersion) {
-        throw new Error("paper fill execution intent mismatch");
-      }
-    }
-    validateRuntimeExecutionCostEvidence(fill);
-    validateObservedExecutionCostAttribution(fill);
-  }
-  for (const order of state.orders) {
-    const fills = fillsByOrder.get(order.id) ?? [];
-    const quantity = round8(fills.reduce((sum, fill) => sum + fill.quantity, 0));
-    const fee = round8(fills.reduce((sum, fill) => sum + fill.fee, 0));
-    const notional = fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0);
-    const averagePrice = quantity > 0 ? round8(notional / quantity) : 0;
-    const lastFilledAt = fills.reduce((latest, fill) => Math.max(latest, fill.filledAt), 0);
-    const fillShapeMismatch = fills.some((fill) => fill.market !== order.market || fill.side !== order.side) || quantity !== order.quantity || fee !== order.fee;
-    if (order.status === "FILLED") {
-      if (fills.length === 0 || fillShapeMismatch || averagePrice !== order.price || lastFilledAt !== order.filledAt) throw new Error("paper order/fill reconciliation mismatch");
-    } else if (fillShapeMismatch || (fills.length > 0 && (averagePrice !== order.price || lastFilledAt > order.filledAt))) {
-      throw new Error("paper cancelled order/fill reconciliation mismatch");
-    }
-  }
-  for (const order of state.workingOrders ?? []) {
-    const fills = fillsByOrder.get(order.id) ?? [];
-    const quantity = round8(fills.reduce((sum, fill) => sum + fill.quantity, 0));
-    if (quantity !== order.lifecycle.filledQuantity || fills.some((fill) => fill.market !== order.market || fill.side !== order.side)) throw new Error("paper working order/fill reconciliation mismatch");
-    if (order.executionIntent != null) {
-      const intent = validatePaperExecutionIntent(order.executionIntent);
-      if (intent.side === "BUY") {
-        const cumulativeGross = round8(fills.reduce((sum, fill) => sum + fill.quantity * fill.price, 0));
-        const expectedRemaining = round8(Math.max(0, intent.allocationCapital - cumulativeGross));
-        if (order.remainingAllocationCapital !== expectedRemaining) throw new Error("paper strategy working-order residual budget mismatch");
-      }
-      const latestConsumedDepthAt = fills.reduce((latest, fill) => Math.max(latest, fill.orderBookQuoteReceipt?.observedAt ?? 0), 0);
-      if ((order.lastOrderBookObservedAt ?? 0) < latestConsumedDepthAt) throw new Error("paper strategy working-order depth cursor mismatch");
-    }
-  }
-  if (state.processedIdempotencyKeys.some((key) => !key.trim()) || new Set(state.processedIdempotencyKeys).size !== state.processedIdempotencyKeys.length || state.orders.some((order) => !state.processedIdempotencyKeys.includes(order.idempotencyKey)) || (state.workingOrders ?? []).some((order) => !state.processedIdempotencyKeys.includes(order.idempotencyKey))) throw new Error("paper idempotency ledger mismatch");
-  // Strict accounting replay is valid only while the bounded order history still represents
-  // every processed execution identity. Open/cancelled orders may legitimately have zero fills,
-  // and one order may have multiple partial fills, so fill-count equality is not a valid gate.
-  const representedIdempotencyKeys = new Set([
-    ...state.orders.map((order) => order.idempotencyKey),
-    ...(state.workingOrders ?? []).map((order) => order.idempotencyKey)
-  ]);
-  const completeExecutionHistory =
-    state.processedIdempotencyKeys.length > 0
-    && representedIdempotencyKeys.size === state.processedIdempotencyKeys.length
-    && state.processedIdempotencyKeys.every((key) => representedIdempotencyKeys.has(key));
-  if (completeExecutionHistory) {
-    const accountingInput = {
-      initialCapital: state.initialCapital,
-      fills: [...state.fills].reverse(),
-      cash: state.cash,
-      realizedPnL: state.realizedPnL,
-      positions: state.positions
-    };
-    try {
-      assertPaperAccountingReconciled(accountingInput);
-    } catch (error) {
-      if (accountingMode !== "canonical-or-recognized-legacy" ||
-          !(error instanceof Error) ||
-          error.message !== "PAPER_LEDGER_RECONCILIATION_REQUIRED") {
-        throw error;
-      }
-      assertRecognizedLegacyPaperAccountingV1(accountingInput);
-    }
-  }
-  const expectedEquity = round8(state.cash + state.positions.reduce((sum, position) => sum + position.quantity * position.markPrice, 0));
-  const expectedUnrealized = round8(state.positions.reduce((sum, position) => sum + position.unrealizedPnL, 0));
-  if (state.equity !== expectedEquity || state.unrealizedPnL !== expectedUnrealized) throw new Error("paper account projection mismatch");
-}
-
-function manualCommandFingerprint(command: PersonalPaperOrderCommand): string {
-  const canonical = JSON.stringify({
-    schemaVersion: command.schemaVersion,
-    authority: command.authority,
-    productionMutationAllowed: command.productionMutationAllowed,
-    idempotencyKey: command.idempotencyKey,
-    market: command.market.trim().toUpperCase(),
-    side: command.side,
-    orderType: command.orderType,
-    quantity: command.quantity,
-    limitPrice: command.limitPrice ?? null
-  });
-  return createHash("sha256").update(canonical, "utf8").digest("hex");
-}
-
-export interface PaperExecutionTick {
-  readonly now: number;
-  readonly market: string;
-  readonly price: number;
-  readonly quantity?: number;
-  /** Planned portfolio state used by the canonical production boundary. */
-  readonly portfolio?: PortfolioPlan;
-  /** Immutable PortfolioPlan-derived execution intent. Raw simulator callers may omit it. */
-  readonly executionIntent?: PaperExecutionIntent;
-  readonly observedAt: number;
-  readonly mode: MobileDashboardApiInput["mode"];
-  readonly killSwitchActive: boolean;
-  readonly tradingAllowed: boolean;
-  readonly overallHealth: MobileDashboardApiInput["overallHealth"];
-  readonly decisions: readonly CioDecision[];
-  readonly investmentPercent?: number;
-  readonly observedQuote?: PaperObservedExecutionQuote;
-}
-export interface PaperManualOrderContext {
-  readonly now: number;
-  readonly marketPrice: number;
-  readonly observedAt: number;
-  readonly mode: MobileDashboardApiInput["mode"];
-  readonly killSwitchActive: boolean;
-  readonly tradingAllowed: boolean;
-  readonly overallHealth: MobileDashboardApiInput["overallHealth"];
-}
-export interface PaperExecutionResult {
-  readonly status: "FILLED" | "WAIT" | "BLOCKED" | "REJECTED" | "DUPLICATE" | "FAILED";
-  readonly reason?: string;
-  readonly orders: readonly PaperOrderRecord[];
-  readonly fills: readonly PaperFillRecord[];
-  readonly state: PaperAccountState;
-  readonly risk?: Readonly<{ readonly status: "ALLOW" | "REJECT" | "HALT"; readonly reasonCodes: readonly string[] }>;
-}
-export interface PaperExecutionSafetyState { readonly openP0: boolean; }
-export interface PaperTradingExecutionLoopOptions {
-  readonly initialCapital: number;
-  readonly feeRate?: number;
-  readonly slippageBps?: number;
-  readonly spreadBps?: number;
-  readonly maxFillRatio?: number;
-  readonly latencyTicks?: number;
-  readonly staleWindowMs?: number;
-  readonly repository?: PaperAccountRepository;
-  readonly restoredState?: PaperAccountState;
-  readonly readP0State?: () => PaperExecutionSafetyState;
-}
-
-export class PaperTradingExecutionLoop {
-  private state: PaperAccountState;
-  private lastPersistenceFailure: string | null = null;
-
-  /** Why the most recent PAPER account save failed (see describePersistenceFailure), or null when none has failed. Diagnostic only. */
-  public persistenceFailureDetail(): string | null { return this.lastPersistenceFailure; }
-
-  private readonly feeRate: number;
-  private readonly executionProfile: PaperExecutionProfile;
-  private readonly staleWindowMs: number;
-  private readonly repository?: PaperAccountRepository;
-  private readonly readP0State?: () => PaperExecutionSafetyState;
-
-  public constructor(options: PaperTradingExecutionLoopOptions) {
-    if (!Number.isFinite(options.initialCapital) || options.initialCapital <= 0) throw new Error("paper initial capital must be positive");
-    this.feeRate = options.feeRate ?? 0.0005;
-    this.executionProfile = buildExecutionProfile({ feeRate: this.feeRate, slippageBps: options.slippageBps ?? 0, spreadBps: options.spreadBps ?? 0, maxFillRatio: options.maxFillRatio ?? 1, latencyTicks: options.latencyTicks ?? 0 });
-    this.staleWindowMs = options.staleWindowMs ?? 30_000;
-    if (!Number.isFinite(this.feeRate) || this.feeRate < 0) throw new Error("paper fee rate must be non-negative");
-    if (!Number.isSafeInteger(this.staleWindowMs) || this.staleWindowMs < 1_000) throw new Error("paper stale window is invalid");
-    this.repository = options.repository;
-    this.readP0State = options.readP0State;
-    const restored = options.restoredState ?? this.repository?.loadLatest();
-    this.state = restored == null ? initialState(options.initialCapital) : restored;
-    if (Math.abs(this.state.initialCapital - options.initialCapital) > Number.EPSILON) throw new Error("paper initial capital mismatch");
-    validateState(this.state);
-  }
-
-  public snapshot(): PaperAccountState { return this.state; }
-
-  public openLimitOrder(command: PersonalPaperOrderCommand, context: PaperManualOrderContext): PaperExecutionResult {
-    let validated: PersonalPaperOrderCommand;
-    try { validated = validatePersonalPaperOrderCommand(command); } catch { return this.result("FAILED", "invalid PAPER order command"); }
-    if (validated.orderType !== "LIMIT") return this.result("REJECTED", "PAPER_WORKING_ORDER_REQUIRES_LIMIT");
-    const gate = this.executionGate(context);
-    if (gate != null) return this.result("BLOCKED", gate);
-    const fingerprint = manualCommandFingerprint(validated);
-    const priorFilled = this.state.orders.find((order) => order.idempotencyKey === validated.idempotencyKey);
-    const priorWorking = (this.state.workingOrders ?? []).find((order) => order.idempotencyKey === validated.idempotencyKey);
-    if (priorFilled != null || priorWorking != null) {
-      const priorFingerprint = priorFilled?.requestFingerprint ?? priorWorking?.requestFingerprint;
-      return this.result(priorFingerprint === fingerprint ? "DUPLICATE" : "REJECTED", priorFingerprint === fingerprint ? validated.idempotencyKey : "PAPER_IDEMPOTENCY_CONFLICT");
-    }
-    const id = createHash("sha256").update(validated.idempotencyKey, "utf8").digest("hex").slice(0, 24);
-    let lifecycle = createPaperOrderLifecycle(validated.quantity, context.now);
-    lifecycle = transitionPaperOrderLifecycle(lifecycle, "ACCEPTED", context.now);
-    lifecycle = transitionPaperOrderLifecycle(lifecycle, "OPEN", context.now);
-    const order: PaperWorkingOrderRecord = Object.freeze({
-      id, idempotencyKey: validated.idempotencyKey, market: validated.market, side: validated.side,
-      orderType: "LIMIT", requestedQuantity: validated.quantity, limitPrice: validated.limitPrice,
-      createdAt: context.now, requestFingerprint: fingerprint, lifecycle, executionProfile: this.executionProfile, observedTicks: 0,
-    });
-    const working = Object.freeze({ ...this.state, workingOrders: Object.freeze([order, ...(this.state.workingOrders ?? [])].slice(0, 1_000)), processedIdempotencyKeys: Object.freeze([validated.idempotencyKey, ...this.state.processedIdempotencyKeys]), updatedAt: context.now });
-    try { this.repository?.save(working); } catch (error) { this.lastPersistenceFailure = describePersistenceFailure(error); return this.result("FAILED", "paper account persistence failed"); }
-    this.state = working;
-    return Object.freeze({ status: "WAIT", reason: "PAPER_LIMIT_OPEN", orders: Object.freeze([]), fills: Object.freeze([]), state: this.state });
-  }
-
-  public fillWorkingOrder(orderId: string, fillQuantity: number, context: PaperManualOrderContext, fillEventId?: string): PaperExecutionResult {
-    const gate = this.executionGate(context);
-    if (gate != null) return this.result("BLOCKED", gate);
-    if (!orderId.trim() || !Number.isFinite(fillQuantity) || fillQuantity <= 0 || (fillEventId !== undefined && !fillEventId.trim())) return this.result("FAILED", "invalid PAPER working fill request");
-    const eventId = fillEventId?.trim();
-    if (eventId != null) {
-      const priorEventFill = this.state.fills.find((fill) => fill.id === `fill-event:${eventId}`);
-      if (priorEventFill != null) return Object.freeze({ status: "DUPLICATE", reason: eventId, orders: Object.freeze([]), fills: Object.freeze([priorEventFill]), state: this.state });
-    }
-    const workingOrders = [...(this.state.workingOrders ?? [])];
-    const index = workingOrders.findIndex((order) => order.id === orderId);
-    if (index < 0) return this.result("REJECTED", "PAPER_WORKING_ORDER_NOT_FOUND");
-    let current = workingOrders[index]!;
-    if (current.executionIntent != null || current.candidateProvenance != null) return this.result("REJECTED", "PAPER_STRATEGY_WORKING_ORDER_AUTOMATIC_ONLY");
-    const observedTicks = (current.observedTicks ?? 0) + 1;
-    if (observedTicks <= current.executionProfile.latencyTicks) {
-      current = Object.freeze({ ...current, observedTicks });
-      workingOrders[index] = current;
-      const next = Object.freeze({ ...this.state, workingOrders: Object.freeze(workingOrders), updatedAt: context.now });
-      try { this.repository?.save(next); } catch (error) { this.lastPersistenceFailure = describePersistenceFailure(error); return this.result("FAILED", "paper account persistence failed"); }
-      this.state = next;
-      return this.result("WAIT", `PAPER_EXECUTION_LATENCY:${observedTicks}/${current.executionProfile.latencyTicks}`);
-    }
-    if (current.observedTicks !== observedTicks) {
-      current = Object.freeze({ ...current, observedTicks });
-      workingOrders[index] = current;
-    }
-    if (current.market !== current.market.trim().toUpperCase()) return this.result("REJECTED", "paper working order market is invalid");
-    const marketable = current.side === "BUY" ? context.marketPrice <= (current.limitPrice ?? 0) : context.marketPrice >= (current.limitPrice ?? Number.POSITIVE_INFINITY);
-    if (!marketable) return this.result("WAIT", "PAPER_LIMIT_NOT_MARKETABLE");
-    if (fillQuantity > current.lifecycle.remainingQuantity) return this.result("REJECTED", "fill quantity exceeds remaining quantity");
-    const modeled = deterministicFill(current.executionProfile, current.side, Math.min(fillQuantity, current.lifecycle.remainingQuantity), context.marketPrice, current.requestedQuantity);
-    fillQuantity = modeled.quantity;
-    const fillPrice = modeled.price;
-    if (current.orderType === "LIMIT") {
-      const limitPrice = current.limitPrice!;
-      const modeledPriceBreachesLimit = current.side === "BUY" ? fillPrice > limitPrice : fillPrice < limitPrice;
-      if (modeledPriceBreachesLimit) return this.result("WAIT", "PAPER_LIMIT_MODELED_PRICE_OUTSIDE_LIMIT");
-    }
-
-    const fee = round8(fillQuantity * fillPrice * current.executionProfile.feeRate);
-    const positions = this.state.positions.map((item) => ({ ...item }));
-    const positionIndex = positions.findIndex((item) => item.market === current.market);
-    const previous = positionIndex < 0 ? { market: current.market, quantity: 0, averageEntryPrice: 0, realizedPnL: 0, unrealizedPnL: 0, markPrice: fillPrice } : positions[positionIndex]!;
-    let cash = this.state.cash;
-    let realizedPnL = this.state.realizedPnL;
-    let position: PaperAccountPosition;
-    const notional = round8(fillQuantity * fillPrice);
-    if (current.side === "BUY") {
-      if (notional + fee > cash) return this.result("REJECTED", "insufficient paper cash");
-      const nextQuantity = round8(previous.quantity + fillQuantity);
-      const costBasis = toScaledLedgerAmount(previous.averageEntryPrice * previous.quantity + notional + fee);
-      position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
-      cash = round8(cash - notional - fee);
-    } else {
-      if (fillQuantity > previous.quantity + Number.EPSILON) return this.result("REJECTED", "insufficient paper position");
-      const realized = round8((fillPrice - previous.averageEntryPrice) * fillQuantity - fee);
-      const nextQuantity = round8(previous.quantity - fillQuantity);
-      position = { ...previous, quantity: nextQuantity, averageEntryPrice: nextQuantity === 0 ? 0 : previous.averageEntryPrice, realizedPnL: round8(previous.realizedPnL + realized), markPrice: fillPrice };
-      realizedPnL = round8(realizedPnL + realized);
-      cash = round8(cash + notional - fee);
-    }
-    if (positionIndex < 0) positions.push(position); else positions[positionIndex] = position;
-
-    const terminal = Math.abs(fillQuantity - current.lifecycle.remainingQuantity) <= Number.EPSILON;
-    let lifecycle: PaperOrderLifecycleState;
-    try { lifecycle = transitionPaperOrderLifecycle(current.lifecycle, terminal ? "FILLED" : "PARTIALLY_FILLED", context.now, fillQuantity); }
-    catch (error) { return this.result("REJECTED", error instanceof Error ? error.message : "paper working fill rejected"); }
-    const priorFills = this.state.fills.filter((fill) => fill.orderId === current.id);
-    const fill: PaperFillRecord = Object.freeze({ id: eventId == null ? `fill:${current.id}:${priorFills.length + 1}` : `fill-event:${eventId}`, orderId: current.id, market: current.market, side: current.side, quantity: fillQuantity, price: fillPrice, fee, filledAt: context.now, executionProfileFingerprintSha256: current.executionProfile.fingerprintSha256, executionEngineVersion: current.executionProfile.engineVersion });
-    // Working-order fills are reconciliation state, not telemetry. Never truncate them independently of their order.
-    const fills = Object.freeze([fill, ...this.state.fills]);
-
-    let orders = this.state.orders;
-    if (terminal) {
-      workingOrders.splice(index, 1);
-      const orderFills = [...priorFills, fill];
-      const totalQuantity = round8(orderFills.reduce((sum, item) => sum + item.quantity, 0));
-      const totalFee = round8(orderFills.reduce((sum, item) => sum + item.fee, 0));
-      const averagePrice = round8(orderFills.reduce((sum, item) => sum + item.quantity * item.price, 0) / totalQuantity);
-      const completed: PaperOrderRecord = Object.freeze({ id: current.id, idempotencyKey: current.idempotencyKey, market: current.market, side: current.side, quantity: totalQuantity, price: averagePrice, fee: totalFee, status: "FILLED", createdAt: current.createdAt, filledAt: context.now, requestFingerprint: current.requestFingerprint, lifecycle, executionProfile: current.executionProfile });
-      orders = Object.freeze([completed, ...orders].slice(0, 1_000));
-    } else {
-      workingOrders[index] = Object.freeze({ ...current, lifecycle });
-    }
-    let next: PaperAccountState = Object.freeze({ ...this.state, cash, realizedPnL, positions: Object.freeze(positions), orders, fills, workingOrders: Object.freeze(workingOrders), updatedAt: context.now });
-    next = markToMarket(next, current.market, context.marketPrice, context.now);
-    try { this.repository?.save(next); } catch (error) { this.lastPersistenceFailure = describePersistenceFailure(error); return this.result("FAILED", "paper account persistence failed"); }
-    this.state = next;
-    return Object.freeze({ status: terminal ? "FILLED" : "WAIT", reason: terminal ? "PAPER_LIMIT_FILLED" : "PAPER_LIMIT_PARTIALLY_FILLED", orders: terminal ? Object.freeze([orders[0]!]) : Object.freeze([]), fills: Object.freeze([fill]), state: this.state });
-  }
-
-  public advanceStrategyWorkingOrder(orderId: string, tick: PaperExecutionTick): PaperExecutionResult {
-    const gate = this.executionGate({ now: tick.now, marketPrice: tick.price, observedAt: tick.observedAt, mode: tick.mode, killSwitchActive: tick.killSwitchActive, tradingAllowed: tick.tradingAllowed, overallHealth: tick.overallHealth });
+        if (now < heartbeatAt) thr…9142 tokens truncated…executionGate({ now: tick.now, marketPrice: tick.price, observedAt: tick.observedAt, mode: tick.mode, killSwitchActive: tick.killSwitchActive, tradingAllowed: tick.tradingAllowed, overallHealth: tick.overallHealth });
     if (gate != null) return this.result(gate === "invalid tick" ? "FAILED" : "BLOCKED", gate);
     const workingOrders = [...(this.state.workingOrders ?? [])];
     const index = workingOrders.findIndex((order) => order.id === orderId);
@@ -1301,7 +825,7 @@ export class PaperTradingExecutionLoop {
     let position: PaperAccountPosition;
     const notional = round8(fillQuantity * fillPrice);
     if (current.side === "BUY") {
-      if (notional + fee > cash) return this.result("REJECTED", "insufficient paper cash");
+      if (notional + fee > cash - reservedWorkingBuyCash(this.state, current.id) + 1e-8) return this.result("REJECTED", "insufficient paper cash");
       const nextQuantity = round8(previous.quantity + fillQuantity);
       const costBasis = toScaledLedgerAmount(previous.averageEntryPrice * previous.quantity + notional + fee);
       position = { ...previous, quantity: nextQuantity, averageEntryPrice: divideRound8(costBasis * LEDGER_ROUND_SCALE, toScaledLedgerAmount(nextQuantity)), markPrice: fillPrice };
@@ -1483,7 +1007,8 @@ export class PaperTradingExecutionLoop {
       if (quantity <= 0) return this.result("REJECTED", decision.action === "SELL" ? "insufficient paper position" : "decision allocation is zero");
       const side = decision.action === "BUY" ? "BUY" : "SELL";
       if (side === "BUY") {
-        const treasury = { totalAssets: working.cash, tradingCapital: working.cash, reserveCapital: 0, pendingDepositCapital: 0, reservations: [], reservedWithdrawalCapital: 0, deployableCapital: working.cash, activeReservations: [] };
+        const availableCash = Math.max(0, working.cash - reservedWorkingBuyCash(working));
+        const treasury = { totalAssets: availableCash, tradingCapital: availableCash, reserveCapital: 0, pendingDepositCapital: 0, reservations: [], reservedWithdrawalCapital: 0, deployableCapital: availableCash, activeReservations: [] };
         const requestedAmount = quantity * tick.price * (1 + this.feeRate);
         try { guardCashInvestmentAllocation(treasury, [{ id: key, bucket: "SPOT", amount: requestedAmount }], investmentPercent); }
         catch (error) { return this.result("REJECTED", error instanceof Error ? error.message : "cash investment allocation exceeded"); }
@@ -1517,6 +1042,9 @@ export class PaperTradingExecutionLoop {
           remainingAllocationCapital: side === "BUY" ? canonicalExecutionIntent.allocationCapital : null,
           lastOrderBookObservedAt: 0,
         });
+        if (side === "BUY" && reservedWorkingBuyCash(working) + workingBuyCashReservation(strategyWorking) > working.cash + 1e-8) {
+          return this.result("REJECTED", "insufficient paper cash");
+        }
         let opened: PaperAccountState = Object.freeze({
           ...working,
           workingOrders: Object.freeze([strategyWorking, ...(working.workingOrders ?? [])].slice(0, 1_000)),
