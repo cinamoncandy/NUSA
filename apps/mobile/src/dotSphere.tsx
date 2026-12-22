@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { calmPalette, latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -82,7 +82,6 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
     const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
     const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
-    const back: { x: number; y: number }[] = [];
     // Front dots are drawn in DOT_SHADE_STEPS batches, brighter and larger where the light falls (구체B refinement, owner 2026-12-21).
     const groups: { x: number; y: number }[][] = Array.from({ length: DOT_SHADE_STEPS }, () => []);
     const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
@@ -97,7 +96,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       const sc = animate ? scanLight(q.ry, seconds) : 0;
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
-      if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
+      if (q.z < 0) return; // the icon shows the front face only
       if (rise > 0 && (i % 3) !== 0) { lit.push({ x: q.x, y: q.y, r: (1.1 + 0.9 * rise) * q.k, a: (0.35 + 0.55 * rise) * q.z, c: hOrder >= hDecision ? calmPalette.order : latticePalette.ice }); return; }
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
       groups[shadeStep(dotShade(q).brightness)]!.push({ x: q.x, y: q.y });
@@ -145,19 +144,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
     }
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
-    // Quiet detail (구체B mock): five faint parallels on the front face and a little dust on a loose shell turning the other way.
-    const parallels = Skia.Path.Make();
-    for (const lat of DOT_LATITUDES) {
-      let on = false;
-      for (const v of parallelPoints(lat)) {
-        const pq = project(v, yaw, cx, cy, S);
-        if (pq.z < 0) { on = false; continue; }
-        if (on) parallels.lineTo(pq.x, pq.y); else parallels.moveTo(pq.x, pq.y);
-        on = true;
-      }
-    }
-    const dust = DOT_DUST.map((v) => project(v, -yaw * 0.6, cx, cy, S)).filter((pq) => pq.z > -0.2).map((pq) => ({ x: pq.x, y: pq.y }));
-    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds, parallels, dust };
+    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, animate, relief]);
 
@@ -181,9 +168,6 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={live ? 0.22 : 0.12} />
       <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={live ? 0.42 : 0.2} />
       {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}
-      {scene.dust.length > 0 ? <Points points={scene.dust} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={spherePalette.dotFront} opacity={0.22} /> : null}
-      <Path path={scene.parallels} style="stroke" strokeWidth={0.6} color={spherePalette.white} opacity={0.07} />
-      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
       {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.4)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
