@@ -2,6 +2,7 @@
 
 const STRATEGIES = new Set(["M0", "M1", "M2", "M3"]);
 const MIN_UNIVERSE = 20;
+const HOUR_MS = 3_600_000;
 
 function finite(value) { return Number.isFinite(value); }
 function compareMarket(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
@@ -18,7 +19,8 @@ function insufficient(reasonCode) {
 
 function validateRequest(request) {
   if (!request || !STRATEGIES.has(request.strategy)) return "INVALID_STRATEGY";
-  if (!Number.isSafeInteger(request.decisionAt) || request.decisionAt <= 0 || request.decisionAt % 3_600_000 !== 0) return "INVALID_DECISION_TIME";
+  if (!Number.isSafeInteger(request.decisionAt) || request.decisionAt <= 0) return "INVALID_DECISION_TIME";
+  const decisionHour = Math.floor(request.decisionAt / HOUR_MS) * HOUR_MS;
   if (request.universeComplete !== true) return "UNIVERSE_NOT_COMPLETE";
   if (!Array.isArray(request.universeMarkets) || !Array.isArray(request.rows)) return "UNIVERSE_INPUT_MISSING";
   if (request.universeMarkets.length < MIN_UNIVERSE) return "UNIVERSE_BELOW_MINIMUM";
@@ -32,7 +34,7 @@ function validateRequest(request) {
     if (!expected.includes(row.market)) return "MARKET_ROW_OUTSIDE_UNIVERSE";
     if (row.complete !== true) return "INCOMPLETE_MARKET_FEATURES";
     if (!Number.isSafeInteger(row.featureEndAt) || row.featureEndAt > request.decisionAt) return "FUTURE_FEATURE_INPUT";
-    if (row.featureEndAt !== request.decisionAt) return "STALE_FEATURE_INPUT";
+    if (row.featureEndAt !== decisionHour) return "STALE_FEATURE_INPUT";
     if (!Number.isSafeInteger(row.featureAvailableAt) || row.featureAvailableAt > request.decisionAt) return "FUTURE_FEATURE_AVAILABILITY";
     if (row.featureAvailableAt < row.featureEndAt) return "FEATURE_AVAILABLE_BEFORE_END";
     rows.set(row.market, row);
@@ -79,9 +81,10 @@ function candidatesFor(strategy, rows) {
   }
   if (!requiredFinite(rows, ["return60m", "turnover24hKrw"]) || rows.some((row) => row.turnover24hKrw <= 0)) return null;
   const benchmark = median(rows.map((row) => row.return60m));
-  const strength = rankPercentiles(rows.filter((row) => row.return60m > benchmark), (row) => row.return60m - benchmark);
-  const liquidity = rankPercentiles(rows.filter((row) => row.return60m > benchmark), (row) => Math.log(row.turnover24hKrw));
-  return rows.filter((row) => row.return60m > benchmark).map((row) => ({
+  const eligible = rows.filter((row) => row.return60m > 0 && row.return60m > benchmark);
+  const strength = rankPercentiles(eligible, (row) => row.return60m - benchmark);
+  const liquidity = rankPercentiles(eligible, (row) => Math.log(row.turnover24hKrw));
+  return eligible.map((row) => ({
     market: row.market,
     score: (strength.get(row.market) + liquidity.get(row.market)) / 2,
   }));

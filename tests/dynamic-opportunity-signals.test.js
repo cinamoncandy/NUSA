@@ -6,11 +6,11 @@ const { rankDynamicOpportunity } = require("../scripts/alpha-lab/dynamic-opportu
 
 const decisionAt = Date.parse("2026-12-15T12:00:00Z");
 const markets = Array.from({ length: 20 }, (_, i) => `KRW-${String(i).padStart(3, "0")}`);
-function row(market, values = {}) {
-  return { market, complete: true, featureEndAt: decisionAt, featureAvailableAt: decisionAt, return60m: -0.01, ...values };
+function row(market, values = {}, featureEndAt = decisionAt, featureAvailableAt = featureEndAt) {
+  return { market, complete: true, featureEndAt, featureAvailableAt, return60m: -0.01, ...values };
 }
-function request(strategy, rows) {
-  return { strategy, decisionAt, universeMarkets: markets, rows, universeComplete: true };
+function request(strategy, rows, at = decisionAt) {
+  return { strategy, decisionAt: at, universeMarkets: markets, rows, universeComplete: true };
 }
 
 test("M0 ranks positive 60-minute momentum and abstains when all returns are nonpositive", () => {
@@ -47,6 +47,28 @@ test("M3 liquidity percentile can change the selected market when relative stren
     turnover24hKrw: i === 18 ? 100 : i === 19 ? 10_000 : 500,
   }));
   assert.equal(rankDynamicOpportunity(request("M3", rows)).selectedMarket, markets[19]);
+});
+
+test("M3 abstains when the whole universe has negative absolute returns", () => {
+  const rows = markets.map((m, i) => row(m, { return60m: -0.20 + i * 0.005, turnover24hKrw: 1_000 + i }));
+  const out = rankDynamicOpportunity(request("M3", rows));
+  assert.equal(out.status, "NO_ELIGIBLE_OPPORTUNITY");
+  assert.equal(out.selectedMarket, null);
+});
+
+test("M0 accepts a feature that arrives 1 ms after the hour when decision time follows availability", () => {
+  const decisionTime = decisionAt + 1;
+  const rows = markets.map((m, i) => row(m, { return60m: i === 3 ? 0.04 : -0.01 }, decisionAt, decisionTime));
+  const out = rankDynamicOpportunity(request("M0", rows, decisionTime));
+  assert.equal(out.status, "CANDIDATE_SELECTED");
+  assert.equal(out.selectedMarket, markets[3]);
+  assert.equal(out.decisionAt, decisionTime);
+});
+
+test("features from the previous hour are stale after the next hourly bucket begins", () => {
+  const nextHourDecisionAt = decisionAt + 3_600_000;
+  const rows = markets.map((m) => row(m, { return60m: 0.01 }, decisionAt, decisionAt + 1));
+  assert.equal(rankDynamicOpportunity(request("M0", rows, nextHourDecisionAt)).reasonCode, "STALE_FEATURE_INPUT");
 });
 
 test("ranker fails closed on incomplete universe, duplicate rows, and future feature availability", () => {
