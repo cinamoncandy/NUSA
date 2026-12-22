@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261222-RECORD-OWNER-DECISIONS
+title: "Record the owner decisions of 2026-12-22 in the market structure enable guide"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 다 추천대로 결정해 (decide the open items according to the recommendations)."
+evidence:
+  measured: "The server release e87f1b4d is DEPLOYED (release verdict, 2026-12-22 07:06 UTC). The Android app 1.0.1026 (source 42019bc4) was distributed through Firebase and published to the release (2026-12-22 07:48 UTC), with matching hashes and the same source in the provenance and the Firebase evidence. 224 of 269 event loop stalls in 26 hours fell in the 10 minute buckets of the three release backup windows, 238 of 269 overlapped I/O wait. The release was superseded twice by a moving main (PROTECTED_MAIN_MOVED) and succeeded the third time with no pending merges."
+  hypothesis: "Writing the decisions next to the procedure they govern keeps the host option, the release timing rule and the recorder policy from being re-decided or contradicted later."
+scope:
+  - docs/operations/market-structure-enable-guide.md
+change: "New section 8 of the guide records six decisions: the server option is turned on, observe only, by the owner; no release for at least 24 hours after turning it on, and the comparison excludes release backup windows; the backup I/O cap stays at 16 MiB/s; a release rule (quiet main, fresh SHA, finished CI); the Alpha Lab cohort 1 recorder stays fail-closed until QUANT finalizes S2-S4 and records the receipt; the signal candidate line stays, and the zero passed strategies wording from the cost basis design is not implemented yet because no Alpha Lab pass count is wired into the app."
+verification: "Documentation only. Numbers come from the 2026-12-22 read-only host check, the release run logs and the release asset provenance read in this session. The stop rule thresholds in section 6 are still proposals, not measured limits."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed. The decisions do not change the host; the owner turns the option on at the host."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only: no host, option, configuration or receipt change."
