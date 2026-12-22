@@ -36,6 +36,8 @@ export type MarketStructureViewState =
       readonly estimate: boolean;
       readonly series: readonly MarketStructureSeriesPoint[];
       readonly top: readonly MarketStructureTopRow[];
+      /** Signal candidates (CIO BUY on a fresh ticker, cost NOT checked), or null when the server does not report them. */
+      readonly signals: { readonly evaluated: number; readonly candidates: number; readonly top: string | null } | null;
       /** Stable keys of the grains (one per market and minute, or per trade) present in this snapshot. */
       readonly grainKeys: readonly string[];
     };
@@ -54,6 +56,7 @@ export function marketStructureViewState(result: MarketStructureLoadResult | nul
     estimate: snapshot.basis === "TICKER_DELTA_ESTIMATE",
     series: buildSeries(snapshot),
     top: buildTop(snapshot),
+    signals: snapshot.signals == null ? null : Object.freeze({ evaluated: snapshot.signals.evaluated, candidates: snapshot.signals.candidates, top: snapshot.signals.top }),
     grainKeys: buildGrainKeys(snapshot),
   });
 }
@@ -142,4 +145,15 @@ export function buildMarketStructureChart(series: readonly MarketStructureSeries
     current.push({ x, y });
   });
   return Object.freeze({ runs: Object.freeze(runs.map((run) => Object.freeze(run))), maxKrw, baselineY, nowX: n === 0 ? null : n <= 1 ? width / 2 : width });
+}
+
+/**
+ * One calm line for the signal candidates. It never says "기회" or "비용을 넘은": the server only counts markets the CIO rule rates BUY on one
+ * public ticker reading, with no spread, slippage or fee check. Null when the server reports nothing.
+ */
+export function signalCandidatesLine(signals: { readonly evaluated: number; readonly candidates: number; readonly top: string | null } | null): string | null {
+  if (signals == null) return null;
+  if (signals.evaluated === 0) return "신호를 계산할 수 있는 종목이 아직 없어요";
+  const top = signals.top == null ? "" : ` · 1순위 ${signals.top.replace(/^KRW-/, "")}`;
+  return `신호 후보 ${signals.candidates}개 / ${signals.evaluated}종목 · 비용 검증 전${top}`;
 }

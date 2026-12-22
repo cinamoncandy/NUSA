@@ -1,9 +1,12 @@
 current_core_trailing_exit_20261216:
   work_order: WO-CORE-20261216-TRAILING-EXIT-CONTRACT
-  status: IN_PROGRESS
+  status: COMPLETED
   priority: P0
   branch: codex/wo-core-20261216-research-trailing-exit
-  base_sha: a593930d5199be68d2fd72650995f5551577b171
+  implementation_head: dd2281ef9b838a5b30b2f0e6cfc62169cdd6b0ec
+  merge_commit: 6831764fa8ee14f889016b468c0c90487466aeac
+  exact_head_ci: 50808488382
+  independent_review: APPROVED
   scope: "Add causal TRAILING_STOP and validate TIMEOUT in the research-only Core Strategy DSL/backtest/optimizer."
   safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED_PRODUCTION_INTEGRATION_PROHIBITED
-  next: "Run exact-head CI on the latest-main integration and keep the draft pending independent review."
+  next: "No remaining code work; research-only and production-integration prohibited."

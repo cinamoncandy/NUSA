@@ -1,8 +1,10 @@
 import {
   MARKET_STRUCTURE_MINUTE_MS,
   type MarketStructureGrain,
+  type MarketStructureSignals,
   type MarketStructureSnapshot,
 } from "../../../packages/contracts/src/marketStructure";
+import { evaluateSignalCandidates } from "./marketStructureSignals";
 import { MARKET_STRUCTURE_WINDOW_MINUTES, marketStructureMinuteSize } from "../../../packages/contracts/src/marketStructureBuilder";
 
 /** Screen-only display set: top 5 by 24h traded value, fixed once per Korean day. It never touches research or trading markets. */
@@ -34,6 +36,7 @@ export class MarketStructureTickerStore {
   private readonly minutes = new Map<string, Map<number, number>>();
   private display: { readonly ids: readonly string[]; readonly day: number } | undefined;
   private lastIngestAtMs: number | undefined;
+  private signals: MarketStructureSignals | undefined;
 
   static koreanDay(nowMs: number): number { return Math.floor((nowMs + KST_OFFSET_MS) / DAY_MS); }
 
@@ -64,6 +67,9 @@ export class MarketStructureTickerStore {
     }
     if (valid.length > 0) this.lastIngestAtMs = nowMs;
   }
+
+  /** Signal candidates of the latest successful fetch; null clears them (e.g. the rule could not run). */
+  setSignals(signals: MarketStructureSignals | null): void { this.signals = signals ?? undefined; }
 
   displayMarkets(): readonly string[] { return this.display?.ids ?? []; }
   asOfMs(): number | undefined { return this.lastIngestAtMs; }
@@ -97,7 +103,7 @@ export class MarketStructureTickerStore {
     });
     grains.sort((a, b) => a.agoMs - b.agoMs || a.m - b.m);
     const complete = minutes.every((minute) => minute.valuesKrw.every((value) => value !== null));
-    return { schemaVersion: 1, asOfMs, windowMinutes, status: complete ? "OK" : "PARTIAL", basis: "TICKER_DELTA_ESTIMATE", markets, minutes, grains };
+    return { schemaVersion: 1, asOfMs, windowMinutes, status: complete ? "OK" : "PARTIAL", basis: "TICKER_DELTA_ESTIMATE", markets, minutes, grains, ...(this.signals === undefined ? {} : { signals: this.signals }) };
   }
 }
 
@@ -166,6 +172,7 @@ export class MarketStructureRefresher {
       }
       if (samples.length === 0) { this.fail += 1; this.code = "BAD_PAYLOAD"; return; }
       this.store.ingest(samples, startedAt);
+      this.store.setSignals(evaluateSignalCandidates(payload, startedAt));
       this.ok += 1;
       this.code = "NONE";
     } catch {
