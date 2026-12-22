@@ -1,0 +1,12 @@
+current_research_eval_fill_consumer_20261221:
+  work_order: WO-CORE-20261221-RESEARCH-EVAL-FILL-CONSUMER
+  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  branch: codex/wo-2009-backtest-evaluator-fill-contract
+  base_sha: d1bfda08481479fdba8d7886a263d65eef5be7b8
+  source: ISSUE_2009_AND_WO_CORE_20261214_BACKTEST_FILL_TIMING_CONTRACT
+  finding: "Cloud rejected valid Core NEXT_OBSERVATION_CLOSE_V1 fills because it compared the signal timestamp to the data-through timestamp and ignored execution/fill correlation."
+  change: "Cloud now requires each FILLED decision to consume one distinct matching fill at a supplied observation strictly after data-through. Duplicate decision signals, duplicate fills, unmatched fills, missing evidence, and mismatched timestamps or side fail closed."
+  independent_finding: "The original length-plus-lookup check allowed duplicate decisions to reuse one fill while another unique fill remained unconsumed. Added explicit matched-signal uniqueness and set-cardinality validation."
+  validation: "Targeted TypeScript compilation of Cloud evaluator/coordinator/composition/orchestrator/candidate promotion, mobile Core timing, and storage sources PASS. Evaluator, Core timing, research composition, and orchestrator tests 72/72 PASS with TMPDIR=/tmp, including duplicate-decision reuse regression. Repository portability, strict AIPOS YAML, and diff checks pass. Exact-head CI and independent review remain pending on the corrected PR head. Full workspace tsc remains unavailable because unrelated mobile React dependencies are absent from the local install."
+  next: "PR #3668 remains Draft. Corrected changes are committed locally; exact-head CI and renewed non-author review must pass before marking ready. Do not merge, activate, deploy, or change authority."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

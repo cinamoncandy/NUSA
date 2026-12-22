@@ -897,3 +897,35 @@ test("/health tells apart a closed learning loop that is not wired, not started,
     assert.equal(runtime.closedLearningLoopState, undefined);
   }
 });
+
+test("/health publishes the market structure refresher as counts, one fixed code and times only, and withdraws anything else", async () => {
+  let refresh = { okCount: 5, failCount: 2, lastDurationMs: 480, lastErrorCode: "RATE_LIMITED", lastSuccessAt: 1_950 };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, marketStructureRefresh: refresh }) }, async (handle) => {
+    const read = async () => JSON.parse((await request(handle.port, "/health")).body).runtime.marketStructureRefresh;
+    assert.deepEqual(await read(), { okCount: 5, failCount: 2, lastDurationMs: 480, lastErrorCode: "RATE_LIMITED", lastSuccessAt: 1_950 });
+    refresh = { okCount: 0, failCount: 0, lastDurationMs: null, lastErrorCode: "NONE", lastSuccessAt: null };
+    assert.deepEqual(await read(), { okCount: 0, failCount: 0, lastDurationMs: null, lastErrorCode: "NONE", lastSuccessAt: null });
+    // A free-text code, a negative or fractional count, or a non-object is withdrawn, never passed through.
+    for (const bad of [{ ...refresh, lastErrorCode: "https://api.upbit.com/v1/ticker secret" }, { ...refresh, okCount: -1 }, { ...refresh, failCount: 1.5 }, "private", 7]) {
+      refresh = bad;
+      assert.equal(await read(), undefined);
+    }
+    refresh = { okCount: 1, failCount: 0, lastDurationMs: -5, lastErrorCode: "NONE", lastSuccessAt: "x", extra: "private detail" };
+    const out = await read();
+    assert.equal(out.lastDurationMs, null);
+    assert.equal(out.lastSuccessAt, null);
+    assert.doesNotMatch(JSON.stringify(out), /private detail|extra/);
+  }, 42590);
+});
+
+test("/health has no market structure refresher key when the option is off", async () => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(Object.prototype.hasOwnProperty.call(body.runtime, "marketStructureRefresh"), false);
+  }, 42591);
+});
+
+test("source pin: the runtime publishes the refresher only when the option created it, from its own diagnostics and store time", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps", "cloud", "src", "runtime.ts"), "utf8");
+  assert.match(src, /\.\.\.\(marketStructureRefresher === undefined \|\| marketStructureStore === undefined \? \{\} : \{ marketStructureRefresh: Object\.freeze\(\{ \.\.\.marketStructureRefresher\.diagnostics\(\), lastSuccessAt: marketStructureStore\.asOfMs\(\) \?\? null \}\) \}\)/);
+});

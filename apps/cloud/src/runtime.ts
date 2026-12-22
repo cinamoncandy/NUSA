@@ -1089,7 +1089,7 @@ export function startCloudRuntime(
 
   // Optional and OFF by default: one public GET per minute for the screen-only market structure projection. Read-only, no authority.
   const marketStructureStore = env.NUSA_MARKET_STRUCTURE === "1" ? new MarketStructureTickerStore() : undefined;
-  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore);
+  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore, undefined, undefined, undefined, workTracker);
   const handle = startCloudDashboardServer({
     port: config.port,
     // The PAPER loop runs off a persistent ticker subscription, so its liveness is only visible
@@ -1115,6 +1115,7 @@ export function startCloudRuntime(
       ...(heartbeat.lastPaperDecisionOutcome === null ? {} : { lastPaperDecisionOutcome: heartbeat.lastPaperDecisionOutcome }),
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
+      ...(marketStructureRefresher === undefined || marketStructureStore === undefined ? {} : { marketStructureRefresh: Object.freeze({ ...marketStructureRefresher.diagnostics(), lastSuccessAt: marketStructureStore.asOfMs() ?? null }) }),
       ...stallMonitor.snapshot(),
       eventLoopWorkTimings: workTracker.workTimings(),
       processPause: processPauseObserver.snapshot(),

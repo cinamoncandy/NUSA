@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const EXPECTED_PAPER_ADAPTER_BLOB = "18cb299e398c004f3ef6c41517e5dd97cfe1aba3";
+const EXPECTED_PAPER_ADAPTER_BLOB = "34b2ea31e6c94923bd0dc46de7972c4510189417";
 
 function gitBlobSha(content: string): string {
   // Git stores this repository's TypeScript sources with LF. Windows checkout may materialize
@@ -31,7 +31,7 @@ describe("PAPER_ADAPTER exact-source re-qualification evidence", () => {
     assert.match(source, /paper fill execution intent provenance mismatch/);
     assert.match(source, /paperExecutionIntentCommandId\(canonicalExecutionIntent\)/);
     assert.match(source, /cloud_paper_fill_ledger/);
-    assert.match(source, /appendFillLedgerRows\(state\.fills\)/);
+    assert.match(source, /appendFillLedgerRows\(\[\.\.\.state\.fills\]\.reverse\(\)\)/);
     assert.match(source, /assertFillLedgerReconcilesState\(state\)/);
     assert.match(source, /PAPER_FILL_LEDGER_CONFLICT/);
     assert.match(source, /PAPER_FILL_LEDGER_CHECKSUM_MISMATCH/);

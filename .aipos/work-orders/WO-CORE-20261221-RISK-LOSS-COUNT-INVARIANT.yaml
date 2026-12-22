@@ -1,0 +1,50 @@
+id: WO-CORE-20261221-RISK-LOSS-COUNT-INVARIANT
+title: Fail closed on malformed consecutive-loss count inputs
+status: IN_PROGRESS
+priority: P0
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 4b10972880941e2b805feb4396612edf4c30cae9
+branch: WO-CORE-20261221-RISK-LOSS-COUNT-INVARIANT
+authority_impact: risk-safety-gate
+owner_authorization: "OWNER's 2026-12-21 NUSA core instruction: select an unowned core engine defect and implement the smallest fix with regression evidence; no threshold or authority changes."
+related_issue: 2575
+objective: "Reject malformed consecutive-loss session counts and configured limits at the canonical independent risk gateway instead of treating them as valid numeric state."
+finding:
+  file: packages/core/src/independentRiskGateway.ts
+  function: isStructurallyValid
+  reproduction: "On main 4b109728, consecutiveLossCount=-1 or 1.5 passes structural validation and evaluatePreTradeRisk returns ALLOW for an otherwise healthy request."
+scope:
+  - "Require sessionState.consecutiveLossCount to be a non-negative safe integer."
+  - "Require maxConsecutiveLosses to be a non-negative safe integer."
+  - "Return the existing INVALID_REQUEST/HALT result for malformed values."
+  - "Add deterministic regression cases for negative, fractional, and unsafe integer state and negative/fractional limit values."
+exclusions:
+  - "Do not change the loss threshold, trading-day boundary, valid request behavior, risk policy, or any PAPER execution path."
+  - "Do not add authority, persistence, LIVE, order, or deployment behavior."
+acceptance:
+  - "Malformed count or loss limit produces HALT with INVALID_REQUEST."
+  - "Valid non-negative integer counts and limits retain existing behavior."
+  - "Focused independent-risk gateway, coverage, and fail-closed property tests pass."
+  - "Exact-head CI passes and a non-author review is recorded before the PR is marked ready."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "TypeScript compile of apps/desktop/src/risk/independentRiskGateway.ts and its Core dependencies."
+  - "node --test tests/independent-risk-gateway.test.js tests/independent-risk-gateway-coverage.test.js tests/independent-risk-gateway-fail-closed-property.test.js"
+  - "pnpm run preflight"
+  - "git diff --check"
+local_validation:
+  reproduced_before_fix: "PASS: on main 4b109728, consecutiveLossCount=-1 and 1.5 each returned ALLOW for the healthy baseline request."
+  focused_tests: "PASS: 24/24 independent-risk gateway, reason-code coverage, and fail-closed property tests."
+  typescript: "PASS: targeted strict TypeScript compile for the desktop adapter and packages/core gateway."
+  preflight: "PASS: runtime, repository portability, platform-independent tests, Android release contract, and strict AIPOS YAML. The pnpm wrapper rejected a temporary external node_modules symlink; components were run directly without installing dependencies."
+  diff_check: PASS
+exact_head_ci: PENDING
+independent_review: PENDING
+next: "Commit and push this WO branch, then verify exact-head CI. A non-author review remains required before the draft is marked ready."
