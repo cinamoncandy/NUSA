@@ -891,6 +891,10 @@ function validateState(state: PaperAccountState, accountingMode: PaperAccounting
       }
     }
     const parent = workingById.get(fill.orderId) ?? terminalById.get(fill.orderId);
+    if (parent?.executionProfile != null) {
+      const expectedFee = round8(fill.quantity * fill.price * parent.executionProfile.feeRate);
+      if (fill.fee !== expectedFee) throw new Error("paper fill fee/execution profile mismatch");
+    }
     if (fill.orderBookExecutionReceipt != null) {
       if (fill.orderBookQuoteReceipt == null) throw new Error("paper depth execution requires order-book quote receipt");
       const workingIntentMatch = intent != null && parent?.lifecycle?.requestedQuantity === intent.quantity;
