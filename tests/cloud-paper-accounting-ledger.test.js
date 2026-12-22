@@ -74,6 +74,13 @@ test("PAPER accounting fails closed on insufficient cash and position", () => {
   ]), /PAPER_LEDGER_INSUFFICIENT_POSITION/);
 });
 
+test("PAPER accounting rejects a sell fee that would make cash negative", () => {
+  assert.throws(() => projectPaperAccounting(1, [
+    fill("fill:buy", "buy", "BUY", 0.1, 10, 0, 1000),
+    fill("fill:sell", "sell", "SELL", 0.1, 10, 2, 1001)
+  ]), /PAPER_LEDGER_INSUFFICIENT_CASH/);
+});
+
 test("PAPER accounting fingerprint detects event mutation", () => {
   const original = projectPaperAccounting(1000, [
     fill("fill:a", "a", "BUY", 1, 100, 1, 1000)
