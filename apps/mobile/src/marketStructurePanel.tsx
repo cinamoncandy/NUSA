@@ -5,7 +5,7 @@ import { GlassPanel, PanelLabel } from "./aiKit";
 import { calmColors } from "./uiKitModel";
 import { readableFont, spherePalette } from "./designSystem";
 import { loadMarketStructure, type MarketStructureLoadResult } from "./marketStructureClient";
-import { buildMarketStructureChart, formatKrwShort, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
+import { buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 const REFRESH_MS = 60_000;
@@ -59,12 +59,9 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
     </GlassPanel>;
   }
   const signalLine = signalCandidatesLine(state.signals);
-  const notes: string[] = [];
-  if (state.estimate) notes.push("분당 값은 하루 누적 거래대금의 차이로 계산한 추정이에요");
-  if (state.partial) notes.push("일부 구간은 아직 기록이 없어요");
-  if (state.stale) notes.push("마지막 갱신이 3분을 넘었어요");
+  const notes = marketStructureNotes(state);
   const maxRow = state.top[0]?.valueKrw ?? 0;
-  const label = `시장 구조. 분당 거래대금 선 그래프${chart == null ? "" : `, 최대 ${formatKrwShort(chart.maxKrw) ?? "알 수 없음"}`}. 상위 종목 ${state.top.map((r) => r.id.replace(/^KRW-/, "")).join(", ") || "없음"}`;
+  const label = marketStructureAccessibilityLabel(state, chart);
   return <GlassPanel style={styles.panel} testID="market-structure-panel">
     <View accessible accessibilityLabel={label}>
       <PanelLabel left="시장 구조" right={state.estimate ? "추정 · 공개 시세" : "공개 시세"} />
@@ -73,12 +70,12 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
         {chart == null || paths == null ? null : <Canvas style={{ width, height: CHART_HEIGHT }} pointerEvents="none">
           <Path path={paths.area} color={calmColors.text} opacity={state.stale ? 0.05 : 0.1} />
           <Path path={paths.line} style="stroke" strokeWidth={1.4} strokeCap="round" strokeJoin="round" color={calmColors.text} opacity={state.stale ? 0.4 : 0.85} />
-          {chart.nowX == null ? null : <Circle cx={Math.min(chart.nowX, width - 3)} cy={chart.runs[chart.runs.length - 1]?.[chart.runs[chart.runs.length - 1]!.length - 1]?.y ?? chart.baselineY} r={3} color={spherePalette.lime} opacity={state.stale ? 0.4 : 1} />}
+          {chart.nowX == null || chart.nowY == null ? null : <Circle cx={Math.min(chart.nowX, width - 3)} cy={chart.nowY} r={3} color={spherePalette.lime} opacity={state.stale ? 0.4 : 1} />}
         </Canvas>}
       </View>
-      <Text style={styles.axis}>{chart == null ? "" : `최대 ${formatKrwShort(chart.maxKrw) ?? "알 수 없음"} · 오른쪽 끝이 지금`}</Text>
+      <Text style={styles.axis} testID="market-structure-axis">{marketStructureAxisText(chart)}</Text>
       <Text style={[styles.title, styles.titleGap]}>거래대금 상위 종목</Text>
-      {state.top.length === 0 ? <Text style={styles.note}>아직 거래가 기록된 종목이 없어요.</Text> : state.top.map((row, index) => <View key={row.id} style={styles.row} testID={`market-structure-top-${index}`}>
+      {state.top.length === 0 ? <Text style={styles.note} testID="market-structure-top-empty">{marketStructureEmptyTopText(state)}</Text> : state.top.map((row, index) => <View key={row.id} style={styles.row} testID={`market-structure-top-${index}`}>
         <Text style={styles.rank}>{index + 1}</Text>
         <Text style={styles.name} numberOfLines={1}>{row.id.replace(/^KRW-/, "")}</Text>
         <View style={styles.barTrack}><View style={[styles.barFill, { width: `${Math.max(3, Math.round((row.valueKrw / (maxRow || 1)) * 100))}%` }]} /></View>
@@ -103,5 +100,6 @@ const styles = StyleSheet.create({
   name: { width: 64, color: calmColors.text, fontSize: readableFont(13), fontWeight: "600" },
   barTrack: { flex: 1, height: 5, borderRadius: 3, backgroundColor: calmColors.line, overflow: "hidden" },
   barFill: { height: 5, borderRadius: 3, backgroundColor: calmColors.text, opacity: 0.8 },
-  value: { color: calmColors.muted, fontSize: readableFont(12), fontVariant: ["tabular-nums"], minWidth: 96, textAlign: "right" },
+  // flexShrink 0: at a large font scale the bar gives way, the digits are never cut off with an ellipsis.
+  value: { color: calmColors.muted, fontSize: readableFont(12), fontVariant: ["tabular-nums"], minWidth: 96, flexShrink: 0, textAlign: "right" },
 });
