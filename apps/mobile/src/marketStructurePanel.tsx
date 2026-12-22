@@ -5,7 +5,7 @@ import { GlassPanel, PanelLabel } from "./aiKit";
 import { calmColors } from "./uiKitModel";
 import { readableFont, spherePalette } from "./designSystem";
 import { loadMarketStructure, type MarketStructureLoadResult } from "./marketStructureClient";
-import { buildMarketStructureChart, formatKrwShort, marketStructureViewState } from "./marketStructureModel";
+import { buildMarketStructureChart, formatKrwShort, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 const REFRESH_MS = 60_000;
@@ -58,6 +58,7 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
       <Text style={styles.note}>{state.reason}</Text>
     </GlassPanel>;
   }
+  const signalLine = signalCandidatesLine(state.signals);
   const notes: string[] = [];
   if (state.estimate) notes.push("분당 값은 하루 누적 거래대금의 차이로 계산한 추정이에요");
   if (state.partial) notes.push("일부 구간은 아직 기록이 없어요");
@@ -83,6 +84,7 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
         <View style={styles.barTrack}><View style={[styles.barFill, { width: `${Math.max(3, Math.round((row.valueKrw / (maxRow || 1)) * 100))}%` }]} /></View>
         <Text style={styles.value} numberOfLines={1}>{formatKrwShort(row.valueKrw) ?? "-"} · {(row.share * 100).toFixed(1)}%</Text>
       </View>)}
+      {signalLine == null ? null : <Text style={[styles.note, styles.signal]} testID="market-structure-signals">{signalLine}</Text>}
       {notes.length === 0 ? null : <Text style={styles.note}>{notes.join(" · ")}</Text>}
     </View>
   </GlassPanel>;
@@ -94,6 +96,7 @@ const styles = StyleSheet.create({
   titleGap: { marginTop: 16 },
   chartBox: { width: "100%", height: CHART_HEIGHT, marginTop: 8 },
   axis: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 2 },
+  signal: { color: calmColors.text },
   note: { color: calmColors.muted, fontSize: readableFont(12), lineHeight: 18, marginTop: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, minHeight: 24 },
   rank: { width: 14, color: calmColors.muted, fontSize: readableFont(12), fontVariant: ["tabular-nums"] },
