@@ -56,15 +56,26 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     }
     if (this.lastTimestamp !== undefined && (
       context.previousTickTimestamp !== this.lastTimestamp || tick.market !== this.lastMarket ||
+      context.previousTickPrice !== this.acceptedCloses.at(-1) ||
       context.prices.length < this.acceptedCloses.length ||
       !this.acceptedCloses.every((price, index) => context.prices[context.prices.length - this.acceptedCloses.length + index] === price)
     )) {
       return { type: "HOLD", reason: "incomplete-or-misaligned-market-history", confidence: 0, timestamp: tick.timestamp };
     }
+    if (this.lastTimestamp === undefined && context.previousTickTimestamp === undefined && context.prices.length > 0) {
+      // Restored price-only context cannot prove that this tick follows its history.
+      // Drop this observation from V1 state and wait for a timestamp-bound successor.
+      return { type: "HOLD", reason: "warming-up", confidence: 0, timestamp: tick.timestamp };
+    }
     if (this.lastTimestamp === undefined && context.previousTickTimestamp !== undefined) {
       // The engine has prior history but this strategy instance has no matching
-      // timestamped state (for example after restart). Do not infer continuity from
-      // StrategyContext.prices, whose values carry no timestamps.
+      // timestamped state (for example after restart). Bind the new sequence to its
+      // engine-provided predecessor, then warm up without importing opaque history.
+      if (!Number.isSafeInteger(context.previousTickTimestamp) || context.previousTickTimestamp < 0 ||
+          context.previousTickTimestamp >= tick.timestamp || !Number.isFinite(context.previousTickPrice) ||
+          context.previousTickPrice! <= 0 || context.prices.at(-1) !== context.previousTickPrice) {
+        return { type: "HOLD", reason: "incomplete-or-misaligned-market-history", confidence: 0, timestamp: tick.timestamp };
+      }
       this.acceptedCloses.length = 0;
       this.previousPosition = undefined;
       this.lastMarket = tick.market;

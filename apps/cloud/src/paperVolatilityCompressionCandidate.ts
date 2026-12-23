@@ -31,6 +31,7 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
   if (market !== undefined && !requestedMarket) return undefined;
   const prices: (readonly [number, number])[] = [];
   let inferredMarket: string | undefined;
+  let previousChartObservedAt: number | undefined;
   for (const item of observations) {
     if (item == null || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() ||
         !["MACRO", "NEWS", "CHART", "ONCHAIN", "ETF", "FUNDING", "OI", "RISK"].includes(item.source) ||
@@ -50,9 +51,9 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
       if (inferredMarket !== undefined && inferredMarket !== itemMarket) return undefined;
       inferredMarket = itemMarket;
     }
+    if (previousChartObservedAt !== undefined && item.observedAt <= previousChartObservedAt) return undefined;
+    previousChartObservedAt = item.observedAt;
     if (item.observedAt > now || item.expiresAt < now) continue;
-    const previous = prices.at(-1);
-    if (previous && item.observedAt <= previous[0]) return undefined;
     prices.push(Object.freeze([item.observedAt, item.price!] as const));
   }
   return Object.freeze(prices);
