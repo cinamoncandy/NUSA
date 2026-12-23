@@ -200,7 +200,7 @@ test("volatility compression rejects null and out-of-order ticks and keeps the s
   );
   strategy.onTick({ market: "KRW-BTC", price: 100, timestamp: 20_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
   assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 19_999 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "stale-or-out-of-order-tick");
-  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 20_000, previousTickPrice: 100 }).reason, "warming-up");
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 20_000, previousTickPrice: 100, previousTickMarket: "KRW-BTC" }).reason, "warming-up");
   const untrustedHistory = Array.from({ length: 40 }, (_, index) => index % 2 === 0 ? 90 : 110);
   assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
     { market: "KRW-BTC", price: 200, timestamp: 30_000 },
@@ -217,6 +217,15 @@ test("volatility compression rejects null and out-of-order ticks and keeps the s
     { market: "KRW-ETH", price: 101, timestamp: 40_001 },
     { market: "KRW-ETH", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000 },
   ).reason, "incomplete-or-misaligned-market-history", "one strategy instance cannot mix market histories");
+  const restarted = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  assert.equal(restarted.onTick(
+    { market: "KRW-BTC", price: 101, timestamp: 39_999 },
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000, previousTickPrice: 100, previousTickMarket: "KRW-BTC" },
+  ).reason, "incomplete-or-misaligned-market-history", "a restart cannot seed state from a tick older than its predecessor");
+  assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
+    { market: "KRW-BTC", price: 101, timestamp: 40_001 },
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000, previousTickPrice: 100, previousTickMarket: "KRW-ETH" },
+  ).reason, "incomplete-or-misaligned-market-history", "a restart cannot bind its sequence to another market");
 
   const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
   const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);

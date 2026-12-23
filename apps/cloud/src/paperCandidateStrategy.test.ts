@@ -41,7 +41,12 @@ function vcbBinding(spec: PaperCandidateStrategySpec): PaperCandidateExecutionBi
 }
 
 function evaluatePaperCandidateStrategy(spec: PaperCandidateStrategySpec, rows: readonly IntelligenceObservation[], now: number, market?: string, bars?: readonly (readonly [number, number])[]) {
-  return evaluatePaperCandidateStrategyWithV1(spec, rows, now, market, bars, spec.familyId === "volatility-compression-breakout" ? vcbBinding(spec) : undefined, market);
+  const chartRows = rows.filter((item) => item.source === "CHART");
+  const mixedChartMarkets = market !== undefined && chartRows.some((item) => item.market?.trim().toUpperCase() !== market.trim().toUpperCase());
+  const completedBars = bars ?? (spec.familyId === "volatility-compression-breakout"
+    ? chartRows.map((item) => [item.observedAt, item.price!] as const)
+    : undefined);
+  return evaluatePaperCandidateStrategyWithV1(spec, rows, now, market, completedBars, spec.familyId === "volatility-compression-breakout" ? vcbBinding(spec) : undefined, mixedChartMarkets ? "MIXED" : market);
 }
 
 describe("PAPER candidate strategy semantics", () => {
@@ -166,7 +171,8 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC").action, "WAIT");
     const stale = { ...vcbBinding(vcbSpec), candidateStrategy: { ...vcbSpec, codeSha: "e".repeat(40) } } as PaperCandidateExecutionBinding;
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, stale).action, "WAIT");
-    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec)).action, "BUY");
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec)).reason, "VCB_COMPLETED_BAR_SERIES_REQUIRED");
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, rows, 100, "KRW-BTC").action, "BUY");
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, [], 100, "KRW-BTC", [[99, 100], [100, 105]], vcbBinding(vcbSpec)).reason, "VCB_COMPLETED_BAR_MARKET_MISMATCH");
     assert.equal(evaluatePaperCandidateStrategyWithV1({ ...spec, candidateId: "vcb-10-0.70" }, rows, 100, "KRW-BTC").reason, "VCB_CANDIDATE_FAMILY_MISMATCH");
   });
@@ -244,7 +250,7 @@ describe("PAPER candidate strategy semantics", () => {
     const staleOutOfOrder = [...source.slice(0, 2), { ...source[0]!, id: "stale-out-of-order", observedAt: 1, expiresAt: 1 }, ...source.slice(2)];
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, staleOutOfOrder, 100, "KRW-BTC").action, "WAIT", "stale chart rows still participate in ordering validation");
     const malformedNonPriceSource = [...source.slice(0, 1), { ...source[0]!, id: "bad-news", source: "NEWS" as const, confidence: Number.NaN }, ...source.slice(1)];
-    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedNonPriceSource, 100, "KRW-BTC").action, "WAIT");
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedNonPriceSource, 100, "KRW-BTC").action, "BUY", "non-chart evidence cannot contaminate the explicitly supplied completed-bar series");
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, [...source.slice(0, 1), { ...source[1]!, market: "KRW-ETH" }, ...source.slice(2)], 100).action, "WAIT", "mixed markets without an explicit selection are ambiguous");
   });
 
