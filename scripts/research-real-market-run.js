@@ -11,7 +11,8 @@ const {
   evaluateUpbitCandleFreshness,
 } = require("../dist/apps/desktop/src/exchange/upbitCandleAdapter.js");
 const { createHistoricalDatasetManifest, candlesToBacktestPoints, runWalkForwardExperiment } = require("../dist/apps/desktop/src/cloud/researchDataset.js");
-const { SmaCrossoverStrategy, RsiMeanReversionStrategy, DonchianBreakoutStrategy, VolatilityCompressionBreakoutStrategy, VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES } = require("../dist/apps/desktop/src/strategy/strategyEngine.js");
+const { SmaCrossoverStrategy, RsiMeanReversionStrategy, DonchianBreakoutStrategy } = require("../dist/apps/desktop/src/strategy/strategyEngine.js");
+const { VolatilityCompressionBreakoutStrategy, VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES } = require("../dist/packages/core/src/volatilityCompressionBreakoutStrategy.js");
 const { buildResearchRunLeague } = require("../dist/apps/desktop/src/cloud/researchRunLeagueBridge.js");
 const { qualifyResearchFactoryRun } = require("../dist/apps/desktop/src/cloud/researchFactoryQualification.js");
 const { buildResearchRunRegimeEvaluation } = require("../dist/apps/desktop/src/cloud/researchRunRegimeEvidence.js");

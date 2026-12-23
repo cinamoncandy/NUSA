@@ -11,8 +11,8 @@ const {
   SmaCrossoverStrategy,
   StochasticOscillatorStrategy,
   StrategyEngine,
-  VolatilityCompressionBreakoutStrategy,
 } = require("../dist/packages/core/src/strategyEngine.js");
+const { VolatilityCompressionBreakoutStrategy } = require("../dist/packages/core/src/volatilityCompressionBreakoutStrategy.js");
 const { StrategyRegistry } = require("../dist/apps/desktop/src/strategy/strategyRegistry.js");
 
 const FACTORIES = {

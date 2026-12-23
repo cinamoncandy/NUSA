@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
 import { normalizePaperCandidateStrategy } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
 
 const spec: PaperCandidateStrategySpec = Object.freeze({

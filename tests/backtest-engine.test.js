@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runBacktest } = require("../dist/apps/desktop/src/strategy/backtestEngine.js");
-const { VolatilityCompressionBreakoutStrategy } = require("../dist/packages/core/src/strategyEngine.js");
+const { VolatilityCompressionBreakoutStrategy } = require("../dist/packages/core/src/volatilityCompressionBreakoutStrategy.js");
 
 class BuyHoldSellStrategy {
   constructor() { this.id = "buy-hold-sell"; this.name = "Buy Hold Sell"; this.index = 0; }

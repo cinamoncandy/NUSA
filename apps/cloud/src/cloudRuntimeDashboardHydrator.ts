@@ -4,7 +4,7 @@ import { runPortfolioEngineV10 } from "./portfolioEngineV10";
 import type { MobileDashboardApiInput } from "./mobileDashboardApi";
 import type { CloudDashboardStateProvider } from "./cloudDashboardStateProvider";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 
 export interface PaperCandidateBindingProvider {
   read(market: string, decisionAt: number): PaperCandidateExecutionBinding | undefined;
