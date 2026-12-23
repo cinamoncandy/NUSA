@@ -1,0 +1,25 @@
+schema_version: 1
+id: WO-UI-20261223-NOW-BOARD-REBUILD
+title: "Now screen rebuilt to the approved final mock: one 시장 전체 board, big market value, seven bars, numbers, chart, list; landing circles removed"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: 이 디자인이 아닌데 이기회에 확 바꿔버려 (against the final mock); 구체에 닿아서 생기는 서클 효과는 삭제."
+evidence:
+  measured: "The final mock (the 12-21 approved canvas, rendered here at phone width) shows a banner, then one plate titled 시장 전체 holding the sphere, a label with its caveat, a large light weight market wide traded value, seven thin bars, one sentence, four number cells, a per minute value chart card and a top markets card, then three tiles and the menu. The app showed the sphere, a lime count of incoming ticks, a four dot line and separate cards, so it did not look like the mock."
+  hypothesis: "Putting the same structure in one plate, with the big number as the market wide value of the newest known minute, makes the screen read like the mock. The big number, cells, chart and list need the server option NUSA_MARKET_STRUCTURE and the 2af40a5e release; with the option off they read unknown. Not verified on a device; no emulator here."
+scope:
+  - apps/mobile/src/stageLineModel.ts
+  - apps/mobile/src/nowBoard.tsx
+  - apps/mobile/src/nowStageLine.tsx
+  - apps/mobile/src/instrumentNow.tsx
+  - apps/mobile/src/nowView.tsx
+  - apps/mobile/src/marketStructureModel.ts
+  - apps/mobile/src/marketStructureModel.test.ts
+  - apps/mobile/src/marketStructurePanel.tsx
+  - apps/mobile/src/dotSphere.tsx
+  - tests/mobile-stage-line.test.js
+  - tests/mobile-now-screen-model.test.js
+change: "InstrumentNow draws the banner (dot, title, sub) and one board plate with the title, the sphere and a board slot. NowBoardStat (new) draws the label and caveat, the big value (unknown reads 알 수 없음), seven bars (white passed, amber stopped, grey otherwise) and one sentence from the counted stages. The market structure panel can be embedded: the four cells, the chart card and the top list card flow inside the board; it reports its state so the big number can read the market wide total (marketStructureNowStat, pure). The old count of incoming ticks moves into the folded detail. The dead four dot NowStageLine is removed. The sphere no longer draws the landing circles of a market tick (ring, echo ring, reticle ticks, arcs, triangle); the dropping dot and the lit nearby dots remain. Fill effects are unchanged."
+verification: "mobile tests all pass except tests/mobile-ai-island-kit.test.js, which fails here without this change (missing compiled stageTraceModel); marketStructureModel 15 pass (1 new); stage-line 13 pass (new pins for bars, sentence and the removed circles); apps/mobile tsc and lint-mobile pass. The look and frame rate on a phone were not verified."
+prediction: "If a later change brings back the landing circles or draws an unknown value as a number, the new tests fail."
+host_release: "Not needed for this change. The numbers appear only after the owner turns on NUSA_MARKET_STRUCTURE on the host."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no invented value, no new data source, no trading permission."

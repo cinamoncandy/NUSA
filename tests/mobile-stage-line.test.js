@@ -43,10 +43,10 @@ test("unknown stays unknown: missing, negative, fractional or non-number counts 
   assert.equal(m.note, null);
 });
 
-test("source pin: the stage line uses the design-system colours (lime market, mint fill) and reads no data of its own", () => {
-  const src = read("nowStageLine.tsx");
-  assert.match(src, /spherePalette\.lime/);
-  assert.match(src, /latticePalette\.fill/);
+test("source pin: the board stat uses the design-system colours (white passed bar, amber stop) and reads no data of its own", () => {
+  const src = read("nowBoard.tsx");
+  assert.match(src, /latticePalette\.white/);
+  assert.match(src, /calmPalette\.attention/);
   assert.doesNotMatch(src, /#[0-9A-Fa-f]{6}/, "no raw colours");
   assert.doesNotMatch(src, /fetch\(|Date\.now|Math\.random/);
   assert.doesNotMatch(read("stageLineModel.ts"), /Date\.now|Math\.random/, "pure");
@@ -58,7 +58,7 @@ test("with no server values the stage line shows every stage as unknown (—), n
   assert.deepEqual(line.stages.map((s) => s.value), ["—", "—", "—", "—"]);
   assert.ok(line.stages.every((s) => s.state === "unknown"));
   const src = require("node:fs").readFileSync("apps/mobile/src/nowView.tsx", "utf8").replace(/\r\n/g, "\n");
-  assert.match(src, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) :/);
+  assert.match(src, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) :/);
 });
 
 test("구체B (mock 순손익 row): the account value is one quiet row, label left and value right, not a 34 px heading", () => {
@@ -92,14 +92,31 @@ test("the line has the seven columns of the final design; 기회, 위험 and 학
 
 test("source pin: the Now screen has the 시장 전체 title, the three tiles, and the folded detail (owner 2026-12-23)", () => {
   const view = read("nowView.tsx");
-  assert.match(view, /testID="now-board-title">시장 전체</);
+  assert.match(read("instrumentNow.tsx"), /testID="now-board-title">시장 전체</);
   assert.match(view, /<NowTiles blocked=\{blocked\}/);
   for (const id of ["chance", "risk", "pnl"]) assert.match(view, new RegExp(`id: "${id}"`));
   assert.match(view, /const \[detailOpen, setDetailOpen\] = useState\(false\)/, "the detail is closed until opened");
   assert.match(view, /\{detailOpen \? <View testID="now-detail">/);
   assert.match(view, /숫자는 서버가 시작된 뒤부터 센 값이에요/, "the since-server-start caveat stays visible outside the fold");
   assert.match(view, /value: "알 수 없음"/, "기회 has no server value: it reads 알 수 없음, never a made-up number");
-  const line = read("nowStageLine.tsx");
-  assert.match(line, /model\.flow\.map/);
-  assert.match(line, /COLUMN_PERCENT = 100 \/ 7/);
+  const board = read("nowBoard.tsx");
+  assert.match(board, /stageLine\.bars\.map/);
+  assert.match(board, /marketStructureNowStat|stat: MarketStructureNowStat/);
+  assert.match(view, /<NowBoardStat stat=\{marketStat\} stageLine=\{stageLine\} \/>/);
+  assert.match(view, /embedded onState=\{setMarketState\}/, "the market numbers sit inside the board, not in a plate of their own");
+});
+
+test("the bars and the sentence under the big number follow the counted stages; unknown stages are grey and never counted", () => {
+  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0 });
+  assert.deepEqual(m.bars, ["passed", "unknown", "stopped", "unknown", "waiting", "waiting", "unknown"]);
+  assert.deepEqual(m.sentence, { passed: "시세", stopped: "판단", done: false });
+  const through = buildStageLine({ eventCount: 10, decisionCount: 3, orderCount: 2, fillCount: 1 });
+  assert.deepEqual(through.sentence, { passed: null, stopped: null, done: true });
+  assert.equal(buildStageLine({}).sentence, null);
+});
+
+test("the landing circles on the sphere were removed (owner 2026-12-23); the dropping dot and the lit nearby dots remain", () => {
+  const src = read("dotSphere.tsx");
+  assert.doesNotMatch(src, /scene\.rings|scene\.reticles|scene\.arcs|scene\.triad/);
+  assert.match(src, /scene\.drops\.map/);
 });
