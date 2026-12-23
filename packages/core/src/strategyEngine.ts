@@ -20,12 +20,6 @@ export interface StrategyContext {
   readonly market: string;
   readonly prices: readonly number[];
   readonly positionQuantity: number;
-  /** Timestamp of the immediately preceding tick accepted by this StrategyEngine. */
-  readonly previousTickTimestamp?: number;
-  /** Price of the immediately preceding tick accepted by this StrategyEngine. */
-  readonly previousTickPrice?: number;
-  /** Market of the immediately preceding tick accepted by this StrategyEngine. */
-  readonly previousTickMarket?: string;
 }
 
 export interface TradingStrategy {
@@ -385,8 +379,6 @@ export class StrategyEngine {
   private running = false;
   private latestSignal?: StrategySignal;
   private lastTickKey?: string;
-  private lastTickTimestamp?: number;
-  private lastTickMarket?: string;
 
   constructor(private strategy: TradingStrategy, private readonly maxHistory = 500, private readonly maxSignalHistory = 20) {}
 
@@ -406,12 +398,8 @@ export class StrategyEngine {
     if (!prices.every((price) => Number.isFinite(price) && price > 0)) throw new Error("restored price history must contain only positive finite numbers");
     this.prices.length = 0;
     this.prices.push(...prices.slice(-this.maxHistory));
-    // Price-only restored history has no timestamp provenance. Stateful strategies
-    // must warm up again until this engine has observed an ordered live sequence.
-    this.lastTickTimestamp = undefined;
-    this.lastTickMarket = undefined;
   }
-  setStrategy(strategy: TradingStrategy): void { this.strategy = strategy; this.prices.length = 0; this.signalHistory.length = 0; this.latestSignal = undefined; this.lastTickKey = undefined; this.lastTickTimestamp = undefined; this.lastTickMarket = undefined; strategy.reset(); }
+  setStrategy(strategy: TradingStrategy): void { this.strategy = strategy; this.prices.length = 0; this.signalHistory.length = 0; this.latestSignal = undefined; this.lastTickKey = undefined; strategy.reset(); }
   getLatestSignal(): StrategySignal | undefined { return this.latestSignal; }
   getHistory(): readonly number[] { return [...this.prices]; }
   /** Recorded transitions only (type or reason changed from the prior entry), oldest to
@@ -424,7 +412,6 @@ export class StrategyEngine {
     if (!Number.isSafeInteger(tick.timestamp) || tick.timestamp < 0) throw new Error("tick timestamp must be a non-negative integer");
     const tickKey = `${tick.market}:${tick.timestamp}:${tick.price}`;
     if (tickKey === this.lastTickKey && this.latestSignal !== undefined) return this.latestSignal;
-    if (this.lastTickTimestamp !== undefined && tick.timestamp <= this.lastTickTimestamp) return { type: "HOLD", reason: "stale-or-out-of-order-tick", confidence: 0, timestamp: tick.timestamp };
     // classifyPriceRegime only ever reads its own trailing trendLookback+1 window
     // (see regimePolicy.ts), so copying the full up-to-maxHistory price buffer on every
     // tick just to have it re-sliced down internally was pure waste. Pre-trim to the
@@ -433,12 +420,10 @@ export class StrategyEngine {
     // out of the full array, so behavior is unchanged.
     const regime = classifyPriceRegime(this.prices.slice(-DEFAULT_REGIME_CONFIG.trendLookback).concat(tick.price), tick.timestamp);
     const signal = this.running
-      ? this.strategy.onTick(tick, { market: tick.market, prices: this.prices, positionQuantity, previousTickTimestamp: this.lastTickTimestamp, previousTickPrice: this.prices.at(-1), previousTickMarket: this.lastTickMarket })
+      ? this.strategy.onTick(tick, { market: tick.market, prices: this.prices, positionQuantity })
       : { type: "HOLD" as const, reason: "strategy-stopped", confidence: 0, timestamp: tick.timestamp };
     const signalWithRegime = regime === undefined ? signal : { ...signal, regime };
     this.prices.push(tick.price);
-    this.lastTickTimestamp = tick.timestamp;
-    this.lastTickMarket = tick.market;
     if (this.prices.length > this.maxHistory) this.prices.splice(0, this.prices.length - this.maxHistory);
     const previous = this.signalHistory.at(-1);
     if (previous === undefined || previous.type !== signalWithRegime.type || previous.reason !== signalWithRegime.reason) {

@@ -61,7 +61,19 @@ export function replayPaperPeriodRule(input: PaperPeriodRuleReplayInput): PaperP
     }
     pendingAction = undefined;
     const window = closes.slice(Math.max(0, index + 1 - PAPER_MINUTE_BAR_LOOKBACK), index + 1);
-    const decision = evaluatePaperCandidateStrategy(input.spec, [], at + MINUTE_MS - (at % MINUTE_MS), input.market, window, input.binding, input.market);
+    const decisionAt = at + MINUTE_MS - (at % MINUTE_MS);
+    const chartObservations = window.map(([observedAt, price], offset) => Object.freeze({
+      id: `paper-period-replay-${input.market}-${observedAt}-${offset}`,
+      source: "CHART" as const,
+      market: input.market,
+      sentiment: 0,
+      price,
+      confidence: 1,
+      observedAt,
+      expiresAt: decisionAt,
+      summary: "completed-paper-minute-close",
+    }));
+    const decision = evaluatePaperCandidateStrategy(input.spec, chartObservations, decisionAt, input.market, window, input.binding, input.market);
     if (entry === undefined && decision.action === "BUY") pendingAction = "BUY";
     else if (entry !== undefined && decision.action === "SELL") pendingAction = "SELL";
   }

@@ -14,6 +14,33 @@ const FAMILY = "volatility-compression-breakout";
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
+function validatedChartPrices(observations: readonly IntelligenceObservation[], now: number, market?: string): readonly (readonly [number, number])[] | undefined {
+  if (!Array.isArray(observations) || typeof market !== "string" || !/^KRW-[A-Z0-9-]+$/.test(market.trim().toUpperCase())) return undefined;
+  const selectedMarket = market.trim().toUpperCase();
+  const prices: (readonly [number, number])[] = [];
+  for (const item of observations) {
+    if (item == null || typeof item !== "object" || item.source !== "CHART") continue;
+    if (typeof item.id !== "string" || !item.id.trim() || typeof item.market !== "string" ||
+        !/^KRW-[A-Z0-9-]+$/.test(item.market.trim().toUpperCase()) || item.market.trim().toUpperCase() !== selectedMarket ||
+        !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 || item.observedAt > now ||
+        !Number.isSafeInteger(item.expiresAt) || item.expiresAt < now || item.expiresAt < item.observedAt ||
+        !Number.isFinite(item.price) || item.price! <= 0 || typeof item.summary !== "string" || !item.summary.trim()) return undefined;
+    const previous = prices.at(-1);
+    if (previous && item.observedAt <= previous[0]) return undefined;
+    prices.push(Object.freeze([item.observedAt, item.price!] as const));
+  }
+  return Object.freeze(prices);
+}
+
+function completedBarsMatchObservations(
+  bars: readonly (readonly [number, number])[],
+  chartPrices: readonly (readonly [number, number])[],
+): boolean {
+  if (bars.length > chartPrices.length) return false;
+  const offset = chartPrices.length - bars.length;
+  return bars.every(([at, price], index) => chartPrices[offset + index]?.[0] === at && chartPrices[offset + index]?.[1] === price);
+}
+
 function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: number; compressionRatio: number } {
   const normalized = normalizePaperCandidateStrategy(spec, spec.candidateId);
   const candidate = VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES.find((entry) =>
@@ -109,12 +136,15 @@ export function evaluatePaperCandidateStrategyWithV1(
   if (minuteCloses !== undefined && (typeof market !== "string" || typeof minuteClosesMarket !== "string" || minuteClosesMarket.trim().toUpperCase() !== market.trim().toUpperCase())) {
     return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BAR_MARKET_MISMATCH" });
   }
-  if (minuteCloses === undefined) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BAR_SERIES_REQUIRED" });
+  const chartPrices = validatedChartPrices(_observations, now, market);
+  if (chartPrices === undefined) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_OR_STALE_VCB_CHART_OBSERVATIONS" });
   if (minuteCloses !== undefined && (!Array.isArray(minuteCloses) || minuteCloses.some((point, index) => {
     if (!Array.isArray(point) || point.length !== 2) return true;
     const [at, price] = point;
     return !Number.isSafeInteger(at) || at < 0 || at > now || !Number.isFinite(price) || price <= 0 ||
       (index > 0 && at <= minuteCloses[index - 1]![0]);
   }))) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_COMPLETED_PAPER_BARS" });
-  return evaluateV1(spec, minuteCloses, now);
+  const prices = minuteCloses ?? chartPrices;
+  if (!completedBarsMatchObservations(prices, chartPrices)) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS" });
+  return evaluateV1(spec, prices, now);
 }
