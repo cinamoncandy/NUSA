@@ -10,6 +10,7 @@ import type { CloudPaperRiskGate, CloudPaperRiskRequest } from "./cloudPaperCano
 import { validatePaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { buildPaperExecutionIntent, UPBIT_KRW_MINIMUM_ORDER_KRW, paperExecutionIntentCommandId, validatePaperExecutionIntent } from "./paperExecutionIntent";
 import { PaperRuntimeExecutionCostEvidenceError, validatePaperObservedExecutionDepth, validatePaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
+import { buildPaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
 import { PaperTradePermissionMemory, refusePaperTradePermission, type PaperTradePermissionAuthority, type PaperTradePermissionQuery } from "./paperTradePermissionGuard";
 import type { CommissioningOrderPort, CommissioningOrderRequest, CommissioningStamp } from "./commissioningAuthority";
@@ -329,6 +330,41 @@ export class CloudPaperExecutionBoundary {
       if (reason === "PAPER_EXECUTION_INTENT_ALLOCATION_ZERO") return this.rejected("decision allocation is zero");
       if (reason === "PAPER_EXECUTION_INTENT_POSITION_REQUIRED") return this.rejected("insufficient paper position");
       return this.blocked(reason.startsWith("PAPER_EXECUTION_INTENT_") ? reason : "PAPER_EXECUTION_INTENT_INVALID");
+    }
+
+    // The surge-pullback hypothesis is admitted only against a fresh, complete public depth
+    // snapshot. Unlike older PAPER candidates it never falls back to a modeled price or a
+    // partial depth sweep when its execution-quality parameters are not met.
+    if (executionIntent.side === "BUY" && candidateBinding.candidateStrategy.familyId === "surge-pullback-buy") {
+      const parameters = candidateBinding.candidateStrategy.parameters;
+      const maxSpreadBps = parameters.maxSpreadBps;
+      const maxSlippageBps = parameters.maxSlippageBps;
+      if (typeof maxSpreadBps !== "number" || !Number.isFinite(maxSpreadBps) || maxSpreadBps <= 0 ||
+          typeof maxSlippageBps !== "number" || !Number.isFinite(maxSlippageBps) || maxSlippageBps <= 0) {
+        return this.blocked("PAPER_SURGE_PULLBACK_EXECUTION_LIMITS_INVALID");
+      }
+      if (tick.observedQuote == null) return this.blocked("PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED");
+      let quote;
+      try {
+        quote = validatePaperObservedExecutionQuote(tick.observedQuote, tick.market, tick.now);
+        validatePaperObservedExecutionDepth(quote, tick.market, tick.now);
+      } catch (error) {
+        return this.blocked(error instanceof PaperRuntimeExecutionCostEvidenceError ? error.code : "PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID");
+      }
+      const mid = (quote.askPrice + quote.bidPrice) / 2;
+      const spreadBps = (quote.askPrice - quote.bidPrice) / mid * 10_000;
+      if (!Number.isFinite(spreadBps) || spreadBps > maxSpreadBps) return this.blocked("PAPER_SURGE_PULLBACK_SPREAD_LIMIT");
+      let depthExecution;
+      try {
+        depthExecution = buildPaperOrderBookExecutionReceipt({ quote, side: "BUY", requestedQuantity: executionIntent.quantity, filledAt: tick.now });
+      } catch {
+        return this.blocked("PAPER_SURGE_PULLBACK_LIQUIDITY_UNAVAILABLE");
+      }
+      if (depthExecution.liquidityLimited || depthExecution.filledQuantity + 1e-8 < executionIntent.quantity) {
+        return this.blocked("PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT");
+      }
+      const slippageBps = Math.max(0, (depthExecution.vwapPrice - quote.askPrice) / quote.askPrice * 10_000);
+      if (!Number.isFinite(slippageBps) || slippageBps > maxSlippageBps) return this.blocked("PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT");
     }
 
     if (executionIntent.side === "BUY" && executionIntent.market.startsWith("KRW-") && tick.observedQuote != null &&

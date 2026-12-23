@@ -102,6 +102,29 @@ describe("PAPER candidate strategy semantics", () => {
     assert.match(breakout.reason, /^DONCHIAN_BREAKOUT:2:prior=0:current=1:/);
   });
 
+  it("buys only after a surge, bounded supported pullback, and two rising closes", () => {
+    const surgePullbackSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec,
+      candidateId: "surge-pullback-v1",
+      familyId: "surge-pullback-buy",
+      lineageId: "surge-pullback-buy-v1",
+      parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+    });
+    const confirmed = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
+      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 103], [7, 102], [8, 102.5], [9, 103],
+    ]);
+    assert.equal(confirmed.action, "BUY");
+    assert.match(confirmed.reason, /^SURGE_PULLBACK_BUY:4:/);
+    const chaseOnly = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
+      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 104.8], [7, 105],
+    ]);
+    assert.equal(chaseOnly.action, "HOLD", "a surge without a supported pullback and rebound is not a buy");
+    const brokenSupport = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
+      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 102], [7, 101], [8, 101.5], [9, 102],
+    ]);
+    assert.equal(brokenSupport.action, "HOLD", "a pullback beyond the fixed retracement bound is not supported");
+  });
+
   it("Donchian excludes the current observation from its channel and waits before a baseline exists", () => {
     const donchianSpec: PaperCandidateStrategySpec = Object.freeze({
       ...spec, familyId: "donchian-breakout", parameters: Object.freeze({ channelPeriod: 3 }),
