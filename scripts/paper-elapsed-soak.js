@@ -53,6 +53,15 @@ function summarizeSnapshot(snapshot, monotonicElapsedMs = null) {
     runtimeHaltReasons: Array.isArray(snapshot?.operations?.runtimeHaltReasons)
       ? Object.freeze([...snapshot.operations.runtimeHaltReasons])
       : null,
+    // Why the kill switch was on (2026-12-22/23: two consecutive 330 minute soaks each lost to single HALTED samples that recorded only
+    // KILL_SWITCH_ACTIVE). The dashboard already says "Market data unavailable" when a refresh produced no executable market; carry that
+    // sentence, the dashboard health, the feed transport and how many market decisions the refresh made, so the next halt is attributable.
+    dashboardOverallHealth: typeof snapshot?.dashboard?.overallHealth === "string" ? snapshot.dashboard.overallHealth.slice(0, 40) : null,
+    dashboardIssues: Array.isArray(snapshot?.dashboard?.issues)
+      ? Object.freeze(snapshot.dashboard.issues.filter((issue) => typeof issue === "string").slice(0, 5).map((issue) => issue.slice(0, 120)))
+      : null,
+    dashboardDecisionCount: Array.isArray(snapshot?.dashboard?.decisions) ? snapshot.dashboard.decisions.length : null,
+    transport: typeof snapshot?.operations?.transport === "string" ? snapshot.operations.transport.slice(0, 20) : null,
     eventCount: Number(heartbeat?.eventCount ?? 0),
     decisionCount: Number(heartbeat?.decisionCount ?? 0),
     lastHeartbeatAt: heartbeat?.lastHeartbeatAt ?? null,
