@@ -6,6 +6,7 @@ import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionP
 const SMA_FAMILY = "sma-crossover";
 const RSI_FAMILY = "rsi-mean-reversion";
 const DONCHIAN_FAMILY = "donchian-breakout";
+const SURGE_PULLBACK_FAMILY = "surge-pullback-buy";
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
@@ -168,6 +169,68 @@ function evaluateRsi(
   });
 }
 
+function parseSurgePullbackParameters(spec: PaperCandidateStrategySpec): {
+  surgeBars: number; minSurgeRate: number; minRetraceRate: number; maxRetraceRate: number; maxSpreadBps: number; maxSlippageBps: number;
+} {
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate, maxSpreadBps, maxSlippageBps } = spec.parameters;
+  const expectedNames = ["maxRetraceRate", "maxSlippageBps", "maxSpreadBps", "minRetraceRate", "minSurgeRate", "surgeBars"];
+  const actualNames = Object.keys(spec.parameters).sort();
+  if (actualNames.length !== expectedNames.length || actualNames.some((name, index) => name !== expectedNames[index])) {
+    throw new Error("PAPER surge-pullback candidate parameter names are invalid");
+  }
+  if (!finitePositiveInteger(surgeBars) || surgeBars < 2 || surgeBars > 30
+      || typeof minSurgeRate !== "number" || !Number.isFinite(minSurgeRate) || minSurgeRate <= 0 || minSurgeRate >= 1
+      || typeof minRetraceRate !== "number" || !Number.isFinite(minRetraceRate) || minRetraceRate <= 0 || minRetraceRate >= 1
+      || typeof maxRetraceRate !== "number" || !Number.isFinite(maxRetraceRate) || maxRetraceRate <= minRetraceRate || maxRetraceRate >= 1
+      || typeof maxSpreadBps !== "number" || !Number.isFinite(maxSpreadBps) || maxSpreadBps <= 0 || maxSpreadBps > 100
+      || typeof maxSlippageBps !== "number" || !Number.isFinite(maxSlippageBps) || maxSlippageBps <= 0 || maxSlippageBps > 100) {
+    throw new Error("PAPER surge-pullback candidate parameters are invalid");
+  }
+  return { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate, maxSpreadBps, maxSlippageBps };
+}
+
+/**
+ * Experimental PAPER-only hypothesis: a completed impulse, a bounded supported pullback,
+ * then two rising closes. The exact bars and thresholds are carried by the immutable candidate
+ * binding; no signal is emitted from an impulse alone. Execution price and liquidity are still
+ * decided by the existing PAPER order-book path.
+ */
+function evaluateSurgePullback(
+  spec: PaperCandidateStrategySpec,
+  prices: readonly (readonly [number, number])[],
+  now: number,
+): PaperCandidateStrategyDecision {
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = parseSurgePullbackParameters(spec);
+  const closes = prices.map(([, price]) => price);
+  const observedAt = prices.at(-1)?.[0] ?? now;
+  // Candidate v1 freezes a 2..5 completed-bar pullback and two completed rising confirmation bars.
+  for (let pullbackBars = 2; pullbackBars <= 5; pullbackBars += 1) {
+    const peakIndex = closes.length - pullbackBars - 3;
+    if (peakIndex < surgeBars) continue;
+    const baseStart = peakIndex - surgeBars;
+    const base = Math.min(...closes.slice(baseStart, peakIndex));
+    const peak = closes[peakIndex]!;
+    const pullback = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
+    const rebound = closes.slice(-2);
+    if (base <= 0 || peak <= base || rebound.length !== 2) continue;
+    const surgeRate = peak / base - 1;
+    if (surgeRate < minSurgeRate) continue;
+    const pullbackLow = Math.min(...pullback);
+    const retraceRate = (peak - pullbackLow) / (peak - base);
+    if (retraceRate < minRetraceRate || retraceRate > maxRetraceRate) continue;
+    if (rebound[0]! <= pullback.at(-1)! || rebound[1]! <= rebound[0]!) continue;
+    const impulseConfidence = clamp((surgeRate - minSurgeRate) / Math.max(minSurgeRate, Number.EPSILON), 0, 1);
+    const score = round4(Math.min(1, impulseConfidence + (1 - retraceRate) * 0.25));
+    const confidence = score;
+    const action = automaticPaperConfidenceAllowsAction(confidence) ? "BUY" : "WAIT";
+    return Object.freeze({
+      action, score, confidence, observedAt,
+      reason: `SURGE_PULLBACK_BUY:${surgeBars}:${round4(surgeRate)}:${round4(retraceRate)}:confirmed=2`,
+    });
+  }
+  return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
+}
+
 /**
  * Evaluates exact immutable Research candidate semantics over already accepted public ticker
  * observations. It is deterministic and read-only: generic CIO scoring is never a fallback.
@@ -184,5 +247,6 @@ export function evaluatePaperCandidateStrategy(
   if (spec.familyId === SMA_FAMILY) return evaluateSma(spec, prices, now);
   if (spec.familyId === RSI_FAMILY) return evaluateRsi(spec, prices, now);
   if (spec.familyId === DONCHIAN_FAMILY) return evaluateDonchian(spec, prices, now);
+  if (spec.familyId === SURGE_PULLBACK_FAMILY) return evaluateSurgePullback(spec, prices, now);
   throw new Error(`unsupported PAPER candidate strategy family: ${spec.familyId}`);
 }

@@ -553,3 +553,48 @@ test("restored working order cannot fill without a quote, then completes with im
   assert.deepEqual(recovered.snapshot().fills, restored.snapshot().fills);
   assert.equal(new Set(recovered.snapshot().fills.map((f) => f.id)).size, 2);
 });
+
+test("surge-pullback BUY requires fresh depth within spread and slippage limits", () => {
+  const surgeBinding = Object.freeze({ ...candidateBinding, candidateStrategy: Object.freeze({
+    ...candidateBinding.candidateStrategy,
+    familyId: "surge-pullback-buy",
+    lineageId: "surge-pullback-buy-v1",
+    parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+  }) });
+  const surgeDecision = Object.freeze({
+    ...decision,
+    paperCandidateBinding: surgeBinding,
+    paperCandidateStrategyDecision: Object.freeze({ action: "BUY", score: 1, confidence: 1, reason: "SURGE_PULLBACK_BUY:4:confirmed=2", observedAt: 950 }),
+  });
+  const surgeTick = (units, quoteObservedAt = 1_500) => Object.freeze({
+    ...tick,
+    decisions: Object.freeze([surgeDecision]),
+    observedQuote: buildPaperObservedExecutionQuote({ market: "KRW-BTC", observedAt: quoteObservedAt,
+      totalAskSize: units.reduce((sum, unit) => sum + unit.askSize, 0),
+      totalBidSize: units.reduce((sum, unit) => sum + unit.bidSize, 0), units }),
+  });
+  const good = [{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 1, bidSize: 1 }];
+  const cases = [
+    ["missing book", { ...tick, decisions: Object.freeze([surgeDecision]), observedQuote: undefined }, "PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED"],
+    ["wide spread", surgeTick([{ askPrice: 50_000_000, bidPrice: 49_900_000, askSize: 1, bidSize: 1 }]), "PAPER_SURGE_PULLBACK_SPREAD_LIMIT"],
+    ["shallow book", surgeTick([{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 0.001, bidSize: 1 }]), "PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT"],
+    ["excess sweep slippage", surgeTick([
+      { askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 0.001, bidSize: 1 },
+      { askPrice: 50_200_000, bidPrice: 49_999_998, askSize: 1, bidSize: 1 },
+    ]), "PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT"],
+  ];
+  for (const [name, input, expectedReason] of cases) {
+    const { loop, boundary, evaluations } = build("ALLOW");
+    const before = structuredClone(loop.snapshot());
+    const result = boundary.processTick(input);
+    assert.equal(result.status, "BLOCKED", name);
+    assert.equal(result.reason, expectedReason, name);
+    assert.equal(evaluations(), 0, name);
+    assert.deepEqual(loop.snapshot(), before, name);
+  }
+  const { boundary, loop } = build("ALLOW");
+  const accepted = boundary.processTick(surgeTick(good));
+  assert.equal(accepted.status, "FILLED");
+  assert.equal(accepted.fills.length, 1);
+  assert.ok(accepted.fills[0].orderBookExecutionReceipt);
+});
