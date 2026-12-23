@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261223-NOW-TILES-FOLD
+title: "Now screen: loss streak in the 위험 한도 tile and the account value row folded into the detail"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: 다 해 (the remaining design gaps against the final mock)."
+evidence:
+  measured: "The final mock has no account value row under the board and shows the risk limit tile as a number (0%). The app still drew the 평가금액 row under the tiles, and the tile read a state word. The server already sends consecutiveLossCount and maxConsecutiveLosses in the heartbeat loss limit."
+  hypothesis: "A streak against its limit (for example 0/3) is the honest number for that tile, because no used-percent of a risk budget is sent. Not seen on a device."
+scope:
+  - apps/mobile/src/nowView.tsx
+  - apps/mobile/src/lossLimitModel.ts
+  - tests/mobile-stage-line.test.js
+change: "Pure lossStreakOf in lossLimitModel (whole non-negative counts and a limit of at least 1, else null). The 위험 한도 tile reads count/max with the word 연패 and adds 도달 when the limit holds; with no numbers it keeps the state word or 알 수 없음. The 평가금액 and change row moves into the folded detail. No other tile or value changes."
+verification: "stage-line tests 15 pass (2 new); all tests/mobile-*.test.js pass except tests/mobile-ai-island-kit.test.js (fails here without this change: missing compiled stageTraceModel); apps/mobile tsc and lint-mobile pass. Look on a phone not verified."
+prediction: "If a missing or fractional count is drawn as a number, or the equity row leaves the detail, the new tests fail."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; only values the server already sends."
