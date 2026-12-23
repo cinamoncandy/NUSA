@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-RESEARCH-20261223-STRATEGY-STATE-RECORD
+title: "Record the exact current state of the two owner strategies (surge pullback buy, box range reversion candidate) in the existing NEXUS records"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner assignment to Claude: link the two strategy definitions and the real verification evidence to the existing records; reuse the OFT record of #3713; record box range reversion only as a candidate hypothesis and keep pre-registration, test, OOS and PAPER apart; never record unmeasured profit, fills or independent validation as done; keep INSUFFICIENT where data is missing; no promotion and no safety change."
+evidence:
+  measured: "Searches of docs, scripts, lib, .aipos, tests, apps, branch names and pull request titles found no issue, PR, document, code or experiment entry for the box range reversion candidate. docs/research-ledger/experiments.json has no entry for either strategy. The host read-only check of 2026-12-23 00:27 UTC shows the PAPER runtime in COLLECT_ONLY with decision, order and fill counts at 0 (release e87f1b4d then, 2af40a5e deployed later) and the earlier studies (order book, cross market) as HOLDOUT_FAIL, which belong to other hypotheses."
+  hypothesis: "None. This change records states; it does not judge either strategy."
+scope:
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
+  - .aipos/nexus/registry.yaml
+  - tests/nexus-registry.test.js
+change: "Section 0.2 (status table for both strategies: status, origin issue and PR, pre-registration, code, tests, cost assumption, data and code versions, OOS, PAPER, verdict) in the existing cost basis design, linked from the existing OFT registry lesson (guidance updated with the state words) and one new lesson for the box range candidate. No new document, store, dashboard or runner. Both verdicts INSUFFICIENT."
+verification: "tests/nexus-registry.test.js passes (11; 2 new or extended): the table rows exist, both verdicts read INSUFFICIENT, no success wording is in the table, both lessons carry the state words, and no experiment is registered for the box range candidate (the test says to update the record when one is). validate-aipos-yaml passes."
+prediction: "If a pre-registration, test or OOS result is later added without updating the table and the lessons, the review of that change has a pinned place to update; if the table starts to say success, the test fails."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only; no strategy promotion, no threshold, risk or capital change, no live activation."
