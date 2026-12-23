@@ -30,18 +30,23 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
   const requestedMarket = market?.trim().toUpperCase();
   if (market !== undefined && !requestedMarket) return undefined;
   const prices: (readonly [number, number])[] = [];
-  const lastTimestampByMarket = new Map<string, number>();
+  const lastTimestampBySourceAndMarket = new Map<string, number>();
   let inferredMarket: string | undefined;
   for (const item of observations) {
-    if (item == null || typeof item !== "object") return undefined;
-    if (item.source !== "CHART") continue;
-    if (typeof item.market !== "string" || !item.market.trim() || typeof item.id !== "string" || !item.id.trim() ||
-        !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 ||
-        !Number.isSafeInteger(item.expiresAt) || item.expiresAt < 0 || !Number.isFinite(item.price) || item.price! <= 0) return undefined;
-    const itemMarket = item.market.trim().toUpperCase();
-    const previousAt = lastTimestampByMarket.get(itemMarket);
+    if (item == null || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() ||
+        !["MACRO", "NEWS", "CHART", "ONCHAIN", "ETF", "FUNDING", "OI", "RISK"].includes(item.source) ||
+        !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 || item.observedAt > now ||
+        !Number.isSafeInteger(item.expiresAt) || item.expiresAt < item.observedAt || typeof item.summary !== "string" || !item.summary.trim()) return undefined;
+    if (item.market !== undefined && (typeof item.market !== "string" || !/^KRW-[A-Z0-9-]+$/.test(item.market.trim().toUpperCase()))) return undefined;
+    if (!Number.isFinite(item.sentiment) || item.sentiment < -1 || item.sentiment > 1 || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1) return undefined;
+    if (item.rawChangeRate !== undefined && !Number.isFinite(item.rawChangeRate)) return undefined;
+    const itemMarket = item.market?.trim().toUpperCase() ?? "GLOBAL";
+    const stream = `${item.source}:${itemMarket}`;
+    const previousAt = lastTimestampBySourceAndMarket.get(stream);
     if (previousAt !== undefined && item.observedAt <= previousAt) return undefined;
-    lastTimestampByMarket.set(itemMarket, item.observedAt);
+    lastTimestampBySourceAndMarket.set(stream, item.observedAt);
+    if (item.source !== "CHART") continue;
+    if (!Number.isFinite(item.price) || item.price! <= 0) return undefined;
     if (requestedMarket === undefined) {
       if (inferredMarket !== undefined && inferredMarket !== itemMarket) return undefined;
       inferredMarket = itemMarket;
