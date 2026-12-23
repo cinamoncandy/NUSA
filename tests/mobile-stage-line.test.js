@@ -75,3 +75,31 @@ test("two-tone numeral (transit-analytics reference): the leading groups stay br
   assert.deepEqual(splitTwoTone("812"), ["812", null]);
   assert.deepEqual(splitTwoTone(null), ["—", null]);
 });
+
+test("the line has the seven columns of the final design; 기회, 위험 and 학습 are unknown and never decide where the flow stopped", () => {
+  const m = buildStageLine({ eventCount: 39396, decisionCount: 0, orderCount: 0, fillCount: 0 });
+  assert.deepEqual(m.flow.map((s) => s.label), ["시세", "기회", "판단", "위험", "주문", "체결", "학습"]);
+  assert.deepEqual(m.flow.map((s) => s.state), ["passed", "unknown", "stopped", "unknown", "waiting", "waiting", "unknown"]);
+  for (const key of ["chance", "risk", "learning"]) assert.deepEqual(m.flow.filter((s) => s.key === key).map((s) => [s.value, s.state]), [["—", "unknown"]]);
+  assert.equal(m.litFlow, 2, "the lit line runs to the column where the flow stopped (판단)");
+  assert.equal(m.stages.length, 4, "the four counted stages and their stop rule are unchanged");
+  const through = buildStageLine({ eventCount: 10, decisionCount: 3, orderCount: 2, fillCount: 1 });
+  assert.equal(through.litFlow, 5, "all counted stages passed: the line runs to 체결, not to the unknown 학습");
+  const none = buildStageLine({});
+  assert.equal(none.litFlow, -1);
+  assert.ok(none.flow.every((s) => s.state === "unknown" && s.value === "—"));
+});
+
+test("source pin: the Now screen has the 시장 전체 title, the three tiles, and the folded detail (owner 2026-12-23)", () => {
+  const view = read("nowView.tsx");
+  assert.match(view, /testID="now-board-title">시장 전체</);
+  assert.match(view, /<NowTiles blocked=\{blocked\}/);
+  for (const id of ["chance", "risk", "pnl"]) assert.match(view, new RegExp(`id: "${id}"`));
+  assert.match(view, /const \[detailOpen, setDetailOpen\] = useState\(false\)/, "the detail is closed until opened");
+  assert.match(view, /\{detailOpen \? <View testID="now-detail">/);
+  assert.match(view, /숫자는 서버가 시작된 뒤부터 센 값이에요/, "the since-server-start caveat stays visible outside the fold");
+  assert.match(view, /value: "알 수 없음"/, "기회 has no server value: it reads 알 수 없음, never a made-up number");
+  const line = read("nowStageLine.tsx");
+  assert.match(line, /model\.flow\.map/);
+  assert.match(line, /COLUMN_PERCENT = 100 \/ 7/);
+});
