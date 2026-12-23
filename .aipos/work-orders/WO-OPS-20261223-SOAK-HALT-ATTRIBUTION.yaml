@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261223-SOAK-HALT-ATTRIBUTION
+title: "Soak evidence: record why the dashboard had no market when a single HALTED sample appears"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: yes to the soak evidence supplement after the second consecutive PAPER soak failed on single HALTED samples."
+evidence:
+  measured: "Soak runs 50992390092 (head e87f1b4d) and 51138913485 (head 69f7b1cb) each failed with PAPER_RUNTIME_NOT_ACTIVE: one HALTED sample (09:51 UTC) and two (19:45 and 19:50 UTC) out of 331, each recovering at the next minute, with only KILL_SWITCH_ACTIVE recorded. The previous five soaks passed. apps/cloud/src/cloudRuntimeDashboardHydrator.ts sets killSwitchActive when a refresh produces no executable market decision and writes the issue Market data unavailable; the soak did not keep that sentence."
+  hypothesis: "The halts are single refreshes with no market data (a transient public feed gap). Not proven: the receipts did not record the reason, which this change fixes for the next run."
+scope:
+  - scripts/paper-elapsed-soak.js
+  - tests/paper-elapsed-soak.test.js
+change: "Each soak observation now also carries dashboardOverallHealth, dashboardIssues (at most 5 strings, 120 characters each), dashboardDecisionCount and transport, null when the snapshot lacks them. The pass or fail rule is unchanged: any HALTED sample still rejects the soak. No runtime, risk or threshold change."
+verification: "tests/paper-elapsed-soak.test.js, tests/paper-soak-provenance.test.js and tests/cloud-runtime-paper-operations-wiring.test.js pass here (2 new tests: halted sample keeps the dashboard reason; fields are bounded and stay null when absent). A real soak with the new fields has not been run."
+prediction: "If the next halt shows Market data unavailable with dashboardDecisionCount 0, the cause is a feed gap; if not, the cause is elsewhere and the new fields rule the feed gap out."
+host_release: "Not needed. CI-only soak script."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Evidence fields only; the fail-closed soak gate is not loosened."
