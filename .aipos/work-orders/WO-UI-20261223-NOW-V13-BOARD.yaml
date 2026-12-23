@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261223-NOW-V13-BOARD
+title: "Now screen toward the final V13 design: market-wide title, seven column flow line, three tiles, folded detail"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: 마지막으로 승인했던 ui디자인을 찾아서 적용해; the blocked-stage card and the snapshot line stay as a folded detail (접힌 상세로 남겨)."
+evidence:
+  measured: "docs/design/NUSA_DESIGN_V13_HANDOFF.md section 0.1 C and the final mock describe the Now screen as: top row, blocked notice, a board card titled 시장 전체 with the sphere, the big number and a seven column flow line, four number cells, a per minute value line chart and a top list, three tiles (기회, 위험 한도, 순손익), and the icon menu. The phone screenshots of 2026-12-23 showed a four dot line, a visible blocked-stage card and a visible snapshot line, and no title or tiles."
+  hypothesis: "This brings the screen structure to the final design for everything that has a real value. Not verified on a device; no emulator here."
+scope:
+  - apps/mobile/src/stageLineModel.ts
+  - apps/mobile/src/nowStageLine.tsx
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-stage-line.test.js
+change: "Stage line model gains flow (seven columns 시세 기회 판단 위험 주문 체결 학습) and litFlow; the four counted stages and their stop rule are untouched, and 기회, 위험 and 학습 are unknown (a dash) until the server sends a value, so none of them can decide where the flow stopped. The stage line draws seven columns. The Now view shows a 시장 전체 title, three tiles (기회 reads 알 수 없음 because no producer exists; 위험 한도 comes from the loss limit line; 순손익 from the account) and keeps the blocked-stage card and the snapshot stamp inside a detail that is closed until opened. The since-server-start caveat stays visible."
+verification: "mobile-stage-line 11 tests pass (2 new); all tests/mobile-*.test.js pass except tests/mobile-ai-island-kit.test.js, which fails here without this change (missing compiled stageTraceModel). apps/mobile tsc --noEmit and lint-mobile pass. Look and frame rate on a phone not verified."
+prediction: "If a later change lets an unknown column decide the stop point, or opens the detail by default, the new tests fail."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no new data source, no invented value, no trading permission."
