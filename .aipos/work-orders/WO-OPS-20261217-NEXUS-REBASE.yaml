@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-REBASE
+title: "NEXUS: recorded rebase for a run whose holder edited its own scope or committed (defect found in real use)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: use NEXUS in approved work and fix defects found at once with a regression test."
+evidence:
+  found_in_real_use: "Running the manifest label work order through nexus flow, editing a scope file made every later step refuse with SCOPE_CHANGED (and a commit would give HEAD_MISMATCH). The resume gate cannot tell the holder's own edit from a foreign change, so a run could not continue its own work."
+scope:
+  - scripts/lib/nexus-run.js
+  - scripts/nexus-run.js
+  - scripts/nexus-flow.js
+  - tests/nexus-run.test.js
+  - tests/nexus-flow.test.js
+  - .aipos/nexus/registry.yaml
+  - .aipos/nexus/measurements.jsonl
+change: "New rebase command (nexus run rebase, nexus flow rebase --reason text): re-bases the record onto the current HEAD and scope digest and keeps the old values and the reason in a sealed rebases list (max 32, travels in handoff packets). Refused while any step is IN_PROGRESS and without a reason. The resume gate itself is unchanged and never re-bases, so a handoff receiver on a different HEAD or scope is still refused. The record gained a rebases key: run records created before this change are refused as corrupt (fail closed); no such record is committed, they are local and git-ignored. New registry lesson own-scope-edits-need-recorded-rebase; third measurement line."
+verification: "node --test tests/nexus-*.test.js: 79 pass, including three new regression tests (own edit refused then allowed after a recorded rebase; rebase refused mid-step and without reason; rebase does not weaken handoff and its history travels). AIPOS validators pass. Used on the live manifest-labels run."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Only the holder of a run can re-base it, explicitly and on the record; it grants nothing. Independent validation is not claimed."

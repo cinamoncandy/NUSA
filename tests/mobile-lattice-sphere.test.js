@@ -66,7 +66,7 @@ test("nodes are dimmer and greyer without data; back nodes are small and faint",
 
 test("source pin: 지금 draws the sphere from the counts it has, never for the still islands, and the sphere reads no data of its own", () => {
   const now = read("instrumentNow.tsx");
-  assert.match(now, /<DotSphere live=\{live && tone === "NORMAL"\} lastMarketEventAt=\{lastMarketEventAt\}/);
+  assert.match(now, /<DotSphere live=\{live\} lastMarketEventAt=\{lastMarketEventAt\}/);
   assert.doesNotMatch(now, /IslandCore/, "the island is gone from 지금");
   const sphere = read("latticeSphere.tsx");
   assert.doesNotMatch(sphere, /fetch\(|decisionTrace|Math\.random/);
@@ -99,7 +99,7 @@ test("the plain nodes are drawn as a few point sets, not one element per node", 
 
 test("source pin: the records corner sphere lights nothing, never turns, and does not catch touches", () => {
   const view = read("recordsView.tsx");
-  assert.match(view, /<LatticeSphere decisionCount=\{null\} orderCount=\{null\} live=\{hb != null\} still width=\{CORNER_SIZE\}/, "still: it never turns on a screen without a health signal");
+  assert.match(view, /<DotSphere live=\{hb != null\} lastMarketEventAt=\{null\} width=\{CORNER_SIZE\}/, "구체B dot sphere: it only moves while a heartbeat is fresh");
   assert.match(view, /<View style=\{styles\.corner\} pointerEvents="none" testID="records-sphere">/);
 });
 
@@ -270,7 +270,7 @@ test("owner 2026-12-08 (colour meaning): ice = decision, pink = order, mint = fi
 
 test("owner 2026-12-08 (background and menu icons): the backdrop is a faint dot matrix and the selected tab icon is a plain line on the white pill", () => {
   const kit = read("aiKit.tsx"), icons = read("tabIcons.tsx");
-  assert.match(kit, /<Points points=\{dots\} mode="points" style="stroke" strokeCap="round" strokeWidth=\{1\.6\}/, "dots, not lines");
+  assert.doesNotMatch(kit, /<Points points=\{dots\}/, "구체B (Sui reference): the dot matrix is gone from the backdrop");
   assert.doesNotMatch(kit, /p\.moveTo\(x, 0\)/, "the line grid is gone");
   assert.doesNotMatch(icons, /style="fill"/, "구체B: the selected icon is a dark line on the white pill, no soft fill");
   assert.match(icons, /strokeWidth=\{1\.8\}/);

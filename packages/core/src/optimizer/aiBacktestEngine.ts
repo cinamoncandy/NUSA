@@ -11,9 +11,10 @@ export interface BacktestCandle {
 
 export interface BacktestDatasetIdentity { readonly version: string; readonly checksum: string; }
 export interface BacktestConfig { readonly initialCash?: number; readonly feeRate?: number; readonly slippageBps?: number; }
-export interface BacktestFill { readonly side: "BUY" | "SELL"; readonly timestamp: number; readonly quantity: number; readonly referencePrice: number; readonly price: number; readonly fee: number; }
+export const BACKTEST_EXECUTION_MODEL = "NEXT_OBSERVATION_CLOSE_V1" as const;
+export interface BacktestFill { readonly side: "BUY" | "SELL"; /** First executable observation close. */ readonly timestamp: number; readonly signalTimestamp: number; readonly dataThroughTimestamp: number; readonly quantity: number; readonly referencePrice: number; readonly price: number; readonly fee: number; }
 export interface BacktestTrade { readonly entryTime: number; readonly exitTime: number; readonly quantity: number; readonly entryPrice: number; readonly exitPrice: number; readonly fees: number; readonly netPnl: number; readonly holdingTimeMs: number; }
-export interface BacktestDecision { readonly timestamp: number; readonly action: "ENTRY" | "EXIT" | "HOLD"; readonly outcome: "FILLED" | "REJECTED" | "NONE"; readonly reason: string; readonly dataThroughTimestamp: number; }
+export interface BacktestDecision { /** Backward-readable alias for signalTimestamp. */ readonly timestamp: number; readonly signalTimestamp: number; readonly signalPrice: number; readonly action: "ENTRY" | "EXIT" | "HOLD"; readonly outcome: "FILLED" | "REJECTED" | "NONE" | "UNFILLED"; readonly reason: string; readonly dataThroughTimestamp: number; readonly executionTimestamp?: number; readonly unfilledReason?: "NO_NEXT_OBSERVATION"; readonly triggerPrice?: number; }
 export interface BacktestMetrics {
   readonly initialEquity: number;
   readonly finalEquity: number;
@@ -30,7 +31,8 @@ export interface BacktestMetrics {
   readonly slippageCost: number;
 }
 export interface BacktestReport {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 2;
+  readonly executionModel: typeof BACKTEST_EXECUTION_MODEL;
   readonly reportId: string;
   readonly strategy: Readonly<{ strategyId: string; version: string }>;
   readonly dataset: BacktestDatasetIdentity;
@@ -66,6 +68,20 @@ const DEFAULT_FEE_RATE = 0.0005;
 const DEFAULT_SLIPPAGE_BPS = 0;
 const DAY_MS = 86_400_000;
 
+interface MutableBacktestDecision {
+  timestamp: number;
+  signalTimestamp: number;
+  signalPrice: number;
+  action: BacktestDecision["action"];
+  outcome: BacktestDecision["outcome"];
+  reason: string;
+  dataThroughTimestamp: number;
+  executionTimestamp?: number;
+  unfilledReason?: BacktestDecision["unfilledReason"];
+  triggerPrice?: number;
+}
+interface PendingExecution { readonly decisionIndex: number; readonly side: "BUY" | "SELL"; readonly quantity: number; }
+
 function assertFinite(value: number, name: string): void { if (!Number.isFinite(value)) throw new Error(`${name} must be finite`); }
 function assertPositive(value: number, name: string): void { assertFinite(value, name); if (value <= 0) throw new Error(`${name} must be positive`); }
 const FNV_OFFSET_BASIS = 2166136261;
@@ -99,6 +115,46 @@ export function stableDigest(value: string): string {
   return digest;
 }
 function payloadOf(report: BacktestReport): string { const { integrityDigest: _ignored, ...payload } = report as BacktestReport & { integrityDigest?: string }; return JSON.stringify(payload); }
+function validateBacktestReportTiming(report: BacktestReport): void {
+  if (report.schemaVersion !== 2 || report.executionModel !== BACKTEST_EXECUTION_MODEL) throw new Error("BACKTEST_REPORT_EXECUTION_MODEL_UNSUPPORTED");
+  if (!report.reportId.endsWith(`:${BACKTEST_EXECUTION_MODEL}`) || report.decisions.length !== report.equityCurve.length) throw new Error("BACKTEST_REPORT_EXECUTION_IDENTITY_INVALID");
+  const decisionsBySignalTime = new Map<number, BacktestDecision>();
+  const observationTimes = new Set<number>();
+  for (let index = 0; index < report.equityCurve.length; index += 1) {
+    const point = report.equityCurve[index]!;
+    if (!Number.isSafeInteger(point.timestamp) || !Number.isFinite(point.equity) || (index > 0 && point.timestamp <= report.equityCurve[index - 1]!.timestamp)) throw new Error("BACKTEST_EQUITY_CURVE_INVALID");
+    observationTimes.add(point.timestamp);
+  }
+  for (let index = 0; index < report.decisions.length; index += 1) {
+    const decision = report.decisions[index]!;
+    if (!Number.isSafeInteger(decision.timestamp) || decision.timestamp !== decision.signalTimestamp || decision.timestamp !== decision.dataThroughTimestamp || decision.timestamp !== report.equityCurve[index]!.timestamp || !Number.isFinite(decision.signalPrice) || decision.signalPrice <= 0) throw new Error("BACKTEST_DECISION_TIME_INVALID");
+    if (!["ENTRY", "EXIT", "HOLD"].includes(decision.action) || !["FILLED", "REJECTED", "NONE", "UNFILLED"].includes(decision.outcome) || typeof decision.reason !== "string" || !decision.reason.trim()) throw new Error("BACKTEST_DECISION_INVALID");
+    if (decision.triggerPrice != null && (!Number.isFinite(decision.triggerPrice) || decision.triggerPrice <= 0)) throw new Error("BACKTEST_TRIGGER_PRICE_INVALID");
+    if (decisionsBySignalTime.has(decision.signalTimestamp)) throw new Error("BACKTEST_DECISION_DUPLICATE_SIGNAL_TIME");
+    decisionsBySignalTime.set(decision.signalTimestamp, decision);
+    if (decision.outcome === "FILLED") {
+      if (!Number.isSafeInteger(decision.executionTimestamp) || decision.executionTimestamp! <= decision.dataThroughTimestamp || !observationTimes.has(decision.executionTimestamp!) || decision.unfilledReason != null) throw new Error("BACKTEST_FILLED_DECISION_TIME_INVALID");
+    } else if (decision.outcome === "UNFILLED") {
+      if (index !== report.decisions.length - 1 || (decision.action !== "ENTRY" && decision.action !== "EXIT") || decision.executionTimestamp != null || decision.unfilledReason !== "NO_NEXT_OBSERVATION") throw new Error("BACKTEST_UNFILLED_DECISION_INVALID");
+    } else if (decision.executionTimestamp != null && (!Number.isSafeInteger(decision.executionTimestamp) || decision.executionTimestamp <= decision.dataThroughTimestamp)) {
+      throw new Error("BACKTEST_REJECTED_EXECUTION_TIME_INVALID");
+    }
+    if (decision.action === "HOLD" && (decision.outcome === "FILLED" || decision.outcome === "UNFILLED")) throw new Error("BACKTEST_HOLD_OUTCOME_INVALID");
+    if (decision.action === "HOLD" && decision.outcome !== "NONE") throw new Error("BACKTEST_HOLD_OUTCOME_INVALID");
+    if (decision.outcome === "NONE" && decision.action !== "HOLD") throw new Error("BACKTEST_NONE_OUTCOME_INVALID");
+  }
+  const fillsBySignalTime = new Map<number, BacktestFill>();
+  for (const fill of report.fills) {
+    if (!["BUY", "SELL"].includes(fill.side) || !Number.isSafeInteger(fill.signalTimestamp) || !Number.isSafeInteger(fill.dataThroughTimestamp) || !Number.isSafeInteger(fill.timestamp) || fill.signalTimestamp !== fill.dataThroughTimestamp || fill.timestamp <= fill.dataThroughTimestamp || !observationTimes.has(fill.timestamp) || !Number.isFinite(fill.quantity) || fill.quantity <= 0 || !Number.isFinite(fill.referencePrice) || fill.referencePrice <= 0 || !Number.isFinite(fill.price) || fill.price <= 0 || !Number.isFinite(fill.fee) || fill.fee < 0) throw new Error("BACKTEST_FILL_TIME_INVALID");
+    if (fillsBySignalTime.has(fill.signalTimestamp)) throw new Error("BACKTEST_FILL_DUPLICATE_SIGNAL_TIME");
+    const decision = decisionsBySignalTime.get(fill.signalTimestamp);
+    if (!decision || decision.outcome !== "FILLED" || decision.executionTimestamp !== fill.timestamp || (decision.action === "ENTRY" ? fill.side !== "BUY" : decision.action === "EXIT" ? fill.side !== "SELL" : true)) throw new Error("BACKTEST_FILL_DECISION_MISMATCH");
+    fillsBySignalTime.set(fill.signalTimestamp, fill);
+  }
+  for (const decision of report.decisions) {
+    if ((decision.outcome === "FILLED") !== fillsBySignalTime.has(decision.signalTimestamp)) throw new Error("BACKTEST_DECISION_FILL_MISMATCH");
+  }
+}
 function validateDataset(dataset: BacktestDatasetIdentity): void {
   if (!dataset.version.trim()) throw new Error("dataset version is required");
   if (!DATASET_CHECKSUM.test(dataset.checksum)) throw new Error("dataset checksum must be SHA-256");
@@ -144,13 +200,28 @@ function entrySignal(strategy: GeneratedStrategy, candles: readonly BacktestCand
   if (currentFast == null || currentSlow == null || previousFast == null || previousSlow == null) return false;
   return rule.direction === "ABOVE" ? previousFast <= previousSlow && currentFast > currentSlow : previousFast >= previousSlow && currentFast < currentSlow;
 }
-function exitSignal(strategy: GeneratedStrategy, position: { entryPrice: number; entryTime: number }, candle: BacktestCandle): { reason: string; price: number } | null {
+function exitSignal(strategy: GeneratedStrategy, position: { entryPrice: number; entryTime: number; highestHigh: number }, candle: BacktestCandle): { reason: string; triggerPrice: number } | null {
   const stop = strategy.dsl.exits.find((exit) => exit.type === "STOP_LOSS");
+  const trailingStop = strategy.dsl.exits.find((exit) => exit.type === "TRAILING_STOP");
   const take = strategy.dsl.exits.find((exit) => exit.type === "TAKE_PROFIT");
   const timeout = strategy.dsl.exits.find((exit) => exit.type === "TIMEOUT");
-  if (stop?.type === "STOP_LOSS" && candle.low <= position.entryPrice * (1 - stop.percent / 100)) return { reason: "STOP_LOSS", price: position.entryPrice * (1 - stop.percent / 100) };
-  if (take?.type === "TAKE_PROFIT" && candle.high >= position.entryPrice * (1 + take.percent / 100)) return { reason: "TAKE_PROFIT", price: position.entryPrice * (1 + take.percent / 100) };
-  if (timeout?.type === "TIMEOUT" && candle.timestamp - position.entryTime >= timeout.minutes * 60_000) return { reason: "TIMEOUT", price: candle.close };
+  const downsideStops: Array<{ reason: "STOP_LOSS" | "TRAILING_STOP"; triggerPrice: number; priority: number }> = [];
+  if (stop?.type === "STOP_LOSS") {
+    const triggerPrice = position.entryPrice * (1 - stop.percent / 100);
+    if (candle.low <= triggerPrice) downsideStops.push({ reason: "STOP_LOSS", triggerPrice, priority: 0 });
+  }
+  if (trailingStop?.type === "TRAILING_STOP") {
+    // Use only the high-water mark from earlier completed candles. The current bar's high
+    // must not move the threshold tested against its low; OHLC does not reveal their order.
+    const triggerPrice = position.highestHigh * (1 - trailingStop.percent / 100);
+    if (candle.low <= triggerPrice) downsideStops.push({ reason: "TRAILING_STOP", triggerPrice, priority: 1 });
+  }
+  if (downsideStops.length) {
+    downsideStops.sort((left, right) => right.triggerPrice - left.triggerPrice || left.priority - right.priority);
+    return { reason: downsideStops[0]!.reason, triggerPrice: downsideStops[0]!.triggerPrice };
+  }
+  if (take?.type === "TAKE_PROFIT" && candle.high >= position.entryPrice * (1 + take.percent / 100)) return { reason: "TAKE_PROFIT", triggerPrice: position.entryPrice * (1 + take.percent / 100) };
+  if (timeout?.type === "TIMEOUT" && candle.timestamp - position.entryTime >= timeout.minutes * 60_000) return { reason: "TIMEOUT", triggerPrice: candle.close };
   return null;
 }
 function positionNotional(strategy: GeneratedStrategy, equity: number, feeRate: number, slippageBps: number): number {
@@ -176,7 +247,7 @@ function calculateMetrics(initialEquity: number, equityCurve: readonly { timesta
   const annualizedReturn = elapsedYears > 0 && finalEquity > 0 ? (finalEquity / initialEquity) ** (1 / elapsedYears) - 1 : null;
   return freeze({ initialEquity, finalEquity, totalReturn: finalEquity / initialEquity - 1, winRate: trades.length ? trades.filter((trade) => trade.netPnl > 0).length / trades.length : 0, profitFactor: negative > 0 ? positive / negative : null, sharpeRatio: standardDeviation > 0 && periodsPerYear > 0 ? meanReturn / standardDeviation * Math.sqrt(periodsPerYear) : null, sortinoRatio: downside.length && mean(downside.map(Math.sqrt)) > 0 && periodsPerYear > 0 ? meanReturn / mean(downside.map(Math.sqrt)) * Math.sqrt(periodsPerYear) : null, cagr: annualizedReturn != null && Number.isFinite(annualizedReturn) ? annualizedReturn : null, maxDrawdown, tradeCount: trades.length, closedTradeCount: trades.length, feesPaid, slippageCost });
 }
-function reportId(strategy: GeneratedStrategy, dataset: BacktestDatasetIdentity): string { return `backtest:${strategy.strategyId}:${strategy.version}:${dataset.version}`; }
+function reportId(strategy: GeneratedStrategy, dataset: BacktestDatasetIdentity): string { return `backtest:${strategy.strategyId}:${strategy.version}:${dataset.version}:${BACKTEST_EXECUTION_MODEL}`; }
 
 export function runDslBacktest(input: BacktestRunInput): BacktestReport {
   validateDataset(input.dataset); validateCandles(input.candles);
@@ -186,30 +257,68 @@ export function runDslBacktest(input: BacktestRunInput): BacktestReport {
   if (registered.paperOnly !== true || registered.productionMutationAllowed !== false || registered.executionAllowed !== false) throw new Error("PAPER_BOUNDARY_INVALID");
   const initialCash = input.config?.initialCash ?? DEFAULT_INITIAL_CASH; const feeRate = input.config?.feeRate ?? DEFAULT_FEE_RATE; const slippageBps = input.config?.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
   assertPositive(initialCash, "initialCash"); if (!Number.isFinite(feeRate) || feeRate < 0) throw new Error("feeRate must be non-negative"); if (!Number.isFinite(slippageBps) || slippageBps < 0 || slippageBps >= 10_000) throw new Error("slippageBps is invalid");
-  let cash = initialCash; let position: { quantity: number; entryPrice: number; entryTime: number; entryFee: number } | null = null; let feesPaid = 0; let slippageCost = 0;
-  const fills: BacktestFill[] = []; const trades: BacktestTrade[] = []; const decisions: BacktestDecision[] = []; const equityCurve: Array<{ timestamp: number; equity: number }> = [];
+  let cash = initialCash; let position: { quantity: number; entryPrice: number; entryTime: number; entryFee: number; highestHigh: number } | null = null; let feesPaid = 0; let slippageCost = 0;
+  const fills: BacktestFill[] = []; const trades: BacktestTrade[] = []; const decisions: MutableBacktestDecision[] = []; const equityCurve: Array<{ timestamp: number; equity: number }> = [];
+  let pendingExecution: PendingExecution | undefined;
   for (let index = 0; index < input.candles.length; index += 1) {
     const candle = input.candles[index]!;
-    if (position) {
-      const exit = exitSignal(registered, position, candle);
-      if (exit) {
-        const price = exit.price * (1 - slippageBps / 10_000); const fee = price * position.quantity * feeRate; cash += price * position.quantity - fee; feesPaid += fee; slippageCost += Math.abs(exit.price - price) * position.quantity;
-        fills.push(freeze({ side: "SELL", timestamp: candle.timestamp, quantity: position.quantity, referencePrice: exit.price, price, fee }));
-        trades.push(freeze({ entryTime: position.entryTime, exitTime: candle.timestamp, quantity: position.quantity, entryPrice: position.entryPrice, exitPrice: price, fees: position.entryFee + fee, netPnl: (price - position.entryPrice) * position.quantity - position.entryFee - fee, holdingTimeMs: candle.timestamp - position.entryTime }));
-        decisions.push(freeze({ timestamp: candle.timestamp, action: "EXIT", outcome: "FILLED", reason: exit.reason, dataThroughTimestamp: candle.timestamp })); position = null;
+    let openedAtThisClose = false;
+    let closedAtThisClose = false;
+    if (pendingExecution) {
+      const decision = decisions[pendingExecution.decisionIndex];
+      if (!decision) throw new Error("BACKTEST_PENDING_DECISION_MISSING");
+      const referencePrice = candle.close;
+      const price = pendingExecution.side === "BUY" ? referencePrice * (1 + slippageBps / 10_000) : referencePrice * (1 - slippageBps / 10_000);
+      const fee = price * pendingExecution.quantity * feeRate;
+      decision.executionTimestamp = candle.timestamp;
+      delete decision.unfilledReason;
+      if (pendingExecution.side === "BUY" && pendingExecution.quantity > 0 && price * pendingExecution.quantity + fee <= cash) {
+        cash -= price * pendingExecution.quantity + fee; feesPaid += fee; slippageCost += Math.abs(referencePrice - price) * pendingExecution.quantity;
+        position = { quantity: pendingExecution.quantity, entryPrice: price, entryTime: candle.timestamp, entryFee: fee, highestHigh: price };
+        fills.push(freeze({ side: "BUY", timestamp: candle.timestamp, signalTimestamp: decision.signalTimestamp, dataThroughTimestamp: decision.dataThroughTimestamp, quantity: pendingExecution.quantity, referencePrice, price, fee }));
+        decision.outcome = "FILLED"; openedAtThisClose = true;
+      } else if (pendingExecution.side === "SELL" && position && pendingExecution.quantity > 0 && pendingExecution.quantity <= position.quantity) {
+        const closedPosition = position;
+        cash += price * pendingExecution.quantity - fee; feesPaid += fee; slippageCost += Math.abs(referencePrice - price) * pendingExecution.quantity;
+        fills.push(freeze({ side: "SELL", timestamp: candle.timestamp, signalTimestamp: decision.signalTimestamp, dataThroughTimestamp: decision.dataThroughTimestamp, quantity: pendingExecution.quantity, referencePrice, price, fee }));
+        trades.push(freeze({ entryTime: closedPosition.entryTime, exitTime: candle.timestamp, quantity: pendingExecution.quantity, entryPrice: closedPosition.entryPrice, exitPrice: price, fees: closedPosition.entryFee + fee, netPnl: (price - closedPosition.entryPrice) * pendingExecution.quantity - closedPosition.entryFee - fee, holdingTimeMs: candle.timestamp - closedPosition.entryTime }));
+        position = null; decision.outcome = "FILLED"; closedAtThisClose = true;
+      } else {
+        decision.outcome = "REJECTED"; decision.reason = pendingExecution.side === "BUY" ? "RISK_OR_BALANCE_LIMIT" : "EXIT_POSITION_UNAVAILABLE";
       }
+      pendingExecution = undefined;
+    }
+    const decisionBase = { timestamp: candle.timestamp, signalTimestamp: candle.timestamp, signalPrice: candle.close, dataThroughTimestamp: candle.timestamp };
+    const queueExecution = (decision: MutableBacktestDecision, side: PendingExecution["side"], quantity: number): void => {
+      decision.outcome = "UNFILLED";
+      if (index + 1 < input.candles.length) pendingExecution = { decisionIndex: decisions.length - 1, side, quantity };
+      else decision.unfilledReason = "NO_NEXT_OBSERVATION";
+    };
+    if (position) {
+      if (openedAtThisClose) decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "POSITION_OPENED_AT_CLOSE" });
+      else {
+        const exit = exitSignal(registered, position, candle);
+        if (exit) { const decision: MutableBacktestDecision = { ...decisionBase, action: "EXIT", outcome: "UNFILLED", reason: exit.reason, triggerPrice: exit.triggerPrice }; decisions.push(decision); queueExecution(decision, "SELL", position.quantity); }
+        else {
+          position.highestHigh = Math.max(position.highestHigh, candle.high);
+          decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "NO_RULE_TRIGGERED" });
+        }
+      }
+    } else if (closedAtThisClose) {
+      decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "POSITION_CLOSED_AT_CLOSE" });
     } else if (entrySignal(registered, input.candles, index)) {
-      const equity = cash; const requestedNotional = positionNotional(registered, equity, feeRate, slippageBps); const price = candle.close * (1 + slippageBps / 10_000); const quantity = requestedNotional / price; const fee = price * quantity * feeRate;
-      if (quantity > 0 && price * quantity + fee <= cash) { cash -= price * quantity + fee; feesPaid += fee; slippageCost += Math.abs(price - candle.close) * quantity; position = { quantity, entryPrice: price, entryTime: candle.timestamp, entryFee: fee }; fills.push(freeze({ side: "BUY", timestamp: candle.timestamp, quantity, referencePrice: candle.close, price, fee })); decisions.push(freeze({ timestamp: candle.timestamp, action: "ENTRY", outcome: "FILLED", reason: "DSL_ENTRY", dataThroughTimestamp: candle.timestamp })); }
-      else decisions.push(freeze({ timestamp: candle.timestamp, action: "ENTRY", outcome: "REJECTED", reason: "RISK_OR_BALANCE_LIMIT", dataThroughTimestamp: candle.timestamp }));
-    } else decisions.push(freeze({ timestamp: candle.timestamp, action: "HOLD", outcome: "NONE", reason: "NO_RULE_TRIGGERED", dataThroughTimestamp: candle.timestamp }));
+      const requestedNotional = positionNotional(registered, cash, feeRate, slippageBps); const estimatedExecutionPrice = candle.close * (1 + slippageBps / 10_000); const quantity = requestedNotional / estimatedExecutionPrice;
+      if (quantity > 0 && estimatedExecutionPrice * quantity + estimatedExecutionPrice * quantity * feeRate <= cash) { const decision: MutableBacktestDecision = { ...decisionBase, action: "ENTRY", outcome: "UNFILLED", reason: "DSL_ENTRY" }; decisions.push(decision); queueExecution(decision, "BUY", quantity); }
+      else decisions.push({ ...decisionBase, action: "ENTRY", outcome: "REJECTED", reason: "RISK_OR_BALANCE_LIMIT" });
+    } else decisions.push({ ...decisionBase, action: "HOLD", outcome: "NONE", reason: "NO_RULE_TRIGGERED" });
     equityCurve.push(freeze({ timestamp: candle.timestamp, equity: cash + (position ? position.quantity * candle.close : 0) }));
   }
   const metrics = calculateMetrics(initialCash, equityCurve, trades, feesPaid, slippageCost);
-  return freeze({ schemaVersion: 1, reportId: reportId(registered, input.dataset), strategy: freeze({ strategyId: registered.strategyId, version: registered.version }), dataset: freeze({ ...input.dataset }), config: freeze({ initialCash, feeRate, slippageBps }), decisions: freeze(decisions), fills: freeze(fills), trades: freeze(trades), equityCurve: freeze(equityCurve), metrics, safety: freeze({ researchOnly: true, paperOnly: true, liveMutationAllowed: false, lookAheadSafe: true }) });
+  return freeze({ schemaVersion: 2, executionModel: BACKTEST_EXECUTION_MODEL, reportId: reportId(registered, input.dataset), strategy: freeze({ strategyId: registered.strategyId, version: registered.version }), dataset: freeze({ ...input.dataset }), config: freeze({ initialCash, feeRate, slippageBps }), decisions: freeze(decisions.map((decision) => freeze(decision))), fills: freeze(fills), trades: freeze(trades), equityCurve: freeze(equityCurve), metrics, safety: freeze({ researchOnly: true, paperOnly: true, liveMutationAllowed: false, lookAheadSafe: true }) });
 }
 
 export function serializeBacktestReport(report: BacktestReport): string {
+  validateBacktestReportTiming(report);
   const payload = payloadOf(report); return JSON.stringify({ ...report, integrityDigest: stableDigest(payload) });
 }
 
@@ -218,8 +327,10 @@ export function restoreBacktestReport(serialized: string): BacktestReport {
   try { parsed = JSON.parse(serialized); } catch { throw new Error("BACKTEST_REPORT_INVALID_JSON"); }
   if (!parsed || typeof parsed !== "object") throw new Error("BACKTEST_REPORT_INVALID");
   const record = parsed as BacktestReport & { integrityDigest?: string };
-  if (record.schemaVersion !== 1 || typeof record.integrityDigest !== "string" || record.integrityDigest !== stableDigest(payloadOf(record))) throw new Error("BACKTEST_REPORT_INTEGRITY_FAILURE");
+  if (record.schemaVersion !== 2 || typeof record.integrityDigest !== "string" || record.integrityDigest !== stableDigest(payloadOf(record))) throw new Error("BACKTEST_REPORT_INTEGRITY_FAILURE");
+  if (record.executionModel !== BACKTEST_EXECUTION_MODEL) throw new Error("BACKTEST_REPORT_EXECUTION_MODEL_UNSUPPORTED");
   if (record.safety?.liveMutationAllowed !== false || record.safety?.lookAheadSafe !== true) throw new Error("BACKTEST_REPORT_SAFETY_FAILURE");
+  validateBacktestReportTiming(record);
   const { integrityDigest, ...withoutDigest } = record;
   void integrityDigest;
   return freeze({ ...withoutDigest, decisions: freeze(record.decisions), fills: freeze(record.fills), trades: freeze(record.trades), equityCurve: freeze(record.equityCurve) });

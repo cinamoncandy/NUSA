@@ -26,11 +26,15 @@ import { staleLabel } from "./cachedSnapshotModel";
 import { InstrumentEquity, InstrumentNow } from "./instrumentNow";
 import { buildNowScreen } from "./nowScreenModel";
 import { buildStageLine } from "./stageLineModel";
+import { buildRelief } from "./dotSphereModel";
 import { buildRiskGate } from "./riskGateModel";
 import { RiskGateFlow } from "./riskGateFlow";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
+import { MarketStructurePanel } from "./marketStructurePanel";
+import { BackgroundAura } from "./backgroundAura";
+import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 type Snapshot = Extract<PersonalPaperOperationsLoadResult, { status: "READY" }>["snapshot"];
 
@@ -52,10 +56,13 @@ interface NowViewProps {
   readonly onGoSettings: () => void;
   readonly onNavigate: (destination: HomeDestination) => void;
   readonly onOpenPaperLearning: () => void;
+  /** Server address and session for the read-only market structure panel. Both absent: the panel stays out. */
+  readonly marketStructureBaseUrl?: string;
+  readonly marketStructureCredentialProvider?: DashboardCredentialProvider;
 }
 
 /** "지금" — the calm redesign of HOME. Same props and data derivations as HomeView; presentation only. */
-export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnlyError, notConfigured, sessionRecovering = false, refreshing, publicMarketStale, onRefresh, onGoSettings, onNavigate }: NowViewProps) {
+export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnlyError, notConfigured, sessionRecovering = false, refreshing, publicMarketStale, onRefresh, onGoSettings, onNavigate, marketStructureBaseUrl, marketStructureCredentialProvider }: NowViewProps) {
   const stale = liveSnapshot == null && cachedSnapshot != null && notConfigured == null;
   const snapshot = stale ? cachedSnapshot.snapshot : liveSnapshot;
   const blocked = stale || notConfigured != null || readOnlyError != null || sessionRecovering;
@@ -103,11 +110,13 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   const [size, setSize] = useState({ width: 0, height: 0 });
   return <View style={styles.shell} testID="now-screen" onLayout={(e) => setSize({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })}>
     <AiBackdrop width={size.width} height={size.height} glow={blocked || heartbeat == null ? "neutral" : ambientToneFor(field.tone)} />
+    {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
-      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} stageLine={blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount })} />}
+      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} stageLine={blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount })} relief={blocked ? null : buildRelief(terrain.rows)} />}
       <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
+      {blocked || marketStructureBaseUrl == null || marketStructureBaseUrl === "" ? null : <MarketStructurePanel baseUrl={marketStructureBaseUrl} credentialProvider={marketStructureCredentialProvider} />}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: stageDetailOpen }} accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}. ${stageDetailOpen ? "접기" : "자세히 보기"}`} onPress={() => setStageDetailOpen((open) => !open)} testID="now-stage-detail-toggle">
           <PanelLabel left="막힌 곳" right={stageTraceIndex(brokenStage.stage)} rightColor={aiIslandPalette.accentStart} />

@@ -6,7 +6,8 @@
  */
 export type V3 = readonly [number, number, number];
 
-export const DOT_COUNT = 900;
+/** Same 760 dots as the app icon (scripts/nusa-icon-mark.js), so the sphere and the icon are one design (owner 2026-12-22). */
+export const DOT_COUNT = 760;
 export const DOT_TILT = 0.38;
 export const DOT_CAMERA = 4.2;
 /** Market tick: seconds to drop onto the surface, then seconds the landing ring and wave last. */
@@ -37,14 +38,14 @@ export function fibonacciDots(n: number = DOT_COUNT): readonly V3[] {
 }
 const DOTS: readonly V3[] = fibonacciDots();
 
-export interface Projected { readonly x: number; readonly y: number; readonly z: number; readonly k: number; readonly ry: number }
+export interface Projected { readonly x: number; readonly y: number; readonly z: number; readonly k: number; readonly ry: number; readonly nx: number; readonly ny: number }
 /** Yaw, tilt and perspective. z > 0 faces the viewer; ry is the turned height (-1..1), used by the scan band. */
 export function project(v: V3, yaw: number, cx: number, cy: number, scale: number): Projected {
   const cyw = Math.cos(yaw), syw = Math.sin(yaw);
   const x = v[0] * cyw + v[2] * syw, z1 = -v[0] * syw + v[2] * cyw;
   const y = v[1] * Math.cos(DOT_TILT) - z1 * Math.sin(DOT_TILT), z = v[1] * Math.sin(DOT_TILT) + z1 * Math.cos(DOT_TILT);
   const k = DOT_CAMERA / (DOT_CAMERA - z);
-  return { x: cx + x * scale * k, y: cy - y * scale * k, z, k, ry: y };
+  return { x: cx + x * scale * k, y: cy - y * scale * k, z, k, ry: y, nx: x, ny: y };
 }
 export function apparentRadius(scale: number): number {
   return scale * (DOT_CAMERA / Math.sqrt(DOT_CAMERA * DOT_CAMERA - 1));
@@ -165,3 +166,72 @@ export const DOT_DUST: readonly V3[] = Object.freeze((() => {
   }
   return out;
 })());
+
+/** 24 hour sectors around the sphere (구체B, reference image: dots that rise off the surface in patches). */
+export const RELIEF_SECTORS = 24;
+export interface ReliefSectors { readonly decision: readonly number[]; readonly order: readonly number[] }
+/**
+ * Turns the server's hourly counts (decisions, orders) into 0..1 heights per sector. A missing count is 0 height (nothing rises), never a
+ * made-up bump. Heights are scaled by the larger of the two maxima so the two can be compared.
+ */
+export function buildRelief(rows: readonly { readonly hour: number; readonly decisionCount: number | null; readonly orderCount: number | null }[]): ReliefSectors | null {
+  const decision = new Array<number>(RELIEF_SECTORS).fill(0), order = new Array<number>(RELIEF_SECTORS).fill(0);
+  let peak = 0;
+  for (const r of rows) {
+    if (!Number.isInteger(r.hour) || r.hour < 0 || r.hour >= RELIEF_SECTORS) continue;
+    const d = r.decisionCount != null && Number.isFinite(r.decisionCount) && r.decisionCount > 0 ? r.decisionCount : 0;
+    const o = r.orderCount != null && Number.isFinite(r.orderCount) && r.orderCount > 0 ? r.orderCount : 0;
+    decision[r.hour] = d; order[r.hour] = o; peak = Math.max(peak, d, o);
+  }
+  if (peak === 0) return null;
+  return Object.freeze({ decision: Object.freeze(decision.map((v) => v / peak)), order: Object.freeze(order.map((v) => v / peak)) });
+}
+/** The hour sector (0..23) a dot belongs to, by its longitude on the unturned sphere. */
+export function sectorOf(v: V3): number {
+  const th = Math.atan2(v[2], v[0]);
+  return Math.min(RELIEF_SECTORS - 1, Math.floor(((th + Math.PI) / (Math.PI * 2)) * RELIEF_SECTORS));
+}
+
+/** Light direction for the dot shading (구체B refinement, owner 2026-12-21): from the upper left, towards the viewer. */
+export const DOT_LIGHT: V3 = [-0.48, 0.56, 0.68];
+export interface DotShade { readonly brightness: number; readonly edge: number }
+/** Lambert light 0..1 plus a rim boost: dots facing the light are bright, dots on the far side dim, dots at the silhouette glint. */
+export function dotShade(p: { readonly nx: number; readonly ny: number; readonly z: number }): DotShade {
+  const lam = Math.max(0, p.nx * DOT_LIGHT[0] + p.ny * DOT_LIGHT[1] + p.z * DOT_LIGHT[2]);
+  const edge = Math.pow(1 - Math.max(0, Math.min(1, p.z)), 2.2);
+  return { brightness: Math.max(0, Math.min(1, 0.16 + 0.84 * lam + 0.3 * edge)), edge };
+}
+/** Shade steps: how many batches the front dots are drawn in, each with its own opacity and dot width. */
+export const DOT_SHADE_STEPS = 4;
+export const DOT_SHADE_OPACITY: readonly number[] = Object.freeze([0.28, 0.5, 0.75, 0.95]);
+export const DOT_SHADE_WIDTH: readonly number[] = Object.freeze([1.1, 1.4, 1.8, 2.2]);
+export function shadeStep(brightness: number): number {
+  if (!Number.isFinite(brightness)) return 0;
+  return Math.max(0, Math.min(DOT_SHADE_STEPS - 1, Math.floor(brightness * DOT_SHADE_STEPS)));
+}
+
+/** Minute of the hour (0..59) of a server timestamp. Whole-hour time zones (Korea is UTC+9) share the same minute. Null when unknown. */
+export function minuteOfHour(ms: number | null): number | null {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
+  return Math.floor(ms / 60_000) % 60;
+}
+export const DIAL_TICKS = 60;
+/** How many lime ticks trail behind the current minute, and how strongly each one still shows. */
+export const DIAL_TRAIL: readonly number[] = Object.freeze([1, 0.65, 0.4, 0.22]);
+export interface DialTick { readonly angle: number; readonly kind: "short" | "long"; readonly hot: number }
+/**
+ * The 60 tick minute dial around the sphere. Angle 0 is the top, clockwise. The tick of `minute` and the three before it carry a lime strength
+ * (`hot` 1, 0.65, 0.4, 0.22). With no known minute nothing is hot: the dial never invents a time.
+ */
+export function minuteDial(minute: number | null): readonly DialTick[] {
+  const out: DialTick[] = [];
+  for (let m = 0; m < DIAL_TICKS; m += 1) {
+    let hot = 0;
+    if (minute != null && Number.isInteger(minute) && minute >= 0 && minute < DIAL_TICKS) {
+      const behind = (minute - m + DIAL_TICKS) % DIAL_TICKS;
+      if (behind < DIAL_TRAIL.length) hot = DIAL_TRAIL[behind]!;
+    }
+    out.push({ angle: -Math.PI / 2 + (m / DIAL_TICKS) * Math.PI * 2, kind: m % 5 === 0 ? "long" : "short", hot });
+  }
+  return out;
+}

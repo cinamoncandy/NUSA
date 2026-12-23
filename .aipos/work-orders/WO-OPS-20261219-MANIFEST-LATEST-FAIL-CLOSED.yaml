@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261219-MANIFEST-LATEST-FAIL-CLOSED
+title: "Fix: the newest-manifest lookup skipped a damaged target row and returned an older manifest; it now fails closed through a verified index"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: independent review finding on PR 3615 (Codex, reproduced) is still open; keep data integrity."
+evidence:
+  finding: "latest(market, interval) filtered rows by the JSON text (instr) before checking the checksum. Two valid KRW-BTC 1m rows, the newer row's JSON changed to KRW-ETH without touching manifest_sha256: latest returned the older manifest silently, where the earlier full scan threw MANIFEST_CHECKSUM_MISMATCH. Damage that changes the searched text hides the row and can select stale research data."
+scope:
+  - packages/storage/src/researchDatasetManifest.ts
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/research-manifest-latest.test.js
+change: "A side table research_dataset_manifest_lookup (src_rowid, dataset_id, market, interval) is filled from each VERIFIED manifest: for new rows in the same transaction as the insert (only when every earlier row is indexed, so the table always holds exactly the rows up to its largest rowid), for existing rows by indexPending in 15 ms slices after start (indexUntilComplete, labelled RESEARCH_MANIFEST_META_READ). The large JSON rows are never rewritten or deleted. Once everything is indexed, latest() selects the newest row by the index, then fully verifies it (checksum, dataset id, schema, and that its own market and interval equal the ones asked); a damaged target row therefore fails its checksum instead of being skipped. A row that never verified is indexed with an empty market, so a lookup newer than it throws (it is re-verified first, in case it was repaired), as the full scan did. Until the index is complete the lookup behaves as before (text-narrowed). No change to what is stored in the manifest table; the old code ignores the extra table."
+measurement: "Local, 6000 manifests of 35 KB: indexing 476 ms in 30 slices of about 16 ms; indexed lookup 0.12 ms median; text-narrowed lookup 0.16 ms; the original full scan 246 ms (and about 18 s on the host). The host indexing time is estimated from the per-row cost (about 0.08 ms per row) and is read from the stall record after release."
+residual: "A damaged row of ANOTHER market no longer fails this lookup (reading it by id still does); a row damaged before it was indexed is flagged only if it fails verification at indexing time. While the table is being indexed after the upgrade the earlier text-narrowed behaviour applies."
+verification: "tsc build; tests/research-manifest-latest.test.js 9 pass (new: damaged newer target row fails closed; an upgraded table is verified and indexed and equals the full scan; persist while older rows wait leaves no gap; an unverifiable newer row fails closed and a repaired row is accepted; lookup time stays in milliseconds with 1500 large manifests). The five new tests fail on the old store. Related storage, research, migration and composition tests: 201 pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research manifest storage only: an additive side table, no deletion, no order, risk or limit path. Independent validation is not claimed."

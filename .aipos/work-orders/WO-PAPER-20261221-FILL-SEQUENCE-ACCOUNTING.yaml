@@ -1,0 +1,57 @@
+id: WO-PAPER-20261221-FILL-SEQUENCE-ACCOUNTING
+title: Preserve same-millisecond PAPER fill execution order
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: d2f48be1c33537dac1441ae4e7a427d5979a51e4
+implementation_branch: WO-PAPER-20261221-FILL-SEQUENCE-ACCOUNTING
+issue: 2009
+authority_impact: accounting_integrity
+owner_authorization: "Owner explicitly assigned an independently owned PAPER execution-path code fix with regression validation in this task."
+objective: "Preserve the canonical execution sequence of PAPER fills that share the same millisecond across accounting replay, account snapshots, durable fill persistence, and history recovery."
+finding:
+  file: apps/cloud/src/paperAccountingLedger.ts
+  function: canonicalFillOrder
+  reproduction: "A BUY followed by a SELL at the same filledAt, with the SELL fill ID sorting first, is replayed as SELL then BUY and fails PAPER_LEDGER_INSUFFICIENT_POSITION. PaperAccountState stores fills newest-first, while the durable ledger assigns an explicit sequence; sorting by opaque fill ID discarded that sequence."
+scope:
+  - "Use stable chronological sorting so fill ID is never used to order equal timestamps."
+  - "Convert newest-first PaperAccountState fills to chronological order at accounting and durable-sequence boundaries."
+  - "Preserve equal-timestamp chronology while rebuilding legacy and durable accounting sources."
+  - "Add focused projection and durable-ledger regression tests using opposing fill-ID order."
+exclusions:
+  - "No schema, execution policy, fee, slippage, sizing, risk, order activation, or production mutation changes."
+  - "No LIVE, credential, exchange-write, protected-main, Audit, or Release bypass."
+acceptance:
+  - "A valid same-millisecond BUY then SELL remains in execution order even when fill IDs sort in the opposite order."
+  - "Durable fill sequence and restart replay preserve the BUY then SELL sequence and produce the same cash and realized PnL."
+  - "Distinct-timestamp fills remain chronologically ordered regardless of input ordering."
+  - "Malformed fills and reconciliation mismatches continue to fail closed."
+  - "Focused PAPER accounting and durable-ledger regressions pass; repository preflight passes; exact-head CI is recorded."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+architecture_sync:
+  acknowledged: true
+  analysis: "This repairs ordering within the existing canonical accounting projection and durable fill sequence. It adds no execution layer, authority, schema, or accounting rule."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_INVESTMENT_KNOWLEDGE_PRINCIPLE.md
+verification_commands:
+  - "pnpm exec tsc -p tsconfig.json"
+  - "node --test tests/cloud-paper-fill-ledger.test.js dist/apps/cloud/src/paperAccountingLedger.side.test.js dist/apps/cloud/src/paperAccountingLedger.history.test.js dist/apps/cloud/src/paperLegacyAccountingRecovery.test.js"
+  - "pnpm run preflight"
+  - "git diff --check"
+validation_record:
+  reproduction_before_fix: "PASS: same-millisecond BUY then SELL with lexically earlier SELL ID replayed as SELL first and threw PAPER_LEDGER_INSUFFICIENT_POSITION."
+  focused_regression: "PASS based on main d2f48be1c33537dac1441ae4e7a427d5979a51e4: pnpm exec tsc -p tsconfig.json; node --test tests/cloud-paper-fill-ledger.test.js dist/apps/cloud/src/paperAccountingLedger.side.test.js dist/apps/cloud/src/paperAccountingLedger.history.test.js dist/apps/cloud/src/paperLegacyAccountingRecovery.test.js (4/4 files PASS); cloud-paper-fill-ledger 5/5 tests PASS."
+  preflight: "PASS based on main d2f48be1c33537dac1441ae4e7a427d5979a51e4: pnpm run preflight; AIPOS YAML 1112 files PASS; AIPOS drift, provenance, and cross-AI conformance PASS; git diff --check PASS."
+  exact_head_ci: "PENDING"
+  independent_review: "PENDING"
+next: "Commit and push this validated branch, open a draft PR, confirm exact-head CI, then hand the exact commit to a non-author reviewer. Do not merge or activate."

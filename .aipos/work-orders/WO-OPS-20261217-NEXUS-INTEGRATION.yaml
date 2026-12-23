@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-INTEGRATION
+title: "NEXUS: single entry point, one shared sealing module, one overview page"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 8: continuously integrate and simplify the whole NEXUS structure."
+evidence:
+  duplication: "canonical and checksum code existed in nexus-run.js and nexus-budget.js, and nexus-loop.js imported it from the budget module. Eight separate nexus-* scripts had no common entry or map."
+scope:
+  - scripts/lib/nexus-seal.js
+  - scripts/lib/nexus-run.js
+  - scripts/lib/nexus-budget.js
+  - scripts/lib/nexus-loop.js
+  - scripts/nexus.js
+  - tests/nexus-entry.test.js
+  - tests/nexus-run.test.js
+  - docs/NEXUS.md
+change: "Sealing moved to scripts/lib/nexus-seal.js (net 20 lines fewer, same checksum algorithm; no persisted records exist in the repository, so nothing is invalidated). scripts/nexus.js dispatches to each tool. A test fails if a nexus-* script is not listed in the entry point or names an unknown layer. docs/NEXUS.md maps tools to the seven layers and states what is verified and what is still pending."
+verification: "All 8 NEXUS test files: 57 pass (54 existing after the refactor plus 3 new)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Refactor and dispatch only; no gate, limit or authority changed. Independent validation is not claimed."

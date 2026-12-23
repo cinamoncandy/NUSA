@@ -1,0 +1,79 @@
+schema_version: 1
+id: WO-CORE-20261216-TRAILING-EXIT-CONTRACT
+title: "Add causal trailing-stop exits to the research backtest DSL"
+status: COMPLETED
+priority: P0
+owner_request: "OWNER's NUSA MAIN system-completion directive: finish incomplete stop-loss, take-profit, trailing, and time-limit exit behavior while preserving PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED."
+owner_authorization:
+  date: "2026-12-16"
+  source: "Conversation instruction requesting completion of the existing trade engine and its unfinished exits."
+  boundary: "Research/backtest DSL only; no production strategy activation, PAPER order mutation, PERMIT producer, LIVE authority, deployment, or real money."
+objective: "Represent and execute an optional trailing stop in the existing research-only Strategy DSL and optimizer without future-data use or changes to production execution behavior."
+finding:
+  files:
+    - packages/core/src/optimizer/aiStrategyEngine.ts
+    - packages/core/src/optimizer/aiBacktestEngine.ts
+    - packages/core/src/optimizer/aiStrategyOptimizer.ts
+  evidence: "The existing DSL supports TAKE_PROFIT, STOP_LOSS, and TIMEOUT. The evaluator triggers fixed stops from candle lows and targets from candle highs, then fills only at the next observation close. There is no trailing-stop exit type or high-water state."
+scope:
+  - "Add TRAILING_STOP with a validated percent threshold to the existing research-only DSL and deterministic natural-language parser."
+  - "Validate an optional TIMEOUT rule as one positive finite duration and cover its signal/deferred fill timing in backtests."
+  - "Track the highest high from prior completed candles while a position is open; test the current candle low only against that prior-bar threshold, then advance the high-water mark if no exit is signaled."
+  - "Keep all fills at the next observation close. For coincident downside triggers, choose the highest stop trigger price, with fixed STOP_LOSS winning ties; any stop remains higher priority than TAKE_PROFIT and TIMEOUT."
+  - "Allow existing optimizer candidates to preserve a declared trailing-stop rule while tuning supported parameters."
+  - "Add deterministic tests for entry-bar exclusion, no same-bar high/low look-ahead, threshold crossing, priority, terminal UNFILLED behavior, malformed values, and optimizer preservation."
+exclusions:
+  - "Do not wire the rule into Desktop automatic signals, Cloud production composition, TradePermission, Risk, order activation, or production strategy selection."
+  - "Do not change fee, slippage, sizing, capital allocation, report safety flags, or the NEXT_OBSERVATION_CLOSE_V1 execution model."
+  - "Do not claim a strategy is eligible, profitable, or ready for PAPER production."
+acceptance:
+  - "The DSL rejects non-finite, non-positive, >=100%, and duplicate trailing-stop rules."
+  - "The DSL rejects non-positive/non-finite and duplicate timeout rules; timeout signals fill only at the next observation close."
+  - "The trailing threshold uses only highs from candles completed before the currently evaluated candle; current-bar highs never raise the threshold tested against that candle's low."
+  - "An exit signal is bound to its data-through timestamp and fills only at the next observation close; final-bar exit remains UNFILLED/NO_NEXT_OBSERVATION."
+  - "Existing fixed stop, take-profit, and timeout results remain unchanged for strategies without TRAILING_STOP."
+  - "Optimizer candidates preserve the rule without mutating its percentage."
+  - "Focused Core/optimizer/backtest tests and isolated TypeScript compile pass; latest-base exact-head CI and independent review remain required before completion."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+  productionStrategyIntegration: prohibited
+architecture_impact:
+  acknowledged: true
+  analysis: "Backward-compatible optional exit in the existing research Strategy DSL. Execution remains in the existing deterministic research backtest engine; no production strategy or authority path changes."
+  references:
+    - .aipos/architecture.md
+    - docs/NUSA_CORE_ARCHITECTURE_PRINCIPLE.md
+    - docs/NUSA_INVESTMENT_KNOWLEDGE_PRINCIPLE.md
+    - .aipos/work-orders/WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT.yaml
+verification_commands:
+  - "Focused aiStrategyEngine, aiBacktestEngine, aiStrategyOptimizer, and Core DSL tests."
+  - "pnpm run typecheck"
+  - "pnpm run preflight"
+  - "pnpm run aipos:yaml"
+  - "pnpm run aipos:drift"
+  - "pnpm run aipos:provenance"
+  - "pnpm run aipos:conformance"
+  - "git diff --check"
+completion_evidence:
+  pull_request: 3588
+  implementation_head: dd2281ef9b838a5b30b2f0e6cfc62169cdd6b0ec
+  merge_commit: 6831764fa8ee14f889016b468c0c90487466aeac
+  merged_at: "2026-12-21T13:23:07Z"
+  current_main_contains_merge: true
+  independent_review: "APPROVED on the implementation head"
+  exact_head_ci:
+    ci: 50808488382
+    actual_paper: 50808488367
+    restricted_live_transport: 50808488248
+    read_only_broker: 50808488295
+    restricted_live_capability: 50808488270
+    restricted_live_activation: 50808488372
+  validation: "Focused DSL/backtest/optimizer tests 24/24 PASS; isolated TypeScript compile PASS; AIPOS validators and git diff --check PASS as recorded in PR #3588."
+  limits: "Research-only DSL change. No strategy profitability, PAPER eligibility, production integration, or activation is claimed."
+next: "No remaining code work in this work order; preserve the production-integration prohibition."

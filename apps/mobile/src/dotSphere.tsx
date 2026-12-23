@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
-import { latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, DOT_DUST, DOT_LATITUDES, parallelPoints } from "./dotSphereModel";
+import { calmPalette, latticePalette, spherePalette } from "./designSystem";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -12,10 +12,12 @@ const DOTS = fibonacciDots();
  * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
  * No event, no effect. Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, reducedMotion, testID = "now-sphere" }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere" }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
+  /** Hourly counts as heights (구체B, reference image): dots in an hour with decisions rise off the surface in ice, in an hour with orders in pink. Null or flat data lifts nothing. */
+  readonly relief?: ReliefSectors | null;
   readonly width: number;
   readonly reducedMotion: boolean | null;
   readonly testID?: string;
@@ -80,20 +82,24 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
     const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
     const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
     const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
-    const back: { x: number; y: number }[] = [];
-    const groups: { x: number; y: number }[][] = [[], [], []];
+    // Front dots are drawn in DOT_SHADE_STEPS batches, brighter and larger where the light falls (구체B refinement, owner 2026-12-21).
+    const groups: { x: number; y: number }[][] = Array.from({ length: DOT_SHADE_STEPS }, () => []);
     const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
     DOTS.forEach((d, i) => {
-      const q = project(d, yaw, cx, cy, S);
+      const sector = relief == null ? -1 : sectorOf(d);
+      const hOrder = relief == null ? 0 : relief.order[sector] ?? 0, hDecision = relief == null ? 0 : relief.decision[sector] ?? 0;
+      const rise = Math.max(hOrder, hDecision);
+      const q = project(rise > 0 ? [d[0] * (1 + 0.16 * rise), d[1] * (1 + 0.16 * rise), d[2] * (1 + 0.16 * rise)] : d, yaw, cx, cy, S);
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
       for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
       const sc = animate ? scanLight(q.ry, seconds) : 0;
       if (fw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.6 * q.k, a: 0.35 + 0.65 * fw, c: latticePalette.fill }); return; }
       if (mw > 0.08) { lit.push({ x: q.x, y: q.y, r: 1.5 * q.k, a: 0.3 + 0.7 * mw, c: tone > 0 ? spherePalette.aqua : tone < 0 ? spherePalette.white : spherePalette.lime }); return; }
-      if (q.z < 0) { back.push({ x: q.x, y: q.y }); return; }
+      if (q.z < 0) return; // the icon shows the front face only
+      if (rise > 0 && (i % 3) !== 0) { lit.push({ x: q.x, y: q.y, r: (1.1 + 0.9 * rise) * q.k, a: (0.35 + 0.55 * rise) * q.z, c: hOrder >= hDecision ? calmPalette.order : latticePalette.ice }); return; }
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
-      groups[i % 3]!.push({ x: q.x, y: q.y });
+      groups[shadeStep(dotShade(q).brightness)]!.push({ x: q.x, y: q.y });
     });
     // Market ticks: the dropping dot, the landing ring (sweep gradient), echo ring, reticle ticks and the variant's extra.
     const drops: { x: number; y: number; a: number }[] = [];
@@ -138,31 +144,31 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
       fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
     }
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
-    // Quiet detail (구체B mock): five faint parallels on the front face and a little dust on a loose shell turning the other way.
-    const parallels = Skia.Path.Make();
-    for (const lat of DOT_LATITUDES) {
-      let on = false;
-      for (const v of parallelPoints(lat)) {
-        const pq = project(v, yaw, cx, cy, S);
-        if (pq.z < 0) { on = false; continue; }
-        if (on) parallels.lineTo(pq.x, pq.y); else parallels.moveTo(pq.x, pq.y);
-        on = true;
-      }
-    }
-    const dust = DOT_DUST.map((v) => project(v, -yaw * 0.6, cx, cy, S)).filter((pq) => pq.z > -0.2).map((pq) => ({ x: pq.x, y: pq.y }));
-    return { cx, cy, Rs, back, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds, parallels, dust };
+    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame, size, live, moving, animate]);
+  }, [frame, size, live, moving, animate, relief]);
 
+  // The 60 tick minute dial (구체B refinement). Only the minute of the last real market event is lime; with no timestamp nothing is.
+  const dial = useMemo(() => {
+    const R3 = apparentRadius(size * 0.33) * 1.16, c = size / 2;
+    const short = Skia.Path.Make(), long = Skia.Path.Make(), hot: { path: ReturnType<typeof Skia.Path.Make>; hot: number }[] = [];
+    for (const t of minuteDial(minuteOfHour(lastMarketEventAt))) {
+      const len = t.hot > 0 ? 7 : t.kind === "long" ? 4.5 : 2.5, x0 = c + Math.cos(t.angle) * R3, y0 = c + Math.sin(t.angle) * R3;
+      const seg = t.hot > 0 ? Skia.Path.Make() : t.kind === "long" ? long : short;
+      seg.moveTo(x0, y0); seg.lineTo(c + Math.cos(t.angle) * (R3 + len), c + Math.sin(t.angle) * (R3 + len));
+      if (t.hot > 0) hot.push({ path: seg, hot: t.hot });
+    }
+    return { short, long, hot };
+  }, [size, lastMarketEventAt]);
   const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 서버 신호를 받지 못해 멈춰 있어요";
-  const tw = scene.groups.map((_, g) => (animate ? 0.3 + 0.35 * twinkle(g, scene.seconds) : 0.45));
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
-      {scene.dust.length > 0 ? <Points points={scene.dust} mode="points" style="stroke" strokeCap="round" strokeWidth={1.4} color={spherePalette.dotFront} opacity={0.22} /> : null}
-      <Path path={scene.parallels} style="stroke" strokeWidth={0.6} color={spherePalette.white} opacity={0.07} />
-      {scene.back.length > 0 ? <Points points={scene.back} mode="points" style="stroke" strokeCap="round" strokeWidth={1.1} color={spherePalette.dotFront} opacity={0.1} /> : null}
-      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={2} color={spherePalette.dotFront} opacity={live ? tw[g]! : 0.2} />)}
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs}><RadialGradient c={vec(scene.cx - scene.Rs * 0.28, scene.cy - scene.Rs * 0.32)} r={scene.Rs * 1.25} colors={["rgba(34,46,60,0.55)", "rgba(8,12,18,0)", "rgba(120,160,200,0.10)"]} positions={[0, 0.6, 1]} /></Circle>
+      <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={live ? 0.22 : 0.12} />
+      <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={live ? 0.42 : 0.2} />
+      {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.4)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
       {scene.triadDots.map((d, i) => <Circle key={`t${i}`} cx={d.x} cy={d.y} r={2.2} color={spherePalette.lime} opacity={d.a} />)}
@@ -188,7 +194,10 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, width, re
             {[0, 1, 2].map((k) => { const b = f.t - k * 0.14; if (b <= 0 || b > 1.6) return null; const e = 1 - Math.pow(1 - b / 1.6, 3); return <Circle key={k} cx={f.x} cy={f.y} r={e * scene.Rs * 2.1} style="stroke" strokeWidth={(4 - k * 1.2) * (1 - (0.6 * b) / 1.6)} color={k === 0 ? spherePalette.white : latticePalette.fill} opacity={(1 - b / 1.6) * (k === 0 ? 0.9 : 0.7)} />; })}
             {f.a > 0 && f.t > 0.1 ? <Circle cx={f.x} cy={f.y} r={11 * f.k3} style="stroke" strokeWidth={2} color={latticePalette.fill} opacity={Math.min(1, (f.t - 0.1) / 0.3) * (1 - Math.max(0, (f.t - 5) / 1.5))} /> : null}
           </Group>)}
-      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={scene.flash ? 3 : 1.2} color={scene.flash ? latticePalette.fill : spherePalette.white} opacity={live ? 0.85 : 0.35} />
+      <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={scene.flash ? 3 : 1} color={scene.flash ? latticePalette.fill : spherePalette.white} opacity={scene.flash ? 0.85 : live ? 0.3 : 0.2} />
+      <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rimRot }]} opacity={live ? 1 : 0.4}>
+        <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.95)", "rgba(255,255,255,0)", "rgba(150,200,255,0)", "rgba(150,200,255,0.5)", "rgba(150,200,255,0)", "rgba(255,255,255,0)"]} positions={[0, 0.05, 0.22, 0.6, 0.67, 0.76, 1]} /></Circle>
+      </Group>
     </Canvas>
     {chip == null ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
       <View style={styles.chipDot} /><Text style={styles.chipText}>체결 {chip.toLocaleString("ko-KR")}건</Text>

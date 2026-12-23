@@ -3,6 +3,24 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { AlphaLabStatusLoadResult } from "./alphaLabStatusClient";
 import { glassSurface, labelFont } from "./designSystem";
 import { useTheme } from "./ThemeProvider";
+import { LAB_STEPS, buildLabTrack, type LabRingTone } from "./labTrackModel";
+import { calmColors } from "./uiKitModel";
+
+const RING_COLOR: Readonly<Record<LabRingTone, string>> = Object.freeze({ PROGRESS: calmColors.text, SHORT_DATA: calmColors.attention, FAILED: calmColors.muted, NONE: calmColors.line });
+
+function DotTrack({ state, verdict }: Readonly<{ state: string; verdict: string | null }>) {
+  const t = buildLabTrack(state, verdict);
+  return <View accessible accessibilityLabel={t.label} style={styles.track} testID="lab-dot-track">
+    {LAB_STEPS.map((name, i) => {
+      const filled = i < t.filledBefore;
+      const now = i === t.current;
+      return <React.Fragment key={name}>
+        {i === 0 ? null : <View style={[styles.link, i <= t.filledBefore ? styles.linkSolid : styles.linkDashed]} />}
+        <View style={styles.stepCol}><View style={[styles.dot, filled ? { backgroundColor: calmColors.text, borderColor: calmColors.text } : null, now ? { borderColor: RING_COLOR[t.ring], borderWidth: 2 } : null]} /><Text style={[styles.stepName, now ? { color: RING_COLOR[t.ring] } : null]}>{name}</Text></View>
+      </React.Fragment>;
+    })}
+  </View>;
+}
 
 const STATE_LABEL: Readonly<Record<string, string>> = Object.freeze({
   REGISTERED: "등록됨",
@@ -39,6 +57,7 @@ export function AlphaLabStatusPanel({ result, refreshing, onRefresh }: Readonly<
         : <View style={styles.list} testID="alpha-lab-status-list">
           {result.snapshot.hypotheses.map((hypothesis) => <View key={hypothesis.id} style={[styles.row, { borderTopColor: theme.colors.border }]} testID={`alpha-lab-status-${hypothesis.id}`}>
             <View style={styles.rowTitle}><Text style={[styles.name, { color: theme.colors.text }]}>{hypothesis.shortNameKo}</Text><Text style={[styles.state, { color: theme.colors.aiSignalEnd }]}>{STATE_LABEL[hypothesis.state] ?? "확인 필요"}</Text></View>
+            <DotTrack state={hypothesis.state} verdict={hypothesis.lastVerdictCode ?? null} />
             <Text style={[styles.meta, { color: theme.colors.textMuted }]}>다음 확인일 · {hypothesis.nextLookDate ?? "예정 없음"}</Text>
             {hypothesis.lastVerdictCode == null ? null : <Text style={[styles.meta, { color: theme.colors.textMuted }]}>마지막 확인 · {VERDICT_LABEL[hypothesis.lastVerdictCode] ?? "확인 필요"}</Text>}
           </View>)}
@@ -60,5 +79,12 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontSize: 15, fontWeight: "600" },
   state: { fontSize: 12, fontWeight: "600" },
   meta: { fontSize: 12, lineHeight: 18 },
+  track: { flexDirection: "row", alignItems: "flex-start", marginVertical: 4 },
+  stepCol: { alignItems: "center", width: 36 },
+  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: calmColors.line },
+  stepName: { marginTop: 4, fontSize: labelFont(10), color: calmColors.muted },
+  link: { flex: 1, marginTop: 6, height: 0, borderTopWidth: 1, borderColor: calmColors.line },
+  linkSolid: { borderStyle: "solid" },
+  linkDashed: { borderStyle: "dashed" },
   note: { fontSize: 11, lineHeight: 16 },
 });

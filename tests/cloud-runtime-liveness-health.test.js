@@ -859,3 +859,73 @@ test("/health publishes the judged candidates per strategy family, and drops a m
     assert.equal((await read()).bootstrapCandidateFamilies, undefined, "only while RESEARCH_NOT_DEPLOYABLE");
   }, 42594);
 });
+
+test("/health publishes only whole-number process pause fields and withdraws a malformed or extended one", async () => {
+  const pause = { gcMajorCount: 3, gcMajorTotalMs: 900, gcMajorMaxMs: 450, gcMinorCount: 40, gcMinorTotalMs: 120, gcMinorMaxMs: 9, lastMajorGcAt: 1_800_000_000_000, heapUsedMb: 310, heapLimitMb: 2048 };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, secretPath: "/etc/x" } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.deepEqual(body.runtime.processPause, pause, "only the fixed fields survive");
+  }, 41890);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, gcMajorMaxMs: 1.5 } }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(body.runtime.processPause, undefined, "a fractional or malformed value withdraws the whole object");
+  }, 41891);
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, processPause: { ...pause, lastMajorGcAt: null } }) }, async (handle) => {
+    assert.equal(JSON.parse((await request(handle.port, "/health")).body).runtime.processPause.lastMajorGcAt, null);
+  }, 41892);
+});
+
+test("/health tells apart a closed learning loop that is not wired, not started, reporting, or whose status was rejected", async () => {
+  const read = async (liveness, port) => {
+    let runtime;
+    await withServer({ runtimeLiveness: () => liveness }, async (handle) => { runtime = JSON.parse((await request(handle.port, "/health")).body).runtime; }, port);
+    return runtime;
+  };
+  // Each state carries a code only; no count is invented, so there is no closedLearningLoop section for the first two.
+  for (const [i, state] of ["NOT_WIRED", "NOT_STARTED", "READ_FAILED"].entries()) {
+    const runtime = await read({ ...LIVENESS, closedLearningLoopState: { state } }, 41900 + i);
+    assert.deepEqual(runtime.closedLearningLoopState, { state });
+    assert.equal(runtime.closedLearningLoop, undefined, "no section and no zeros when there is nothing to report");
+  }
+  // A status that arrived but cannot be published whole is told apart from "never reported".
+  const withdrawn = await read({ ...LIVENESS, closedLearningLoopState: { state: "REPORTING" }, closedLearningLoop: { ticks: null, bootstrap: "RUN", rollover: "OK" } }, 41903);
+  assert.deepEqual(withdrawn.closedLearningLoopState, { state: "WITHDRAWN_MALFORMED" });
+  assert.equal(withdrawn.closedLearningLoop, undefined, "the strict whole-section rule is unchanged");
+  // An unknown or hostile state value publishes nothing.
+  for (const [i, bad] of ["NOT-A-STATE", "reporting", 5, null, { state: "x".repeat(300) }].entries()) {
+    const runtime = await read({ ...LIVENESS, closedLearningLoopState: typeof bad === "object" && bad !== null ? bad : { state: bad } }, 41904 + i);
+    assert.equal(runtime.closedLearningLoopState, undefined);
+  }
+});
+
+test("/health publishes the market structure refresher as counts, one fixed code and times only, and withdraws anything else", async () => {
+  let refresh = { okCount: 5, failCount: 2, lastDurationMs: 480, lastErrorCode: "RATE_LIMITED", lastSuccessAt: 1_950 };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, marketStructureRefresh: refresh }) }, async (handle) => {
+    const read = async () => JSON.parse((await request(handle.port, "/health")).body).runtime.marketStructureRefresh;
+    assert.deepEqual(await read(), { okCount: 5, failCount: 2, lastDurationMs: 480, lastErrorCode: "RATE_LIMITED", lastSuccessAt: 1_950 });
+    refresh = { okCount: 0, failCount: 0, lastDurationMs: null, lastErrorCode: "NONE", lastSuccessAt: null };
+    assert.deepEqual(await read(), { okCount: 0, failCount: 0, lastDurationMs: null, lastErrorCode: "NONE", lastSuccessAt: null });
+    // A free-text code, a negative or fractional count, or a non-object is withdrawn, never passed through.
+    for (const bad of [{ ...refresh, lastErrorCode: "https://api.upbit.com/v1/ticker secret" }, { ...refresh, okCount: -1 }, { ...refresh, failCount: 1.5 }, "private", 7]) {
+      refresh = bad;
+      assert.equal(await read(), undefined);
+    }
+    refresh = { okCount: 1, failCount: 0, lastDurationMs: -5, lastErrorCode: "NONE", lastSuccessAt: "x", extra: "private detail" };
+    const out = await read();
+    assert.equal(out.lastDurationMs, null);
+    assert.equal(out.lastSuccessAt, null);
+    assert.doesNotMatch(JSON.stringify(out), /private detail|extra/);
+  }, 42590);
+});
+
+test("/health has no market structure refresher key when the option is off", async () => {
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS }) }, async (handle) => {
+    const body = JSON.parse((await request(handle.port, "/health")).body);
+    assert.equal(Object.prototype.hasOwnProperty.call(body.runtime, "marketStructureRefresh"), false);
+  }, 42591);
+});
+
+test("source pin: the runtime publishes the refresher only when the option created it, from its own diagnostics and store time", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps", "cloud", "src", "runtime.ts"), "utf8");
+  assert.match(src, /\.\.\.\(marketStructureRefresher === undefined \|\| marketStructureStore === undefined \? \{\} : \{ marketStructureRefresh: Object\.freeze\(\{ \.\.\.marketStructureRefresher\.diagnostics\(\), lastSuccessAt: marketStructureStore\.asOfMs\(\) \?\? null \}\) \}\)/);
+});

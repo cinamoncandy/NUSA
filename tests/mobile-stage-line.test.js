@@ -67,3 +67,11 @@ test("구체B (mock 순손익 row): the account value is one quiet row, label le
   assert.match(src, /equityRow: \{ flexDirection: "row", justifyContent: "space-between"/);
   assert.doesNotMatch(src, /fontSize: 34/);
 });
+
+test("two-tone numeral (transit-analytics reference): the leading groups stay bright, the last three digits are dimmed; unknown is not split", () => {
+  const { splitTwoTone } = require("../dist/apps/mobile/src/stageLineModel.js");
+  assert.deepEqual(splitTwoTone("48,325"), ["48,", "325"]);
+  assert.deepEqual(splitTwoTone("1,234,567"), ["1,234,", "567"]);
+  assert.deepEqual(splitTwoTone("812"), ["812", null]);
+  assert.deepEqual(splitTwoTone(null), ["—", null]);
+});

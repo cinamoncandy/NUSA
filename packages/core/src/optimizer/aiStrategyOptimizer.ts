@@ -6,6 +6,7 @@ import {
   validateStrategy
 } from "./aiStrategyEngine";
 import {
+  BACKTEST_EXECUTION_MODEL,
   runDslBacktest,
   type BacktestCandle,
   type BacktestConfig,
@@ -85,7 +86,8 @@ export interface PromotionCandidate {
 }
 
 export interface StrategyOptimizerReport {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 2;
+  readonly backtestExecutionModel: typeof BACKTEST_EXECUTION_MODEL;
   readonly runId: string;
   readonly strategy: Readonly<{ strategyId: string; version: string }>;
   readonly dataset: BacktestDatasetIdentity;
@@ -178,7 +180,8 @@ function applyParameters(strategy: GeneratedStrategy, parameters: readonly Optim
   const exits = strategy.dsl.exits.map((exit) => {
     if (exit.type === "TAKE_PROFIT") return { ...exit, percent: values.get("takeProfitPercent") ?? exit.percent };
     if (exit.type === "STOP_LOSS") return { ...exit, percent: values.get("stopLossPercent") ?? exit.percent };
-    return { ...exit, minutes: values.get("timeoutMinutes") ?? exit.minutes };
+    if (exit.type === "TIMEOUT") return { ...exit, minutes: values.get("timeoutMinutes") ?? exit.minutes };
+    return exit;
   });
   const dsl: StrategyDsl = {
     ...strategy.dsl,
@@ -341,9 +344,9 @@ export function runStrategyOptimization(input: {
   const holdoutReport = runDslBacktest({ candles: input.candles.slice(holdoutStart), dataset: input.dataset, strategy: selectedRegistered, registry: selectedRegistry, config: input.config.backtest });
   const passed = holdoutPassed(holdoutReport.metrics, input.config.holdout);
   const promotionCandidate: PromotionCandidate | null = passed ? freeze({ strategyId: selectedRegistered.strategyId, version: selectedRegistered.version, status: "PENDING_OWNER_APPROVAL", requiresOwnerApproval: true, ownerApproved: false, existingStrategyReplaced: false, holdoutMetrics: holdoutReport.metrics, dataset: freeze({ ...input.dataset }) }) : null;
-  const runId = `optimizer:${registered.strategyId}:${registered.version}:${input.dataset.version}`;
+  const runId = `optimizer:${registered.strategyId}:${registered.version}:${input.dataset.version}:${BACKTEST_EXECUTION_MODEL}`;
   const report = freeze({
-    schemaVersion: 1 as const, runId, strategy: freeze({ strategyId: registered.strategyId, version: registered.version }), dataset: freeze({ ...input.dataset }), split: freeze({ ...split, stepSize }),
+    schemaVersion: 2 as const, backtestExecutionModel: BACKTEST_EXECUTION_MODEL, runId, strategy: freeze({ strategyId: registered.strategyId, version: registered.version }), dataset: freeze({ ...input.dataset }), split: freeze({ ...split, stepSize }),
     candidates: freeze(summaries), selectedCandidate, holdout: freeze({ reportId: holdoutReport.reportId, metrics: holdoutReport.metrics, passed }), promotionCandidate,
     safety: freeze({ researchOnly: true, paperOnly: true, liveMutationAllowed: false, holdoutRequired: true, existingStrategyReplaced: false } as const)
   });

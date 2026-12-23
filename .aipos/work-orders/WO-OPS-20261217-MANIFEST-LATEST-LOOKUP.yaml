@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261217-MANIFEST-LATEST-LOOKUP
+title: "Event loop: stop loading and hashing every stored dataset manifest to find the latest one"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: reproduce the stall cause, identify the bottleneck section, fix it and compare before and after."
+evidence:
+  measured_production: "Release 641be049, 25 min up (started 13:57:20 UTC): RESEARCH_MANIFEST_META_READ 54 calls, 167.8 s total, max 18,741 ms, 18 over 1 s (one per manifest build, 18 builds). All other manifest-build labels were short (base slice read max 28 ms, bar read max 37 ms, validate read max 122 ms, derive, receipt list and receipt verify max 66 ms). Stalls 115 in 25 min, max 18,761 ms, 100 UNATTRIBUTED (the big heap churn of loading every manifest fits the GC cost; gcMajorCount 141, gcMinorCount 1,452 in the same window)."
+  cause: "SqliteResearchDatasetManifestStore.latest() ran SELECT of every row of research_dataset_manifests with .all() (every manifest_json string in memory), then parsed and SHA-256 verified rows newest first until the first match. Manifests accumulate with every content change, so each call costs time and memory proportional to the whole table, synchronously on the event loop."
+  reproduction_local: "35 KB manifests (100,000 candles, 500 receipts): 2,006 rows latest near the top 84 ms, miss 651 ms; 6,006 rows 305 ms and 1,902 ms. Cost grew linearly with rows even when the answer was in the newest rows."
+scope:
+  - packages/storage/src/researchDatasetManifest.ts
+  - tests/research-manifest-latest.test.js
+change: "latest() now asks SQLite for the newest row whose JSON text contains both the market and interval needles (instr, a superset of true matches because the market and interval are validated codes), one row at a time, newest first; it parses and fingerprint-verifies only that candidate and returns it when market and interval match. The returned manifest gets exactly the earlier verification. Difference: a corrupt row of a different market or interval no longer fails the lookup (reading it by id still verifies and fails). No schema change, no migration."
+after_local: "Same data: near the top 84 ms to 1 ms (2,006 rows) and 305 ms to 1 ms (6,006 rows); miss 651 ms to 66 ms and 1,902 ms to 192 ms."
+acceptance: "After an owner host release, RESEARCH_MANIFEST_META_READ total, max and over1000Ms, stalls per hour and the max stall must fall clearly on the same uptime window (25 min): before 167.8 s, max 18.7 s, 115 stalls. If they do not, the cause is elsewhere and this is reverted. NOT yet measured in production."
+verification: "tsc build; tests/research-manifest-latest.test.js 4 pass (equivalence with the earlier full scan on interleaved markets and intervals, decoy text, verification, malformed codes); manifest golden, candle material, composition, pipeline and storage manifest tests."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read path of research dataset manifests only; no trade, order, risk, limit or data written. The returned manifest keeps full fingerprint verification. Independent validation is not claimed."

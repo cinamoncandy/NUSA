@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261215-REVERT-SPHERE-AMBIENT
+title: "Revert the ambient raised patches and the blue sphere body (owner prefers the original sphere)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-15 owner, after seeing build 96d5dff5 on the phone: the original sphere is better."
+scope:
+  - apps/mobile/src/dotSphere.tsx
+  - apps/mobile/src/dotSphereModel.ts
+  - apps/mobile/src/designSystem.ts
+  - tests/mobile-sphere-relief.test.js
+change: "Reverts PR #3576 only (ambient patches, the blue rim light, the cool dot colour). Kept: 1,200 dots, parallels and dust, hourly relief from real counts, the indigo-black ground and specks."
+verification: "tsc build; tests/mobile-*.test.js 1024 pass; lint:mobile PASS."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only."

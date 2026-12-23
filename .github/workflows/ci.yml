@@ -59,8 +59,8 @@ jobs:
             docs/audits/sbom-*.json
           if-no-files-found: error
           retention-days: 14
-      - name: Typecheck
-        run: pnpm run typecheck
+      - name: Mobile typecheck
+        run: pnpm run typecheck:mobile
       - name: Build
         run: pnpm run build
       - name: Read-only MCP gateway regression

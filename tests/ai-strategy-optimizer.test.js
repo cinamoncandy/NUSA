@@ -17,7 +17,9 @@ function strategy() {
 
 function candle(timestamp, close, high = close + 1, low = close - 1) { return { timestamp, open: close, high, low, close, volume: 10 }; }
 function candles(holdoutEntry = 100) {
-  const window = [candle(1_000, 90), candle(2_000, holdoutEntry === 100 ? 105 : 111), candle(3_000, 111, 112, 110), candle(4_000, 90)];
+  const window = holdoutEntry === 100
+    ? [candle(1_000, 90), candle(2_000, 105), candle(3_000, 111), candle(4_000, 117, 118, 116), candle(5_000, 116, 117, 115), candle(6_000, 116, 117, 115)]
+    : [candle(1_000, 90), candle(2_000, 111), candle(3_000, 111), candle(4_000, 90), candle(5_000, 90), candle(6_000, 90)];
   return [...window, ...window.map((item, _index) => ({ ...item, timestamp: item.timestamp + 10_000 })), ...window.map((item, _index) => ({ ...item, timestamp: item.timestamp + 20_000 }))];
 }
 
@@ -27,7 +29,7 @@ function input(overrides = {}) {
   registry.register(value);
   return {
     candles: candles(), dataset, strategy: value, registry, parameterGrid: { entryPrice: [100, 110] },
-    config: { split: { trainSize: 4, validationSize: 4, holdoutSize: 4, stepSize: 4 }, holdout: { minimumClosedTrades: 1, minimumReturn: 0, maximumDrawdown: 0.5, minimumProfitFactor: 1 } },
+    config: { split: { trainSize: 4, validationSize: 4, holdoutSize: 6, stepSize: 4 }, holdout: { minimumClosedTrades: 1, minimumReturn: 0, maximumDrawdown: 0.5, minimumProfitFactor: 1 } },
     repository: new InMemoryStrategyOptimizerRunRepository(), ...overrides
   };
 }
@@ -41,6 +43,15 @@ test("generates a deterministic, bounded candidate grid", () => {
   assert.throws(() => generateStrategyCandidates(base, { entryPrice: [100, 101, 102] }, 2), /CANDIDATE_LIMIT/);
 });
 
+test("optimizer candidates preserve an existing trailing stop while tuning another parameter", () => {
+  const base = strategy();
+  const withTrailing = validateStrategy({ ...base, dsl: { ...base.dsl, exits: [...base.dsl.exits, { type: "TRAILING_STOP", percent: 4 }] } });
+  assert.equal(withTrailing.status, "VALIDATED");
+  const candidates = generateStrategyCandidates(withTrailing.strategy, { entryPrice: [100, 110] }, 4);
+  assert.equal(candidates.length, 2);
+  assert.ok(candidates.every((candidate) => candidate.dsl.exits.some((exit) => exit.type === "TRAILING_STOP" && exit.percent === 4)));
+});
+
 test("optimizes on train/validation, evaluates holdout once, and creates an approval-gated promotion candidate", () => {
   const value = input();
   const report = runStrategyOptimization(value);
@@ -48,6 +59,8 @@ test("optimizes on train/validation, evaluates holdout once, and creates an appr
   assert.equal(report.selectedCandidate.strategy.dsl.entry.price, 100);
   assert.equal(report.selectedCandidate.windows[0].validationEnd <= value.candles.length - value.config.split.holdoutSize, true);
   assert.equal(report.holdout.passed, true);
+  assert.equal(report.schemaVersion, 2);
+  assert.equal(report.backtestExecutionModel, "NEXT_OBSERVATION_CLOSE_V1");
   assert.equal(report.promotionCandidate.status, "PENDING_OWNER_APPROVAL");
   assert.equal(report.promotionCandidate.requiresOwnerApproval, true);
   assert.equal(report.promotionCandidate.ownerApproved, false);
@@ -62,9 +75,10 @@ test("walk-forward windows never consume the reserved holdout", () => {
   const baseInput = input();
   const longCandles = [...baseInput.candles, ...baseInput.candles.slice(0, 4).map((item) => ({ ...item, timestamp: item.timestamp + 30_000 }))];
   const report = runStrategyOptimization({ ...baseInput, candles: longCandles });
-  assert.equal(report.selectedCandidate.windows.length, 2);
+  assert.equal(report.selectedCandidate.windows.length, 3);
   assert.ok(report.selectedCandidate.windows.every((window) => window.validationEnd <= longCandles.length - report.split.holdoutSize));
   assert.equal(report.holdout.reportId.startsWith("backtest:optimizer-base:"), true);
+  assert.match(report.runId, /NEXT_OBSERVATION_CLOSE_V1$/);
 });
 
 test("same inputs produce the same result while the repository blocks dataset reuse", () => {

@@ -1,21 +1,24 @@
 id: WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY
 title: "Owner-controlled recovery of unreadable GitHub WIP/Lease state"
-status: IN_PROGRESS
+status: SUPERSEDED
+superseded_by: WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT
 priority: P0
 owner: codex
 repository: cinamoncandy/NUSA
 base_branch: main
-base_commit: 0fc7e0d1af8336d34f25d8901729922a3baa76be
-implementation_branch: codex/wip-key-loss-recovery-20261214
-pull_request: 3565
-implementation_head: "Resolve from the current PR #3565 head before review or integration."
-exact_head_ci: PENDING_AFTER_DOC_FIX
-independent_review: PENDING_FRESH_NON_AUTHOR
-owner_approval: "2026-12-14: OWNER approved a separate key-loss migration after being told that the original key is not available in the session and that the encrypted state cannot be recovered by replacing the secret. Scope is implementation, tests, and review preparation only."
+base_commit: b96dd635234f21eca84d718fe0966c841a992b32
+implementation_branch: codex/wip-key-loss-verified-at-20261215
+prior_pull_request: 3565
+pull_request: 3580
+implementation_head: "PR #3580 merged at 3b0fd20fadf749dd1ca7fd216a0e35f61e29e064; implementation head 5b243970df65caa229a697bc810f529edad864c3."
+code_diff_sha256: c6c8e664561c2c8dfbf2383ee2ab62159236a94710f97300831bfa65340cf082
+exact_head_ci: PASS_PR3580_HEAD
+independent_review: APPROVED_PR3580_HEAD
+owner_approval: "2026-12-14: OWNER approved key-loss migration implementation. 2026-12-15: OWNER approved the verified-at hardening, publication, and PR #3580; PR #3580 merged at 3b0fd20fadf749dd1ca7fd216a0e35f61e29e064 after exact-head CI and non-author approval. 2026-12-19: OWNER explicitly approved updating this owner record and proceeding through the official recovery/claim path, including environment-secret replacement and mutation enablement only as required to recover the key and issue a claim for WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY on codex/wo-research-20261214-allkrw-dynamic-opportunity. This does not authorize market-data access, collection, experiments, PAPER operation, deployment, or trading."
 objective: "Provide a bounded, owner-controlled, fail-closed migration that appends a fresh encrypted empty state under a new key only after all possible old leases have expired, preserving the unreadable ciphertext in Git history and preventing old request-envelope replay."
 architecture_impact:
   acknowledged: true
-  analysis: "One-time maintenance CLI for the existing GitHub WIP/Lease state path only. It adds no runtime service, scheduler, authority, or alternate coordination store. Existing state remains immutable history; mutation stays disabled after migration."
+  analysis: "One-time maintenance CLI for the existing GitHub WIP/Lease state path only. It adds no runtime service, scheduler, authority, or alternate coordination store. Existing ciphertext remains in history. Mutation defaults disabled; owner-authorized mutation is limited to the verified recovery and named claim path."
   references:
     - .aipos/decisions/ADR-OPS-20261208-GITHUB-WIP-LEASE-CANDIDATE.md
     - .aipos/decisions/ADR-OPS-20261214-WIP-LEASE-KEY-LOSS-RECOVERY.md
@@ -33,7 +36,7 @@ scope:
   includes:
     - "Read-only plan and explicit apply modes bound to the exact current state SHA and this work-order ID."
     - "Fresh activation preflight, exact state/marker identity, marker ancestry, canonical one-file tree, and structurally valid ciphertext checks."
-    - "Trusted-clock check requiring state commit age of at least 65 minutes, using the later GitHub author/committer time."
+    - "Trusted-clock check requiring a valid GitHub-verified commit signature and at least 65 minutes since verification. Git author/committer dates are not trusted for expiry."
     - "Disable and verify the environment mutation variable before any ref update; keep it disabled after migration."
     - "Schema v3 recovery epoch and encrypted provenance, with a fresh state encryption key and no leases or receipts."
     - "Non-force child commit, exact read-back/decryption verification, unchanged marker, and idempotent retry for the same exact migration parent."
@@ -43,7 +46,8 @@ prohibited:
   - "deleting, resetting, force-updating, or re-bootstraping either coordination ref"
   - "changing branch protections or weakening environment approval"
   - "logging, committing, or printing any encryption key, plaintext state, lease details, or request payload"
-  - "enabling mutation after recovery or creating a live WIP claim"
+  - "reapplying the one-time key-loss migration against its unsigned output commit or weakening the trusted-time guard"
+  - "enabling mutation before key/state concordance and a successful status read, or creating a claim outside the named owner-approved work item and branch"
   - cloudflare_api_or_worker_use
   - paper_or_live_trading_authority
 state_contract:
@@ -52,27 +56,33 @@ state_contract:
   previous_state_schema: 2
   recovery_state_schema: 3
   state_write: "A new state commit must be a fast-forward child of the exact expected current state SHA. The marker ref is read-only and must remain unchanged."
-  expiration_guard: "GitHub REST Date minus max(commit.author.date, commit.committer.date) must be at least 3,900,000 ms. Any absent, malformed, or future timestamp fails closed."
-  key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key generated locally. The key is not stored by the script or repository. The old state key is not needed or used. The new key must replace the environment secret only after the exact new state has been read back and decrypted locally."
+  expiration_guard: "GitHub REST Date minus commit.verification.verified_at must be at least 3,900,000 ms, and verification must be verified=true with reason=valid. Git author/committer dates are untrusted metadata and do not participate. Missing, malformed, future, or invalid verification metadata fails closed."
+  key_contract: "The operator supplies a fresh 32-byte AES-256-GCM key. The key is not stored by the script or repository. For recovery from the current migrated state, first recover and verify its existing key if possible. Do not repeat the key-loss migration against its unsigned output commit: the trusted verified_at guard must fail closed. If the key is unrecoverable, require a separately reviewed recovery design with independently verifiable timing/provenance before any further state write."
   idempotency: "Old receipts are unreadable and cannot be copied. The new key must be fresh and different from every previously used key, invalidating every pre-migration encrypted request. A retry is idempotent only for the exact previous state SHA and the directly created recovery child with matching encrypted provenance."
   state_semantics: "The new schema starts a distinct random epoch with generation 0, no active leases, and no receipts. Recovery provenance preserves the previous SHA, migration ID, and trusted migration time inside the encrypted state."
-  mutation_gate: "NUSA_GITHUB_WIP_LEASE_ENABLED is set to false before a state write and remains false. No claim is created by this work order."
+  mutation_gate: "The migration sets NUSA_GITHUB_WIP_LEASE_ENABLED=false before state writes. Keep it false until a locally decrypted status response verifies the recovered key and state; then enable only for the named owner-approved claim/renew/release operations, with preflight still PASS. No trading authority is created."
 acceptance_criteria:
   - "Plan mode performs no writes and reports only non-secret repository metadata."
-  - "Apply mode runs a current PASS preflight and refuses an expected-head mismatch, malformed or missing marker, non-ancestor marker, noncanonical tree/envelope, or lease-expiry window under 65 minutes."
+  - "Apply mode runs a current PASS preflight and refuses an expected-head mismatch, malformed or missing marker, non-ancestor marker, noncanonical tree/envelope, missing/invalid GitHub signature verification metadata, or a lease-expiry window under 65 minutes from GitHub verified_at."
   - "Apply mode disables and verifies the mutation variable before writing; a failed preflight performs no writes."
   - "State update is one non-force fast-forward commit whose sole parent is the expected SHA; the marker remains unchanged and the old ciphertext remains in history."
   - "The new state decrypts with the fresh key, uses schema v3 and a new epoch, carries exact encrypted recovery provenance, and contains no active leases or receipts."
   - "Old-key request/state envelopes do not decrypt using the new key; no key or plaintext WIP details appear in API write payloads or output."
+  - "A second migration is refused while the current state commit lacks verified=true/reason=valid/verified_at; no fallback to author or committer time is permitted."
   - "Retries cannot create a second migration commit; a CAS conflict leaves the marker untouched and mutation disabled."
   - "Focused WIP/Lease and migration tests, script lint, AIPOS validation, and exact-head CI pass; fresh non-author review has no blocking findings."
-  - "Keep the PR open until the new revision's exact-head checks pass and a fresh non-author review is recorded. No merge, secret update, migration execution, mutation re-enable, or claim issuance is part of implementation completion."
+  - "Implementation PR #3580 is merged; its exact-head CI passed and a fresh non-author APPROVED review is recorded. Live recovery and the single named WIP/Lease claim are separately authorized on 2026-12-19 by the owner. First recover the exact current state key from a protected local environment or backup and use it only locally; set the Actions secret to that exact key if required, then prepare a fresh status envelope and decrypt the receipt locally. If the key is unrecoverable, stop: the current state commit is unsigned and the one-time migration cannot be safely repeated without a separately reviewed recovery design. No data access or experiments are authorized."
 validation:
-  local_result: "Focused migration/WIP/Lease/preflight tests: 68/68 PASS. ESLint on changed JS files: 0 errors, 0 warnings. AIPOS YAML, provenance, cross-AI conformance, architecture/AIPOS drift, safety invariants, architecture, evidence integrity, runtime, portability, platform-independent tests, Android release contract, and git diff check passed locally."
-  preflight_wrapper: "The package-manager wrapper could not initialize in the restricted agent environment. Each underlying preflight script was run directly and passed."
+  local_result: "After integrating main b96dd635234f21eca84d718fe0966c841a992b32, migration tests 11/11 PASS; preflight tests 22/22 PASS; changed-file ESLint PASS; changed AIPOS YAML parses; git diff --check and node --check PASS. Existing lease suite: 36/37 passed; local CLI subprocess test blocked by sandbox spawnSync EPERM. Prior PR HEAD CI passed, but latest main had reverted the timestamp guard and this updated branch requires fresh exact-head CI and review."
+  latest_local_key_probe: "2026-12-19 owner-provided PowerShell output: both NUSA_GITHUB_WIP_LEASE_ENCRYPTION_KEY and $key were absent (IsString=false, length=0). Local prepare-request returned ENCRYPTION_KEY_INVALID before any GitHub API request. No key value was printed or sent. This establishes that the current PowerShell session lacks the key; it does not establish whether the write-only GitHub Actions secret matches the state."
+  latest_concordance_probe: "Read-only Actions run 50560251790 completed successfully; result STATE_UNREADABLE at 2026-12-20T01:19:35.8683279Z, with mutation required disabled. It cannot distinguish a wrong/missing key from damaged ciphertext. State and marker refs remained d3460f1250d1ae0cef5b876e5e548a6529fd07ab and 65bc289200a66196018dc772ad7817c7e74a9753. This probe does not authorize migration, secret replacement, mutation enablement, or a claim."
+  preflight_wrapper: "Not completed; package preflight dependencies are unavailable in this isolated clone. Direct component checks listed above passed. Full AIPOS validation is blocked by sandbox child-process EPERM."
   commands:
-    - node --test tests/github-wip-lease-key-loss-migration.test.js tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js
+    - node tests/github-wip-lease-key-loss-migration.test.js
+    - node tests/github-wip-lease-preflight.test.js
+    - node tests/github-wip-lease.test.js
     - pnpm run preflight
     - pnpm exec eslint scripts/github-wip-lease-key-loss-migration.js scripts/lib/github-wip-lease.js tests/github-wip-lease-key-loss-migration.test.js
     - git diff --check
+next: "Recover the exact current state key from a protected backup. GitHub Actions secrets are write-only; secret metadata cannot recover the value. If no protected copy exists, stop and prepare a separately reviewed recovery design with independently verifiable timing/provenance. Do not replace the secret, rerun migration against unsigned state d3460f1250d1ae0cef5b876e5e548a6529fd07ab, enable mutation, or issue the claim until a successful status read verifies key/state concordance. No market-data access or experiments are authorized."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

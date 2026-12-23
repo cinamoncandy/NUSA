@@ -34,3 +34,14 @@ test("PAPER ledger preserves canonical BUY and SELL accounting", () => {
   assert.equal(projection.realizedPnL, 8);
   assert.equal(projection.positions[0]?.quantity, 0);
 });
+
+test("PAPER ledger preserves execution order for fills in the same millisecond", () => {
+  const projection = projectPaperAccounting(1_000, [
+    fill({ id: "fill:z-buy", orderId: "order-z-buy", side: "BUY", quantity: 1, price: 100, filledAt: 1_000 }),
+    fill({ id: "fill:a-sell", orderId: "order-a-sell", side: "SELL", quantity: 1, price: 110, filledAt: 1_000 }),
+  ]);
+
+  assert.equal(projection.cash, 1_010);
+  assert.equal(projection.realizedPnL, 10);
+  assert.equal(projection.positions[0]?.quantity, 0);
+});

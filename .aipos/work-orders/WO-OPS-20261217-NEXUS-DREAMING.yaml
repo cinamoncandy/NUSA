@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-DREAMING
+title: "NEXUS P2: Dreaming turns recorded failures into unverified candidates"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner directive step 7: convert failure records into regression tests and improvement candidates."
+evidence:
+  gap: "Failures were recorded in run steps and loop attempts but nothing looked across them for repeats, so the same lesson was relearned (for example the repeated SOURCE_SHA input errors on 2026-12-16)."
+scope:
+  - scripts/lib/nexus-dream.js
+  - scripts/nexus-dream.js
+  - tests/nexus-dream.test.js
+  - .gitignore
+change: "A deterministic, model-free pass over local run records and loop states. A failure code seen at least twice becomes a registry candidate (origin DREAMING, status CANDIDATE), a regression stub made only of test.todo, and an improvement note marked reviewRequired. Non-retryable classes (LEASE_LOST, PERMISSION_DENIED, POLICY_VIOLATION, UNCERTAIN_EXTERNAL_CHANGE) never get a retry suggestion; they say report to the owner. The CLI writes only .aipos/nexus/dreams/<name>.json (git-ignored); it never edits the registry, tests or any tracked file."
+verification: "node --test tests/nexus-dream.test.js: 5 pass, including that a DREAMING entry passes the registry validator as CANDIDATE and is rejected if promoted to VERIFIED, and that stubs contain no passing assertion."
+limits_of_the_claim: "Only failures that were recorded are seen, and only exact code matches are grouped; it finds no causes. The candidates are unverified by design. No real run records exist yet, so it has not been run on real data."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No auto-merge, auto-apply or self-verification; no gate or limit changed. Independent validation is not claimed."

@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261219-SHIP-RELEASE-FREEZE
+title: "Fix: nexus ship must not mark a PR Ready while a host release runs, because the merge makes the release skip"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19: deployed version must equal the intended version; remove delivery and release blockers."
+evidence:
+  measured: "Host release run 50460806735 (SHA 5bef8b5f) was queued by the owner at 07:38 UTC. Its backup ran 07:39 to 07:55. PR 3638 was marked Ready at 07:52 and merged at 07:54:29, so the release job found protected main moved and ended DEPLOYMENT_RESULT SKIPPED_MAIN_MOVED. The server stayed on db96c17a and about 16 minutes of backup were wasted. nexus ship (PR 3637) did not look at running releases."
+scope:
+  - scripts/lib/nexus-ship.js
+  - scripts/nexus-ship.js
+  - tests/nexus-ship.test.js
+  - .aipos/nexus/registry.yaml
+change: "nexus ship reads the newest paper-host-release runs; while one is queued, waiting or in progress it does not take Ready and does not recover a PR (WAIT RELEASE_IN_PROGRESS), and keeps waiting. An audit that already started is still left alone. Lesson no-merge-while-host-release-runs recorded in the existing registry. No new tool or record."
+verification: "tests/nexus-ship.test.js 9 pass (new: Ready and recover are refused while a release runs, unchanged without one, an existing audit is unaffected, the loop waits out the release without acting); the command ran read-only on merged PR 3638 and returned its release SHA."
+limit: "A PR that is already Ready and passes its audit during a release is merged by the release path; this tool cannot hold that. Do not mark a PR Ready during a release."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Development tooling; fewer writes than before. Independent validation is not claimed."

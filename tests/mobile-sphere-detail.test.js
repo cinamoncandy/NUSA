@@ -17,10 +17,10 @@ test("sphere detail (구체B mock): five parallels and 70 specks of dust, fixed 
   for (const lat of m.DOT_LATITUDES) for (const v of m.parallelPoints(lat)) assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-9, "parallels lie on the unit sphere");
 });
 
-test("the sphere draws the parallels and dust quietly; the hero title is thin with a lime bar", () => {
+test("the sphere matches the app icon (no parallels, dust or far-side dots drawn); the hero title is thin with a lime bar", () => {
   const sph = fs.readFileSync("apps/mobile/src/dotSphere.tsx", "utf8").replace(/\r\n/g, "\n");
-  assert.match(sph, /<Path path=\{scene\.parallels\} style="stroke" strokeWidth=\{0\.6\} color=\{spherePalette\.white\} opacity=\{0\.07\} \/>/);
-  assert.match(sph, /scene\.dust\.length > 0/);
+  assert.doesNotMatch(sph, /scene\.parallels|scene\.dust|scene\.back/);
+  assert.match(sph, /the icon shows the front face only/);
   const kit = fs.readFileSync("apps/mobile/src/instrumentKit.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(kit, /heroLine: \{ color: calmColors\.text, fontSize: 40, lineHeight: 44, fontWeight: "300"/);
   assert.match(kit, /bar: \{ width: 26, height: 3/);

@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261221-LAB-DOT-TRACK
+title: "Alpha Lab five-step dot track on each hypothesis row"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 다음 (Lab 5-step dot track from the final design spec)."
+evidence:
+  measured: "The server status carries only a hypothesis state and the last recorded verdict code, never a step. The model and tests run here; the row was type checked and linted but not drawn on a phone."
+  hypothesis: "A track that infers position only as far as the record proves it, and never shows a claimed pass as passed, gives the planned picture without inventing progress."
+scope:
+  - apps/mobile/src/labTrackModel.ts
+  - apps/mobile/src/alphaLabStatusPanel.tsx
+  - tests/mobile-lab-track.test.js
+change: "New pure labTrackModel (steps 가설 데이터 실험 검증 통과; registered sits on 가설; any recorded verdict puts the ring on 검증 with the three earlier steps filled; ring white for progress, amber for not enough data, grey for a claimed fail; a claimed pass keeps 통과 empty and says 확인 전; a retired hypothesis fills nothing). Each Alpha Lab row draws the track with solid links up to the filled steps and dashed links after. Colours from design tokens."
+verification: "tests/mobile-lab-track.test.js 6 tests pass. apps/mobile tsc --noEmit and lint-mobile pass. Not drawn on a phone."
+prediction: "If a claimed pass reached 통과 or a retired hypothesis showed filled steps, the tests fail."
+host_release: "Not needed. App-only."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; no promotion or order field."

@@ -31,3 +31,11 @@ storybook-static/
 
 # Generated on read (pnpm run aipos:truth); never committed
 .aipos/CURRENT_TRUTH.md
+
+# NEXUS run records (local checkpoints); only handoff packets are committed
+.aipos/runs/*.json
+.aipos/runs/*.lock
+!.aipos/runs/*.handoff.json
+
+# NEXUS Dreaming candidates are unverified local output; commit one only by deliberate review
+.aipos/nexus/dreams/

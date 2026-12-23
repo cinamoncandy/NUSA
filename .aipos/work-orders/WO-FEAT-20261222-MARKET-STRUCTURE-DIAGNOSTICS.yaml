@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-FEAT-20261222-MARKET-STRUCTURE-DIAGNOSTICS
+title: "Show the market structure refresher in the read-only runtime liveness and the daily host check"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 해 (expose the refresher success, failure and duration read-only, so the host can be watched after the option is turned on)."
+evidence:
+  measured: "MarketStructureRefresher.diagnostics() already counted successes, failures, the last duration and a fixed error code, but nothing exposed it, so a failing fetch was only visible as a 503 or an old snapshot in the app. The /health runtime object is built through an allowlisted projection, and the daily host check prints only fields named in its list."
+  hypothesis: "Publishing counts, one fixed code, one duration and the last good fetch time through the existing allowlisted projection, and naming it in the host check list, lets the owner see a failing or slow refresher without any new endpoint or new data."
+scope:
+  - apps/cloud/src/marketStructureTicker.ts
+  - apps/cloud/src/server.ts
+  - apps/cloud/src/runtime.ts
+  - tests/cloud-runtime-liveness-health.test.js
+  - .github/workflows/paper-host-diagnose.yml
+change: "A fixed code list and a liveness shape for the refresher. server.ts projects runtime.marketStructureRefresh: whole-number counts, one of six fixed codes, a duration and a last-success time, anything else withdrawn (a free-text code, a negative or fractional count or a non-object drops the whole object; a bad duration or time becomes null). runtime.ts adds it only when the option created the refresher, using its own diagnostics and the store last fetch time, so with the option off the key is absent. The read-only host check workflow lists the field so the daily check prints it. No new endpoint, no new external request, no stored data."
+verification: "tests/cloud-runtime-liveness-health.test.js 51 tests pass (3 new: published values and withdrawal of bad ones, key absent when off, runtime wiring pin). The three market structure server suites pass. tests/oracle-host-diagnose-workflow.test.js (28), release-control-path-rule (6) and research-runtime-proof (2) pass; workflow pin validation passes. Root tsc passes. The workflow keep() filter was exercised on a sample object and prints it unchanged."
+prediction: "If a free-text code or a negative count reached /health, or the key appeared with the option off, the tests fail."
+host_release: "Needed only to see the field on the host (a normal release). Merging changes nothing there. The option stays off."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Operational counters only (no price, order, balance or response text). One line added to the read-only host check output list; it still reads only the local /health."

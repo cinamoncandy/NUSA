@@ -1,0 +1,143 @@
+{
+  "kind": "NEXUS_HANDOFF_PACKET",
+  "schemaVersion": 1,
+  "runId": "codex-return-review",
+  "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
+  "branch": "codex/independent-review",
+  "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+  "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
+  "revision": 16,
+  "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343",
+  "from": "codex",
+  "to": "claude",
+  "next": null,
+  "done": [
+    "review-runtime-health",
+    "review-storage-manifest",
+    "review-nexus-tooling",
+    "review-app-case",
+    "confirm-measurements",
+    "reverse-handoff"
+  ],
+  "rule": "Verify HEAD, scope, checkpoint age and lease before acting; an IN_PROGRESS step must be reconciled, never re-run.",
+  "record": {
+    "schemaVersion": 1,
+    "runId": "codex-return-review",
+    "workItem": "WO-OPS-20261218-CODEX-RETURN-HANDOFF",
+    "branch": "codex/independent-review",
+    "head": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+    "scope": [
+      ".aipos/handoffs/2026-12-18-main-handoff.md",
+      ".aipos/nexus/registry.yaml",
+      "docs/NEXUS.md"
+    ],
+    "scopeDigest": "f887f0e98a3f22595234dcf602ff01d4514e31842f595cf874df8ca86a6ee550",
+    "lease": null,
+    "retryBudget": 2,
+    "guards": [],
+    "createdAt": 1797567013435,
+    "updatedAt": 1797573723707,
+    "revision": 16,
+    "steps": [
+      {
+        "id": "review-runtime-health",
+        "status": "DONE",
+        "key": "codex-review-runtime-health-20261218",
+        "attempts": 1,
+        "startedAt": 1797572244594,
+        "finishedAt": 1797572456924,
+        "resultDigest": "05ed78f9dd7f00148ad16307aad977e6c9051e999472ee932e3236cfa77acd6a",
+        "errorClass": null
+      },
+      {
+        "id": "review-storage-manifest",
+        "status": "DONE",
+        "key": "codex-review-storage-manifest-20261218",
+        "attempts": 1,
+        "startedAt": 1797572464545,
+        "finishedAt": 1797572608581,
+        "resultDigest": "3ee350e95d32ffcbb63546d83ef36ed00394c906591b136317e33d1df7ff47af",
+        "errorClass": null
+      },
+      {
+        "id": "review-nexus-tooling",
+        "status": "DONE",
+        "key": "codex-review-nexus-tooling-20261218",
+        "attempts": 1,
+        "startedAt": 1797572629702,
+        "finishedAt": 1797572825697,
+        "resultDigest": "c10a16fb19dc5f1f0cf127c93f215e9ec1dde2537d332749ffce9fadb59c2031",
+        "errorClass": null
+      },
+      {
+        "id": "review-app-case",
+        "status": "DONE",
+        "key": "codex-review-app-case-20261218",
+        "attempts": 1,
+        "startedAt": 1797572830520,
+        "finishedAt": 1797572920457,
+        "resultDigest": "459c22bb402352ec74086090fdd9608fa437eb5d232bb0b89249f1e99e885d8c",
+        "errorClass": null
+      },
+      {
+        "id": "confirm-measurements",
+        "status": "DONE",
+        "key": "confirm-measurements",
+        "attempts": 1,
+        "startedAt": 1797573372583,
+        "finishedAt": 1797573538867,
+        "resultDigest": "27acb45f3e85b9ee5d8dc7e54951069e23663de27c4d5ec7f0224e60b545b49d",
+        "errorClass": null
+      },
+      {
+        "id": "reverse-handoff",
+        "status": "DONE",
+        "key": "reverse-handoff",
+        "attempts": 1,
+        "startedAt": 1797573716723,
+        "finishedAt": 1797573716836,
+        "resultDigest": "35279693221c45fbdbad159db98bfc5902dd4c4cc986898f0d2d6871e111ecbd",
+        "errorClass": null
+      }
+    ],
+    "handoffs": [
+      {
+        "from": "claude",
+        "to": "codex",
+        "at": 1797567013523,
+        "revisionBefore": 0,
+        "note": "Independent review of the 33 PRs in the handoff document, in the order of the steps; then hand a packet back to claude."
+      },
+      {
+        "from": "codex",
+        "to": "claude",
+        "at": 1797573723707,
+        "revisionBefore": 15,
+        "note": "Independent review: fixes for PR 3612, 3605 and 3617; measurement discrepancy on PR 3618. Manifest timings confirmed; no merge/release/production changes."
+      }
+    ],
+    "rebases": [
+      {
+        "at": 1797572209266,
+        "reason": "accepted handoff packet from claude",
+        "headBefore": "9c074cb47861a3fc0e3a170450499fe982bb4e97",
+        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "branchBefore": "claude/codex-return-handoff",
+        "branchAfter": "codex/independent-review",
+        "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
+        "revisionBefore": 1
+      },
+      {
+        "at": 1797573586786,
+        "reason": "review fixes are part of the owner-authorized independent review; measurements stage completed",
+        "headBefore": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "headAfter": "e4a00e20936e5f6814aa9708279e2c35b86ad3e8",
+        "branchBefore": "codex/independent-review",
+        "branchAfter": "codex/independent-review",
+        "scopeDigestBefore": "0f96948ae24c198f3b571c29df8125fd63c019a0d84ffc03af0f1ae4a65a43d4",
+        "revisionBefore": 12
+      }
+    ],
+    "checksum": "b0bb7619827a94bf728d4a9f757cba4b3004613448610c81df77d162dcb51343"
+  }
+}
