@@ -17,7 +17,7 @@ import { buildHomeFieldInput } from "./homeFieldInput";
 import { ambientToneFor, buildSparklines } from "./sparklineModel";
 import { buildIntelligenceField } from "./intelligenceFieldModel";
 import { haltCauseFromSnapshot } from "./haltReasonModel";
-import { buildLossLimitLine, buildTodayRealizedLine } from "./lossLimitModel";
+import { buildLossLimitLine, buildTodayRealizedLine, lossStreakOf } from "./lossLimitModel";
 import { describePaperOrderReason } from "./paperOrderReason";
 import { explainDecision } from "./whyNoTradeModel";
 import { useDailyCounts } from "./useDailyCounts";
@@ -126,13 +126,13 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
       {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} board={board} relief={blocked ? null : buildRelief(terrain.rows)} />}
       {gate ? <View style={styles.gateBoard} testID="now-gate-board">{board}</View> : null}
-      <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
-      <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} pnlText={model.delta} />
+      <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} lossStreak={blocked ? null : lossStreakOf(rawLossLimit)} pnlText={model.delta} />
       {brokenStage == null && dataStamp == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
         <Text style={styles.foldText}>{detailOpen ? "자세히 접기 ▴" : "자세히 보기 ▾"}</Text>
       </Pressable>}
       {detailOpen ? <View testID="now-detail">
+      <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
         {stageLine.marketCount == null ? null : <Text style={styles.footnote} testID="now-market-count">들어온 시세 · 서버 시작 후 {stageLine.marketCount}건</Text>}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: stageDetailOpen }} accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}. ${stageDetailOpen ? "접기" : "자세히 보기"}`} onPress={() => setStageDetailOpen((open) => !open)} testID="now-stage-detail-toggle">
@@ -170,8 +170,9 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
 }
 
 /** The three tiles of the final design: 기회 · 위험 한도 · 순손익. Only values the screen already has; the rest read "알 수 없음". */
-function NowTiles({ blocked, lossLimitState, pnlText }: { readonly blocked: boolean; readonly lossLimitState: "STOPPED" | "WARNING" | "DISABLED" | null; readonly pnlText: string | null }) {
-  const risk = blocked || lossLimitState == null ? "알 수 없음" : lossLimitState === "STOPPED" ? "한도 도달" : lossLimitState === "WARNING" ? "주의" : "해제됨";
+function NowTiles({ blocked, lossLimitState, lossStreak, pnlText }: { readonly blocked: boolean; readonly lossLimitState: "STOPPED" | "WARNING" | "DISABLED" | null; readonly lossStreak: { readonly count: number; readonly max: number } | null; readonly pnlText: string | null }) {
+  const stateWord = lossLimitState === "STOPPED" ? "한도 도달" : lossLimitState === "WARNING" ? "주의" : "해제됨";
+  const risk = blocked ? "알 수 없음" : lossStreak != null ? `${lossStreak.count}/${lossStreak.max} 연패${lossLimitState === "STOPPED" ? " · 도달" : ""}` : lossLimitState == null ? "알 수 없음" : stateWord;
   const cells: readonly { readonly id: string; readonly label: string; readonly value: string }[] = [
     { id: "chance", label: "기회", value: "알 수 없음" },
     { id: "risk", label: "위험 한도", value: risk },
