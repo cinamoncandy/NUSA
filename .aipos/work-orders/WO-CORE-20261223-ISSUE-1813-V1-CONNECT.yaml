@@ -1,0 +1,45 @@
+id: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+title: Connect frozen volatility-compression V1 through existing Research and PAPER paths
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 8883daeb0db4fd5c96dfc72bc03306f136646a62
+branch: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+issue: 1813
+related_pr: 1814
+owner_authorization: "Owner explicitly directed CORE to inspect latest main and minimally connect the frozen #1813 V1 family through existing strategy, Research, and PAPER paths; #1814 remains closed and unmerged."
+objective: "Make the existing NUSA strategy and candidate execution code support only the precommitted nine-candidate volatility-compression-breakout V1 family without running canonical market/OOS evaluation or widening any authority."
+scope:
+  - "Reuse the core strategy engine, shared PAPER candidate binding contract, canonical real-market Research runner, parameter-robustness runner/verifier, immutable PAPER candidate evaluator, and existing fixed-code attribution projection."
+  - "Compute 5-return and 30-return population volatility from prior completed closes; use a prior-only price channel and the frozen lookback/ratio grid."
+  - "Keep fills at the next executable observation and preserve spot-only downside liquidation semantics."
+  - "Add deterministic regression coverage for warm-up, look-ahead, malformed/stale data, duplicate signals, cost rejection, and delayed fills."
+exclusions:
+  - "Do not resume/reopen #1814 or reuse its old CI, Audit, or Release evidence."
+  - "Do not fetch/read/aggregate market data or run canonical real-market/OOS evaluation; do not use holdout data."
+  - "Do not relax Research gates, Risk, PAPER authority, release protection, or execution-cost assumptions."
+  - "Do not create a second strategy, Research, or PAPER engine."
+acceptance:
+  - "Only the exact frozen 3x3 grid is accepted, with canonical candidate ids and 4-connected robustness adjacency."
+  - "The current completed close cannot qualify its own compression evidence or fill itself; a next observation is required."
+  - "A downside signal cannot create a short position and only sells a held spot position."
+  - "Invalid/stale inputs, incomplete warm-up, repeated same-direction extensions, and cost-below-gate requests fail closed."
+  - "Focused tests, strict build/typecheck, preflight, and exact-head CI pass; independent Audit and Release remain separate."
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "node --test tests/strategy-newcomers.test.js tests/backtest-engine.test.js tests/research-history-pagination.test.js tests/research-real-market-parameter-robustness.test.js tests/research-next-family-consumption.test.js tests/parameter-robustness-generic-family.test.js tests/paper-loss-attribution.test.js tests/cloud-runtime-liveness-health.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/paperPeriodRuleReplay.test.js"
+  - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
+  - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
+  - "git diff --check"
+local_validation: "Focused tests 137/137 PASS; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; preflight scripts PASS; safety architecture and zero-authority checks PASS; git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only 101 MiB remained; no dependency installation was attempted."
+exact_head_ci: PENDING
+independent_audit: PENDING
+release: PENDING
+next: "Publish the rebased implementation as a draft PR for exact-head CI and independent review; do not merge or enable any execution authority."

@@ -105,6 +105,7 @@ export function normalizePaperCandidateStrategy(
     "sma-crossover": ["shortPeriod", "longPeriod"],
     "rsi-mean-reversion": ["period", "oversold", "overbought"],
     "donchian-breakout": ["channelPeriod"],
+    "volatility-compression-breakout": ["breakoutLookback", "compressionRatio"],
   };
   const allowed = Object.prototype.hasOwnProperty.call(supportedNames, familyId) ? supportedNames[familyId] : undefined;
   const names = Object.keys(parameters);

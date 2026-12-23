@@ -92,6 +92,26 @@ function donchianRequest() {
   return input;
 }
 
+function volatilityCompressionRequest() {
+  const input = request();
+  input.id = "VCB-V1-ROBUST-001";
+  input.strategyFamily = "volatility-compression-breakout";
+  const grid = [10, 20, 30].flatMap((breakoutLookback, i) => [0.5, 0.7, 0.9].map((compressionRatio, j) => ({
+    key: `vcb-${breakoutLookback}-${compressionRatio.toFixed(2)}`,
+    parameters: { breakoutLookback, compressionRatio },
+    neighbors: [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]
+      .filter(([li, ri]) => li >= 0 && li < 3 && ri >= 0 && ri < 3)
+      .map(([li, ri]) => `vcb-${[10, 20, 30][li]}-${[0.5, 0.7, 0.9][ri].toFixed(2)}`)
+      .sort(),
+  })));
+  input.candidateGrid = grid;
+  input.referenceParameters = [
+    { source: "PRODUCTION_DEFAULT", candidateKey: "vcb-20-0.70", parameters: { breakoutLookback: 20, compressionRatio: 0.7 } },
+    { source: "MANUAL_RESEARCH_REFERENCE", candidateKey: "vcb-10-0.50", parameters: { breakoutLookback: 10, compressionRatio: 0.5 } },
+  ];
+  return input;
+}
+
 test("generic robustness evaluates the exact precommitted Donchian grid and verifies independently", () => {
   const input = donchianRequest();
   const result = runParameterRobustnessRequest(input);
@@ -100,6 +120,32 @@ test("generic robustness evaluates the exact precommitted Donchian grid and veri
   assert.equal(result.candidates.length, 5);
   assert.deepEqual(result.candidates.map((candidate) => candidate.candidateKey), ["donchian-10", "donchian-20", "donchian-30", "donchian-40", "donchian-55"]);
   assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+});
+
+test("generic robustness accepts only the exact frozen V1 grid and retains all cost gates", () => {
+  const input = volatilityCompressionRequest();
+  const result = runParameterRobustnessRequest(input);
+  assert.equal(result.status, "PASS", result.failures.join(","));
+  assert.equal(result.candidates.length, 9);
+  assert.deepEqual(result.candidates.map((candidate) => candidate.candidateKey), input.candidateGrid.map((candidate) => candidate.key));
+  assert.ok(result.executionCostBasis.conditions.every((condition) => condition.totalBpsPerSide >= 15));
+  assert.equal(verifyParameterRobustnessResult(input, result).status, "PASS");
+
+  const altered = structuredClone(input);
+  altered.candidateGrid.pop();
+  let searchStarted = false;
+  const rejectedGrid = runParameterRobustnessRequest(altered, { onSearchStart: () => { searchStarted = true; } });
+  assert.equal(rejectedGrid.status, "FAIL");
+  assert.equal(searchStarted, false);
+  assert.equal(verifyParameterRobustnessResult(altered, rejectedGrid).status, "PASS");
+
+  const excessiveCost = structuredClone(input);
+  excessiveCost.costConditions = excessiveCost.costConditions.map((condition) => ({ ...condition, feeRate: 0, slippageBps: 0 }));
+  searchStarted = false;
+  const rejectedCost = runParameterRobustnessRequest(excessiveCost, { onSearchStart: () => { searchStarted = true; } });
+  assert.equal(rejectedCost.status, "FAIL");
+  assert.equal(searchStarted, false, "cost-invalid requests fail before reserving search looks");
+  assert.ok(rejectedCost.failures.some((failure) => failure.includes("must charge at least 15 bps per side")));
 });
 
 test("generic-family OOS uses the same purged plan and excludes the reserved tail", () => {

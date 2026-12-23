@@ -127,6 +127,7 @@ function genericCandidateLookbackViolations(request) {
     if (request.strategyFamily === "sma-crossover") return parameters.longPeriod ?? parameters.longWindow ?? 20;
     if (request.strategyFamily === "rsi-mean-reversion") return (parameters.period ?? 14) + 1;
     if (request.strategyFamily === "donchian-breakout") return (parameters.channelPeriod ?? 20) + 1;
+    if (request.strategyFamily === "volatility-compression-breakout") return Math.max(parameters.breakoutLookback ?? 20, 31) + 1;
     return null;
   };
   return request.candidateGrid.flatMap((candidate) => {
@@ -139,6 +140,37 @@ function genericCandidateLookbackViolations(request) {
     if (required <= trainingCandles) return [];
     return [`candidateGrid ${key} requires ${required} training observations for its lookback; evaluation.oosWindows.trainingCandles is ${trainingCandles}`];
   });
+}
+
+function frozenVolatilityCompressionGridViolations(request) {
+  if (request?.strategyFamily !== "volatility-compression-breakout") return [];
+  const expected = [10, 20, 30].flatMap((breakoutLookback) => [0.5, 0.7, 0.9].map((compressionRatio) => ({
+    key: `vcb-${breakoutLookback}-${compressionRatio.toFixed(2)}`,
+    parameters: { breakoutLookback, compressionRatio },
+  })));
+  const grid = request.candidateGrid;
+  if (!Array.isArray(grid) || grid.length !== expected.length) return ["volatility-compression-breakout requires the exact frozen 9-candidate V1 grid"];
+  const errors = [];
+  for (let index = 0; index < expected.length; index += 1) {
+    const actual = grid[index];
+    const wanted = expected[index];
+    if (actual?.key !== wanted.key || !actual?.parameters || canonicalHash(actual.parameters) !== canonicalHash(wanted.parameters)) {
+      errors.push("volatility-compression-breakout candidate keys and parameters must match frozen V1 order");
+      break;
+    }
+    const { breakoutLookback, compressionRatio } = wanted.parameters;
+    const i = [10, 20, 30].indexOf(breakoutLookback);
+    const j = [0.5, 0.7, 0.9].indexOf(compressionRatio);
+    const neighborKeys = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]
+      .filter(([li, ri]) => li >= 0 && li < 3 && ri >= 0 && ri < 3)
+      .map(([li, ri]) => expected[li * 3 + ri].key)
+      .sort();
+    if (!Array.isArray(actual.neighbors) || canonicalHash(actual.neighbors) !== canonicalHash(neighborKeys)) {
+      errors.push("volatility-compression-breakout neighbors must be the fixed symmetric 4-connected V1 grid");
+      break;
+    }
+  }
+  return errors;
 }
 
 function isSafeNonNegativeInteger(value) { return Number.isSafeInteger(value) && value >= 0; }
@@ -362,10 +394,11 @@ function verifyParameterRobustnessResult(request, result, options = {}) {
   verifyExecutionSummaries(result, errors);
   verifyOosWindowPlan(request, result, errors);
   const lookbackViolations = genericCandidateLookbackViolations(request);
+  const frozenGridViolations = frozenVolatilityCompressionGridViolations(request);
   const requestLevelFailure = result.status === "FAIL" && (result.candidates?.length ?? 0) === 0;
-  for (const violation of lookbackViolations) {
+  for (const violation of [...lookbackViolations, ...frozenGridViolations]) {
     if (requestLevelFailure) {
-      if (!(result.failures ?? []).includes(violation)) errors.push(`request-level failure omitted candidate lookback rejection: ${violation}`);
+      if (!(result.failures ?? []).includes(violation)) errors.push(`request-level failure omitted frozen-grid/lookback rejection: ${violation}`);
     } else {
       errors.push(`request ${violation}`);
     }
