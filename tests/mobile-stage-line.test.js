@@ -120,3 +120,18 @@ test("the landing circles on the sphere were removed (owner 2026-12-23); the dro
   assert.doesNotMatch(src, /scene\.rings|scene\.reticles|scene\.arcs|scene\.triad/);
   assert.match(src, /scene\.drops\.map/);
 });
+
+test("the 위험 한도 tile shows the server's loss streak against its limit, and only for whole non-negative counts", () => {
+  const { lossStreakOf } = require("../dist/apps/mobile/src/lossLimitModel.js");
+  assert.deepEqual(lossStreakOf({ consecutiveLossCount: 1, maxConsecutiveLosses: 3 }), { count: 1, max: 3 });
+  assert.deepEqual(lossStreakOf({ consecutiveLossCount: 0, maxConsecutiveLosses: 3 }), { count: 0, max: 3 });
+  for (const bad of [null, {}, { consecutiveLossCount: 1 }, { consecutiveLossCount: -1, maxConsecutiveLosses: 3 }, { consecutiveLossCount: 1.5, maxConsecutiveLosses: 3 }, { consecutiveLossCount: 1, maxConsecutiveLosses: 0 }, { consecutiveLossCount: "1", maxConsecutiveLosses: 3 }]) assert.equal(lossStreakOf(bad), null);
+  const view = read("nowView.tsx");
+  assert.match(view, /lossStreak=\{blocked \? null : lossStreakOf\(rawLossLimit\)\}/);
+});
+
+test("the account value row is part of the folded detail, not a row of the board (the final mock has none)", () => {
+  const view = read("nowView.tsx");
+  assert.ok(view.indexOf('<View testID="now-detail">') < view.indexOf("<InstrumentEquity "), "equity sits inside the detail");
+  assert.equal((view.match(/<InstrumentEquity /g) ?? []).length, 1);
+});
