@@ -211,21 +211,17 @@ test("volatility compression rejects null and out-of-order ticks and keeps the s
   aligned.onTick({ market: "KRW-BTC", price: 100, timestamp: 40_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
   assert.equal(aligned.onTick(
     { market: "KRW-BTC", price: 101, timestamp: 40_002 },
-    { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_001 },
-  ).reason, "incomplete-or-misaligned-market-history", "a context that advanced without the strategy must not produce signals");
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0 },
+  ).reason, "warming-up", "timestamp-free context cannot bypass V1 warm-up");
   assert.equal(aligned.onTick(
-    { market: "KRW-ETH", price: 101, timestamp: 40_001 },
-    { market: "KRW-ETH", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000 },
-  ).reason, "incomplete-or-misaligned-market-history", "one strategy instance cannot mix market histories");
+    { market: "KRW-ETH", price: 101, timestamp: 40_003 },
+    { market: "KRW-ETH", prices: [100, 101], positionQuantity: 0 },
+  ).reason, "market-history-mismatch", "one strategy instance cannot mix market histories");
   const restarted = new VolatilityCompressionBreakoutStrategy(10, 0.7);
   assert.equal(restarted.onTick(
     { market: "KRW-BTC", price: 101, timestamp: 39_999 },
-    { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000, previousTickPrice: 100, previousTickMarket: "KRW-BTC" },
-  ).reason, "incomplete-or-misaligned-market-history", "a restart cannot seed state from a tick older than its predecessor");
-  assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
-    { market: "KRW-BTC", price: 101, timestamp: 40_001 },
-    { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 40_000, previousTickPrice: 100, previousTickMarket: "KRW-ETH" },
-  ).reason, "incomplete-or-misaligned-market-history", "a restart cannot bind its sequence to another market");
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0 },
+  ).reason, "warming-up", "after restart V1 starts a new local series and ignores timestamp-free engine history");
 
   const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
   const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
