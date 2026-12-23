@@ -10,6 +10,7 @@ current_allkrw_dynamic_opportunity_20261214:
     v2_head: f16fe56d214b86b772963031a3e644ebb8d1f04d
     review_finding_head: 17807b365147f1d282be2fb7a7e9616aee2bd570
     reviewed_source_head: 8696dc048742a884f04519708f5be8cecb2403b8
+    v3_implementation_head: 20220edcf74868caf26be3a866206bf80684924e
   candidate_scope:
     strategies: [M0, M1, M2, M3]
     cadence: hourly_utc
@@ -35,7 +36,7 @@ current_allkrw_dynamic_opportunity_20261214:
     v3_repository_portability_component: PASS_LOCAL
     v3_platform_independent_component: PASS_LOCAL
     v3_android_release_component: PASS_LOCAL
-    v3_exact_head_ci: PENDING
+    v3_exact_head_ci: PENDING_AT_20220edcf74868caf26be3a866206bf80684924e
     v3_actual_paper_read_only: PENDING
     v2_focused_synthetic_test: PASS_10_OF_10_LOCAL
     v2_javascript_syntax: PASS_LOCAL
@@ -71,7 +72,7 @@ current_allkrw_dynamic_opportunity_20261214:
     v3_basis: "Reuses the existing active/validated completed-candle feature freshness ceiling in apps/cloud/src/featureRegistry.ts:180; upstream Upbit producer mapping/latency remains unverified."
   ci: "The repository CI failure on prior PR head dd5ca867c27143985d897c206ca013456df7ffb3 was a false name collision: the research adapter function declaration rankOpportunities was miscounted as a caller of Autopilot opportunityPlanner.ts#rankOpportunities. Renamed it to rankDynamicOpportunity; an exact standalone run of the repository detector now reports zero stale/undeclared debt entries. Focused synthetic tests, syntax, diff checks, preflight components and AIPOS guards pass. Full local build was unavailable because pnpm could not open its SQLite store and registry fetch failed. CI at source head 8696dc048742a884f04519708f5be8cecb2403b8 is in progress; the current PR head must be read from GitHub. Actual PAPER artifacts/logs remain unopened."
   data_collection_work_order: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET; status=READY_FOR_REVIEW; AUTHOR_PLAN_ONLY
-  next: "Commit and push the locally validated synthetic freshness fix to the existing Draft PR, then require exact-head CI and a fresh independent non-author review. No fetch, storage, aggregation, outcome read or experiment until producer timing, retention, independent review, and separate OWNER data-run approval are recorded."
+  next: "Implementation 20220edcf74868caf26be3a866206bf80684924e is pushed to the existing Draft PR. Check exact-head CI and obtain fresh independent non-author review. Keep data blocked until upstream producer timing, retention, independent review, and separate OWNER data-run authorization are recorded; do not fetch, store, aggregate, read outcomes, or run experiments."
   safety:
     PAPER_ONLY: true
     liveAuthority: NONE
