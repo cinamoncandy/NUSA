@@ -59,7 +59,7 @@ export async function loadMarketStructure(options: MarketStructureClientOptions)
       timer = setTimeout(() => { controller.abort(); reject(new Error("Market structure request timed out.")); }, timeoutMs);
     });
     const response = await Promise.race([operation, timeout]);
-    if (!response.ok) return Object.freeze({ status: "UNAVAILABLE", reason: response.status === 503 ? "서버에 아직 시장 구조 값이 없습니다." : `시장 구조를 불러오지 못했습니다 (${response.status}).` });
+    if (!response.ok) return Object.freeze({ status: "UNAVAILABLE", reason: response.status === 503 ? "서버에 아직 시장 구조 값이 없습니다." : response.status === 404 ? "서버에서 아직 시장 구조를 켜지 않았어요." : `시장 구조를 불러오지 못했습니다 (${response.status}).` });
     const payload: unknown = await response.json();
     const currentToken = await options.credentialProvider();
     if (getConfiguredPaperEndpoint() !== configured || !isPaperConnectionVerified(configured) || currentToken == null || currentToken.trim() !== requestToken) {
