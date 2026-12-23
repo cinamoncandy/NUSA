@@ -217,3 +217,26 @@ entries:
       - { path: docs/research-ledger/experiments.json }
       - { path: tests/nexus-registry.test.js }
     proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v1-precommit-unmerged
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, volatility-compression, precommit]
+    trigger: "Reporting the state of the volatility compression breakout family (issue 1813, PR 1814) or treating it as implemented or tested"
+    guidance: "V1 volatility-compression-breakout is a frozen 9 cell spec (issue 1813) whose implementation PR 1814 was closed unmerged (stale base c8095fe3, head a8d7458b); no code on main. State: pre-registration spec yes (re-check before any run), code none, current tests none, cost review none, OOS none, PAPER none; verdict INSUFFICIENT. Old CI is not current-main evidence. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v2-tradeflow-confirmation-candidate
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, tradeflow, candidate]
+    trigger: "Writing or reporting anything about the V2 trade flow confirmation hypothesis"
+    guidance: "V2 trade flow confirmation is a candidate hypothesis only: no definition document, pre-registration, code, test, OOS or PAPER; verdict INSUFFICIENT. Trade tick data is insufficient (trade flow studies v1 and v2 INSUFFICIENT_DATA on the host, 2026-12-23). Keep it a candidate until data exists and it is pre-registered; never record profit, fills or independent validation as done. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/research-ledger/experiments.json }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
