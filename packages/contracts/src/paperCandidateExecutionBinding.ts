@@ -32,6 +32,19 @@ export interface PaperCandidateStrategySpec {
   readonly parameters: Readonly<Record<string, string | number | boolean>>;
 }
 
+export function paperCandidateExecutionBindingFingerprint(
+  value: Omit<PaperCandidateExecutionBindingReceipt, "bindingFingerprintSha256">,
+): string {
+  return digest(value);
+}
+
+export function hasValidPaperCandidateExecutionBindingFingerprint(value: PaperCandidateExecutionBindingReceipt): boolean {
+  if (value == null || typeof value !== "object") return false;
+  const { bindingFingerprintSha256, ...payload } = value;
+  return typeof bindingFingerprintSha256 === "string" && /^[a-f0-9]{64}$/.test(bindingFingerprintSha256) &&
+    paperCandidateExecutionBindingFingerprint(payload) === bindingFingerprintSha256;
+}
+
 export class PaperCandidateExecutionBindingError extends Error {
   public constructor(readonly code: string, message: string, readonly candidateId?: string) {
     super(message);
@@ -189,5 +202,5 @@ export function bindPaperCandidateForExecution(
     advisoryFingerprintSha256,
     ...(candidateStrategy == null ? {} : { candidateStrategy: normalizePaperCandidateStrategy(candidateStrategy, normalizedCandidateId) }),
   };
-  return freeze({ ...bound, bindingFingerprintSha256: digest(bound) });
+  return freeze({ ...bound, bindingFingerprintSha256: paperCandidateExecutionBindingFingerprint(bound) });
 }
