@@ -22,16 +22,21 @@ function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: 
   return candidate;
 }
 
-function canonicalPrices(observations: readonly IntelligenceObservation[], now: number, market?: string): readonly (readonly [number, number])[] {
-  const points = observations
-    .filter((item) => item != null && typeof item === "object")
-    .filter((item) => market == null || (typeof item.market === "string" && item.market.trim().toUpperCase() === market.trim().toUpperCase()))
-    .filter((item) => item.source === "CHART" && typeof item.id === "string" && Number.isFinite(item.price) && item.price! > 0 &&
-      Number.isSafeInteger(item.observedAt) && item.observedAt <= now && Number.isSafeInteger(item.expiresAt) && item.expiresAt >= now)
-    .sort((left, right) => left.observedAt - right.observedAt || left.id.localeCompare(right.id));
-  const unique = new Map<number, number>();
-  for (const point of points) unique.set(point.observedAt, point.price!);
-  return Object.freeze([...unique.entries()].sort(([left], [right]) => left - right));
+function canonicalPrices(observations: readonly IntelligenceObservation[], now: number, market?: string): readonly (readonly [number, number])[] | undefined {
+  if (!Array.isArray(observations)) return undefined;
+  const prices: (readonly [number, number])[] = [];
+  for (const item of observations) {
+    if (item == null || typeof item !== "object") return undefined;
+    if (market != null && (typeof item.market !== "string" || item.market.trim().toUpperCase() !== market.trim().toUpperCase())) continue;
+    if (item.source !== "CHART") continue;
+    if (typeof item.id !== "string" || !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 ||
+        !Number.isSafeInteger(item.expiresAt) || item.expiresAt < 0 || !Number.isFinite(item.price) || item.price! <= 0) return undefined;
+    if (item.observedAt > now || item.expiresAt < now) continue;
+    const previous = prices.at(-1);
+    if (previous && item.observedAt <= previous[0]) return undefined;
+    prices.push(Object.freeze([item.observedAt, item.price!] as const));
+  }
+  return Object.freeze(prices);
 }
 
 function populationStd(values: readonly number[]): number {
@@ -69,7 +74,7 @@ function evaluateV1(
   const closes = prices.map(([, price]) => price);
   const current = positionAt(closes, breakoutLookback, compressionRatio);
   const observedAt = prices.at(-1)?.[0] ?? now;
-  if (!current) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: `INSUFFICIENT_VOLATILITY_COMPRESSION_OBSERVATIONS:${prices.length}/${Math.max(breakoutLookback, 31) + 2}` });
+  if (!current) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: `INSUFFICIENT_VOLATILITY_COMPRESSION_OBSERVATIONS:${prices.length}/${Math.max(breakoutLookback, 31) + 1}` });
   if (!current.available) return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:volatility-baseline-unavailable` });
   const prior = positionAt(closes.slice(0, -1), breakoutLookback, compressionRatio);
   if (!prior) return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:baseline=${current.position}` });
@@ -108,5 +113,7 @@ export function evaluatePaperCandidateStrategyWithV1(
     return !Number.isSafeInteger(at) || at < 0 || at > now || !Number.isFinite(price) || price <= 0 ||
       (index > 0 && at <= minuteCloses[index - 1]![0]);
   }))) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_COMPLETED_PAPER_BARS" });
-  return evaluateV1(spec, minuteCloses ?? canonicalPrices(observations, now, market), now);
+  const prices = minuteCloses ?? canonicalPrices(observations, now, market);
+  if (prices === undefined) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_OR_NON_MONOTONIC_VCB_OBSERVATIONS" });
+  return evaluateV1(spec, prices, now);
 }

@@ -6,6 +6,7 @@ current_vcb_v1_connect_20261223:
   source: "Issue #1813 frozen V1; #1814 is closed/unmerged and is implementation reference only."
   scope: "Connect exact nine-candidate V1 through the existing core strategy, Research robustness, and PAPER candidate paths."
   data_access: "No market, canonical OOS, or holdout data read or run. Synthetic deterministic regression fixtures only."
-  local_validation: "On rebased main: final focused suite 151/151 PASS including source-pin checks; strict TypeScript PASS with mobile excluded; preflight, safety, zero-authority, AIPOS YAML/provenance and diff check PASS. No market/OOS/holdout data accessed."
-  next: "Publish branch and obtain exact-head CI and independent Audit/Release review; do not merge or enable execution authority."
+  local_validation: "After independent-review fixes: focused node:test run PASS (140 tests, 0 failures); strict TypeScript PASS with mobile excluded; runtime, portability, platform, Android, AIPOS YAML, safety, zero-authority, provenance preflight and diff check PASS. No market/OOS/holdout data accessed."
+  prior_head_review: "7b105b0f4e4f23af94252faee61404d75dc077b5 review REJECTED with duplicate/non-monotonic observation handling, null/out-of-order tick validation, shared PAPER confidence gate, and warm-up count findings; fixes are in the local worktree pending commit."
+  next: "Commit and push the review fixes, then obtain final-head CI and a new independent review/Audit/Release decision; do not merge or enable execution authority."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

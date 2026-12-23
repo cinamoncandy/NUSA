@@ -1,4 +1,5 @@
 import type { MarketTick, StrategyContext, StrategySignal, TradingStrategy } from "./strategyEngine";
+import { automaticPaperConfidenceAllowsAction } from "../../contracts/src/paperCandidateConfidence";
 
 /** Frozen #1813 V1 grid. Keep this list as the sole canonical parameter source. */
 export const VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES = Object.freeze(
@@ -23,6 +24,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
   readonly id = "volatility-compression-breakout";
   readonly name = "Volatility Compression Breakout";
   private previousPosition?: -1 | 0 | 1;
+  private lastTimestamp?: number;
 
   constructor(
     private readonly breakoutLookback = 20,
@@ -40,11 +42,17 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
   }
 
   onTick(tick: MarketTick, context: StrategyContext): StrategySignal {
-    if (context == null || !Array.isArray(context.prices) || !Number.isSafeInteger(tick.timestamp) || tick.timestamp < 0 || !Number.isFinite(tick.price) || tick.price <= 0 ||
+    if (tick == null || typeof tick !== "object" || context == null || typeof context !== "object" || !Array.isArray(context.prices) ||
+        typeof tick.market !== "string" || tick.market.trim().length === 0 || context.market !== tick.market ||
+        !Number.isSafeInteger(tick.timestamp) || tick.timestamp < 0 || !Number.isFinite(tick.price) || tick.price <= 0 ||
         !Number.isFinite(context.positionQuantity) || context.positionQuantity < 0 ||
         !context.prices.every((price) => Number.isFinite(price) && price > 0)) {
-      return { type: "HOLD", reason: "invalid-market-input", confidence: 0, timestamp: tick.timestamp };
+      return { type: "HOLD", reason: "invalid-market-input", confidence: 0, timestamp: tick?.timestamp ?? 0 };
     }
+    if (this.lastTimestamp !== undefined && tick.timestamp <= this.lastTimestamp) {
+      return { type: "HOLD", reason: "stale-or-out-of-order-tick", confidence: 0, timestamp: tick.timestamp };
+    }
+    this.lastTimestamp = tick.timestamp;
 
     const priorCloses = context.prices;
     const priorRequired = Math.max(this.breakoutLookback, VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1);
@@ -82,13 +90,19 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const compressionStrength = Math.min(1, Math.max(0, (this.compressionRatio - volRatio) / this.compressionRatio));
     const confidence = Math.min(1, breakoutStrength * 0.7 + compressionStrength * 0.3);
     if (priorPosition <= 0 && position === 1) {
+      if (!automaticPaperConfidenceAllowsAction(confidence)) {
+        return { type: "HOLD", reason: "confidence-below-paper-action-gate", confidence: 0, timestamp: tick.timestamp };
+      }
       return { type: "BUY", reason: "compressed-volatility-broke-above-channel", confidence, timestamp: tick.timestamp };
     }
     if (priorPosition >= 0 && position === -1 && context.positionQuantity > 0) {
+      if (!automaticPaperConfidenceAllowsAction(confidence)) {
+        return { type: "HOLD", reason: "confidence-below-paper-action-gate", confidence: 0, timestamp: tick.timestamp };
+      }
       return { type: "SELL", reason: "compressed-volatility-broke-below-channel-held-spot", confidence, timestamp: tick.timestamp };
     }
     return { type: "HOLD", reason: position === -1 ? "downside-breakout-without-spot-holdings" : "compressed-no-transition", confidence: 0, timestamp: tick.timestamp };
   }
 
-  reset(): void { this.previousPosition = undefined; }
+  reset(): void { this.previousPosition = undefined; this.lastTimestamp = undefined; }
 }

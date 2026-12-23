@@ -184,6 +184,23 @@ describe("PAPER candidate strategy semantics", () => {
     }
   });
 
+  it("fails closed on duplicate or out-of-order chart observations instead of choosing a price", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1", parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    const prefix = [
+      ...Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110),
+      ...Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1),
+      100,
+      105,
+    ];
+    const source = observations(prefix);
+    const duplicate = [...source.slice(0, -1), { ...source.at(-2)!, price: 104 }, source.at(-1)!];
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, duplicate, 100, "KRW-BTC").action, "WAIT");
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, [...source].reverse(), 100, "KRW-BTC").action, "WAIT");
+  });
+
   it("fails closed for an unsupported candidate family", () => {
     assert.throws(() => evaluatePaperCandidateStrategy({ ...spec, familyId: "unknown-family" }, observations([100, 101, 103]), 10, "KRW-BTC"), /unsupported PAPER candidate strategy family/);
   });
