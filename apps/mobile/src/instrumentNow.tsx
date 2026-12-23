@@ -52,7 +52,7 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
       {sub ? <Text style={styles.bannerSub}>{sub}</Text> : null}
     </View> : null}
     <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
-      {width > 0 ? <DotSphere live={live && tone === "NORMAL"} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={live} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
       {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
     </View>
     {stageLine == null ? null : <View style={dim ? styles.dim : undefined}><NowStageLine model={stageLine} /></View>}

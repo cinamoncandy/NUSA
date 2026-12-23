@@ -45,6 +45,10 @@ test("503, bad format, extra fields and credential errors all fail closed, never
   const missing = await run(() => new Response(JSON.stringify({ error: "MARKET_STRUCTURE_UNAVAILABLE" }), { status: 503 }));
   assert.equal(missing.status, "UNAVAILABLE");
   assert.equal(missing.status === "UNAVAILABLE" ? missing.reason : "", "서버에 아직 시장 구조 값이 없습니다.");
+  // Option off on the server: the route is absent (404). Say so in plain words, not as a raw status code, and still never as a value.
+  const off = await run(() => new Response("", { status: 404 }));
+  assert.equal(off.status, "UNAVAILABLE");
+  assert.equal(off.status === "UNAVAILABLE" ? off.reason : "", "서버에서 아직 시장 구조를 켜지 않았어요.");
   assert.equal((await run(() => new Response("{}", { status: 200 }))).status, "UNAVAILABLE");
   assert.equal((await run(() => new Response(JSON.stringify({ ...snapshot, liveAuthority: "NONE" }), { status: 200 }))).status, "UNAVAILABLE");
   assert.equal((await run(() => new Response("{}"), async () => { throw new Error("storage"); })).status, "UNAVAILABLE");
