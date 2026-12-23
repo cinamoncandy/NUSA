@@ -200,7 +200,7 @@ test("volatility compression rejects null and out-of-order ticks and keeps the s
   );
   strategy.onTick({ market: "KRW-BTC", price: 100, timestamp: 20_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
   assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 19_999 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "stale-or-out-of-order-tick");
-  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 20_000 }).reason, "warming-up");
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 20_000, previousTickPrice: 100 }).reason, "warming-up");
   const untrustedHistory = Array.from({ length: 40 }, (_, index) => index % 2 === 0 ? 90 : 110);
   assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
     { market: "KRW-BTC", price: 200, timestamp: 30_000 },

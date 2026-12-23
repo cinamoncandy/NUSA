@@ -38,8 +38,8 @@ verification_commands:
   - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
   - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
   - "git diff --check"
-local_validation: "Latest local review fixes: strict TypeScript check PASS with mobile excluded; focused node:test PASS (141 tests, 0 failures); runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Synthetic fixtures only; no market/OOS/holdout data accessed."
-exact_head_ci: "Prior head cd84a7473454732828402427b124d00a346bbb25 CI was incomplete and coverage-core-3 failed; the head was rejected by independent review with two P1 findings. Latest minimal fixes require a new exact-head CI run."
-independent_audit: "Independent review on prior head 5467fe39990e58648e6648230ec286a8b64ca9cc REJECTED with two P1 findings. Latest local changes limit ordering checks to the selected chart stream and require an explicit matching market tag for completed bars. Review is not an Audit/Release approval."
+local_validation: "Latest follow-up fixes: strict TypeScript check PASS with mobile excluded; full focused node:test suite PASS (141 tests, 0 failures); runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Synthetic fixtures only; no market/OOS/holdout data accessed."
+exact_head_ci: "CI on prior head 01c4456eaf5b42ef5eccf15d02f1cae4df53baf1 was pending when two further review findings were addressed. Latest changes require new exact-head CI."
+independent_audit: "Automatic independent review on head 01c4456eaf5b42ef5eccf15d02f1cae4df53baf1 REJECTED with two P1 findings: stale chart ordering and first-tick restart provenance. Latest local changes address both. Review is not an Audit/Release approval."
 release: PENDING
-next: "Commit the latest review fixes, push the existing draft PR, then obtain new exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."
+next: "Finish focused suite and preflight, commit/push latest review fixes to the existing draft PR, then obtain exact-head CI and a new independent review/Audit/Release decision; do not merge or enable execution authority."

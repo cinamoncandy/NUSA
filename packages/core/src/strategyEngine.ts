@@ -22,6 +22,8 @@ export interface StrategyContext {
   readonly positionQuantity: number;
   /** Timestamp of the immediately preceding tick accepted by this StrategyEngine. */
   readonly previousTickTimestamp?: number;
+  /** Price of the immediately preceding tick accepted by this StrategyEngine. */
+  readonly previousTickPrice?: number;
 }
 
 export interface TradingStrategy {
@@ -427,7 +429,7 @@ export class StrategyEngine {
     // out of the full array, so behavior is unchanged.
     const regime = classifyPriceRegime(this.prices.slice(-DEFAULT_REGIME_CONFIG.trendLookback).concat(tick.price), tick.timestamp);
     const signal = this.running
-      ? this.strategy.onTick(tick, { market: tick.market, prices: this.prices, positionQuantity, previousTickTimestamp: this.lastTickTimestamp })
+      ? this.strategy.onTick(tick, { market: tick.market, prices: this.prices, positionQuantity, previousTickTimestamp: this.lastTickTimestamp, previousTickPrice: this.prices.at(-1) })
       : { type: "HOLD" as const, reason: "strategy-stopped", confidence: 0, timestamp: tick.timestamp };
     const signalWithRegime = regime === undefined ? signal : { ...signal, regime };
     this.prices.push(tick.price);
