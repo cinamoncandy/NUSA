@@ -42,11 +42,14 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
     const itemMarket = item.market?.trim().toUpperCase() ?? "GLOBAL";
     if (item.source !== "CHART") continue;
     if (!Number.isFinite(item.price) || item.price! <= 0) return undefined;
+    // A selected market makes every chart row part of the trusted market slice.
+    // Do not silently ignore foreign-market rows: their presence makes the input
+    // ambiguous, even when an unrelated row would otherwise be stale.
+    if (requestedMarket !== undefined && itemMarket !== requestedMarket) return undefined;
     if (requestedMarket === undefined) {
       if (inferredMarket !== undefined && inferredMarket !== itemMarket) return undefined;
       inferredMarket = itemMarket;
     }
-    if (requestedMarket !== undefined && itemMarket !== requestedMarket) continue;
     if (item.observedAt > now || item.expiresAt < now) continue;
     const previous = prices.at(-1);
     if (previous && item.observedAt <= previous[0]) return undefined;

@@ -38,8 +38,8 @@ verification_commands:
   - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
   - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
   - "git diff --check"
-local_validation: "On base add8913235a0adb0fa2a030602d11739564a0a6a after review fixes: focused node:test PASS (141 tests, 0 failures); strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
-exact_head_ci: "All required CI checks are pending on prior head 5467fe39990e58648e6648230ec286a8b64ca9cc; latest fixes require final-head CI rerun."
+local_validation: "Latest local review fixes: strict TypeScript check PASS with mobile excluded; focused node:test PASS (141 tests, 0 failures); runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Synthetic fixtures only; no market/OOS/holdout data accessed."
+exact_head_ci: "Prior head cd84a7473454732828402427b124d00a346bbb25 CI was incomplete and coverage-core-3 failed; the head was rejected by independent review with two P1 findings. Latest minimal fixes require a new exact-head CI run."
 independent_audit: "Independent review on prior head 5467fe39990e58648e6648230ec286a8b64ca9cc REJECTED with two P1 findings. Latest local changes limit ordering checks to the selected chart stream and require an explicit matching market tag for completed bars. Review is not an Audit/Release approval."
 release: PENDING
-next: "Commit the fifth review fixes, then obtain exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."
+next: "Commit the latest review fixes, push the existing draft PR, then obtain new exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."

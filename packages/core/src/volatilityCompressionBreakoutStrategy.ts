@@ -25,6 +25,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
   readonly name = "Volatility Compression Breakout";
   private previousPosition?: -1 | 0 | 1;
   private lastTimestamp?: number;
+  private lastMarket?: string;
   private readonly acceptedCloses: number[] = [];
 
   constructor(
@@ -53,7 +54,26 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     if (this.lastTimestamp !== undefined && tick.timestamp <= this.lastTimestamp) {
       return { type: "HOLD", reason: "stale-or-out-of-order-tick", confidence: 0, timestamp: tick.timestamp };
     }
+    if (this.lastTimestamp !== undefined && (
+      context.previousTickTimestamp !== this.lastTimestamp || tick.market !== this.lastMarket ||
+      context.prices.length < this.acceptedCloses.length ||
+      !this.acceptedCloses.every((price, index) => context.prices[context.prices.length - this.acceptedCloses.length + index] === price)
+    )) {
+      return { type: "HOLD", reason: "incomplete-or-misaligned-market-history", confidence: 0, timestamp: tick.timestamp };
+    }
+    if (this.lastTimestamp === undefined && context.previousTickTimestamp !== undefined) {
+      // The engine has prior history but this strategy instance has no matching
+      // timestamped state (for example after restart). Do not infer continuity from
+      // StrategyContext.prices, whose values carry no timestamps.
+      this.acceptedCloses.length = 0;
+      this.previousPosition = undefined;
+      this.lastMarket = tick.market;
+      this.lastTimestamp = tick.timestamp;
+      this.acceptedCloses.push(tick.price);
+      return { type: "HOLD", reason: "warming-up", confidence: 0, timestamp: tick.timestamp };
+    }
     this.lastTimestamp = tick.timestamp;
+    this.lastMarket = tick.market;
 
     // StrategyContext exposes price values without timestamps. V1 therefore uses only this
     // instance's accepted ticks, whose ordering is checked above, instead of opaque history.
@@ -113,5 +133,5 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     return { type: "HOLD", reason: position === -1 ? "downside-breakout-without-spot-holdings" : "compressed-no-transition", confidence: 0, timestamp: tick.timestamp };
   }
 
-  reset(): void { this.previousPosition = undefined; this.lastTimestamp = undefined; this.acceptedCloses.length = 0; }
+  reset(): void { this.previousPosition = undefined; this.lastTimestamp = undefined; this.lastMarket = undefined; this.acceptedCloses.length = 0; }
 }
