@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureOverviewCells, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -198,4 +198,23 @@ test("the share caveat appears with the top list, and the screen reader label ca
   const none = marketStructureAccessibilityLabel(readyOf(syntheticSnapshot({}), NOW), buildMarketStructureChart(readyOf(syntheticSnapshot({}), NOW).series, 320, 96));
   assert.match(none, /아직 알 수 없음/);
   assert.match(none, /집계 중/);
+});
+
+
+test("the four overview cells come only from the server's market wide reading; absent reading means no cells, unknown values read 알 수 없음", () => {
+  const base = snap(NOW, [trade(1_000, 2_000, 1)]);
+  assert.equal(marketStructureOverviewCells(marketStructureViewState(ready(base), NOW)), null, "no overview key: cells stay out");
+  assert.equal(marketStructureOverviewCells({ kind: "UNKNOWN", reason: "x" }), null);
+  const totals = base.minutes.map((_, i) => (i === 3 ? 5e8 : i === 10 ? 3e8 : i === 59 ? 1e8 : null));
+  const withOverview = { ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 307, top10Share: 0.6, minuteTotalsKrw: totals } };
+  const cells = marketStructureOverviewCells(marketStructureViewState(ready(withOverview), NOW));
+  assert.deepEqual(cells?.map((c) => c.id), ["count", "median", "busiest", "top10"]);
+  assert.equal(cells?.[0]?.value, "307개");
+  assert.equal(cells?.[1]?.value, formatKrwShort(3e8), "median of the three known minutes, unknown minutes left out");
+  const busiestT = base.minutes[3]!.t + 9 * 3_600_000;
+  const d = new Date(busiestT);
+  assert.equal(cells?.[2]?.value, `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`, "KST clock of the busiest known minute");
+  assert.equal(cells?.[3]?.value, "60%");
+  const allUnknown = { ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 0, top10Share: null, minuteTotalsKrw: base.minutes.map(() => null) } };
+  assert.deepEqual(marketStructureOverviewCells(marketStructureViewState(ready(allUnknown), NOW))?.map((c) => c.value), ["알 수 없음", "알 수 없음", "알 수 없음", "알 수 없음"]);
 });
