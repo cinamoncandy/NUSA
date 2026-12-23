@@ -89,3 +89,21 @@ test("find returns the whole cycle of a case", () => {
   assert.equal(hit.kind, "CASE");
   assert.equal(hit.cycle.independentVerification, "PENDING");
 });
+
+test("the OFT definition correction (급등 눌림 매수) is recorded in the registry and the design docs, and M0-M3 and the signal line are not called OFT", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const entry = real.entries.find((e) => e.id === "oft-is-surge-pullback-buy");
+  assert.ok(entry, "the lesson exists");
+  assert.equal(entry.status, "VERIFIED");
+  assert.match(entry.guidance, /급등 눌림 매수/);
+  assert.match(entry.guidance, /M0-M3/);
+  assert.match(entry.guidance, /never reuse a spent holdout/);
+  const cost = fs.readFileSync(path.join(root, "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  assert.match(cost, /전략 이름: 급등 눌림 매수/);
+  assert.match(cost, /검증 전 가설/);
+  assert.match(cost, /M0–M3 전 종목 순위기[^\n]*이 전략이 아니다/);
+  assert.match(cost, /신호 후보[^\n]*OFT가 아니다/);
+  assert.match(cost, /전 종목 분봉[^\n]*증거는 없다/);
+  assert.match(fs.readFileSync(path.join(root, "docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md"), "utf8"), /정정 2026-12-23:\*\* OFT의 소유자 정의는 "급등 눌림 매수"/);
+});
