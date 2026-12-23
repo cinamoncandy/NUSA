@@ -238,7 +238,9 @@ describe("PAPER candidate strategy semantics", () => {
     const malformedOtherMarket = [...source.slice(0, 1), { ...source[0]!, id: "bad-other-market", market: "KRW-ETH", price: Number.NaN }, ...source.slice(1)];
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedOtherMarket, 100, "KRW-BTC").action, "WAIT");
     const outOfOrderOtherMarket = [...source.slice(0, 1), { ...source[0]!, id: "other-market-newer", market: "KRW-ETH", observedAt: 2 }, { ...source[0]!, id: "other-market-older", market: "KRW-ETH", observedAt: 1 }, ...source.slice(1)];
-    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, outOfOrderOtherMarket, 100, "KRW-BTC").action, "BUY", "an unrelated market's ordering must not contaminate the selected market's ordered prices");
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, outOfOrderOtherMarket, 100, "KRW-BTC").action, "WAIT", "mixed-market chart input is ambiguous even when the requested market is complete");
+    const foreignChart = [...source, { ...source[0]!, id: "foreign-market-chart", market: "KRW-ETH", observedAt: 99, expiresAt: 101 }];
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, foreignChart, 100, "KRW-BTC").action, "WAIT", "foreign chart rows cannot be silently filtered for an explicit market");
     const malformedNonPriceSource = [...source.slice(0, 1), { ...source[0]!, id: "bad-news", source: "NEWS" as const, confidence: Number.NaN }, ...source.slice(1)];
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedNonPriceSource, 100, "KRW-BTC").action, "WAIT");
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, [...source.slice(0, 1), { ...source[1]!, market: "KRW-ETH" }, ...source.slice(2)], 100).action, "WAIT", "mixed markets without an explicit selection are ambiguous");
