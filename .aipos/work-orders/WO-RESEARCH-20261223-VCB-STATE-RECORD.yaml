@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-RESEARCH-20261223-VCB-STATE-RECORD
+title: "Record the exact state of the volatility compression breakout V1 spec (issue 1813, PR 1814) and the V2 trade flow confirmation candidate in the existing records"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner assignment to Claude: link the frozen V1 spec of issue 1813 and the unmerged, stale state of PR 1814 to the existing NEXUS and research records; keep implementation, cost review, OOS and PAPER apart with evidence links and code and data versions; keep the V2 trade flow confirmation hypothesis a candidate until data and pre-registration exist; no new research store, runner or dashboard."
+evidence:
+  measured: "Issue 1813 is open (created 2026-09-09) and freezes family volatility-compression-breakout v1 (short 5 and long 30 returns, breakout lookback 10, 20, 30 times compression ratio 0.50, 0.70, 0.90, nine candidates, reference vcb-20-0.70). PR 1814 was closed without merge on 2026-11-13, held as Draft since 2026-09-17, last head a8d7458b1000026cd29fb7c63631fc4af0a0d59f on base c8095fe38d2ea097fbe167819ccf19f4260a7271 (then-current main 3e6c6c16). Its comments state that no canonical market or OOS evaluation was run and that the old local and CI evidence is not current-main evidence. A search of apps, packages, scripts, docs, .aipos and tests on main finds no code for the family; docs/research-ledger/experiments.json has no entry. Trade flow studies v1 and v2 read INSUFFICIENT_DATA (markets 0, eligible 0) in the host read-only check of 2026-12-23 00:27 UTC (release e87f1b4d at that time). Dependency issue 1823 (warm-up state across walk-forward boundaries) closed 2026-09-18."
+  hypothesis: "None. This change records states; it does not judge either family."
+scope:
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
+  - .aipos/nexus/registry.yaml
+  - tests/nexus-registry.test.js
+change: "Section 0.3 (status table for V1 and V2) in the existing cost basis design, next to the section 0.2 table for the other two strategies; two NEXUS lessons (vcb-v1-precommit-unmerged and vcb-v2-tradeflow-confirmation-candidate) that point at it; a pinned test. Both verdicts INSUFFICIENT. No new document, store, runner or dashboard. This change builds on the open section 0.2 change and carries its commits until that merges."
+verification: "tests/nexus-registry.test.js passes (12 tests; 1 new): table rows present, both verdicts INSUFFICIENT, issue and PR numbers, the last PR head, the unmerged wording, no success wording, both lessons carry the state words, and no experiment is registered for the family. validate-aipos-yaml passes."
+prediction: "If the PR 1814 code is merged or an experiment is registered for the family without updating the table and lessons, the test is the pinned reminder; if the table starts to claim success, the test fails."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only; no promotion, no threshold, risk or capital change, no live activation."
