@@ -38,8 +38,8 @@ verification_commands:
   - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
   - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
   - "git diff --check"
-local_validation: "Focused tests 137/137 PASS; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; preflight scripts PASS; safety architecture and zero-authority checks PASS; git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only 101 MiB remained; no dependency installation was attempted."
+local_validation: "Final focused suite 151/151 PASS, including owner-baseline and 10X-S source-pin tests; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; preflight scripts, safety architecture, zero-authority, AIPOS YAML/provenance, and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
 exact_head_ci: PENDING
 independent_audit: PENDING
 release: PENDING
-next: "Publish the rebased implementation as a draft PR for exact-head CI and independent review; do not merge or enable any execution authority."
+next: "Wait for exact-head GitHub CI on the final commit and independent Audit/Release review; do not merge or enable any execution authority."
