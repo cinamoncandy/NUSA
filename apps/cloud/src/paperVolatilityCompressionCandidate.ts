@@ -5,7 +5,7 @@ import {
   VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK,
   VOLATILITY_COMPRESSION_SHORT_RETURN_LOOKBACK,
 } from "../../../packages/core/src/volatilityCompressionBreakoutStrategy";
-import type { PaperCandidateStrategyDecision } from "./cioDecisionEngine";
+import { validatePaperCandidateExecutionBinding, type PaperCandidateExecutionBinding, type PaperCandidateStrategyDecision } from "./cioDecisionEngine";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
 import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
@@ -125,9 +125,21 @@ export function evaluatePaperCandidateStrategyWithV1(
   now: number,
   market?: string,
   minuteCloses?: readonly (readonly [number, number])[],
+  binding?: PaperCandidateExecutionBinding,
 ): PaperCandidateStrategyDecision {
+  if (spec == null || typeof spec !== "object") return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_PAPER_CANDIDATE_SPEC" });
+  if (typeof spec?.candidateId === "string" && spec.candidateId.startsWith("vcb-") && spec.familyId !== FAMILY) {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: Number.isSafeInteger(now) && now >= 0 ? now : 0, reason: "VCB_CANDIDATE_FAMILY_MISMATCH" });
+  }
   if (spec.familyId !== FAMILY) return evaluatePaperCandidateStrategy(spec, observations, now, market, minuteCloses);
   if (!Number.isSafeInteger(now) || now < 0) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_PAPER_CANDIDATE_TIME" });
+  if (binding == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_REQUIRED" });
+  let boundStrategy: PaperCandidateStrategySpec | undefined;
+  try { boundStrategy = validatePaperCandidateExecutionBinding(binding, now).candidateStrategy; }
+  catch { return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_INVALID" }); }
+  if (boundStrategy == null || JSON.stringify(boundStrategy) !== JSON.stringify(normalizePaperCandidateStrategy(spec, spec.candidateId))) {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_MISMATCH" });
+  }
   if (minuteCloses !== undefined && (!Array.isArray(minuteCloses) || minuteCloses.some((point, index) => {
     if (!Array.isArray(point) || point.length !== 2) return true;
     const [at, price] = point;

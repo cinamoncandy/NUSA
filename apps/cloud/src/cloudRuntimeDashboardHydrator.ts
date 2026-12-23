@@ -92,7 +92,7 @@ export class CloudRuntimeDashboardHydrator {
         const paperCandidateBinding = this.paperCandidateBindingProvider?.read(market, now);
         const paperCandidateStrategyDecision = paperCandidateBinding?.candidateStrategy == null
           ? undefined
-          : evaluatePaperCandidateStrategy(paperCandidateBinding.candidateStrategy, marketGroups.get(market) ?? [], now, market, this.paperCandidateMinuteCloses?.(market, now));
+          : evaluatePaperCandidateStrategy(paperCandidateBinding.candidateStrategy, marketGroups.get(market) ?? [], now, market, this.paperCandidateMinuteCloses?.(market, now), paperCandidateBinding);
         decisions.push(decideCio({
           symbol: market,
           now,

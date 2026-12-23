@@ -1,7 +1,7 @@
 export type CioAction = "BUY" | "SELL" | "HOLD" | "REDUCE" | "EXIT" | "WAIT";
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type SignalSource = "MACRO" | "NEWS" | "CHART" | "ONCHAIN" | "ETF" | "FUNDING" | "OI" | "RISK";
-import { normalizePaperCandidateStrategy, type PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { hasValidPaperCandidateExecutionBindingFingerprint, normalizePaperCandidateStrategy, type PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
 
 /**
  * Fail-closed transport form of the research-side PAPER candidate binding receipt.
@@ -116,7 +116,12 @@ export function validatePaperCandidateExecutionBinding(
   }
   if (binding.advisoryGeneratedAt >= binding.periodStartAt) throw new Error("paper candidate binding contains lookahead advisory provenance");
   if (binding.periodStartAt > decisionAt) throw new Error("paper candidate binding period starts after decision time");
-  return Object.freeze({ ...binding, candidateId, datasetId, ...(binding.candidateStrategy == null ? {} : { candidateStrategy: normalizePaperCandidateStrategy(binding.candidateStrategy, candidateId) }) });
+  const candidateStrategy = binding.candidateStrategy == null ? undefined : normalizePaperCandidateStrategy(binding.candidateStrategy, candidateId);
+  const normalized = Object.freeze({ ...binding, candidateId, datasetId, ...(candidateStrategy == null ? {} : { candidateStrategy }) });
+  if (candidateStrategy?.familyId === "volatility-compression-breakout" && !hasValidPaperCandidateExecutionBindingFingerprint(normalized)) {
+    throw new Error("PAPER volatility compression candidate binding fingerprint is stale or mismatched");
+  }
+  return normalized;
 }
 
 function validateCandidateStrategyDecision(value: PaperCandidateStrategyDecision, now: number): PaperCandidateStrategyDecision {

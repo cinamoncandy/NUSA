@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { normalizePaperCandidateStrategy } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
+import { normalizePaperCandidateStrategy, paperCandidateExecutionBindingFingerprint } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
+import { evaluatePaperCandidateStrategyWithV1 } from "./paperVolatilityCompressionCandidate";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
 
 const spec: PaperCandidateStrategySpec = Object.freeze({
@@ -27,6 +28,20 @@ function observations(prices: readonly number[]): readonly IntelligenceObservati
     expiresAt: 100,
     summary: `price=${price}`,
   })));
+}
+
+function vcbBinding(spec: PaperCandidateStrategySpec): PaperCandidateExecutionBinding {
+  const payload = Object.freeze({
+    schemaVersion: 1 as const, status: "BOUND_UNVERIFIED" as const, authority: "PAPER_RESEARCH_ONLY" as const,
+    liveAuthority: "NONE" as const, productionMutationAllowed: false as const, candidateId: spec.candidateId,
+    datasetId: "synthetic-dataset", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 1, periodStartAt: 2,
+    advisoryFingerprintSha256: "b".repeat(64), candidateStrategy: normalizePaperCandidateStrategy(spec, spec.candidateId),
+  });
+  return Object.freeze({ ...payload, bindingFingerprintSha256: paperCandidateExecutionBindingFingerprint(payload) });
+}
+
+function evaluatePaperCandidateStrategy(spec: PaperCandidateStrategySpec, rows: readonly IntelligenceObservation[], now: number, market?: string, bars?: readonly (readonly [number, number])[]) {
+  return evaluatePaperCandidateStrategyWithV1(spec, rows, now, market, bars, spec.familyId === "volatility-compression-breakout" ? vcbBinding(spec) : undefined);
 }
 
 describe("PAPER candidate strategy semantics", () => {
@@ -140,6 +155,19 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(breakout.action, "BUY");
     assert.match(breakout.reason, /^VOLATILITY_COMPRESSION_BREAKOUT:10\/0\.70:prior=0:current=1:/);
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105, 106]), 100, "KRW-BTC").action, "HOLD", "extension must not duplicate a same-direction signal");
+  });
+
+  it("requires the exact PAPER candidate binding fingerprint for V1 decisions", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1", parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    const rows = observations(Array.from({ length: 33 }, (_, index) => index < 21 ? (index % 2 === 0 ? 90 : 110) : index < 31 ? (index % 2 === 0 ? 100 : 100.1) : index === 31 ? 100 : 105));
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC").action, "WAIT");
+    const stale = { ...vcbBinding(vcbSpec), candidateStrategy: { ...vcbSpec, codeSha: "e".repeat(40) } } as PaperCandidateExecutionBinding;
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, stale).action, "WAIT");
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec)).action, "BUY");
+    assert.equal(evaluatePaperCandidateStrategyWithV1({ ...spec, candidateId: "vcb-10-0.70" }, rows, 100, "KRW-BTC").reason, "VCB_CANDIDATE_FAMILY_MISMATCH");
   });
 
   it("keeps compression warm-up prior-only and refuses stale breakout quotes", () => {

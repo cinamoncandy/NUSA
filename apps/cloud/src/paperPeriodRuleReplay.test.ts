@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { normalizePaperCandidateStrategy, paperCandidateExecutionBindingFingerprint } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { replayPaperPeriodRule } from "./paperPeriodRuleReplay";
 import { ownerBaselineStrategySpec } from "./ownerBaselinePaperStrategy";
 import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
@@ -12,6 +14,15 @@ const VCB_SPEC: PaperCandidateStrategySpec = Object.freeze({
   specificationHash: "c".repeat(64), codeSha: "d".repeat(40), costModelVersion: "cost-v1",
   parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
 });
+const VCB_BINDING: PaperCandidateExecutionBinding = (() => {
+  const payload = Object.freeze({
+    schemaVersion: 1 as const, status: "BOUND_UNVERIFIED" as const, authority: "PAPER_RESEARCH_ONLY" as const,
+    liveAuthority: "NONE" as const, productionMutationAllowed: false as const, candidateId: VCB_SPEC.candidateId,
+    datasetId: "synthetic-dataset", datasetContentSha256: "a".repeat(64), advisoryGeneratedAt: 1, periodStartAt: 2,
+    advisoryFingerprintSha256: "b".repeat(64), candidateStrategy: normalizePaperCandidateStrategy(VCB_SPEC, VCB_SPEC.candidateId),
+  });
+  return Object.freeze({ ...payload, bindingFingerprintSha256: paperCandidateExecutionBindingFingerprint(payload) });
+})();
 const M = 60_000;
 const T0 = Date.parse("2026-10-13T00:00:00.000Z");
 
@@ -53,7 +64,7 @@ describe("PAPER period rule replay", () => {
     const prefix = [...volatile, ...compressed, 100];
     const finalSignalOnly = observations((minute) => [...prefix, 105][minute] ?? 105, 0, prefix.length + 1);
     const withoutNext = replayPaperPeriodRule({
-      spec: VCB_SPEC, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + (prefix.length + 1) * M,
+      spec: VCB_SPEC, binding: VCB_BINDING, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + (prefix.length + 1) * M,
       feeRate: 0.0005, readWindow: () => finalSignalOnly,
     });
     assert.equal(withoutNext.openAtEnd, false, "the last completed-bar signal has no following executable observation");
@@ -61,7 +72,7 @@ describe("PAPER period rule replay", () => {
 
     const withNext = observations((minute) => [...prefix, 105, 106][minute] ?? 106, 0, prefix.length + 2);
     const afterNext = replayPaperPeriodRule({
-      spec: VCB_SPEC, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + (prefix.length + 2) * M,
+      spec: VCB_SPEC, binding: VCB_BINDING, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + (prefix.length + 2) * M,
       feeRate: 0.0005, readWindow: () => withNext,
     });
     assert.equal(afterNext.openAtEnd, true, "the candidate can enter only after the next observation close exists");

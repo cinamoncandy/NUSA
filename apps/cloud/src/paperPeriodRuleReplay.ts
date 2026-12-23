@@ -1,4 +1,5 @@
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 import { completedMinuteCloses, PAPER_MINUTE_BAR_LOOKBACK, MINUTE_MS, type MinuteBarObservation } from "./paperMinuteBars";
 
@@ -14,6 +15,7 @@ import { completedMinuteCloses, PAPER_MINUTE_BAR_LOOKBACK, MINUTE_MS, type Minut
  */
 export interface PaperPeriodRuleReplayInput {
   readonly spec: PaperCandidateStrategySpec;
+  readonly binding?: PaperCandidateExecutionBinding;
   readonly market: string;
   readonly periodStartAt: number;
   readonly periodEndAt: number;
@@ -59,7 +61,7 @@ export function replayPaperPeriodRule(input: PaperPeriodRuleReplayInput): PaperP
     }
     pendingAction = undefined;
     const window = closes.slice(Math.max(0, index + 1 - PAPER_MINUTE_BAR_LOOKBACK), index + 1);
-    const decision = evaluatePaperCandidateStrategy(input.spec, [], at, input.market, window);
+    const decision = evaluatePaperCandidateStrategy(input.spec, [], at, input.market, window, input.binding);
     if (entry === undefined && decision.action === "BUY") pendingAction = "BUY";
     else if (entry !== undefined && decision.action === "SELL") pendingAction = "SELL";
   }
