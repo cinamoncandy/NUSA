@@ -59,3 +59,10 @@ test("source pin: top list digits are never cut off by an ellipsis at a large fo
   assert.match(panel, /value: \{[^}]*flexShrink: 0/);
   assert.match(panel, /barTrack: \{ flex: 1/);
 });
+
+test("source pin: the panel shows the four overview cells only through marketStructureOverviewCells and reads them into the screen reader label", () => {
+  const src = require("node:fs").readFileSync("apps/mobile/src/marketStructurePanel.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.match(src, /const cells = marketStructureOverviewCells\(state\)/);
+  assert.match(src, /cells == null \? null : <View style=\{styles\.cells\} testID="market-structure-cells">/);
+  assert.match(src, /cells\.map\(\(c\) => `\$\{c\.label\} \$\{c\.value\}`\)/);
+});
