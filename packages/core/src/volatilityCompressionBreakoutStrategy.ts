@@ -25,6 +25,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
   readonly name = "Volatility Compression Breakout";
   private previousPosition?: -1 | 0 | 1;
   private lastTimestamp?: number;
+  private readonly acceptedCloses: number[] = [];
 
   constructor(
     private readonly breakoutLookback = 20,
@@ -54,9 +55,13 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     }
     this.lastTimestamp = tick.timestamp;
 
-    const priorCloses = context.prices;
+    // StrategyContext exposes price values without timestamps. V1 therefore uses only this
+    // instance's accepted ticks, whose ordering is checked above, instead of opaque history.
+    const priorCloses = this.acceptedCloses;
     const priorRequired = Math.max(this.breakoutLookback, VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1);
     if (priorCloses.length < priorRequired) {
+      this.acceptedCloses.push(tick.price);
+      if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
       return { type: "HOLD", reason: "warming-up", confidence: 0, timestamp: tick.timestamp };
     }
 
@@ -66,6 +71,8 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const shortVol = this.populationStd(returns.slice(-VOLATILITY_COMPRESSION_SHORT_RETURN_LOOKBACK));
     if (!Number.isFinite(longVol) || !Number.isFinite(shortVol) || longVol <= 0) {
       this.previousPosition = 0;
+      this.acceptedCloses.push(tick.price);
+      if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
       return { type: "HOLD", reason: "volatility-baseline-unavailable", confidence: 0, timestamp: tick.timestamp };
     }
 
@@ -78,6 +85,8 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const position: -1 | 0 | 1 = compressed ? rawPosition : 0;
     const priorPosition = this.previousPosition;
     this.previousPosition = position;
+    this.acceptedCloses.push(tick.price);
+    if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
     if (priorPosition === undefined) {
       return { type: "HOLD", reason: "baseline-established", confidence: 0, timestamp: tick.timestamp };
     }
@@ -104,5 +113,5 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     return { type: "HOLD", reason: position === -1 ? "downside-breakout-without-spot-holdings" : "compressed-no-transition", confidence: 0, timestamp: tick.timestamp };
   }
 
-  reset(): void { this.previousPosition = undefined; this.lastTimestamp = undefined; }
+  reset(): void { this.previousPosition = undefined; this.lastTimestamp = undefined; this.acceptedCloses.length = 0; }
 }

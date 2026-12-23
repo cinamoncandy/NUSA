@@ -210,6 +210,10 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedOtherMarket, 100, "KRW-BTC").action, "WAIT");
     const outOfOrderOtherMarket = [...source.slice(0, 1), { ...source[0]!, id: "other-market-newer", market: "KRW-ETH", observedAt: 2 }, { ...source[0]!, id: "other-market-older", market: "KRW-ETH", observedAt: 1 }, ...source.slice(1)];
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, outOfOrderOtherMarket, 100, "KRW-BTC").action, "WAIT");
+    const outOfOrderNonPriceSource = [...source.slice(0, 1),
+      { ...source[0]!, id: "news-newer", source: "NEWS" as const, observedAt: 2 },
+      { ...source[0]!, id: "news-older", source: "NEWS" as const, observedAt: 1 }, ...source.slice(1)];
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, outOfOrderNonPriceSource, 100, "KRW-BTC").action, "WAIT");
   });
 
   it("fails closed for an unsupported candidate family", () => {

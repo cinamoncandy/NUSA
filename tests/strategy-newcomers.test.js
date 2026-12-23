@@ -168,6 +168,7 @@ test("volatility compression breakout uses prior completed closes and only the f
   const engine = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
   engine.start();
   prefix.forEach((price, index) => engine.onTick({ market: "KRW-BTC", price, timestamp: 10_000 + index }, 0));
+  assert.equal(engine.onTick({ market: "KRW-BTC", price: 1, timestamp: 10_001 }, 0).reason, "stale-or-out-of-order-tick");
   const breakoutTick = { market: "KRW-BTC", price: 105, timestamp: 20_000 };
   const first = engine.onTick(breakoutTick, 0);
   assert.equal(first.type, "BUY");
@@ -200,6 +201,11 @@ test("volatility compression rejects null and out-of-order ticks and keeps the s
   strategy.onTick({ market: "KRW-BTC", price: 100, timestamp: 20_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
   assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 19_999 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "stale-or-out-of-order-tick");
   assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "warming-up");
+  const untrustedHistory = Array.from({ length: 40 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
+    { market: "KRW-BTC", price: 200, timestamp: 30_000 },
+    { market: "KRW-BTC", prices: untrustedHistory, positionQuantity: 0 },
+  ).reason, "warming-up", "context prices without timestamps cannot bypass ordered local warm-up");
 
   const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
   const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
@@ -281,7 +287,7 @@ test("newcomers re-establish baseline after reset", () => {
     series.forEach((price, index) => engine.onTick({ market: "KRW-BTC", price, timestamp: 1_000 + index }, 0));
     strategy.reset();
     const next = engine.onTick({ market: "KRW-BTC", price: series.at(-1), timestamp: 2_000 }, 0);
-    assert.equal(next.reason, "baseline-established", `${id} did not re-establish baseline after reset`);
+    assert.equal(next.reason, id === "volatility-compression-breakout" ? "warming-up" : "baseline-established", `${id} did not re-establish its safe baseline after reset`);
   }
 });
 
