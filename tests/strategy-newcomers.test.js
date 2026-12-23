@@ -11,6 +11,7 @@ const {
   SmaCrossoverStrategy,
   StochasticOscillatorStrategy,
   StrategyEngine,
+  VolatilityCompressionBreakoutStrategy,
 } = require("../dist/packages/core/src/strategyEngine.js");
 const { StrategyRegistry } = require("../dist/apps/desktop/src/strategy/strategyRegistry.js");
 
@@ -21,6 +22,7 @@ const FACTORIES = {
   "macd-momentum": () => new MacdMomentumStrategy(12, 26, 9),
   "stochastic-oscillator": () => new StochasticOscillatorStrategy(14, 3, 20, 80),
   "donchian-breakout": () => new DonchianBreakoutStrategy(20),
+  "volatility-compression-breakout": () => new VolatilityCompressionBreakoutStrategy(20, 0.7),
 };
 
 function drive(factory, prices, startTimestamp = 1_000) {
@@ -51,6 +53,9 @@ test("newcomers reject invalid construction parameters", () => {
   assert.equal(new StochasticOscillatorStrategy().id, "stochastic-oscillator");
   assert.equal(new DonchianBreakoutStrategy(20).id, "donchian-breakout");
   assert.throws(() => new DonchianBreakoutStrategy(1), /invalid Donchian period/);
+  assert.equal(new VolatilityCompressionBreakoutStrategy(20, 0.7).id, "volatility-compression-breakout");
+  assert.throws(() => new VolatilityCompressionBreakoutStrategy(15, 0.7), /outside frozen V1 candidates/);
+  assert.throws(() => new VolatilityCompressionBreakoutStrategy(20, 0.8), /outside frozen V1 candidates/);
   assert.throws(() => new RegimeGatedStrategy(null), /requires an inner strategy/);
 });
 
@@ -143,6 +148,46 @@ test("Donchian buys channel breakout and sells breakdown at exact ticks", () => 
     [breakdown.at(-1).type, breakdown.at(-1).reason],
     ["SELL", "close-broke-below-donchian-channel"]
   );
+});
+
+test("volatility compression breakout uses prior completed closes and only the frozen V1 grid", () => {
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const prefix = [...volatile, ...compressed, 100];
+  const buy = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...prefix, 105]);
+  assert.deepEqual([buy.at(-1).type, buy.at(-1).reason], ["BUY", "compressed-volatility-broke-above-channel"]);
+
+  const warming = new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
+    { market: "KRW-BTC", price: 105, timestamp: 20_000 },
+    { market: "KRW-BTC", prices: prefix.slice(2), positionQuantity: 0 },
+  );
+  assert.equal(warming.reason, "warming-up", "one fewer prior close must not compress warm-up");
+  const zeroVolatility = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...Array.from({ length: 31 }, () => 100), 105]);
+  assert.equal(zeroVolatility.at(-1).reason, "volatility-baseline-unavailable");
+
+  const engine = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  engine.start();
+  prefix.forEach((price, index) => engine.onTick({ market: "KRW-BTC", price, timestamp: 10_000 + index }, 0));
+  const breakoutTick = { market: "KRW-BTC", price: 105, timestamp: 20_000 };
+  const first = engine.onTick(breakoutTick, 0);
+  assert.equal(first.type, "BUY");
+  assert.deepEqual(engine.onTick(breakoutTick, 0), first, "duplicate tick is idempotent");
+  assert.equal(engine.onTick({ market: "KRW-BTC", price: 106, timestamp: 20_001 }, 0).type, "HOLD", "same-direction extension does not repeat the signal");
+});
+
+test("volatility compression downside break is spot liquidation only", () => {
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 110 : 90);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 99.9);
+  const prefix = [...volatile, ...compressed, 100];
+  const noPosition = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  noPosition.start();
+  prefix.forEach((price, index) => noPosition.onTick({ market: "KRW-BTC", price, timestamp: 30_000 + index }, 0));
+  assert.equal(noPosition.onTick({ market: "KRW-BTC", price: 95, timestamp: 31_000 }, 0).type, "HOLD");
+
+  const heldSpot = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  heldSpot.start();
+  prefix.forEach((price, index) => heldSpot.onTick({ market: "KRW-BTC", price, timestamp: 40_000 + index }, 0));
+  assert.equal(heldSpot.onTick({ market: "KRW-BTC", price: 95, timestamp: 41_000 }, 1).type, "SELL");
 });
 
 test("regime gate suppresses entries in forbidden regimes but never exits", () => {

@@ -1,0 +1,11 @@
+current_vcb_v1_connect_20261223:
+  work_order: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  status: IN_PROGRESS
+  branch: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  base_sha: 8883daeb0db4fd5c96dfc72bc03306f136646a62
+  source: "Issue #1813 frozen V1; #1814 is closed/unmerged and is implementation reference only."
+  scope: "Connect exact nine-candidate V1 through the existing core strategy, Research robustness, and PAPER candidate paths."
+  data_access: "No market, canonical OOS, or holdout data read or run. Synthetic deterministic regression fixtures only."
+  local_validation: "On rebased main: focused tests 137/137 PASS and strict TypeScript check PASS with mobile excluded. Preflight scripts, safety architecture, zero-authority, and git diff --check PASS on the implementation branch. No market/OOS/holdout data accessed."
+  next: "Publish branch and obtain exact-head CI and independent Audit/Release review; do not merge or enable execution authority."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

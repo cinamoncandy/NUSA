@@ -14,6 +14,7 @@ export const LOSS_ATTRIBUTION_FAMILIES = Object.freeze({
   "sma-crossover": "SMA_CROSSOVER",
   "rsi-mean-reversion": "RSI_MEAN_REVERSION",
   "donchian-breakout": "DONCHIAN_BREAKOUT",
+  "volatility-compression-breakout": "VOLATILITY_COMPRESSION_BREAKOUT",
 } as const);
 export type LossAttributionCode = (typeof LOSS_ATTRIBUTION_FAMILIES)[keyof typeof LOSS_ATTRIBUTION_FAMILIES] | "OTHER_FAMILY" | "UNATTRIBUTED";
 

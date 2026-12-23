@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runBacktest } = require("../dist/apps/desktop/src/strategy/backtestEngine.js");
+const { VolatilityCompressionBreakoutStrategy } = require("../dist/packages/core/src/strategyEngine.js");
 
 class BuyHoldSellStrategy {
   constructor() { this.id = "buy-hold-sell"; this.name = "Buy Hold Sell"; this.index = 0; }
@@ -85,6 +86,23 @@ test("spread and slippage apply to the actual next-observation execution price",
   assert.ok(Math.abs(result.metrics.slippageCost - 0.675) < 1e-12);
   assert.ok(Math.abs(result.metrics.totalTradingCost - 3.1506) < 1e-12);
   assert.ok(result.metrics.totalReturn < -0.01725);
+});
+
+test("volatility compression signal at a completed close fills only on the next observation", () => {
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const closes = [...volatile, ...compressed, 100, 105, 106];
+  const rows = closes.map((close, index) => ({ timestamp: 1_800_000 + index * 60_000, close }));
+  const result = runBacktest(rows, () => new VolatilityCompressionBreakoutStrategy(10, 0.7), {
+    initialCash: 1_000_000, feeRate: 0.0005, orderQuantity: 1,
+  });
+  const buy = result.decisions.find((decision) => decision.signal.type === "BUY");
+  assert.ok(buy, "the synthetic completed-bar breakout should produce one signal");
+  assert.equal(buy.outcome, "FILLED");
+  assert.equal(buy.signalTimestamp, rows.at(-2).timestamp);
+  assert.equal(buy.executionTimestamp, rows.at(-1).timestamp);
+  assert.equal(buy.executionMarketPrice, 106);
+  assert.notEqual(buy.executionTimestamp, buy.signalTimestamp, "same-close fills are forbidden");
 });
 
 test("buy-and-hold benchmark marks open holdings at the final close without an unexecuted terminal sale", () => {

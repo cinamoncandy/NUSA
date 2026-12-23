@@ -8,6 +8,7 @@ const {
   SMA_PARAMETER_NEIGHBORHOOD,
   RSI_PARAMETER_NEIGHBORHOOD,
   DONCHIAN_PARAMETER_NEIGHBORHOOD,
+  VOLATILITY_COMPRESSION_PARAMETER_NEIGHBORHOOD,
   SUPPORTED_RESEARCH_FAMILIES,
   researchStrategyFamily,
   researchLearningLedgerPath,
@@ -99,7 +100,7 @@ test("Donchian candidate neighborhood is the immutable precommitted five-period 
   assert.ok(Object.isFrozen(DONCHIAN_PARAMETER_NEIGHBORHOOD));
   assert.ok(DONCHIAN_PARAMETER_NEIGHBORHOOD.every(Object.isFrozen));
   assert.equal(researchStrategyFamily("donchian-breakout"), "donchian-breakout");
-  assert.deepEqual(SUPPORTED_RESEARCH_FAMILIES, ["sma-crossover", "rsi-mean-reversion", "donchian-breakout"]);
+  assert.deepEqual(SUPPORTED_RESEARCH_FAMILIES, ["sma-crossover", "rsi-mean-reversion", "donchian-breakout", "volatility-compression-breakout"]);
   assert.equal(
     researchLearningLedgerPath({ NUSA_RESEARCH_REPLAY_SNAPSHOT_PATH: path.resolve("/var/lib/nusa/research-replay-snapshots.json") }),
     path.resolve("/var/lib/nusa/research-investment-learning.jsonl")
@@ -109,6 +110,18 @@ test("Donchian candidate neighborhood is the immutable precommitted five-period 
     path.resolve("/var/lib/nusa/research-investment-learning.jsonl")
   );
   assert.throws(() => researchLearningLedgerPath({ NUSA_RESEARCH_LEARNING_LEDGER_PATH: "relative.jsonl" }), /absolute durable path/);
+});
+
+test("volatility compression V1 is exactly the immutable 3x3 candidate family", () => {
+  assert.deepEqual(VOLATILITY_COMPRESSION_PARAMETER_NEIGHBORHOOD, [
+    { breakoutLookback: 10, compressionRatio: 0.5 }, { breakoutLookback: 10, compressionRatio: 0.7 }, { breakoutLookback: 10, compressionRatio: 0.9 },
+    { breakoutLookback: 20, compressionRatio: 0.5 }, { breakoutLookback: 20, compressionRatio: 0.7 }, { breakoutLookback: 20, compressionRatio: 0.9 },
+    { breakoutLookback: 30, compressionRatio: 0.5 }, { breakoutLookback: 30, compressionRatio: 0.7 }, { breakoutLookback: 30, compressionRatio: 0.9 },
+  ]);
+  assert.ok(Object.isFrozen(VOLATILITY_COMPRESSION_PARAMETER_NEIGHBORHOOD));
+  assert.ok(VOLATILITY_COMPRESSION_PARAMETER_NEIGHBORHOOD.every(Object.isFrozen));
+  assert.equal(researchStrategyFamily("volatility-compression-breakout"), "volatility-compression-breakout");
+  assert.deepEqual(SUPPORTED_RESEARCH_FAMILIES, ["sma-crossover", "rsi-mean-reversion", "donchian-breakout", "volatility-compression-breakout"]);
 });
 
 test("fast SMA cells are covered by a predeclared robustness reference without relaxing gates", () => {

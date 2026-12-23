@@ -9,7 +9,7 @@ import { completedMinuteCloses, PAPER_MINUTE_BAR_LOOKBACK, MINUTE_MS, type Minut
  * research-to-execution parity check of the self-verification capability (docs/NUSA_RECURSIVE_SELF_IMPROVEMENT.md).
  *
  * Measurement only: it places no order, writes no ledger, and feeds no Risk, Governance, qualification or Research decision.
- * One hypothetical position, entered at a BUY bar's close and left at a SELL bar's close, fee charged per side. A position still
+ * Signals from a completed close fill only at the next observed close; same-close fills are forbidden. A position still
  * open at the period end is valued at the last close and reported separately, so the replay never invents a realized exit.
  */
 export interface PaperPeriodRuleReplayInput {
@@ -45,19 +45,23 @@ export function replayPaperPeriodRule(input: PaperPeriodRuleReplayInput): PaperP
   let bars = 0;
   let trades = 0;
   let growth = 1;
+  let pendingAction: "BUY" | "SELL" | undefined;
   for (let index = 0; index < closes.length; index += 1) {
     const [at, close] = closes[index]!;
     if (at < start) continue;
     bars += 1;
     lastClose = close;
-    const window = closes.slice(Math.max(0, index + 1 - PAPER_MINUTE_BAR_LOOKBACK), index + 1);
-    const decision = evaluatePaperCandidateStrategy(input.spec, [], at, input.market, window);
-    if (entry === undefined && decision.action === "BUY") entry = close;
-    else if (entry !== undefined && decision.action === "SELL") {
+    if (pendingAction === "BUY" && entry === undefined) entry = close;
+    else if (pendingAction === "SELL" && entry !== undefined) {
       growth *= (close * (1 - fee)) / (entry * (1 + fee));
       trades += 1;
       entry = undefined;
     }
+    pendingAction = undefined;
+    const window = closes.slice(Math.max(0, index + 1 - PAPER_MINUTE_BAR_LOOKBACK), index + 1);
+    const decision = evaluatePaperCandidateStrategy(input.spec, [], at, input.market, window);
+    if (entry === undefined && decision.action === "BUY") pendingAction = "BUY";
+    else if (entry !== undefined && decision.action === "SELL") pendingAction = "SELL";
   }
   const openMarkReturn = entry !== undefined && lastClose !== undefined ? (lastClose * (1 - fee)) / (entry * (1 + fee)) - 1 : 0;
   return Object.freeze({ bars, trades, closedNetReturn: growth - 1, openMarkReturn, openAtEnd: entry !== undefined });

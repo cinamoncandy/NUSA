@@ -35,6 +35,7 @@ describe("PAPER candidate strategy semantics", () => {
       ["sma-crossover", { shortPeriod: 2, longPeriod: 3 }],
       ["rsi-mean-reversion", { period: 2, oversold: 20, overbought: 80 }],
       ["donchian-breakout", { channelPeriod: 2 }],
+      ["volatility-compression-breakout", { breakoutLookback: 10, compressionRatio: 0.7 }],
     ] as const) {
       assert.throws(() => evaluatePaperCandidateStrategy(normalizePaperCandidateStrategy({ ...spec, familyId, parameters: { ...parameters, regimeFilter: "UP_ONLY" } }, spec.candidateId), observations([100, 101, 103, 105]), 10, "KRW-BTC"), /parameter names are invalid/);
     }
@@ -119,6 +120,67 @@ describe("PAPER candidate strategy semantics", () => {
         () => evaluatePaperCandidateStrategy({ ...spec, familyId: "donchian-breakout", parameters: { channelPeriod } }, observations([100, 101, 102, 103]), 10, "KRW-BTC"),
         /PAPER Donchian candidate parameters are invalid/,
       );
+    }
+  });
+
+  it("replays only a frozen V1 compression breakout from completed closes", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec,
+      candidateId: "vcb-10-0.70",
+      familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1",
+      parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+    const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+    const prefix = [...volatile, ...compressed, 100];
+    const baseline = evaluatePaperCandidateStrategy(vcbSpec, observations(prefix), 100, "KRW-BTC");
+    const breakout = evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105]), 100, "KRW-BTC");
+    assert.equal(baseline.action, "HOLD");
+    assert.equal(breakout.action, "BUY");
+    assert.match(breakout.reason, /^VOLATILITY_COMPRESSION_BREAKOUT:10\/0\.70:prior=0:current=1:/);
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105, 106]), 100, "KRW-BTC").action, "HOLD", "extension must not duplicate a same-direction signal");
+  });
+
+  it("keeps compression warm-up prior-only and refuses stale breakout quotes", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1", parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+    const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+    const prefix = [...volatile, ...compressed, 100];
+    const short = evaluatePaperCandidateStrategy(vcbSpec, observations(prefix.slice(1).concat(105)), 100, "KRW-BTC");
+    assert.notEqual(short.action, "BUY", "missing one required prior close cannot produce an actionable breakout");
+    const stale = observations([...prefix, 105]).map((item, index, values) => index === values.length - 1 ? Object.freeze({ ...item, expiresAt: 9 }) : item);
+    assert.notEqual(evaluatePaperCandidateStrategy(vcbSpec, stale, 10, "KRW-BTC").action, "BUY");
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, stale, Number.NaN, "KRW-BTC").action, "WAIT");
+  });
+
+  it("rejects malformed and non-frozen V1 candidate identities", () => {
+    const base = { ...spec, familyId: "volatility-compression-breakout", lineageId: "volatility-compression-breakout-v1" };
+    for (const candidate of [
+      { ...base, candidateId: "vcb-10-0.70", parameters: { breakoutLookback: 15, compressionRatio: 0.7 } },
+      { ...base, candidateId: "vcb-10-0.80", parameters: { breakoutLookback: 10, compressionRatio: 0.8 } },
+      { ...base, candidateId: "wrong-id", parameters: { breakoutLookback: 10, compressionRatio: 0.7 } },
+    ]) {
+      assert.throws(() => evaluatePaperCandidateStrategy(candidate as PaperCandidateStrategySpec, observations([100]), 10, "KRW-BTC"), /frozen V1 identity/);
+    }
+  });
+
+  it("fails closed on malformed or non-monotonic completed bars", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1", parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    for (const bars of [
+      [[1, 100], [1, 101]] as const,
+      [[1, 100], [2, Number.NaN]] as const,
+      [[1, 100], [11, 101]] as const,
+    ]) {
+      const result = evaluatePaperCandidateStrategy(vcbSpec, [], 10, "KRW-BTC", bars);
+      assert.equal(result.action, "WAIT");
+      assert.equal(result.reason, "INVALID_COMPLETED_PAPER_BARS");
     }
   });
 

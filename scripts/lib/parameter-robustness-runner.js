@@ -103,25 +103,56 @@ function strategyFactoryFor(modules, familyId, parameters) {
   if (familyId === "donchian-breakout") {
     return () => new modules.strategyEngine.DonchianBreakoutStrategy(parameters.channelPeriod);
   }
+  if (familyId === "volatility-compression-breakout") {
+    return () => new modules.strategyEngine.VolatilityCompressionBreakoutStrategy(parameters.breakoutLookback, parameters.compressionRatio);
+  }
   throw new Error(`unsupported parameter robustness strategy family: ${familyId}`);
 }
 function requiredTrainingObservations(familyId, parameters) {
   if (familyId === "sma-crossover") return parameters.longPeriod ?? parameters.longWindow ?? 20;
   if (familyId === "rsi-mean-reversion") return (parameters.period ?? 14) + 1;
   if (familyId === "donchian-breakout") return (parameters.channelPeriod ?? 20) + 1;
+  if (familyId === "volatility-compression-breakout") return Math.max(parameters.breakoutLookback ?? 20, 31) + 1;
   return null;
 }
 function validateGenericCandidateGrid(request, modules) {
   const errors = [];
   const needsOosWarmup = request.evaluation?.mode === "WALK_FORWARD_OOS_WINDOWS" || request.evaluation?.mode === "BOTH";
   const trainingCandles = request.evaluation?.oosWindows?.trainingCandles;
-  if (!["sma-crossover", "rsi-mean-reversion", "donchian-breakout"].includes(request.strategyFamily)) errors.push(`unsupported strategyFamily: ${request.strategyFamily}`);
+  if (!["sma-crossover", "rsi-mean-reversion", "donchian-breakout", "volatility-compression-breakout"].includes(request.strategyFamily)) errors.push(`unsupported strategyFamily: ${request.strategyFamily}`);
   if (!Array.isArray(request.candidateGrid) || request.candidateGrid.length === 0) {
     errors.push("request.candidateGrid must be a non-empty precommitted array");
     return errors;
   }
   const keys = new Set();
   const candidates = new Map();
+  if (request.strategyFamily === "volatility-compression-breakout") {
+    const frozen = modules.strategyEngine.VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES;
+    if (!Array.isArray(frozen) || request.candidateGrid.length !== 9) {
+      errors.push("volatility-compression-breakout requires the exact frozen 9-candidate V1 grid");
+    } else {
+      const frozenKeys = frozen.map(({ breakoutLookback, compressionRatio }) => `vcb-${breakoutLookback}-${compressionRatio.toFixed(2)}`);
+      const candidateMismatch = request.candidateGrid.some((candidate, index) => {
+        const expected = frozen[index];
+        if (expected == null || candidate?.key !== frozenKeys[index]) return true;
+        try {
+          return canonicalHash(canonicalParameters(candidate?.parameters)) !== canonicalHash({ breakoutLookback: expected.breakoutLookback, compressionRatio: expected.compressionRatio });
+        } catch { return true; }
+      });
+      if (candidateMismatch) errors.push("volatility-compression-breakout candidate keys and parameters must match frozen V1 order");
+      const by = (lookback, ratio) => frozenKeys[frozen.findIndex((candidate) => candidate.breakoutLookback === lookback && candidate.compressionRatio === ratio)];
+      const expectedNeighbors = frozen.map(({ breakoutLookback, compressionRatio }) => {
+        const i = [10, 20, 30].indexOf(breakoutLookback);
+        const j = [0.5, 0.7, 0.9].indexOf(compressionRatio);
+        return [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]
+          .map(([li, ri]) => by([10, 20, 30][li], [0.5, 0.7, 0.9][ri]))
+          .filter(Boolean).sort();
+      });
+      if (request.candidateGrid.some((candidate, index) => !Array.isArray(candidate?.neighbors) || canonicalHash(candidate.neighbors) !== canonicalHash(expectedNeighbors[index]))) {
+        errors.push("volatility-compression-breakout neighbors must be the fixed symmetric 4-connected V1 grid");
+      }
+    }
+  }
   for (const candidate of request.candidateGrid) {
     const key = typeof candidate?.key === "string" ? candidate.key.trim() : "";
     if (!key) { errors.push("candidateGrid entry requires a key"); continue; }
