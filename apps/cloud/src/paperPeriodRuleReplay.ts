@@ -61,7 +61,7 @@ export function replayPaperPeriodRule(input: PaperPeriodRuleReplayInput): PaperP
     }
     pendingAction = undefined;
     const window = closes.slice(Math.max(0, index + 1 - PAPER_MINUTE_BAR_LOOKBACK), index + 1);
-    const decision = evaluatePaperCandidateStrategy(input.spec, [], at, input.market, window, input.binding);
+    const decision = evaluatePaperCandidateStrategy(input.spec, [], at + MINUTE_MS - (at % MINUTE_MS), input.market, window, input.binding, input.market);
     if (entry === undefined && decision.action === "BUY") pendingAction = "BUY";
     else if (entry !== undefined && decision.action === "SELL") pendingAction = "SELL";
   }

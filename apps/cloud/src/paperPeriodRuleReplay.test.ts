@@ -50,7 +50,7 @@ describe("PAPER period rule replay", () => {
       if (pending === "BUY" && entry === undefined) entry = price;
       else if (pending === "SELL" && entry !== undefined) { trades += 1; entry = undefined; }
       pending = undefined;
-      const d = evaluatePaperCandidateStrategy(SPEC, [], at, "KRW-XRP", closes.slice(Math.max(0, i + 1 - 60), i + 1));
+    const d = evaluatePaperCandidateStrategy(SPEC, [], at, "KRW-XRP", closes.slice(Math.max(0, i + 1 - 60), i + 1));
       if (entry === undefined && d.action === "BUY") pending = "BUY";
       else if (entry !== undefined && d.action === "SELL") pending = "SELL";
     });

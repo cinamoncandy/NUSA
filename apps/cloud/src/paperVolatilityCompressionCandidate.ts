@@ -30,7 +30,6 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
   const requestedMarket = market?.trim().toUpperCase();
   if (market !== undefined && !requestedMarket) return undefined;
   const prices: (readonly [number, number])[] = [];
-  const lastTimestampBySourceAndMarket = new Map<string, number>();
   let inferredMarket: string | undefined;
   for (const item of observations) {
     if (item == null || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() ||
@@ -41,10 +40,6 @@ function canonicalPrices(observations: readonly IntelligenceObservation[], now: 
     if (!Number.isFinite(item.sentiment) || item.sentiment < -1 || item.sentiment > 1 || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1) return undefined;
     if (item.rawChangeRate !== undefined && !Number.isFinite(item.rawChangeRate)) return undefined;
     const itemMarket = item.market?.trim().toUpperCase() ?? "GLOBAL";
-    const stream = `${item.source}:${itemMarket}`;
-    const previousAt = lastTimestampBySourceAndMarket.get(stream);
-    if (previousAt !== undefined && item.observedAt <= previousAt) return undefined;
-    lastTimestampBySourceAndMarket.set(stream, item.observedAt);
     if (item.source !== "CHART") continue;
     if (!Number.isFinite(item.price) || item.price! <= 0) return undefined;
     if (requestedMarket === undefined) {
@@ -126,6 +121,7 @@ export function evaluatePaperCandidateStrategyWithV1(
   market?: string,
   minuteCloses?: readonly (readonly [number, number])[],
   binding?: PaperCandidateExecutionBinding,
+  minuteClosesMarket?: string,
 ): PaperCandidateStrategyDecision {
   if (spec == null || typeof spec !== "object") return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_PAPER_CANDIDATE_SPEC" });
   if (typeof spec?.candidateId === "string" && spec.candidateId.startsWith("vcb-") && spec.familyId !== FAMILY) {
@@ -139,6 +135,9 @@ export function evaluatePaperCandidateStrategyWithV1(
   catch { return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_INVALID" }); }
   if (boundStrategy == null || JSON.stringify(boundStrategy) !== JSON.stringify(normalizePaperCandidateStrategy(spec, spec.candidateId))) {
     return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_MISMATCH" });
+  }
+  if (minuteCloses !== undefined && (typeof market !== "string" || typeof minuteClosesMarket !== "string" || minuteClosesMarket.trim().toUpperCase() !== market.trim().toUpperCase())) {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BAR_MARKET_MISMATCH" });
   }
   if (minuteCloses !== undefined && (!Array.isArray(minuteCloses) || minuteCloses.some((point, index) => {
     if (!Array.isArray(point) || point.length !== 2) return true;
