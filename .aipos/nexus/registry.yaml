@@ -193,3 +193,15 @@ entries:
       - { path: tests/cloud-runtime-liveness-health.test.js }
       - { path: .aipos/work-orders/WO-OPS-20261218-CLOSED-LEARNING-LOOP-STATE.yaml }
     proof: "node -r ./tests/register-dist.cjs --test tests/cloud-runtime-liveness-health.test.js; production /health closedLearningLoopState NOT_STARTED with runMode COLLECT_ONLY (diagnose run after release 03c55c63)"
+  - id: oft-is-surge-pullback-buy
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, research, alpha-lab, definition]
+    trigger: "Writing, reporting or building anything called OFT, an opportunity count, the signal candidate line, or the M0-M3 all KRW ranking"
+    guidance: "OFT is the owner strategy 급등 눌림 매수: surge, supported pullback, confirmed re-rise, then buy at the next executable quote; no buy if liquidity, spread or slippage fail. Unverified hypothesis until cost-net and independent OOS pass; never reuse a spent holdout. The M0-M3 ranking and the app signal candidate count are not this strategy or evidence for it; only immediate chase may be compared. Missing: all market minute history and measured slippage. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
