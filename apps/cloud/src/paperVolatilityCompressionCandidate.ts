@@ -25,40 +25,6 @@ function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: 
   return candidate;
 }
 
-function canonicalPrices(observations: readonly IntelligenceObservation[], now: number, market?: string): readonly (readonly [number, number])[] | undefined {
-  if (!Array.isArray(observations)) return undefined;
-  const requestedMarket = market?.trim().toUpperCase();
-  if (market !== undefined && !requestedMarket) return undefined;
-  const prices: (readonly [number, number])[] = [];
-  let inferredMarket: string | undefined;
-  let previousChartObservedAt: number | undefined;
-  for (const item of observations) {
-    if (item == null || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() ||
-        !["MACRO", "NEWS", "CHART", "ONCHAIN", "ETF", "FUNDING", "OI", "RISK"].includes(item.source) ||
-        !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 || item.observedAt > now ||
-        !Number.isSafeInteger(item.expiresAt) || item.expiresAt < item.observedAt || typeof item.summary !== "string" || !item.summary.trim()) return undefined;
-    if (item.market !== undefined && (typeof item.market !== "string" || !/^KRW-[A-Z0-9-]+$/.test(item.market.trim().toUpperCase()))) return undefined;
-    if (!Number.isFinite(item.sentiment) || item.sentiment < -1 || item.sentiment > 1 || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1) return undefined;
-    if (item.rawChangeRate !== undefined && !Number.isFinite(item.rawChangeRate)) return undefined;
-    const itemMarket = item.market?.trim().toUpperCase() ?? "GLOBAL";
-    if (item.source !== "CHART") continue;
-    if (!Number.isFinite(item.price) || item.price! <= 0) return undefined;
-    // A selected market makes every chart row part of the trusted market slice.
-    // Do not silently ignore foreign-market rows: their presence makes the input
-    // ambiguous, even when an unrelated row would otherwise be stale.
-    if (requestedMarket !== undefined && itemMarket !== requestedMarket) return undefined;
-    if (requestedMarket === undefined) {
-      if (inferredMarket !== undefined && inferredMarket !== itemMarket) return undefined;
-      inferredMarket = itemMarket;
-    }
-    if (previousChartObservedAt !== undefined && item.observedAt <= previousChartObservedAt) return undefined;
-    previousChartObservedAt = item.observedAt;
-    if (item.observedAt > now || item.expiresAt < now) continue;
-    prices.push(Object.freeze([item.observedAt, item.price!] as const));
-  }
-  return Object.freeze(prices);
-}
-
 function populationStd(values: readonly number[]): number {
   const mean = values.reduce((total, value) => total + value, 0) / values.length;
   const variance = values.reduce((total, value) => total + (value - mean) ** 2, 0) / values.length;
@@ -120,7 +86,7 @@ function evaluateV1(
 /** Extend the existing immutable candidate evaluator while keeping existing candidate implementations unchanged. */
 export function evaluatePaperCandidateStrategyWithV1(
   spec: PaperCandidateStrategySpec,
-  observations: readonly IntelligenceObservation[],
+  _observations: readonly IntelligenceObservation[],
   now: number,
   market?: string,
   minuteCloses?: readonly (readonly [number, number])[],
@@ -131,7 +97,7 @@ export function evaluatePaperCandidateStrategyWithV1(
   if (typeof spec?.candidateId === "string" && spec.candidateId.startsWith("vcb-") && spec.familyId !== FAMILY) {
     return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: Number.isSafeInteger(now) && now >= 0 ? now : 0, reason: "VCB_CANDIDATE_FAMILY_MISMATCH" });
   }
-  if (spec.familyId !== FAMILY) return evaluatePaperCandidateStrategy(spec, observations, now, market, minuteCloses);
+  if (spec.familyId !== FAMILY) return evaluatePaperCandidateStrategy(spec, _observations, now, market, minuteCloses);
   if (!Number.isSafeInteger(now) || now < 0) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_PAPER_CANDIDATE_TIME" });
   if (binding == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_REQUIRED" });
   let boundStrategy: PaperCandidateStrategySpec | undefined;
@@ -143,13 +109,12 @@ export function evaluatePaperCandidateStrategyWithV1(
   if (minuteCloses !== undefined && (typeof market !== "string" || typeof minuteClosesMarket !== "string" || minuteClosesMarket.trim().toUpperCase() !== market.trim().toUpperCase())) {
     return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BAR_MARKET_MISMATCH" });
   }
+  if (minuteCloses === undefined) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_COMPLETED_BAR_SERIES_REQUIRED" });
   if (minuteCloses !== undefined && (!Array.isArray(minuteCloses) || minuteCloses.some((point, index) => {
     if (!Array.isArray(point) || point.length !== 2) return true;
     const [at, price] = point;
     return !Number.isSafeInteger(at) || at < 0 || at > now || !Number.isFinite(price) || price <= 0 ||
       (index > 0 && at <= minuteCloses[index - 1]![0]);
   }))) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_COMPLETED_PAPER_BARS" });
-  const prices = minuteCloses ?? canonicalPrices(observations, now, market);
-  if (prices === undefined) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_OR_NON_MONOTONIC_VCB_OBSERVATIONS" });
-  return evaluateV1(spec, prices, now);
+  return evaluateV1(spec, minuteCloses, now);
 }

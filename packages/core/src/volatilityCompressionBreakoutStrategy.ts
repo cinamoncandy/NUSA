@@ -57,6 +57,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     if (this.lastTimestamp !== undefined && (
       context.previousTickTimestamp !== this.lastTimestamp || tick.market !== this.lastMarket ||
       context.previousTickPrice !== this.acceptedCloses.at(-1) ||
+      context.previousTickMarket !== this.lastMarket ||
       context.prices.length < this.acceptedCloses.length ||
       !this.acceptedCloses.every((price, index) => context.prices[context.prices.length - this.acceptedCloses.length + index] === price)
     )) {
@@ -73,7 +74,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
       // engine-provided predecessor, then warm up without importing opaque history.
       if (!Number.isSafeInteger(context.previousTickTimestamp) || context.previousTickTimestamp < 0 ||
           context.previousTickTimestamp >= tick.timestamp || !Number.isFinite(context.previousTickPrice) ||
-          context.previousTickPrice! <= 0 || context.prices.at(-1) !== context.previousTickPrice) {
+          context.previousTickPrice! <= 0 || context.prices.at(-1) !== context.previousTickPrice || context.previousTickMarket !== tick.market) {
         return { type: "HOLD", reason: "incomplete-or-misaligned-market-history", confidence: 0, timestamp: tick.timestamp };
       }
       this.acceptedCloses.length = 0;
