@@ -9,8 +9,8 @@ const markets = Array.from({ length: 20 }, (_, i) => `KRW-${String(i).padStart(3
 function row(market, values = {}, featureEndAt = decisionAt, featureAvailableAt = featureEndAt) {
   return { market, complete: true, featureEndAt, featureAvailableAt, return60m: -0.01, ...values };
 }
-function request(strategy, rows, at = decisionAt) {
-  return { strategy, decisionAt: at, universeMarkets: markets, rows, universeComplete: true };
+function request(strategy, rows, at = decisionAt, maxFeatureAgeMs = 120_000) {
+  return { strategy, decisionAt: at, maxFeatureAgeMs, universeMarkets: markets, rows, universeComplete: true };
 }
 
 test("M0 ranks positive 60-minute momentum and abstains when all returns are nonpositive", () => {
@@ -63,6 +63,41 @@ test("M0 accepts a feature that arrives 1 ms after the hour when decision time f
   assert.equal(out.status, "CANDIDATE_SELECTED");
   assert.equal(out.selectedMarket, markets[3]);
   assert.equal(out.decisionAt, decisionTime);
+  assert.equal(out.timing.maxObservedAvailabilityLagMs, 1);
+  assert.equal(out.timing.maxObservedFeatureAgeAtDecisionMs, 1);
+});
+
+test("accepts the inclusive 120-second completed-candle freshness boundary", () => {
+  const boundaryAt = decisionAt + 120_000;
+  const rows = markets.map((m) => row(m, { return60m: 0.01 }, decisionAt, boundaryAt));
+  const out = rankDynamicOpportunity(request("M0", rows, boundaryAt));
+  assert.equal(out.status, "CANDIDATE_SELECTED");
+  assert.equal(out.timing.maxObservedAvailabilityLagMs, 120_000);
+  assert.equal(out.timing.maxObservedFeatureAgeAtDecisionMs, 120_000);
+});
+
+test("rejects availability lag and decision-time age independently above the freshness limit", () => {
+  const tooLateAt = decisionAt + 120_001;
+  const lateRows = markets.map((m) => row(m, { return60m: 0.01 }, decisionAt, tooLateAt));
+  assert.equal(rankDynamicOpportunity(request("M0", lateRows, tooLateAt)).reasonCode, "FEATURE_AVAILABILITY_TOO_LATE");
+
+  const staleDecisionRows = markets.map((m) => row(m, { return60m: 0.01 }, decisionAt, decisionAt + 1));
+  assert.equal(rankDynamicOpportunity(request("M0", staleDecisionRows, tooLateAt)).reasonCode, "FEATURE_TOO_OLD_AT_DECISION");
+});
+
+test("rejects the independently reviewed almost-one-hour late feature", () => {
+  const delayedAt = decisionAt + 3_599_999;
+  const rows = markets.map((m) => row(m, { return60m: 0.01 }, decisionAt, delayedAt));
+  assert.equal(rankDynamicOpportunity(request("M0", rows, delayedAt)).reasonCode, "FEATURE_AVAILABILITY_TOO_LATE");
+});
+
+test("requires a positive freshness policy no greater than the canonical completed-candle limit", () => {
+  const rows = markets.map((m) => row(m, { return60m: 0.01 }));
+  const missingPolicy = request("M0", rows);
+  delete missingPolicy.maxFeatureAgeMs;
+  assert.equal(rankDynamicOpportunity(missingPolicy).reasonCode, "FEATURE_AGE_POLICY_MISSING_OR_INVALID");
+  assert.equal(rankDynamicOpportunity(request("M0", rows, decisionAt, 0)).reasonCode, "FEATURE_AGE_POLICY_MISSING_OR_INVALID");
+  assert.equal(rankDynamicOpportunity(request("M0", rows, decisionAt, 120_001)).reasonCode, "FEATURE_AGE_POLICY_MISSING_OR_INVALID");
 });
 
 test("features from the previous hour are stale after the next hourly bucket begins", () => {

@@ -3,6 +3,8 @@
 const STRATEGIES = new Set(["M0", "M1", "M2", "M3"]);
 const MIN_UNIVERSE = 20;
 const HOUR_MS = 3_600_000;
+// Reuse the existing active/validated completed-candle freshness ceiling in featureRegistry.ts.
+const MAX_COMPLETED_CANDLE_FEATURE_AGE_MS = 120_000;
 
 function finite(value) { return Number.isFinite(value); }
 function compareMarket(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
@@ -20,6 +22,7 @@ function insufficient(reasonCode) {
 function validateRequest(request) {
   if (!request || !STRATEGIES.has(request.strategy)) return "INVALID_STRATEGY";
   if (!Number.isSafeInteger(request.decisionAt) || request.decisionAt <= 0) return "INVALID_DECISION_TIME";
+  if (!Number.isSafeInteger(request.maxFeatureAgeMs) || request.maxFeatureAgeMs <= 0 || request.maxFeatureAgeMs > MAX_COMPLETED_CANDLE_FEATURE_AGE_MS) return "FEATURE_AGE_POLICY_MISSING_OR_INVALID";
   const decisionHour = Math.floor(request.decisionAt / HOUR_MS) * HOUR_MS;
   if (request.universeComplete !== true) return "UNIVERSE_NOT_COMPLETE";
   if (!Array.isArray(request.universeMarkets) || !Array.isArray(request.rows)) return "UNIVERSE_INPUT_MISSING";
@@ -37,10 +40,17 @@ function validateRequest(request) {
     if (row.featureEndAt !== decisionHour) return "STALE_FEATURE_INPUT";
     if (!Number.isSafeInteger(row.featureAvailableAt) || row.featureAvailableAt > request.decisionAt) return "FUTURE_FEATURE_AVAILABILITY";
     if (row.featureAvailableAt < row.featureEndAt) return "FEATURE_AVAILABLE_BEFORE_END";
+    if (row.featureAvailableAt - row.featureEndAt > request.maxFeatureAgeMs) return "FEATURE_AVAILABILITY_TOO_LATE";
+    if (request.decisionAt - row.featureEndAt > request.maxFeatureAgeMs) return "FEATURE_TOO_OLD_AT_DECISION";
     rows.set(row.market, row);
   }
   if (expected.some((market) => !rows.has(market))) return "UNIVERSE_ROW_MISSING";
-  return { rows: [...rows.values()] };
+  const acceptedRows = [...rows.values()];
+  return {
+    rows: acceptedRows,
+    maxObservedAvailabilityLagMs: Math.max(...acceptedRows.map((row) => row.featureAvailableAt - row.featureEndAt)),
+    maxObservedFeatureAgeAtDecisionMs: Math.max(...acceptedRows.map((row) => request.decisionAt - row.featureEndAt)),
+  };
 }
 
 function requiredFinite(rows, names) {
@@ -107,6 +117,11 @@ function rankDynamicOpportunity(request) {
     strategy: request.strategy,
     decisionAt: request.decisionAt,
     candidateCount: candidates.length,
+    timing: {
+      maxFeatureAgeMs: request.maxFeatureAgeMs,
+      maxObservedAvailabilityLagMs: checked.maxObservedAvailabilityLagMs,
+      maxObservedFeatureAgeAtDecisionMs: checked.maxObservedFeatureAgeAtDecisionMs,
+    },
     selectedMarket: selected?.market ?? null,
     score: selected?.score ?? null,
     action: "RESEARCH_RANK_ONLY",
