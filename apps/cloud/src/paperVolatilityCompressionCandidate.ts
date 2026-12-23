@@ -1,4 +1,5 @@
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { normalizePaperCandidateStrategy } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
 import {
   VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES,
   VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK,
@@ -14,9 +15,11 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
 function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: number; compressionRatio: number } {
+  const normalized = normalizePaperCandidateStrategy(spec, spec.candidateId);
   const candidate = VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES.find((entry) =>
-    entry.breakoutLookback === spec.parameters.breakoutLookback && entry.compressionRatio === spec.parameters.compressionRatio);
-  if (!candidate || spec.candidateId !== `vcb-${candidate.breakoutLookback}-${candidate.compressionRatio.toFixed(2)}` || spec.lineageId !== `${FAMILY}-v1`) {
+    entry.breakoutLookback === normalized.parameters.breakoutLookback && entry.compressionRatio === normalized.parameters.compressionRatio);
+  if (!candidate || normalized.candidateId !== `vcb-${candidate.breakoutLookback}-${candidate.compressionRatio.toFixed(2)}` ||
+      normalized.lineageId !== `${FAMILY}-v1` || normalized.familyId !== FAMILY) {
     throw new Error("PAPER volatility compression candidate does not match frozen V1 identity");
   }
   return candidate;
@@ -24,13 +27,26 @@ function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: 
 
 function canonicalPrices(observations: readonly IntelligenceObservation[], now: number, market?: string): readonly (readonly [number, number])[] | undefined {
   if (!Array.isArray(observations)) return undefined;
+  const requestedMarket = market?.trim().toUpperCase();
+  if (market !== undefined && !requestedMarket) return undefined;
   const prices: (readonly [number, number])[] = [];
+  const lastTimestampByMarket = new Map<string, number>();
+  let inferredMarket: string | undefined;
   for (const item of observations) {
     if (item == null || typeof item !== "object") return undefined;
-    if (market != null && (typeof item.market !== "string" || item.market.trim().toUpperCase() !== market.trim().toUpperCase())) continue;
     if (item.source !== "CHART") continue;
-    if (typeof item.id !== "string" || !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 ||
+    if (typeof item.market !== "string" || !item.market.trim() || typeof item.id !== "string" || !item.id.trim() ||
+        !Number.isSafeInteger(item.observedAt) || item.observedAt < 0 ||
         !Number.isSafeInteger(item.expiresAt) || item.expiresAt < 0 || !Number.isFinite(item.price) || item.price! <= 0) return undefined;
+    const itemMarket = item.market.trim().toUpperCase();
+    const previousAt = lastTimestampByMarket.get(itemMarket);
+    if (previousAt !== undefined && item.observedAt <= previousAt) return undefined;
+    lastTimestampByMarket.set(itemMarket, item.observedAt);
+    if (requestedMarket === undefined) {
+      if (inferredMarket !== undefined && inferredMarket !== itemMarket) return undefined;
+      inferredMarket = itemMarket;
+    }
+    if (requestedMarket !== undefined && itemMarket !== requestedMarket) continue;
     if (item.observedAt > now || item.expiresAt < now) continue;
     const previous = prices.at(-1);
     if (previous && item.observedAt <= previous[0]) return undefined;

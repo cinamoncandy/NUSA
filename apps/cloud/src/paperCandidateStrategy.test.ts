@@ -166,6 +166,13 @@ describe("PAPER candidate strategy semantics", () => {
     ]) {
       assert.throws(() => evaluatePaperCandidateStrategy(candidate as PaperCandidateStrategySpec, observations([100]), 10, "KRW-BTC"), /frozen V1 identity/);
     }
+    for (const candidate of [
+      { ...base, candidateId: "vcb-10-0.70", parameters: { breakoutLookback: 10, compressionRatio: 0.7 }, specificationHash: "stale" },
+      { ...base, candidateId: "vcb-10-0.70", parameters: { breakoutLookback: 10, compressionRatio: 0.7 }, codeSha: "stale" },
+      { ...base, candidateId: "vcb-10-0.70", parameters: { breakoutLookback: 10, compressionRatio: 0.7 }, costModelVersion: " " },
+    ]) {
+      assert.throws(() => evaluatePaperCandidateStrategy(candidate as PaperCandidateStrategySpec, observations([100]), 10, "KRW-BTC"), /invalid|binding/);
+    }
   });
 
   it("fails closed on malformed or non-monotonic completed bars", () => {
@@ -199,6 +206,10 @@ describe("PAPER candidate strategy semantics", () => {
     const duplicate = [...source.slice(0, -1), { ...source.at(-2)!, price: 104 }, source.at(-1)!];
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, duplicate, 100, "KRW-BTC").action, "WAIT");
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, [...source].reverse(), 100, "KRW-BTC").action, "WAIT");
+    const malformedOtherMarket = [...source.slice(0, 1), { ...source[0]!, id: "bad-other-market", market: "KRW-ETH", price: Number.NaN }, ...source.slice(1)];
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, malformedOtherMarket, 100, "KRW-BTC").action, "WAIT");
+    const outOfOrderOtherMarket = [...source.slice(0, 1), { ...source[0]!, id: "other-market-newer", market: "KRW-ETH", observedAt: 2 }, { ...source[0]!, id: "other-market-older", market: "KRW-ETH", observedAt: 1 }, ...source.slice(1)];
+    assert.equal(evaluatePaperCandidateStrategy(vcbSpec, outOfOrderOtherMarket, 100, "KRW-BTC").action, "WAIT");
   });
 
   it("fails closed for an unsupported candidate family", () => {
