@@ -1,5 +1,5 @@
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategyWithV1 as evaluatePaperCandidateStrategy } from "./paperVolatilityCompressionCandidate";
 import { completedMinuteCloses, PAPER_MINUTE_BAR_LOOKBACK, MINUTE_MS, type MinuteBarObservation } from "./paperMinuteBars";
 
 /**

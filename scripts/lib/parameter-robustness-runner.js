@@ -28,6 +28,7 @@ function loadProductionModules(repositoryRoot) {
     researchDataset: require(path.join(distRoot, "cloud", "researchDataset.js")),
     backtestEngine: require(path.join(distRoot, "strategy", "backtestEngine.js")),
     strategyEngine: require(path.join(distRoot, "strategy", "strategyEngine.js")),
+    volatilityCompressionBreakout: require(path.join(repositoryRoot, "dist", "packages", "core", "src", "volatilityCompressionBreakoutStrategy.js")),
     searchAdjustedEvidence: require(path.join(__dirname, "..", "..", "dist", "apps", "desktop", "src", "cloud", "researchSearchAdjustedEvidence.js"))
   };
 }
@@ -104,7 +105,7 @@ function strategyFactoryFor(modules, familyId, parameters) {
     return () => new modules.strategyEngine.DonchianBreakoutStrategy(parameters.channelPeriod);
   }
   if (familyId === "volatility-compression-breakout") {
-    return () => new modules.strategyEngine.VolatilityCompressionBreakoutStrategy(parameters.breakoutLookback, parameters.compressionRatio);
+    return () => new modules.volatilityCompressionBreakout.VolatilityCompressionBreakoutStrategy(parameters.breakoutLookback, parameters.compressionRatio);
   }
   throw new Error(`unsupported parameter robustness strategy family: ${familyId}`);
 }
@@ -127,7 +128,7 @@ function validateGenericCandidateGrid(request, modules) {
   const keys = new Set();
   const candidates = new Map();
   if (request.strategyFamily === "volatility-compression-breakout") {
-    const frozen = modules.strategyEngine.VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES;
+    const frozen = modules.volatilityCompressionBreakout.VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES;
     if (!Array.isArray(frozen) || request.candidateGrid.length !== 9) {
       errors.push("volatility-compression-breakout requires the exact frozen 9-candidate V1 grid");
     } else {
