@@ -5,7 +5,7 @@ priority: P1
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
-base_sha: 8883daeb0db4fd5c96dfc72bc03306f136646a62
+base_sha: add8913235a0adb0fa2a030602d11739564a0a6a
 branch: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
 issue: 1813
 related_pr: 1814
@@ -38,8 +38,8 @@ verification_commands:
   - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
   - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
   - "git diff --check"
-local_validation: "Focused node:test run PASS (140 tests, 0 failures) after addressing independent-review findings; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
+local_validation: "On base add8913235a0adb0fa2a030602d11739564a0a6a after independent-review fixes: focused node:test PASS (140 tests, 0 failures); strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
 exact_head_ci: "PASS on prior head 7b105b0f4e4f23af94252faee61404d75dc077b5; new changes require final-head rerun."
 independent_audit: "Independent review on prior head 7b105b0f4e4f23af94252faee61404d75dc077b5 REJECTED with 3 P1 and 1 P2 findings; local fixes are pending and require a new exact-head review. Review is not an Audit/Release approval."
 release: PENDING
-next: "Run final local gates, commit the review fixes, then obtain exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."
+next: "Commit the latest-main metadata update and review fixes, then obtain exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."
