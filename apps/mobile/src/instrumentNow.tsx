@@ -4,8 +4,6 @@ import { HeartbeatPulse } from "./heartbeatPulse";
 import { Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import type { ReliefSectors } from "./dotSphereModel";
-import { NowStageLine } from "./nowStageLine";
-import type { StageLine } from "./stageLineModel";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
 import { fieldFonts } from "./fieldFonts";
@@ -31,14 +29,14 @@ interface Props {
   readonly lastHeartbeatAt?: number | null;
   /** Server-reported time of the last market event (ms). The 시세 mark flashes when this advances. */
   readonly lastMarketEventAt?: number | null;
-  /** 구체B stage line under the sphere (counts since the server started). Null draws nothing. */
-  readonly stageLine?: StageLine | null;
+  /** The stat block, key numbers, chart and list of the "시장 전체" board, drawn under the sphere inside the same plate. Null draws only the sphere. */
+  readonly board?: React.ReactNode;
   /** Hourly counts lifted off the sphere (reference image); null lifts nothing. */
   readonly relief?: ReliefSectors | null;
 }
 
 /** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the dot sphere (구체B), the stage line (big market number and 시세 → 판단 → 주문 → 체결). Presentation only. */
-export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, stageLine = null, relief = null }: Props) {
+export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, board = null, relief = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const live = !dim && decisionCount != null;
@@ -48,14 +46,18 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
   const attention = dim || tone !== "NORMAL";
   return <View testID="now-hero">
     {attention ? <View style={[styles.banner, { borderColor: calmToneColor(tone) }]} testID="now-banner" accessible accessibilityLabel={`${headline}. ${sub ?? ""}`}>
-      <Text style={[styles.bannerTitle, { color: calmToneColor(tone) }]}>{headline}</Text>
+      <View style={styles.bannerHead}><View style={[styles.bannerDot, { backgroundColor: calmToneColor(tone) }]} /><Text style={[styles.bannerTitle, { color: calmToneColor(tone) }]}>{headline}</Text></View>
       {sub ? <Text style={styles.bannerSub}>{sub}</Text> : null}
     </View> : null}
-    <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 40))}>
-      {width > 0 ? <DotSphere live={live} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
-      {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
+    {/* The "시장 전체" board of the final design: one plate holding the title, the sphere, the stat block and the market numbers. */}
+    <View style={styles.board} testID="now-board">
+      <Text style={styles.boardTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>
+      <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+        {width > 0 ? <DotSphere live={live} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+        {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
+      </View>
+      {board == null ? null : <View style={[styles.boardBody, dim ? styles.dim : null]}>{board}</View>}
     </View>
-    {stageLine == null ? null : <View style={dim ? styles.dim : undefined}><NowStageLine model={stageLine} /></View>}
   </View>;
 }
 
@@ -95,11 +97,16 @@ const instrumentSub = { color: calmColors.muted, fontSize: readableFont(14), lin
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.55 },
-  banner: { marginHorizontal: 20, marginTop: 14, paddingVertical: 12, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, gap: 2 },
+  banner: { marginHorizontal: 14, marginTop: 14, paddingVertical: 10, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, gap: 2 },
+  bannerHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  bannerDot: { width: 8, height: 8, borderRadius: 4 },
+  board: { marginHorizontal: 14, marginTop: 14, padding: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, backgroundColor: aiIslandPalette.groundGlow },
+  boardTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700" },
+  boardBody: { marginTop: 4, gap: 12 },
   bannerTitle: { fontSize: readableFont(15), fontWeight: "700" },
   bannerSub: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19 },
   sub: { paddingHorizontal: 20, marginTop: 10 },
-  panelWrap: { paddingHorizontal: 20, marginTop: 6 },
+  panelWrap: { marginTop: 6 },
   equity: { paddingHorizontal: 20, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, paddingTop: 14 },
   equityRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
   equityLabel: { color: calmColors.muted, fontSize: readableFont(13) },

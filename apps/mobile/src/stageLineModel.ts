@@ -11,6 +11,10 @@ export interface FlowStep { readonly key: Stage["key"] | "chance" | "risk" | "le
 export interface StageLine {
   /** The seven columns shown on the line. 기회, 위험 and 학습 have no server count here yet, so they stay unknown ("—") and never take part in where the flow stopped. */
   readonly flow: readonly FlowStep[];
+  /** One state per flow column, for the seven thin bars of the final design (V13 §0.1 C). */
+  readonly bars: readonly StageState[];
+  /** The one sentence under the bars: the passed stages, then where it stopped. All null when nothing is known. */
+  readonly sentence: { readonly passed: string | null; readonly stopped: string | null; readonly done: boolean } | null;
   /** Index in `flow` the lit part of the line runs to (the stopped column, else the last passed one), or -1. */
   readonly litFlow: number;
   /** "39,396" or null when the server did not send a count. */
@@ -50,7 +54,12 @@ export function buildStageLine(input: { readonly eventCount?: unknown; readonly 
   const flow: readonly FlowStep[] = [stages[0]!, unknownStep("chance", "기회"), stages[1]!, unknownStep("risk", "위험"), stages[2]!, stages[3]!, unknownStep("learning", "학습")];
   const stoppedFlow = flow.findIndex((s) => s.state === "stopped");
   const litFlow = stoppedFlow >= 0 ? stoppedFlow : flow.reduce((last, s, i) => (s.state === "passed" ? i : last), -1);
-  return { flow, litFlow, marketCount: values[0] == null ? null : fmt(values[0]!), stages, reached, note };
+  const passedLabels = flow.filter((f) => f.state === "passed").map((f) => f.label);
+  const stoppedLabel = flow.find((f) => f.state === "stopped")?.label ?? null;
+  const sentence = values.every((v) => v == null) ? null
+    : stoppedLabel == null ? (reached === 3 ? { passed: null, stopped: null, done: true } : null)
+    : { passed: passedLabels.length === 0 ? null : passedLabels.join(" → "), stopped: stoppedLabel, done: false };
+  return { flow, bars: flow.map((f) => f.state), sentence, litFlow, marketCount: values[0] == null ? null : fmt(values[0]!), stages, reached, note };
 }
 
 /** "48,325" -> ["48,", "325"]; a number with no thousands group, or an unknown one, is not split. */

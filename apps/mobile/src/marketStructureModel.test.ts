@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildMarketStructureSnapshot } from "../../../packages/contracts/src/marketStructureBuilder";
 import type { MarketStructureSnapshot } from "../../../packages/contracts/src/marketStructure";
-import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureOverviewCells, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
+import { MARKET_STRUCTURE_MAX_REACTIONS, buildMarketStructureChart, formatKrwShort, marketStructureNowStat, marketStructureOverviewCells, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, newMarketStructureReactionKeys, signalCandidatesLine } from "./marketStructureModel";
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 11, 21, 3, 0, 30);
@@ -217,4 +217,19 @@ test("the four overview cells come only from the server's market wide reading; a
   assert.equal(cells?.[3]?.value, "60%");
   const allUnknown = { ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 0, top10Share: null, minuteTotalsKrw: base.minutes.map(() => null) } };
   assert.deepEqual(marketStructureOverviewCells(marketStructureViewState(ready(allUnknown), NOW))?.map((c) => c.value), ["알 수 없음", "알 수 없음", "알 수 없음", "알 수 없음"]);
+});
+
+test("the big number is the newest known minute of the market wide total, and unknown when the server sends none", () => {
+  const base = snap(NOW, [trade(1_000, 2_000, 1)]);
+  assert.equal(marketStructureNowStat({ kind: "UNKNOWN", reason: "x" }).unknown, true);
+  assert.equal(marketStructureNowStat(marketStructureViewState(ready(base), NOW)).value, "알 수 없음", "no overview key");
+  const totals = base.minutes.map((_, i) => (i === 40 ? 1.89e9 : i === 20 ? 5e8 : null));
+  const stat = marketStructureNowStat(marketStructureViewState(ready({ ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 307, top10Share: 0.6, minuteTotalsKrw: totals } }), NOW));
+  assert.equal(stat.unknown, false);
+  assert.equal(stat.value, "18.9");
+  assert.equal(stat.unit, "억원");
+  assert.equal(stat.tag, "공개 시세", "executed trades basis: no estimate caveat");
+  const none = marketStructureNowStat(marketStructureViewState(ready({ ...base, overview: { basis: "TICKER_ALL_KRW_ESTIMATE" as const, marketCount: 0, top10Share: null, minuteTotalsKrw: base.minutes.map(() => null) } }), NOW));
+  assert.equal(none.unknown, true);
+  assert.equal(none.unit, null);
 });

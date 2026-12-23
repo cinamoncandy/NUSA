@@ -52,6 +52,8 @@ export interface MarketStructureOverviewView {
   readonly medianMinuteKrw: number | null;
   /** The busiest known minute (start ms and its total), or null. */
   readonly busiest: { readonly t: number; readonly valueKrw: number } | null;
+  /** Total of the newest minute whose total is known, or null. */
+  readonly latestMinuteKrw: number | null;
 }
 
 function buildOverview(snapshot: MarketStructureSnapshot): MarketStructureOverviewView | null {
@@ -62,7 +64,34 @@ function buildOverview(snapshot: MarketStructureSnapshot): MarketStructureOvervi
   const sorted = known.map((k) => k.v).sort((a, b) => a - b);
   const median = sorted.length === 0 ? null : sorted.length % 2 === 1 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
   const busiest = known.length === 0 ? null : known.reduce((best, k) => (k.v > best.v ? k : best));
-  return Object.freeze({ marketCount: overview.marketCount, top10Share: overview.top10Share, medianMinuteKrw: median, busiest: busiest === null ? null : Object.freeze({ t: busiest.t, valueKrw: busiest.v }) });
+  const latest = known.length === 0 ? null : known[known.length - 1]!.v;
+  return Object.freeze({ marketCount: overview.marketCount, top10Share: overview.top10Share, medianMinuteKrw: median, busiest: busiest === null ? null : Object.freeze({ t: busiest.t, valueKrw: busiest.v }), latestMinuteKrw: latest });
+}
+
+export interface MarketStructureNowStat {
+  readonly label: string;
+  /** Short caveat shown beside the label ("추정 · 공개 시세", "오래됨"). */
+  readonly tag: string;
+  /** The number part ("18.9"), or "알 수 없음". */
+  readonly value: string;
+  /** The unit ("억원"), or null when the value is unknown. */
+  readonly unit: string | null;
+  readonly unknown: boolean;
+}
+/**
+ * The big number of the final design: the market wide traded value of the newest minute whose total the server knows (an estimate from the
+ * public ticker). Unknown when the server sends no market wide reading or no minute is known; never 0 for an unknown minute.
+ */
+export function marketStructureNowStat(state: MarketStructureViewState): MarketStructureNowStat {
+  const label = "최근 1분 전체 거래대금";
+  const unknownStat = Object.freeze({ label, tag: "공개 시세", value: "알 수 없음", unit: null, unknown: true });
+  if (state.kind !== "READY" || state.overview == null) return unknownStat;
+  const latest = state.overview.latestMinuteKrw;
+  const text = formatKrwShort(latest);
+  if (text == null) return unknownStat;
+  const match = /^([\d.,]+)(.+)$/.exec(text);
+  if (match == null) return unknownStat;
+  return Object.freeze({ label, tag: state.stale ? "오래됨 · 추정" : state.estimate ? "추정 · 공개 시세" : "공개 시세", value: match[1]!, unit: match[2]!, unknown: false });
 }
 
 export interface MarketStructureOverviewCell { readonly id: "count" | "median" | "busiest" | "top10"; readonly label: string; readonly value: string }
