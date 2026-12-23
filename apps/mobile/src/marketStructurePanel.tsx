@@ -5,7 +5,7 @@ import { GlassPanel, PanelLabel } from "./aiKit";
 import { calmColors } from "./uiKitModel";
 import { readableFont, spherePalette } from "./designSystem";
 import { loadMarketStructure, type MarketStructureLoadResult } from "./marketStructureClient";
-import { buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
+import { buildMarketStructureChart, formatKrwShort, marketStructureAccessibilityLabel, marketStructureAxisText, marketStructureEmptyTopText, marketStructureNotes, marketStructureOverviewCells, marketStructureViewState, signalCandidatesLine } from "./marketStructureModel";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
 const REFRESH_MS = 60_000;
@@ -58,13 +58,20 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
       <Text style={styles.note}>{state.reason}</Text>
     </GlassPanel>;
   }
+  const cells = marketStructureOverviewCells(state);
   const signalLine = signalCandidatesLine(state.signals);
   const notes = marketStructureNotes(state);
   const maxRow = state.top[0]?.valueKrw ?? 0;
-  const label = marketStructureAccessibilityLabel(state, chart);
+  const label = `${marketStructureAccessibilityLabel(state, chart)}${cells == null ? "" : ` ${cells.map((c) => `${c.label} ${c.value}`).join(", ")}.`}`;
   return <GlassPanel style={styles.panel} testID="market-structure-panel">
     <View accessible accessibilityLabel={label}>
       <PanelLabel left="시장 구조" right={state.estimate ? "추정 · 공개 시세" : "공개 시세"} />
+      {cells == null ? null : <View style={styles.cells} testID="market-structure-cells">
+        {cells.map((c) => <View key={c.id} style={styles.cell} testID={`market-structure-cell-${c.id}`}>
+          <Text style={styles.cellLabel} numberOfLines={1}>{c.label}</Text>
+          <Text style={[styles.cellValue, c.value === "알 수 없음" ? { color: calmColors.muted } : null]} numberOfLines={1}>{c.value}</Text>
+        </View>)}
+      </View>}
       <Text style={styles.title}>분당 거래대금</Text>
       <View style={styles.chartBox} onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))} testID="market-structure-chart">
         {chart == null || paths == null ? null : <Canvas style={{ width, height: CHART_HEIGHT }} pointerEvents="none">
@@ -89,6 +96,10 @@ export function MarketStructurePanel({ baseUrl, credentialProvider }: { readonly
 
 const styles = StyleSheet.create({
   panel: { marginHorizontal: 14, marginTop: 14 },
+  cells: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  cell: { flexBasis: "47%", flexGrow: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
+  cellLabel: { color: calmColors.muted, fontSize: readableFont(12) },
+  cellValue: { color: calmColors.text, fontSize: readableFont(15), fontWeight: "600", marginTop: 2, fontVariant: ["tabular-nums"] },
   title: { color: calmColors.text, fontSize: readableFont(14), fontWeight: "600", marginTop: 6 },
   titleGap: { marginTop: 16 },
   chartBox: { width: "100%", height: CHART_HEIGHT, marginTop: 8 },

@@ -38,9 +38,50 @@ export type MarketStructureViewState =
       readonly top: readonly MarketStructureTopRow[];
       /** Signal candidates (CIO BUY on a fresh ticker, cost NOT checked), or null when the server does not report them. */
       readonly signals: { readonly evaluated: number; readonly candidates: number; readonly top: string | null } | null;
+      /** Market wide reading of all KRW markets (WO D), or null when the server does not report it. */
+      readonly overview: MarketStructureOverviewView | null;
       /** Stable keys of the grains (one per market and minute, or per trade) present in this snapshot. */
       readonly grainKeys: readonly string[];
     };
+
+export interface MarketStructureOverviewView {
+  readonly marketCount: number;
+  /** 0..1 or null. */
+  readonly top10Share: number | null;
+  /** Median of the known minute totals in KRW, or null when no minute total is known. */
+  readonly medianMinuteKrw: number | null;
+  /** The busiest known minute (start ms and its total), or null. */
+  readonly busiest: { readonly t: number; readonly valueKrw: number } | null;
+}
+
+function buildOverview(snapshot: MarketStructureSnapshot): MarketStructureOverviewView | null {
+  const overview = snapshot.overview;
+  if (overview == null) return null;
+  const known: { t: number; v: number }[] = [];
+  overview.minuteTotalsKrw.forEach((v, i) => { const minute = snapshot.minutes[i]; if (v !== null && minute !== undefined) known.push({ t: minute.t, v }); });
+  const sorted = known.map((k) => k.v).sort((a, b) => a - b);
+  const median = sorted.length === 0 ? null : sorted.length % 2 === 1 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
+  const busiest = known.length === 0 ? null : known.reduce((best, k) => (k.v > best.v ? k : best));
+  return Object.freeze({ marketCount: overview.marketCount, top10Share: overview.top10Share, medianMinuteKrw: median, busiest: busiest === null ? null : Object.freeze({ t: busiest.t, valueKrw: busiest.v }) });
+}
+
+export interface MarketStructureOverviewCell { readonly id: "count" | "median" | "busiest" | "top10"; readonly label: string; readonly value: string }
+const KST_OFFSET_MS = 9 * 3_600_000;
+/**
+ * The four number cells of the final design. Every value comes from the server's market wide reading; a missing one reads "알 수 없음", never 0.
+ * Null when the server sends no market wide reading at all (the option is off or the server is older), so the cells stay out instead of being empty.
+ */
+export function marketStructureOverviewCells(state: MarketStructureViewState): readonly MarketStructureOverviewCell[] | null {
+  if (state.kind !== "READY" || state.overview == null) return null;
+  const o = state.overview, unknown = "알 수 없음";
+  const hhmm = o.busiest == null ? null : (() => { const d = new Date(o.busiest!.t + KST_OFFSET_MS); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; })();
+  return Object.freeze([
+    Object.freeze({ id: "count" as const, label: "공개 시세 종목", value: o.marketCount > 0 ? `${o.marketCount}개` : unknown }),
+    Object.freeze({ id: "median" as const, label: "분당 거래대금 중앙값", value: formatKrwShort(o.medianMinuteKrw) ?? unknown }),
+    Object.freeze({ id: "busiest" as const, label: "가장 바쁜 시각", value: hhmm ?? unknown }),
+    Object.freeze({ id: "top10" as const, label: "상위 10개 비중", value: o.top10Share == null ? unknown : `${Math.round(o.top10Share * 100)}%` }),
+  ]);
+}
 
 export function marketStructureViewState(result: MarketStructureLoadResult | null, nowMs: number): MarketStructureViewState {
   if (result == null) return Object.freeze({ kind: "UNKNOWN", reason: "불러오는 중입니다." });
@@ -57,6 +98,7 @@ export function marketStructureViewState(result: MarketStructureLoadResult | nul
     series: buildSeries(snapshot),
     top: buildTop(snapshot),
     signals: snapshot.signals == null ? null : Object.freeze({ evaluated: snapshot.signals.evaluated, candidates: snapshot.signals.candidates, top: snapshot.signals.top }),
+    overview: buildOverview(snapshot),
     grainKeys: buildGrainKeys(snapshot),
   });
 }
