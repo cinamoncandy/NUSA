@@ -34,12 +34,12 @@ safety:
   aiAuthority: ZERO_AUTHORITY
   fail_closed: true
 verification_commands:
-  - "node --test tests/strategy-newcomers.test.js tests/backtest-engine.test.js tests/research-history-pagination.test.js tests/research-real-market-parameter-robustness.test.js tests/research-next-family-consumption.test.js tests/parameter-robustness-generic-family.test.js tests/paper-loss-attribution.test.js tests/cloud-runtime-liveness-health.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/paperPeriodRuleReplay.test.js"
+  - "node --test tests/strategy-newcomers.test.js tests/backtest-engine.test.js tests/research-history-pagination.test.js tests/research-real-market-parameter-robustness.test.js tests/research-next-family-consumption.test.js tests/parameter-robustness-generic-family.test.js tests/paper-loss-attribution.test.js tests/cloud-runtime-liveness-health.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/paperPeriodRuleReplay.test.js dist/apps/cloud/src/automaticPaperExecutionPolicy.test.js"
   - "./node_modules/.bin/tsc -p /tmp/nusa-vcb-tsconfig.json --pretty false (workspace has no mobile dependencies; mobile excluded)"
   - "node scripts/check-runtime.js && node scripts/validate-repository-portability.js && node scripts/validate-platform-independent-tests.js && node scripts/validate-android-release-contract.js && node scripts/validate-aipos-yaml.js"
   - "git diff --check"
-local_validation: "Final focused suite 151/151 PASS, including owner-baseline and 10X-S source-pin tests; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; preflight scripts, safety architecture, zero-authority, AIPOS YAML/provenance, and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
-exact_head_ci: PENDING
-independent_audit: PENDING
+local_validation: "Focused node:test run PASS (140 tests, 0 failures) after addressing independent-review findings; strict TypeScript check PASS with mobile excluded because mobile dependencies are absent; runtime/portability/platform/Android/AIPOS YAML/safety/zero-authority/provenance preflight and git diff --check PASS. Full pnpm build/typecheck was not run because the pnpm wrapper attempted package-store creation and only about 101 MiB remained; no dependency installation was attempted."
+exact_head_ci: "PASS on prior head 7b105b0f4e4f23af94252faee61404d75dc077b5; new changes require final-head rerun."
+independent_audit: "Independent review on prior head 7b105b0f4e4f23af94252faee61404d75dc077b5 REJECTED with 3 P1 and 1 P2 findings; local fixes are pending and require a new exact-head review. Review is not an Audit/Release approval."
 release: PENDING
-next: "Wait for exact-head GitHub CI on the final commit and independent Audit/Release review; do not merge or enable any execution authority."
+next: "Run final local gates, commit the review fixes, then obtain exact-head CI and independent review/Audit/Release; do not merge or enable execution authority."

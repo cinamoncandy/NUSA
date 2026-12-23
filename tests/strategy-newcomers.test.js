@@ -190,6 +190,23 @@ test("volatility compression downside break is spot liquidation only", () => {
   assert.equal(heldSpot.onTick({ market: "KRW-BTC", price: 95, timestamp: 41_000 }, 1).type, "SELL");
 });
 
+test("volatility compression rejects null and out-of-order ticks and keeps the shared PAPER confidence gate", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  assert.deepEqual(
+    [strategy.onTick(null, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).type,
+      strategy.onTick(null, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason],
+    ["HOLD", "invalid-market-input"],
+  );
+  strategy.onTick({ market: "KRW-BTC", price: 100, timestamp: 20_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 19_999 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "stale-or-out-of-order-tick");
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "warming-up");
+
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const lowConfidence = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...volatile, ...compressed, 100, 100.11]).at(-1);
+  assert.deepEqual([lowConfidence.type, lowConfidence.reason], ["HOLD", "confidence-below-paper-action-gate"]);
+});
+
 test("regime gate suppresses entries in forbidden regimes but never exits", () => {
   const alwaysBuy = {
     id: "stub-always-buy",
