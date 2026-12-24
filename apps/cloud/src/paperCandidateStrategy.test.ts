@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
 import { normalizePaperCandidateStrategy, paperCandidateExecutionBindingFingerprint } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { VolatilityCompressionBreakoutStrategy } from "../../../packages/core/src/volatilityCompressionBreakoutStrategy";
 import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { evaluatePaperCandidateStrategyWithV1 } from "./paperVolatilityCompressionCandidate";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
@@ -164,6 +165,34 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105, 106]), 100, "KRW-BTC").action, "HOLD", "extension must not duplicate a same-direction signal");
   });
 
+  it("keeps the first eligible completed-close decision aligned across all nine frozen V1 candidates", () => {
+    const prior = [
+      ...Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110),
+      ...Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1),
+    ];
+    for (const breakoutLookback of [10, 20, 30]) for (const compressionRatio of [0.5, 0.7, 0.9]) {
+      const candidateSpec: PaperCandidateStrategySpec = Object.freeze({
+        ...spec,
+        candidateId: `vcb-${breakoutLookback}-${compressionRatio.toFixed(2)}`,
+        familyId: "volatility-compression-breakout",
+        lineageId: "volatility-compression-breakout-v1",
+        parameters: Object.freeze({ breakoutLookback, compressionRatio }),
+      });
+      const prices = [...prior, 130];
+      const paper = evaluatePaperCandidateStrategyWithV1(candidateSpec, observations(prices), 100, "KRW-BTC", undefined, vcbBinding(candidateSpec));
+      const core = new VolatilityCompressionBreakoutStrategy(breakoutLookback, compressionRatio);
+      let coreAction = "HOLD";
+      prices.forEach((price, index) => {
+        coreAction = core.onTick(
+          { market: "KRW-BTC", price, timestamp: index + 1 },
+          { market: "KRW-BTC", prices: prices.slice(0, index), positionQuantity: 0 },
+        ).type;
+      });
+      assert.equal(paper.action, "BUY", `candidate ${candidateSpec.candidateId} should signal the first eligible breakout`);
+      assert.equal(coreAction, paper.action, `candidate ${candidateSpec.candidateId} must match the core transition`);
+    }
+  });
+
   it("requires the exact PAPER candidate binding fingerprint for V1 decisions", () => {
     const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
       ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
@@ -176,6 +205,8 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec)).action, "BUY");
     const mismatchedBars = rows.map((item) => [item.observedAt, item.price!] as const);
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", [...mismatchedBars.slice(0, -1), [100, 104] as const], vcbBinding(vcbSpec), "KRW-BTC").reason, "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS");
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", mismatchedBars.slice(1), vcbBinding(vcbSpec), "KRW-BTC").reason, "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS");
+    assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", [], vcbBinding(vcbSpec), "KRW-BTC").reason, "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS");
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, rows, 100, "KRW-BTC").action, "BUY");
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, [], 100, "KRW-BTC", [[99, 100], [100, 105]], vcbBinding(vcbSpec)).reason, "VCB_COMPLETED_BAR_MARKET_MISMATCH");
     assert.equal(evaluatePaperCandidateStrategyWithV1({ ...spec, candidateId: "vcb-10-0.70" }, rows, 100, "KRW-BTC").reason, "VCB_CANDIDATE_FAMILY_MISMATCH");

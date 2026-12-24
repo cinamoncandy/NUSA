@@ -36,9 +36,8 @@ function completedBarsMatchObservations(
   bars: readonly (readonly [number, number])[],
   chartPrices: readonly (readonly [number, number])[],
 ): boolean {
-  if (bars.length > chartPrices.length) return false;
-  const offset = chartPrices.length - bars.length;
-  return bars.every(([at, price], index) => chartPrices[offset + index]?.[0] === at && chartPrices[offset + index]?.[1] === price);
+  if (bars.length !== chartPrices.length) return false;
+  return bars.every(([at, price], index) => chartPrices[index]?.[0] === at && chartPrices[index]?.[1] === price);
 }
 
 function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: number; compressionRatio: number } {
