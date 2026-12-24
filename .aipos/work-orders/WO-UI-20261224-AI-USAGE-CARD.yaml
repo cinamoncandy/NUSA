@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261224-AI-USAGE-CARD
+title: "AI usage card on the existing AI screen (calls, attempts, reported tokens, cost and no-call comparison as unknown) and a NEXUS lesson that links the records"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-24 owner assignment: with the existing NEXUS and UI, make the cost and verified benefit of AI calls checkable; no separate management system; connect calls, tokens, cost and the no-call comparison from existing records; show only what has evidence and mark estimates as estimates; do not present AI use as a success without proven profit improvement; no large UI or infrastructure change."
+evidence:
+  measured: "The server AI projection already carries inferenceModelCalls, inferenceAttempts, inferenceUsageAccountingStatus (VERIFIED, PARTIAL, UNAVAILABLE) and inferenceActualTotalTokens from the inference resource ledger, but no screen showed them. No price source exists in apps/cloud/src/ai or the contracts, so no cost can be computed. The outcome attribution evaluation compares a baseline with a candidate by calls and tokens, but its result is not in the read-only projection. All 12 lines of .aipos/nexus/measurements.jsonl have measured_tokensReported and measured_creditsReported null. The host check of 2026-12-24 shows no AI inference counters."
+  hypothesis: "None. This change surfaces what exists and says what is missing."
+scope:
+  - apps/mobile/src/aiUsageModel.ts
+  - apps/mobile/src/aiView.tsx
+  - tests/mobile-ai-usage.test.js
+  - .aipos/nexus/registry.yaml
+change: "New pure aiUsageModel and one card on the AI screen: model calls, attempts, tokens (exact only when the provider usage is VERIFIED, at least when PARTIAL, otherwise unknown; a reserved output budget is never shown as usage), cost (always unknown, no price source), no-call comparison (always no record), and a note that AI use is not treated as a success until a profit improvement is proven. One NEXUS lesson, ai-call-cost-utility-evidence, links the records and the check. No estimate is produced, so none is shown; no new store, endpoint, server change or dashboard."
+verification: "tests/mobile-ai-usage.test.js passes (6): unknown with no projection, whole counts only, token rules, cost and comparison unknown and no success wording, source pins, and the lesson check against measurements.jsonl. tests/nexus-registry.test.js passes (12). All tests/mobile-*.test.js pass except tests/mobile-ai-island-kit.test.js (fails here without this change: missing compiled stageTraceModel). apps/mobile tsc and lint-mobile pass. Look on a phone not verified."
+prediction: "If a later change shows an estimate as usage, invents a cost, or words AI use as a success, the new tests fail; if a dev run starts reporting tokens or credits, the lesson test asks for an update."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; reads the existing read-only projection; grants no permission."
