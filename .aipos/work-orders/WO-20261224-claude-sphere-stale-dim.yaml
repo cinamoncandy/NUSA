@@ -1,0 +1,19 @@
+schema_version: 1
+status: READY_FOR_REVIEW
+owner_request: 폰 스크린샷에서 지난 값 상태의 구체가 목업보다 너무 어둡다
+evidence:
+  measured:
+    - dotSphere.tsx 점 투명도는 live=false 일 때 0.4배, 림 회전은 0.4
+  hypothesis:
+    - 서버 값이 없는 상태라 흐려 보인다 (기기 렌더링은 미확인)
+scope:
+  - apps/mobile/src/dotSphere.tsx 투명도 배수만
+change:
+  - 점 0.4배를 0.7배로, 림 0.4를 0.7로 올림. 동작과 안전 표시는 그대로
+verification:
+  - tsc 모바일, lint-mobile
+prediction:
+  - 지난 값 상태 구체가 덜 어두워진다. 기기 확인은 주인님 스크린샷 필요
+host_release: 필요 없음 (앱 빌드만)
+safety:
+  - PAPER_ONLY, 표시 투명도만 변경, 서버 비상 정지 표시는 그대로
