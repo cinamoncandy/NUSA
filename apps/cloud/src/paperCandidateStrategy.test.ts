@@ -193,6 +193,21 @@ describe("PAPER candidate strategy semantics", () => {
     }
   });
 
+  it("fails closed when finite chart prices overflow derived VCB return or variance calculations", () => {
+    const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
+      ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
+      lineageId: "volatility-compression-breakout-v1", parameters: Object.freeze({ breakoutLookback: 10, compressionRatio: 0.7 }),
+    });
+    const overflow = observations([...Array(29).fill(100), 1e-308, 1e308, 100, 105]);
+    const result = evaluatePaperCandidateStrategyWithV1(vcbSpec, overflow, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec));
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "INVALID_DERIVED_VCB_HISTORY");
+    const invalidPriorPosition = observations([1e-308, 1e308, ...Array(30).fill(100), 90]);
+    const priorResult = evaluatePaperCandidateStrategyWithV1(vcbSpec, invalidPriorPosition, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec));
+    assert.equal(priorResult.action, "WAIT", "invalid prior state must not be treated as flat before an apparent downside transition");
+    assert.equal(priorResult.reason, "INVALID_DERIVED_VCB_HISTORY");
+  });
+
   it("requires the exact PAPER candidate binding fingerprint for V1 decisions", () => {
     const vcbSpec: PaperCandidateStrategySpec = Object.freeze({
       ...spec, candidateId: "vcb-10-0.70", familyId: "volatility-compression-breakout",
