@@ -211,6 +211,16 @@ test("volatility compression drops a finite-price history with non-finite derive
     { market: "KRW-BTC", prices: [...history, 101], positionQuantity: 0 },
   );
   assert.equal(afterReset.reason, "warming-up", "invalid derived history must not remain in the V1 window");
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  let recovered;
+  [...volatile, ...compressed, 100, 105].forEach((price, index) => {
+    recovered = strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: history.length + 100 + index },
+      { market: "KRW-BTC", prices: [], positionQuantity: 0 },
+    );
+  });
+  assert.equal(recovered.type, "BUY", "a full reset must allow a clean subsequent series to reach an actionable signal");
 });
 
 test("volatility compression downside break is spot liquidation only", () => {

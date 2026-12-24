@@ -57,8 +57,6 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     if (this.lastTimestamp !== undefined && tick.market !== this.lastMarket) {
       return { type: "HOLD", reason: "market-history-mismatch", confidence: 0, timestamp: tick.timestamp };
     }
-    this.lastTimestamp = tick.timestamp;
-    this.lastMarket = tick.market;
 
     // StrategyContext exposes price values without timestamps. V1 never imports that history:
     // a new or reset instance starts a fresh local series and warms up on strictly increasing
@@ -66,6 +64,8 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const priorCloses = this.acceptedCloses;
     const priorRequired = Math.max(this.breakoutLookback, VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1);
     if (priorCloses.length < priorRequired) {
+      this.lastTimestamp = tick.timestamp;
+      this.lastMarket = tick.market;
       this.acceptedCloses.push(tick.price);
       if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
       return { type: "HOLD", reason: "warming-up", confidence: 0, timestamp: tick.timestamp };
@@ -74,18 +74,18 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const volatilityCloses = priorCloses.slice(-(VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1));
     const returns = volatilityCloses.slice(1).map((close, index) => close / volatilityCloses[index]! - 1);
     if (!returns.every(Number.isFinite)) {
-      this.previousPosition = undefined;
-      this.acceptedCloses.length = 0;
+      this.reset();
       return { type: "HOLD", reason: "invalid-derived-return-history", confidence: 0, timestamp: tick.timestamp };
     }
     const longVol = this.populationStd(returns);
     const shortVol = this.populationStd(returns.slice(-VOLATILITY_COMPRESSION_SHORT_RETURN_LOOKBACK));
     if (!Number.isFinite(longVol) || !Number.isFinite(shortVol)) {
-      this.previousPosition = undefined;
-      this.acceptedCloses.length = 0;
+      this.reset();
       return { type: "HOLD", reason: "invalid-derived-volatility-history", confidence: 0, timestamp: tick.timestamp };
     }
     if (longVol <= 0) {
+      this.lastTimestamp = tick.timestamp;
+      this.lastMarket = tick.market;
       this.previousPosition = 0;
       this.acceptedCloses.push(tick.price);
       if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
@@ -94,8 +94,7 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
 
     const volRatio = shortVol / longVol;
     if (!Number.isFinite(volRatio)) {
-      this.previousPosition = undefined;
-      this.acceptedCloses.length = 0;
+      this.reset();
       return { type: "HOLD", reason: "invalid-derived-volatility-ratio", confidence: 0, timestamp: tick.timestamp };
     }
     const compressed = Number.isFinite(volRatio) && volRatio <= this.compressionRatio;
@@ -107,6 +106,8 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     // Match the PAPER evaluator: the first available state starts from flat, so a
     // breakout on the first eligible completed close is not silently discarded.
     const priorPosition = this.previousPosition ?? 0;
+    this.lastTimestamp = tick.timestamp;
+    this.lastMarket = tick.market;
     this.previousPosition = position;
     this.acceptedCloses.push(tick.price);
     if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();

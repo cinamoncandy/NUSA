@@ -52,8 +52,13 @@ function parseParameters(spec: PaperCandidateStrategySpec): { breakoutLookback: 
 }
 
 function populationStd(values: readonly number[]): number {
+  if (values.length === 0 || !values.every(Number.isFinite)) return Number.NaN;
   const mean = values.reduce((total, value) => total + value, 0) / values.length;
-  const variance = values.reduce((total, value) => total + (value - mean) ** 2, 0) / values.length;
+  if (!Number.isFinite(mean)) return Number.NaN;
+  const squaredDeviations = values.map((value) => (value - mean) ** 2);
+  if (!squaredDeviations.every(Number.isFinite)) return Number.NaN;
+  const variance = squaredDeviations.reduce((total, value) => total + value, 0) / values.length;
+  if (!Number.isFinite(variance)) return Number.NaN;
   return Math.sqrt(variance);
 }
 
@@ -62,15 +67,24 @@ function positionAt(closesIncludingCurrent: readonly number[], breakoutLookback:
   if (priorCloses.length < Math.max(breakoutLookback, VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1)) return undefined;
   const volatilityCloses = priorCloses.slice(-(VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1));
   const returns = volatilityCloses.slice(1).map((close, index) => close / volatilityCloses[index]! - 1);
+  if (!returns.every(Number.isFinite)) {
+    return { position: 0 as const, compressed: false, available: false, invalid: true, volRatio: Number.NaN, highest: 0, lowest: 0 };
+  }
   const longVol = populationStd(returns);
   const shortVol = populationStd(returns.slice(-VOLATILITY_COMPRESSION_SHORT_RETURN_LOOKBACK));
   const channel = priorCloses.slice(-breakoutLookback);
   const highest = Math.max(...channel);
   const lowest = Math.min(...channel);
-  if (!Number.isFinite(longVol) || !Number.isFinite(shortVol) || longVol <= 0) {
+  if (!Number.isFinite(longVol) || !Number.isFinite(shortVol)) {
+    return { position: 0 as const, compressed: false, available: false, invalid: true, volRatio: Number.NaN, highest, lowest };
+  }
+  if (longVol <= 0) {
     return { position: 0 as const, compressed: false, available: false, volRatio: Number.POSITIVE_INFINITY, highest, lowest };
   }
   const volRatio = shortVol / longVol;
+  if (!Number.isFinite(volRatio) || !Number.isFinite(highest - lowest)) {
+    return { position: 0 as const, compressed: false, available: false, invalid: true, volRatio: Number.NaN, highest, lowest };
+  }
   const compressed = Number.isFinite(volRatio) && volRatio <= compressionRatio;
   const current = closesIncludingCurrent.at(-1)!;
   const rawPosition = current > highest ? 1 : current < lowest ? -1 : 0;
@@ -87,8 +101,10 @@ function evaluateV1(
   const current = positionAt(closes, breakoutLookback, compressionRatio);
   const observedAt = prices.at(-1)?.[0] ?? now;
   if (!current) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: `INSUFFICIENT_VOLATILITY_COMPRESSION_OBSERVATIONS:${prices.length}/${Math.max(breakoutLookback, 31) + 1}` });
+  if ("invalid" in current && current.invalid) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "INVALID_DERIVED_VCB_HISTORY" });
   if (!current.available) return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:volatility-baseline-unavailable` });
   const prior = positionAt(closes.slice(0, -1), breakoutLookback, compressionRatio);
+  if (prior != null && "invalid" in prior && prior.invalid) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "INVALID_DERIVED_VCB_HISTORY" });
   const priorPosition = prior?.position ?? 0;
   let action: PaperCandidateStrategyDecision["action"] = "HOLD";
   if (priorPosition <= 0 && current.position === 1) action = "BUY";
