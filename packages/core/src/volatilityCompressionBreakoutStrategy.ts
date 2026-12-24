@@ -89,13 +89,12 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     const lowest = Math.min(...channel);
     const rawPosition: -1 | 0 | 1 = tick.price > highest ? 1 : tick.price < lowest ? -1 : 0;
     const position: -1 | 0 | 1 = compressed ? rawPosition : 0;
-    const priorPosition = this.previousPosition;
+    // Match the PAPER evaluator: the first available state starts from flat, so a
+    // breakout on the first eligible completed close is not silently discarded.
+    const priorPosition = this.previousPosition ?? 0;
     this.previousPosition = position;
     this.acceptedCloses.push(tick.price);
     if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
-    if (priorPosition === undefined) {
-      return { type: "HOLD", reason: "baseline-established", confidence: 0, timestamp: tick.timestamp };
-    }
     if (!compressed) return { type: "HOLD", reason: "volatility-not-compressed", confidence: 0, timestamp: tick.timestamp };
 
     const range = highest - lowest;

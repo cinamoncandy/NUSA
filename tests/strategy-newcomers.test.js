@@ -176,6 +176,21 @@ test("volatility compression breakout uses prior completed closes and only the f
   assert.equal(engine.onTick({ market: "KRW-BTC", price: 106, timestamp: 20_001 }, 0).type, "HOLD", "same-direction extension does not repeat the signal");
 });
 
+test("volatility compression matches PAPER on the first eligible completed-close breakout", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const prices = [...volatile, ...compressed, 105];
+  let signal;
+  prices.forEach((price, index) => {
+    signal = strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: index * 60_000 },
+      { market: "KRW-BTC", prices: prices.slice(0, index), positionQuantity: 0 },
+    );
+  });
+  assert.equal(signal.type, "BUY", "first completed close with a full prior window must not be dropped as baseline-only");
+});
+
 test("volatility compression downside break is spot liquidation only", () => {
   const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 110 : 90);
   const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 99.9);
