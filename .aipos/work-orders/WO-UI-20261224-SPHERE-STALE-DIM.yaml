@@ -1,4 +1,6 @@
 schema_version: 1
+id: WO-UI-20261224-SPHERE-STALE-DIM
+title: "Soften stale-state sphere dimming (0.4 to 0.7)"
 status: READY_FOR_REVIEW
 owner_request: 폰 스크린샷에서 지난 값 상태의 구체가 목업보다 너무 어둡다
 evidence:
