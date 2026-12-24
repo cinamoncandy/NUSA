@@ -1,3 +1,4 @@
+import { sanitizeHealthControlState, type HealthControlState } from "./healthControlState";
 import { MARKET_STRUCTURE_REFRESH_CODES, type MarketStructureRefreshLiveness } from "./marketStructureTicker";
 import { learningPipelineProjection, type LearningPipelineProjection } from "./learningPipelineStage";
 import { learningLoopVerdict, type LearningLoopVerdict } from "./learningLoopVerdict";
@@ -121,6 +122,8 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly processPause?: unknown;
   /** Market structure refresher (present only when the option is on): counts, one fixed code, one duration, the last good fetch time. Display only. */
   readonly marketStructureRefresh?: MarketStructureRefreshLiveness;
+  /** Control veto state of the dashboard (fixed codes): mode, kill switch and one reason code. Display only. */
+  readonly controlState?: HealthControlState;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -465,8 +468,10 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
       lastSuccessAt: wholeOrNull(rawRefresh.lastSuccessAt),
     })
     : undefined;
+  const controlState = sanitizeHealthControlState(source.controlState);
   const stall = {
     ...(marketStructureRefresh === undefined ? {} : { marketStructureRefresh }),
+    ...(controlState === undefined ? {} : { controlState }),
     ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),
