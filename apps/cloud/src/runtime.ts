@@ -1109,7 +1109,7 @@ export function startCloudRuntime(
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
       ...(marketStructureRefresher === undefined || marketStructureStore === undefined ? {} : { marketStructureRefresh: Object.freeze({ ...marketStructureRefresher.diagnostics(), lastSuccessAt: marketStructureStore.asOfMs() ?? null }) }),
-      ...(((): { controlState?: HealthControlState } => { try { const c = healthControlStateOf(readControlled(operatorPrincipal)); return c === undefined ? {} : { controlState: c }; } catch { return {}; } })()),
+      ...(((): { controlState?: HealthControlState } => { try { const c = healthControlStateOf(readControlled(operatorPrincipal), applyControl?.lastUnverifiableStage()); return c === undefined ? {} : { controlState: c }; } catch { return {}; } })()),
       ...stallMonitor.snapshot(),
       eventLoopWorkTimings: workTracker.workTimings(),
       processPause: processPauseObserver.snapshot(),
