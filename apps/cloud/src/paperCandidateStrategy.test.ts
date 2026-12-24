@@ -203,6 +203,14 @@ describe("PAPER candidate strategy semantics", () => {
     const stale = { ...vcbBinding(vcbSpec), candidateStrategy: { ...vcbSpec, codeSha: "e".repeat(40) } } as PaperCandidateExecutionBinding;
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, stale).action, "WAIT");
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", undefined, vcbBinding(vcbSpec)).action, "BUY");
+    const binding = vcbBinding(vcbSpec);
+    for (const changed of [
+      { ...vcbSpec, specificationHash: "f".repeat(64) },
+      { ...vcbSpec, codeSha: "e".repeat(40) },
+      { ...vcbSpec, costModelVersion: "cost-v2" },
+    ]) {
+      assert.equal(evaluatePaperCandidateStrategyWithV1(changed, rows, 100, "KRW-BTC", undefined, binding).reason, "VCB_IMMUTABLE_BINDING_MISMATCH");
+    }
     const mismatchedBars = rows.map((item) => [item.observedAt, item.price!] as const);
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", [...mismatchedBars.slice(0, -1), [100, 104] as const], vcbBinding(vcbSpec), "KRW-BTC").reason, "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS");
     assert.equal(evaluatePaperCandidateStrategyWithV1(vcbSpec, rows, 100, "KRW-BTC", mismatchedBars.slice(1), vcbBinding(vcbSpec), "KRW-BTC").reason, "VCB_COMPLETED_BARS_DO_NOT_MATCH_CHART_OBSERVATIONS");
