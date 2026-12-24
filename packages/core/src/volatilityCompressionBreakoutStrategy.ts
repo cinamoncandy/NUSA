@@ -73,9 +73,19 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
 
     const volatilityCloses = priorCloses.slice(-(VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK + 1));
     const returns = volatilityCloses.slice(1).map((close, index) => close / volatilityCloses[index]! - 1);
+    if (!returns.every(Number.isFinite)) {
+      this.previousPosition = undefined;
+      this.acceptedCloses.length = 0;
+      return { type: "HOLD", reason: "invalid-derived-return-history", confidence: 0, timestamp: tick.timestamp };
+    }
     const longVol = this.populationStd(returns);
     const shortVol = this.populationStd(returns.slice(-VOLATILITY_COMPRESSION_SHORT_RETURN_LOOKBACK));
-    if (!Number.isFinite(longVol) || !Number.isFinite(shortVol) || longVol <= 0) {
+    if (!Number.isFinite(longVol) || !Number.isFinite(shortVol)) {
+      this.previousPosition = undefined;
+      this.acceptedCloses.length = 0;
+      return { type: "HOLD", reason: "invalid-derived-volatility-history", confidence: 0, timestamp: tick.timestamp };
+    }
+    if (longVol <= 0) {
       this.previousPosition = 0;
       this.acceptedCloses.push(tick.price);
       if (this.acceptedCloses.length > priorRequired) this.acceptedCloses.shift();
@@ -83,6 +93,11 @@ export class VolatilityCompressionBreakoutStrategy implements TradingStrategy {
     }
 
     const volRatio = shortVol / longVol;
+    if (!Number.isFinite(volRatio)) {
+      this.previousPosition = undefined;
+      this.acceptedCloses.length = 0;
+      return { type: "HOLD", reason: "invalid-derived-volatility-ratio", confidence: 0, timestamp: tick.timestamp };
+    }
     const compressed = Number.isFinite(volRatio) && volRatio <= this.compressionRatio;
     const channel = priorCloses.slice(-this.breakoutLookback);
     const highest = Math.max(...channel);

@@ -191,6 +191,28 @@ test("volatility compression matches PAPER on the first eligible completed-close
   assert.equal(signal.type, "BUY", "first completed close with a full prior window must not be dropped as baseline-only");
 });
 
+test("volatility compression drops a finite-price history with non-finite derived returns", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  const history = [1e-308, 1e308, ...Array(29).fill(100)];
+  for (const [index, price] of history.entries()) {
+    strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: index + 1 },
+      { market: "KRW-BTC", prices: history.slice(0, index), positionQuantity: 0 },
+    );
+  }
+  const invalidDerived = strategy.onTick(
+    { market: "KRW-BTC", price: 101, timestamp: history.length + 1 },
+    { market: "KRW-BTC", prices: history, positionQuantity: 0 },
+  );
+  assert.equal(invalidDerived.type, "HOLD");
+  assert.equal(invalidDerived.reason, "invalid-derived-return-history");
+  const afterReset = strategy.onTick(
+    { market: "KRW-BTC", price: 102, timestamp: history.length + 2 },
+    { market: "KRW-BTC", prices: [...history, 101], positionQuantity: 0 },
+  );
+  assert.equal(afterReset.reason, "warming-up", "invalid derived history must not remain in the V1 window");
+});
+
 test("volatility compression downside break is spot liquidation only", () => {
   const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 110 : 90);
   const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 99.9);
