@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261224-HEALTH-CONTROL-STATE
+title: "Read-only /health control state (fixed codes) so a halted-looking app can be told from a real fault"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-24 owner: 일단 다 알아서 해 (decide the open items myself; the open one was adding the control state to the read-only host check)."
+evidence:
+  measured: "A phone screenshot of 2026-12-23 showed the red banner safety stop with reasons server fault and emergency stop switch while the host reported runMode COLLECT_ONLY and /health ok. In code, those two reasons come from the control overlay (apps/cloud/src/paperControlOverlay.ts): when the control record is unverifiable or faulted it sets mode FAULTED and the kill switch, headline CONTROL_UNVERIFIABLE or CONTROL_FAULT; paused or emergency stop give STOPPED. The read-only host check does not show this value, so the cause could not be told apart from the outside."
+  hypothesis: "The host control record is not read as healthy PAPER. Not proven: this change is what makes it readable."
+scope:
+  - apps/cloud/src/healthControlState.ts
+  - apps/cloud/src/runtime.ts
+  - apps/cloud/src/server.ts
+  - .github/workflows/paper-host-diagnose.yml
+  - tests/cloud-runtime-liveness-health.test.js
+change: "New pure healthControlStateOf: mode (PAPER, STOPPED, FAULTED), kill switch flag and one reason code (NONE, CONTROL_EMERGENCY_STOP, CONTROL_PAUSED, CONTROL_FAULT, CONTROL_UNVERIFIABLE, MARKET_DATA_UNAVAILABLE, OTHER). The runtime health export adds runtime.controlState from the already controlled dashboard state (no new read of the database, no new request); the /health projection whitelists it and drops anything else; the host diagnose output list gains controlState. Placed before the stall monitor line so the existing adjacency pin holds. Free text never leaves the process."
+verification: "tests/cloud-runtime-liveness-health.test.js passes (54; 3 new: passthrough and withdrawal of bad values, the mapping, the source pin). All 83 tests that read runtime.ts, server.ts or the diagnose workflow pass. Not run on the host: the value appears only after a server release."
+prediction: "After a release, the next read-only check shows runtime.controlState with mode and reason; reason CONTROL_UNVERIFIABLE or CONTROL_FAULT means the control record, MARKET_DATA_UNAVAILABLE means a refresh without market data, NONE with PAPER means the halt banner is not from the control veto."
+host_release: "Needed to show the value. This change is read-only; the release is run by the owner and is not scheduled by this change."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; no price, order, limit or authority field; the control veto itself is unchanged."

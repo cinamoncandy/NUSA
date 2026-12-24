@@ -929,3 +929,40 @@ test("source pin: the runtime publishes the refresher only when the option creat
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps", "cloud", "src", "runtime.ts"), "utf8");
   assert.match(src, /\.\.\.\(marketStructureRefresher === undefined \|\| marketStructureStore === undefined \? \{\} : \{ marketStructureRefresh: Object\.freeze\(\{ \.\.\.marketStructureRefresher\.diagnostics\(\), lastSuccessAt: marketStructureStore\.asOfMs\(\) \?\? null \}\) \}\)/);
 });
+
+test("/health publishes the control veto state as fixed codes only and withdraws anything else", async () => {
+  let control = { mode: "FAULTED", killSwitchActive: true, reason: "CONTROL_UNVERIFIABLE" };
+  await withServer({ runtimeLiveness: () => ({ ...LIVENESS, controlState: control }) }, async (handle) => {
+    const read = async () => JSON.parse((await request(handle.port, "/health")).body).runtime.controlState;
+    assert.deepEqual(await read(), { mode: "FAULTED", killSwitchActive: true, reason: "CONTROL_UNVERIFIABLE" });
+    control = { mode: "PAPER", killSwitchActive: false, reason: "NONE", extra: "private detail" };
+    const out = await read();
+    assert.deepEqual(out, { mode: "PAPER", killSwitchActive: false, reason: "NONE" });
+    assert.doesNotMatch(JSON.stringify(out), /private|extra/);
+    for (const bad of [{ mode: "LIVE", killSwitchActive: false, reason: "NONE" }, { mode: "PAPER", killSwitchActive: "no", reason: "NONE" }, { mode: "PAPER", killSwitchActive: false, reason: "token abc" }, "private", 7, null]) {
+      control = bad;
+      assert.equal(await read(), undefined);
+    }
+  }, 42592);
+});
+
+test("healthControlStateOf maps the controlled dashboard state to fixed codes (CONTROL_* headline, market data issue, plain PAPER)", () => {
+  const { healthControlStateOf } = require("../dist/apps/cloud/src/healthControlState.js");
+  assert.deepEqual(healthControlStateOf({ mode: "FAULTED", killSwitchActive: true, headline: "CONTROL_UNVERIFIABLE", issues: [] }), { mode: "FAULTED", killSwitchActive: true, reason: "CONTROL_UNVERIFIABLE" });
+  assert.deepEqual(healthControlStateOf({ mode: "STOPPED", killSwitchActive: true, headline: "CONTROL_EMERGENCY_STOP", issues: [] }), { mode: "STOPPED", killSwitchActive: true, reason: "CONTROL_EMERGENCY_STOP" });
+  assert.deepEqual(healthControlStateOf({ mode: "STOPPED", killSwitchActive: true, headline: "CONTROL_PAUSED", issues: [] }), { mode: "STOPPED", killSwitchActive: true, reason: "CONTROL_PAUSED" });
+  assert.deepEqual(healthControlStateOf({ mode: "PAPER", killSwitchActive: true, headline: "Paper runtime awaiting market data", issues: ["Market data unavailable", "Trading is blocked by the kill switch"] }), { mode: "PAPER", killSwitchActive: true, reason: "MARKET_DATA_UNAVAILABLE" });
+  assert.deepEqual(healthControlStateOf({ mode: "PAPER", killSwitchActive: false, headline: "Paper runtime evaluating live public market data", issues: [] }), { mode: "PAPER", killSwitchActive: false, reason: "NONE" });
+  assert.equal(healthControlStateOf({ mode: "PAPER", killSwitchActive: true, headline: "free text that is not a code", issues: [] }).reason, "OTHER");
+  assert.equal(healthControlStateOf(undefined), undefined);
+  assert.equal(healthControlStateOf({ mode: "LIVE", killSwitchActive: false }), undefined);
+  assert.equal(healthControlStateOf({ mode: "PAPER" }), undefined);
+});
+
+test("source pin: the runtime builds the control state from the controlled dashboard state and the diagnose lists it", () => {
+  const root = require("node:path").join(__dirname, "..");
+  const src = require("node:fs").readFileSync(require("node:path").join(root, "apps", "cloud", "src", "runtime.ts"), "utf8");
+  assert.match(src, /healthControlStateOf\(readControlled\(operatorPrincipal\)\)/);
+  assert.ok(src.indexOf("healthControlStateOf(readControlled(operatorPrincipal))") < src.indexOf("...stallMonitor.snapshot(),"), "placed before the stall monitor line the existing pin keeps adjacent to eventLoopWorkTimings");
+  assert.match(require("node:fs").readFileSync(require("node:path").join(root, ".github", "workflows", "paper-host-diagnose.yml"), "utf8"), /\["controlState", r\.controlState\]/);
+});
