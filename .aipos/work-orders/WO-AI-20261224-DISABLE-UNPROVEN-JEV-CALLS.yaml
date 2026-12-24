@@ -79,7 +79,8 @@ verification:
     AI zero authority, architecture/research/surface checks, AIPOS drift/conformance, safety invariants,
     safety-input checks, and diff check. Full root tsc was attempted but the shared dependency tree lacks
     React and React Native packages; this change edits no TypeScript source. Exact-head CI is pending.
-implementation_head: PENDING_COMMIT
+implementation_head: d99d74b0e0d34c1f2fcd04f2a30fdc4f33202d1e
+exact_head_ci: PENDING
 safety:
   authority: PAPER_ONLY
   liveAuthority: NONE
