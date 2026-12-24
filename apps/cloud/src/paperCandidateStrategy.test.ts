@@ -156,7 +156,9 @@ describe("PAPER candidate strategy semantics", () => {
     const prefix = [...volatile, ...compressed, 100];
     const baseline = evaluatePaperCandidateStrategy(vcbSpec, observations(prefix), 100, "KRW-BTC");
     const breakout = evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105]), 100, "KRW-BTC");
+    const firstEligibleBreakout = evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix.slice(0, -1), 105]), 100, "KRW-BTC");
     assert.equal(baseline.action, "HOLD");
+    assert.equal(firstEligibleBreakout.action, "BUY", "the first completed close with enough prior bars can establish the initial breakout transition");
     assert.equal(breakout.action, "BUY");
     assert.match(breakout.reason, /^VOLATILITY_COMPRESSION_BREAKOUT:10\/0\.70:prior=0:current=1:/);
     assert.equal(evaluatePaperCandidateStrategy(vcbSpec, observations([...prefix, 105, 106]), 100, "KRW-BTC").action, "HOLD", "extension must not duplicate a same-direction signal");
@@ -187,7 +189,7 @@ describe("PAPER candidate strategy semantics", () => {
     const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
     const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
     const prefix = [...volatile, ...compressed, 100];
-    const short = evaluatePaperCandidateStrategy(vcbSpec, observations(prefix.slice(1).concat(105)), 100, "KRW-BTC");
+    const short = evaluatePaperCandidateStrategy(vcbSpec, observations(prefix.slice(1)), 100, "KRW-BTC");
     assert.notEqual(short.action, "BUY", "missing one required prior close cannot produce an actionable breakout");
     const stale = observations([...prefix, 105]).map((item, index, values) => index === values.length - 1 ? Object.freeze({ ...item, expiresAt: 9 }) : item);
     assert.notEqual(evaluatePaperCandidateStrategy(vcbSpec, stale, 10, "KRW-BTC").action, "BUY");
