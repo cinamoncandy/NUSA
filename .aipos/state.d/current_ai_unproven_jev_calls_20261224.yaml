@@ -3,12 +3,15 @@ current_ai_unproven_jev_calls_20261224:
   status: IN_PROGRESS
   branch: codex/wo-ai-20261224-unproven-jev-calls
   base_sha: b85325f0da5b9dd6bb4ecaaac41bff9c79ef10b1
-  implementation_head: d99d74b0e0d34c1f2fcd04f2a30fdc4f33202d1e
+  implementation_head: 036bc81cf27581a1e89d7aa6e2f62e1efbf05aa4
+  exact_head_ci: "run 51524137652 SUCCESS on 036bc81cf27581a1e89d7aa6e2f62e1efbf05aa4; all six PR workflows succeeded"
+  readonly_paper_workflow: "run 51524137691 SUCCESS; this does not verify AI model settings or cost/benefit"
   cloud_advisory_provider: "NUSA_AI_ENABLED defaults off; deployed configuration unavailable to this session"
   autopilot_runtime: "Deployment workflow previously passed NUSA_JEV_SHADOW_ENABLED=true; Workers AI model defaults to @cf/meta/llama-3.1-8b-instruct-fast, while NUSA_JEV_MODEL_TIERING_ENABLED=false"
   scope_finding: "JEV call is deterministic Autopilot coding-failure classification, not trading-candidate analysis; it has no demonstrated trading utility"
   change: "Set the Autopilot JEV shadow switch false in Wrangler and deployment workflow; assert disabled config and zero provider calls"
   validation: "Focused tests 23/23; preflight-equivalent checks PASS; truth/safety/AI authority/architecture/AIPOS validations PASS; TypeScript compile blocked by missing React/React Native dependencies and no TS source changed"
   blocker: "No read access to deployed Worker variables or current deployed generation; no production deployment performed. USD cost and no-call trading comparison remain unavailable"
-  next: "Commit and submit Draft PR; exact-head CI and independent review required before any release/deployment"
+  independent_review: "Owner-provided review: runtime/config PASS; P2 record mismatch fixed in this follow-up. No official GitHub review was submitted because no reviewer was assigned."
+  next: "Obtain owner-designated non-author review; keep the PR Draft and deployment separate until review, exact-head CI, Audit, and Release are satisfied."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
