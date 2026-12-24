@@ -339,3 +339,30 @@ test("rehearsal refuses residual schema and rolls back failed DDL", () => {
     assert.equal(sql.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name GLOB 'control_*'").get().n, 0);
   } finally { db.close(); }
 });
+
+test("the overlay says where a control record failed to verify, as a fixed code, and changes no decision (stage is observation only)", () => {
+  const { createPaperControlOverlay } = require("../dist/apps/cloud/src/paperControlOverlay.js");
+  const state = { mode: "PAPER", overallHealth: "HEALTHY", killSwitchActive: false, issues: [] };
+  // A clean database in the required policy: the control tables were never provisioned.
+  const clean = new SqliteDatabase(":memory:");
+  try {
+    const read = createPaperControlOverlay(clean);
+    assert.equal(read.lastUnverifiableStage(), "NONE", "nothing has failed before the first read");
+    assert.equal(read(state).headline, "CONTROL_UNVERIFIABLE");
+    assert.equal(read.lastUnverifiableStage(), "TABLES_MISSING");
+  } finally { clean.close(); }
+  // A provisioned database whose ledger was corrupted: the tables exist but the record does not verify.
+  const { db, service } = fixture();
+  try {
+    const read = createPaperControlOverlay(db);
+    assert.equal(service.execute(150, request()).status, "ACCEPTED");
+    read(state);
+    assert.equal(read.lastUnverifiableStage(), "NONE", "a verified record clears the stage");
+    db.connection.exec("UPDATE control_runtime_state SET kill_switch_active=2");
+    assert.equal(read(state).headline, "CONTROL_UNVERIFIABLE");
+    assert.equal(read.lastUnverifiableStage(), "VERIFY_PERSISTED_STATE");
+    db.connection.exec("UPDATE control_runtime_state SET kill_switch_active=0");
+    read(state);
+    assert.equal(read.lastUnverifiableStage(), "NONE", "the stage follows the latest read");
+  } finally { db.close(); }
+});
