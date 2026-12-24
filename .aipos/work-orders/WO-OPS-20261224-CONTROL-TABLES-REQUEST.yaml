@@ -1,0 +1,21 @@
+schema_version: 1
+id: WO-OPS-20261224-CONTROL-TABLES-REQUEST
+title: "Request document for installing the server control tables (docs only)"
+status: READY_FOR_REVIEW
+owner_request: 서버 제어 테이블 설치 요청서 정리
+evidence:
+  measured:
+    - 2026-12-24 07:33 UTC diagnose shows controlState FAULTED stage TABLES_MISSING on 86ab64e2
+  hypothesis:
+    - tables were never provisioned on the host (prior history not proven absent)
+scope:
+  - docs/ops/NUSA_CONTROL_TABLES_REQUEST.md only
+change:
+  - adds a request document; no code, no host change
+verification:
+  - validate-aipos-yaml
+prediction:
+  - owner and control owner can decide approvals from one page
+host_release: not needed
+safety:
+  - PAPER_ONLY, document only, no kill switch or control record change
