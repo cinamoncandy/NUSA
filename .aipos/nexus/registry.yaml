@@ -240,3 +240,17 @@ entries:
       - { path: docs/research-ledger/experiments.json }
       - { path: tests/nexus-registry.test.js }
     proof: "node --test tests/nexus-registry.test.js"
+  - id: ai-call-cost-utility-evidence
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [ai, cost, tokens, nexus, ui]
+    trigger: "Reporting or displaying the cost, token use or benefit of AI calls, or calling AI use a success"
+    guidance: "AI call cost and benefit use only existing records: the server AI projection (inferenceModelCalls, Attempts, ActualTotalTokens, UsageAccountingStatus) shown on the AI screen usage card, and NEXUS measurements, where measured_tokensReported and measured_creditsReported are null in all 12 lines (no dev run reported cost). No price source exists, so cost stays unknown; no with-AI versus no-AI result exists, so never call AI use a success until net benefit is proven. Check: AI screen card; node --test tests/mobile-ai-usage.test.js."
+    evidence:
+      - { path: apps/mobile/src/aiUsageModel.ts }
+      - { path: apps/mobile/src/aiView.tsx }
+      - { path: apps/cloud/src/ai/inferenceResourceLedger.ts }
+      - { path: .aipos/nexus/measurements.jsonl }
+      - { path: tests/mobile-ai-usage.test.js }
+    proof: "node --test tests/mobile-ai-usage.test.js"
