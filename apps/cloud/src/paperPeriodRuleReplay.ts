@@ -39,6 +39,9 @@ export function replayPaperPeriodRule(input: PaperPeriodRuleReplayInput): PaperP
   const { periodStartAt: start, periodEndAt: end, feeRate: fee } = input;
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) throw new Error("PAPER_RULE_REPLAY_WINDOW_INVALID");
   if (!Number.isFinite(fee) || fee < 0 || fee >= 0.1) throw new Error("PAPER_RULE_REPLAY_FEE_INVALID");
+  if (input.spec.familyId === "volatility-compression-breakout" && input.binding == null) {
+    throw new Error("PAPER_RULE_REPLAY_BINDING_REQUIRED");
+  }
   const warmupStart = Math.max(0, start - (PAPER_MINUTE_BAR_LOOKBACK + 1) * MINUTE_MS);
   // Completed minutes strictly before the period end: the same "no partial bar, no look-ahead" rule as the live source.
   const closes = completedMinuteCloses(input.readWindow(input.market, warmupStart, end), end, Number.MAX_SAFE_INTEGER);

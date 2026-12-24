@@ -37,6 +37,13 @@ function observations(prices: (minute: number) => number, fromMinute: number, to
 const wave = (m: number) => 100 + 10 * Math.sin((2 * Math.PI * m) / 120);
 
 describe("PAPER period rule replay", () => {
+  it("requires an immutable binding for VCB replay instead of recording a false no-trade result", () => {
+    assert.throws(() => replayPaperPeriodRule({
+      spec: VCB_SPEC, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + M,
+      feeRate: 0.0005, readWindow: () => [],
+    }), /PAPER_RULE_REPLAY_BINDING_REQUIRED/);
+  });
+
   it("reproduces the live decision function bar by bar and counts round trips with fees", () => {
     const obs = observations(wave, -70, 300);
     const replay = replayPaperPeriodRule({ spec: SPEC, market: "KRW-XRP", periodStartAt: T0, periodEndAt: T0 + 240 * M, feeRate: 0.0005, readWindow: () => obs });
