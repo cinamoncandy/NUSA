@@ -1,11 +1,15 @@
 current_gapfill_absence_stall_health_20261210:
   work_order: WO-OPS-20261210-GAPFILL-ABSENCE-STALL-HEALTH
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: PUBLISHED_DRAFT_PENDING_EXACT_HEAD_CI
   branch: codex/health-absence-stall-20261210
+  pull_request: 3523
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3523
+  implementation_commit_sha: 9e14ff704787001400eb493b27f55ea134b82c44
+  pull_request_base_sha: af6dfde5aa2669eace55f385694153904cc121ac
   base_sha: a1b17042facd66aaacab965a592f37768c6d7472
   issue: 2815
   authority_impact: none
-  validation: "Focused synthetic suites 85/85 PASS. Cloud changes transpile and have no root tsc diagnostics; full no-emit exits 2 only for existing missing mobile dependencies/react declarations. AIPOS YAML, portability, platform-independent, every preflight constituent, Android release contract, WO provenance, drift/cross-AI conformance, safety architecture/invariants, zero-authority, architecture/research validation and diff-check PASS. pnpm run preflight did not reach its script: automatic workspace dependency installation could not create its default store directory, so no installation completed or was retried. Repository-truth blocked locally by shallow checkout, while GitHub compare confirms base ancestry."
+  validation: "Prior no-label implementation had focused suites 85/85 PASS; this does not cover the label follow-up. CI at a6fabaa0b180136c54f1adfda5494d5ae3a1c24e failed because AIPOS rejected the work-order status enum. After that correction, head fbb3cfb47818a3d42db426fd4a9085736b2733a2 passed preflight and typecheck but one core shard hit a static startup-order assertion; head 8a91530bbe989f99ba8409be91d115cfa4a75684 passed preflight/typecheck but coverage-core-2 found the cloud runtime option count stale (24 vs 25). Updated the expected count and reordered the optional tracker to match its positional slot; focused options test passed 2/2. Exact-head CI for code head e18a0ed4658d190fb10778cd37e213faa527dc0b (run 48916046324) passed validation, all four core shards, UI E2E, aggregate coverage, and test; Actual PAPER, Linux Host Control, Restricted LIVE, and read-only broker companions passed. Source-only review identified active-label false attribution and non-LIFO restoration; new code separates direct synchronous attribution from active-work correlation and removes overlapping scopes by token. Run 48922053073 found one stale test expectation, which was corrected. Exact-head CI at code head 3e8be9e47b7a6615d316e38818b3230be359feba (run 48922332257) passed validation, all core shards, UI E2E, aggregate coverage, test, Actual PAPER, Linux Host Control, Restricted LIVE, and read-only broker companions. `git diff --check` and PyYAML parse pass; local node_modules and TypeScript compiler were unavailable."
   production_evidence: "None collected; no production health_only, host access, restart, release, deployment, or sealed data access. Historical maxima have no work attribution."
-  next: "Resolve the environment-specific pnpm preflight launch blocker without installing dependencies; then publish Draft PR, followed by exact-head CI and independent non-author review. Keep #2815 open. Any health_only diagnosis needs separate Release approval. Do not claim a production yielding culprit until attributable evidence exists."
+  next: "Keep Draft PR #3523 open for the owner's decision. Do not request non-author review per the owner's instruction. Keep #2815 open. Any health_only diagnosis needs separate Release approval. Do not claim a production yielding culprit until attributable evidence exists."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

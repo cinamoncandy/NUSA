@@ -1,0 +1,10 @@
+current_core_risk_loss_count_validation_20261221:
+  work_order: WO-CORE-20261221-RISK-LOSS-COUNT-INVARIANT
+  status: IN_PROGRESS
+  branch: WO-CORE-20261221-RISK-LOSS-COUNT-INVARIANT
+  base_sha: 4b10972880941e2b805feb4396612edf4c30cae9
+  finding: "The canonical independent Risk gateway accepted negative and fractional consecutiveLossCount values, allowing malformed state to pass structural validation."
+  change: "Require both consecutive-loss count and configured limit to be non-negative safe integers; malformed values return INVALID_REQUEST/HALT."
+  verification: "Reproduced -1 and 1.5 returning ALLOW on unmodified main. Targeted TypeScript compile and 24/24 risk gateway tests pass; preflight components and strict AIPOS YAML pass; git diff --check passes."
+  pending: "Exact-head CI and non-author review."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

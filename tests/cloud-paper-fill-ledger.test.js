@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
 const {
   PaperTradingExecutionLoop,
@@ -29,13 +30,27 @@ function tick(now = 1_000) {
   };
 }
 
-function fixture() {
+function manualOrder(idempotencyKey, side) {
+  return {
+    schemaVersion: 1,
+    authority: "PAPER_ONLY",
+    productionMutationAllowed: false,
+    idempotencyKey,
+    market: "KRW-BTC",
+    side,
+    orderType: "MARKET",
+    quantity: 1,
+  };
+}
+
+function fixture(feeRate = 0.0005) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-paper-fill-ledger-"));
   const databasePath = path.join(directory, "state.sqlite");
   const db = new SqliteDatabase(databasePath);
   const repository = new SqliteCloudPaperAccountRepository(db);
   const loop = new PaperTradingExecutionLoop({
     initialCapital: 1_000,
+    feeRate,
     repository,
     readP0State: () => ({ openP0: false }),
   });
@@ -80,6 +95,27 @@ test("durable PAPER fill ledger appends a fill exactly once across replay and re
     }
   } finally {
     fs.rmSync(f.directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("same-millisecond PAPER fills retain their execution order in durable replay", () => {
+  const f = fixture(0);
+  try {
+    const source = new PaperTradingExecutionLoop({ initialCapital: 1_000, feeRate: 0, readP0State: () => ({ openP0: false }) });
+    const context = { now: 1_000, marketPrice: 100, observedAt: 1_000, mode: "PAPER", killSwitchActive: false, tradingAllowed: true, overallHealth: "HEALTHY" };
+    const buy = source.submitManualOrder(manualOrder("paper-same-ms-buy-z", "BUY"), context);
+    assert.equal(buy.status, "FILLED");
+    const sell = source.submitManualOrder(manualOrder("paper-same-ms-sell-a", "SELL"), { ...context, marketPrice: 110 });
+    assert.equal(sell.status, "FILLED", sell.reason);
+
+    // Fill/order event time remains 1_000; account snapshot time advances independently.
+    const completedState = { ...source.snapshot(), updatedAt: 1_001 };
+    f.repository.save(completedState);
+    assert.deepEqual(f.repository.loadFills().map((fill) => fill.id), [buy.fills[0].id, sell.fills[0].id]);
+    assert.equal(f.repository.loadLatest().cash, 1_010);
+    assert.equal(f.repository.loadLatest().realizedPnL, 10);
+  } finally {
+    closeFixture(f);
   }
 });
 
@@ -143,6 +179,27 @@ test("restart fails closed when durable PAPER fill ledger bytes are tampered", (
     }
   } finally {
     fs.rmSync(f.directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("account reconciliation rejects balanced ledger fills missing from the persisted account snapshot", () => {
+  const f = fixture(0);
+  try {
+    f.repository.save(f.loop.snapshot());
+    const hiddenFills = [
+      { id: "fill:unlisted-buy", orderId: "order:unlisted-buy", market: "KRW-BTC", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: 1_000 },
+      { id: "fill:unlisted-sell", orderId: "order:unlisted-sell", market: "KRW-BTC", side: "SELL", quantity: 1, price: 100, fee: 0, filledAt: 1_001 },
+    ];
+    for (const [index, fill] of hiddenFills.entries()) {
+      const json = JSON.stringify(fill);
+      const checksum = createHash("sha256").update(json, "utf8").digest("hex");
+      f.db.connection.prepare("INSERT INTO cloud_paper_fill_ledger(account_id, sequence, fill_id, filled_at, fill_json, checksum) VALUES (?, ?, ?, ?, ?, ?)")
+        .run("paper-default", index + 1, fill.id, fill.filledAt, json, checksum);
+    }
+
+    assert.throws(() => f.repository.loadLatest(), /PAPER_FILL_LEDGER_STATE_CONFLICT/);
+  } finally {
+    closeFixture(f);
   }
 });
 

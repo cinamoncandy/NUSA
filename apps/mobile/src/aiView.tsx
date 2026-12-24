@@ -7,6 +7,7 @@ import { InlineNotice, MetricTile, ScreenHeader } from "./uxPrimitives";
 import { useTheme } from "./ThemeProvider";
 import { uxLayout } from "./uxLayout";
 import { labelFont, readableFont } from "./designSystem";
+import { buildAiUsageCard, type UsageFields } from "./aiUsageModel";
 
 interface AiViewProps { readonly ai: AiReadOnlyProjection | null; readonly research: ResearchStatusProjection | null; readonly health: string | null; readonly liveAuthority: "NONE" | null; readonly productionMutationAllowed: false | null; readonly killSwitchActive: boolean | null; readonly error: string | null; readonly refreshing: boolean; readonly onRefresh: () => void; }
 function statusTone(status: AiReadOnlyProjection["status"] | undefined): "success" | "warning" | "neutral" { return status === "AVAILABLE" ? "success" : status === "INCOMPLETE" ? "warning" : "neutral"; }
@@ -35,6 +36,8 @@ export function AiView({ ai, research, health, liveAuthority, productionMutation
   const analysisTone = statusTone(ai?.status);
   const evidenceCount = ai?.evidenceReferences.length ?? 0;
   const counterCount = ai?.counterEvidence.length ?? 0;
+  // The projection carries the inference fields at runtime (aiInferenceResources adds them); the card validates each one itself.
+  const usage = buildAiUsageCard(ai as unknown as UsageFields | null);
   const learningProvenance = ai?.learningProvenance ?? "UNKNOWN";
   const learningProvenanceDetail = learningProvenance === "AUTO_BACKGROUND"
     ? "검증된 실행 근거에 따라 백그라운드 자동 실행으로 분류되었습니다."
@@ -78,6 +81,11 @@ export function AiView({ ai, research, health, liveAuthority, productionMutation
       <View style={styles.sectionHeader}><View><Text accessibilityRole="header" style={[styles.eyebrow, { color: theme.colors.textMuted }]}>LEARNING</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>실제 판단에 사용된 학습 근거</Text></View></View>
       <NusaCard testID="ai-learning-card"><DataRow label="참고한 과거 사례" value={ai?.recentLessonCount == null ? "-" : String(ai.recentLessonCount)} /><DataRow label="시나리오 강건성" value={labelOf(scenarioRobustnessLabel, ai?.scenarioRobustnessState ?? "NOT_EVALUATED")} tone={ai?.scenarioRobustnessState === "ROBUST" ? "default" : ai?.scenarioRobustnessState === "SENSITIVE" || ai?.scenarioRobustnessState === "CONTRADICTORY" ? "warning" : "default"} /><View testID="ai-learning-provenance" accessible accessibilityRole="text" accessibilityLabel={`학습 근거 출처 ${labelOf(learningProvenanceLabel, learningProvenance)}`}><DataRow label="학습 근거 출처" value={labelOf(learningProvenanceLabel, learningProvenance)} /></View></NusaCard>
       <InlineNotice title="학습 근거 출처" detail={learningProvenanceDetail} tone="info" />
+    </View>
+    <View style={styles.decisionSection} testID="ai-usage">
+      <View style={styles.sectionHeader}><View><Text accessibilityRole="header" style={[styles.eyebrow, { color: theme.colors.textMuted }]}>USAGE</Text><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>AI 사용량</Text></View></View>
+      <NusaCard testID="ai-usage-card">{usage.rows.map((row) => <DataRow key={row.id} label={row.label} value={row.value} />)}</NusaCard>
+      <InlineNotice title="표시 기준" detail={usage.note} tone="info" />
     </View>
   </ScrollView>;
 }

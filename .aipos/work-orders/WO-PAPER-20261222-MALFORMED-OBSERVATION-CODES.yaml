@@ -1,0 +1,38 @@
+id: WO-PAPER-20261222-MALFORMED-OBSERVATION-CODES
+title: "Use bounded PAPER codes for malformed market and quote identities"
+status: READY_FOR_REVIEW
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 4b10972880941e2b805feb4396612edf4c30cae9
+authority_impact: none
+objective: "Reject malformed Cloud PAPER market and observed-quote identities at the existing observation boundary with stable failure codes, never raw JavaScript TypeError text."
+first_broken_transition: "untrusted market/quote identity -> PAPER observation validation -> bounded fail-closed evidence"
+reproduction:
+  - "Passing market undefined to PaperAutoLearningRuntime.onMarketObservation returns ERROR but exposes Cannot read properties of undefined (reading 'trim') in lastError."
+  - "Passing an observedQuote with market undefined produces the same unbounded runtime TypeError text instead of a stable quote identity code."
+scope:
+  include:
+    - "Validate the observation object and market type before normalization; invalid market input uses PAPER_MARKET_INVALID."
+    - "Validate optional observedQuote object/market identity type before normalization; malformed quote identity uses PAPER_OBSERVED_QUOTE_INVALID."
+    - "Add regressions proving malformed input remains fail-closed, exposes only stable codes, and never reaches PaperTradingExecutionLoop.processTick."
+  exclude:
+    - "No market timestamp, freshness policy, quote authenticity, execution, order, accounting, risk, strategy qualification, TradePermission, or authority changes."
+    - "No Research evaluator or candidate selection changes."
+acceptance:
+  - "Focused malformed-observation regressions pass."
+  - "Existing PAPER observation, execution, ledger, decision, and PnL evidence tests pass."
+  - "TypeScript, preflight, and exact-head CI pass."
+  - "PAPER_ONLY, ZERO_AUTHORITY, FAIL_CLOSED and independent Validator/Audit/Release procedures remain unchanged."
+verification_commands:
+  - "pnpm exec tsc -p tsconfig.json"
+  - "node dist/apps/cloud/src/paperAutoLearningRuntimeObservedQuote.test.js"
+  - "node --test tests/cloud-paper-trading-execution-loop.test.js tests/cloud-paper-fill-ledger.test.js tests/cloud-paper-execution-boundary.test.js tests/decision-paper-execution.test.js tests/paper-execution-intent.test.js tests/paper-portfolio-performance-evidence.test.js tests/paper-decision-outcome.test.js dist/apps/cloud/src/paperAutonomousDecisionValidation.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js"
+  - "pnpm run preflight"
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+next_action: "Run preflight, commit and publish a Draft PR; verify exact-head CI. No deployment or operational application."

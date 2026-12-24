@@ -1,0 +1,22 @@
+schema_version: 1
+id: WO-UI-20261223-MARKET-STRUCTURE-OVERVIEW
+title: "Market structure overview (WO D): all KRW market count, top 10 share and per minute totals, and the four number cells in the app"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: yes, start WO D (the all market numbers of the final Now design)."
+evidence:
+  measured: "The server already reads ticker/all for every KRW market once a minute but keeps accumulated-value deltas only for the five display markets, so the app could not show the market wide cells of the final design (listed markets, median per minute value, busiest time, top 10 share). The option NUSA_MARKET_STRUCTURE is off on the host, so no host load was measured."
+  hypothesis: "Summing the deltas the store already computes over all markets and the 24h values of the same reading gives these four numbers at no extra request. Memory grows by about 190 numbers; no disk write. Not measured on the host."
+scope:
+  - packages/contracts/src/marketStructure.ts
+  - apps/cloud/src/marketStructureTicker.ts
+  - apps/cloud/src/marketStructureTicker.test.ts
+  - apps/mobile/src/marketStructureModel.ts
+  - apps/mobile/src/marketStructureModel.test.ts
+  - apps/mobile/src/marketStructurePanel.tsx
+  - tests/mobile-market-structure-panel.test.js
+  - docs/design/NUSA_MARKET_STRUCTURE_CONTRACT.md
+change: "Contract: optional overview key (basis TICKER_ALL_KRW_ESTIMATE, marketCount, top10Share, minuteTotalsKrw) with strict validation. Server store: per minute totals with a contributor rule (unknown when fewer than half of the readable markets contributed, such as the exchange day reset) and the top 10 share without stablecoins. App model: overview view, median and busiest known minute (KST), pure marketStructureOverviewCells; panel: four cells above the chart, only when the server sent the key, and read by the screen reader. No new request, no price, no opportunity value."
+verification: "Cloud ticker, http and signals tests pass (new: overview totals, share, day reset unknown, malformed overview rejected); contract tests pass; mobile model tests 14 pass (1 new); mobile panel source tests 7 pass (1 new); all tests/*.js that mention market structure pass; apps/mobile tsc and lint-mobile pass. Host load and the look on a phone not measured."
+prediction: "If a minute total were drawn as 0 when unknown, or the cells appeared with no overview key, the new tests fail."
+host_release: "Needed to ship the server part. The option stays off until the owner turns it on; with it off the route is absent and nothing changes on the host."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read only, observed counts and estimated values only; no price, order, limit or authority field."

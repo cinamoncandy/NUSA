@@ -61,6 +61,52 @@ export interface ResearchCandleAbsence {
 
 const absenceDigest = (a: ResearchCandleAbsence): string => createHash("sha256").update(JSON.stringify([a.market, a.intervalMs, a.firstAbsentCloseMs, a.lastAbsentCloseMs, a.beforeCloseMs, a.afterCloseMs, a.evidenceFingerprintSha256, a.observedAt]), "utf8").digest("hex");
 
+/**
+ * Volume contract (18.3): every close slot of a window is exactly one of five kinds, so "no trades" and "we do not know" are never
+ * both reported as zero.
+ *  - TRADED: a stored candle with volume above zero.
+ *  - ZERO_VOLUME: a stored candle whose volume is a real, stored 0.
+ *  - VOLUME_NOT_STORED: a stored candle without a volume (ticker-derived); its volume is unknown, not 0.
+ *  - CONFIRMED_NO_TRADES: no candle, and an exchange-confirmed absence run covers the slot (Upbit omits a minute with no trades).
+ *  - UNKNOWN_MISSING: no candle and no confirmation; our own gap or not yet fetched. Never counted as zero volume.
+ */
+export type CandleSlotKind = "TRADED" | "ZERO_VOLUME" | "VOLUME_NOT_STORED" | "CONFIRMED_NO_TRADES" | "UNKNOWN_MISSING";
+export interface CandleSlotCoverage {
+  readonly fromCloseMs: number;
+  readonly toCloseMs: number;
+  readonly intervalMs: number;
+  readonly slots: number;
+  readonly counts: Readonly<Record<CandleSlotKind, number>>;
+  /** Closes of the unknown slots, capped, oldest first. */
+  readonly unknownSample: readonly number[];
+  readonly unknownSampleTruncated: boolean;
+}
+export const CANDLE_SLOT_KINDS: readonly CandleSlotKind[] = Object.freeze(["TRADED", "ZERO_VOLUME", "VOLUME_NOT_STORED", "CONFIRMED_NO_TRADES", "UNKNOWN_MISSING"]);
+const UNKNOWN_SAMPLE_CAP = 20;
+const MAX_COVERAGE_SLOTS = 1_000_000;
+
+/** Pure: classifies every aligned close in [fromCloseMs, toCloseMs] from already-read candles and absence runs. */
+export function classifyCandleSlots(intervalMs: number, fromCloseMs: number, toCloseMs: number, candles: readonly StoredResearchCandle[], absences: readonly Pick<ResearchCandleAbsence, "firstAbsentCloseMs" | "lastAbsentCloseMs">[]): CandleSlotCoverage {
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1_000 || !Number.isSafeInteger(fromCloseMs) || !Number.isSafeInteger(toCloseMs) || toCloseMs < fromCloseMs
+    || fromCloseMs % intervalMs !== 0 || toCloseMs % intervalMs !== 0) throw new ResearchCandleStoreError("INVALID_WINDOW", "candle coverage window is invalid");
+  const slots = (toCloseMs - fromCloseMs) / intervalMs + 1;
+  if (slots > MAX_COVERAGE_SLOTS) throw new ResearchCandleStoreError("INVALID_WINDOW", "candle coverage window is too large");
+  const byClose = new Map(candles.map((candle) => [candle.closeTimeMs, candle] as const));
+  const counts: Record<CandleSlotKind, number> = { TRADED: 0, ZERO_VOLUME: 0, VOLUME_NOT_STORED: 0, CONFIRMED_NO_TRADES: 0, UNKNOWN_MISSING: 0 };
+  const unknown: number[] = [];
+  let truncated = false;
+  for (let close = fromCloseMs; close <= toCloseMs; close += intervalMs) {
+    const candle = byClose.get(close);
+    let kind: CandleSlotKind;
+    if (candle != null) kind = candle.volume == null ? "VOLUME_NOT_STORED" : candle.volume > 0 ? "TRADED" : "ZERO_VOLUME";
+    else if (absences.some((run) => close >= run.firstAbsentCloseMs && close <= run.lastAbsentCloseMs)) kind = "CONFIRMED_NO_TRADES";
+    else kind = "UNKNOWN_MISSING";
+    counts[kind] += 1;
+    if (kind === "UNKNOWN_MISSING") { if (unknown.length < UNKNOWN_SAMPLE_CAP) unknown.push(close); else truncated = true; }
+  }
+  return Object.freeze({ fromCloseMs, toCloseMs, intervalMs, slots, counts: Object.freeze(counts), unknownSample: Object.freeze(unknown), unknownSampleTruncated: truncated });
+}
+
 export class ResearchCandleStoreError extends Error {
   public constructor(readonly code: string, message: string) {
     super(message);
@@ -145,6 +191,18 @@ export class SqliteResearchCandleStore {
     return Object.freeze(out);
   }
 
+  /**
+   * Keeps the newest maximumRowsPerMarket candles of a market and interval. The result is the same as deleting every row whose close time is
+   * not among the newest N, but it finds the Nth-newest close time with one index walk and deletes only older rows. The earlier
+   * NOT IN (SELECT ... LIMIT N) form rebuilt a set of N rows on every page: 40 to 56 ms per 200-candle page locally and seconds on the host,
+   * about 500 s of blocked event loop after each restart while the research backfill paged through the window.
+   */
+  private trimToRetention(market: string, intervalMs: number): void {
+    const edge = this.db.connection.prepare(`SELECT close_time_ms AS edge FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT 1 OFFSET ?`).get(market, intervalMs, this.maximumRowsPerMarket - 1) as { edge: number } | undefined;
+    if (edge == null) return; // fewer rows than the limit: nothing to trim
+    this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms < ?`).run(market, intervalMs, edge.edge);
+  }
+
   /** Returns how many candles were newly recorded. Throws before writing anything if any candle is invalid or conflicts. */
   public append(market: string, intervalMs: number, candles: readonly StoredResearchCandle[]): number {
     const checked = candles.map((candle) => validate(market, intervalMs, candle));
@@ -160,7 +218,7 @@ export class SqliteResearchCandleStore {
         this.db.connection.prepare(`INSERT INTO ${TABLE} (market, interval_ms, close_time_ms, open, high, low, close, volume, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, candle.closeTimeMs, candle.open, candle.high, candle.low, candle.close, candle.volume ?? null, checksum);
         recorded += 1;
       }
-      this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms NOT IN (SELECT close_time_ms FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT ?)`).run(market, intervalMs, market, intervalMs, this.maximumRowsPerMarket);
+      this.trimToRetention(market, intervalMs);
       return recorded;
     });
   }
@@ -178,7 +236,7 @@ export class SqliteResearchCandleStore {
         this.db.connection.prepare(`INSERT INTO ${TABLE} (market, interval_ms, close_time_ms, open, high, low, close, volume, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, candle.closeTimeMs, candle.open, candle.high, candle.low, candle.close, candle.volume ?? null, checksum);
         recorded += 1;
       }
-      this.db.connection.prepare(`DELETE FROM ${TABLE} WHERE market = ? AND interval_ms = ? AND close_time_ms NOT IN (SELECT close_time_ms FROM ${TABLE} WHERE market = ? AND interval_ms = ? ORDER BY close_time_ms DESC LIMIT ?)`).run(market, intervalMs, market, intervalMs, this.maximumRowsPerMarket);
+      this.trimToRetention(market, intervalMs);
       const persisted = { market, intervalMs, firstCloseTimeMs: checked[0]!.closeTimeMs, lastCloseTimeMs: checked.at(-1)!.closeTimeMs, candleCount: checked.length, source: material.source, ...(material.sourceFingerprint == null ? {} : { sourceFingerprint: material.sourceFingerprint }), ...(material.evidenceFingerprintSha256 == null ? {} : { evidenceFingerprintSha256: material.evidenceFingerprintSha256 }), missingBuckets: material.missingBuckets, incompleteBuckets: material.incompleteBuckets, rejectedObservations: material.rejectedObservations };
       this.db.connection.prepare(`INSERT OR REPLACE INTO ${MATERIAL_TABLE} (market, interval_ms, first_close_time_ms, last_close_time_ms, candle_count, store_content_sha256, source, source_fingerprint, evidence_fingerprint_sha256, missing_buckets, incomplete_buckets, rejected_observations, material_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(market, intervalMs, persisted.firstCloseTimeMs, persisted.lastCloseTimeMs, persisted.candleCount, content, material.source, material.sourceFingerprint ?? null, material.evidenceFingerprintSha256 ?? null, material.missingBuckets, material.incompleteBuckets, material.rejectedObservations, materialDigest(persisted));
       return recorded;
@@ -223,7 +281,8 @@ export class SqliteResearchCandleStore {
     return Object.freeze(this.listMaterialRefs(market, intervalMs, fromCloseTimeMs, toCloseTimeMs).map((row) => this.readMaterial(market, intervalMs, row.firstCloseTimeMs, row.lastCloseTimeMs, row.storeContentSha256)));
   }
 
-  public hasMaterialCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): boolean {
+  /** Verified receipt coverage of a window: the stored candles in it and which of them a receipt of this source covers. Undefined when the window has no candle or no receipt of this source. */
+  private receiptCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): { readonly requested: readonly StoredResearchCandle[]; readonly covered: ReadonlySet<number> } | undefined {
     // Load overlapping receipt metadata first, then checksum-verify their entire union plus the
     // requested candle window with one SQLite read. The old implementation called listMaterial(),
     // whose readMaterial() re-read and re-hashed every receipt range, then read each range yet
@@ -232,7 +291,7 @@ export class SqliteResearchCandleStore {
     // content-hash proofs below, but reconstruct them from one already-verified in-memory window.
     const rows = this.db.connection.prepare(`SELECT market, interval_ms AS intervalMs, first_close_time_ms AS firstCloseTimeMs, last_close_time_ms AS lastCloseTimeMs, candle_count AS candleCount, store_content_sha256 AS storeContentSha256, source, source_fingerprint AS sourceFingerprint, evidence_fingerprint_sha256 AS evidenceFingerprintSha256, missing_buckets AS missingBuckets, incomplete_buckets AS incompleteBuckets, rejected_observations AS rejectedObservations, material_sha256 AS materialSha256 FROM ${MATERIAL_TABLE} WHERE market = ? AND interval_ms = ? AND first_close_time_ms <= ? AND last_close_time_ms >= ? ORDER BY first_close_time_ms, last_close_time_ms`).all(market, intervalMs, toCloseTimeMs, fromCloseTimeMs) as unknown as Array<ResearchDatasetMaterial & { materialSha256: string }>;
     const materials = rows.filter((row) => row.source === source && row.sourceFingerprint === sourceFingerprint && row.evidenceFingerprintSha256 != null && /^[a-f0-9]{64}$/.test(row.evidenceFingerprintSha256));
-    if (materials.length === 0) return false;
+    if (materials.length === 0) return undefined;
     let verificationFrom = fromCloseTimeMs;
     let verificationTo = toCloseTimeMs;
     for (const row of materials) {
@@ -244,7 +303,7 @@ export class SqliteResearchCandleStore {
     }
     const candles = this.read(market, intervalMs, verificationFrom, verificationTo);
     const requested = candles.filter((candle) => candle.closeTimeMs >= fromCloseTimeMs && candle.closeTimeMs <= toCloseTimeMs);
-    if (requested.length === 0) return false;
+    if (requested.length === 0) return undefined;
     const byClose = new Map(candles.map((candle) => [candle.closeTimeMs, candle] as const));
     const covered = new Set<number>();
     for (const row of materials) {
@@ -257,7 +316,36 @@ export class SqliteResearchCandleStore {
       if (receiptCandles.length !== row.candleCount || content !== row.storeContentSha256) throw new ResearchCandleStoreError("DATASET_MATERIAL_MISMATCH", "dataset material does not match candle collection");
       for (const candle of receiptCandles) if (candle.closeTimeMs >= fromCloseTimeMs && candle.closeTimeMs <= toCloseTimeMs) covered.add(candle.closeTimeMs);
     }
-    return requested.every((candle) => covered.has(candle.closeTimeMs));
+    return { requested, covered };
+  }
+
+  public hasMaterialCoverage(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): boolean {
+    const coverage = this.receiptCoverage(market, intervalMs, fromCloseTimeMs, toCloseTimeMs, source, sourceFingerprint);
+    return coverage !== undefined && coverage.requested.every((candle) => coverage.covered.has(candle.closeTimeMs));
+  }
+
+  /**
+   * Stored candles of a window that no receipt of this source covers, and how many of those carry no volume. A candle without volume was written by the
+   * live collector from observed prices; an exchange page always has a volume, so such a row can never match a fetched page and can never get an
+   * exchange receipt. Same verification as hasMaterialCoverage; nothing is written.
+   */
+  public receiptGaps(market: string, intervalMs: number, fromCloseTimeMs: number, toCloseTimeMs: number, source: string, sourceFingerprint: string): { readonly uncovered: number; readonly uncoveredWithoutVolume: number } {
+    const coverage = this.receiptCoverage(market, intervalMs, fromCloseTimeMs, toCloseTimeMs, source, sourceFingerprint);
+    const rows = coverage === undefined ? this.read(market, intervalMs, fromCloseTimeMs, toCloseTimeMs) : coverage.requested;
+    let uncovered = 0; let uncoveredWithoutVolume = 0;
+    for (const candle of rows) {
+      if (coverage?.covered.has(candle.closeTimeMs) === true) continue;
+      uncovered += 1;
+      if (candle.volume == null) uncoveredWithoutVolume += 1;
+    }
+    return Object.freeze({ uncovered, uncoveredWithoutVolume });
+  }
+
+  /** Coverage of a window by slot kind (see CandleSlotKind). One candle read plus one absence read; not for a hot path. */
+  public slotCoverage(market: string, intervalMs: number, fromCloseMs: number, toCloseMs: number): CandleSlotCoverage {
+    const candles = this.read(market, intervalMs, fromCloseMs, toCloseMs);
+    const absences = this.listAbsence(market, intervalMs, fromCloseMs, toCloseMs);
+    return classifyCandleSlots(intervalMs, fromCloseMs, toCloseMs, candles, absences);
   }
 
   /** Earliest stored close time for a market/interval, or undefined when empty. */

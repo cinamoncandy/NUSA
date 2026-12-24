@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-UI-20261213-RESUME-RECONNECTING-COPY
+title: "지금: say 다시 연결하는 중 while the session is re-proved after resume"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-13 owner: fix the cause of the stale-looking screen after reopening the app."
+scope:
+  - apps/mobile/src/nowScreenModel.ts
+  - apps/mobile/src/nowView.tsx
+  - tests/mobile-now-screen-model.test.js
+cause: "After more than WARM_RESUME_MS (5 min) in the background the app must re-prove its PAPER session with the device key (paperConnectionSession.resumePaperConnection). Until it finishes the screen shows the saved snapshot. The screenshots (1:31) show 19 minutes stale, then SNAPSHOT 0 s a moment later. The server was healthy (health_only dispatch). The wait is the session re-proof round trip; that auth flow is not changed here."
+change: "While sessionRecovering is true and a saved snapshot is shown, the headline reads 다시 연결하는 중이에요 and the sub line 곧 새 값으로 바뀌어요 (still with the age). Values stay dimmed. Without recovery the old stale copy is unchanged."
+verification: "tsc build; tests/mobile-*.test.js pass; lint:mobile PASS. Device rendering and the real re-proof duration NOT verified."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Copy only; no authentication or transport change."

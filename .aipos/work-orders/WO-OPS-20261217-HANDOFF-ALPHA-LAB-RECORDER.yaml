@@ -1,0 +1,10 @@
+schema_version: 1
+id: WO-OPS-20261217-HANDOFF-ALPHA-LAB-RECORDER
+title: "Handoff: record why the Alpha Lab recorders have failed since 2026-12-08"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: leave the Alpha Lab recorders as they are until Codex returns."
+scope:
+  - .aipos/handoffs/2026-12-17-main-handoff.md
+change: "Documentation only. Adds the first-failure cause (missing docs/research-ledger/s2-s4-holdout-release.json required by scripts/alpha-lab/cohort1.js), the continuity check that keeps blocking, what is unknown, and what must not be done without the research owner."
+verification: "Cause read from the job log of run 48047537208 and confirmed absent in the repository and git history. AIPOS validators pass."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only; no recorder, holdout or research criterion touched. Independent validation is not claimed."

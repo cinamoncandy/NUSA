@@ -1,5 +1,5 @@
 import type { ResearchEvaluation, ResearchEvaluationContext } from "../../../packages/contracts/src/researchRuntime";
-import { runDslBacktest, type BacktestCandle } from "../../../packages/core/src/optimizer/aiBacktestEngine";
+import { runDslBacktest, type BacktestCandle, type BacktestReport } from "../../../packages/core/src/optimizer/aiBacktestEngine";
 import { StrategyRegistry, validateStrategy, type GeneratedStrategy } from "../../../packages/core/src/optimizer/aiStrategyEngine";
 import { candleChecksum } from "./closedCandleAggregator";
 
@@ -43,7 +43,45 @@ export class BacktestEvaluatorError extends Error {
 }
 
 const fail = (code: string, message: string): never => { throw new BacktestEvaluatorError(code, message); };
-const finiteOr = (value: number | null | undefined, fallback: number): number => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+const finite = (value: number, label: string): number => {
+  if (!Number.isFinite(value)) return fail("METRIC_NOT_ESTIMABLE", `${label} is not finite`);
+  return value;
+};
+
+/** Returns true only when every filled decision consumes one distinct, matching executable fill. */
+export function hasOneToOneExecutableFillEvidence(
+  report: Pick<BacktestReport, "decisions" | "fills">,
+  observationTimes: ReadonlySet<number>,
+): boolean {
+  const filledActions = report.decisions.filter((decision) => decision.outcome === "FILLED" && decision.action !== "HOLD");
+  if (report.fills.length !== filledActions.length) return false;
+
+  const fillsBySignalTime = new Map<number, BacktestReport["fills"][number]>();
+  for (const fill of report.fills) {
+    if (fillsBySignalTime.has(fill.signalTimestamp)) return false;
+    fillsBySignalTime.set(fill.signalTimestamp, fill);
+  }
+
+  const matchedSignalTimes = new Set<number>();
+  for (const decision of filledActions) {
+    const signalTimestamp = decision.signalTimestamp;
+    if (!Number.isSafeInteger(signalTimestamp) || matchedSignalTimes.has(signalTimestamp)) return false;
+    const fill = fillsBySignalTime.get(signalTimestamp);
+    if (decision.timestamp !== signalTimestamp
+      || decision.dataThroughTimestamp !== signalTimestamp
+      || !Number.isSafeInteger(decision.executionTimestamp)
+      || decision.executionTimestamp! <= decision.dataThroughTimestamp
+      || !observationTimes.has(decision.executionTimestamp!)
+      || !fill
+      || fill.signalTimestamp !== signalTimestamp
+      || fill.dataThroughTimestamp !== decision.dataThroughTimestamp
+      || fill.timestamp !== decision.executionTimestamp
+      || (decision.action === "ENTRY" ? fill.side !== "BUY" : fill.side !== "SELL")) return false;
+    matchedSignalTimes.add(signalTimestamp);
+  }
+
+  return matchedSignalTimes.size === fillsBySignalTime.size;
+}
 
 /** Builds a validated SMA-crossover research strategy (the DSL requires both a take-profit and a stop-loss exit). */
 export function buildSmaResearchStrategy(input: {
@@ -194,12 +232,22 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
     const registry = new StrategyRegistry();
     const registered = registry.register(strategy);
     const report = runDslBacktest({ candles, dataset, strategy: registered, registry, config: this.options.backtest });
+    const m = report.metrics;
 
     const entries = report.decisions.filter((decision) => decision.action === "ENTRY");
     const filled = entries.filter((decision) => decision.outcome === "FILLED").length;
+    if (entries.length === 0) return fail("NO_TRADES_NOT_ESTIMABLE", "no entry was attempted; zero cash return is not candidate performance evidence");
+    if (filled === 0) return fail("NO_FILLS", "entry attempts produced no fills; execution quality is not estimable");
+
+    const observationTimes = new Set(candles.map((candle) => candle.timestamp));
+    if (!hasOneToOneExecutableFillEvidence(report, observationTimes)) {
+      return fail("NON_EXECUTABLE_FILL_TIMING", "a filled decision lacks one matching fill at a later supplied observation");
+    }
+
+    if (m.closedTradeCount === 0) return fail("NO_CLOSED_TRADES_NOT_ESTIMABLE", "the evaluation window has no completed trade outcome");
+    if (m.sharpeRatio == null) return fail("SHARPE_NOT_ESTIMABLE", "the evaluation window does not support a Sharpe estimate");
     const lastAction = report.decisions[report.decisions.length - 1]?.action ?? "HOLD";
-    const m = report.metrics;
-    const netReturn = finiteOr(m.totalReturn, 0);
+    const netReturn = finite(m.totalReturn, "netReturn");
     return Object.freeze({
       strategyId: this.strategyId,
       strategyVersion: this.strategyVersion,
@@ -210,15 +258,13 @@ export class BacktestResearchEvaluator<A extends "PAPER_ONLY" | "ZERO_AUTHORITY"
         netReturn,
         // The engine already deducts explicit fees and slippage from equity, so the cost-adjusted return is the same figure.
         costAdjustedReturn: netReturn,
-        maximumDrawdown: finiteOr(m.maxDrawdown, 0),
-        // A null Sharpe (no variance or no trades) is treated as 0, never as a favourable value.
-        sharpeRatio: finiteOr(m.sharpeRatio, 0),
-        // Share of intended entries that actually filled under the cash and risk limits (1 when none were attempted).
-        executionQuality: entries.length === 0 ? 1 : filled / entries.length,
+        maximumDrawdown: finite(m.maxDrawdown, "maximumDrawdown"),
+        sharpeRatio: finite(m.sharpeRatio, "sharpeRatio"),
+        executionQuality: filled / entries.length,
         tradeCount: m.tradeCount,
         closedTradeCount: m.closedTradeCount,
-        feesPaid: finiteOr(m.feesPaid, 0),
-        slippageCost: finiteOr(m.slippageCost, 0),
+        feesPaid: finite(m.feesPaid, "feesPaid"),
+        slippageCost: finite(m.slippageCost, "slippageCost"),
       }),
       signal: lastAction === "ENTRY" ? "BUY" : lastAction === "EXIT" ? "SELL" : "HOLD",
     });

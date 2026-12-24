@@ -54,3 +54,12 @@ export function buildTodayRealizedLine(todayRealized: unknown, now: number): Tod
   const amount = Math.abs(won).toLocaleString("ko-KR");
   return Object.freeze({ tone: won < 0 ? "LOSS" : "NORMAL", text: `오늘 확정 손익 ${won > 0 ? "+" : "-"}${amount}원` });
 }
+
+/** The loss streak the server counts against its limit ("0/3"), or null when either number is missing or not a whole non-negative count. */
+export function lossStreakOf(raw: { readonly consecutiveLossCount?: unknown; readonly maxConsecutiveLosses?: unknown } | null): { readonly count: number; readonly max: number } | null {
+  if (raw == null) return null;
+  const { consecutiveLossCount: count, maxConsecutiveLosses: max } = raw;
+  if (typeof count !== "number" || typeof max !== "number" || !Number.isSafeInteger(count) || !Number.isSafeInteger(max) || count < 0 || max < 1) return null;
+  return Object.freeze({ count, max });
+}
+

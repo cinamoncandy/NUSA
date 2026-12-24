@@ -106,3 +106,51 @@ test("fails closed before execution when observed quote is stale", () => {
   assert.equal(snapshot.lastError, "PAPER_OBSERVED_QUOTE_STALE");
   assert.equal(capture.tick, undefined);
 });
+
+test("rejects a malformed market with a fixed PAPER data code instead of leaking a TypeError message", () => {
+  const capture: { tick?: PaperExecutionTick } = {};
+  const runtime = new PaperAutoLearningRuntime({
+    execution: executionSpy(capture),
+    decisions: () => Object.freeze([decision]),
+    control: () => Object.freeze({ killSwitchActive: false, tradingAllowed: true, overallHealth: "HEALTHY" as const }),
+  });
+
+  const snapshot = runtime.onMarketObservation({ market: undefined, price: 100, observedAt: 999, now: 1_000, trusted: true } as never);
+
+  assert.equal(snapshot.status, "ERROR");
+  assert.equal(snapshot.lastError, "PAPER_MARKET_INVALID");
+  assert.equal(capture.tick, undefined);
+});
+
+test("rejects null and non-object observations with a fixed PAPER input code", () => {
+  for (const malformedObservation of [null, "KRW-BTC"]) {
+    const capture: { tick?: PaperExecutionTick } = {};
+    const runtime = new PaperAutoLearningRuntime({
+      execution: executionSpy(capture),
+      decisions: () => Object.freeze([decision]),
+      control: () => Object.freeze({ killSwitchActive: false, tradingAllowed: true, overallHealth: "HEALTHY" as const }),
+    });
+
+    const snapshot = runtime.onMarketObservation(malformedObservation as never);
+
+    assert.equal(snapshot.status, "ERROR");
+    assert.equal(snapshot.lastError, "PAPER_MARKET_INPUT_INVALID");
+    assert.equal(capture.tick, undefined);
+  }
+});
+
+test("rejects a malformed observed-quote identity with a fixed PAPER data code", () => {
+  const capture: { tick?: PaperExecutionTick } = {};
+  const runtime = new PaperAutoLearningRuntime({
+    execution: executionSpy(capture),
+    decisions: () => Object.freeze([decision]),
+    control: () => Object.freeze({ killSwitchActive: false, tradingAllowed: true, overallHealth: "HEALTHY" as const }),
+  });
+
+  const malformedQuote = { ...quote, market: undefined };
+  const snapshot = runtime.onMarketObservation({ market: "KRW-BTC", price: 100, observedAt: 999, now: 1_000, trusted: true, observedQuote: malformedQuote } as never);
+
+  assert.equal(snapshot.status, "ERROR");
+  assert.equal(snapshot.lastError, "PAPER_OBSERVED_QUOTE_INVALID");
+  assert.equal(capture.tick, undefined);
+});

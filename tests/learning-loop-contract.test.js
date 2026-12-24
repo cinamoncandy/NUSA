@@ -31,7 +31,7 @@ test("the operations contract keeps a consistent learning-loop object and drops 
 
 test("the runtime copies only consistent integers from the closed-learning status and never sends an empty object", () => {
   const body = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8").replace(/\r\n/g, "\n");
-  assert.match(body, /\.\.\.learningFunnelHeartbeat\(\), \.\.\.learningLoopHeartbeat\(\)/);
+  assert.match(body, /\.\.\.learningFunnelHeartbeat\(\), \.\.\.learningLoopVerdictHeartbeat\(\), \.\.\.learningLoopHeartbeat\(\)/);
   assert.match(body, /if \(Object\.keys\(out\)\.length === 0\) return \{\};/);
   assert.match(body, /out\.discoveryPasses > out\.configurations/);
   assert.match(body, /out\.shadowWins > out\.shadowTrades/);
@@ -46,4 +46,15 @@ test("the contract carries the null comparator figures (counts, signed bp) and d
   const contract = fs.readFileSync("packages/contracts/src/personalPaperOperations.ts", "utf8");
   for (const key of Object.keys(nulls).filter((k) => k !== "evaluatedAt")) assert.ok(contract.includes(`readonly ${key}?: number;`) && contract.includes(`"${key}"`), `${key} is a declared, validated field`);
   assert.equal(typeof buildPersonalPaperOperationsSnapshot, "function");
+});
+
+test("the contract carries the server's loop verdict on its own and drops a malformed one without touching other display fields", () => {
+  const { buildPersonalPaperOperationsSnapshot, validatePersonalPaperOperationsSnapshot, isValidLoopVerdict } = require("../dist/packages/contracts/src/personalPaperOperations.js");
+  const good = { verdict: "PARTIAL", firstBrokenTransition: "DECISION", firstBrokenCode: "DECISION_NONE", cycleWaitingFor: "UNKNOWN" };
+  assert.equal(isValidLoopVerdict(good), true);
+  for (const bad of [{ ...good, extra: 1 }, { ...good, verdict: "GREAT" }, { ...good, cycleWaitingFor: "SOON" }, { ...good, firstBrokenCode: "decision none" }, { ...good, firstBrokenTransition: "X".repeat(60) }, { verdict: "PARTIAL" }, [good], null, "PARTIAL"]) assert.equal(isValidLoopVerdict(bad), false, JSON.stringify(bad));
+  const body = fs.readFileSync("apps/cloud/src/runtime.ts", "utf8").replace(/\r\n/g, "\n");
+  const fn = body.slice(body.indexOf("const learningLoopVerdictHeartbeat"), body.indexOf("// Display only: the Research funnel"));
+  assert.ok(fn.length > 40 && !/closedLearningStatus/.test(fn), "the verdict is sent independently of the closed-learning ledger");
+  assert.match(fn, /learningLoopVerdict: loopVerdict/);
 });

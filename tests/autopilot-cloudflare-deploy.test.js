@@ -8,6 +8,7 @@ const { readNulDelimitedPaths, selectLastSuccessfulDeploymentSha, workerRuntimeC
 
 const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "autopilot-cloudflare-deploy.yml"), "utf8");
 const readiness = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "cloudflare-deployment-readiness.yml"), "utf8");
+const autopilotWrangler = fs.readFileSync(path.join(__dirname, "..", "apps", "autopilot", "wrangler.jsonc"), "utf8");
 
 test("missing or malformed credit posture stops before deployment or health acceptance", () => {
   const steps = yaml.load(workflow).jobs.deploy.steps.filter(step => /^(Deploy exact CI-verified revision|Verify deployed Worker reports)/.test(step.name ?? ""));
@@ -65,27 +66,34 @@ test("the deployed credit posture has one source of truth the health gate cannot
   assert.match(workflow, /\[ "\$ai" = "ZERO_AUTHORITY" \]/);
 });
 
-test("Jev shadow deployment does not override the global release freeze", () => {
+test("Jev shadow provider calls stay disabled in the production deployment by default", () => {
   // Owner-imposed ceiling on paid overflow calls per UTC day. The deploy must always pass one, so a
   // deployment can never leave spending bounded only by the purchased balance.
   assert.match(workflow, /--var "NUSA_AUTOPILOT_PAID_OVERFLOW_DAILY_CAP:\d+"/);
-  assert.match(workflow, /--var "NUSA_JEV_SHADOW_ENABLED:true"/);
+  assert.match(workflow, /--var "NUSA_JEV_SHADOW_ENABLED:false"/);
   assert.match(workflow, /--var "NUSA_JEV_BOUNDED_ROUTING_ENABLED:false"/);
+  assert.match(autopilotWrangler, /"NUSA_JEV_SHADOW_ENABLED": "false"/);
+  assert.match(autopilotWrangler, /"NUSA_JEV_MODEL_TIERING_ENABLED": "false"/);
   assert.doesNotMatch(workflow, /--var "NUSA_GLOBAL_RELEASE_FREEZE:false"/);
 });
 
-test("deployment fail-closes and synchronizes the persistent runtime secret before Worker deploy", () => {
+test("deployment publishes the exact code version before syncing Worker secrets", () => {
   const preflightIndex = workflow.indexOf("Verify Cloudflare deployment credentials and account access");
-  const secretIndex = workflow.indexOf("Sync persistent Autopilot runtime bearer secret");
   const deployIndex = workflow.indexOf("Deploy exact CI-verified revision to Cloudflare Workers Free-compatible runtime");
+  const secretIndex = workflow.indexOf("Sync persistent Autopilot runtime bearer secret");
+  const githubSecretIndex = workflow.indexOf("Sync Worker GitHub API credential");
+  const verifyIndex = workflow.indexOf("Verify deployed Worker reports the exact-head revision and fail-closed authority");
   assert.ok(preflightIndex >= 0);
-  assert.ok(secretIndex > preflightIndex);
-  assert.ok(deployIndex > secretIndex);
+  assert.ok(deployIndex > preflightIndex);
+  assert.ok(secretIndex > deployIndex);
+  assert.ok(githubSecretIndex > secretIndex);
+  assert.ok(verifyIndex > githubSecretIndex);
   assert.match(workflow, /secrets\.NUSA_AUTOPILOT_RUNTIME_TOKEN/);
   assert.match(workflow, /secrets\.NUSA_AUTOPILOT_GITHUB_TOKEN/);
   assert.match(workflow, /\$\{#NUSA_AUTOPILOT_RUNTIME_TOKEN\}.*-lt 32/);
   assert.match(workflow, /wrangler@4\.127\.1 secret put NUSA_AUTOPILOT_RUNTIME_TOKEN/);
   assert.match(workflow, /printf '%s' "\$NUSA_AUTOPILOT_RUNTIME_TOKEN"/);
+  assert.match(workflow, /newer code version is still\s*\n\s*# undeployed/);
   assert.doesNotMatch(workflow, /echo\s+["']?\$\{?NUSA_AUTOPILOT_RUNTIME_TOKEN/, "the secret value itself must never be echoed");
 });
 
@@ -225,14 +233,16 @@ test("deployment baseline uses newest successful exact-main workflow run, not a 
 test("deploy scope runs after exact-main check, skips mutations, and preserves explicit dispatch", () => {
   const scopeIndex = workflow.indexOf("Determine whether exact main changes Worker runtime inputs");
   const credentialIndex = workflow.indexOf("Verify Cloudflare deployment credentials and account access");
-  const secretIndex = workflow.indexOf("Sync persistent Autopilot runtime bearer secret");
   const deployIndex = workflow.indexOf("Deploy exact CI-verified revision to Cloudflare Workers Free-compatible runtime");
+  const secretIndex = workflow.indexOf("Sync persistent Autopilot runtime bearer secret");
+  const githubSecretIndex = workflow.indexOf("Sync Worker GitHub API credential");
   const scope = workflow.slice(scopeIndex, credentialIndex);
 
   assert.ok(scopeIndex > workflow.indexOf("Verify exact current main revision"));
   assert.ok(credentialIndex > scopeIndex);
-  assert.ok(secretIndex > credentialIndex);
-  assert.ok(deployIndex > secretIndex);
+  assert.ok(deployIndex > credentialIndex);
+  assert.ok(secretIndex > deployIndex);
+  assert.ok(githubSecretIndex > secretIndex);
   assert.match(scope, /actions\/workflows\/autopilot-cloudflare-deploy\.yml\/runs\?branch=main&status=completed&per_page=100/);
   assert.match(scope, /--last-successful-deployment/);
   assert.match(scope, /git merge-base --is-ancestor "\$baseline" "\$HEAD_SHA"/);

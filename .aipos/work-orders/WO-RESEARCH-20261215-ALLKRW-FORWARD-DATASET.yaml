@@ -1,0 +1,56 @@
+schema_version: 1
+id: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET
+title: "Plan a bounded fresh Upbit all-KRW hourly candle dataset for dynamic-opportunity research"
+status: READY_FOR_REVIEW
+created: 2026-12-14
+assignee: codex
+reviewer: claude
+implementation_branch: "NONE_UNTIL_SEPARATE_RUN_AUTHORIZATION_AND_CLAIM"
+parent_work_order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+owner_authoring_approval: >-
+  OWNER said "승인" on 2026-12-14 to author a new collection work order for the previously proposed source and period: Upbit public full-KRW 60-minute candles plus listing/delisting-time metadata for [2026-12-15T00:00:00Z, 2027-01-14T00:00:00Z), research-only, no orders. This approves documenting the proposed plan only; it does not authorize any HTTP request, fetch, collection, local data write, aggregation, market-value access, or experiment.
+objective: >-
+  Prepare a reviewable, bounded proposal for a fresh forward public-market candle dataset that may support limited screening of M0/M2/M3. Collection and any outcome access remain blocked until the exact run implementation, storage, independent review, preregistration and a separate OWNER run authorization are recorded.
+scope:
+  - "Document the proposed public source endpoints: Upbit GET /v1/market/all?isDetails=true for point-in-time KRW market snapshots and GET /v1/candles/minutes/60 for completed hourly candles. No authenticated or private endpoints."
+  - "Proposed collection interval is exactly [2026-12-15T00:00:00Z, 2027-01-14T00:00:00Z). Do not fetch warm-up data before this interval. Exclude the first 24 hours from candidate decisions to satisfy M0/M2/M3 feature lookback within the approved interval."
+  - "At each UTC hour boundary after close, the later collection implementation would capture the complete returned KRW-market listing snapshot, then request one completed 60-minute candle per market observed in that snapshot. Persist raw response bytes and request/response metadata (source URL, market, request cursor, HTTP status, received time, source candle time, rate-limit headers, byte hash, and completeness). This order describes a proposal only; it does not authorize running it."
+  - "For each target UTC bucket [t,t+60m), accept a candle only when its source UTC candle timestamp identifies exactly t and its interval is 60 minutes; request only after the bucket has closed. Record request start/end and received-at timestamps. Freeze the decision cutoff at t+120,000 ms: both received-at minus t and decisionAt minus t must be at most 120,000 ms, and record decisionAt minus received-at separately. This cap reuses the active/validated completed-candle freshness limit in apps/cloud/src/featureRegistry.ts (realized-volatility v1); it does not prove source latency. If the returned candle is still open, belongs to another bucket, arrives after the cutoff, or cannot be tied to the expected market snapshot, mark that market-bucket unavailable; never substitute the latest candle, shift buckets, interpolate, or fill with zero."
+  - "The dataset is for exploratory screening only. M1 is OUT_OF_SCOPE because its frozen signal requires 15-minute observations; adding 15-minute data needs a separate scope approval."
+  - "Candle-only data cannot establish contemporaneous spread, quote availability, partial fills, market impact or slippage. No candidate may be called executable-profitable or eligible from this dataset. Use the existing cost floor only for screening and label execution evidence unavailable."
+  - "Treat first/last observed listing snapshots as bounded observations, not exact listing/delisting event times. If point-in-time membership for any decision cannot be reconstructed, fail closed and mark the affected decision INSUFFICIENT; do not silently omit delisted or newly listed markets."
+  - "Before any future run, verify an approved retention destination and sufficient free capacity for all raw responses and manifests. The existing short-lived workflow artifact retention is not a 30-day dataset store. Do not use a production host or alter existing collector load."
+  - "Observe the venue's published rate limits and response headers. A 429 or malformed/partial page stops the run without retry; preserve the partial manifest and mark the dataset incomplete."
+  - "A missing, duplicated, misaligned, or late market-bucket remains an explicit gap with a reason code; do not backfill it after the frozen decision cutoff or allow later data to change an earlier decision. Any bucket-level incompleteness that affects the approved universe makes the affected decision INSUFFICIENT."
+  - "Keep this as a planning-only WO until its independent reviewer and OWNER approve a separately identified exact run. Any future implementation requires its own work-order claim/branch and local validation."
+not_authorized:
+  - "No network request, market-data retrieval, data collection, filesystem dataset write, aggregation, feature calculation, outcome read, or experiment."
+  - "No 15-minute, order-book, trade-tick, private, sealed, blind-window, or Actual PAPER data."
+  - "No strategy promotion, eligibility claim, PAPER order, runtime, Risk, TradePermission, production collector, server, deployment, or capital change."
+data_scope:
+  source: "Upbit public REST API, unauthenticated; endpoint contract must be independently verified against current official public documentation before a run."
+  markets: "All KRW markets in each complete point-in-time hourly listing snapshot; if the full set or listing history is unavailable, fail closed."
+  requested_interval_utc: "[2026-12-15T00:00:00Z, 2027-01-14T00:00:00Z)"
+  decision_interval_utc: "[2026-12-16T00:00:00Z, 2027-01-14T00:00:00Z), after one full in-scope day of feature warm-up"
+  timeframe: "Completed 60-minute candles; M0, M2, M3 screening only"
+  permitted_operation_now: "AUTHOR_PLAN_ONLY"
+  owner_run_authorization: NOT_GRANTED
+  independent_review: PENDING
+  retention_destination: PENDING
+  completeness_and_provenance_contract: PENDING_REVIEW
+  execution_cost_evidence: UNAVAILABLE_FROM_CANDLES_ALONE
+acceptance:
+  - "This work order and the existing M0-M3 preregistration clearly encode source, exact UTC span, market universe, cadence, storage/provenance requirements and no-run boundary."
+  - "A future run cannot start without an exact run-code SHA, independent review, verified retention capacity, official endpoint/rate-limit verification and a separately recorded OWNER run go."
+  - "A completed data collection, if later authorized, is not evaluation authorization; evaluation needs its own frozen protocol, dates, benchmarks, full trial count, existing Alpha Gauntlet criteria and separate approval before outcomes are read."
+  - "The preregistration freezes the candle-close cutoff at t+120,000 ms for both first-complete availability and decision time, separately records decisionAt minus received-at, and specifies expected buckets, duplicate handling, and completeness thresholds before outcome inspection. Upstream producer timestamp mapping and latency remain a pre-data validation gate."
+  - "M1, order-book execution quality, executable profitability and strategy eligibility remain unavailable from this scope."
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: none

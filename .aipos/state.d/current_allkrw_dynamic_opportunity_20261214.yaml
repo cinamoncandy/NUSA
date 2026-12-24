@@ -1,0 +1,81 @@
+current_allkrw_dynamic_opportunity_20261214:
+  status: V3_FRESHNESS_FIX_LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI_AND_INDEPENDENT_REVIEW
+  work_order: WO-RESEARCH-20261214-ALLKRW-DYNAMIC-OPPORTUNITY
+  branch: codex/wo-research-20261214-allkrw-dynamic-opportunity
+  base_main: b492bfa6a8ea7433a7e8ee95077fe5354ad5e69a
+  pull_request:
+    number: 3574
+    state: OPEN_DRAFT
+    prior_head: 339039369c4fc53b4b081110d9a375f54dfbbacd
+    v2_head: f16fe56d214b86b772963031a3e644ebb8d1f04d
+    review_finding_head: 17807b365147f1d282be2fb7a7e9616aee2bd570
+    reviewed_source_head: 8696dc048742a884f04519708f5be8cecb2403b8
+    v3_implementation_head: 20220edcf74868caf26be3a866206bf80684924e
+  candidate_scope:
+    strategies: [M0, M1, M2, M3]
+    cadence: hourly_utc
+    primary_exit: fixed_60m_only
+    alternate_exits: not_frozen_not_pass_eligible
+  prior_result_reuse:
+    broad_universe_discovery: NO_CANDIDATE; exploratory_only
+    historical_allkrw_holdouts: seen_or_spent; not_reused
+  implementation:
+    signal_adapter: scripts/alpha-lab/dynamic-opportunity-signals.js
+    synthetic_tests: tests/dynamic-opportunity-signals.test.js
+    preregistration: docs/RESEARCH_PREREG_2026-12-14_ALLKRW_DYNAMIC_OPPORTUNITY_V3.md
+    behavior: "Pure point-in-time M0-M3 rank only; requires a caller freshness policy <=120000ms and independently rejects source availability lag and decision-time feature age above that bound; records both observed ages; M3 requires positive absolute return; no order, fill, Risk, or PAPER authority."
+  validation:
+    v3_focused_synthetic_test: PASS_14_OF_14_LOCAL
+    v3_javascript_syntax: PASS_LOCAL
+    v3_git_diff_check: PASS_LOCAL
+    v3_yaml_parse: PASS_STRICT_1015_FILES
+    v3_architecture_drift: PASS_LOCAL
+    v3_work_order_index: PASS_LOCAL
+    v3_research_architecture_guard: PASS_LOCAL
+    v3_runtime_preflight_component: PASS_LOCAL
+    v3_repository_portability_component: PASS_LOCAL
+    v3_platform_independent_component: PASS_LOCAL
+    v3_android_release_component: PASS_LOCAL
+    v3_exact_head_ci: PENDING_AT_20220edcf74868caf26be3a866206bf80684924e
+    v3_actual_paper_read_only: PENDING
+    v2_focused_synthetic_test: PASS_10_OF_10_LOCAL
+    v2_javascript_syntax: PASS_LOCAL
+    v2_git_diff_check: PASS_LOCAL
+    v2_yaml_parse: PASS_LOCAL
+    v2_architecture_drift: PASS_LOCAL
+    v2_work_order_index: PASS_LOCAL
+    v2_research_architecture_guard: PASS_LOCAL
+    v2_exact_head_ci: PASS_RUN_51045981242
+    v2_actual_paper_read_only: PASS_RUN_51045981355
+    focused_synthetic_test: PASS_AT_905e495d9c9ae1660e60c6143d29187235d2f770
+    javascript_syntax: PASS
+    git_diff_check: PASS
+    python_work_order_yaml_parse: PASS
+    aipos_architecture_drift: PASS
+    work_order_index: PASS
+    research_architecture_guard: PASS
+    repository_js_yaml_validator: BLOCKED_MISSING_JS_YAML
+  data_access:
+    market_values: NOT_ACCESSED
+    collection_or_aggregation: NOT_AUTHORIZED
+    experiment: NOT_RUN
+    status: BLOCKED_PENDING_EXPLICIT_DATA_SCOPE_APPROVAL
+  independent_review:
+    initially_reviewed_head: 72fc57ae8c2528bc3b782cef1ca86fcc3893613c
+    status: PASS_SCOPED_SYNTHETIC_REVIEW
+    reviewed_head: 905e495d9c9ae1660e60c6143d29187235d2f770
+    findings: []
+    limitation: "Read-only exact-head technical review only; not a formal GitHub review, Audit, Release, owner data authorization, or profitability evidence."
+    v2_status: SUPERSEDED_BY_V3_TIMING_FINDING
+    v3_status: LOCAL_SYNTHETIC_FINDING_ADDRESSED_PENDING_INDEPENDENT_REVIEW
+    v3_finding: "P1: same-hour feature available 3,599,999 ms after close could be selected; V3 caps source availability lag and decision age at 120,000 ms, with separate diagnostics and synthetic boundaries."
+    v3_basis: "Reuses the existing active/validated completed-candle feature freshness ceiling in apps/cloud/src/featureRegistry.ts:180; upstream Upbit producer mapping/latency remains unverified."
+  ci: "The repository CI failure on prior PR head dd5ca867c27143985d897c206ca013456df7ffb3 was a false name collision: the research adapter function declaration rankOpportunities was miscounted as a caller of Autopilot opportunityPlanner.ts#rankOpportunities. Renamed it to rankDynamicOpportunity; an exact standalone run of the repository detector now reports zero stale/undeclared debt entries. Focused synthetic tests, syntax, diff checks, preflight components and AIPOS guards pass. Full local build was unavailable because pnpm could not open its SQLite store and registry fetch failed. CI at source head 8696dc048742a884f04519708f5be8cecb2403b8 is in progress; the current PR head must be read from GitHub. Actual PAPER artifacts/logs remain unopened."
+  data_collection_work_order: WO-RESEARCH-20261215-ALLKRW-FORWARD-DATASET; status=READY_FOR_REVIEW; AUTHOR_PLAN_ONLY
+  next: "Implementation 20220edcf74868caf26be3a866206bf80684924e is pushed to the existing Draft PR. Check exact-head CI and obtain fresh independent non-author review. Keep data blocked until upstream producer timing, retention, independent review, and separate OWNER data-run authorization are recorded; do not fetch, store, aggregate, read outcomes, or run experiments."
+  safety:
+    PAPER_ONLY: true
+    liveAuthority: NONE
+    productionMutationAllowed: false
+    aiAuthority: ZERO_AUTHORITY
+    FAIL_CLOSED: true

@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261217-VITE-7-3-8-ADVISORY-1253287
+title: "Pin vite to patched 7.3.8 (advisory 1253287) so the Security gate passes again"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: yes, start a separate Draft PR for the vite fix."
+evidence:
+  observed: "PR 3592 CI validation job failed at security:gate on 2026-12-16 18:57 UTC with 1 unmitigated critical advisory (id 1253287, package vite). The same PR was green at 14:58 UTC and main CI was green at 15:22 UTC, so the advisory was published in between and is not caused by that PR."
+  advisory: "GHSA-p4f5-76q4-ffq7, Vite network-exposed development server permits remote code execution; vulnerable range >=7.0.0 <7.3.8; fixed in 7.3.8 (npm registry advisory bulk API and npm view)."
+scope:
+  - pnpm-workspace.yaml
+  - pnpm-lock.yaml
+change: "The existing workspace override vite 7.3.7 becomes 7.3.8 (same method used for 7.3.7 earlier). Lockfile regenerated with pnpm install --lockfile-only; the lockfile diff touches only vite entries and their integrity hash. vite is used only by Storybook and Vitest dev tooling, not by the runtime or trade path."
+verification: "Local advisory check after the change reports unmitigated: [] (local license step still fails in the sandbox, same as before the change; CI on Node 24 is the judge). Fresh CI on this branch is required."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. No gate, threshold, exception or limit is loosened; no owner exception added. Independent validation is not claimed."

@@ -66,12 +66,12 @@ export interface Theme {
 
 /** Intelligence Field palette, retuned for calm-v1: subsystems read as quiet greys, healthy is white, amber is attention and red is halt. */
 export const fieldPalette = Object.freeze({
-  void: "#05080D",
+  void: "#141414",
   paper: "#E8F0F2",
   market: "#B8C4CC",
   dim: "#566676",
   governance: "#B8C4CC",
-  muted: "#A2ADB8",
+  muted: "#A6A6A6",
   axiom: "#B8C4CC",
   label: "#C9D2D8",
   text: "#E8F1FA",
@@ -94,10 +94,10 @@ const interaction = Object.freeze({
 
 /** Calm redesign (calm-v1) palette, wave accents since 2026-10-26. Colour carries meaning only: text = normal, order = my PAPER order (pink, as in the Now wave), attention = amber, loss = red/halt. */
 export const calmPalette = Object.freeze({
-  ground: "#05080D",
-  line: "#18212B",
+  ground: "#141414",
+  line: "#262626",
   text: "#E8F0F2",
-  muted: "#A2ADB8",
+  muted: "#A6A6A6",
   order: "#FF7AC8",
   attention: "#FFC266",
   loss: "#FF5C5C",
@@ -116,6 +116,19 @@ export const latticePalette = Object.freeze({
   fill: "#7CE3B0",
 });
 
+/** Dot sphere (구체B, owner 2026-12-12): lime is the market-tick colour, aqua the leading edge of its wave, white the rim and tail. Ice stays the decision colour, pink the order colour and mint (latticePalette.fill) the fill colour. */
+export const spherePalette = Object.freeze({
+  lime: "#C4F54A",
+  aqua: "#78EBEB",
+  white: "#F4F4F2",
+  dotFront: "#EDF2F5",
+  /** Dark glyph and label on the white selected pill of the bottom menu (구체B, doc §8). */
+  ink: "#0A0E13",
+  /** Bottom menu bar (구체B mock): a nearly opaque dark bar with one hairline, no blur and no glass edge. */
+  navBar: "rgba(14,14,14,0.96)",
+  navLine: "#2A2A2A",
+} as const);
+
 export const wavePalette = Object.freeze({
   // UI v8 lattice language (owner 2026-11-27: "구체에 따라 모든 디자인을 리뉴얼"): the former blue/cyan/violet light is retuned to the
   // sphere's ice tones; pink stays only for my PAPER orders.
@@ -132,7 +145,7 @@ export const wavePalette = Object.freeze({
 /** Island palette (owner-approved island design 2026-10-28; NUSA means "island"): since UI v8 white to ice blue on near-black (key names kept), soft white/pink/blue summit glow. */
 export const islandPalette = Object.freeze({
   // UI v8: retuned to the lattice ice tones (the stopped islands on 선물 read as the same family as the sphere).
-  ground: "#05080D",
+  ground: "#141414",
   violet: "#FFFFFF",
   blue: "#8FD3F2",
   cyan: "#BFE9FF",
@@ -150,8 +163,8 @@ export const islandPalette = Object.freeze({
  */
 export const aiIslandPalette = Object.freeze({
   // UI v8 lattice language: the same deep ground and faint grid, but the light is the sphere's ice white and pale blue (no violet).
-  ground: "#05080D",
-  groundGlow: "#0B1520",
+  ground: "#141414",
+  groundGlow: "#1C1C1C",
   /** UI v10: a soft ice aurora behind the corner sphere and a cool wash from the lower left, so the dark ground has depth. */
   aurora: "rgba(143,211,242,0.16)",
   auroraLow: "rgba(162,173,184,0.07)",
@@ -161,6 +174,13 @@ export const aiIslandPalette = Object.freeze({
   glowAmber: "rgba(255,194,102,0.16)",
   glowRed: "rgba(255,92,92,0.18)",
   glowNeutral: "rgba(162,173,184,0.08)",
+  /** Horizon glow (owner 2026-12-15: the whole UI follows the new sphere reference, so the ground is a deep indigo-black and the glow a faint ice arc); it takes the state colour (grey unknown, mint healthy, amber attention, red halted). */
+  horizonNeutral: "rgba(143,211,242,0.12)",
+  horizonMint: "rgba(124,227,176,0.10)",
+  horizonAmber: "rgba(255,194,102,0.14)",
+  /** Scattered cyan specks on the ground (reference image): sparse, tiny, no meaning. */
+  speck: "rgba(143,211,242,0.35)",
+  horizonRed: "rgba(255,92,92,0.14)",
   glass: "rgba(244,248,251,0.035)",
   glassEdge: "rgba(191,233,255,0.10)",
   /** Glass cards (owner 2026-12-08): the lit top edge and a faint sheen over the upper part of a card. */
@@ -201,7 +221,7 @@ export const aiIslandPalette = Object.freeze({
   chipEdge: "rgba(191,233,255,0.26)",
   idleFill: "rgba(162,173,184,0.08)",
   idleEdge: "rgba(162,173,184,0.26)",
-  label: "#8A97A4",
+  label: "#95A2AE",
   traceIdle: "rgba(162,173,184,0.22)",
 } as const);
 
@@ -218,11 +238,11 @@ export const aiIslandMotion = Object.freeze({
 /** Aura palette (Learning tab): near-black ground with the lattice ice light and grain (UI v8) (was green until 2026-10-26). Presentation only. */
 export const auraPalette = Object.freeze({
   // UI v8 lattice language: Lab ground and light follow the sphere (ice, not violet).
-  ground: "#05080D",
+  ground: "#141414",
   card: "#0A1017",
   text: "#E8F0F2",
-  muted: "#A2ADB8",
-  deep: "#0B1520",
+  muted: "#A6A6A6",
+  deep: "#1C1C1C",
   mid: "#27455A",
   bright: "#8FD3F2",
   neon: "#BFE9FF",

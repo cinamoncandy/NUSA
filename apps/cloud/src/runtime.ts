@@ -1,3 +1,5 @@
+import { healthControlStateOf, type HealthControlState } from "./healthControlState";
+import { createPaperControlOverlay } from "./paperControlOverlay";
 import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
 import { buildMobileDashboardResponse } from "./mobileDashboardApi";
@@ -9,7 +11,10 @@ import { SqliteDatabase, SqliteEvolutionLearningLedger } from "../../../packages
 import { DurableCloudDashboardStateProvider } from "./durableCloudDashboardStateProvider";
 import { SqliteCloudDashboardSnapshotRepository, type CloudDashboardSnapshotRepository } from "./cloudDashboardSnapshotRepository";
 import { readResearchExperimentSettings } from "./researchExperimentComposition";
-import { createEventLoopStallMonitor } from "./eventLoopStallMonitor";
+import { createProcessPauseObserver } from "./processPauseObserver";
+import { createStartupCpuProfiler } from "./startupCpuProfiler";
+import { createHostIoPressureReader } from "./hostIoPressure";
+import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
 import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
@@ -26,6 +31,7 @@ import { readPreviousRuntimeFailure, recordRuntimeFailure } from "./runtimeFailu
 import { paperExecutionObservedAt } from "./paperExecutionObservation";
 import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudReadinessSnapshot } from "./server";
 import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
+import { MarketStructureRefresher, MarketStructureTickerStore } from "./marketStructureTicker";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
@@ -160,7 +166,7 @@ export interface CloudRuntimeResearchAutomationLike {
   collectionProgress?(): { readonly market: string; readonly candleCount: number; readonly requiredCandles: number; readonly firstCloseMs?: number; readonly lastCloseMs?: number; readonly observedAt: number } | null;
   experimentTicks?(): { readonly lastTickAt: number; readonly lastStatus: string; readonly ticks: number; readonly sessionsStarted: number; readonly counts: Readonly<Record<string, number>> } | null;
   /** Fixed, display-only label for an instrumented expensive operation. */
-  currentHeavyWorkName?(): "RESEARCH_MANIFEST_BUILD" | null;
+  currentHeavyWorkName?(): EventLoopWorkName | null;
 }
 export type CloudRuntimeMarketDataClientFactory = (markets: readonly string[], onTicker: (ticker: UpbitTicker) => void, onConnectionState: (state: string) => void, onOrderBook?: (orderBook: UpbitOrderBook) => void, onTrade?: (trade: UpbitTrade) => void) => CloudRuntimeMarketDataClientLike;
 export type CloudRuntimeShadowObservabilityProvider = (principal: DashboardPrincipal) => ShadowObservabilitySnapshot;
@@ -317,6 +323,7 @@ export interface CloudRuntimeOptions {
   readonly researchRollingHoldout?: Parameters<typeof startCloudRuntime>[22];
   /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
   readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
+  readonly eventLoopWorkTracker?: EventLoopWorkTracker;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
@@ -346,6 +353,7 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.deferResearchRecovery,
     options.researchRollingHoldout,
     options.tradePermissionAuthority,
+    options.eventLoopWorkTracker,
   );
 }
 
@@ -380,7 +388,8 @@ export function startCloudRuntime(
   /** Display-only SHADOW rolling-holdout summaries keyed by bar length; empty or null unless the mode is SHADOW. */
   researchRollingHoldout?: () => Readonly<Record<string, object>> | null,
   /** Canonical TradePermission source for strategy orders (#3108); the default has no permit, so no strategy order is created. */
-  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY
+  tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY,
+  eventLoopWorkTracker?: EventLoopWorkTracker
 ): CloudRuntimeHandle {
   const config = readCloudRuntimeConfig(env);
   const paperSupervisor = readPaperRuntimeSupervisorProjection(env);
@@ -468,6 +477,12 @@ export function startCloudRuntime(
       return { loopVerdict: Object.freeze({ verdict: v.verdict, firstBrokenTransition: v.firstBrokenTransition, firstBrokenCode: v.firstBrokenCode, cycleWaitingFor: v.cycleWaitingFor }) };
     } catch { return {}; }
   };
+  // Display only: the same verdict on its own. learningFunnel (which also carries it) is left out whenever the closed-learning loop has no ledger,
+  // which is exactly when the app most needs to say why (for example the order path is off), so the verdict is sent independently of it.
+  const learningLoopVerdictHeartbeat = (): { learningLoopVerdict?: PersonalPaperLearningLoopVerdict } => {
+    const { loopVerdict } = loopVerdictForApp();
+    return loopVerdict === undefined ? {} : { learningLoopVerdict: loopVerdict };
+  };
   // Display only: the Research funnel from the closed-learning loop status (meta-learning ledger). Integers only; a failing read is ignored.
   const learningFunnelHeartbeat = (): { learningFunnel?: PersonalPaperLearningFunnel } => {
     try {
@@ -535,7 +550,7 @@ export function startCloudRuntime(
     const research = researchProgress != null
       ? { researchCollection: researchProgress }
       : { researchCollectionState: researchSettings?.status === "DISABLED" ? "DISABLED" as const : researchSettings?.status === "INVALID" ? "INVALID" as const : "UNAVAILABLE" as const };
-    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
+    return Object.freeze({ ...heartbeat, ...paper, ...feed, ...research, ...learningFunnelHeartbeat(), ...learningLoopVerdictHeartbeat(), ...learningLoopHeartbeat(), ...orderBookStudyHeartbeat(), ...studyScheduleHeartbeat() });
   };
   const tokenVerifier = createSharedSecretTokenVerifier(config.dashboardToken, env);
   const durableRepository = snapshotRepository ?? (env.NUSA_CLOUD_STATE_DB_PATH === undefined ? undefined : createSnapshotRepository(config.cloudStateDbPath));
@@ -588,6 +603,15 @@ export function startCloudRuntime(
     })
     : undefined;
   const effectiveProvider = durableRepository == null ? stateProvider : new DurableCloudDashboardStateProvider(stateProvider, durableRepository, env.NUSA_SOURCE_COMMIT?.trim() || "unknown", env.NUSA_CLOUD_SOURCE_VERSION?.trim() || "unknown");
+  // Apply control only to consumers. Market hydration and snapshot persistence remain PAPER-only.
+  const managedControl = env.NUSA_REQUIRE_RUN_MODE !== undefined || env.NUSA_RUN_MODE !== undefined;
+  const applyControl = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
+    ? createPaperControlOverlay(durableRepository.database(), managedControl ? "required" : "legacy") : undefined;
+  const readControlled = (principal: DashboardPrincipal) => {
+    const state = effectiveProvider.read(principal);
+    if (state && managedControl && !applyControl) return undefined;
+    return state && applyControl ? applyControl(state) : state;
+  };
   const recovered = durableRepository != null && effectiveProvider instanceof DurableCloudDashboardStateProvider && effectiveProvider.recover();
   const durableAuthDatabase = durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? durableRepository.database() : undefined;
   const loadEvolutionLearning = durableAuthDatabase == null
@@ -648,11 +672,11 @@ export function startCloudRuntime(
       configured: effectivePaperLoop != null,
       publicMarketDataEnabled: config.upbitPublicDataEnabled,
       connectionState: marketConnectionState,
-      state: effectiveProvider.read(operatorPrincipal),
+      state: readControlled(operatorPrincipal),
       heartbeat: readHeartbeat(),
     }, Date.now())),
     runtimeSafety: liveReadinessSourceReaders?.runtimeSafety ?? (() => readCloudRuntimeSafety({
-      state: effectiveProvider.read(operatorPrincipal),
+      state: readControlled(operatorPrincipal),
       connectionState: marketConnectionState,
     })),
     shadowReplay: liveReadinessSourceReaders?.shadowReplay ?? (shadowObservabilityProvider == null ? undefined : (() => {
@@ -760,7 +784,7 @@ export function startCloudRuntime(
     retainObservation(observations, observation); safeHydrate([...observations.values()]);
     const researchTick = { market: ticker.code, price: ticker.trade_price, observedAt: ticker.trade_timestamp, now };
     if (!researchRecoveryFailClosed) { try { effectiveResearchRuntime?.onMarketData(researchTick); } catch { /* isolated */ } }
-    const state = effectiveProvider.read({ userId: "operator", scopes: ["dashboard:read"] });
+    const state = readControlled(operatorPrincipal);
     if (state != null) {
       // Hydration samples its own clock while producing decision.decidedAt. Re-sample only after
       // hydration so PAPER fills cannot predate the exact challenger decision they persist. Any
@@ -913,14 +937,27 @@ export function startCloudRuntime(
   futuresCollector?.start();
   const heartbeatTimer = setInterval(() => { heartbeat.lastHeartbeatAt = Date.now(); }, 2_000);
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
+  const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
-    currentWorkName: () => researchAutomation?.currentHeavyWorkName?.() ?? null,
+    hostIoPressureMs: createHostIoPressureReader(),
+    processCpuMs: () => { const usage = process.cpuUsage(); return Math.round((usage.user + usage.system) / 1000); },
+    currentWorkName: () => workTracker.currentWorkName() ?? researchAutomation?.currentHeavyWorkName?.() ?? null,
+    takeSynchronousWorkSample: () => workTracker.takeSynchronousWorkSample(),
     onStall: (stall) => {
-      // The label is a fixed code; never log candle contents, market identifiers or exception details here.
+      // workName is direct synchronous attribution; activeWorkName is correlation only. Both are fixed codes; never log market data here.
       console.warn(JSON.stringify({ event: "NUSA_EVENT_LOOP_STALL", ...stall }));
     },
   });
   stallMonitor.start();
+  // Display only: GC pauses and heap size, to tell a process-wide pause from a slow call (observation, no behaviour).
+  const processPauseObserver = createProcessPauseObserver();
+  processPauseObserver.start();
+  // Display only: a bounded CPU profile of the first minutes after start, summarised into one log line, to find the code behind the unlabelled restart stalls.
+  const startupCpuProfiler = createStartupCpuProfiler({
+    onSummary: (summary) => { console.warn(JSON.stringify({ event: "NUSA_STARTUP_CPU_PROFILE", ...summary })); },
+    onUnavailable: () => { console.warn(JSON.stringify({ event: "NUSA_STARTUP_CPU_PROFILE_UNAVAILABLE" })); },
+  });
+  if (process.env.NUSA_STARTUP_CPU_PROFILE !== "off") startupCpuProfiler.start();
   // Display only: the same research collection status the app reads, as a code and two counts for /health.
   // Today's losing sells per strategy family, recomputed at most every 30 s so /health stays cheap. Display only.
   let lossAttributionCache: PaperLossAttribution | null = null;
@@ -945,7 +982,14 @@ export function startCloudRuntime(
   const tradeTickCoverageLiveness = () => { try { const value = tradeTickCoverageWatch?.snapshot(); return value == null ? {} : { tradeTickCoverage: value }; } catch { return {}; } };
   const futuresCollectorLiveness = () => { try { return futuresCollector == null ? {} : { futuresCollector: futuresCollector.status() }; } catch { return {}; } };
   const orderBookCollectorLiveness = () => { try { return orderBookCollector == null ? {} : { orderBookCollector: orderBookCollector.status() }; } catch { return {}; } };
-  const closedLearningLiveness = () => { let status = null; try { status = closedLearningStatus?.() ?? null; } catch { status = null; } return status == null ? {} : { closedLearningLoop: status }; };
+  // Display only. The full section stays withdrawn when there is nothing to report; the state says WHY (never wired, wired but no observation yet, or reporting)
+  // so that an absent section is no longer ambiguous. No count is invented: a missing status publishes no zero.
+  const closedLearningLiveness = () => {
+    let status = null; let failed = false;
+    try { status = closedLearningStatus?.() ?? null; } catch { status = null; failed = true; }
+    const state = closedLearningStatus === undefined ? "NOT_WIRED" : failed ? "READ_FAILED" : status == null ? "NOT_STARTED" : "REPORTING";
+    return { closedLearningLoopState: { state }, ...(status == null ? {} : { closedLearningLoop: status }) };
+  };
   // Display only: the hourly REST gap fill, the only writer of the research candle series head.
   const researchGapFillLiveness = () => { let gap = null; try { gap = researchAutomation?.gapFill?.() ?? null; } catch { gap = null; } return gap == null ? {} : { researchGapFill: gap }; };
   const researchExperimentLiveness = () => { let ticks = null; try { ticks = researchAutomation?.experimentTicks?.() ?? null; } catch { ticks = null; } return ticks == null ? {} : { researchExperimentTicks: ticks }; };
@@ -960,7 +1004,7 @@ export function startCloudRuntime(
   heartbeatTimer.unref?.();
 
   const loadPaperOperations = (principal: DashboardPrincipal): PersonalPaperOperationsSnapshot => {
-    const input = effectiveProvider.read(principal);
+    const input = readControlled(principal);
     if (input === undefined) throw new Error("dashboard state is not ready");
     const dashboard = buildMobileDashboardResponse(input);
     const paperSnapshot = effectivePaperLoop?.snapshot();
@@ -1015,7 +1059,7 @@ export function startCloudRuntime(
   };
 
   const submitPaperOrder = (principal: DashboardPrincipal, command: PersonalPaperOrderCommand): PersonalPaperOrderCommandResult => {
-    const input = effectiveProvider.read(principal);
+    const input = readControlled(principal);
     if (input === undefined || effectivePaperLoop == null) return Object.freeze({ schemaVersion: 1, status: "BLOCKED", reason: "PAPER_RUNTIME_UNAVAILABLE", liveAuthority: "NONE", productionMutationAllowed: false });
     const dashboard = buildMobileDashboardResponse(input);
     const market = latestTickers.get(command.market);
@@ -1036,6 +1080,9 @@ export function startCloudRuntime(
     return Object.freeze({ schemaVersion: 1, status, ...(result.reason ? { reason: result.reason } : {}), ...(order ? { order } : {}), ...(status === "FILLED" ? { snapshot } : {}), liveAuthority: "NONE", productionMutationAllowed: false });
   };
 
+  // Optional and OFF by default: one public GET per minute for the screen-only market structure projection. Read-only, no authority.
+  const marketStructureStore = env.NUSA_MARKET_STRUCTURE === "1" ? new MarketStructureTickerStore() : undefined;
+  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore, undefined, undefined, undefined, workTracker);
   const handle = startCloudDashboardServer({
     port: config.port,
     // The PAPER loop runs off a persistent ticker subscription, so its liveness is only visible
@@ -1061,7 +1108,11 @@ export function startCloudRuntime(
       ...(heartbeat.lastPaperDecisionOutcome === null ? {} : { lastPaperDecisionOutcome: heartbeat.lastPaperDecisionOutcome }),
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
+      ...(marketStructureRefresher === undefined || marketStructureStore === undefined ? {} : { marketStructureRefresh: Object.freeze({ ...marketStructureRefresher.diagnostics(), lastSuccessAt: marketStructureStore.asOfMs() ?? null }) }),
+      ...(((): { controlState?: HealthControlState } => { try { const c = healthControlStateOf(readControlled(operatorPrincipal), applyControl?.lastUnverifiableStage()); return c === undefined ? {} : { controlState: c }; } catch { return {}; } })()),
       ...stallMonitor.snapshot(),
+      eventLoopWorkTimings: workTracker.workTimings(),
+      processPause: processPauseObserver.snapshot(),
       ...researchLiveness(),
       paperFunnel: mergeFunnelSnapshots(paperLearningRecorder.funnelSnapshot(), orderIntentReasonCounters.snapshot()),
       ...lossSessionLiveness(),
@@ -1091,7 +1142,7 @@ export function startCloudRuntime(
     ...(mobileSessionService == null ? {} : { mobileSessionService }),
     ...(ownerDeviceCredentialService == null ? {} : { ownerDeviceCredentialService }),
     readiness: () => buildCloudRuntimeReadiness(durableRepository, effectiveProvider),
-    loadDashboard: (principal) => { const input = effectiveProvider.read(principal); if (input === undefined) throw new Error("dashboard state is not ready"); return buildMobileDashboardResponse(input); },
+    loadDashboard: (principal) => { const input = readControlled(principal); if (input === undefined) throw new Error("dashboard state is not ready"); return buildMobileDashboardResponse(input); },
     loadPaperOperations,
     ...(shadowObservabilityProvider == null ? {} : { loadShadowOperations: shadowObservabilityProvider }),
     ...(realReadOnlyObservabilityProvider == null ? {} : { loadRealReadOnlyOperations: (principal: DashboardPrincipal) => realReadOnlyObservabilityProvider(principal, realReadOnlyEventRecorder.replay()) }),
@@ -1099,12 +1150,14 @@ export function startCloudRuntime(
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
     loadAlphaLabStatus: loadAlphaLabStatusFromRepository,
+    ...(marketStructureStore == null ? {} : { loadMarketStructure: () => marketStructureStore.snapshot() }),
     submitPaperOrder,
     investmentAllocationSettings
   });
   process.stdout.write(`[cloud-runtime] listening on ${handle.host}:${handle.port}\n`);
   // Display only: evaluate the learning-pipeline alarm once a minute even when nobody reads /health.
   const pipelineAlarmTimer = setInterval(() => { handle.observeLearningPipeline(); }, 60_000);
+  marketStructureRefresher?.start();
   pipelineAlarmTimer.unref?.();
   // Display only, off unless the server owner sets NUSA_HEALTH_EXPORT_URL and a write-only NUSA_HEALTH_EXPORT_TOKEN:
   // appends this process's own public /health (nothing more) to an external append-only store. Never read back.
@@ -1140,7 +1193,7 @@ export function startCloudRuntime(
     inspectPaperRealizedPeriodForMixedBinding: (periodId) => requirePaperRealizedPeriodProducer().inspectOpenPeriodForMixedBinding(periodId),
     nextPaperRealizedPeriodIndex: () => requirePaperRealizedPeriodProducer().nextPeriodIndex(),
     listPaperRealizedPeriods: () => requirePaperRealizedPeriodProducer().listRealizedPeriods(),
-    stop: async () => { try { clearInterval(pipelineAlarmTimer); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
+    stop: async () => { try { clearInterval(pipelineAlarmTimer); marketStructureRefresher?.stop(); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
   };
 }
 
@@ -1164,7 +1217,8 @@ export function registerGracefulShutdown(handle: CloudDashboardServerHandle, exi
 function main(): void {
   const config = readCloudRuntimeConfig(process.env);
   const snapshot = createSnapshotRepository(config.cloudStateDbPath);
-  const research = composeResearchExperiments({ env: process.env, database: snapshot.database() });
+  const eventLoopWorkTracker = createEventLoopWorkTracker();
+  const research = composeResearchExperiments({ env: process.env, database: snapshot.database(), eventLoopWorkTracker });
   research?.start();
   const researchAutomation: CloudRuntimeResearchAutomationLike | undefined = research == null ? undefined : {
     onMarketData: (_tick) => research.orchestrator.onMarketData(),
@@ -1175,7 +1229,7 @@ function main(): void {
     experimentTicks: () => research.orchestrator.experimentTicks(),
     currentHeavyWorkName: () => research.currentHeavyWorkName(),
   };
-  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, aiRuntime: createCloudAiRuntime(process.env) });
+  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, eventLoopWorkTracker, aiRuntime: createCloudAiRuntime(process.env) });
   registerGracefulShutdown(handle);
 }
 if (require.main === module) main();

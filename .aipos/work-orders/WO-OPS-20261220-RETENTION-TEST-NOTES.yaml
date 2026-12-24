@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261220-RETENTION-TEST-NOTES
+title: "Tests and measurements for the two non-blocking notes of the independent review of the restart-stall fixes"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20: Codex independently reviewed PRs 3627, 3628 and 3629 (PASS_WITH_NOTES, no functional defect, case stays PENDING). Address the notes with evidence."
+evidence:
+  note_3628: "The retention test title claimed interval isolation but both inserts used one interval; add the same market with a different interval, and a reopen with a changed retention value."
+  note_3627: "summarizeCpuProfile runs synchronously after the profiler stops; a 20-minute profile at 5 ms holds about 240,000 samples. Measured: 152 to 215 ms for 240,000 samples over 6,000 nodes (three runs, local). On the host the stall counter showed no stall of 1 s or more at the end of the profile window in 5 observed processes (restarts at 11:23, 19:59 and 23:12 UTC on 2026-12-18; 03:47 and 05:28 UTC on 2026-12-19 counted by the 1-stall readings taken after each window ended)."
+scope:
+  - tests/research-candle-retention.test.js
+change: "Two characterization tests: (1) the same market keeps separate retention per interval (1-minute cut to its newest 4, the 5-minute series with 3 rows untouched, then 5-minute grows to its own limit without touching the 1-minute rows); (2) reopening with a smaller limit trims at the next write and deletes nothing on reopen, reopening with a larger limit deletes nothing and does not restore rows. No production code changed."
+verification: "tests/research-candle-retention.test.js 7 pass. The profile-summary cost is measured, not changed; the case independentVerification stays PENDING (host profiler overhead and the six-hour and 24-hour normal-uptime readings are the open items, as Codex recorded)."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Tests only."

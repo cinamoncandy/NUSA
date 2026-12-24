@@ -1,0 +1,12 @@
+schema_version: 1
+id: WO-OPS-20261217-DIAGNOSE-STALL-EVENTS
+title: "Read-only host diagnose: summarise the event-loop stall events of the last 90 minutes"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: find the remaining stall cause and compare before and after."
+evidence:
+  measured_after_fix: "Release d40a3890, 28 minutes up: 103 stalls, max 5,179 ms, all UNATTRIBUTED, GC max 37 ms (so not GC), no labelled call over 123 ms. The diagnose shows only the last 40 log lines, which is not enough to tell whether the 103 stalls are periodic (tied to the collection and gap-fill cycle) or random (the VM or the disk)."
+scope:
+  - .github/workflows/paper-host-diagnose.yml
+change: "One more step line in the existing read-only annotation step: the NUSA_EVENT_LOOP_STALL log lines of the last 90 minutes are summarised by a small node script into total, total seconds, counts by size (1-2 s, 2-5 s, 5 s+), counts by work label, counts per 10 minutes (UTC), the median gap between stalls, and the 12 longest as time|ms|label. Fixed codes and whole numbers only; nothing else from the log is printed. No host command, restart, release or mutation; the workflow stays read-only and the same dispatch inputs."
+verification: "The embedded script was run on synthetic stall lines and on empty input; the workflow YAML parses. The real result appears on the next health_only dispatch."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only diagnosis output. Independent validation is not claimed."

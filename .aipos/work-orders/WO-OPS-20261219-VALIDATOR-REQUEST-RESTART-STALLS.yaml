@@ -1,0 +1,14 @@
+schema_version: 1
+id: WO-OPS-20261219-VALIDATOR-REQUEST-RESTART-STALLS
+title: "Record: independent verification request for the restart stall fix, and a correction to the case finding"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-19 follow-up from the general lead: request an independent Validator check and keep PENDING until it is done; compare 6 h and 24 h readings; separate the 76 stalls during the release backup."
+evidence:
+  measured: "The 76 stalls of 2026-12-18 22:50 to 23:10 UTC all fall inside the backup job of release run 50405957756 (started 22:57:25, ended 23:11:43 UTC); 71 of 77 measured stalls had I/O wait of at least half the stall, CPU use was 160 to 313 ms against 2.3 to 3.2 s, longest 3.2 s. Outside release windows the new process had 1 stall in 75 minutes."
+scope:
+  - .aipos/handoffs/2026-12-19-validator-request-restart-stalls.md
+  - .aipos/nexus/registry.yaml
+change: "Adds the request for a non-author verifier (what to check, how, which runs; claims the author did not verify). Corrects the case finding, which mixed two processes (78 stalls in 14 min at release 9e99bbca and 115 in 22.8 min at release 4d4f952c). independentVerification stays PENDING. Documents only; no runtime, helper or workflow change."
+acceptance: "A verifier other than claude records PASSED or FAILED with a reference, or the case stays PENDING."
+verification: "registry validate ok; export regenerated; AIPOS validators run."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only."

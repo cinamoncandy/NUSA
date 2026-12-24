@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-DESIGN-20261221-DOC-RESET-ICON-STATUS
+title: "Design docs: correct the Upbit accumulated-value reset time, record the app icon and the implementation status"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 다음 (the pending documentation items: the app icon line and the reset-time correction)."
+evidence:
+  measured: "The official Upbit ticker reference states acc_trade_price as 누적 거래 금액 (UTC 0시 기준), fetched from docs.upbit.com on 2026-12-21. UTC 0 is 09:00 in Korea. The market structure design doc had said Korean midnight. The ticker store code already says since the exchange UTC day start and drops negative deltas."
+  hypothesis: "Fixing the wording keeps a later reader from adding a wrong Korean-midnight special case; recording the icon and the merged items keeps the handoff true."
+scope:
+  - docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md
+  - docs/design/NUSA_DESIGN_V13_HANDOFF.md
+change: "Design doc: the accumulated value resets at UTC 0 (Korea 09:00), not Korean midnight; Korean midnight is only when the five display markets are picked once a day. The unmeasured list now names the reset moment as never observed on the host. Handoff doc: new section F with the app icon spec and a status list of what is merged and what is not done or not measured."
+verification: "Documentation only. The reset claim comes from the vendor reference, not from watching the host cross 09:00 KST. No code, test or behaviour changed; node scripts/validate-aipos-yaml.js passes."
+prediction: "Not applicable (documentation)."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation only."

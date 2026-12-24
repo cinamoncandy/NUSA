@@ -1,0 +1,256 @@
+schema_version: 1
+# NEXUS Memory and Skill Registry. VERIFIED needs evidence files that exist and a proof (test or command). Dreaming output stays CANDIDATE.
+entries:
+  - id: release-source-sha-from-log
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [release, host, sha]
+    trigger: "Reporting whether a host release run received the intended SOURCE_SHA"
+    guidance: "Read the SOURCE_SHA env line from the Build job log. The run head_sha is only the workflow ref and says nothing about the input. Run scripts/nexus-release-check.js right after the owner dispatches."
+    evidence:
+      - { path: scripts/nexus-release-check.js, pr: 3595 }
+      - { path: tests/nexus-release-check.test.js }
+    proof: "node --test tests/nexus-release-check.test.js"
+  - id: windows-ci-avoid-many-spawns
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [ci, windows, tests, git]
+    trigger: "Writing tests that spawn git or node many times"
+    guidance: "Windows shards time out on many spawns. Make the CLI function injectable (root, git) and test in-process; keep one real-process test and skip it on win32; pin core.autocrlf false in git fixtures."
+    evidence:
+      - { path: tests/nexus-run.test.js, pr: 3593 }
+      - { path: scripts/nexus-run.js }
+    proof: "node --test tests/nexus-run.test.js"
+  - id: advisory-pin-via-workspace-override
+    kind: SKILL
+    status: VERIFIED
+    origin: MANUAL
+    tags: [security, advisory, pnpm, vite]
+    trigger: "Security gate fails on a newly published dependency advisory"
+    guidance: "Look up the fixed version (npm advisories bulk API, npm view). Change the existing pin in pnpm-workspace.yaml overrides (do not add a second override), run pnpm install --lockfile-only, confirm the lockfile diff touches only that package, open a separate PR. Never add an owner exception or loosen the gate."
+    evidence:
+      - { path: pnpm-workspace.yaml, pr: 3594 }
+      - { path: .aipos/work-orders/WO-OPS-20261217-VITE-7-3-8-ADVISORY-1253287.yaml }
+    proof: "CI job validation (pnpm run security:gate) passed on PR 3594"
+  - id: measure-with-labels-before-optimizing
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [performance, event-loop, measurement]
+    trigger: "A stall or slowdown has no proven cause"
+    guidance: "Add a work label and measure before changing behavior. A proposed slice change (PR 3586) was dropped because the label showed a 7 ms maximum; the receipt check and trim cadence fixes were kept because their labels showed the cost (22x lower after the trim change)."
+    evidence:
+      - { path: .aipos/work-orders/WO-OPS-20261216-MICROSTRUCTURE-TRIM-CADENCE.yaml, pr: 3590 }
+      - { path: .aipos/work-orders/WO-OPS-20261216-GAPFILL-READ-LABELS.yaml, pr: 3587 }
+    proof: "Host /health eventLoopWorkTimings before and after release b9ab119b (recorded in the work order)"
+  - id: sealed-records-fail-closed
+    kind: SKILL
+    status: VERIFIED
+    origin: MANUAL
+    tags: [state, checkpoint, seal, resume]
+    trigger: "Persisting state that a later run, another agent or another machine will trust"
+    guidance: "Seal the record with a SHA-256 over canonical JSON, reject unknown keys, check HEAD, scope content, age and lease before resuming, and refuse to overwrite a newer or diverged copy. See scripts/lib/nexus-run.js and nexus-budget.js for the pattern."
+    evidence:
+      - { path: scripts/lib/nexus-run.js, pr: 3593 }
+      - { path: scripts/lib/nexus-budget.js, pr: 3599 }
+    proof: "node --test tests/nexus-run.test.js tests/nexus-budget.test.js"
+  - id: ready-only-after-current-head-ci
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [ci, ready, github, race, audit]
+    trigger: "Marking a PR Ready right after its last check finishes, or starting a watcher right after a push"
+    guidance: "Two races. (1) After a push GitHub may return the old head for seconds: confirm the PR head equals the pushed SHA (PR 3598). (2) Ready is answered only if exactly one completed CI run is listed for the head; too early gives NOOP github-executor-ready-ci-replay-unresolved and no audit (PR 3612 waited 40 min). Wait until the completed CI run is listed, then Ready. Recover by draft toggle and Ready again, never an empty commit."
+    evidence:
+      - { path: apps/autopilot/src/githubCanonicalPrCiResolver.ts }
+      - { path: apps/autopilot/src/index.test.ts }
+    proof: "node --test dist/apps/autopilot/src/index.test.js (ready replay unresolved case); PR 3612 bridge log executorReason, then audit run 12:50 UTC after the re-delivered Ready"
+  - id: own-scope-edits-need-recorded-rebase
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [nexus, resume, scope, flow]
+    trigger: "A guarded NEXUS run refuses a step with SCOPE_CHANGED or HEAD_MISMATCH after you edited or committed your own work"
+    guidance: "That is the resume gate working: it cannot tell your edit from someone else's. Run nexus flow rebase --run <id> --reason <why>; it is recorded in the run record and refused while a step is IN_PROGRESS. Never loosen the gate for a handoff receiver."
+    evidence:
+      - { path: scripts/lib/nexus-run.js }
+      - { path: tests/nexus-flow.test.js }
+    proof: "node --test tests/nexus-flow.test.js tests/nexus-run.test.js"
+  - id: case-manifest-latest-full-table-scan
+    kind: CASE
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [case, event-loop, manifest, storage, performance]
+    trigger: "A sync read path gets slower as stored rows accumulate, or event-loop stalls have no labelled cause"
+    guidance: "Label first, reject candidates one at a time with measured calls and max times, then fix the one site whose over-1-second count equals the number of builds. Never load or hash a whole table on a synchronous path."
+    cycle:
+      finding: "Event-loop stalls about 276 per hour, max 18.8 s, 89 percent with no work label (/health, 2026-12-17, release 641be049)."
+      cause: "SqliteResearchDatasetManifestStore.latest() loaded every stored manifest and hashed each newer row until the first match; MANIFEST_META_READ was 167.8 s in 25 min with 18 reads over 1 s, one per build."
+      hypothesis: "Seven candidate sites (derive, receipt list, receipt verify, base slice read, bar read, validate read, series stats) were each rejected by their own label; the 18 slow reads matched 18 builds."
+      change: "PR 3615: latest() takes one candidate row at a time (instr on market and interval) and fingerprint-verifies only that row; no schema change."
+      result: "Same 25 min window: manifest lookup 167.8 s to 0.107 s; max stall 18.76 s to 5.18 s. Long-uptime run: manifest lookup 1.9 s in 8 h; GC max pause 63 ms. The /health cumulative stall snapshots conflict (103 at about 27 min versus a claim of 104 by 15 min), so the long-uptime stall rate is unverified."
+      independentVerification: PENDING
+      followUp: "About 100 stalls in the first 15 minutes after a restart remain (max 5.18 s, no work label, not GC); one OBSERVATION_WRITE of 4.5 s was seen. Both are restart or rare events; the restart stalls were later traced and fixed (case-candle-retention-delete-restart-stalls). The same rule applies to any other read that scans a growing table."
+    ko:
+      title: "서버 멈춤: 매니페스트 조회가 전체 표를 읽던 문제"
+      finding: "서버가 시간당 약 276번, 최대 18.8초 멈췄고 89%는 원인 이름표가 없었어요."
+      cause: "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요."
+      hypothesis: "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요."
+      change: "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요."
+      result: "같은 25분 기준 매니페스트 조회 167.8초 → 0.107초. 8시간 실행 조회는 1.9초였고 GC 최대 정지는 63ms예요. 장시간 정지 횟수는 누적 측정값이 서로 맞지 않아 아직 확인되지 않았어요."
+      followUp: "누적 정지 횟수 관측값의 불일치를 먼저 해결한 뒤 다시 측정해요."
+    evidence:
+      - { path: packages/storage/src/researchDatasetManifest.ts, pr: 3615 }
+      - { path: tests/research-manifest-latest.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261217-MANIFEST-LATEST-LOOKUP.yaml }
+      - { path: .aipos/nexus/measurements.jsonl }
+    proof: "node -r ./tests/register-dist.cjs --test tests/research-manifest-latest.test.js; production before and after from /health eventLoopWorkTimings (runs 50075488862 and 50099958998)"
+  - id: case-candle-retention-delete-restart-stalls
+    kind: CASE
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [case, event-loop, sqlite, retention, restart, profiling]
+    trigger: "Event-loop stalls with no work label that repeat for minutes after every restart, or a bounded-size table trimmed on every write"
+    guidance: "Rule out causes by measurement first (disk by I/O wait, host by process CPU time during the stall), then profile the first minutes after start with the sampling profiler and fix the call it names. Never trim a capped table with NOT IN (SELECT ... LIMIT N) on a write path; find the boundary by one index walk and delete older rows."
+    cycle:
+      finding: "After every restart about 100 stalls of 1 to 5.6 s, every 2 to 5 s for about ten minutes, all UNATTRIBUTED (release 9e99bbca: 78 stalls in 14 min; release 4d4f952c: 115 in 22.8 min)."
+      cause: "Startup CPU profile: 533 s of 657 busy seconds in one SQLite call under backfillMarket and appendWithMaterial. The retention DELETE ... NOT IN (SELECT ... LIMIT 100000) rebuilt a 100,000-row set after each 200-candle page, and the backfill writes every page on each start. The write call also carried no work label."
+      hypothesis: "Disk rejected (I/O wait 4 to 25 ms per stall), host rejected (77 of 77 stalls computing, CPU time equal to the stall), GC rejected (max 54 ms). So unlabelled synchronous code; the profiler then named the call."
+      change: "PR 3627 added a bounded 20-minute startup CPU profile summary (observation only). PR 3628 finds the Nth-newest close time by one index walk and deletes only older rows (same kept set) and labels the backfill write GAP_FILL_WRITE."
+      result: "Host, same 22 min after restart: stalls 115 to 1, longest 5.6 s to 2.3 s; 20-min CPU 657 s to 210 s; SQLite run 533 s to 52 s; backfill 536 s to 90 s. Local 300 pages 15,754 ms to 1,857 ms; live append 44.7 ms to 2.5 ms."
+      independentVerification: PENDING
+      followUp: "24 h reading (same process, 2026-12-20 15:15 UTC): 12 stalls (about 0.5 per hour), longest 3.47 s unlabelled, 9 of them after 10:39 UTC and still unattributed (the diagnose looked back only 90 minutes). The restart burst is gone but the normal rate is not zero; claim no more until the 9 are attributed."
+    ko:
+      title: "재시작 직후 서버 멈춤: 오래된 캔들 정리 쿼리"
+      finding: "재시작마다 약 10분 동안 1~5.6초 멈춤이 100번쯤 났고 모두 원인 이름표가 없었어요."
+      cause: "시작 직후 20분 프로파일에서 CPU 657초 중 533초가 캔들 정리 쿼리 하나에 쓰였어요. 쓸 때마다 10만 행을 다시 계산했어요."
+      hypothesis: "디스크·호스트·GC는 측정으로 모두 아님을 확인했어요. 이름 없는 계산 코드였고 프로파일이 그 호출을 짚었어요."
+      change: "정리 기준 시각을 인덱스로 한 번에 찾아 그보다 오래된 행만 지우게 했어요. 남는 행은 그대로예요."
+      result: "같은 22분 기준 멈춤 115회 → 1회, 최장 5.6초 → 2.3초, CPU 657초 → 210초예요. 수 시간 뒤 정상 가동 정지율은 아직 확인 전이에요."
+      followUp: "같은 프로세스 24시간 읽기: 멈춤 12회(시간당 약 0.5회), 최장 3.47초, 이름표 없음. 10:39 UTC 이후에 9회가 몰려 있고 원인은 아직 몰라요. 재시작 직후 폭주(23분에 115회)는 사라졌지만 정상 가동에서도 0은 아니에요."
+    evidence:
+      - { path: packages/storage/src/researchCandleStore.ts, pr: 3628 }
+      - { path: apps/cloud/src/startupCpuProfiler.ts, pr: 3627 }
+      - { path: tests/research-candle-retention.test.js }
+      - { path: tests/cloud-startup-cpu-profiler.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261218-CANDLE-RETENTION-TRIM.yaml }
+      - { path: .aipos/work-orders/WO-OPS-20261218-STARTUP-CPU-PROFILE.yaml }
+    proof: "node -r ./tests/register-dist.cjs --test tests/research-candle-retention.test.js tests/cloud-startup-cpu-profiler.test.js; production before and after from the startup CPU profile and stall summary (diagnose runs after releases 4d4f952c and 6d88cef1, 2026-12-18)"
+  - id: never-toggle-draft-after-ci-completes
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release-path, audit, delivery, draft, ready]
+    trigger: "A PR head has just finished CI and the release path has not merged it yet, or an audit run failed in its first seconds"
+    guidance: "After the CI of a head completes, an audit run named audit:<pr>:<ci run>:<head> starts by itself within seconds. Do not convert to draft or press Ready then: a draft toggle during the audit fails its re-verify step. Look for that audit run first. Only if none exists after about two minutes, recover with one draft toggle. A new head after an automatic merge of main restarts the wait for that head."
+    evidence:
+      - { path: scripts/lib/nexus-ship.js }
+      - { path: tests/nexus-ship.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261219-NEXUS-SHIP.yaml }
+    proof: "node --test tests/nexus-ship.test.js (replay of PR 3632); audit runs 50425082874 (PR 3632) and 50444329380 (PR 3633) failed at their re-verify step within seconds of a draft toggle and passed on one rerun, adding about 20 minutes each to a median lead time of 11 minutes"
+  - id: release-sha-needs-only-main-ci
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release, delivery, ci, waiting]
+    trigger: "A PR has merged and the owner is waiting for the host release SHA"
+    guidance: "A host release only requires a successful ci.yml run for the exact SHA, which finishes about 8 minutes after the merge. Give the SHA when that run succeeds. Do not wait for the other main checks (Android build, soak, dispatch), which finish 10 to 30 minutes later and are not release inputs. Batch fixes into one release when they are ready within the same hour."
+    evidence:
+      - { path: scripts/nexus-ship.js }
+      - { path: .github/workflows/paper-host-release.yml }
+      - { path: tests/nexus-ship.test.js }
+    proof: "paper-host-release.yml step Require successful exact-source CI checks only ci.yml; ci.yml on main took 7 to 9 minutes (runs 50445254901, 50426239125, 50383847151) while the SHA was given 12 to 17 minutes after it completed"
+  - id: no-merge-while-host-release-runs
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    authoredBy: claude
+    tags: [release, main, merge, host]
+    trigger: "A PAPER Host Release run is queued or in progress and a PR could be marked Ready or merged"
+    guidance: "A host release checks after its backup (about 15 minutes) that protected main is still the released SHA; if anything merged meanwhile it ends as SKIPPED_MAIN_MOVED and the backup is wasted. While a release run is queued or in progress do not mark a PR Ready, recover one, or merge. Hold the PR until the release run completes, then merge, and give the owner the new SHA once ci.yml on main succeeds."
+    evidence:
+      - { path: scripts/lib/nexus-ship.js }
+      - { path: tests/nexus-ship.test.js }
+      - { path: .github/workflows/paper-host-release.yml }
+      - { path: .aipos/work-orders/WO-OPS-20261219-SHIP-RELEASE-FREEZE.yaml }
+    proof: "release run 50460806735 (SHA 5bef8b5f, backup 07:39 to 07:55 UTC) ended DEPLOYMENT_RESULT SKIPPED_MAIN_MOVED because PR 3638 merged at 07:54:29 UTC; node --test tests/nexus-ship.test.js (release-in-progress guard)"
+  - id: absence-needs-a-reason-code
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [health, observability, closed-learning, display]
+    trigger: "A field or section is missing from /health or a readout for days and nobody can say whether it is a bug, a withdrawn value, or intended"
+    guidance: "Do not fill a zero or a guess. Publish a separate fixed state code that says why it is absent (not wired, not started, read failed, reporting, withdrawn as malformed), then read production. The closedLearningLoop section was absent for six days; the code said NOT_STARTED and the cause was the order path being off (COLLECT_ONLY), which is intended."
+    evidence:
+      - { path: apps/cloud/src/runtime.ts, pr: 3619 }
+      - { path: apps/cloud/src/closedLearningProductionRuntime.ts }
+      - { path: tests/cloud-runtime-liveness-health.test.js }
+      - { path: .aipos/work-orders/WO-OPS-20261218-CLOSED-LEARNING-LOOP-STATE.yaml }
+    proof: "node -r ./tests/register-dist.cjs --test tests/cloud-runtime-liveness-health.test.js; production /health closedLearningLoopState NOT_STARTED with runMode COLLECT_ONLY (diagnose run after release 03c55c63)"
+  - id: oft-is-surge-pullback-buy
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, research, alpha-lab, definition]
+    trigger: "Writing, reporting or building anything called OFT, an opportunity count, the signal candidate line, or the M0-M3 all KRW ranking"
+    guidance: "OFT is the owner strategy 급등 눌림 매수 (surge, supported pullback, confirmed re-rise, buy at the next executable quote; no buy if liquidity, spread or slippage fail). State: hypothesis, verdict INSUFFICIENT; pre-registration none, strategy code none, tests none, OOS none, PAPER none. M0-M3 (PR 3574) and the app signal candidate count are not this strategy or evidence for it; only immediate chase may be compared. Never reuse a spent holdout. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.2."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: box-range-reversion-candidate
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, box-range, candidate]
+    trigger: "Writing or reporting anything about the box range reversion (박스권 되돌림) strategy, its profit, fills or validation"
+    guidance: "박스권 되돌림 is an owner candidate hypothesis (2026-12-23), not a strategy under test. State: pre-registration none, code none, tests none, OOS none, PAPER none; verdict INSUFFICIENT. No repository issue, PR or document defines it yet. Shared cost assumption: buy at ask, sell at bid, 0.05 percent fee per side (about 10 bp round trip, 30 bp stress), slippage unmeasured. Never reuse a spent holdout; never record profit, fills or independent validation as done until measured. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.2."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/research-ledger/experiments.json }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v1-precommit-unmerged
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, volatility-compression, precommit]
+    trigger: "Reporting the state of the volatility compression breakout family (issue 1813, PR 1814) or treating it as implemented or tested"
+    guidance: "V1 volatility-compression-breakout is a frozen 9 cell spec (issue 1813) whose implementation PR 1814 was closed unmerged (stale base c8095fe3, head a8d7458b); no code on main. State: pre-registration spec yes (re-check before any run), code none, current tests none, cost review none, OOS none, PAPER none; verdict INSUFFICIENT. Old CI is not current-main evidence. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v2-tradeflow-confirmation-candidate
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, tradeflow, candidate]
+    trigger: "Writing or reporting anything about the V2 trade flow confirmation hypothesis"
+    guidance: "V2 trade flow confirmation is a candidate hypothesis only: no definition document, pre-registration, code, test, OOS or PAPER; verdict INSUFFICIENT. Trade tick data is insufficient (trade flow studies v1 and v2 INSUFFICIENT_DATA on the host, 2026-12-23). Keep it a candidate until data exists and it is pre-registered; never record profit, fills or independent validation as done. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/research-ledger/experiments.json }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: ai-call-cost-utility-evidence
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [ai, cost, tokens, nexus, ui]
+    trigger: "Reporting or displaying the cost, token use or benefit of AI calls, or calling AI use a success"
+    guidance: "AI call cost and benefit use only existing records: the server AI projection (inferenceModelCalls, Attempts, ActualTotalTokens, UsageAccountingStatus) shown on the AI screen usage card, and NEXUS measurements, where measured_tokensReported and measured_creditsReported are null in all 12 lines (no dev run reported cost). No price source exists, so cost stays unknown; no with-AI versus no-AI result exists, so never call AI use a success until net benefit is proven. Check: AI screen card; node --test tests/mobile-ai-usage.test.js."
+    evidence:
+      - { path: apps/mobile/src/aiUsageModel.ts }
+      - { path: apps/mobile/src/aiView.tsx }
+      - { path: apps/cloud/src/ai/inferenceResourceLedger.ts }
+      - { path: .aipos/nexus/measurements.jsonl }
+      - { path: tests/mobile-ai-usage.test.js }
+    proof: "node --test tests/mobile-ai-usage.test.js"

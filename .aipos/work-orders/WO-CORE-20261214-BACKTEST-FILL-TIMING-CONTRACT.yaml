@@ -1,0 +1,90 @@
+id: WO-CORE-20261214-BACKTEST-FILL-TIMING-CONTRACT
+title: "Separate Core DSL backtest signal time from first executable fill time"
+status: COMPLETED
+priority: P0
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 7eec9fc43330720e949a0a102522dd1ce38e93f6
+branch: codex/wo-core-20261214-backtest-fill-timing-contract
+authority_impact: none
+source: "Main-owned follow-up identified by Draft PR #3546: packages/core/src/optimizer/aiBacktestEngine.ts used the same candle close for signal data-through and fill. Reuse the existing Desktop backtest convention of first execution at the next observation close. A user-authorized test-only exception for PR #3546 is defined in scope_amendment; no Desktop engine or research evaluator production code changes are authorized by that exception."
+dependency: "PR #3546 Cloud evaluator fail-closed safeguards merged into main at 4a4d170e52b472768f74a2f05f4d30c290168201. The prior merge dependency is satisfied. Preserve the evaluator refusal contract; exact-head CI and fresh independent review are still required before merge."
+scope_amendment:
+  date: "2026-12-14"
+  authorization: "The repository owner explicitly instructed: 명시해, after the narrow test-remediation scope was presented."
+  owner: cinamoncandy
+  target_pr: 3546
+  target_branch: codex/wo-research-eval-exec-guards-20261212
+  expected_head_at_authorization: d2ca0dc9c5e56d2ba87aadea6080e5a1cc507c4f
+  additional_authorization: "After exact-head CI identified the same evaluator-refusal/completed-outcome conflation in the pipeline suite, the owner replied 어 to explicitly include that test file in the existing test-only remediation."
+  allowed_files:
+    - tests/research-experiment-composition.test.js
+    - tests/research-experiment-orchestrator.test.js
+    - tests/research-experiment-pipeline.test.js
+  permitted_changes:
+    - "Adjust deterministic positive-path fixtures to provide valid next-observation execution timestamps/fills under the existing fail-closed evaluator contract."
+    - "Update orchestration and pipeline bookkeeping assertions only where they conflate evaluator refusal/inconclusive outcomes with completed durable experiment outcomes."
+    - "Keep or add direct negative assertions that same-close and non-executable metrics are refused."
+  required_invariants:
+    - "Do not weaken or bypass Cloud evaluator same-close, no-fill, non-finite-metric, or other fail-closed guards."
+    - "Do not edit production evaluator/coordinator code, strategy definitions, candidate thresholds, or qualification/promotion logic under this exception."
+    - "If valid positive fixtures require a production contract change, stop and record a separate work order before changing production code."
+  verification:
+    - "Run all three allowed test files and directly affected focused tests; bind results to the resulting PR head."
+    - "Keep PR #3546 Draft until exact-head CI and independent review pass."
+objective: "Give the shared Core DSL backtest one explicit, deterministic signal/data-through to first-executable-fill contract so research cannot count same-observation fills or terminal unfilled signals as executed trades."
+scope:
+  - "Keep the full candle close as the signal decision/data-through time. A signal generated from candle t may execute no earlier than the close of the next supplied observation, at its close plus the existing configured slippage and fee calculations."
+  - "Apply the delayed execution contract to entries and close-derived exit decisions, including stop/target triggers observed from a completed candle's OHLC and timeout decisions. Do not inspect a candle's pre-fill high/low to exit a position first opened at that candle's close."
+  - "Record explicit signal/data-through and execution timestamps on decisions and fills; enforce executionTimestamp > dataThroughTimestamp for next-observation fills. Preserve deterministic risk sizing, fee/slippage accounting, position accounting, and mark-to-market equity."
+  - "If a signal has no later observation, record UNFILLED with NO_NEXT_OBSERVATION, emit no fill or closed trade, and keep any already-open position marked to market without fabricating a terminal liquidation."
+  - "Version the report/execution model identity so same-close reports cannot be silently reused or compared as next-observation results; reject malformed or mismatched execution timing metadata fail-closed."
+  - "Verify that Cloud research evaluation and the optimizer consume the new result contract without bypassing candidate eligibility, Risk, TradePermission, owner approval, or promotion gates."
+exclusions:
+  - "No Desktop backtester changes; it is the existing timing reference. No Alpha Lab or strategy-author changes. PR #3546 changes are prohibited except for the exact test-only scope_amendment above."
+  - "No market-data access, profitability claim, threshold change, strategy qualification, promotion, PAPER order activation, deployment, LIVE authority, or real order mutation."
+  - "No changes to canonical TradePermission, Risk, Writer Lease, accounting ledger, independent Validator, Audit, or Release authority."
+safety:
+  paperOnly: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+acceptance:
+  - "For every close-derived filled decision, the recorded execution timestamp is strictly later than its data-through timestamp and the fill price uses only that later observation and existing costs."
+  - "A final-observation entry or exit signal is UNFILLED/NO_NEXT_OBSERVATION and creates no fill; terminal open positions are not force-closed."
+  - "A position opened at a bar close cannot be stopped or targeted using earlier high/low movement from that same bar."
+  - "Serialized report identity distinguishes the new timing model; tampered, legacy, or mismatched model metadata is refused without accepting old same-close data as current evidence."
+  - "Focused Core, optimizer, Cloud evaluator, report serialization, TypeScript, AIPOS, architecture, and repository safety checks pass; all claims bind to the exact branch head."
+verification_commands:
+  - "node --test tests/ai-backtest-engine.test.js tests/ai-backtest-digest-strength.test.js tests/ai-strategy-optimizer.test.js tests/backtest-research-evaluator.test.js"
+  - "pnpm run typecheck"
+  - "pnpm run preflight"
+  - "pnpm run validate:full"
+  - "pnpm run security:gate"
+  - "pnpm run architecture:check"
+  - "git diff --check"
+pull_request: 3566
+prior_failed_ci_head: 1c2a45a9cdbfd6a02fd73cd66612b4c624140e71
+ci_findings: "Exact-head CI exposed two timing-fixture assumptions: AI evaluation holdout windows were too short for next-observation entry and exit fills; a research tick test compared durable failure reasons to cumulative validation outcomes that included pre-recovery inconclusive results. Both are corrected in the current local change and all affected tests pass locally."
+code_commit: 7c109b8494249a646aa9fb54c201dfb3c5575a48
+code_commit_ci: PASS_EXACT_HEAD
+main_sync_sha: 7eec9fc43330720e949a0a102522dd1ce38e93f6
+integration_commit: 87e1504ae67545d9c2506a243f536548398183a5
+local_validation: "Focused Core/optimizer/Cloud 31/31, typecheck PASS, validate:full PASS, security:gate PASS, git diff --check PASS at integration commit 87e1504ae67545d9c2506a243f536548398183a5. Direct focused tests required a non-incremental TypeScript compile because the clean environment's incremental cache omitted dist outputs."
+lease_claim_run: 49430047012
+previous_exact_head_ci: "Run 49331133205 was in progress at prior head 0047d9afb44f7f3086e3658aea1509ae6e61c1a1 when the explicit latest-main sync began; it does not validate the synchronized head."
+next: "Implementation completed by merged PR #3566. Production deployment and PAPER activation were not performed or claimed."
+completion_evidence:
+  pull_request: 3566
+  exact_pr_head: 5e93de6d36e1f381a79e35aea672c3b71a11de1d
+  merged_main_commit: c607530904a77c9e84e357b3b00d27acb1fd8046
+  merged_at: "2026-12-15T03:39:40Z"
+  independent_review: APPROVED
+  exact_head_ci_run: 49444848124
+  exact_head_ci: PASS
+  release_authorized_status_run: 49446131509
+  release_authorized_status: PASS
+  main_ancestry: VERIFIED
+  deployment_or_paper_activation: NOT_CLAIMED
+  source: "GitHub PR #3566 metadata and exact-head check rollup read on 2026-12-21; merge commit is an ancestor of current origin/main."

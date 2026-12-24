@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261217-NEXUS-BASELINE-METRICS
+title: "NEXUS: read-only delivery metrics and the first baseline"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-17 owner: measure before and after; PR count, code size and report count are not performance."
+evidence:
+  gap: "The NEXUS instruction requires before and after measurement but no measurement existed; the only numbers were typed by hand into chat."
+  baseline: "9 PRs (3585, 3587, 3590, 3591, 3592, 3593, 3594, 3595, 3596): median lead time 19 min, longest 282 min, 2 CI failures (one my own Windows spawn timeouts, one an external vite advisory), median last green CI 9 min. n = 9."
+scope:
+  - scripts/lib/nexus-metrics.js
+  - scripts/nexus-metrics.js
+  - tests/nexus-metrics.test.js
+  - docs/NEXUS_BASELINE_2026-12-17.md
+change: "A pure summarizer plus a read-only CLI over gh api. Missing data stays null, never zero. The sample size is always reported. Tokens, recovery time, repeated errors and conflicts are explicitly not measured yet."
+verification: "node --test tests/nexus-metrics.test.js: 4 pass. Ran the CLI on the 9 PRs above."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Read-only; no gate, limit or authority changed. Independent validation is not claimed."

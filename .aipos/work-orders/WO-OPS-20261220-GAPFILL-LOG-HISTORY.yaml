@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261220-GAPFILL-LOG-HISTORY
+title: "Gap-fill log line states whether the history pass has finished"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive 2: confirm whether the backfill and gap fill of BTC, ETH, SOL and NEAR are complete."
+evidence:
+  measured: "Diagnose run at 10:39 UTC: gap-fill runs=79, counts FILLED=79 and PARTIAL=316 (four markets partial on every run). PARTIAL is also the permanent status of a market that has minutes with no trade (they can never be recorded), so status and the missing count say nothing about whether the history walk reached the oldest missing minute. historyComplete exists in the result but only in the authenticated health payload, so the read-only diagnose cannot show it and the 2026-12-20 19:40 KST prediction cannot be judged."
+scope:
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/research-experiment-composition.test.js
+change: "The research-gap-fill log line appends history=COMPLETE or history=PENDING from the existing result field. Log text only; no behaviour, request or write changes."
+verification: "tests/research-experiment-composition.test.js passes with a new assertion on the suffix."
+prediction: "After the next owner host release, the diagnose gapfill_lines show history=COMPLETE for each market once its walk reached the oldest missing minute. If a market still shows PENDING more than 24 hours after a release, its cursor is not advancing and that is a defect to investigate."
+host_release: "Observation only; batched with the next owner release, never alone."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Log text only."

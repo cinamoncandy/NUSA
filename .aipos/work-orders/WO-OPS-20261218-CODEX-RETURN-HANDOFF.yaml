@@ -1,0 +1,13 @@
+schema_version: 1
+id: WO-OPS-20261218-CODEX-RETURN-HANDOFF
+title: "Handoff to the returning Codex: updated state, review order and a NEXUS run packet for the real cross handoff"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-18 owner: Codex credits are back."
+scope:
+  - .aipos/handoffs/2026-12-18-main-handoff.md
+  - .aipos/nexus/registry.yaml
+  - docs/NEXUS.md
+change: "A handoff document that supersedes the 2026-12-17 one (33 merged PRs with merge commits grouped by risk, measured results, what independent verification is still owed, settled findings not to redo, blockers owned by others) and a NEXUS handoff packet for the run codex-return-review that carries the sealed run record (five review steps and the reverse handoff). The receiver accepts the packet and re-bases the run on its checkout because committing the packet moves HEAD past the recorded one; the rebase is recorded in the run."
+verification: "AIPOS validators pass; the packet is read back with nexus run accept in a scratch checkout of this branch."
+limits_of_the_claim: "This is the first handoff packet committed for a receiver. Whether Codex can accept it unchanged is exactly what the real cross handoff will show. Independent validation is not claimed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Documentation and a run packet only; no code, gate or limit changed."

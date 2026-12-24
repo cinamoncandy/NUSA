@@ -1,5 +1,8 @@
 # NUSA UI/UX rules
 
+> 현재 디자인 시스템: [구체B (v12)](NUSA_MOBILE_UIUX_V12_SPHERE_B.md) — 색, 글자, 간격, 구체 반응, 화면 구성의 기준.
+
+
 The one rulebook for every NUSA screen (mobile, desktop, web). It sits above the visual style of the day: a
 new look may change colours or shapes, but it must still pass these rules. Presentation only; it grants no
 LIVE, credential, production-mutation or AI authority.

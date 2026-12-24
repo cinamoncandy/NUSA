@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-OPS-20261220-BACKFILL-RECEIPT-DETAIL
+title: "Backfill INCOMPLETE log says which half of the receipt proof failed"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: find out why the backfill improvements had no effect on the production server."
+evidence:
+  measured: "Diagnose run 50568315744 (02:04 UTC, after PR 3649) shows the boot backfill of KRW-XRP walked 323 pages (the whole 45-day window), recorded 0 and ended INCOMPLETE with SOURCE_RECEIPTS_INCOMPLETE, although XRP gap-fill history is complete (FILLED, every minute stored or absence-recorded). So the unaccounted-minute rule PR 3638 relaxed is not what blocks XRP; the other half of the proof (every stored minute has a verified source receipt) is. Only the XRP backfill line is present in the 26 hour window, so the other markets are not yet explained."
+  hypothesis: "Candles stored by the live collector differ from the exchange page (price or volume), so appendWithMaterial treats them as not eligible, recorded stays 0 and no receipt is ever written for them. A local test with a live-stored window and differing exchange prices reproduces recorded=0 and INCOMPLETE."
+scope:
+  - apps/cloud/src/researchCandleBackfill.ts
+  - apps/cloud/src/researchExperimentComposition.ts
+  - tests/research-candle-backfill.test.js
+change: "BackfillResult gets an optional receiptDetail, set only on the INCOMPLETE result when the last full-window proof failed: minutes=UNACCOUNTED stored=N/M, or minutes=ACCOUNTED receipts=MISSING stored=N/M. The research-backfill log line appends it. No completion rule, request count, write or threshold changes."
+verification: "tests/research-candle-backfill.test.js 27 pass including a new test for both detail values and the live-stored differing-price case."
+prediction: "After the next owner host release, the boot backfill line for XRP reads minutes=ACCOUNTED receipts=MISSING. If it reads minutes=UNACCOUNTED instead, the hypothesis is wrong and the absence accounting is still the blocker."
+host_release: "Needed only to observe the line; batch with the next server change, do not release for this alone."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Log text only."

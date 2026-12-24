@@ -4,7 +4,8 @@ import { bindPaperCandidateForExecution, type PaperCandidateStrategySpec } from 
 import type { LeagueCapitalAllocationAdvisory } from "../../../packages/contracts/src/leagueCapitalAllocation";
 import type { PersistedPaperCandidateProvenance, PersistedPaperPeriodEnvelope } from "../../../packages/contracts/src/persistedPaperPeriod";
 import { reconcileCanonicalPaperOutcomeWindow } from "./paperCanonicalOutcomeReconciliation";
-import { buildPaperPerformanceFromLedger } from "./paperPerformanceFromLedger";
+import { projectPaperAccounting } from "./paperAccountingLedger";
+import { periodCloseIds, buildPaperPerformanceFromLedger } from "./paperPerformanceFromLedger";
 import type { PaperAccountState, PaperFillRecord, PaperOrderRecord } from "./paperTradingExecutionLoop";
 
 const candidateId = "candidate-1";
@@ -135,6 +136,7 @@ test("derives PAPER performance only from durable ledger and realized-period tru
   assert.equal(result.evidence.strategyVersion, "b".repeat(64));
   assert.equal(result.evidence.sourceLedgerFingerprintSha256, result.ledgerSource.ledgerFingerprintSha256);
   assert.equal(result.evidence.fillCount, 1);
+  assert.equal(result.closedTradeCount, 0);
   assert.equal(result.evidence.feeAmount, 1);
   assert.equal(result.evidence.initialEquity, 1_000);
   assert.equal(result.evidence.finalEquity, 1_009);
@@ -153,6 +155,7 @@ test("uses canonical durable fills when bounded account-history snapshots no lon
     durableFills: [fill],
   });
   assert.equal(result.evidence.fillCount, 1);
+  assert.equal(result.closedTradeCount, 0);
   assert.equal(result.evidence.feeAmount, 1);
   assert.equal(result.evidence.finalEquity, 1_009);
   assert.equal(result.ledgerSource.fills.length, 1);
@@ -179,4 +182,55 @@ test("fails closed when durable fill bytes disagree with a retained history fill
 test("fails closed when durable history loses a processed order identity", () => {
   const incompleteEnd: PaperAccountState = Object.freeze({ ...end, orders: Object.freeze([]) });
   assert.throws(() => buildPaperPerformanceFromLedger({ period: period(), accountHistory: [start, incompleteEnd] }), /PAPER_LEDGER_HISTORY_INCOMPLETE/);
+});
+
+test("only the final partial exit closes a position and unbound opening history is unknown", () => {
+  const partial = { ...fill, side: "SELL" as const, id: "partial", orderId: "exit", quantity: 0.4, filledAt: 1600 };
+  const last = { ...partial, id: "last", quantity: 0.6, filledAt: 1700 };
+  for (const id of ["aaa", "zzz"]) {
+    const tied = { ...last, id, filledAt: partial.filledAt };
+    const sameTime = [fill, partial, tied];
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills: sameTime, projection: projectPaperAccounting(1000, sameTime) }, [partial, tied], candidateId), null);
+  }
+  const fills = [fill, partial, last];
+  const projection = projectPaperAccounting(1000, fills);
+  assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills, projection }, [partial], candidateId), []);
+  assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills, projection }, [last], candidateId), ["last"]);
+  assert.equal(periodCloseIds({ initialCapital: 1000, fills: [{ ...fill, candidateProvenance: undefined }, partial, last], projection }, [last], candidateId), null);
+});
+
+test("period close IDs refuse a journal that does not match its canonical fills", () => {
+  const partial = { ...fill, side: "SELL" as const, id: "partial", orderId: "exit", quantity: 0.4, filledAt: 1600 };
+  const fills = [fill, partial];
+  const projection = projectPaperAccounting(1000, fills);
+  const inconsistent = Object.freeze({
+    ...projection,
+    journal: Object.freeze(projection.journal.map(entry => entry.fillId === partial.id
+      ? Object.freeze({ ...entry, positionQuantityAfter: 0 })
+      : entry)),
+  });
+  assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: inconsistent }, [partial], candidateId), null);
+});
+
+test("same-time sell and reopen are unknown in either ID order", () => {
+  for (const id of ["aaa", "zzz"]) {
+    const exit = { ...fill, id: "exit", orderId: "close", side: "SELL" as const, filledAt: 1600 };
+    const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
+    const fills = [fill, exit, reopen];
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: projectPaperAccounting(1000, fills) }, [exit, reopen], candidateId), null);
+  }
+});
+
+test("an earlier tied exit and reentry cannot determine the next period's closing identity", () => {
+  for (const id of ["aaa", "zzz"]) {
+    const exit = { ...fill, id: "exit", orderId: "close", side: "SELL" as const, filledAt: 1600 };
+    const reopen = { ...fill, id, orderId: "reopen", filledAt: 1600 };
+    const last = { ...exit, id: "last", orderId: "final", filledAt: 1700 };
+    const fills = [{ ...fill, candidateProvenance: undefined }, exit, reopen, last];
+    assert.equal(periodCloseIds({ initialCapital: 1000, fills, projection: projectPaperAccounting(1000, fills) }, [last], candidateId), null);
+    const next = { ...fill, id: "next", filledAt: 1800 };
+    const done = { ...last, id: "done", filledAt: 1900 };
+    const clean = [...fills, next, done];
+    assert.deepEqual(periodCloseIds({ initialCapital: 1000, fills: clean, projection: projectPaperAccounting(1000, clean) }, [done], candidateId), ["done"]);
+  }
 });

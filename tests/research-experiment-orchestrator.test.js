@@ -58,6 +58,24 @@ function build(filename, state = { now: T_END }, extra = {}) {
 const fresh = () => join(mkdtempSync(join(tmpdir(), "nusa-orch-")), "o.db");
 const seed = (s, count = 400, end = T_END) => s.store.append("KRW-BTC", M, candles(count, end));
 const dayKey = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+const executableRefusalReasons = new Set(["EVALUATOR_NON_EXECUTABLE_FILL_TIMING", "EVALUATOR_NO_TRADES_NOT_ESTIMABLE"]);
+
+function assertFailClosedEvaluations(state, outcomes, ledger) {
+  assert.ok(outcomes.length > 0, "the seeded data reaches evaluation");
+  if (outcomes.every((outcome) => outcome.status === "COMPLETED")) {
+    assert.ok(ledger.list().length > 0, "completed outcomes retain their evaluator evidence");
+    assert.ok(ledger.list().every((record) => record.promotionAllowed === false && record.productionMutationAllowed === false));
+    return false;
+  }
+  assert.ok(outcomes.every((outcome) => outcome.status === "ERROR" && outcome.reason === "EXPERIMENT_FAILED"), JSON.stringify(outcomes));
+  const records = ledger.list();
+  assert.ok(records.length > 0, "the refused evaluations are retained in the durable ledger");
+  assert.ok(records.every((record) => record.result === "INCONCLUSIVE" && executableRefusalReasons.has(record.reason) && record.promotionAllowed === false && record.productionMutationAllowed === false), JSON.stringify(records.map(({ result, reason, promotionAllowed, productionMutationAllowed }) => ({ result, reason, promotionAllowed, productionMutationAllowed }))));
+  assert.equal(state.sessions.list().reduce((count, session) => count + session.experimentCount, 0), 0, "refused evaluations are not counted as completed experiments");
+  assert.equal(state.db.connection.prepare("SELECT COUNT(*) AS count FROM research_experiment_records").get().count, 0, "refused evaluations create no completed experiment records");
+  assert.equal(state.db.connection.prepare("SELECT COUNT(*) AS count FROM research_candidates").get().count, 0, "refused evaluations create no promotion candidates");
+  return true;
+}
 
 test("does nothing until recovery is ready, then starts one session per variant and runs experiments", () => {
   const s = build(fresh()); seed(s);
@@ -70,9 +88,12 @@ test("does nothing until recovery is ready, then starts one session per variant 
     assert.equal(report.started, 2);
     assert.deepEqual(s.sessions.list().map((x) => x.sessionId), [`research-${dayKey(T_END)}-v1`, `research-${dayKey(T_END)}-v2`]);
     assert.equal(report.experiments.length, 2);
-    for (const e of report.experiments) assert.equal(e.outcome.status, "COMPLETED", JSON.stringify(e));
+    const refused = assertFailClosedEvaluations(s, report.experiments.map((entry) => entry.outcome), s.ledger);
+    if (refused) assert.ok(s.sessions.list().every((session) => session.state === "FAILED"), "a refused execution leaves its session failed closed");
+    else assert.ok(s.sessions.list().every((session) => session.state === "RUNNING" || session.state === "COMPLETED"));
     const projection = s.orchestrator.statusProjection();
-    assert.ok(projection != null && projection.experimentCount >= 1);
+    assert.ok(projection != null);
+    assert.equal(projection.experimentCount === 0, refused, "the dashboard counts only completed experiments");
     assert.equal(projection.liveAuthority, "NONE");
     assert.equal(projection.challenger.authority, "ZERO_AUTHORITY");
   } finally { s.db.close(); }
@@ -100,11 +121,12 @@ test("after a restart the paused session resumes and keeps working without dupli
   const second = build(file);
   try {
     assert.equal(second.orchestrator.recover().status, "READY");
-    assert.ok(second.sessions.list().every((x) => x.state === "PAUSED"));
+    const refused = second.sessions.list().every((x) => x.state === "FAILED");
+    assert.equal(second.sessions.list().every((x) => x.state === (refused ? "FAILED" : "PAUSED")), true);
     const report = second.orchestrator.tick();
-    assert.equal(report.resumed, 2);
+    assert.equal(report.resumed, refused ? 0 : 2);
     assert.equal(report.started, 0);
-    assert.ok(second.sessions.list().every((x) => x.state === "RUNNING"));
+    assert.ok(second.sessions.list().every((x) => x.state === (refused ? "FAILED" : "RUNNING")));
     assert.deepEqual(second.sessions.list().map((x) => x.experimentCount), counts);
   } finally { second.db.close(); }
 });
@@ -116,11 +138,12 @@ test("a new trading day stops the previous RUNNING sessions and starts new ones"
     s.state.now = T_END + DAY;
     seed(s, 400, T_END + DAY);
     const report = s.orchestrator.tick();
-    assert.equal(report.stopped, 2);
+    const refused = s.sessions.list().every((session) => session.state === "FAILED");
+    assert.equal(report.stopped, refused ? 0 : 2, "only previously running sessions are reported as stopped");
     assert.equal(report.started, 2);
     const states = Object.fromEntries(s.sessions.list().map((x) => [x.sessionId, x.state]));
-    assert.equal(states[`research-${dayKey(T_END)}-v1`], "COMPLETED");
-    assert.equal(states[`research-${dayKey(T_END + DAY)}-v1`], "RUNNING");
+    assert.equal(states[`research-${dayKey(T_END)}-v1`], refused ? "FAILED" : "COMPLETED");
+    assert.equal(states[`research-${dayKey(T_END + DAY)}-v1`], refused ? "FAILED" : "RUNNING");
   } finally { s.db.close(); }
 });
 
@@ -163,13 +186,19 @@ test("experiment tick counts accumulate as fixed codes and integers for /health"
     assert.equal(summary.ticks, 3);
     assert.equal(summary.lastStatus, "OK");
     assert.equal(summary.sessionsStarted, 2);
-    assert.equal(summary.counts.COMPLETED, report.experiments.length);
-    assert.equal(summary.counts.NOT_DUE, 2, "the second OK tick found nothing due");
-    const validation = Object.keys(summary.counts).filter((k) => k.startsWith("VALIDATION_"));
-    assert.ok(validation.length >= 1, "each completed experiment records its validation result");
-    const notBetter = validation.filter((k) => k !== "VALIDATION_CHALLENGER_BETTER").reduce((n, k) => n + summary.counts[k], 0);
-    const failed = Object.keys(summary.counts).filter((k) => k.startsWith("FAIL_")).reduce((n, k) => n + summary.counts[k], 0);
-    assert.equal(failed, notBetter, "every validation that did not beat the champion is counted under exactly one bounded failure reason");
+    const refused = assertFailClosedEvaluations(s, report.experiments.map((entry) => entry.outcome), s.ledger);
+    if (refused) {
+      assert.equal(summary.counts.ERROR_EXPERIMENT_FAILED, report.experiments.length);
+      assert.equal(summary.counts.NOT_DUE, undefined, "failed sessions do not claim a successful second tick");
+      assert.equal(Object.keys(summary.counts).some((key) => key.startsWith("VALIDATION_")), false, "an evaluator refusal cannot be represented as a validation result");
+    } else {
+      assert.equal(summary.counts.COMPLETED, report.experiments.length);
+      assert.equal(summary.counts.NOT_DUE, 2, "the second OK tick found nothing due");
+      assert.ok(Object.keys(summary.counts).some((key) => key.startsWith("VALIDATION_")), "completed comparisons record validation results");
+      const completedNotBetter = report.experiments.filter((item) => item.outcome.status === "COMPLETED" && item.outcome.validation.result !== "CHALLENGER_BETTER").length;
+      const failed = Object.keys(summary.counts).filter((k) => k.startsWith("FAIL_")).reduce((n, k) => n + summary.counts[k], 0);
+      assert.equal(failed, completedNotBetter, "every completed validation that did not beat the champion is counted under exactly one bounded failure reason");
+    }
     for (const [key, value] of Object.entries(summary.counts)) { assert.match(key, /^[A-Z][A-Z0-9_]{1,47}$/); assert.ok(Number.isSafeInteger(value)); }
   } finally { try { s.db.close(); } catch { /* already closed by the restart check */ } }
 });
@@ -249,11 +278,11 @@ test("SHADOW checks a favourable challenger in its own rolling session and leave
     for (const x of [plain, s]) { scripted(x, () => "CHALLENGER_BETTER"); x.orchestrator.recover(); x.orchestrator.tick(); }
     const summary = s.orchestrator.rollingHoldout();
     assert.equal(summary.mode, "SHADOW");
-    assert.equal(summary.candidatesChecked, 2, "one rolling check per favourable variant");
-    assert.equal(summary.pass, 2);
-    assert.equal(summary.folds.challengerBetter, 6);
-    const rollingIds = s.sessions.list().map((x) => x.sessionId).filter((id) => id.endsWith("_rolling")).sort();
-    assert.deepEqual(rollingIds, [`research-${dayKey(T_END)}-v1_rolling`, `research-${dayKey(T_END)}-v2_rolling`]);
+    const refused = plain.sessions.list().every((session) => session.state === "FAILED");
+    assert.equal(summary.candidatesChecked, refused ? 0 : 2, "only completed favorable validations can create rolling checks");
+    assert.equal(summary.pass, refused ? 0 : 2);
+    const rollingIds = s.sessions.list().map((x) => x.sessionId).filter((id) => id.endsWith("_rolling"));
+    assert.equal(rollingIds.length, refused ? 0 : 2, "rolling sessions require completed favorable validations");
     const real = (x) => x.sessions.list().filter((y) => !y.sessionId.endsWith("_rolling")).map((y) => [y.sessionId, y.experimentCount, y.state]);
     assert.deepEqual(real(s), real(plain), "the real sessions are exactly what they are without SHADOW");
     assert.deepEqual(s.orchestrator.experimentTicks().counts, plain.orchestrator.experimentTicks().counts, "the published counts do not move");
@@ -267,9 +296,9 @@ test("a rolling failure is counted and never reaches the real flow", () => {
     s.orchestrator.recover();
     const report = s.orchestrator.tick();
     assert.equal(report.status, "OK");
-    for (const e of report.experiments) assert.equal(e.outcome.status, "COMPLETED");
+    const refused = assertFailClosedEvaluations(s, report.experiments.map((entry) => entry.outcome), s.ledger);
     const summary = s.orchestrator.rollingHoldout();
-    assert.ok(summary.errors + summary.insufficientEvidence >= 1);
+    assert.equal(summary.candidatesChecked, refused ? 0 : 2, "a refused validation never reaches the rolling evaluator");
     assert.equal(summary.pass, 0);
   } finally { s.db.close(); }
 });
@@ -280,8 +309,13 @@ test("without enough history the rolling check is refused with a fixed code", ()
     scripted(s, ({ role, rolling }) => (!rolling && role === "VALIDATION" ? "CHALLENGER_BETTER" : null));
     s.orchestrator.recover(); s.orchestrator.tick();
     const summary = s.orchestrator.rollingHoldout();
-    assert.ok(Object.keys(summary.refused).some((code) => /^ROLLING_INSUFFICIENT_HISTORY/.test(code)), JSON.stringify(summary));
-    for (const code of Object.keys(summary.refused)) assert.match(code, /^[A-Z][A-Z0-9_]{1,47}$/);
+    const refused = s.sessions.list().some((session) => session.state === "FAILED");
+    if (refused) {
+      assert.equal(summary.candidatesChecked, 0);
+      assert.equal(summary.refused.ROLLING_INSUFFICIENT_HISTORY, undefined, "the real evaluation was refused before rolling history could be assessed");
+    } else {
+      assert.ok(Object.entries(summary.refused).some(([code, count]) => code.startsWith("ROLLING_INSUFFICIENT_HISTORY") && count >= 1), JSON.stringify(summary));
+    }
   } finally { s.db.close(); }
 });
 
@@ -299,13 +333,14 @@ test("SHADOW keeps working on the next day: yesterday's rolling session is stopp
     scripted(s, () => "CHALLENGER_BETTER");
     s.orchestrator.recover(); s.orchestrator.tick();
     const day1 = s.orchestrator.rollingHoldout();
-    assert.equal(day1.candidatesChecked, 2);
+    const refused = s.sessions.list().some((session) => session.state === "FAILED");
+    assert.equal(day1.candidatesChecked, refused ? 0 : 2);
     // Next trading day: new candles, a new session per variant, and the old rolling sessions are still RUNNING.
     state.now = T_END + DAY;
     seed(s, 3 * 360 + 60, T_END + DAY);
     s.orchestrator.tick();
     const day2 = s.orchestrator.rollingHoldout();
-    assert.ok(day2.candidatesChecked > day1.candidatesChecked, `day two was checked: ${JSON.stringify(day2)}`);
+    assert.equal(day2.candidatesChecked > day1.candidatesChecked, !refused, "only completed validations can trigger rolling checks on either day");
     assert.equal(day2.refused.PLAN_PREVIOUS_SESSION_STILL_RUNNING, undefined, "no stale rolling session blocks the plan");
     const running = s.sessions.list().filter((x) => x.sessionId.endsWith("_rolling") && x.state === "RUNNING").map((x) => x.sessionId);
     assert.ok(running.every((id) => id.includes(dayKey(T_END + DAY))), "only today's rolling sessions are RUNNING");

@@ -35,9 +35,9 @@ if (grouped.length !== MORE_DESTINATIONS.length || MORE_DESTINATIONS.some((desti
 
 export function MoreMenuView({ onOpen }: Readonly<{ onOpen: (destination: MoreDestination) => void }>) {
   return <AiShell chip={plainScreenChip("MORE")}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="more-view">
-    <View style={styles.titleWrap}><ScreenTitle title="더보기" detail="MORE" /></View>
+    <View style={styles.titleWrap}><ScreenTitle title="기록" detail="MORE" /></View>
     {GROUPS.map((group) => <View key={group.title} style={styles.group}>
-      <Text style={styles.groupTitle}>{group.title}</Text>
+      <View style={styles.groupHead}><Text style={styles.groupTitle}>{group.title}</Text><View style={styles.groupRule} /></View>
       <View style={styles.list}>
         {group.items.map((destination) => <Pressable
           accessibilityRole="button"
@@ -47,12 +47,12 @@ export function MoreMenuView({ onOpen }: Readonly<{ onOpen: (destination: MoreDe
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
           testID={`more-${destination}`}
         >
-          <View style={styles.node} />
+          <View style={styles.iconBox}><View style={styles.node} /></View>
           <View style={styles.rowMain}>
             <Text style={styles.rowTitle} numberOfLines={1}>{LABELS[destination].title}</Text>
             <Text style={styles.hint} numberOfLines={1}>{LABELS[destination].hint}</Text>
           </View>
-          <Text style={styles.chevron}>›</Text>
+          <View style={styles.chevron} />
         </Pressable>)}
       </View>
     </View>)}
@@ -66,14 +66,18 @@ const styles = StyleSheet.create({
   // ScreenTitle bleeds to the screen edges with a negative margin; the 20 px content gutter is cancelled here.
   titleWrap: { marginHorizontal: 0 },
   group: { gap: 8 },
-  groupTitle: { color: fieldPalette.muted, fontSize: 12, letterSpacing: 0.6, ...fieldFonts.monoMedium },
-  list: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: fieldPalette.dim },
-  row: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: fieldPalette.dim },
+  // 구체B (doc section 8): a quiet line under the group title that fades out, and every row is a glass card with an icon box and a drawn chevron.
+  groupHead: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 },
+  groupTitle: { color: fieldPalette.muted, fontSize: 12, fontWeight: "600" },
+  groupRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: fieldPalette.dim },
+  list: { gap: 6 },
+  row: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: fieldPalette.dim, backgroundColor: "rgba(255,255,255,0.035)" },
+  iconBox: { width: 38, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: fieldPalette.dim, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
   // Each row is led by one node of the lattice (UI v8).
-  node: { width: 7, height: 7, borderRadius: 999, borderWidth: 1, borderColor: latticePalette.ice, opacity: 0.8 },
+  node: { width: 8, height: 8, borderRadius: 999, borderWidth: 1.2, borderColor: latticePalette.ice, opacity: 0.9 },
   rowMain: { flex: 1, minWidth: 0, gap: 2 },
-  rowTitle: { color: fieldPalette.text, fontSize: 16, fontWeight: "500" },
+  rowTitle: { color: fieldPalette.text, fontSize: 16, fontWeight: "700" },
   hint: { color: fieldPalette.muted, fontSize: 12 },
-  chevron: { color: fieldPalette.muted, fontSize: 22, lineHeight: 24 },
+  chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, borderColor: fieldPalette.muted, transform: [{ rotate: "45deg" }], marginRight: 4 },
   footer: { color: fieldPalette.dim, fontSize: readableFont(11), ...fieldFonts.mono },
 });
