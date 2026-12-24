@@ -1,0 +1,93 @@
+schema_version: 1
+id: WO-AI-20261224-DISABLE-UNPROVEN-JEV-CALLS
+title: "Keep unproven Autopilot JEV inference calls disabled by default"
+status: IN_PROGRESS
+owner: nusa
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: b85325f0da5b9dd6bb4ecaaac41bff9c79ef10b1
+implementation_branch: codex/wo-ai-20261224-unproven-jev-calls
+objective: >-
+  Keep non-trading Autopilot JEV failure-classification inference off while no evidence shows
+  a benefit that justifies its cost. Preserve the separate, default-off cloud advisory provider.
+owner_request: >-
+  Confirm actual provider/model and invocation settings; use AI only as candidate-analysis assistance,
+  never for order, authority, or risk-limit decisions; record usage and cost where evidence exists;
+  disable calls when benefit is unproven.
+observed_configuration:
+  cloud_advisory: >-
+    NUSA_AI_ENABLED defaults off. OpenAI/Anthropic requires explicit provider, model ID, and provider
+    key; no deployed value was accessible in this session. The model provider therefore cannot be
+    claimed as configured from repository defaults.
+  autopilot_jev: >-
+    The main branch deploy command explicitly supplied NUSA_JEV_SHADOW_ENABLED=true. The Worker AI
+    binding uses @cf/meta/llama-3.1-8b-instruct-fast by default, overridable by NUSA_JEV_MODEL_IDENTITY;
+    NUSA_JEV_MODEL_TIERING_ENABLED is false, and LUNA is a requested tier label rather than a model ID.
+    The call runs only for deterministic Autopilot coding failures, not for trading-candidate analysis.
+  evidence_limit: >-
+    Existing telemetry can report model, calls, attempts, provider-reported tokens, and estimated
+    Workers AI neurons where a rate is known. USD cost and with-AI versus no-AI trading benefit have
+    no evidence. The deployed Worker override/current generation was not read or changed.
+authority_impact: ai_runtime_configuration
+architecture_impact:
+  acknowledged: true
+  analysis: >-
+    This narrows one existing Autopilot development-failure shadow call path. It adds no provider,
+    model, store, endpoint, trading decision, risk permission, order behavior, or authority. Cloud
+    candidate-advisory AI remains NUSA_AI_ENABLED=false by default.
+  references:
+    - .aipos/decisions/ADR-0004-ai-zero-authority-runtime.md
+    - .aipos/decisions/ADR-0006-real-provider-challenger-runtime.md
+    - docs/NUSA_AI_ARCHITECTURE_V1.md
+scope:
+  - apps/autopilot/wrangler.jsonc
+  - .github/workflows/autopilot-cloudflare-deploy.yml
+  - tests/autopilot-cloudflare-deploy.test.js
+  - tests/autopilot-jev-coding-failure-shadow.test.js
+out_of_scope:
+  - enabling or changing cloud candidate-analysis providers
+  - model/provider credentials or secret configuration
+  - deployment, trading, strategy qualification, order, Risk, or TradePermission changes
+  - changes to open PR #3722
+acceptance_criteria:
+  - Autopilot JEV shadow calls are false in the checked-in Worker config and deploy command.
+  - A deterministic failure with the feature disabled makes zero Workers AI calls.
+  - Cloud OpenAI/Anthropic model provider remains unavailable unless explicitly configured.
+  - Usage telemetry remains non-authoritative and does not invent USD cost or benefit.
+  - Focused tests and repository preflight pass at the exact implementation head.
+verification:
+  commands:
+    - "node -r ./tests/register-dist.cjs --test tests/autopilot-cloudflare-deploy.test.js tests/autopilot-jev-coding-failure-shadow.test.js"
+    - "node scripts/check-runtime.js"
+    - "node scripts/validate-repository-portability.js"
+    - "node scripts/validate-platform-independent-tests.js"
+    - "node scripts/validate-android-release-contract.js"
+    - "node scripts/validate-aipos-yaml.js"
+    - "node scripts/validate-repository-truth.js"
+    - "node scripts/validate-safety-architecture.js"
+    - "node scripts/validate-ai-zero-authority.js"
+    - "node scripts/validate-architecture.js"
+    - "node scripts/validate-research-architecture.js"
+    - "node scripts/validate-architecture-surfaces.js"
+    - "node scripts/validate-aipos-drift.js"
+    - "node scripts/validate-aipos-cross-ai-conformance.js"
+    - "node scripts/validate-safety-invariants.js"
+    - "node scripts/check-safety-input-literals.js"
+    - "git diff --check"
+  result: >-
+    PASS: focused tests 23/23; five preflight-equivalent checks; repository truth, safety architecture,
+    AI zero authority, architecture/research/surface checks, AIPOS drift/conformance, safety invariants,
+    safety-input checks, and diff check. Full root tsc was attempted but the shared dependency tree lacks
+    React and React Native packages; this change edits no TypeScript source. Exact-head CI is pending.
+implementation_head: PENDING_COMMIT
+safety:
+  authority: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+prohibited:
+  - production deployment
+  - LIVE activation
+  - bypassing Validator, Audit, or Release
+  - inferring deployed Worker configuration from repository defaults
+next_permitted_action: "Commit the validated configuration and regression tests, record the exact head, then submit one Draft PR for fresh independent review and exact-head CI. Official deployment remains a separate Release action."
