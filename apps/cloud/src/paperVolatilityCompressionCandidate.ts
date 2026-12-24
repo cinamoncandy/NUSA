@@ -1,5 +1,5 @@
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { normalizePaperCandidateStrategy } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { hasValidPaperCandidateExecutionBindingFingerprint, normalizePaperCandidateStrategy } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
 import {
   VOLATILITY_COMPRESSION_BREAKOUT_CANDIDATES,
   VOLATILITY_COMPRESSION_LONG_RETURN_LOOKBACK,
@@ -90,10 +90,10 @@ function evaluateV1(
   if (!current) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: `INSUFFICIENT_VOLATILITY_COMPRESSION_OBSERVATIONS:${prices.length}/${Math.max(breakoutLookback, 31) + 1}` });
   if (!current.available) return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:volatility-baseline-unavailable` });
   const prior = positionAt(closes.slice(0, -1), breakoutLookback, compressionRatio);
-  if (!prior) return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:baseline=${current.position}` });
+  const priorPosition = prior?.position ?? 0;
   let action: PaperCandidateStrategyDecision["action"] = "HOLD";
-  if (prior.position <= 0 && current.position === 1) action = "BUY";
-  else if (prior.position >= 0 && current.position === -1) action = "SELL";
+  if (priorPosition <= 0 && current.position === 1) action = "BUY";
+  else if (priorPosition >= 0 && current.position === -1) action = "SELL";
   const range = current.highest - current.lowest;
   const latest = closes.at(-1)!;
   const boundary = current.position === 1 ? current.highest : current.position === -1 ? current.lowest : latest;
@@ -106,7 +106,7 @@ function evaluateV1(
     score: action === "BUY" ? confidence : action === "SELL" ? -confidence : 0,
     confidence,
     observedAt,
-    reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:prior=${prior.position}:current=${current.position}:ratio=${round4(current.volRatio)}`,
+    reason: `VOLATILITY_COMPRESSION_BREAKOUT:${breakoutLookback}/${compressionRatio.toFixed(2)}:prior=${priorPosition}:current=${current.position}:ratio=${round4(current.volRatio)}`,
   });
 }
 
@@ -127,6 +127,7 @@ export function evaluatePaperCandidateStrategyWithV1(
   if (spec.familyId !== FAMILY) return evaluatePaperCandidateStrategy(spec, _observations, now, market, minuteCloses);
   if (!Number.isSafeInteger(now) || now < 0) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "INVALID_PAPER_CANDIDATE_TIME" });
   if (binding == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_REQUIRED" });
+  if (!hasValidPaperCandidateExecutionBindingFingerprint(binding)) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_INVALID" });
   let boundStrategy: PaperCandidateStrategySpec | undefined;
   try { boundStrategy = validatePaperCandidateExecutionBinding(binding, now).candidateStrategy; }
   catch { return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: 0, reason: "VCB_IMMUTABLE_BINDING_INVALID" }); }
