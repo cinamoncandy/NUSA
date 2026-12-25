@@ -5,7 +5,7 @@ status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
 implementation_head: 0734bea76a56dde471f56b29221770cfcf267564
 pull_request: 3730
-validated_pr_head: PENDING_AFTER_REBASE
+validated_pr_head: 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
   current_main: "95d8a85ec4c67d8ca02e652180c4199ae3c67161"
@@ -35,9 +35,9 @@ verification:
   - "The latest main delta from the recorded base changed three workflow-authority files, with no overlap with this PR's four paths. Rebase onto 95d8a85ec4c67d8ca02e652180c4199ae3c67161 completed without conflict."
   - "Local ESLint not run: cached toolchain does not contain eslint; exact-head CI remains required."
   - "Earlier PR CI failures exposed Windows POSIX permission/fsync assumptions; each is fixed in the later commits listed in this work order. The focused local suite is 37/37."
-  - "Pre-rebase exact-head PR CI run 51718030175 PASS at 8b45ce707924b733b7410aea68a3a16cc455457a; this evidence is historical and does not validate the rebased head."
-  - "Pre-rebase independent approval by sitinurjannah-bot was bound to 8b45ce707924b733b7410aea68a3a16cc455457a; fresh review of the rebased head is required."
-  - "Post-rebase exact-head GitHub CI and fresh non-author review are pending."
+  - "PASS exact-head PR CI run 51726697367 at 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8; all required jobs passed, with the related read-only PAPER runtime run 51726697356 also passing."
+  - "The pre-rebase approval was dismissed after rebase; fresh non-author review of 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8 remains pending from requested reviewer gatinurshalisa-tech."
+  - "This evidence update changes only AIPOS records; rerun exact-head CI for the resulting PR head and keep server execution/cutover separate."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
