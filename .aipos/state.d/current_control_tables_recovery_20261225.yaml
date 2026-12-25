@@ -2,13 +2,13 @@ current_control_tables_recovery_20261225:
   work_order: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
   status: IN_PROGRESS
   implementation_branch: codex/control-recovery-3727
-  implementation_head: cc6f637b9b02592fc3a0dc05873307ed8455f741
+  implementation_head: b18849d5ba229fa0c29d43a920aaf48f91894666
   base_sha: 3734d5e00b051ca42a625c261eb49fea52f52311
   source_handoff_pr: 3727
   finding: "The canonical store already defines the control schema and the transactional service already verifies/replays its hash chain. Existing offline tools only handle a private copy or in-memory rehearsal."
   implementation: "Add a guarded path-based recovery helper. Explicit backup candidates are pinned and checked read-only through the canonical control schema/audit replay; valid STOPPED history is restored unchanged, while no observed history initializes empty STOPPED genesis without audit records. Malformed, disagreeing or non-STOPPED history is refused."
   validation:
-    synthetic_tests: "PASS 9 recovery tests; combined control regression suite 37/37 at cc6f637b9b02592fc3a0dc05873307ed8455f741"
+    synthetic_tests: "PASS 9 recovery tests; combined control regression suite 37/37 at b18849d5ba229fa0c29d43a920aaf48f91894666"
     existing_control_regressions: "PASS: paper-control-offline and transactional-control-command-service"
     aipos_preflight: "PASS: YAML, drift, provenance, portability, platform-independent, Android release contract"
     exact_head_ci: PENDING
