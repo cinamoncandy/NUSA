@@ -12,11 +12,11 @@ evidence:
   hypothesis:
     - the control tables were never provisioned (history not proven absent)
 scope:
-  - .aipos/nexus/registry.yaml three entries only
+  - .aipos/nexus/registry.yaml three entries and one test file (tests/nexus-registry-pilot.test.js)
 change:
-  - adds control-tables-recovery-state and oft-implementation-pr-3725-state (both CANDIDATE) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
+  - adds control-tables-recovery-state, oft-implementation-pr-3725-state and oft-pilot-approval-layers (all CANDIDATE, eight layers kept apart, LIVE approval shown with its owner and open gates) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
 verification:
-  - node --test tests/nexus-registry.test.js 12 pass, validate-aipos-yaml PASS
+  - node --test tests/nexus-registry.test.js tests/nexus-registry-pilot.test.js 14 pass, validate-aipos-yaml PASS
 prediction:
   - agents reporting recovery or strategy references reuse one state instead of re-deriving it
 host_release: not needed
