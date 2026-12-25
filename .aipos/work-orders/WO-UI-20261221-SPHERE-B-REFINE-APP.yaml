@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261221-SPHERE-B-REFINE-APP
+title: "Sphere B refinement in the app: shaded dots, rim glint and a 60 tick minute dial (WO C part 2a)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: WO C 2부 시작해 (apply the refined sphere B to the app; the home chart and top list are a separate part)."
+evidence:
+  measured: "The refined sphere was built and checked as a browser mock (no page errors, touch scroll passes through the sphere). Pure model tests and the mobile type check and lint run here. Frame rate on a phone was not measured."
+  hypothesis: "Drawing the same 1,200 dots in four shade batches instead of three twinkle batches, plus one hairline dial and one rotating glint, adds depth without a new data source or a new colour."
+scope:
+  - apps/mobile/src/dotSphereModel.ts
+  - apps/mobile/src/dotSphere.tsx
+  - tests/mobile-dot-sphere.test.js
+change: "Model: project also returns the turned unit coordinates; new pure helpers dotShade (Lambert light from the upper left plus a rim boost), shadeStep and four shade steps with opacity and width, minuteOfHour, and minuteDial (60 ticks, a long one every fifth, the current minute and the three before it lime). Renderer: front dots are drawn in four shade batches (brighter and larger where the light falls, rim dots glint) with a gentle twinkle only while moving; a soft inner depth gradient; the rim is a 1 px hairline with one slowly turning light glint (static under reduced motion); the minute dial sits outside the sphere and its lime ticks follow the minute of the last real market event, and nothing is lime without a timestamp. Existing tick and fill effects, the relief, dust and parallels are unchanged. No new colour tokens: only spherePalette and latticePalette, plus rgba gradient literals like the existing rings. The sphere stays pointerEvents none, so a scroll that starts on it scrolls the page."
+verification: "mobile-dot-sphere 13 tests pass (4 new: shading order and clamps, projection fields, dial shape and trail wrap and unknown minute, minuteOfHour). mobile-sphere-relief, mobile-sphere-detail, mobile-island-core and mobile-fill-chip tests pass. apps/mobile tsc --noEmit passes and node scripts/lint-mobile.js passes (284 files)."
+prediction: "If a refresh redrew the dial with a wrong minute or invented a lime tick without a timestamp, the minuteDial tests fail."
+host_release: "Not needed. The change ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only: it reads no new data and grants no trading permission."

@@ -105,12 +105,13 @@ test("source pin (구체B, 2026-12-13): 지금 is banner (attention only) -> sph
   assert.doesNotMatch(inst, /<InstrumentHero|<Odometer|styles\.countWrap|styles\.ledger/);
   assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a banner only when something needs attention");
   assert.ok(inst.indexOf('testID="now-banner"') < inst.indexOf("<DotSphere "), "banner, then the sphere");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<NowStageLine model={stageLine} />"), "sphere before the stage line");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("{board}"), "sphere before the board body");
   assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
   assert.match(inst, /const SPHERE_MAX = 340;/);
   assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
-  assert.match(view, /stageLine=\{blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\)\}/, "server counts since start; every stage unknown (—) while blocked");
+  assert.match(view, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\);/);
+  assert.match(view, /board=\{board\}/);
 });
 
 test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {

@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261222-SPHERE-MATCH-ICON
+title: "Make the app sphere match the app icon sphere (760 dots, front face only, no extra detail)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-22 owner: 앱 구체를 아이콘과 같게 맞춰."
+evidence:
+  measured: "Code comparison: the icon (scripts/nusa-icon-mark.js) and the app already share light (-0.48, 0.56, 0.68), tilt 0.38, camera 4.2, shaded dots, rim glint and the 60 tick dial. They differed in dot count (icon 760, app 1200) and the app also drew far-side dots, five parallels and a dust shell that the icon does not have."
+  hypothesis: "Using the icon dot count and dropping the three extra layers makes the sphere read as the same object as the icon. Not seen on a device; no emulator here."
+scope:
+  - apps/mobile/src/dotSphereModel.ts
+  - apps/mobile/src/dotSphere.tsx
+  - tests/mobile-dot-sphere.test.js
+  - tests/mobile-sphere-detail.test.js
+change: "DOT_COUNT 1200 to 760. The renderer no longer computes or draws far-side dots, parallels or dust. Model exports for parallels and dust stay. Tick, fill, relief, dial and rim effects are unchanged. The frozen real-trading sphere keeps its own 520 dots."
+verification: "mobile-dot-sphere (14), mobile-sphere-detail, mobile-frozen-sphere, mobile-island-core, mobile-fill-chip tests pass (38 total). The sphere-detail test now pins that parallels, dust and far-side dots are not drawn. apps/mobile tsc --noEmit and lint-mobile pass. Frame rate and look on a phone were not measured."
+prediction: "If someone re-adds the extra layers or changes the dot count away from the icon, the new tests fail."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; no new data and no trading permission."

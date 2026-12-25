@@ -39,5 +39,5 @@ test("구체B backdrop (owner 2026-12-15): indigo-black ground, sixty fixed spec
   assert.match(kit, /length: 60/);
   assert.match(kit, /aiIslandPalette\.speck/);
   assert.doesNotMatch(kit, /GRID_STEP|aurora|orbMid/);
-  assert.match(read("designSystem.ts"), /ground: "#05071A"/);
+  assert.match(read("designSystem.ts"), /ground: "#141414"/);
 });

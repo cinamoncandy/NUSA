@@ -115,3 +115,40 @@ test("refresher fetches once per tick, never overlaps, keeps the old snapshot on
   assert.equal(refresher.diagnostics().lastErrorCode, "NONE");
   assert.ok(store.snapshot() !== null);
 });
+
+test("overview: market count, top 10 share without stablecoins, and all market minute totals from deltas (WO D)", () => {
+  const store = new MarketStructureTickerStore();
+  const rows = universe(1_000);
+  store.ingest(rows, T0);
+  const first = store.snapshot()!;
+  assert.equal(first.overview?.basis, "TICKER_ALL_KRW_ESTIMATE");
+  assert.equal(first.overview?.marketCount, rows.length);
+  // 24h values are (1000 - index) * 1e9; index 2 and 3 are the stablecoins USDT and USDS and are left out of both sides.
+  const real = rows.filter((r) => !["KRW-USDT", "KRW-USDS"].includes(r.market)).map((r) => r.accTradePrice24h).sort((a, b) => b - a);
+  const expectedShare = real.slice(0, 10).reduce((a, b) => a + b, 0) / real.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs((first.overview?.top10Share ?? -1) - expectedShare) < 1e-12);
+  assert.ok(first.overview?.minuteTotalsKrw.every((v) => v === null), "no interval yet: every minute total is unknown, never 0");
+  store.ingest(universe(1_500), T0 + MIN);
+  const second = store.snapshot()!;
+  const totals = second.overview!.minuteTotalsKrw;
+  assert.equal(totals.filter((v) => v !== null).length, 1);
+  assert.equal(totals.find((v) => v !== null), 500 * rows.length, "sum of every market's 500 KRW delta");
+  assert.doesNotThrow(() => validateMarketStructureSnapshot(JSON.parse(JSON.stringify(second))));
+});
+
+test("overview: a day reset leaves that minute total unknown and the contract rejects a malformed overview", () => {
+  const store = new MarketStructureTickerStore();
+  store.ingest(universe(9_000), T0);
+  store.ingest(universe(100), T0 + MIN); // every accumulated value dropped: the exchange day reset
+  const snap = store.snapshot()!;
+  assert.ok(snap.overview!.minuteTotalsKrw.every((v) => v === null));
+  const bad = JSON.parse(JSON.stringify(snap));
+  bad.overview.minuteTotalsKrw = bad.overview.minuteTotalsKrw.slice(1);
+  assert.throws(() => validateMarketStructureSnapshot(bad), /OVERVIEW_INVALID/);
+  const extra = JSON.parse(JSON.stringify(snap));
+  extra.overview.price = 1;
+  assert.throws(() => validateMarketStructureSnapshot(extra), /OVERVIEW_INVALID/);
+  const share = JSON.parse(JSON.stringify(snap));
+  share.overview.top10Share = 1.5;
+  assert.throws(() => validateMarketStructureSnapshot(share), /OVERVIEW_INVALID/);
+});

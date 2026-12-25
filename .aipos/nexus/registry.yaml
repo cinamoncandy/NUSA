@@ -193,3 +193,64 @@ entries:
       - { path: tests/cloud-runtime-liveness-health.test.js }
       - { path: .aipos/work-orders/WO-OPS-20261218-CLOSED-LEARNING-LOOP-STATE.yaml }
     proof: "node -r ./tests/register-dist.cjs --test tests/cloud-runtime-liveness-health.test.js; production /health closedLearningLoopState NOT_STARTED with runMode COLLECT_ONLY (diagnose run after release 03c55c63)"
+  - id: oft-is-surge-pullback-buy
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, research, alpha-lab, definition]
+    trigger: "Writing, reporting or building anything called OFT, an opportunity count, the signal candidate line, or the M0-M3 all KRW ranking"
+    guidance: "OFT is the owner strategy 급등 눌림 매수 (surge, supported pullback, confirmed re-rise, buy at the next executable quote; no buy if liquidity, spread or slippage fail). State: hypothesis, verdict INSUFFICIENT; pre-registration none, strategy code none, tests none, OOS none, PAPER none. M0-M3 (PR 3574) and the app signal candidate count are not this strategy or evidence for it; only immediate chase may be compared. Never reuse a spent holdout. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.2."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: box-range-reversion-candidate
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, box-range, candidate]
+    trigger: "Writing or reporting anything about the box range reversion (박스권 되돌림) strategy, its profit, fills or validation"
+    guidance: "박스권 되돌림 is an owner candidate hypothesis (2026-12-23), not a strategy under test. State: pre-registration none, code none, tests none, OOS none, PAPER none; verdict INSUFFICIENT. No repository issue, PR or document defines it yet. Shared cost assumption: buy at ask, sell at bid, 0.05 percent fee per side (about 10 bp round trip, 30 bp stress), slippage unmeasured. Never reuse a spent holdout; never record profit, fills or independent validation as done until measured. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.2."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/research-ledger/experiments.json }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v1-precommit-unmerged
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, volatility-compression, precommit]
+    trigger: "Reporting the state of the volatility compression breakout family (issue 1813, PR 1814) or treating it as implemented or tested"
+    guidance: "V1 volatility-compression-breakout is a frozen 9 cell spec (issue 1813) whose implementation PR 1814 was closed unmerged (stale base c8095fe3, head a8d7458b); no code on main. State: pre-registration spec yes (re-check before any run), code none, current tests none, cost review none, OOS none, PAPER none; verdict INSUFFICIENT. Old CI is not current-main evidence. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: vcb-v2-tradeflow-confirmation-candidate
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [research, alpha-lab, tradeflow, candidate]
+    trigger: "Writing or reporting anything about the V2 trade flow confirmation hypothesis"
+    guidance: "V2 trade flow confirmation is a candidate hypothesis only: no definition document, pre-registration, code, test, OOS or PAPER; verdict INSUFFICIENT. Trade tick data is insufficient (trade flow studies v1 and v2 INSUFFICIENT_DATA on the host, 2026-12-23). Keep it a candidate until data exists and it is pre-registered; never record profit, fills or independent validation as done. See docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.3."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: docs/research-ledger/experiments.json }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: ai-call-cost-utility-evidence
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [ai, cost, tokens, nexus, ui]
+    trigger: "Reporting or displaying the cost, token use or benefit of AI calls, or calling AI use a success"
+    guidance: "AI call cost and benefit use only existing records: the server AI projection (inferenceModelCalls, Attempts, ActualTotalTokens, UsageAccountingStatus) shown on the AI screen usage card, and NEXUS measurements, where measured_tokensReported and measured_creditsReported are null in all 12 lines (no dev run reported cost). No price source exists, so cost stays unknown; no with-AI versus no-AI result exists, so never call AI use a success until net benefit is proven. Check: AI screen card; node --test tests/mobile-ai-usage.test.js."
+    evidence:
+      - { path: apps/mobile/src/aiUsageModel.ts }
+      - { path: apps/mobile/src/aiView.tsx }
+      - { path: apps/cloud/src/ai/inferenceResourceLedger.ts }
+      - { path: .aipos/nexus/measurements.jsonl }
+      - { path: tests/mobile-ai-usage.test.js }
+    proof: "node --test tests/mobile-ai-usage.test.js"

@@ -60,7 +60,14 @@ export function compareConsecutiveLossLimits(sells: readonly CompletedPaperSell[
     seen.set(sell.orderId, sell);
     ordered.push(sell);
   }
-  ordered.sort((a, b) => a.completedAt - b.completedAt || (a.orderId < b.orderId ? -1 : 1));
+  ordered.sort((a, b) => a.completedAt - b.completedAt);
+  for (let index = 1; index < ordered.length; index += 1) {
+    if (ordered[index]!.completedAt === ordered[index - 1]!.completedAt) {
+      // The input has no canonical execution sequence. An ID tie-break would invent one
+      // and could change the consecutive-loss result, so comparison is unavailable.
+      throw new Error("ambiguous completed-sell execution order");
+    }
+  }
   return limits.map((limit) => {
     if (!Number.isInteger(limit) || limit < 1) throw new Error("consecutive-loss limit must be a positive integer");
     let day = "";

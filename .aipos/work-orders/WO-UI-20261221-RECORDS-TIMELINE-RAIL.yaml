@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261221-RECORDS-TIMELINE-RAIL
+title: "기록 screen: today's events joined by a vertical line with coloured dots"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 다음 (기록 timeline connector from the final design spec)."
+evidence:
+  measured: "The model and tests run here; the older records tests still pass. The rail geometry was set by arithmetic from the row padding and was not drawn on a phone."
+  hypothesis: "A thin vertical line through one dot per event reads as a timeline, with the dot colour carrying the event's own tone."
+scope:
+  - apps/mobile/src/timelineDotModel.ts
+  - apps/mobile/src/recordsView.tsx
+  - tests/mobile-timeline-rail.test.js
+change: "New pure timelineDotModel (dot colour from each event's existing tone and kind: now lime, fill mint, attention or loss limit amber, muted grey, otherwise white; connector runs from the first dot to the last, none for a lone event). Each timeline row gets a rail with the line and dot from design tokens, hidden from screen readers; the old hairline row borders are removed. Event text, times, tags, the blinking now cursor and the section accessibility label are unchanged."
+verification: "tests/mobile-timeline-rail.test.js 3 tests pass; 7 related records and screen tests still pass. apps/mobile tsc --noEmit and lint-mobile pass. Not drawn on a phone; the dot may sit a few pixels off the first text line."
+prediction: "If a lone event drew a line or the colours changed meaning, the tests fail."
+host_release: "Not needed. App-only."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only."
