@@ -53,7 +53,11 @@ function assertParentDirectoryPinned(filename) {
   const parent = path.dirname(filename);
   if (fs.realpathSync(parent) !== parent) throw new Error("TARGET_PARENT_NOT_CANONICAL");
   const stat = fs.statSync(parent);
-  if (!stat.isDirectory() || (stat.mode & 0o022) !== 0) throw new Error("TARGET_PARENT_DIRECTORY_NOT_PRIVATE");
+  // Node exposes meaningful POSIX write bits on Linux. On Windows the
+  // synthesized mode is not an ACL check; production fencing is Linux-only.
+  if (!stat.isDirectory() || (process.platform === "linux" && (stat.mode & 0o022) !== 0)) {
+    throw new Error("TARGET_PARENT_DIRECTORY_NOT_PRIVATE");
+  }
 }
 
 function captureTargetIdentity(targetPath) {
