@@ -2,7 +2,8 @@ current_issue_659_readonly_wiring_20261212:
   work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
   issue: 659
   branch: codex/issue-659-postmerge-state-20261212
-  base_sha: d2276efe25124033bddb6638a5217d5b2ab8458a
+  base_sha: b3bd2c711fe898fce58b972ac3a0061d5ce8ee8f
+  main_sync_head: d0afee766f04c7031e91de6f713f497ec44a7757
   pull_request: 3530
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   scope: "Wire only the canonical authenticated Upbit READ_ONLY account summary into existing REAL_READ_ONLY observability and real-account readiness readers."
@@ -17,12 +18,13 @@ current_issue_659_readonly_wiring_20261212:
     exact_head_ci: PENDING_CURRENT_MAIN_SYNC
     independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
     production_relay_token_and_runtime_health: UNKNOWN_NOT_READ_OR_DEPLOYED
-    main_sync_tests: PASS_37_OF_37
-    main_sync_preflight_components: PASS_5_OF_5
-    main_sync_aipos_validators: PASS
-    main_sync_full_typecheck: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
-    main_sync_pnpm_preflight: BLOCKED_PNPM_STORE_DIRECTORY_ENOENT
+    main_sync_runtime_and_readiness_tests: PASS_68_OF_68
+    main_sync_relay_service_tests: PASS_21_OF_21
+    main_sync_targeted_typescript_dependency_graph: PASS
+    main_sync_preflight_components: PASS_6_OF_6
+    main_sync_full_repository_typecheck: NOT_RUN_TARGETED_CHANGED_DEPENDENCY_GRAPH_ONLY
+    main_sync_pnpm_offline_install: BLOCKED_SUPPLY_CHAIN_POLICY_METADATA_MISSING_FOR_CACHED_LOCKFILE_ENTRY
     previous_pr_head_ci: PASS_6_OF_6
     current_main_sync_ci: PENDING
-  next: "Publish the locally validated current-main sync to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  next: "Push main_sync_head to existing Draft PR #3530, verify exact-head CI, and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -101,7 +101,8 @@ next: "Continue Issue #659 LIVE_READINESS_ONLY by wiring only objective canonica
 read_only_relay_continuation:
   pull_request: 3530
   branch: codex/issue-659-postmerge-state-20261212
-  base_commit: d2276efe25124033bddb6638a5217d5b2ab8458a
+  base_commit: b3bd2c711fe898fce58b972ac3a0061d5ce8ee8f
+  current_main_sync_head: d0afee766f04c7031e91de6f713f497ec44a7757
   status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
   implementation:
     - "Add only masked credential hint and HMAC-SHA256 account fingerprint to the sanitized Upbit summary."
@@ -119,9 +120,22 @@ read_only_relay_continuation:
     changed_test_fixture_secret_scan: PASS_ZERO_FINDINGS
     prior_exact_head_7EA49703_ci: FAIL_SECURITY_GATE_FOUND_2_TEST_FIXTURE_LITERALS
     prior_head_fix: "Replaced the two non-secret bridge-token fixture literals with the scanner's explicit test placeholder; target test 5/5 and changed-file secret scan pass."
-    exact_head_ci: PENDING_RECHECK_AFTER_FIX
+    exact_head_ci: PENDING_AFTER_CURRENT_MAIN_SYNC
     independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
-  next: "Publish the scanner-clean test-fixture correction and updated failure evidence to the existing Draft PR, then verify exact-head CI. Keep Draft; do not deploy, merge, access credentials, or claim live runtime evidence."
+  latest_main_sync_validation:
+    focused_runtime_and_readiness_tests: PASS_68_OF_68
+    read_only_relay_tests: PASS_21_OF_21
+    targeted_typescript_dependency_graph: PASS
+    aipos_yaml: PASS_1162_FILES
+    aipos_drift: PASS
+    aipos_cross_ai_conformance: PASS
+    aipos_work_order_provenance: PASS
+    repository_portability: PASS
+    platform_independent_tests: PASS
+    git_diff_check: PASS
+    full_repository_typecheck: NOT_RUN_TARGETED_CHANGED_DEPENDENCY_GRAPH_ONLY
+    pnpm_offline_install: BLOCKED_SUPPLY_CHAIN_POLICY_METADATA_MISSING_FOR_CACHED_LOCKFILE_ENTRY
+  next: "Push the current-main sync on current_main_sync_head to existing Draft PR #3530; verify exact-head CI on GitHub and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
 safety_surface_followup:
   source: "Existing Issue #659 acceptance: order path stops at REHEARSAL_ONLY/WOULD_SUBMIT, no real submit/cancel, and fail-closed mutation boundary. Related completed guard contracts: WO-0035 and WO-0036."
   branch: codex/issue-659-order-rehearsal-safety-20261212
