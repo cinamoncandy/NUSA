@@ -103,7 +103,7 @@ read_only_relay_continuation:
   branch: codex/issue-659-postmerge-state-20261212
   base_commit: b3bd2c711fe898fce58b972ac3a0061d5ce8ee8f
   current_main_sync_head: d0afee766f04c7031e91de6f713f497ec44a7757
-  status: LOCAL_VALIDATED_PENDING_EXACT_HEAD_CI
+  status: EXACT_HEAD_CI_PASS_DRAFT_REMAINS
   implementation:
     - "Add only masked credential hint and HMAC-SHA256 account fingerprint to the sanitized Upbit summary."
     - "Poll loopback GET /api/v1/account/summary every 30 seconds with a 90-second freshness ceiling and the existing bridge bearer; no broker key enters Cloud."
@@ -120,7 +120,8 @@ read_only_relay_continuation:
     changed_test_fixture_secret_scan: PASS_ZERO_FINDINGS
     prior_exact_head_7EA49703_ci: FAIL_SECURITY_GATE_FOUND_2_TEST_FIXTURE_LITERALS
     prior_head_fix: "Replaced the two non-secret bridge-token fixture literals with the scanner's explicit test placeholder; target test 5/5 and changed-file secret scan pass."
-    exact_head_ci: PENDING_AFTER_CURRENT_MAIN_SYNC
+    exact_head_ci: PASS_PR_HEAD_A093D092_RUN_51700895302
+    exact_head_companion_workflows: PASS_5_OF_5_RUNS_51700895252_51700895264_51700895287_51700895312_51700895338
     independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
   latest_main_sync_validation:
     focused_runtime_and_readiness_tests: PASS_68_OF_68
@@ -135,7 +136,7 @@ read_only_relay_continuation:
     git_diff_check: PASS
     full_repository_typecheck: NOT_RUN_TARGETED_CHANGED_DEPENDENCY_GRAPH_ONLY
     pnpm_offline_install: BLOCKED_SUPPLY_CHAIN_POLICY_METADATA_MISSING_FOR_CACHED_LOCKFILE_ENTRY
-  next: "Push the current-main sync on current_main_sync_head to existing Draft PR #3530; verify exact-head CI on GitHub and keep Draft. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  next: "Keep existing PR #3530 Draft. Exact-head CI and all five companion workflows passed on a093d0928ff0bde5421e34b7298281abeca69bb1; do not claim production reconciliation or recovery. No deploy, merge, credential access, or order mutation."
 safety_surface_followup:
   source: "Existing Issue #659 acceptance: order path stops at REHEARSAL_ONLY/WOULD_SUBMIT, no real submit/cancel, and fail-closed mutation boundary. Related completed guard contracts: WO-0035 and WO-0036."
   branch: codex/issue-659-order-rehearsal-safety-20261212
@@ -202,6 +203,6 @@ latest_main_sync:
     pnpm_preflight_wrapper: BLOCKED_PNPM_STORE_DIRECTORY_ENOENT
     diff_check_against_current_main: PASS
   prior_pr_head_c96a918c_ci: PASS_6_OF_6
-  current_main_sync_head_ci: PENDING
+  current_main_sync_head_ci: PASS_PR_HEAD_A093D092_RUN_51700895302_ALL_6_WORKFLOWS
   next_permitted_action: "Push the validated merge to existing Draft PR #3530 and verify exact-head CI. Keep Draft; do not mark Ready, merge, deploy, read production credentials, connect order endpoints, or mutate account state."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
