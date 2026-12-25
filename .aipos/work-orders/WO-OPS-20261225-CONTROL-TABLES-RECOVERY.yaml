@@ -3,12 +3,12 @@ id: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
 title: "Fail-closed support procedure for recovering missing server control tables"
 status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
-implementation_head: 0734bea76a56dde471f56b29221770cfcf267564
+implementation_head: 411a19a2ede691740c86fe1d195a473b3f4be0a7
 pull_request: 3730
-validated_pr_head: 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8
+validated_pr_head: 2ecf0dafc98f0fc8168bffde54bbb07f48bde56f
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
-  current_main: "95d8a85ec4c67d8ca02e652180c4199ae3c67161"
+  current_main: "947e74c6fa5055eb9daeaeb56d0057d1ece15508"
   existing_schema: "packages/storage/src/controlPlaneStore.ts defines control_plane_required_v1, control_runtime_state, and control_audit_records; TransactionalControlCommandService replays and verifies the existing ledger."
   existing_recovery: "scripts/paper-control-offline.js and paper-control-bootstrap-rehearsal.js only prepare a private snapshot or isolated in-memory rehearsal; neither installs schema into an operating DB."
 scope:
@@ -32,12 +32,15 @@ verification:
   - "PASS after clean rebase onto current main: same focused Node suite (37/37) at 6ab8561a95ca8a99c0a61c11be3b410928cd5f7b; both Python control preflight/backup-inventory tests PASS."
   - "PASS: python3 -IB tests/paper-control-preflight.test.py; python3 -IB tests/paper-control-backup-inventory.test.py"
   - "PASS after rebase: check-runtime, repository portability, platform-independent tests, Android release contract. AIPOS YAML/drift/provenance could not run locally because the full pnpm dependency installation hit ENOSPC; exact-head CI must cover these."
-  - "The latest main delta from the recorded base changed three workflow-authority files, with no overlap with this PR's four paths. Rebase onto 95d8a85ec4c67d8ca02e652180c4199ae3c67161 completed without conflict."
+  - "Main advanced from 95d8a85ec4c67d8ca02e652180c4199ae3c67161 to 947e74c6fa5055eb9daeaeb56d0057d1ece15508; its changed paths do not overlap this PR's four paths. Rebase onto 947e74c6fa5055eb9daeaeb56d0057d1ece15508 completed without conflict."
   - "Local ESLint not run: cached toolchain does not contain eslint; exact-head CI remains required."
   - "Earlier PR CI failures exposed Windows POSIX permission/fsync assumptions; each is fixed in the later commits listed in this work order. The focused local suite is 37/37."
   - "PASS exact-head PR CI run 51726697367 at 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8; all required jobs passed, with the related read-only PAPER runtime run 51726697356 also passing."
-  - "The pre-rebase approval was dismissed after rebase; fresh non-author review of 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8 remains pending from requested reviewer gatinurshalisa-tech."
-  - "This evidence update changes only AIPOS records; rerun exact-head CI for the resulting PR head and keep server execution/cutover separate."
+  - "Prior approval and CI were recorded on earlier heads. Rebase onto 947e74c6fa5055eb9daeaeb56d0057d1ece15508 creates a new exact head; fresh CI and non-author review are pending. The currently authenticated GitHub identity is the PR author, so this session cannot submit the required independent review."
+  - "PASS exact-head PR CI run 51727988973 at ad2a6734a65840a2a0777d4f63c62197d6d0226b; all required jobs passed. Companion workflows passed, including read-only PAPER runtime run 51727988969."
+  - "Rebased PR branch currently descends from main 947e74c6fa5055eb9daeaeb56d0057d1ece15508. Exact-head CI, fresh independent review, Audit/Release, and any operational action remain separate gates."
+  - "PASS after latest-main rebase at exact head 2ecf0dafc98f0fc8168bffde54bbb07f48bde56f: CI run 51876150031 and all five companion workflows passed, including read-only PAPER runtime run 51876149852. The AIPOS evidence synchronization that records this result creates a later documentation-only PR head, which requires fresh exact-head CI."
+  - "Local YAML validation could not start because js-yaml is unavailable in this workspace; the exact-head CI validation job passed."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
