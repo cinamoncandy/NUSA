@@ -254,3 +254,25 @@ entries:
       - { path: .aipos/nexus/measurements.jsonl }
       - { path: tests/mobile-ai-usage.test.js }
     proof: "node --test tests/mobile-ai-usage.test.js"
+  - id: strategy-reference-hypotheses
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, box-range, research, references, hypotheses]
+    trigger: "Using videos 10792 10801 10806 10905, the 20 chart cases, Volume Profile, EMA pullback, CRT, FVG, BOS or liquidity sweep ideas in OFT or box range work"
+    guidance: "These are hypotheses from sampled video scenes (full audio not reviewed) and 20 survivor-biased charts; not code, backtests or profit proof. Charts only derive hypotheses, never train or validate. Volume Profile is an OHLCV estimate without price-level trades. FVG, CRT, BOS, sweep: fix definition and timeframe first. Compare one change at a time against the frozen baseline and no-trade, after costs, protected holdout untouched. See section 0.4. OFT and box range stay INSUFFICIENT."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
+  - id: strategy-reference-repo-151-no-copy
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [references, license, repository, risk]
+    trigger: "Reading or reusing code from the ThewindMom 151-trading-strategies repository or any repository without a verified license"
+    guidance: "README (checked 2026-12-25) lists 68 non-option strategies as a FastAPI implementation based on SSRN 3247865. No LICENSE file (404); code quality and profitability unverified. Copy no code; take only the math and method, then re-implement and validate independently in NUSA. Momentum, moving average, trend: OFT candidates; channel, mean reversion: box range candidates; volatility targeting: Risk order size, not a signal. See section 0.4."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
