@@ -314,6 +314,9 @@ function createLinuxWriterFence(options = {}) {
 }
 
 function fsyncFile(filename) {
+  // Windows runners validate the synthetic transaction path only. The live
+  // writer fence and durable backup procedure are intentionally Linux-only.
+  if (process.platform !== "linux") return;
   const fd = fs.openSync(filename, "r");
   try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }
