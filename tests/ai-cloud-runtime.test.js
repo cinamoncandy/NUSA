@@ -6,7 +6,7 @@ const { TransportModelProvider } = require("../dist/apps/cloud/src/ai/modelProvi
 const { createCloudAiRuntime } = require("../dist/apps/cloud/src/ai/runtime.js");
 const { buildCloudRuntimeAiEvidence } = require("../dist/apps/cloud/src/ai/cloudRuntimeEvidence.js");
 const { MultiAgentOrchestrator } = require("../dist/apps/cloud/src/ai/multiAgentOrchestrator.js");
-const { startCloudRuntime } = require("../dist/apps/cloud/src/runtime.js");
+const { isCloudAiCandidateMarket, startCloudRuntime } = require("../dist/apps/cloud/src/runtime.js");
 
 const proposalSeed = { strategyVersionId: "cloud-paper-preview", decision: "candidate", rationaleClaims: ["grounded public market evidence"], assumptions: ["PAPER only"], uncertainty: "uncalibrated", rawProbability: 0.6 };
 
@@ -19,8 +19,9 @@ function input(at = 1_000, id = "cloud-ai-test") {
   return { orchestrationRunId: id, decisionId: `${id}:decision`, evaluatedAt: at, evidence: bundle.evidence, evidenceMaterializations: bundle.evidenceMaterializations, policyVersionIds: ["AI_ZERO_AUTHORITY_POLICY_V1", "NUSA_DETERMINISTIC_SAFETY_V1"], certificationIds: [], controlPlaneStateId: "cloud:PAPER:ACTIVE:CLOSED", contextValidForMs: 120_000 };
 }
 
-function providerWithClock(clock) {
+function providerWithClock(clock, onRequest = () => {}) {
   return new TransportModelProvider("cloud-fixture", "model-1", async (request) => {
+    onRequest(request);
     const startedAt = clock.advance(5);
     let payload;
     if (request.role === "EVIDENCE_PRODUCER") payload = { observations: [{ claim: "market state is grounded", claimType: "fact", evidenceReferences: [request.input.evidence[0].evidenceId], freshnessStatus: "fresh" }], missingEvidence: [], evidenceBundleHash: request.input.evidenceBundleHash };
@@ -49,6 +50,12 @@ test("Cloud AI evidence contains only digest-bound public market and determinist
   assert.doesNotMatch(encoded, /authorization|bearer|credential|password|privateKey|availableCash|accountBalance|orders|fills/i);
 });
 
+test("Cloud AI candidate filter admits only the configured primary market", () => {
+  assert.equal(isCloudAiCandidateMarket("KRW-BTC", ["KRW-BTC", "KRW-ETH"]), true);
+  assert.equal(isCloudAiCandidateMarket("KRW-ETH", ["KRW-BTC", "KRW-ETH"]), false);
+  assert.equal(isCloudAiCandidateMarket("KRW-BTC", []), false);
+});
+
 test("real model completion after snapshot time is evaluated at completion time while freshness remains bounded", async () => {
   const clock = { value: 20_000, advance(step) { this.value += step; return this.value; } };
   const result = await new MultiAgentOrchestrator(providerWithClock(clock), { enabled: true, maxRetries: 0 }).run(input(20_000, "post-snapshot-completion"));
@@ -61,10 +68,15 @@ test("real model completion after snapshot time is evaluated at completion time 
 
 test("Cloud AI scheduler suppresses overlap and cadence, retains only fresh validated zero-authority results", async () => {
   const clock = { value: 30_000, advance(step) { this.value += step; return this.value; } };
-  const runtime = createCloudAiRuntime({ NUSA_AI_ENABLED: "true" }, providerWithClock(clock), { now: () => clock.value, minimumCadenceMs: 30_000, maximumResultAgeMs: 120_000 });
+  const requests = [];
+  const runtime = createCloudAiRuntime({ NUSA_AI_ENABLED: "true" }, providerWithClock(clock, (request) => requests.push(request)), { now: () => clock.value, minimumCadenceMs: 30_000, maximumResultAgeMs: 120_000 });
   assert.equal(runtime.schedule(input(30_000, "scheduler-1")), true);
   assert.equal(runtime.schedule(input(30_000, "scheduler-overlap")), false);
   await settle(runtime);
+  assert.equal(requests.length, 4);
+  assert.equal(requests.every((request) => request.maxTokens === 1_024), true);
+  assert.equal(runtime.schedule(input(clock.value, "scheduler-1")), false);
+  assert.equal(requests.length, 4);
   const latest = runtime.latest(clock.value);
   assert.ok(latest);
   assert.equal(latest.liveAuthority, "NONE");
@@ -75,16 +87,35 @@ test("Cloud AI scheduler suppresses overlap and cadence, retains only fresh vali
   clock.advance(30_000);
   assert.equal(runtime.schedule(input(clock.value, "scheduler-2")), true);
   await settle(runtime);
+  assert.equal(requests.length, 8);
   clock.advance(120_001);
   assert.equal(runtime.latest(clock.value), null);
 });
 
 test("provider failure never becomes a latest validated result", async () => {
   const clock = 50_000;
-  const failing = new TransportModelProvider("down", "down", async () => { throw new Error("provider down"); });
+  let calls = 0;
+  const failing = new TransportModelProvider("down", "down", async () => { calls += 1; throw new Error("provider down"); });
   const runtime = createCloudAiRuntime({ NUSA_AI_ENABLED: "true" }, failing, { now: () => clock, minimumCadenceMs: 0 });
   assert.equal(runtime.schedule(input(clock, "provider-down")), true);
   await settle(runtime);
+  assert.equal(runtime.latest(clock), null);
+  assert.equal(calls, 1);
+  assert.equal(runtime.liveAuthority, "NONE");
+  assert.equal(runtime.productionMutationAllowed, false);
+});
+
+test("invalid model output is discarded without retry or latest-result promotion", async () => {
+  const clock = 60_000;
+  let calls = 0;
+  const malformed = new TransportModelProvider("malformed", "malformed", async (request) => {
+    calls += 1;
+    return { requestId: request.requestId, providerId: request.providerId, modelVersionId: request.modelVersionId, promptArtifactDigest: request.promptArtifactDigest, contextHash: request.contextHash, inputHash: request.inputHash, structuredOutput: "not-an-object", outputHash: aiSha256("not-an-object"), startedAt: clock, completedAt: clock + 1 };
+  });
+  const runtime = createCloudAiRuntime({ NUSA_AI_ENABLED: "true" }, malformed, { now: () => clock, minimumCadenceMs: 0 });
+  assert.equal(runtime.schedule(input(clock, "malformed-cloud-output")), true);
+  await settle(runtime);
+  assert.equal(calls, 1);
   assert.equal(runtime.latest(clock), null);
   assert.equal(runtime.liveAuthority, "NONE");
   assert.equal(runtime.productionMutationAllowed, false);
@@ -92,21 +123,24 @@ test("provider failure never becomes a latest validated result", async () => {
 
 test("Cloud ticker schedules bounded AI evidence without awaiting it and AI faults do not erase PAPER read state", async () => {
   const token = ["ai", "cloud", "read-only", "dashboard", "fixture", "123456"].join("-");
-  const env = { NUSA_CLOUD_DASHBOARD_HOST: "127.0.0.1", NUSA_CLOUD_DASHBOARD_PORT: "41960", NUSA_CLOUD_DASHBOARD_TOKEN: token, NUSA_CLOUD_STATE_DB_PATH: ":memory:", NUSA_CLOUD_UPBIT_PUBLIC_DATA: "true", NUSA_CLOUD_UPBIT_MARKETS: "KRW-BTC", NUSA_PAPER_ORDER_PATH: "ON", NUSA_CLOUD_PAPER_INITIAL_CAPITAL_KRW: "1000000" };
+  const env = { NUSA_CLOUD_DASHBOARD_HOST: "127.0.0.1", NUSA_CLOUD_DASHBOARD_PORT: "41960", NUSA_CLOUD_DASHBOARD_TOKEN: token, NUSA_CLOUD_STATE_DB_PATH: ":memory:", NUSA_CLOUD_UPBIT_PUBLIC_DATA: "true", NUSA_CLOUD_UPBIT_MARKETS: "KRW-BTC,KRW-ETH", NUSA_PAPER_ORDER_PATH: "ON", NUSA_CLOUD_PAPER_INITIAL_CAPITAL_KRW: "1000000" };
   let onTicker;
   let onConnectionState;
   let scheduled = null;
+  let scheduleCalls = 0;
   let latestReads = 0;
   const marketFactory = (_markets, tickerCallback, stateCallback) => {
     onTicker = tickerCallback; onConnectionState = stateCallback;
     return { subscribe() {}, start() {}, stop() {} };
   };
-  const aiRuntime = { enabled: true, orchestrator: null, schedule(value) { scheduled = value; throw new Error("AI scheduler fault must be isolated"); }, latest() { latestReads += 1; return null; }, applicableLessons() { return []; }, isInFlight() { return false; }, liveAuthority: "NONE", productionMutationAllowed: false };
+  const aiRuntime = { enabled: true, orchestrator: null, schedule(value) { scheduleCalls += 1; scheduled = value; throw new Error("AI scheduler fault must be isolated"); }, latest() { latestReads += 1; return null; }, applicableLessons() { return []; }, isInFlight() { return false; }, liveAuthority: "NONE", productionMutationAllowed: false };
   const handle = startCloudRuntime(env, undefined, undefined, marketFactory, undefined, undefined, undefined, undefined, undefined, undefined, aiRuntime);
   try {
     onConnectionState("CONNECTED");
     const observedAt = Date.now();
     onTicker({ type: "ticker", code: "KRW-BTC", trade_price: 100000000, trade_timestamp: observedAt, signed_change_rate: 0.02, acc_trade_volume: 10 });
+    onTicker({ type: "ticker", code: "KRW-ETH", trade_price: 3000000, trade_timestamp: observedAt, signed_change_rate: 0.02, acc_trade_volume: 10 });
+    assert.equal(scheduleCalls, 1);
     assert.ok(scheduled);
     assert.equal(scheduled.evidence.length, 2);
     assert.equal(scheduled.evidenceMaterializations.length, 2);
