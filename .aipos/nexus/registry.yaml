@@ -254,3 +254,22 @@ entries:
       - { path: .aipos/nexus/measurements.jsonl }
       - { path: tests/mobile-ai-usage.test.js }
     proof: "node --test tests/mobile-ai-usage.test.js"
+  - id: control-tables-recovery-state
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [control-plane, recovery, host, handoff]
+    trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
+    guidance: "Measured 2026-12-25: host controlState FAULTED, stage TABLES_MISSING (read-only diagnose). Hypothesis: never provisioned; prior history not proven absent. PR 3730 recovery tool: synthetic tests only (9/9), draft, not applied to any host. PR 3727 handoff: docs, draft. Not done: host runbook, rollback procedure, approvals, apply. After a recovery /health likely reads FAULTED/CONTROL_FAULT (estimate). Owner MAIN/Codex; Claude is read-only and never applies."
+    evidence: []
+  - id: strategy-reference-evidence-layers
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, box-range, research, references, evidence]
+    trigger: "Linking a video, chart, paper or repository idea (momentum, moving average, trend, channel, mean reversion, volatility targeting) to OFT or box range research"
+    guidance: "Keep four layers apart: hypothesis (idea or chart), synthetic test (made-up data), PAPER runtime (real quotes, fills, costs), profitability (out-of-sample net of cost). A reference is at most a hypothesis; never write adopted or profit improvement before the last layer. Momentum, moving average, trend: OFT candidates. Channel, support, resistance, mean reversion: box range candidates. Volatility targeting: Risk order size, not a signal. Record source, check date, survivorship and sample limits. No verified license: copy no code. OFT and box range stay INSUFFICIENT."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"

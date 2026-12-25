@@ -1,0 +1,23 @@
+schema_version: 1
+id: WO-OPS-20261225-NEXUS-HANDOFF-LINKS
+title: "Link control tables recovery state and strategy reference evidence layers in existing NEXUS"
+status: READY_FOR_REVIEW
+owner_request: 기존 NEXUS에서 검증 증거와 작업 인계를 연결해 재작업을 줄인다
+evidence:
+  measured:
+    - host controlState FAULTED stage TABLES_MISSING (read-only diagnose 2026-12-25)
+    - PR 3730 recovery tool has 9 synthetic tests that pass locally (not applied to any host)
+    - GitHub search 2026-12-25 listed several repositories named 151 trading strategies, all with no license
+  hypothesis:
+    - the control tables were never provisioned (history not proven absent)
+scope:
+  - .aipos/nexus/registry.yaml two entries only
+change:
+  - adds control-tables-recovery-state (CANDIDATE) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
+verification:
+  - node --test tests/nexus-registry.test.js 12 pass, validate-aipos-yaml PASS
+prediction:
+  - agents reporting recovery or strategy references reuse one state instead of re-deriving it
+host_release: not needed
+safety:
+  - PAPER_ONLY, record only, no server or trading change, no code copied from any repository, no new system
