@@ -96,7 +96,7 @@ const SPHERE_MAX = 340;
 const instrumentSub = { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21 } as const;
 
 const styles = StyleSheet.create({
-  dim: { opacity: 0.55 },
+  dim: { opacity: 0.75 },
   banner: { marginHorizontal: 14, marginTop: 14, paddingVertical: 10, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, gap: 2 },
   bannerHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   bannerDot: { width: 8, height: 8, borderRadius: 4 },
