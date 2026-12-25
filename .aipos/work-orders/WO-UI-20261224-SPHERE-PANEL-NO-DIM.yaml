@@ -1,0 +1,22 @@
+schema_version: 1
+id: WO-UI-20261224-SPHERE-PANEL-NO-DIM
+title: "Remove the extra 0.55 panel dim over the Now sphere when data is stale"
+status: READY_FOR_REVIEW
+owner_request: 1.0.1042 설치 후에도 지난 값 상태의 구체가 어둡다
+evidence:
+  measured:
+    - 폰 스크린샷 1.0.1042 (b3bd2c71) 설치 확인, 연결 안 된 화면에서 구체가 여전히 어두움
+    - instrumentNow.tsx 구체 래퍼에 opacity 0.55 가 별도로 걸려 있고 구체 자체 0.7과 겹침
+  hypothesis:
+    - 겹친 흐림이 원인 (기기 렌더링 미확인)
+scope:
+  - apps/mobile/src/instrumentNow.tsx 구체 래퍼 한 줄
+change:
+  - 구체 래퍼의 흐림 제거. 구체 자체의 지난 값 흐림(0.7)은 유지. 아래 보드 영역 흐림은 그대로
+verification:
+  - tsc 모바일, lint-mobile
+prediction:
+  - 지난 값 상태 구체가 더 밝아진다. 기기 확인은 스크린샷 필요
+host_release: not needed (앱 빌드만)
+safety:
+  - PAPER_ONLY, 표시 투명도만 변경, 경고 배너와 안전 정지 표시는 그대로
