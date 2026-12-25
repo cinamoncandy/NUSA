@@ -46,7 +46,7 @@
 독립 검토 -> Validator -> Audit -> Release 승인. 이 단계가 끝나기 전에는 운영 적용을 하지 않는다. 자동 병합은 보장되지 않는다.
 
 ## 7. 적용 후 읽기 전용 확인
-paper-host-diagnose.yml health_only=true 로 controlState 를 읽는다. 기대: stage 가 TABLES_MISSING 에서 벗어나고 STOPPED 가 유지된다. 다른 stage 가 나오면 멈추고 기록한다. 같은 시도를 되풀이하지 않는다.
+paper-host-diagnose.yml health_only=true 로 controlState 를 읽는다. 기대: stage 가 TABLES_MISSING 에서 NONE 으로 바뀐다. 주의: 초기 상태는 STOPPED, healthy false 이므로 paperControlOverlay 는 controlState 를 mode FAULTED, reason CONTROL_FAULT, killSwitchActive true 로 보여준다 (코드 기준 추정, 기기 확인 전). /health 는 저장된 mode 를 직접 보여주지 않으므로 STOPPED 유지는 복구 도구 결과(mode, auditRecordCount, resumeAllowed false)로 확인한다. 다른 stage 가 나오면 멈추고 기록한다. 같은 시도를 되풀이하지 않는다.
 
 ## 8. 필요한 값 (검증 전, 모두 미확인)
 아래는 실행 승인이 아니다. 이 칸이 증거로 채워지고 4절 절차가 검토를 통과하기 전에는 실행하지 않는다.
