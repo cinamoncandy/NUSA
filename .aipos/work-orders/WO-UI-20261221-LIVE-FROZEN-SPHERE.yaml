@@ -1,0 +1,20 @@
+schema_version: 1
+id: WO-UI-20261221-LIVE-FROZEN-SPHERE
+title: "실거래 screen: frozen dark sphere with a padlock, mode and no-switch rows"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-21 owner: 다음 (실거래 frozen sphere B with a lock from the final design spec)."
+evidence:
+  measured: "The model and tests run here. The Skia component was type checked and linted but not drawn on a phone."
+  hypothesis: "A still, dark, dashed-rim sphere with a lock says no order authority at a glance, and fixed build-fact rows keep a server response from ever making it look unlocked."
+scope:
+  - apps/mobile/src/frozenSphereModel.ts
+  - apps/mobile/src/frozenLockSphere.tsx
+  - apps/mobile/src/safetyView.tsx
+  - tests/mobile-frozen-sphere.test.js
+  - tests/mobile-safety-head-sphere.test.js
+  - tests/mobile-safety-records-motion.test.js
+change: "New FrozenLockSphere (front dots in one fixed pose at about 55 percent of live opacity, dashed rim, padlock; no animation, no props from the server, no touch). SafetyView shows it in place of the circuit diagram and the corner sphere, and adds two fixed rows: 모드 PAPER 전용 and 바꾸는 곳 없음. Two older source pins that required the corner sphere and the circuit were updated to the new design (stated, not weakened silently); the circuit file is left in place. The live-ready gate rows and the advanced fold stay."
+verification: "tests/mobile-frozen-sphere.test.js 2 tests pass; the 5 related safety, nav and product tests pass (17 total). apps/mobile tsc --noEmit and lint-mobile pass. Not drawn on a phone."
+prediction: "If the sphere animated, read a server value or took touch, or the rows were removed, the tests fail."
+host_release: "Not needed. App-only."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Display only; build facts, no enabling control."

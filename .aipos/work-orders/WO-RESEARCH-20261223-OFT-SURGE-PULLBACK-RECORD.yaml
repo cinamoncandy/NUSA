@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-RESEARCH-20261223-OFT-SURGE-PULLBACK-RECORD
+title: "Record the OFT definition correction (surge pullback buy) and link the existing evidence in the existing records"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: OFT is the strategy 급등 눌림 매수, an unverified hypothesis, not the M0-M3 ranking. Claude: link the definition, evidence and failure grounds to the existing Alpha Lab and NEXUS records; record data time, freshness, liquidity and cost evidence; no new store, dashboard or research runner."
+evidence:
+  measured: "Read-only host check of 2026-12-23 00:27 UTC (counts and timestamps only; no order book values were read) and repository records: order book gaps 0 over the last 192 hours; order book study and cross market study both HOLDOUT_FAIL; trade flow v1 and v2 INSUFFICIENT_DATA; signal screen WAITING_DATA; one minute candles exist for five research markets only; no pre-registration of the surge pullback strategy was found in the repository."
+  hypothesis: "None about the strategy. This change only records what exists and what is missing; it does not judge the strategy."
+scope:
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
+  - docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md
+  - docs/design/NUSA_DESIGN_V13_HANDOFF.md
+  - .aipos/nexus/registry.yaml
+  - tests/nexus-registry.test.js
+change: "Section 0 added to the cost basis design: the owner definition, its unverified status, that the M0-M3 ranking and the app signal candidate count are not this strategy, and an evidence table (order book, quote time and freshness, cost, earlier failures, pre-registration) with what is missing. A correction note in the market structure API design section 11 and in the V13 handoff. One NEXUS registry lesson, oft-is-surge-pullback-buy, with a test pinning it. Nothing new is stored; no experiment, dataset or dashboard is created."
+verification: "tests/nexus-registry.test.js passes (10; 1 new). validate-aipos-yaml passes. Documents were not run against the host; the evidence table repeats the read-only host check."
+prediction: "If the registry lesson or the doc correction is removed or reworded away from the owner definition, the new test fails."
+host_release: "Not needed."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only. No strategy judgement, profitability approval, pre-registration or live activation. Spent holdouts are not reused."

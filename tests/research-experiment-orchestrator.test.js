@@ -314,7 +314,7 @@ test("without enough history the rolling check is refused with a fixed code", ()
       assert.equal(summary.candidatesChecked, 0);
       assert.equal(summary.refused.ROLLING_INSUFFICIENT_HISTORY, undefined, "the real evaluation was refused before rolling history could be assessed");
     } else {
-      assert.ok(summary.refused.ROLLING_INSUFFICIENT_HISTORY >= 1, JSON.stringify(summary));
+      assert.ok(Object.entries(summary.refused).some(([code, count]) => code.startsWith("ROLLING_INSUFFICIENT_HISTORY") && count >= 1), JSON.stringify(summary));
     }
   } finally { s.db.close(); }
 });

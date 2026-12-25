@@ -47,6 +47,19 @@ const AI_SCENARIO_POLICY: AiScenarioPolicy = Object.freeze({
   })
 });
 
+/** Cloud's automatic advisory run is one bounded pass over four roles, with no paid retry. */
+const CLOUD_AI_INFERENCE_BUDGET = Object.freeze({
+  schemaVersion: 1 as const,
+  policyId: "NUSA_CLOUD_AI_INFERENCE_BUDGET_V1",
+  policyVersion: "1",
+  maxModelCalls: 4,
+  maxTotalAttempts: 4,
+  maxCumulativeOutputTokens: 4_096,
+  maxInputBytes: 4 * 1024 * 1024,
+  maxWallClockMs: 45_000,
+  requireUsageAccounting: false
+});
+
 /**
  * Fixed policy for the runtime attribution episodes recorded automatically on calibration outcome
  * resolution (see resolvePending). holdoutPercent/holdoutSalt are inert here -- this runtime path
@@ -292,7 +305,7 @@ export function createCloudAiRuntime(env: NodeJS.ProcessEnv = process.env, provi
   const maximumResultAgeMs = duration(options.maximumResultAgeMs, 120_000, "AI maximum result age");
   const calibration = calibrationOptions(options.calibration);
   const calibrationLedger = new OutcomeCalibrationLedger();
-  const orchestrator = new MultiAgentOrchestrator(provider, { enabled });
+  const orchestrator = new MultiAgentOrchestrator(provider, { enabled, maxRetries: 0, maxTokensPerRequest: 1_024, resourcePolicy: CLOUD_AI_INFERENCE_BUDGET });
   const environmentPool = options.nVersionEvaluator === undefined ? createNVersionProviderPoolFromEnvironment(env) : null;
   const nVersionEvaluator = options.nVersionEvaluator === undefined
     ? environmentPool == null
@@ -325,6 +338,7 @@ export function createCloudAiRuntime(env: NodeJS.ProcessEnv = process.env, provi
   let comparisonInFlight = false;
   let scenarioInFlight = false;
   let lastScheduledAt = Number.NEGATIVE_INFINITY;
+  const scheduledRunIds = new Set<string>();
   let latestResult: AiOrchestrationResult | null = null;
   let latestCompletedAt: number | null = null;
   let latestExplanationVerificationResult: AiExplanationVerificationResult | null = null;
@@ -518,8 +532,10 @@ export function createCloudAiRuntime(env: NodeJS.ProcessEnv = process.env, provi
     resolvePending(anchor);
     const scheduledAt = now();
     if (!Number.isSafeInteger(scheduledAt) || scheduledAt <= 0) return false;
-    if (!enabled || inFlight || scheduledAt - lastScheduledAt < minimumCadenceMs) return false;
+    if (!enabled || inFlight || scheduledRunIds.has(input.orchestrationRunId) || scheduledAt - lastScheduledAt < minimumCadenceMs) return false;
     lastScheduledAt = scheduledAt;
+    scheduledRunIds.add(input.orchestrationRunId);
+    if (scheduledRunIds.size > 128) scheduledRunIds.delete(scheduledRunIds.values().next().value!);
     inFlight = true;
     scheduleProviderComparison(input);
     scheduleScenarioEvaluation(input);

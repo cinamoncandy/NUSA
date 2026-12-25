@@ -1,3 +1,5 @@
+import { sanitizeHealthControlState, type HealthControlState } from "./healthControlState";
+import { MARKET_STRUCTURE_REFRESH_CODES, type MarketStructureRefreshLiveness } from "./marketStructureTicker";
 import { learningPipelineProjection, type LearningPipelineProjection } from "./learningPipelineStage";
 import { learningLoopVerdict, type LearningLoopVerdict } from "./learningLoopVerdict";
 import { LearningPipelineAlarmTracker, type LearningPipelineAlarmSnapshot } from "./learningPipelineAlarm";
@@ -118,6 +120,10 @@ export interface CloudRuntimeLivenessSnapshot {
   readonly eventLoopWorkTimings?: unknown;
   /** GC pause counts and heap size (whole numbers only); observation for stalls that no work label covers. */
   readonly processPause?: unknown;
+  /** Market structure refresher (present only when the option is on): counts, one fixed code, one duration, the last good fetch time. Display only. */
+  readonly marketStructureRefresh?: MarketStructureRefreshLiveness;
+  /** Control veto state of the dashboard (fixed codes): mode, kill switch and one reason code. Display only. */
+  readonly controlState?: HealthControlState;
   /** Display-only research candle collection status (a code and two counts), present when the runtime reports it. */
   readonly researchCollectionStatus?: "COLLECTING" | "DISABLED" | "INVALID" | "UNAVAILABLE";
   readonly researchCandleCount?: number;
@@ -449,7 +455,23 @@ function publicRuntimeLiveness(value: CloudRuntimeLivenessSnapshot): CloudRuntim
     for (const f of PAUSE_FIELDS) processPause[f] = Number(rawPause[f]);
     processPause.lastMajorGcAt = rawPause.lastMajorGcAt === null ? null : Number.isSafeInteger(rawPause.lastMajorGcAt) && Number(rawPause.lastMajorGcAt) >= 0 ? Number(rawPause.lastMajorGcAt) : null;
   }
+  const rawRefresh = source.marketStructureRefresh as Record<string, unknown> | null | undefined;
+  const wholeOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
+  const marketStructureRefresh: MarketStructureRefreshLiveness | undefined = rawRefresh != null && typeof rawRefresh === "object"
+    && wholeOrNull(rawRefresh.okCount) !== null && wholeOrNull(rawRefresh.failCount) !== null
+    && (MARKET_STRUCTURE_REFRESH_CODES as readonly unknown[]).includes(rawRefresh.lastErrorCode)
+    ? Object.freeze({
+      okCount: rawRefresh.okCount as number,
+      failCount: rawRefresh.failCount as number,
+      lastDurationMs: wholeOrNull(rawRefresh.lastDurationMs),
+      lastErrorCode: rawRefresh.lastErrorCode as MarketStructureRefreshLiveness["lastErrorCode"],
+      lastSuccessAt: wholeOrNull(rawRefresh.lastSuccessAt),
+    })
+    : undefined;
+  const controlState = sanitizeHealthControlState(source.controlState);
   const stall = {
+    ...(marketStructureRefresh === undefined ? {} : { marketStructureRefresh }),
+    ...(controlState === undefined ? {} : { controlState }),
     ...(Object.keys(processPause).length === 0 ? {} : { processPause }),
     ...(maxStall === undefined ? {} : { eventLoopMaxStallMs: maxStall }),
     ...(stallCount === undefined ? {} : { eventLoopStallCount: Math.trunc(stallCount) }),

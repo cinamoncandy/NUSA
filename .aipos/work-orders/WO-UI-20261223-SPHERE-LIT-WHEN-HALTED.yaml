@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-UI-20261223-SPHERE-LIT-WHEN-HALTED
+title: "Now screen: keep the sphere lit when the server signal is present but the runtime is halted; plain words for market structure off"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: ui디자인이 이게 아닌데 (two phone screenshots of the Now screen: the sphere is dark and sparse, the market structure card says 404)."
+evidence:
+  measured: "Screenshots show the host in the halted state (banner: safety stop, reason server fault and emergency stop switch; header PAPER stopped) with market data still arriving (36,118 and growing). apps/mobile/src/instrumentNow.tsx passed live={live && tone === NORMAL} to the sphere, and the sphere draws live=false at 0.4 of its opacity and with no motion, so every halted or attention state shows a dim sphere that does not look like the app icon. The market structure card printed the raw status (404) because the server route is absent while NUSA_MARKET_STRUCTURE is off."
+  hypothesis: "The dark sphere is this dimming, not the 760 dot change. Not verified on a device after the change; no emulator here. The corner, futures and records spheres still pass live=false or hb != null and stay dim by design; they are not changed here."
+scope:
+  - apps/mobile/src/instrumentNow.tsx
+  - apps/mobile/src/marketStructureClient.ts
+  - apps/mobile/src/marketStructureClient.test.ts
+  - tests/mobile-decision-core.test.js
+  - tests/mobile-lattice-sphere.test.js
+change: "The Now sphere is lit whenever the screen has a server signal (live), whatever the tone. The halted or attention banner above it is unchanged, so a halt is still said in words. Market structure 404 now reads that the server has not turned it on yet, instead of showing a status code. Two source pins updated to the new condition; one new client test for 404."
+verification: "marketStructureClient 4 tests, mobile-decision-core, mobile-lattice-sphere, mobile-dot-sphere, mobile-sphere-detail and mobile-market-structure-panel tests pass; apps/mobile tsc --noEmit and lint-mobile pass. Look on a phone not verified."
+prediction: "If the sphere is dimmed again by tone, the updated source pins fail."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Presentation only; the halt banner, the stage line and every gate are unchanged and a lit sphere grants no trading permission."

@@ -1,3 +1,4 @@
+import { healthControlStateOf, type HealthControlState } from "./healthControlState";
 import { createPaperControlOverlay } from "./paperControlOverlay";
 import { createCommissioningBoundaryOptions, strategyPaperAccountId } from "./commissioningAccount";
 import { HEALTH_EXPORT_TIMEOUT_MS, healthExportConfig, startHealthExport } from "./healthExport";
@@ -354,6 +355,11 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.tradePermissionAuthority,
     options.eventLoopWorkTracker,
   );
+}
+
+/** Keep automatic advisory inference on one configured market snapshot, not every ticker stream. */
+export function isCloudAiCandidateMarket(tickerCode: string, configuredMarkets: readonly string[]): boolean {
+  return configuredMarkets.length > 0 && tickerCode === configuredMarkets[0];
 }
 
 export function startCloudRuntime(
@@ -790,7 +796,7 @@ export function startCloudRuntime(
       // actual clock regression remains fail-closed in the canonical decision/fill validators.
       const executionNow = Date.now();
       const dashboard = buildMobileDashboardResponse(state);
-      try {
+      if (isCloudAiCandidateMarket(ticker.code, config.upbitMarkets)) try {
         const p0State = readAiP0State();
         const lessons = aiRuntime?.applicableLessons(attributionScope({ outcomeDefinitionId: AI_CALIBRATION_OUTCOME_DEFINITION_ID, targetId: ticker.code }), now) ?? [];
         const grounded = buildCloudRuntimeAiEvidence(ticker, { mode: dashboard.mode, killSwitchActive: dashboard.killSwitchActive, tradingAllowed: dashboard.tradingAllowed, overallHealth: dashboard.overallHealth, p0State, observedAt: now }, lessons);
@@ -1081,7 +1087,7 @@ export function startCloudRuntime(
 
   // Optional and OFF by default: one public GET per minute for the screen-only market structure projection. Read-only, no authority.
   const marketStructureStore = env.NUSA_MARKET_STRUCTURE === "1" ? new MarketStructureTickerStore() : undefined;
-  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore);
+  const marketStructureRefresher = marketStructureStore == null ? undefined : new MarketStructureRefresher(marketStructureStore, undefined, undefined, undefined, workTracker);
   const handle = startCloudDashboardServer({
     port: config.port,
     // The PAPER loop runs off a persistent ticker subscription, so its liveness is only visible
@@ -1107,6 +1113,8 @@ export function startCloudRuntime(
       ...(heartbeat.lastPaperDecisionOutcome === null ? {} : { lastPaperDecisionOutcome: heartbeat.lastPaperDecisionOutcome }),
       lastError: heartbeat.lastError,
       ...(previousStop === undefined ? {} : { previousStop }),
+      ...(marketStructureRefresher === undefined || marketStructureStore === undefined ? {} : { marketStructureRefresh: Object.freeze({ ...marketStructureRefresher.diagnostics(), lastSuccessAt: marketStructureStore.asOfMs() ?? null }) }),
+      ...(((): { controlState?: HealthControlState } => { try { const c = healthControlStateOf(readControlled(operatorPrincipal), applyControl?.lastUnverifiableStage()); return c === undefined ? {} : { controlState: c }; } catch { return {}; } })()),
       ...stallMonitor.snapshot(),
       eventLoopWorkTimings: workTracker.workTimings(),
       processPause: processPauseObserver.snapshot(),

@@ -10,7 +10,10 @@ import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } fr
 import { fieldFonts } from "./fieldFonts";
 import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
-import { glassSurface, readableFont } from "./designSystem";
+import { timelineDot, timelineLine, type TimelineDot } from "./timelineDotModel";
+import { glassSurface, latticePalette, readableFont, spherePalette } from "./designSystem";
+
+const DOT_COLOR: Readonly<Record<TimelineDot, string>> = Object.freeze({ NOW: spherePalette.lime, FILL: latticePalette.fill, ATTENTION: calmColors.attention, MUTED: calmColors.muted, PLAIN: spherePalette.white });
 
 /** "기록" — calm redesign of the More menu. Same `onOpen` contract as MoreMenuView. */
 export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (destination: MoreDestination) => void; /** Live heartbeat only (display); null when stale. */ heartbeat?: unknown }>) {
@@ -45,7 +48,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
     </View>}
     {events.length === 0 ? null : <View style={styles.timeline} testID="records-today" accessibilityLabel={`오늘: ${events.map((e) => `${e.time} ${e.text}`).join(", ")}`}>
       <SectionLabel left="오늘 · 한국 시간" right={`${events.length}`} />
-      {events.map((event, i) => <TimelineRow key={`${event.at}-${event.text}`} event={event} last={i === events.length - 1} />)}
+      {events.map((event, i) => <TimelineRow key={`${event.at}-${event.text}`} event={event} last={i === events.length - 1} line={timelineLine(i, events.length)} />)}
     </View>}
     {RECORDS_GROUPS.map((group, g) => <Reveal key={group.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={group.title} right={`${group.items.length}`} />
@@ -75,7 +78,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
 // reduce-motion setting is on.
 const TAG: Record<TimelineEvent["kind"], string> = { DECISION: "판단", FILL: "체결", LOSS_LIMIT: "한도", START: "시작" };
 
-function TimelineRow({ event, last }: { readonly event: TimelineEvent; readonly last: boolean }) {
+function TimelineRow({ event, last, line }: { readonly event: TimelineEvent; readonly last: boolean; readonly line: { readonly above: boolean; readonly below: boolean } }) {
   const reducedMotion = useReducedMotion();
   const blink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -92,6 +95,11 @@ function TimelineRow({ event, last }: { readonly event: TimelineEvent; readonly 
   const tag = now ? "NOW" : TAG[event.kind];
   return <View style={[styles.event, last ? styles.eventLast : null]}>
     <Text style={[fieldFonts.mono, styles.eventTime, now ? { color: calmColors.text } : null]}>{now ? `지금\n${event.time}` : event.time}</Text>
+    <View style={styles.rail} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="timeline-rail">
+      {line.above ? <View style={[styles.railLine, { top: 0, height: RAIL_DOT_TOP + RAIL_DOT / 2 }]} /> : null}
+      {line.below ? <View style={[styles.railLine, { top: RAIL_DOT_TOP + RAIL_DOT / 2, bottom: 0 }]} /> : null}
+      <View style={[styles.railDot, { backgroundColor: DOT_COLOR[timelineDot(event)], top: RAIL_DOT_TOP }]} />
+    </View>
     <View style={styles.eventMain}>
       <View style={styles.eventLine}>
         <Text style={[fieldFonts.mono, styles.tag, amber ? styles.tagAmber : null]}>{tag}</Text>
@@ -103,6 +111,8 @@ function TimelineRow({ event, last }: { readonly event: TimelineEvent; readonly 
 }
 
 const CORNER_SIZE = 104;
+const RAIL_DOT = 9;
+const RAIL_DOT_TOP = 17;
 
 const styles = StyleSheet.create({
   corner: { position: "absolute", right: 14, top: 8, width: CORNER_SIZE, height: CORNER_SIZE },
@@ -113,8 +123,11 @@ const styles = StyleSheet.create({
   hourNone: { color: calmColors.muted, fontSize: readableFont(13), marginTop: 6 },
   hourEvent: { color: calmColors.text, fontSize: readableFont(13), lineHeight: 20, marginTop: 4 },
   timeline: { paddingHorizontal: 20, marginTop: 24, marginBottom: 6 },
-  event: { flexDirection: "row", gap: 10, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
-  eventLast: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: calmColors.line },
+  event: { flexDirection: "row", gap: 10, paddingVertical: 11 },
+  eventLast: {},
+  rail: { width: 12, alignItems: "center", marginVertical: -11 },
+  railLine: { position: "absolute", width: StyleSheet.hairlineWidth * 2, left: 5, backgroundColor: calmColors.line },
+  railDot: { position: "absolute", width: 9, height: 9, borderRadius: 4.5, left: 1.5 },
   eventMain: { flex: 1 },
   eventLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   eventTime: { width: 48, color: calmColors.muted, fontSize: readableFont(12), paddingTop: 2 },

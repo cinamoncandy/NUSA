@@ -48,7 +48,8 @@ interface MutablePosition {
 
 function canonicalFillOrder(fills: readonly PaperFillRecord[]): readonly PaperFillRecord[] {
   const ids = new Set<string>();
-  const ordered = [...fills].sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
+  // Stable sorting keeps the supplied canonical sequence for fills in one millisecond.
+  const ordered = [...fills].sort((a, b) => a.filledAt - b.filledAt);
   for (const fill of ordered) {
     if (!fill.id.trim() || ids.has(fill.id)) throw new Error("PAPER_LEDGER_DUPLICATE_FILL");
     ids.add(fill.id);
@@ -82,6 +83,7 @@ export function projectPaperAccounting(initialCapital: number, fills: readonly P
       const average = previous.quantity === 0n ? 0n : (previous.costBasis * SCALE) / previous.quantity;
       const pnl = ((price - average) * quantity) / SCALE - fee;
       cash += notional - fee;
+      if (cash < 0n) throw new Error("PAPER_LEDGER_INSUFFICIENT_CASH");
       realized += pnl;
       previous.realizedPnL += pnl;
       previous.costBasis -= (average * quantity) / SCALE;
@@ -370,7 +372,7 @@ export function buildDurablePaperAccountingSource(
       if (previous != null && previous !== order.id) throw new Error("PAPER_LEDGER_HISTORY_IDEMPOTENCY_CONFLICT");
       idempotencyToOrderId.set(order.idempotencyKey, order.id);
     }
-    for (const fill of state.fills) {
+    for (const fill of [...state.fills].reverse()) {
       const identity = fillIdentity(fill);
       const previous = fillIdentityById.get(fill.id);
       if (previous != null && previous !== identity) throw new Error("PAPER_LEDGER_HISTORY_FILL_CONFLICT");
@@ -382,7 +384,7 @@ export function buildDurablePaperAccountingSource(
 
   let fills: readonly PaperFillRecord[];
   if (durableFills === undefined) {
-    fills = Object.freeze([...fillsById.values()].sort((left, right) => left.filledAt - right.filledAt || left.id.localeCompare(right.id)));
+    fills = Object.freeze([...fillsById.values()].sort((left, right) => left.filledAt - right.filledAt));
   } else {
     const durableById = new Map<string, PaperFillRecord>();
     const durableIdentityById = new Map<string, string>();
@@ -396,7 +398,7 @@ export function buildDurablePaperAccountingSource(
     for (const [fillId, identity] of fillIdentityById) {
       if (durableIdentityById.get(fillId) !== identity) throw new Error("PAPER_LEDGER_DURABLE_HISTORY_MISMATCH");
     }
-    fills = Object.freeze([...durableById.values()].sort((left, right) => left.filledAt - right.filledAt || left.id.localeCompare(right.id)));
+    fills = Object.freeze([...durableById.values()].sort((left, right) => left.filledAt - right.filledAt));
   }
   const projection = assertPaperAccountingReconciled({
     initialCapital: end.initialCapital,

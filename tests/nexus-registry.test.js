@@ -89,3 +89,74 @@ test("find returns the whole cycle of a case", () => {
   assert.equal(hit.kind, "CASE");
   assert.equal(hit.cycle.independentVerification, "PENDING");
 });
+
+test("the OFT definition correction (급등 눌림 매수) is recorded in the registry and the design docs, and M0-M3 and the signal line are not called OFT", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const entry = real.entries.find((e) => e.id === "oft-is-surge-pullback-buy");
+  assert.ok(entry, "the lesson exists");
+  assert.equal(entry.status, "VERIFIED");
+  assert.match(entry.guidance, /급등 눌림 매수/);
+  assert.match(entry.guidance, /M0-M3/);
+  assert.match(entry.guidance, /Never reuse a spent holdout/);
+  assert.match(entry.guidance, /INSUFFICIENT/);
+  const cost = fs.readFileSync(path.join(root, "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  assert.match(cost, /전략 이름: 급등 눌림 매수/);
+  assert.match(cost, /검증 전 가설/);
+  assert.match(cost, /M0–M3 전 종목 순위기[^\n]*이 전략이 아니다/);
+  assert.match(cost, /신호 후보[^\n]*OFT가 아니다/);
+  assert.match(cost, /전 종목 분봉[^\n]*증거는 없다/);
+  assert.match(fs.readFileSync(path.join(root, "docs/design/NUSA_MARKET_STRUCTURE_API_DESIGN.md"), "utf8"), /정정 2026-12-23:\*\* OFT의 소유자 정의는 "급등 눌림 매수"/);
+});
+
+test("both strategies are recorded with each state kept apart, and nothing unmeasured is recorded as done (OFT and 박스권 되돌림, 2026-12-23)", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const doc = fs.readFileSync(path.join(root, "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  const table = doc.slice(doc.indexOf("### 0.2 전략별 현재 상태표"), doc.indexOf("### 0.3 변동성 압축 돌파") > 0 ? doc.indexOf("### 0.3 변동성 압축 돌파") : doc.indexOf("## 1. 왜 지금은"));
+  assert.ok(table.length > 400, "the status table exists");
+  for (const row of ["사전등록", "구현 코드", "테스트", "비용 가정", "데이터·코드 버전", "OOS", "PAPER", "판정"]) assert.match(table, new RegExp(`\\| ${row}`), `row ${row}`);
+  assert.match(table, /\| 판정 \| INSUFFICIENT \| INSUFFICIENT \|/, "both verdicts stay INSUFFICIENT");
+  assert.doesNotMatch(table, /통과|성공|수익 확인|검증 완료/, "no unmeasured success is written as done");
+  for (const id of ["oft-is-surge-pullback-buy", "box-range-reversion-candidate"]) {
+    const entry = real.entries.find((e) => e.id === id);
+    assert.ok(entry, id);
+    assert.equal(entry.status, "VERIFIED");
+    for (const word of ["OOS none", "PAPER none"]) assert.match(entry.guidance, new RegExp(word));
+    assert.match(entry.guidance, /INSUFFICIENT/);
+    assert.match(entry.guidance, /section 0\.2/);
+  }
+  const box = real.entries.find((e) => e.id === "box-range-reversion-candidate");
+  assert.match(box.guidance, /candidate hypothesis/);
+  assert.match(box.guidance, /pre-registration none, code none, tests none, OOS none, PAPER none/);
+  const ledger = JSON.parse(fs.readFileSync(path.join(root, "docs/research-ledger/experiments.json"), "utf8"));
+  assert.ok(!JSON.stringify(ledger).match(/BOX_RANGE|박스권/i), "no experiment is registered for the box range candidate yet; update the entry and the table when one is");
+});
+
+test("the volatility compression V1 spec and the V2 trade flow candidate are recorded with their states kept apart (issue 1813, PR 1814)", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const doc = fs.readFileSync(path.join(root, "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  const table = doc.slice(doc.indexOf("### 0.3 변동성 압축 돌파"), doc.indexOf("## 1. 왜 지금은"));
+  assert.ok(table.length > 600);
+  for (const row of ["지위", "원본 이슈·PR", "사전등록", "구현 코드", "테스트", "비용 검토", "데이터·코드 버전", "OOS", "PAPER", "판정"]) assert.match(table, new RegExp(`\\| ${row}`), `row ${row}`);
+  assert.match(table, /\| 판정 \| INSUFFICIENT \| INSUFFICIENT \|/);
+  assert.match(table, /#1813/);
+  assert.match(table, /#1814/);
+  assert.match(table, /a8d7458b1000026cd29fb7c63631fc4af0a0d59f/, "the last head of the closed PR is recorded");
+  assert.match(table, /병합 없이 닫힘/);
+  assert.doesNotMatch(table, /통과 기록이 있다|성공했다|수익 확인|검증 완료/, "no unmeasured success is written as done");
+  for (const id of ["vcb-v1-precommit-unmerged", "vcb-v2-tradeflow-confirmation-candidate"]) {
+    const entry = real.entries.find((e) => e.id === id);
+    assert.ok(entry, id);
+    assert.equal(entry.status, "VERIFIED");
+    assert.match(entry.guidance, /INSUFFICIENT/);
+    assert.match(entry.guidance, /section 0\.3/);
+    assert.match(entry.guidance, /OOS/);
+    assert.match(entry.guidance, /PAPER/);
+  }
+  assert.match(real.entries.find((e) => e.id === "vcb-v1-precommit-unmerged").guidance, /code none/);
+  assert.match(real.entries.find((e) => e.id === "vcb-v2-tradeflow-confirmation-candidate").guidance, /candidate hypothesis only/);
+  const ledger = JSON.parse(fs.readFileSync(path.join(root, "docs/research-ledger/experiments.json"), "utf8"));
+  assert.ok(!JSON.stringify(ledger).match(/VOLATILITY_COMPRESSION|vcb-/i), "no experiment is registered for the family yet; update the entries and the table when one is");
+});

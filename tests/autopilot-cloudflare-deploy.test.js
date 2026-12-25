@@ -8,6 +8,7 @@ const { readNulDelimitedPaths, selectLastSuccessfulDeploymentSha, workerRuntimeC
 
 const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "autopilot-cloudflare-deploy.yml"), "utf8");
 const readiness = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "cloudflare-deployment-readiness.yml"), "utf8");
+const autopilotWrangler = fs.readFileSync(path.join(__dirname, "..", "apps", "autopilot", "wrangler.jsonc"), "utf8");
 
 test("missing or malformed credit posture stops before deployment or health acceptance", () => {
   const steps = yaml.load(workflow).jobs.deploy.steps.filter(step => /^(Deploy exact CI-verified revision|Verify deployed Worker reports)/.test(step.name ?? ""));
@@ -65,12 +66,14 @@ test("the deployed credit posture has one source of truth the health gate cannot
   assert.match(workflow, /\[ "\$ai" = "ZERO_AUTHORITY" \]/);
 });
 
-test("Jev shadow deployment does not override the global release freeze", () => {
+test("Jev shadow provider calls stay disabled in the production deployment by default", () => {
   // Owner-imposed ceiling on paid overflow calls per UTC day. The deploy must always pass one, so a
   // deployment can never leave spending bounded only by the purchased balance.
   assert.match(workflow, /--var "NUSA_AUTOPILOT_PAID_OVERFLOW_DAILY_CAP:\d+"/);
-  assert.match(workflow, /--var "NUSA_JEV_SHADOW_ENABLED:true"/);
+  assert.match(workflow, /--var "NUSA_JEV_SHADOW_ENABLED:false"/);
   assert.match(workflow, /--var "NUSA_JEV_BOUNDED_ROUTING_ENABLED:false"/);
+  assert.match(autopilotWrangler, /"NUSA_JEV_SHADOW_ENABLED": "false"/);
+  assert.match(autopilotWrangler, /"NUSA_JEV_MODEL_TIERING_ENABLED": "false"/);
   assert.doesNotMatch(workflow, /--var "NUSA_GLOBAL_RELEASE_FREEZE:false"/);
 });
 

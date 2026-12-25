@@ -101,3 +101,28 @@ test("attribution does not soften the rule that one HALTED sample rejects the so
   assert.equal(result.accepted, false, "a recorded reason must not make a halt acceptable");
   assert.ok(result.reasons.includes("PAPER_RUNTIME_NOT_ACTIVE"), JSON.stringify(result.reasons));
 });
+
+test("a HALTED observation also records why the dashboard had no market (issues, health, transport, decision count)", () => {
+  const base = snapshot({ runtimeState: "HALTED", killSwitchActive: true, accountHalted: false, runtimeHaltReasons: ["KILL_SWITCH_ACTIVE"] });
+  const observed = summarizeSnapshot({
+    ...base,
+    operations: { ...base.operations, transport: "ONLINE" },
+    dashboard: { overallHealth: "DOWN", issues: ["Market data unavailable", "Trading is blocked by the kill switch"], decisions: [{}] }
+  });
+  assert.equal(observed.dashboardOverallHealth, "DOWN");
+  assert.deepEqual(observed.dashboardIssues, ["Market data unavailable", "Trading is blocked by the kill switch"]);
+  assert.equal(observed.dashboardDecisionCount, 1);
+  assert.equal(observed.transport, "ONLINE");
+  assert.equal(observed.runtimeState, "HALTED");
+});
+
+test("the dashboard fields are bounded and absent data stays null instead of invented", () => {
+  const long = "x".repeat(500);
+  const observed = summarizeSnapshot({ ...snapshot({ runtimeState: "RUNNING" }), dashboard: { overallHealth: "HEALTHY", issues: [long, 7, "a", "b", "c", "d", "e"], decisions: [] } });
+  assert.equal(observed.dashboardIssues.length, 5);
+  assert.ok(observed.dashboardIssues.every((issue) => issue.length <= 120));
+  const bare = summarizeSnapshot(snapshot({ runtimeState: "RUNNING" }));
+  assert.equal(bare.dashboardIssues, null);
+  assert.equal(bare.dashboardOverallHealth, null);
+  assert.equal(bare.dashboardDecisionCount, null);
+});

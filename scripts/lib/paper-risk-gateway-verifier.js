@@ -71,6 +71,7 @@ const MARKET_REASON = Object.freeze({
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const nonNegative = (value) => finite(value) && value >= 0;
+const nonNegativeSafeInteger = (value) => Number.isSafeInteger(value) && value >= 0;
 const has = (set, key) => set instanceof Set ? set.has(key) : Array.isArray(set) && set.includes(key);
 
 function structurallyValid(request, identity, limits) {
@@ -98,16 +99,17 @@ function structurallyValid(request, identity, limits) {
   if (!Array.isArray(request.approvalState.symbols) || !finite(request.approvalState.expiresAt)) return false;
   if (!["ordersInLastSecond", "ordersInLastMinute", "sameSideStreak"].every((key) => nonNegative(request.rateState[key]))) return false;
   if (!["symbolExposureNotional", "portfolioExposureNotional", "dailyBuyNotional", "dailySellNotional"].every((key) => nonNegative(request.exposureState[key]))) return false;
-  if (!["dailyRealizedPnL", "consecutiveLossCount", "sessionPeakEquity", "sessionEquity"].every((key) => finite(request.sessionState[key]))) return false;
+  if (!["dailyRealizedPnL", "sessionPeakEquity", "sessionEquity"].every((key) => finite(request.sessionState[key]))) return false;
+  if (!nonNegativeSafeInteger(request.sessionState.consecutiveLossCount)) return false;
 
   if (identity == null || typeof identity !== "object") return false;
   if (!["seenSignalIds", "seenCommandIds", "seenClientOrderIds"].every((key) => identity[key] instanceof Set)) return false;
 
   if (limits == null || typeof limits !== "object") return false;
   if (limits.consecutiveLossLimitEnabled !== undefined && typeof limits.consecutiveLossLimitEnabled !== "boolean") return false;
-  return ["maxOrderNotional", "maxPositionNotional", "maxOpenOrders", "maxOrdersPerSecond", "maxOrdersPerMinute",
+  return nonNegativeSafeInteger(limits.maxConsecutiveLosses) && ["maxOrderNotional", "maxPositionNotional", "maxOpenOrders", "maxOrdersPerSecond", "maxOrdersPerMinute",
     "maxSameSideStreak", "maxSymbolExposureNotional", "maxPortfolioExposureNotional", "maxDailyBuyNotional",
-    "maxDailySellNotional", "maxDailyLoss", "maxConsecutiveLosses", "maxSessionDrawdownRatio",
+    "maxDailySellNotional", "maxDailyLoss", "maxSessionDrawdownRatio",
     "maxPriceDeviationRatio"].every((key) => nonNegative(limits[key]));
 }
 
@@ -170,9 +172,10 @@ function derivePreTradeReasons(request, identity, limits) {
   const session = request.sessionState;
   if (session.dailyRealizedPnL < 0 && Math.abs(session.dailyRealizedPnL) >= limits.maxDailyLoss) found.add("DAILY_LOSS_LIMIT");
   if (limits.consecutiveLossLimitEnabled !== false && session.consecutiveLossCount >= limits.maxConsecutiveLosses) found.add("CONSECUTIVE_LOSS_LIMIT");
-  if (session.sessionPeakEquity > 0 && (session.sessionPeakEquity - session.sessionEquity) / session.sessionPeakEquity >= limits.maxSessionDrawdownRatio) {
-    found.add("SESSION_DRAWDOWN_LIMIT");
-  }
+  const drawdown = session.sessionPeakEquity <= 0
+    ? session.sessionEquity < session.sessionPeakEquity ? 1 : 0
+    : Math.max(0, (session.sessionPeakEquity - session.sessionEquity) / session.sessionPeakEquity);
+  if (drawdown >= limits.maxSessionDrawdownRatio) found.add("SESSION_DRAWDOWN_LIMIT");
 
   return REASON_ORDER.filter((code) => found.has(code));
 }

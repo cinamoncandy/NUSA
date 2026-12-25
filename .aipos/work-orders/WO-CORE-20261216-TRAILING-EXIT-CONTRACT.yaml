@@ -1,7 +1,7 @@
 schema_version: 1
 id: WO-CORE-20261216-TRAILING-EXIT-CONTRACT
 title: "Add causal trailing-stop exits to the research backtest DSL"
-status: IN_PROGRESS
+status: COMPLETED
 priority: P0
 owner_request: "OWNER's NUSA MAIN system-completion directive: finish incomplete stop-loss, take-profit, trailing, and time-limit exit behavior while preserving PAPER_ONLY, ZERO_AUTHORITY, and FAIL_CLOSED."
 owner_authorization:
@@ -60,4 +60,20 @@ verification_commands:
   - "pnpm run aipos:provenance"
   - "pnpm run aipos:conformance"
   - "git diff --check"
-next: "Complete latest-base exact-head CI and independent review; keep the PR draft and do not integrate into production."
+completion_evidence:
+  pull_request: 3588
+  implementation_head: dd2281ef9b838a5b30b2f0e6cfc62169cdd6b0ec
+  merge_commit: 6831764fa8ee14f889016b468c0c90487466aeac
+  merged_at: "2026-12-21T13:23:07Z"
+  current_main_contains_merge: true
+  independent_review: "APPROVED on the implementation head"
+  exact_head_ci:
+    ci: 50808488382
+    actual_paper: 50808488367
+    restricted_live_transport: 50808488248
+    read_only_broker: 50808488295
+    restricted_live_capability: 50808488270
+    restricted_live_activation: 50808488372
+  validation: "Focused DSL/backtest/optimizer tests 24/24 PASS; isolated TypeScript compile PASS; AIPOS validators and git diff --check PASS as recorded in PR #3588."
+  limits: "Research-only DSL change. No strategy profitability, PAPER eligibility, production integration, or activation is claimed."
+next: "No remaining code work in this work order; preserve the production-integration prohibition."
