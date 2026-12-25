@@ -319,6 +319,9 @@ function fsyncFile(filename) {
 }
 
 function fsyncDirectory(directory) {
+  // Directory handles are not fsync-able on Windows. The recovery fence is
+  // Linux-only; Windows executes synthetic tests only.
+  if (process.platform !== "linux") return;
   const fd = fs.openSync(directory, "r");
   try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }
@@ -331,7 +334,7 @@ function createPreRecoveryBackup(connection, directory) {
   if (fs.realpathSync(parent) !== parent) throw new Error("BACKUP_PARENT_NOT_CANONICAL");
   fs.mkdirSync(directory, { mode: 0o700 });
   const stat = fs.statSync(directory);
-  if ((stat.mode & 0o077) !== 0 || (typeof process.geteuid === "function" && stat.uid !== process.geteuid())) {
+  if (process.platform === "linux" && ((stat.mode & 0o077) !== 0 || stat.uid !== process.geteuid())) {
     throw new Error("BACKUP_DIRECTORY_NOT_PRIVATE");
   }
   const backupPath = path.join(directory, "pre-recovery.db");

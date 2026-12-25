@@ -84,7 +84,7 @@ test("unobserved history gets only stopped genesis after verified pre-backup; re
   assert.equal(result.auditRecordCount, 0);
   assert.equal(result.targetPinned, true);
   assert.equal(result.writerFenced, true);
-  assert.equal(result.backupMode, 0o600);
+  if (process.platform === "linux") assert.equal(result.backupMode, 0o600);
   assert.match(result.backupSha256, /^[a-f0-9]{64}$/);
   assert.equal(result.backupSha256, createHash("sha256").update(fs.readFileSync(result.backupPath)).digest("hex"));
   assert.equal(result.paperOnly, true);
