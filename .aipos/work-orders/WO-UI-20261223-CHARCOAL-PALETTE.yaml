@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-UI-20261223-CHARCOAL-PALETTE
+title: "Matte charcoal ground of the approved final mock (V13 section 0.1 A) in the design tokens"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-23 owner: 위 디자인대로 해줘 (after the report that the mock uses a warm matte charcoal ground while the app used a deep navy)."
+evidence:
+  measured: "docs/design/NUSA_DESIGN_V13_HANDOFF.md section 0.1 A fixes the ground at 141414 and the plates at 1C1C1C with a faint 262626 line. The app tokens were 05080D and 05071A (navy), 0B1520 for the glow plate, 18212B for lines and A2ADB8 for muted text. Rendered at phone width, the mock is neutral grey-black, the app was blue-black."
+  hypothesis: "Swapping the five tokens makes every screen that uses them match the mock ground. Muted text is A6A6A6 instead of the mock 9A9A9A because tests/mobile-glass-readability.test.js requires 4.5 to 1 on the lightest glass and 9A9A9A gives 4.43 to 1; A6A6A6 gives about 5.1 to 1. Not seen on a device."
+scope:
+  - apps/mobile/src/designSystem.ts
+  - tests/mobile-design-system.test.js
+  - tests/mobile-glass-cards.test.js
+  - tests/mobile-porcelain-cobalt.test.js
+  - tests/uiux-002-phase2-visual-foundation.test.js
+change: "designSystem.ts: ground 05080D and 05071A become 141414, the glow and deep plate 0B1520 becomes 1C1C1C, the line 18212B becomes 262626, muted A2ADB8 becomes A6A6A6. Text, accent, lime, amber and every other token are unchanged. Four tests that pin the old ground values are updated to the new value."
+verification: "All tests/mobile-*.test.js and tests/uiux-*.test.js pass except tests/mobile-ai-island-kit.test.js, which fails here without this change (missing compiled stageTraceModel); the readability test passes at A6A6A6. apps/mobile tsc and lint-mobile pass. The look on a phone is not verified."
+prediction: "If a later change lightens the muted text below 4.5 to 1 on lit glass, the readability test fails."
+host_release: "Not needed. Ships in the next Android build."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Colours only."

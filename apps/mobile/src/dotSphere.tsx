@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { calmPalette, latticePalette, spherePalette } from "./designSystem";
-import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, cross, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, norm, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
+import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
 
 const DOTS = fibonacciDots();
 
@@ -101,41 +101,13 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       if (sc > 0.25 && q.z > 0) { lit.push({ x: q.x, y: q.y, r: 1.3 * q.k, a: Math.min(0.9, 0.3 + sc * 0.6) * q.z, c: spherePalette.dotFront }); return; }
       groups[shadeStep(dotShade(q).brightness)]!.push({ x: q.x, y: q.y });
     });
-    // Market ticks: the dropping dot, the landing ring (sweep gradient), echo ring, reticle ticks and the variant's extra.
+    // Market ticks: only the dropping dot and the nearby dots it lights (the lit list above). The landing circles (ring, echo ring, reticle ticks,
+    // arcs and the triangle) were removed on the owner's request (2026-12-23, "구체에 닿아서 생기는 서클 효과는 삭제").
     const drops: { x: number; y: number; a: number }[] = [];
-    const rings: { x: number; y: number; r: number; fade: number; rot: number; r2: number | null }[] = [];
-    const reticles = Skia.Path.Make(), arcs = Skia.Path.Make(), triad = Skia.Path.Make();
-    const triadDots: { x: number; y: number; a: number }[] = [];
     for (const { t, p } of tickState) {
-      if (p!.kind === "drop") {
-        const e = p!.t * p!.t, q = project([t.target[0] * (1 + 0.35 * (1 - e)), t.target[1] * (1 + 0.35 * (1 - e)), t.target[2] * (1 + 0.35 * (1 - e))], yaw, cx, cy, S);
-        if (q.z >= 0) drops.push({ x: q.x, y: q.y, a: 0.3 + 0.7 * p!.t });
-        continue;
-      }
-      const age = p!.t * TICK_RING_S, q = project(t.target, yaw, cx, cy, S);
-      if (q.z <= 0) continue;
-      const e = 1 - Math.pow(1 - Math.min(1, age / 1.2), 3), fade = Math.max(0, 1 - age / TICK_RING_S), r = (4 + 24 * e) * q.k, rot = age * 2.2;
-      const e2 = Math.max(0, age - 0.18) / 1.2;
-      rings.push({ x: q.x, y: q.y, r, fade, rot, r2: t.kind === 3 || e2 > 0 ? (4 + 40 * (1 - Math.pow(1 - Math.min(1, e2), 3))) * q.k : null });
-      for (let k = 0; k < 4; k += 1) { const a = rot + (k * Math.PI) / 2; reticles.moveTo(q.x + Math.cos(a) * (r + 3), q.y + Math.sin(a) * (r + 3)); reticles.lineTo(q.x + Math.cos(a) * (r + 7), q.y + Math.sin(a) * (r + 7)); }
-      if (t.kind === 1) {
-        const axis = norm(cross(t.target, t.dir)), w = cross(axis, t.target), len = Math.min(1, age / 0.7) * Math.PI * 1.2;
-        let on = false;
-        for (let k = 0; k <= 48; k += 1) {
-          const th = (k / 48) * len, v: V3 = [t.target[0] * Math.cos(th) + w[0] * Math.sin(th), t.target[1] * Math.cos(th) + w[1] * Math.sin(th), t.target[2] * Math.cos(th) + w[2] * Math.sin(th)];
-          const pq = project(v, yaw, cx, cy, S);
-          if (pq.z < 0) { on = false; continue; }
-          if (on) arcs.lineTo(pq.x, pq.y); else arcs.moveTo(pq.x, pq.y);
-          on = true;
-        }
-      } else if (t.kind === 2) {
-        const near = DOTS.filter((d) => { const c = dot(d, t.target); return c > 0.93 && c < 0.995; }).slice(0, 3).map((d) => project(d, yaw, cx, cy, S)).filter((pq) => pq.z > 0);
-        if (near.length === 3) {
-          const a = Math.min(1, age / 0.3) * (1 - Math.max(0, (age - 1.2) / 0.3));
-          near.forEach((pq, i) => { if (i === 0) triad.moveTo(pq.x, pq.y); else triad.lineTo(pq.x, pq.y); triadDots.push({ x: pq.x, y: pq.y, a }); });
-          triad.close();
-        }
-      }
+      if (p!.kind !== "drop") continue;
+      const e = p!.t * p!.t, q = project([t.target[0] * (1 + 0.35 * (1 - e)), t.target[1] * (1 + 0.35 * (1 - e)), t.target[2] * (1 + 0.35 * (1 - e))], yaw, cx, cy, S);
+      if (q.z >= 0) drops.push({ x: q.x, y: q.y, a: 0.3 + 0.7 * p!.t });
     }
     // Fill effect: lock-on ring and converging dots, flash, three shockwaves, check marker.
     const fx: { x: number; y: number; k: "lock" | "burst"; t: number; k3: number; a: number }[] = [];
@@ -144,7 +116,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       fx.push({ x: q.x, y: q.y, k: p!.kind, t: p!.t, k3: q.k, a: q.z > 0 ? 1 : 0 });
     }
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
-    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, rings, reticles, arcs, triad, triadDots, fx, flash, seconds };
+    return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, fx, flash, seconds };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, animate, relief]);
 
@@ -168,22 +140,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={live ? 0.22 : 0.12} />
       <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={live ? 0.42 : 0.2} />
       {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}
-      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.4)} />)}
+      {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.7)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
-      {scene.triad.isEmpty() ? null : <Path path={scene.triad} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.7} />}
-      {scene.triadDots.map((d, i) => <Circle key={`t${i}`} cx={d.x} cy={d.y} r={2.2} color={spherePalette.lime} opacity={d.a} />)}
-      {scene.arcs.isEmpty() ? null : <Path path={scene.arcs} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.5} />}
-      {scene.rings.map((r, i) => <Group key={`r${i}`} opacity={r.fade}>
-        <Circle cx={r.x} cy={r.y} r={r.r} opacity={0.25}><RadialGradient c={vec(r.x, r.y)} r={r.r} colors={["rgba(196,245,74,0.9)", "rgba(196,245,74,0)"]} /></Circle>
-        <Circle cx={r.x} cy={r.y} r={r.r + 1.6} style="stroke" strokeWidth={1} color={spherePalette.aqua} opacity={0.45} />
-        <Circle cx={r.x} cy={r.y} r={Math.max(1, r.r - 1.6)} style="stroke" strokeWidth={1} color={spherePalette.lime} opacity={0.35} />
-        <Group origin={vec(r.x, r.y)} transform={[{ rotate: r.rot }]}>
-          <Circle cx={r.x} cy={r.y} r={r.r} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(r.x, r.y)} colors={[spherePalette.lime, spherePalette.aqua, spherePalette.white, spherePalette.lime]} /></Circle>
-        </Group>
-        {r.r2 == null ? null : <Circle cx={r.x} cy={r.y} r={r.r2} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.5} />}
-        <Circle cx={r.x} cy={r.y} r={2.4} color={spherePalette.lime} />
-      </Group>)}
-      {scene.reticles.isEmpty() ? null : <Path path={scene.reticles} style="stroke" strokeWidth={1} color={spherePalette.white} opacity={0.7} />}
       {scene.drops.map((d, i) => <Circle key={`d${i}`} cx={d.x} cy={d.y} r={2.8} color={spherePalette.lime} opacity={d.a} />)}
       {scene.fx.map((f, i) => f.k === "lock"
         ? <Group key={`f${i}`}>
@@ -195,7 +153,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
             {f.a > 0 && f.t > 0.1 ? <Circle cx={f.x} cy={f.y} r={11 * f.k3} style="stroke" strokeWidth={2} color={latticePalette.fill} opacity={Math.min(1, (f.t - 0.1) / 0.3) * (1 - Math.max(0, (f.t - 5) / 1.5))} /> : null}
           </Group>)}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={scene.flash ? 3 : 1} color={scene.flash ? latticePalette.fill : spherePalette.white} opacity={scene.flash ? 0.85 : live ? 0.3 : 0.2} />
-      <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rimRot }]} opacity={live ? 1 : 0.4}>
+      <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rimRot }]} opacity={live ? 1 : 0.7}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.95)", "rgba(255,255,255,0)", "rgba(150,200,255,0)", "rgba(150,200,255,0.5)", "rgba(150,200,255,0)", "rgba(255,255,255,0)"]} positions={[0, 0.05, 0.22, 0.6, 0.67, 0.76, 1]} /></Circle>
       </Group>
     </Canvas>

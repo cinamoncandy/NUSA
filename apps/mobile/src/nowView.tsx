@@ -17,7 +17,7 @@ import { buildHomeFieldInput } from "./homeFieldInput";
 import { ambientToneFor, buildSparklines } from "./sparklineModel";
 import { buildIntelligenceField } from "./intelligenceFieldModel";
 import { haltCauseFromSnapshot } from "./haltReasonModel";
-import { buildLossLimitLine, buildTodayRealizedLine } from "./lossLimitModel";
+import { buildLossLimitLine, buildTodayRealizedLine, lossStreakOf } from "./lossLimitModel";
 import { describePaperOrderReason } from "./paperOrderReason";
 import { explainDecision } from "./whyNoTradeModel";
 import { useDailyCounts } from "./useDailyCounts";
@@ -33,6 +33,8 @@ import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { calmColors } from "./uiKitModel";
 import { readableFont } from "./designSystem";
 import { MarketStructurePanel } from "./marketStructurePanel";
+import { NowBoardStat } from "./nowBoard";
+import { marketStructureNowStat, type MarketStructureViewState } from "./marketStructureModel";
 import { BackgroundAura } from "./backgroundAura";
 import type { DashboardCredentialProvider } from "./personalPaperOperationsClient";
 
@@ -102,7 +104,16 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   // The risk-gate flow and the loss-limit line already explain a designed hold, so the first-broken-stage line stays out of their way.
   const brokenStage = blocked || gate != null || lossLimit != null ? null : firstBrokenStage(heartbeat, Date.now());
   const needsSetup = notConfigured != null || readOnlyError != null;
+  const stageLine = blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount });
+  const [marketState, setMarketState] = useState<MarketStructureViewState | null>(null);
+  const marketStat = marketStructureNowStat(marketState ?? { kind: "UNKNOWN", reason: "" });
+  const board = <>
+    <NowBoardStat stat={marketStat} stageLine={stageLine} />
+    {blocked || marketStructureBaseUrl == null || marketStructureBaseUrl === "" ? null : <MarketStructurePanel baseUrl={marketStructureBaseUrl} credentialProvider={marketStructureCredentialProvider} embedded onState={setMarketState} />}
+  </>;
   const [stageDetailOpen, setStageDetailOpen] = useState(false);
+  // The "막힌 곳" card and the server stamp are kept as a folded detail (owner 2026-12-23): closed until the person opens it.
+  const [detailOpen, setDetailOpen] = useState(false);
   const dataStamp = stale || snapshot == null ? null : buildDataStamp(snapshot.generatedAt, Date.now());
   const stageDetail = brokenStage == null || stale ? null : buildStageDetail(brokenStage.stage, heartbeat);
   const chip = nowStatusChip({ stale, blocked, hasHeartbeat: heartbeat != null, halted: haltCause != null || field.phase === "HALTED", dim: model.dim, hasDecisionCount: dailyCounts.decisionCount != null, collectOnly: fieldInput.collectOnly === true });
@@ -113,10 +124,16 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
-      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} stageLine={blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount })} relief={blocked ? null : buildRelief(terrain.rows)} />}
-      <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
+      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} board={board} relief={blocked ? null : buildRelief(terrain.rows)} />}
+      {gate ? <View style={styles.gateBoard} testID="now-gate-board">{board}</View> : null}
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
-      {blocked || marketStructureBaseUrl == null || marketStructureBaseUrl === "" ? null : <MarketStructurePanel baseUrl={marketStructureBaseUrl} credentialProvider={marketStructureCredentialProvider} />}
+      <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} lossStreak={blocked ? null : lossStreakOf(rawLossLimit)} pnlText={model.delta} />
+      {brokenStage == null && dataStamp == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
+        <Text style={styles.foldText}>{detailOpen ? "자세히 접기 ▴" : "자세히 보기 ▾"}</Text>
+      </Pressable>}
+      {detailOpen ? <View testID="now-detail">
+      <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
+        {stageLine.marketCount == null ? null : <Text style={styles.footnote} testID="now-market-count">들어온 시세 · 서버 시작 후 {stageLine.marketCount}건</Text>}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: stageDetailOpen }} accessibilityLabel={`막힌 곳: ${brokenStage.label}. ${brokenStage.text}. ${stageDetailOpen ? "접기" : "자세히 보기"}`} onPress={() => setStageDetailOpen((open) => !open)} testID="now-stage-detail-toggle">
           <PanelLabel left="막힌 곳" right={stageTraceIndex(brokenStage.stage)} rightColor={aiIslandPalette.accentStart} />
@@ -131,6 +148,13 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
           <Text style={styles.detailSource}>{STAGE_DETAIL_SOURCE_NOTE}</Text>
         </View> : null}
       </GlassPanel></AiRise>}
+
+      {dataStamp == null ? null : <View style={styles.stampRow} accessible accessibilityLabel={`서버 집계, ${dataStamp.age} 갱신`} testID="now-data-stamp">
+        <View style={[styles.stampDot, { backgroundColor: blocked ? calmColors.muted : calmColors.text }]} />
+        <Text style={[fieldFonts.mono, styles.stampText]} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</Text>
+      </View>}
+      </View> : null}
+      {dataStamp == null ? <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text> : null}
       {lossLimit == null || gate ? null : <AiRise index={2} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel testID="now-loss-limit">
         <PanelLabel left="손실 한도" />
         <Text style={[styles.whyText, styles.panelText, { color: calmColors.attention }]}>{lossLimit.text}</Text>
@@ -138,10 +162,6 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       {model.why == null ? null : <Pressable accessibilityRole="button" onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
         <Text style={styles.whyText}>{model.why} <Text style={styles.link}>왜요?</Text></Text>
       </Pressable>}
-      {dataStamp == null ? <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text> : <View style={styles.stampRow} accessible accessibilityLabel={`서버 집계, ${dataStamp.age} 갱신`} testID="now-data-stamp">
-        <View style={[styles.stampDot, { backgroundColor: blocked ? calmColors.muted : calmColors.text }]} />
-        <Text style={[fieldFonts.mono, styles.stampText]} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</Text>
-      </View>}
       {needsSetup ? <Pressable accessibilityRole="button" onPress={onGoSettings} style={styles.setup} testID="now-setup">
         <Text style={styles.setupText}>연결 설정 열기 →</Text>
       </Pressable> : null}
@@ -149,7 +169,32 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   </View>;
 }
 
+/** The three tiles of the final design: 기회 · 위험 한도 · 순손익. Only values the screen already has; the rest read "알 수 없음". */
+function NowTiles({ blocked, lossLimitState, lossStreak, pnlText }: { readonly blocked: boolean; readonly lossLimitState: "STOPPED" | "WARNING" | "DISABLED" | null; readonly lossStreak: { readonly count: number; readonly max: number } | null; readonly pnlText: string | null }) {
+  const stateWord = lossLimitState === "STOPPED" ? "한도 도달" : lossLimitState === "WARNING" ? "주의" : "해제됨";
+  const risk = blocked ? "알 수 없음" : lossStreak != null ? `${lossStreak.count}/${lossStreak.max} 연패${lossLimitState === "STOPPED" ? " · 도달" : ""}` : lossLimitState == null ? "알 수 없음" : stateWord;
+  const cells: readonly { readonly id: string; readonly label: string; readonly value: string }[] = [
+    { id: "chance", label: "기회", value: "알 수 없음" },
+    { id: "risk", label: "위험 한도", value: risk },
+    { id: "pnl", label: "순손익", value: blocked || pnlText == null ? "알 수 없음" : pnlText },
+  ];
+  return <View style={styles.tiles} testID="now-tiles">
+    {cells.map((c) => <View key={c.id} style={styles.tile} testID={`now-tile-${c.id}`} accessible accessibilityLabel={`${c.label} ${c.value}`}>
+      <Text style={styles.tileLabel}>{c.label}</Text>
+      <Text style={[styles.tileValue, c.value === "알 수 없음" ? { color: calmColors.muted } : null]} numberOfLines={2}>{c.value}</Text>
+    </View>)}
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  gateBoard: { marginHorizontal: 14, marginTop: 14, gap: 12 },
+  boardTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700", paddingHorizontal: 20, marginTop: 14 },
+  foldRow: { marginHorizontal: 20, marginTop: 14, minHeight: 44, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
+  foldText: { color: calmColors.muted, fontSize: readableFont(13) },
+  tiles: { flexDirection: "row", gap: 8, paddingHorizontal: 14, marginTop: 14 },
+  tile: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
+  tileLabel: { color: calmColors.muted, fontSize: readableFont(12) },
+  tileValue: { color: calmColors.text, fontSize: readableFont(15), fontWeight: "600", marginTop: 4 },
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   content: { paddingBottom: 32, width: "100%", maxWidth: 720, alignSelf: "center" },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 18 },

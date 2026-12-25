@@ -11,7 +11,7 @@ test("the field theme is the only preset, frozen and semantic", () => {
   for (const theme of [dark, light]) {
     assert.equal(theme.preset, "field");
     assert.equal(theme.mode, "dark");
-    assert.equal(theme.colors.background, "#05080D");
+    assert.equal(theme.colors.background, "#141414");
     assert.equal(theme.colors.primary, "#E8F0F2");
     assert.equal(theme.radii.md, 12);
     assert.equal(theme.shadows.sm.opacity, 0);

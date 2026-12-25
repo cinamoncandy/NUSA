@@ -13,6 +13,12 @@ export const MARKET_STRUCTURE_SIDES = Object.freeze(["ASK", "BID"] as const);
  */
 export const MARKET_STRUCTURE_SIGNAL_BASES = Object.freeze(["CIO_BUY_COST_UNVERIFIED"] as const);
 
+/**
+ * Market wide overview of all KRW markets on one public ticker reading (WO D). Minute totals are ESTIMATES from accumulated-value deltas
+ * across every KRW market, exactly like the per market minute values; there is no spread, no price and no opportunity here.
+ */
+export const MARKET_STRUCTURE_OVERVIEW_BASES = Object.freeze(["TICKER_ALL_KRW_ESTIMATE"] as const);
+
 export const MARKET_STRUCTURE_MAX_MARKETS = 400;
 export const MARKET_STRUCTURE_MAX_GRAINS = 1_500;
 export const MARKET_STRUCTURE_MINUTE_MS = 60_000;
@@ -57,6 +63,16 @@ export interface MarketStructureSignals {
   readonly top: string | null;
 }
 
+export interface MarketStructureOverview {
+  readonly basis: (typeof MARKET_STRUCTURE_OVERVIEW_BASES)[number];
+  /** KRW markets that produced a usable ticker row on the latest fetch (stablecoins included in the count). */
+  readonly marketCount: number;
+  /** 0..1: the 10 largest non-stablecoin markets' share of the 24h traded value of all non-stablecoin markets, or null when unknown. */
+  readonly top10Share: number | null;
+  /** Per minute, oldest first, `windowMinutes` long: the estimated traded value of ALL KRW markets in KRW, or null when that minute is unknown. */
+  readonly minuteTotalsKrw: readonly (number | null)[];
+}
+
 export interface MarketStructureSnapshot {
   readonly schemaVersion: 1;
   readonly asOfMs: number;
@@ -68,6 +84,8 @@ export interface MarketStructureSnapshot {
   readonly grains: readonly MarketStructureGrain[];
   /** Optional: absent when the server does not evaluate signals. Old readers that reject extra keys must be updated together. */
   readonly signals?: MarketStructureSignals;
+  /** Optional: absent when the server has no market wide reading yet. */
+  readonly overview?: MarketStructureOverview;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,7 +113,8 @@ function fail(code: string): never {
 /** Rejects extra fields, out-of-range numbers and inconsistent shapes so nothing else can ride along. */
 export function validateMarketStructureSnapshot(value: unknown): MarketStructureSnapshot {
   const baseKeys = ["schemaVersion", "asOfMs", "windowMinutes", "status", "basis", "markets", "minutes", "grains"];
-  if (!isRecord(value) || !hasExactKeys(value, "signals" in value ? [...baseKeys, "signals"] : baseKeys) || value.schemaVersion !== 1) {
+  const optionalKeys = isRecord(value) ? ["signals", "overview"].filter((key) => key in value) : [];
+  if (!isRecord(value) || !hasExactKeys(value, [...baseKeys, ...optionalKeys]) || value.schemaVersion !== 1) {
     return fail("SCHEMA_INVALID");
   }
   let signals: MarketStructureSignals | undefined;
@@ -111,6 +130,17 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
   if (!isNonNegativeInt(value.asOfMs)) return fail("AS_OF_INVALID");
   const windowMinutes = value.windowMinutes;
   if (!isNonNegativeInt(windowMinutes) || windowMinutes < 1 || windowMinutes > MARKET_STRUCTURE_MAX_WINDOW_MINUTES) return fail("WINDOW_INVALID");
+  let overview: MarketStructureOverview | undefined;
+  if ("overview" in value) {
+    const raw = value.overview;
+    if (!isRecord(raw) || !hasExactKeys(raw, ["basis", "marketCount", "top10Share", "minuteTotalsKrw"])) return fail("OVERVIEW_INVALID");
+    if (!MARKET_STRUCTURE_OVERVIEW_BASES.includes(raw.basis as MarketStructureOverview["basis"])) return fail("OVERVIEW_INVALID");
+    if (!isNonNegativeInt(raw.marketCount) || raw.marketCount > MARKET_STRUCTURE_MAX_MARKETS) return fail("OVERVIEW_INVALID");
+    if (raw.top10Share !== null && (!isNonNegativeFinite(raw.top10Share) || raw.top10Share > 1)) return fail("OVERVIEW_INVALID");
+    if (!Array.isArray(raw.minuteTotalsKrw) || raw.minuteTotalsKrw.length !== windowMinutes) return fail("OVERVIEW_INVALID");
+    if (!raw.minuteTotalsKrw.every((v: unknown) => v === null || isNonNegativeFinite(v))) return fail("OVERVIEW_INVALID");
+    overview = Object.freeze({ basis: raw.basis as MarketStructureOverview["basis"], marketCount: raw.marketCount, top10Share: raw.top10Share as number | null, minuteTotalsKrw: Object.freeze([...(raw.minuteTotalsKrw as (number | null)[])]) });
+  }
   if (!MARKET_STRUCTURE_STATUSES.includes(value.status as MarketStructureStatus)) return fail("STATUS_INVALID");
   if (!MARKET_STRUCTURE_BASES.includes(value.basis as MarketStructureBasis)) return fail("BASIS_INVALID");
   if (!Array.isArray(value.markets) || value.markets.length > MARKET_STRUCTURE_MAX_MARKETS) return fail("MARKETS_INVALID");
@@ -169,5 +199,6 @@ export function validateMarketStructureSnapshot(value: unknown): MarketStructure
     minutes: Object.freeze(minutes),
     grains: Object.freeze(grains),
     ...(signals === undefined ? {} : { signals }),
+    ...(overview === undefined ? {} : { overview }),
   });
 }
