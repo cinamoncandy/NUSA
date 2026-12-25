@@ -278,6 +278,14 @@ entries:
     trigger: "Showing OFT pilot status or anything that implies PAPER or LIVE readiness"
     guidance: "Nine layers, never merged into one: code, CI, independent review, merge, host apply, PAPER observation, economics (out-of-sample net of cost), LIVE approval. Read 2026-12-25 for OFT: code draft (3725); CI fail; review none; merge no; host runs 95d8a85e without it; PAPER none (COLLECT_ONLY, 0 orders); economics INSUFFICIENT; LIVE not requested (liveAuthority NONE, owner decision only; open gates in docs/LIVE_READINESS_RUNBOOK.md and docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Box range and extra indicator screens are out of pilot scope."
     evidence: []
+  - id: release-chain-dispatch-requirements
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [release, merge, audit, handoff]
+    trigger: "Starting or reporting a PR merge after the autopilot was removed (nusa_autopilot_audit dispatch, nusa/release-authorized, main-app-only-updates ruleset)"
+    guidance: "Observed 2026-12-25: a dispatch starts audit then release; release merges the exact head and main CI plus Cloudflare deploy follow, so it needs explicit owner approval per PR and head. Audit returns NO_ACTION (stale) when the PR base is not the current main; update the branch first, wait for the six required workflows on the new head, then dispatch. One PR at a time; recheck main CI before the next. PR 3731 merged this way (run 51791010573 for PR 3732 returned NO_ACTION for a stale base). Owner bypass skips audit; do not use."
+    evidence: []
   - id: strategy-reference-evidence-layers
     kind: LESSON
     status: VERIFIED
