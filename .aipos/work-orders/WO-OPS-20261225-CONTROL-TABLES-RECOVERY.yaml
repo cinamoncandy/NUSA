@@ -4,6 +4,8 @@ title: "Fail-closed support procedure for recovering missing server control tabl
 status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
 implementation_head: b18849d5ba229fa0c29d43a920aaf48f91894666
+pull_request: 3730
+validated_pr_head: 0f52595c099785d1e8d4e3b8e34f25851f9a4257
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
   current_main: "3734d5e00b051ca42a625c261eb49fea52f52311"
@@ -30,7 +32,8 @@ verification:
   - "PASS: python3 -IB tests/paper-control-preflight.test.py; python3 -IB tests/paper-control-backup-inventory.test.py"
   - "PASS: check-runtime, AIPOS YAML/provenance/drift, repository portability, platform-independent tests, Android release contract, git diff --check"
   - "Local ESLint not run: cached toolchain does not contain eslint; exact-head CI remains required."
-  - "CI 51714620686 exposed Windows POSIX directory-mode semantics; fixed in 013f4f62. CI 51714972329 exposed a Windows-only test assumption in the Linux fence harness; the synthetic platform was made explicit in 83d249a. CI 51716013454 further exposed Windows backup-directory mode/directory-fsync assumptions; made POSIX privacy checks Linux-only in cc6f637b. CI 51716431589 then exposed Windows file-fsync support; file fsync now remains Linux-only in b18849d5. Local suite is 37/37; exact-head CI remains pending."
+  - "Earlier PR CI failures exposed Windows POSIX permission/fsync assumptions; each is fixed in the later commits listed in this work order. The focused local suite is 37/37."
+  - "Exact-head PR CI run 51716749676 PASS at PR HEAD 0f52595c099785d1e8d4e3b8e34f25851f9a4257; all six PR workflows succeeded, including read-only PAPER evidence. Independent non-author review is still pending."
   - "Exact-head GitHub CI; independent review of the exact implementation head"
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."

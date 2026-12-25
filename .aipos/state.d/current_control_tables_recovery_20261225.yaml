@@ -3,6 +3,8 @@ current_control_tables_recovery_20261225:
   status: IN_PROGRESS
   implementation_branch: codex/control-recovery-3727
   implementation_head: b18849d5ba229fa0c29d43a920aaf48f91894666
+  pull_request: 3730
+  validated_pr_head: 0f52595c099785d1e8d4e3b8e34f25851f9a4257
   base_sha: 3734d5e00b051ca42a625c261eb49fea52f52311
   source_handoff_pr: 3727
   finding: "The canonical store already defines the control schema and the transactional service already verifies/replays its hash chain. Existing offline tools only handle a private copy or in-memory rehearsal."
@@ -11,7 +13,7 @@ current_control_tables_recovery_20261225:
     synthetic_tests: "PASS 9 recovery tests; combined control regression suite 37/37 at b18849d5ba229fa0c29d43a920aaf48f91894666"
     existing_control_regressions: "PASS: paper-control-offline and transactional-control-command-service"
     aipos_preflight: "PASS: YAML, drift, provenance, portability, platform-independent, Android release contract"
-    exact_head_ci: PENDING
+    exact_head_ci: "PASS: PR #3730 HEAD 0f52595c099785d1e8d4e3b8e34f25851f9a4257, CI run 51716749676"
     independent_review: PENDING
   boundaries:
     production_db_touched: false
