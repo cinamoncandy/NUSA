@@ -12,9 +12,9 @@ evidence:
   hypothesis:
     - the control tables were never provisioned (history not proven absent)
 scope:
-  - .aipos/nexus/registry.yaml three entries and one test file (tests/nexus-registry-pilot.test.js)
+  - .aipos/nexus/registry.yaml four entries and one test file (tests/nexus-registry-pilot.test.js)
 change:
-  - adds control-tables-recovery-state, oft-implementation-pr-3725-state and oft-pilot-approval-layers (all CANDIDATE, eight layers kept apart, LIVE approval shown with its owner and open gates) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
+  - adds control-tables-recovery-state, oft-implementation-pr-3725-state and oft-pilot-approval-layers and release-chain-dispatch-requirements (all CANDIDATE, eight layers kept apart, LIVE approval shown with its owner and open gates) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
 verification:
   - node --test tests/nexus-registry.test.js tests/nexus-registry-pilot.test.js 14 pass, validate-aipos-yaml PASS
 prediction:
