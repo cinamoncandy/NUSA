@@ -276,3 +276,30 @@ entries:
       - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
       - { path: tests/nexus-registry.test.js }
     proof: "node --test tests/nexus-registry.test.js"
+  - id: control-tables-recovery-state
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [control-plane, recovery, host, handoff]
+    trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
+    guidance: "Re-read PR heads before quoting. 2026-12-25: host controlState FAULTED, stage TABLES_MISSING (read-only diagnose). PR 3730 (owner MAIN/Codex, head ad2a6734): implemented; CI success on that head; synthetic tests only (37 per PR text); non-author review pending, prior approval dismissed; not merged, not applied to any host. Not done: merge, host runbook, rollback procedure, owner approvals, apply, read-only check. PR 3727 is the Claude handoff (docs). After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    evidence: []
+  - id: oft-implementation-pr-3725-state
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [oft, research, handoff, ci]
+    trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
+    guidance: "Re-read the PR head before quoting. 2026-12-25: PR 3725 (FLOW, branch flow/oft-pullback, draft HOLD, head 748f1569) implements execution path support only: CI failed on core shards 0,2,3 and test because pinned qualification hashes changed; no pin was loosened, owner of qualification must re-qualify. Layers: implemented yes (draft); CI pass no; independent review no; merged no; host applied no; PAPER results none; profitability none. OFT verdict stays INSUFFICIENT. See section 0.2."
+    evidence: []
+  - id: strategy-reference-evidence-layers
+    kind: LESSON
+    status: VERIFIED
+    origin: MANUAL
+    tags: [oft, box-range, research, references, evidence]
+    trigger: "Linking a video, chart, paper or repository idea (momentum, moving average, trend, channel, mean reversion, volatility targeting) to OFT or box range research"
+    guidance: "Keep four layers apart: hypothesis (idea or chart), synthetic test (made-up data), PAPER runtime (real quotes, fills, costs), profitability (out-of-sample net of cost). A reference is at most a hypothesis; never write adopted or profit improvement before the last layer. Momentum, moving average, trend: OFT candidates. Channel, support, resistance, mean reversion: box range candidates. Volatility targeting: Risk order size, not a signal. Record source, check date, survivorship and sample limits. No verified license: copy no code. OFT and box range stay INSUFFICIENT."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
