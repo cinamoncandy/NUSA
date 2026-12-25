@@ -172,20 +172,6 @@
       "secrets": false,
       "environment": null
     },
-    "autopilot-github-event-bridge.yml:audit-dispatch-fallback": {
-      "write": [
-        "contents"
-      ],
-      "secrets": false,
-      "environment": null
-    },
-    "autopilot-github-event-bridge.yml:bridge": {
-      "write": [
-        "id-token"
-      ],
-      "secrets": true,
-      "environment": null
-    },
     "autopilot-runner-progress-consumer.yml:validate": {
       "write": [],
       "secrets": false,

@@ -52,7 +52,7 @@ export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, dec
     {/* The "시장 전체" board of the final design: one plate holding the title, the sphere, the stat block and the market numbers. */}
     <View style={styles.board} testID="now-board">
       <Text style={styles.boardTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>
-      <View style={[styles.panelWrap, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+      <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
         {width > 0 ? <DotSphere live={live} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
         {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
       </View>

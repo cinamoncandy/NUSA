@@ -360,6 +360,11 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
   );
 }
 
+/** Keep automatic advisory inference on one configured market snapshot, not every ticker stream. */
+export function isCloudAiCandidateMarket(tickerCode: string, configuredMarkets: readonly string[]): boolean {
+  return configuredMarkets.length > 0 && tickerCode === configuredMarkets[0];
+}
+
 export function startCloudRuntime(
   env: NodeJS.ProcessEnv = process.env,
   stateProvider: CloudDashboardStateProvider = new InMemoryCloudDashboardStateProvider(),
@@ -799,7 +804,7 @@ export function startCloudRuntime(
       // actual clock regression remains fail-closed in the canonical decision/fill validators.
       const executionNow = Date.now();
       const dashboard = buildMobileDashboardResponse(state);
-      try {
+      if (isCloudAiCandidateMarket(ticker.code, config.upbitMarkets)) try {
         const p0State = readAiP0State();
         const lessons = aiRuntime?.applicableLessons(attributionScope({ outcomeDefinitionId: AI_CALIBRATION_OUTCOME_DEFINITION_ID, targetId: ticker.code }), now) ?? [];
         const grounded = buildCloudRuntimeAiEvidence(ticker, { mode: dashboard.mode, killSwitchActive: dashboard.killSwitchActive, tradingAllowed: dashboard.tradingAllowed, overallHealth: dashboard.overallHealth, p0State, observedAt: now }, lessons);
