@@ -241,6 +241,7 @@ test("recovery refuses an existing invocation lock and Linux fence requires inac
   const fence = createLinuxWriterFence({
     procRoot,
     systemctl: "/synthetic/systemctl",
+    platform: "linux",
     execFileSync: (_file, args) => {
       assert.deepEqual(args, ["show", "nusa.service", "-p", "ActiveState", "-p", "MainPID"]);
       return "ActiveState=inactive\nMainPID=0\n";
@@ -249,8 +250,10 @@ test("recovery refuses an existing invocation lock and Linux fence requires inac
   assert.throws(() => fence({ targetIdentity: captureTargetIdentity(targetPath) }), /DATABASE_WRITER_OR_READER_STILL_OPEN/);
   fs.unlinkSync(path.join(fdDir, "7"));
   assert.equal(fence({ targetIdentity: captureTargetIdentity(targetPath) }), true);
-  const activeFence = createLinuxWriterFence({ procRoot, execFileSync: () => "ActiveState=active\nMainPID=99\n" });
+  const activeFence = createLinuxWriterFence({ procRoot, platform: "linux", execFileSync: () => "ActiveState=active\nMainPID=99\n" });
   assert.throws(() => activeFence({ targetIdentity: captureTargetIdentity(targetPath) }), /SERVICE_NOT_STOPPED/);
+  const unsupportedFence = createLinuxWriterFence({ platform: "win32" });
+  assert.throws(() => unsupportedFence({ targetIdentity: captureTargetIdentity(targetPath) }), /LINUX_WRITER_FENCE_REQUIRED/);
 });
 
 test("invalid database integrity is rejected before schema application", t => {

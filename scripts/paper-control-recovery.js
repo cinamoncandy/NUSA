@@ -274,8 +274,9 @@ function createLinuxWriterFence(options = {}) {
   const procRoot = options.procRoot ?? "/proc";
   const systemctl = options.systemctl ?? "/usr/bin/systemctl";
   const exec = options.execFileSync ?? execFileSync;
+  const platform = options.platform ?? process.platform;
   return ({ targetIdentity }) => {
-    if (process.platform !== "linux") throw new Error("LINUX_WRITER_FENCE_REQUIRED");
+    if (platform !== "linux") throw new Error("LINUX_WRITER_FENCE_REQUIRED");
     let status;
     try {
       status = exec(systemctl, ["show", serviceName, "-p", "ActiveState", "-p", "MainPID"], {
