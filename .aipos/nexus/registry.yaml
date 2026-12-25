@@ -260,7 +260,15 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Measured 2026-12-25: host controlState FAULTED, stage TABLES_MISSING (read-only diagnose). Hypothesis: never provisioned; prior history not proven absent. PR 3730 recovery tool: synthetic tests only (9/9), draft, not applied to any host. PR 3727 handoff: docs, draft. Not done: host runbook, rollback procedure, approvals, apply. After a recovery /health likely reads FAULTED/CONTROL_FAULT (estimate). Owner MAIN/Codex; Claude is read-only and never applies."
+    guidance: "Re-read PR heads before quoting. 2026-12-25: host controlState FAULTED, stage TABLES_MISSING (read-only diagnose). PR 3730 (owner MAIN/Codex, head ad2a6734): implemented; CI success on that head; synthetic tests only (37 per PR text); non-author review pending, prior approval dismissed; not merged, not applied to any host. Not done: merge, host runbook, rollback procedure, owner approvals, apply, read-only check. PR 3727 is the Claude handoff (docs). After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    evidence: []
+  - id: oft-implementation-pr-3725-state
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [oft, research, handoff, ci]
+    trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
+    guidance: "Re-read the PR head before quoting. 2026-12-25: PR 3725 (FLOW, branch flow/oft-pullback, draft HOLD, head 748f1569) implements execution path support only: CI failed on core shards 0,2,3 and test because pinned qualification hashes changed; no pin was loosened, owner of qualification must re-qualify. Layers: implemented yes (draft); CI pass no; independent review no; merged no; host applied no; PAPER results none; profitability none. OFT verdict stays INSUFFICIENT. See section 0.2."
     evidence: []
   - id: strategy-reference-evidence-layers
     kind: LESSON

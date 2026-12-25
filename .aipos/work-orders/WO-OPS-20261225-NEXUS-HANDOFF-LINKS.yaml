@@ -6,14 +6,15 @@ owner_request: 기존 NEXUS에서 검증 증거와 작업 인계를 연결해 �
 evidence:
   measured:
     - host controlState FAULTED stage TABLES_MISSING (read-only diagnose 2026-12-25)
-    - PR 3730 recovery tool has 9 synthetic tests that pass locally (not applied to any host)
+    - PR 3730 head ad2a6734 CI success, synthetic tests only, review pending, not merged or applied (read 2026-12-25)
+    - PR 3725 head 748f1569 draft HOLD, CI failed on pinned qualification hashes (read 2026-12-25)
     - GitHub search 2026-12-25 listed several repositories named 151 trading strategies, all with no license
   hypothesis:
     - the control tables were never provisioned (history not proven absent)
 scope:
-  - .aipos/nexus/registry.yaml two entries only
+  - .aipos/nexus/registry.yaml three entries only
 change:
-  - adds control-tables-recovery-state (CANDIDATE) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
+  - adds control-tables-recovery-state and oft-implementation-pr-3725-state (both CANDIDATE) and strategy-reference-evidence-layers (VERIFIED, existing design doc evidence)
 verification:
   - node --test tests/nexus-registry.test.js 12 pass, validate-aipos-yaml PASS
 prediction:
