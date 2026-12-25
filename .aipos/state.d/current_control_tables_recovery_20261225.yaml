@@ -4,7 +4,7 @@ current_control_tables_recovery_20261225:
   implementation_branch: codex/control-recovery-3727
   implementation_head: 0734bea76a56dde471f56b29221770cfcf267564
   pull_request: 3730
-  validated_pr_head: PENDING_AFTER_REBASE
+  validated_pr_head: 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8
   base_sha: 95d8a85ec4c67d8ca02e652180c4199ae3c67161
   source_handoff_pr: 3727
   finding: "The canonical store already defines the control schema and the transactional service already verifies/replays its hash chain. Existing offline tools only handle a private copy or in-memory rehearsal."
@@ -12,13 +12,13 @@ current_control_tables_recovery_20261225:
   validation:
     synthetic_tests: "PASS: combined recovery and existing control regression suite 37/37 after rebase at 6ab8561a95ca8a99c0a61c11be3b410928cd5f7b"
     existing_control_regressions: "PASS: paper-control-offline and transactional-control-command-service"
-    aipos_preflight: "Partial local PASS: runtime, portability, platform-independent and Android release checks; YAML/drift/provenance need CI because pnpm dependency installation hit ENOSPC"
-    exact_head_ci: "PENDING after rebase; predecessor 8b45ce707924b733b7410aea68a3a16cc455457a passed run 51718030175 but does not validate the rebased head"
-    independent_review: "PENDING review of rebased head; sitinurjannah-bot approval was for predecessor 8b45ce707924b733b7410aea68a3a16cc455457a"
+    aipos_preflight: "Exact-head CI validation PASS at 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8; local runtime/portability/platform-independent/Android checks PASS; standalone local YAML/drift/provenance scripts were unavailable after ENOSPC during pnpm dependency install"
+    exact_head_ci: "PASS: PR #3730 head 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8; CI run 51726697367 and all companion workflows, including PAPER runtime run 51726697356"
+    independent_review: "PENDING fresh review of 7f2744a07913f8181b8a1ea1afd3ddda6abedcf8; predecessor sitinurjannah-bot approval was dismissed by GitHub after rebase; requested reviewer gatinurshalisa-tech remains"
   boundaries:
     production_db_touched: false
     server_action: NONE
     paper_only: true
     live_authority: NONE
     resume_allowed: false
-  next: "Publish the clean rebase onto 95d8a85ec4c67d8ca02e652180c4199ae3c67161, then obtain exact-head CI and fresh non-author review. No operational host execution, cutover, or resume."
+  next: "Obtain fresh non-author review of the validated implementation head and rerun exact-head CI after this AIPOS evidence synchronization. No operational host execution, cutover, or resume."
