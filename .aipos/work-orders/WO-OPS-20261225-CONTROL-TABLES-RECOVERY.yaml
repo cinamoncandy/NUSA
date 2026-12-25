@@ -3,12 +3,12 @@ id: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
 title: "Fail-closed support procedure for recovering missing server control tables"
 status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
-implementation_head: b18849d5ba229fa0c29d43a920aaf48f91894666
+implementation_head: 0734bea76a56dde471f56b29221770cfcf267564
 pull_request: 3730
-validated_pr_head: 0f52595c099785d1e8d4e3b8e34f25851f9a4257
+validated_pr_head: PENDING_AFTER_REBASE
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
-  current_main: "3734d5e00b051ca42a625c261eb49fea52f52311"
+  current_main: "95d8a85ec4c67d8ca02e652180c4199ae3c67161"
   existing_schema: "packages/storage/src/controlPlaneStore.ts defines control_plane_required_v1, control_runtime_state, and control_audit_records; TransactionalControlCommandService replays and verifies the existing ledger."
   existing_recovery: "scripts/paper-control-offline.js and paper-control-bootstrap-rehearsal.js only prepare a private snapshot or isolated in-memory rehearsal; neither installs schema into an operating DB."
 scope:
@@ -29,12 +29,15 @@ acceptance:
   - "Exact-head CI and non-author independent review are required before completion."
 verification:
   - "PASS at implementation head b18849d5ba229fa0c29d43a920aaf48f91894666: node --test tests/paper-control-recovery.test.js tests/paper-control-offline.test.js tests/transactional-control-command-service.test.js (37/37)"
+  - "PASS after clean rebase onto current main: same focused Node suite (37/37) at 6ab8561a95ca8a99c0a61c11be3b410928cd5f7b; both Python control preflight/backup-inventory tests PASS."
   - "PASS: python3 -IB tests/paper-control-preflight.test.py; python3 -IB tests/paper-control-backup-inventory.test.py"
-  - "PASS: check-runtime, AIPOS YAML/provenance/drift, repository portability, platform-independent tests, Android release contract, git diff --check"
+  - "PASS after rebase: check-runtime, repository portability, platform-independent tests, Android release contract. AIPOS YAML/drift/provenance could not run locally because the full pnpm dependency installation hit ENOSPC; exact-head CI must cover these."
+  - "The latest main delta from the recorded base changed three workflow-authority files, with no overlap with this PR's four paths. Rebase onto 95d8a85ec4c67d8ca02e652180c4199ae3c67161 completed without conflict."
   - "Local ESLint not run: cached toolchain does not contain eslint; exact-head CI remains required."
   - "Earlier PR CI failures exposed Windows POSIX permission/fsync assumptions; each is fixed in the later commits listed in this work order. The focused local suite is 37/37."
-  - "Exact-head PR CI run 51716749676 PASS at PR HEAD 0f52595c099785d1e8d4e3b8e34f25851f9a4257; all six PR workflows succeeded, including read-only PAPER evidence. Independent non-author review is still pending."
-  - "Exact-head GitHub CI; independent review of the exact implementation head"
+  - "Pre-rebase exact-head PR CI run 51718030175 PASS at 8b45ce707924b733b7410aea68a3a16cc455457a; this evidence is historical and does not validate the rebased head."
+  - "Pre-rebase independent approval by sitinurjannah-bot was bound to 8b45ce707924b733b7410aea68a3a16cc455457a; fresh review of the rebased head is required."
+  - "Post-rebase exact-head GitHub CI and fresh non-author review are pending."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
