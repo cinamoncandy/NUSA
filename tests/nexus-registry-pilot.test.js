@@ -30,3 +30,15 @@ test("the control recovery and OFT implementation records name owner, head and n
   assert.match(oft.guidance, /no pin was loosened/);
   assert.match(oft.guidance, /Next action/);
 });
+
+test("the plan tracking record separates core path work from off path work and marks estimates (2026-12-26)", () => {
+  const plan = entry("oft-pilot-plan-tracking");
+  assert.ok(plan);
+  assert.equal(plan.status, "CANDIDATE");
+  for (const word of ["Core path", "Off the core path", "next action per owner", "48 h"]) assert.match(plan.guidance, new RegExp(word));
+  assert.match(plan.guidance, /removes no OFT blocker/);
+  const oft = entry("oft-implementation-pr-3725-state");
+  assert.match(oft.guidance, /no SELL decision/);
+  assert.match(oft.guidance, /REQUALIFICATION_REQUIRED/);
+  assert.match(oft.guidance, /design input only/);
+});

@@ -1,0 +1,24 @@
+schema_version: 1
+id: WO-OPS-20261226-NEXUS-PLAN-TRACKING
+title: "NEXUS plan tracking for the OFT pilot: exact states, evidence links, core path versus off path work"
+status: READY_FOR_REVIEW
+owner_request: NEXUS에서 실제 구현·검증 상태를 정확히 연결하고 OFT 파일럿 계획에서 벗어나는 일을 조기에 드러낸다
+evidence:
+  measured:
+    - PR 3730 head 483c45fa CI success, two approvals on that head, behind main, not merged (read 2026-12-26)
+    - PR 3725 head 748f1569 draft, CI failed on pinned qualification hashes, SUB verdict REQUALIFICATION_REQUIRED and economics BLOCKED, FLOW review found no SELL decision and a BUY-only SELL gate, QUANT exit proposal is design input (PR comments 2026-12-25)
+    - host controlState FAULTED TABLES_MISSING in diagnose run 51870816165
+  hypothesis:
+    - none; unknown items stay marked unverified
+scope:
+  - .aipos/nexus/registry.yaml three entries updated and one added
+  - tests/nexus-registry-pilot.test.js one test
+change:
+  - updates control-tables-recovery-state, oft-implementation-pr-3725-state, oft-pilot-approval-layers and adds oft-pilot-plan-tracking (core path stalled work, off path work, next action per owner)
+verification:
+  - node --test tests/nexus-registry.test.js tests/nexus-registry-pilot.test.js 16 pass, validate-aipos-yaml PASS
+prediction:
+  - the next report quotes one state instead of re-deriving it; drift of off path work against the core path is visible
+host_release: not needed
+safety:
+  - PAPER_ONLY, record only, no new repository or dashboard, no strategy added, no server or trading change
