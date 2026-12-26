@@ -93,13 +93,13 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
           parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
         }),
       }) },
-      paperCandidateMinuteCloses: () => closes,
-      paperCandidatePositionContext: (market, id, now) => {
-        assert.equal(market, "KRW-BTC");
-        assert.equal(id, "challenger-immutable-v9");
-        assert.equal(now, 3_000);
-        return Object.freeze({ status: "FLAT" });
-      },
+    });
+    hydrator.setPaperCandidateMinuteCloseProvider(() => closes);
+    hydrator.setPaperCandidatePositionContextProvider((market, id, now) => {
+      assert.equal(market, "KRW-BTC");
+      assert.equal(id, "challenger-immutable-v9");
+      assert.equal(now, 3_000);
+      return Object.freeze({ status: "FLAT" });
     });
     hydrator.hydrate(provider, [observation]);
     const state = provider.read(principal);
