@@ -7,6 +7,10 @@ const SMA_FAMILY = "sma-crossover";
 const RSI_FAMILY = "rsi-mean-reversion";
 const DONCHIAN_FAMILY = "donchian-breakout";
 const SURGE_PULLBACK_FAMILY = "surge-pullback-buy";
+
+export type SurgePullbackPositionContext =
+  | Readonly<{ status: "FLAT" }>
+  | Readonly<{ status: "OPEN"; fillPrice: number; fillAt: number; pullbackCloses: readonly (readonly [number, number])[] }>;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
@@ -232,6 +236,51 @@ function evaluateSurgePullback(
 }
 
 /**
+ * Synthetic exit evaluation over completed 1-minute closes and actual filled-position context.
+ * fillPrice is the canonical position average entry price; fillAt is its first entry fill time.
+ */
+function evaluateSurgePullbackExit(
+  minuteCloses: readonly (readonly [number, number])[],
+  now: number,
+  position: Extract<SurgePullbackPositionContext, { status: "OPEN" }>,
+): PaperCandidateStrategyDecision {
+  const observedAt = minuteCloses.at(-1)?.[0] ?? now;
+  const wait = (reason: string): PaperCandidateStrategyDecision => Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason });
+  if (!Number.isSafeInteger(position.fillAt) || position.fillAt <= 0 ||
+      !Number.isFinite(position.fillPrice) || position.fillPrice <= 0 ||
+      !Array.isArray(position.pullbackCloses) || position.pullbackCloses.length < 2 || position.pullbackCloses.length > 5) {
+    return wait("SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
+  }
+  let previousAt = 0;
+  for (const point of position.pullbackCloses) {
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt ||
+        point[0] >= position.fillAt || !Number.isFinite(point[1]) || point[1] <= 0) return wait("SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
+    previousAt = point[0];
+  }
+  previousAt = 0;
+  for (const point of minuteCloses) {
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt ||
+        !Number.isFinite(point[1]) || point[1] <= 0) return wait("SURGE_PULLBACK_MINUTE_CLOSES_INVALID");
+    previousAt = point[0];
+  }
+  const support = Math.min(...position.pullbackCloses.map(([, close]) => close));
+  const riskUnit = position.fillPrice - support;
+  if (!Number.isFinite(riskUnit) || riskUnit <= 0) return wait("SURGE_PULLBACK_POSITION_R_INVALID");
+  const afterFill = minuteCloses.filter(([closedAt]) => closedAt > position.fillAt);
+  if (afterFill.length === 0) return wait("SURGE_PULLBACK_EXIT_INSUFFICIENT_POST_FILL_CLOSES");
+  const target = position.fillPrice + 2 * riskUnit;
+  for (let index = 0; index < afterFill.length; index += 1) {
+    const [closedAt, close] = afterFill[index]!;
+    const exit = close <= support ? "STOP" : close >= target ? "TARGET" : index + 1 >= 12 ? "TIME" : undefined;
+    if (exit !== undefined) return Object.freeze({
+      action: "SELL", score: 1, confidence: 1, observedAt: closedAt,
+      reason: `SURGE_PULLBACK_EXIT:${exit}:fillAt=${position.fillAt}:support=${round4(support)}:target=${round4(target)}:completedBars=${index + 1}`,
+    });
+  }
+  return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_EXIT_NOT_TRIGGERED" });
+}
+
+/**
  * Evaluates exact immutable Research candidate semantics over already accepted public ticker
  * observations. It is deterministic and read-only: generic CIO scoring is never a fallback.
  */
@@ -242,11 +291,20 @@ export function evaluatePaperCandidateStrategy(
   market?: string,
   /** Completed minute closes; when supplied they replace the per-ticker series (see paperMinuteBars.ts). */
   minuteCloses?: readonly (readonly [number, number])[],
+  /** Required explicit flat/open state for the surge-pullback family. */
+  positionContext?: SurgePullbackPositionContext,
 ): PaperCandidateStrategyDecision {
   const prices = minuteCloses ?? canonicalPrices(observations, now, market);
   if (spec.familyId === SMA_FAMILY) return evaluateSma(spec, prices, now);
   if (spec.familyId === RSI_FAMILY) return evaluateRsi(spec, prices, now);
   if (spec.familyId === DONCHIAN_FAMILY) return evaluateDonchian(spec, prices, now);
-  if (spec.familyId === SURGE_PULLBACK_FAMILY) return evaluateSurgePullback(spec, prices, now);
+  if (spec.familyId === SURGE_PULLBACK_FAMILY) {
+    if (positionContext?.status === "FLAT") return evaluateSurgePullback(spec, prices, now);
+    if (positionContext?.status === "OPEN") {
+      if (minuteCloses == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED" });
+      return evaluateSurgePullbackExit(minuteCloses, now, positionContext);
+    }
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_POSITION_CONTEXT_REQUIRED" });
+  }
   throw new Error(`unsupported PAPER candidate strategy family: ${spec.familyId}`);
 }
