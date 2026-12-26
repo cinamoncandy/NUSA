@@ -119,7 +119,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
   };
 
   // Nine distinct days, with two snapshots in one historical day. Final retention must
-  // contain the latest snapshot from at most two distinct UTC days, not two releases.
+  // contain the latest snapshot from at most one distinct UTC day, not one release.
   for (let daysAgo = 1; daysAgo <= 9; daysAgo += 1) {
     const d = new Date(startOfUtcDay);
     d.setUTCDate(d.getUTCDate() - daysAgo);
@@ -152,7 +152,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
     return d.toISOString().slice(0, 10);
   };
 
-  assert.equal(dailyFiles.length, 2);
+  assert.equal(dailyFiles.length, 1);
   assert.equal(new Set(dailyKeys).size, dailyFiles.length, "daily retention must deduplicate same-day releases");
   assert.equal(weeklyFiles.length, 1);
   assert.equal(new Set(weeklyFiles.map(weeklyKey)).size, weeklyFiles.length, "weekly retention must deduplicate same-week releases");
