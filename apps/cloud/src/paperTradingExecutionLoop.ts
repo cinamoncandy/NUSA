@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SqliteDatabase } from "../../../packages/storage/src/index";
 import { validatePersonalPaperOrderCommand, type PersonalPaperOrderCommand } from "../../../packages/contracts/src/personalPaperOrderCommand";
-import { validatePaperCandidateExecutionBinding, type CioDecision, type PaperCandidateExecutionBinding, type PaperCandidateStrategyDecision } from "./cioDecisionEngine";
+import { validatePaperCandidateExecutionBinding, type CioDecision, type PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import type { MobileDashboardApiInput } from "./mobileDashboardApi";
 import type { PortfolioPlan } from "./portfolioOrchestrator";
 import { buildPaperObservedExecutionCostAttribution, buildPaperRuntimeExecutionCostEvidence, validatePaperObservedExecutionCostAttribution, validatePaperObservedExecutionQuote, type PaperObservedExecutionQuote, type PaperRuntimeExecutionCostEvidence, type PaperExecutionCostAttribution } from "./paperRuntimeExecutionCostEvidence";
@@ -129,8 +129,6 @@ export interface PaperFillCandidateProvenance {
   readonly source: "CIO_DECISION_BINDING";
   readonly decisionAt: number;
   readonly binding: PaperCandidateExecutionBinding;
-  /** Exact strategy decision that caused the order; carries immutable OFT pullback evidence when present. */
-  readonly strategyDecision?: PaperCandidateStrategyDecision;
 }
 export interface PaperFillRecord {
   readonly id: string;
@@ -1650,7 +1648,6 @@ export class PaperTradingExecutionLoop {
         source: "CIO_DECISION_BINDING",
         decisionAt: decision.decidedAt,
         binding: validatePaperCandidateExecutionBinding(decision.paperCandidateBinding, decision.decidedAt),
-        ...(decision.paperCandidateStrategyDecision == null ? {} : { strategyDecision: decision.paperCandidateStrategyDecision }),
       });
       if (canonicalExecutionIntent != null) {
         if (candidateProvenance == null) return this.result("REJECTED", "PAPER_CANDIDATE_BINDING_REQUIRED");
