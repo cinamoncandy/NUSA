@@ -18,18 +18,21 @@ const tone = (v: number): PerformanceRow["tone"] => (v > 0 ? "pos" : v < 0 ? "ne
 export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0, events: readonly StrategyEventInput[] = []): PerformanceScreen {
   if (!serverSourced) return Object.freeze({ available: false, hours: buildHourDots([], nowMs), headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]), strategies: Object.freeze([]) });
   const total = performance.realizedPnL + performance.unrealizedPnL;
+  // Events arrived but none carried the account: profit, drawdown and cycle counts were never measured, so they are not 0.
+  const unmeasured = events.length > 0 && events.every((event) => event.account == null);
+  const unknown = (label: string): PerformanceRow => ({ label, value: "알 수 없음", tone: "neutral" });
   const rows: PerformanceRow[] = [
-    { label: "총 손익", value: won(total), tone: tone(total) },
-    { label: "실현 손익", value: won(performance.realizedPnL), tone: tone(performance.realizedPnL) },
-    { label: "평가 손익", value: won(performance.unrealizedPnL), tone: tone(performance.unrealizedPnL) },
+    unmeasured ? unknown("총 손익") : { label: "총 손익", value: won(total), tone: tone(total) },
+    unmeasured ? unknown("실현 손익") : { label: "실현 손익", value: won(performance.realizedPnL), tone: tone(performance.realizedPnL) },
+    unmeasured ? unknown("평가 손익") : { label: "평가 손익", value: won(performance.unrealizedPnL), tone: tone(performance.unrealizedPnL) },
     { label: "승률", value: performance.winRate == null ? "아직 없음" : `${Math.round(performance.winRate * 100)}%`, tone: "neutral" },
     { label: "거래당 기대값", value: performance.expectancy == null ? "아직 없음" : won(performance.expectancy), tone: performance.expectancy == null ? "neutral" : tone(performance.expectancy) },
-    { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−${(Math.abs(performance.maxDrawdown) * 100).toFixed(2)}%`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
+    unmeasured ? unknown("최대 낙폭") : { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−${(Math.abs(performance.maxDrawdown) * 100).toFixed(2)}%`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
     { label: "수수료", value: plain(performance.fees), tone: "neutral" },
     { label: "거래 대금", value: plain(performance.turnover), tone: "neutral" },
-    { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
+    unmeasured ? unknown("체결 사이클 / 전체") : { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
-  const headline = performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
+  const headline = unmeasured ? "계좌 기록이 아직 없어 성과를 알 수 없습니다." : performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
   return Object.freeze({ available: true, hours: buildHourDots(equity, nowMs), headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
 }
 

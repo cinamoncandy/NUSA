@@ -30,6 +30,16 @@ test("a 5% fall from the peak reads as 5%, not as 0 won", () => {
   assert.equal(row.tone, "neg");
 });
 
+test("the performance screen reads 알 수 없음 when the server sent events but none with an account", () => {
+  const { account: _account, ...noAccount } = event("a", 1_000, 100);
+  const state = buildPaperLearningScreen([noAccount], "RUNNING");
+  const screen = buildPerformanceScreen(state.performance, true, [], 2_000, state.timeline);
+  for (const label of ["총 손익", "실현 손익", "평가 손익", "최대 낙폭", "체결 사이클 / 전체"]) assert.equal(screen.rows.find((r) => r.label === label).value, "알 수 없음", label);
+  assert.doesNotMatch(screen.headline, /체결이 없어/, "no fill count was measured either");
+  const measured = buildPaperLearningScreen([event("a", 1_000, 100)], "RUNNING");
+  assert.equal(buildPerformanceScreen(measured.performance, true, [], 2_000, measured.timeline).rows.find((r) => r.label === "총 손익").value, "₩0");
+});
+
 test("the monitor shows the result only through the known values", () => {
   const view = src("paperLearningMonitorView.tsx");
   assert.match(view, /knownPaperPerformance\(state\)/);
