@@ -4,7 +4,7 @@ current_oft_paper_core_contract_20261226:
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
   pull_request: 3740
-  implementation_head: ed82b2f062f8b8a6b22a810927bf4d9046fb9bd0
+  implementation_head: c67574bc0eea4c0aae2c11915a090259b53080a1
   local_validation: FULL_PASS
   exact_head_ci: PENDING
   independent_review: PENDING
