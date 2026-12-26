@@ -115,6 +115,7 @@ describe("PAPER candidate strategy semantics", () => {
     ], Object.freeze({ status: "FLAT" }));
     assert.equal(confirmed.action, "BUY");
     assert.match(confirmed.reason, /^SURGE_PULLBACK_BUY:4:/);
+    assert.deepEqual(confirmed.surgePullbackEntryEvidence?.pullbackCloses, [[6, 103], [7, 102]]);
     const chaseOnly = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
       [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 104.8], [7, 105],
     ], Object.freeze({ status: "FLAT" }));
