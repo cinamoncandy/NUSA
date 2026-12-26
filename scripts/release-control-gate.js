@@ -10,15 +10,14 @@
 //   auditedBase                     the base sha the audit bound to
 //   mainHeadAtSecondRead            the head sha of main at the second read
 //   identity                        { repository, prNumber, headSha, baseSha } (baseSha must equal auditedBase)
-//   worker                          { reachable: boolean, decision: "CLEAR" | "BLOCK" | "UNAVAILABLE" } (reversed shadow)
-// Every doubt blocks. The result carries the first blocking code or RELEASE_CONTROL_CLEAR and a `worker` note that can only block.
+// Every doubt blocks. The result carries the first blocking code or RELEASE_CONTROL_CLEAR.
 
 const { evaluateReleaseControl } = require("./release-control-check");
 
 const SHA = /^[0-9a-f]{40}$/i;
 
-function block(code, worker) {
-  return Object.freeze({ decision: "BLOCK", code, worker });
+function block(code) {
+  return Object.freeze({ decision: "BLOCK", code });
 }
 
 // The file is flat (scalar values only), so every `"key":` occurrence is a top-level key. JSON.parse keeps the LAST duplicate, which could
@@ -43,22 +42,15 @@ function readDecision(text, identity) {
 function decideRelease(input) {
   const i = input || {};
   const identity = i.identity || {};
-  const workerNote = i.worker && i.worker.reachable === true && i.worker.decision === "CLEAR"
-    ? "WORKER_CLEAR"
-    : i.worker && i.worker.reachable === true && i.worker.decision === "BLOCK"
-      ? "WORKER_BLOCK"
-      : "WORKER_UNREACHABLE";
-  if (typeof i.auditedBase !== "string" || !SHA.test(i.auditedBase) || typeof i.mainHeadAtSecondRead !== "string" || !SHA.test(i.mainHeadAtSecondRead)) return block("BASE_UNKNOWN", workerNote);
-  if (typeof identity.baseSha !== "string" || identity.baseSha.toLowerCase() !== i.auditedBase.toLowerCase()) return block("IDENTITY_BASE_MISMATCH", workerNote);
+  if (typeof i.auditedBase !== "string" || !SHA.test(i.auditedBase) || typeof i.mainHeadAtSecondRead !== "string" || !SHA.test(i.mainHeadAtSecondRead)) return block("BASE_UNKNOWN");
+  if (typeof identity.baseSha !== "string" || identity.baseSha.toLowerCase() !== i.auditedBase.toLowerCase()) return block("IDENTITY_BASE_MISMATCH");
   // Stale base: a HOLD or freeze merged to main after the PR's base would be invisible.
-  if (i.auditedBase.toLowerCase() !== i.mainHeadAtSecondRead.toLowerCase()) return block("STALE_BASE", workerNote);
+  if (i.auditedBase.toLowerCase() !== i.mainHeadAtSecondRead.toLowerCase()) return block("STALE_BASE");
   const first = readDecision(i.firstReadText, identity);
-  if (first.decision !== "CLEAR") return block(`FIRST_READ_${first.code}`, workerNote);
+  if (first.decision !== "CLEAR") return block(`FIRST_READ_${first.code}`);
   const second = readDecision(i.secondReadText, identity);
-  if (second.decision !== "CLEAR") return block(`SECOND_READ_${second.code}`, workerNote);
-  // After the switch the Worker is only a reversed shadow: its HOLD also blocks (stricter), its silence or CLEAR never releases or blocks.
-  if (workerNote === "WORKER_BLOCK") return block("WORKER_DISAGREES_BLOCK", workerNote);
-  return Object.freeze({ decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR", worker: workerNote });
+  if (second.decision !== "CLEAR") return block(`SECOND_READ_${second.code}`);
+  return Object.freeze({ decision: "CLEAR", code: "RELEASE_CONTROL_CLEAR" });
 }
 
 module.exports = { decideRelease };
@@ -70,8 +62,8 @@ if (require.main === module) {
     const input = JSON.parse(fs.readFileSync(process.argv[2] || "", "utf8"));
     result = decideRelease(input);
   } catch {
-    result = block("INPUT_UNREADABLE", "WORKER_UNREACHABLE");
+    result = block("INPUT_UNREADABLE");
   }
-  process.stdout.write(`decision=${result.decision} code=${result.code} worker=${result.worker}\n`);
+  process.stdout.write(`decision=${result.decision} code=${result.code}\n`);
   process.exit(result.decision === "CLEAR" ? 0 : 1);
 }

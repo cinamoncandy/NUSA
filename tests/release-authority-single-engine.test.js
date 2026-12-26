@@ -150,14 +150,13 @@ test('authorization, merge proof, and invalidation remain fail-closed and ordere
   const statusToken = release.indexOf('- name: Mint status-only token to invalidate prior same-head authorization');
   const invalidatePrior = release.indexOf('- name: Revoke any prior same-head release authorization before gates');
   const gate1 = release.indexOf('- name: Enforce authoritative release-control gate 1 from audited base');
-  const worker2 = release.indexOf('- name: Read reversed Worker release-control shadow 2');
   const gate2 = release.indexOf('- name: Enforce authoritative release-control gate 2 from audited base before merge');
   const mint = release.indexOf('- name: Mint dedicated release authority token');
   const authorize = release.indexOf('- name: Publish exact-head release authorization');
   const reverify = release.indexOf('- name: Re-verify authorization is still current before merge');
   const merge = release.indexOf('- name: Canonical expected-head merge');
   const revoke = release.indexOf('- name: Revoke authorization unless exact-head merge is verified');
-  assert.ok(statusToken >= 0 && invalidatePrior > statusToken && gate1 > invalidatePrior && worker2 > gate1 && gate2 > worker2 && mint > gate2 && authorize > mint && reverify > authorize && merge > reverify && revoke > merge);
+  assert.ok(statusToken >= 0 && invalidatePrior > statusToken && gate1 > invalidatePrior && gate2 > gate1 && mint > gate2 && authorize > mint && reverify > authorize && merge > reverify && revoke > merge);
   const statusTokenStep = release.slice(statusToken, invalidatePrior);
   assert.match(statusTokenStep, /permission-statuses:\s*write/);
   assert.doesNotMatch(statusTokenStep, /permission-(?:contents|pull-requests):\s*write/);
