@@ -151,7 +151,11 @@ test("the reader refuses what the controller's own files say is wrong: another b
   assert.equal(code(other), "BUILD_MISMATCH");
   assert.equal(code(readerFor({ ...w, facts: () => ({ isFile: true, uid: 0, mode: 0o666, readOnlyMount: true }) }, at)), "GRANT_INTEGRITY", "writable");
   assert.equal(code(readerFor({ ...w, facts: () => ({ isFile: true, uid: 0, mode: 0o400, readOnlyMount: false }) }, at)), "GRANT_INTEGRITY", "writable mount");
-  fs.writeFileSync(path.join(w.grantDir, "commissioning-nonce"), "not-the-nonce\n");
+  const nonceFile = path.join(w.grantDir, "commissioning-nonce");
+  // The controller creates this fixture as read-only. Make the test-owned temp file writable
+  // before tampering with its bytes; the reader still receives the root-owned/read-only facts.
+  fs.chmodSync(nonceFile, 0o600);
+  fs.writeFileSync(nonceFile, "not-the-nonce\n");
   assert.equal(code(readerFor(w, at)), "GRANT_INTEGRITY", "the nonce record differs");
   fs.unlinkSync(path.join(w.grantDir, "commissioning-nonce"));
   assert.equal(code(readerFor(w, at)), "GRANT_INTEGRITY", "no nonce record");

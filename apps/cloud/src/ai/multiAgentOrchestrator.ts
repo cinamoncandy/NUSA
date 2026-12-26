@@ -66,6 +66,7 @@ export interface MultiAgentOrchestratorOptions {
   readonly enabled?: boolean;
   readonly promptRegistry?: PromptArtifactRegistry;
   readonly maxRetries?: number;
+  readonly maxTokensPerRequest?: number;
   readonly eventSink?: GovernanceEventSink;
   readonly resourcePolicy?: AiInferenceBudgetPolicy;
   readonly now?: () => number;
@@ -134,6 +135,7 @@ export class MultiAgentOrchestrator {
   private readonly enabled: boolean;
   private readonly eventSink?: GovernanceEventSink;
   private readonly maxRetries: number;
+  private readonly maxTokensPerRequest: number;
   private readonly resourcePolicy: AiInferenceBudgetPolicy;
   private readonly now: () => number;
 
@@ -143,6 +145,8 @@ export class MultiAgentOrchestrator {
     this.registry = options.promptRegistry ?? createDefaultPromptArtifactRegistry();
     this.maxRetries = options.maxRetries ?? 1;
     if (!Number.isInteger(this.maxRetries) || this.maxRetries < 0 || this.maxRetries > 2) throw new Error("AI retry policy is invalid");
+    this.maxTokensPerRequest = options.maxTokensPerRequest ?? 2_048;
+    if (!Number.isInteger(this.maxTokensPerRequest) || this.maxTokensPerRequest < 1 || this.maxTokensPerRequest > 2_048) throw new Error("AI token budget is invalid");
     this.resourcePolicy = normalizeAiInferenceBudgetPolicy(options.resourcePolicy);
     this.now = options.now ?? Date.now;
   }
@@ -205,7 +209,7 @@ export class MultiAgentOrchestrator {
       const proposalPayload = proposalOutput?.payload;
       const proposalPreviewHash = proposalPayload == null || proposalOutput == null ? undefined : aiSha256({ strategyVersionId: text(proposalPayload.strategyVersionId ?? "ai-preview", "strategyVersionId"), decision: proposalPayload.decision, rationaleClaims: strings(proposalPayload.rationaleClaims, "rationaleClaims"), evidenceReferences: proposalOutput.evidenceReferences, assumptions: strings(proposalPayload.assumptions ?? [], "assumptions"), uncertainty: text(proposalPayload.uncertainty, "uncertainty"), expectedEffect: proposalPayload.expectedEffect, costSensitivity: proposalPayload.costSensitivity, capacitySensitivity: proposalPayload.capacitySensitivity });
       const modelInput = Object.freeze({ role, contextHash: bundle.context.contextHash, evidenceBundleHash: bundle.evidenceBundleHash, evidence: bundle.materializedEvidence.map((item) => Object.freeze({ evidenceId: item.evidence.evidenceId, evidenceType: item.evidence.evidenceType, observedAt: item.evidence.observedAt, validUntil: item.evidence.validUntil, quality: item.evidence.quality, contentDigest: item.evidence.contentDigest, payload: item.payload })), ...(proposalPreviewHash == null ? {} : { proposalHash: proposalPreviewHash }) });
-      const request: ModelRequest = Object.freeze({ requestId: `${input.orchestrationRunId}:request:${role}`, role, providerId: this.provider.providerId, modelVersionId, promptArtifactId: artifact.promptArtifactId, promptArtifactVersion: artifact.version, promptArtifactDigest: artifact.digest, instructions: artifact.instructions, contextHash: bundle.context.contextHash, inputHash: aiSha256(modelInput), input: modelInput, maxOutputBytes: 32_768, maxTokens: 2_048, timeoutMs: 10_000, attempt: 0 });
+      const request: ModelRequest = Object.freeze({ requestId: `${input.orchestrationRunId}:request:${role}`, role, providerId: this.provider.providerId, modelVersionId, promptArtifactId: artifact.promptArtifactId, promptArtifactVersion: artifact.version, promptArtifactDigest: artifact.digest, instructions: artifact.instructions, contextHash: bundle.context.contextHash, inputHash: aiSha256(modelInput), input: modelInput, maxOutputBytes: 32_768, maxTokens: this.maxTokensPerRequest, timeoutMs: 10_000, attempt: 0 });
       const execution = await executor.execute(request, (value) => validateRoleOutput(role, value));
       if (!execution.ok) { failures.push(execution.failure.code); runs.push(this.failedRun(input, definition, bundle.context, request, execution.failure)); return this.cacheAndReturn(input, inputHash, failureResult(input, execution.failure.code === "PROVIDER_UNAVAILABLE" ? "UNAVAILABLE" : "INCOMPLETE", agents, contexts, runs, failures, resourceSnapshot())); }
       if (role === "EVIDENCE_PRODUCER" && execution.output.payload.evidenceBundleHash !== bundle.evidenceBundleHash) { failures.push("EVIDENCE_DIGEST_MISMATCH"); return this.cacheAndReturn(input, inputHash, failureResult(input, "INCOMPLETE", agents, contexts, runs, failures, resourceSnapshot())); }

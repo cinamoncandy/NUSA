@@ -44,6 +44,7 @@ import {
 } from "../../contracts/src/index";
 import { runMigrations, type MigrationResult, type SqliteMigration } from "./migrationRunner";
 import { cloudPaperAccountHistoryMigration } from "./cloudPaperAccountHistoryMigration";
+import { cloudPaperAccountReturnObservationMigration } from "./cloudPaperAccountReturnObservationMigration";
 import { cloudPaperFillLedgerMigration } from "./cloudPaperFillLedgerMigration";
 import { cloudPaperLegacyReconciliationMigration } from "./cloudPaperLegacyReconciliationMigration";
 import { researchFactoryDecisionHistoryMigration } from "./researchFactoryDecisionHistoryRepository";
@@ -664,7 +665,7 @@ CREATE TABLE IF NOT EXISTS research_orderbook_study_rows (
   total_ask_size REAL NOT NULL CHECK (total_ask_size >= 0),
   PRIMARY KEY (market, captured_at_ms)
 ) WITHOUT ROWID;
-` }];
+` }, cloudPaperAccountReturnObservationMigration];
 
 // Kept in the SqliteDatabase lexical module: no imported issuer or verifier can be rebound.
 namespace CalibrationDurabilityStorage {

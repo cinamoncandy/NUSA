@@ -1,0 +1,52 @@
+id: WO-TEST-20261208-CP2-NONCE-FIXTURE-PORTABILITY
+title: "CP2 nonce tamper fixture works for an unprivileged test runner"
+status: IN_PROGRESS
+created: 2026-12-08
+implementation_branch: codex/wo-test-20261208-cp2-nonce-fixture-portability
+base_commit: 60f7d93c72c41d05040a5a3f459d89cbca0c2501
+assignee: codex
+reviewer: non-author independent review (fresh session)
+owner_request: "2026-12-08 NUSA main-developer direction: fix reproduced test failures while preserving PAPER_ONLY, ZERO_AUTHORITY and fail-closed permission behavior."
+objective: "Make the CP2 synthetic nonce-tampering test portable to an unprivileged POSIX runner. The fixture file is created read-only by the controller; the test must explicitly make its temporary fixture writable before changing the nonce bytes, while preserving the assertion that the reader rejects the mismatched nonce."
+allowed_paths:
+  - "tests/commissioning-authority-grant-fixture.test.js"
+  - ".aipos/work-orders/WO-TEST-20261208-CP2-NONCE-FIXTURE-PORTABILITY.yaml"
+  - ".aipos/state.d/current_cp2_nonce_fixture_portability_20261208.yaml"
+  - ".aipos/handoffs/2026-12-08-cp2-nonce-fixture-portability.md"
+forbidden_paths:
+  - "apps/cloud/src/**"
+  - "deploy/**"
+  - "apps/mobile/**"
+  - ".github/workflows/**"
+  - "policy, threshold, capital, risk-limit, permit-authority, runtime or host configuration"
+safety:
+  paper_only: true
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  realOrderAuthority: false
+  realTransferAuthority: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+authority_impact: none
+change:
+  - "In the synthetic test only, set owner-write permission on the temporary nonce fixture immediately before replacing its bytes. Keep the reader's supplied root-owned/read-only facts and the GRANT_INTEGRITY assertion unchanged."
+not_changed:
+  - "Production reader, controller, commissioning authority, statistical PERMIT path, grant contract, orders, host, deployment and all risk or capital controls."
+acceptance:
+  - "The focused nonce-tamper test passes as an unprivileged POSIX user after the change and was reproduced as EACCES before the change."
+  - "The full tests/commissioning-authority-grant-fixture.test.js suite passes."
+  - "The relevant commissioning authority and boundary regression suites pass without changing their assertions or production behavior."
+  - "pnpm run preflight passes, or each underlying preflight command is run directly and any environment limitation is recorded."
+  - "AIPOS YAML, repository portability and safety architecture checks pass; exact-head CI and a fresh non-author review are required before Ready."
+validation:
+  pre_fix_reproduction: "Focused test failed with EACCES on the controller-created 0444 temporary nonce file under the unprivileged Linux agent."
+  post_fix_focused: "PASS 1/1; the tampered nonce remains rejected as GRANT_INTEGRITY."
+  commissioning_and_permit_regressions: "PASS 175/175 across 10 synthetic test files; no network or market data."
+  build: "pnpm run build PASS; its changed-test fast gate is intentionally skipped outside primary PR CI, and the focused suites were run directly."
+  preflight: "pnpm run preflight PASS (Node 24.22.3; portability, platform-independent tests, Android release contract, strict AIPOS YAML)."
+  full_validation: "pnpm run validate:full PASS."
+  exact_head_ci_code_test_commit: "PASS: 13 success, 2 skipped, 0 failure at 8be11309412fd237084acd2d9157f3da6f17a5db; PR #3475 is Draft."
+  non_author_review: "REQUIRED before Ready; no approval, merge or release is authorized by this work order."
+next: "Obtain a fresh non-author review of the current PR head. Keep Draft until that review and its exact-head checks are complete; no approval, merge, grant, or deployment."
+out_of_scope:
+  - "Any real or PAPER grant, order, host access, release, deployment, merge, or permission change."

@@ -216,6 +216,7 @@ describe("/coding/propose provider-capacity gating", () => {
 describe("configured coding-engine failure status evidence", () => {
   it("records an exhausted paid balance as a day-long hard stop, not a retryable 429", async () => {
     const original = globalThis.fetch;
+    mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 2, 12, 0, 0) });
 
     try {
       const env = {
@@ -268,6 +269,7 @@ describe("configured coding-engine failure status evidence", () => {
       assert.equal(body.remediationDecision, undefined);
     } finally {
       globalThis.fetch = original;
+      mock.timers.reset();
     }
   });
 

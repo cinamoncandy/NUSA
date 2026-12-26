@@ -1,0 +1,23 @@
+schema_version: 1
+id: WO-UI-20261225-NOW-STALE-POLISH
+title: "Now screen stale-state polish: lighter sphere and board dimming"
+status: READY_FOR_REVIEW
+owner_request: 지난 값 상태 구체 흐림을 더 줄이고 디자인 개선
+evidence:
+  measured:
+    - 1.0.1044 폰 스크린샷에서 연결 없는 상태 구체가 연결 상태보다 여전히 어두움
+    - 구체 지난 값 배수 0.7, 보드 영역 dim 0.55 (코드)
+  hypothesis:
+    - 배수를 올리면 지난 값 구분은 유지하면서 읽기 쉬워진다 (기기 렌더링 미확인)
+scope:
+  - apps/mobile/src/dotSphere.tsx 투명도 배수
+  - apps/mobile/src/instrumentNow.tsx dim 값
+change:
+  - 구체 지난 값 배수 0.7을 0.85로, 림 0.7을 0.85로, 보드 영역 dim 0.55를 0.75로. 경고 배너와 안전 정지 표시는 그대로
+verification:
+  - tsc 모바일, lint-mobile, mobile-dot-sphere와 mobile-sphere-detail 테스트 16 통과
+prediction:
+  - 지난 값 상태가 더 읽기 쉬워지고 지난 값 구분은 남는다. 기기 확인은 스크린샷 필요
+host_release: not needed (앱 빌드만)
+safety:
+  - PAPER_ONLY, 표시 투명도만 변경, 새 UI 구조 추가 없음

@@ -1,0 +1,84 @@
+id: WO-CORE-20261226-PAPER-ACCOUNT-RETURN-SERIES
+title: Persist fail-closed, time-aligned PAPER account-return observations
+status: IN_PROGRESS
+priority: P1
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 947e74c6fa5055eb9daeaeb56d0057d1ece15508
+branch: codex/wo-2009-account-return-series-20261226
+issue: 2009
+authority_impact: accounting-persistence
+owner_authorization: >-
+  OWNER's 2026-12-20 direction in issue #2009 to add writer-lease-protected,
+  explicit expected-interval account observation records at the existing
+  canonical PAPER account boundary, including valuation inputs and an auditable
+  no-external-flow assertion. This work is synthetic/local only and exposes no
+  performance metric or operational behavior.
+objective: >-
+  Add the minimum durable observation contract needed to distinguish valid
+  no-trade account intervals from missing data. Each series supplies its own
+  frozen interval, availability window, and quote-age limit; there is no default
+  cadence. Incomplete timing, valuation, cost, or flow evidence remains
+  INSUFFICIENT.
+scope:
+  - apps/cloud/src/paperTradingExecutionLoop.ts
+  - apps/cloud/src/moduleQualificationV1.ts
+  - apps/cloud/src/paperTradingExecutionLoop.requalification.test.ts
+  - apps/cloud/src/paperAccountReturnSeries.ts
+  - apps/cloud/src/paperAccountReturnSeries.test.ts
+  - apps/cloud/src/paperAccountReturnSeries.persistence.test.ts
+  - apps/cloud/src/paperAccountRetirement.test.ts
+  - packages/storage/src/index.ts
+  - packages/storage/src/cloudPaperAccountReturnObservationMigration.ts
+  - packages/storage/src/cloudPaperAccountReturnObservationMigration.test.ts
+  - packages/storage/src/cloudPaperAccountHistoryMigration.test.ts
+  - tests/storage-migrations.test.js
+  - tests/research-holdout-ledger.test.js
+  - tests/research-memory-semantics.test.js
+  - tests/migration-026-immutability.test.js
+  - tests/research-candle-store.test.js
+  - .aipos/work-orders/WO-CORE-20261226-PAPER-ACCOUNT-RETURN-SERIES.yaml
+  - .aipos/state.d/current_paper_account_return_series_20261226.yaml
+exclusions:
+  - No market, PAPER account, X3b, or holdout data access, collection, or aggregation.
+  - No evaluator metric, Sharpe, MDE, power, profitability, strategy qualification, or promotion output.
+  - No timer, scheduler, host, database, PAPER runtime, or release operation.
+  - No Risk, TradePermission, order, fill, or execution semantics change.
+  - No external cash-flow support; series with any flow evidence are INSUFFICIENT.
+invariants:
+  - Each series must provide a positive fixed UTC interval and finite availability/quote-age bounds; no implicit defaults.
+  - Observation interval boundaries are contiguous and sequence-bound; a missing, duplicate-conflicting, or out-of-order point is INSUFFICIENT.
+  - Availability cannot precede interval end or exceed the series bound.
+  - Every open-position mark must have matching source evidence no older than the declared quote-age bound and no later than interval end.
+  - Net asset value is reconstructed from cash and position quantities/marks; supplied equity must reconcile within the existing accounting tolerance.
+  - External-flow evidence must assert the existing fixed-capital, no-flow contract; no flow event may be synthesized.
+  - Every fill in the interval must have complete canonical cost attribution; costs already reflected in net NAV are not subtracted a second time.
+  - Records are written only through the existing canonical PAPER account repository while its writer lease is held.
+  - Persisted observations are evidence only; no account-return consumer or metric is activated by this work.
+acceptance:
+  - Deterministic synthetic tests cover exact boundaries, one interval late, stale/future marks, missing/duplicate/out-of-order observations, cost gaps, no-trade versus absent data, no-flow assertions, and restart replay.
+  - SQLite migration and persistence tests verify immutability, checksum, idempotency, and writer-lease enforcement.
+  - Existing accounting, candidate-performance, writer-lease, and schema validation regressions pass.
+  - Exact-head CI and independent review are required before merge.
+safety:
+  mode: PAPER_ONLY
+  liveAuthority: NONE
+  productionMutationAllowed: false
+  aiAuthority: ZERO_AUTHORITY
+  fail_closed: true
+verification_commands:
+  - "node --test dist/apps/cloud/src/paperAccountReturnSeries.test.js dist/apps/cloud/src/paperAccountReturnSeries.persistence.test.js dist/apps/cloud/src/paperAccountRetirement.test.js dist/packages/storage/src/cloudPaperAccountReturnObservationMigration.test.js dist/packages/storage/src/cloudPaperAccountHistoryMigration.test.js"
+  - "node -r ./tests/register-dist.cjs --test tests/storage-migrations.test.js tests/migration-026-immutability.test.js tests/research-holdout-ledger.test.js tests/research-memory-semantics.test.js tests/research-candle-store.test.js"
+  - "Targeted strict TypeScript compile for the changed Cloud and storage sources."
+  - "Exact PAPER_ADAPTER git-blob identity check with criteria retained as UNVERIFIED and stage retained as TARGET_ONLY."
+  - "node scripts/check-runtime.js; node scripts/validate-repository-portability.js; node scripts/validate-platform-independent-tests.js; node scripts/validate-android-release-contract.js"
+  - "node scripts/validate-repository-truth.js; node scripts/validate-safety-architecture.js; node scripts/validate-ai-zero-authority.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-work-order-provenance.js"
+  - "git diff --check"
+local_validation: PASS
+exact_head_ci: PENDING
+independent_review: PENDING
+next: "Await exact-head CI and independent non-author review on draft PR #3737. Keep all observations synthetic; do not expose a return metric or access runtime data."
