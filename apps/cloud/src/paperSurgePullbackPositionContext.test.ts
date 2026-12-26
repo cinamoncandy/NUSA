@@ -68,6 +68,14 @@ describe("canonical OFT position context", () => {
     });
   });
 
+  it("fails closed on a residual position too small to reconcile", () => {
+    const account = state({
+      positions: [{ market: "KRW-BTC", quantity: 1e-9, averageEntryPrice: 103 } as never],
+      fills: [],
+    });
+    assert.equal(readSurgePullbackPositionContext(account, "KRW-BTC", candidateId, 3_000), undefined);
+  });
+
   it("fails closed when the open position lacks matching OFT fill evidence", () => {
     const ordinaryBuy = fill("buy-ordinary", "BUY", 1, 103, 1_000, Object.freeze({ ...entryDecision, surgePullbackEntryEvidence: undefined }));
     const account = state({
