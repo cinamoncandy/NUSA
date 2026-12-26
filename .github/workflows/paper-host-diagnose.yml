@@ -15,6 +15,11 @@ on:
         required: false
         default: false
         type: boolean
+      stall_buckets:
+        description: "true = also print event loop stall counts per 10 minute UTC bucket from the service log of the last 26 hours (counts, milliseconds and fixed work codes only; read-only; for locating the daily stall burst)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -109,6 +114,30 @@ jobs:
           echo "== nusa log: error-like lines, last 3 hours (max 80, redacted)"
           journalctl -u nusa --since "-3 hours" --no-pager -o cat 2>&1 | grep -Ei "persist|sqlite|database|disk|ENOSPC|EACCES|EROFS|SQLITE|lease|lock|readonly|fail|error|halt" | tail -80 | redact
           echo "== nusa log: line count last 3 hours"; journalctl -u nusa --since "-3 hours" --no-pager -o cat 2>&1 | wc -l
+      - name: Event loop stall buckets (read-only, optional)
+        if: ${{ inputs.stall_buckets == true || inputs.stall_buckets == 'true' }}
+        shell: bash
+        run: |
+          set +e
+          echo "== nusa event loop stalls, last 26 hours, per 10 minute UTC bucket (counts, ms and fixed work codes only)"
+          ionice -c3 nice -n19 timeout 40 journalctl -u nusa --since "-26 hours" --no-pager -o cat 2>/dev/null | grep 'NUSA_EVENT_LOOP_STALL' | tail -3000 | node -e '
+          const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
+          const buckets = new Map(); let total = 0, worst = null; const byWork = {};
+          for (const line of lines) {
+            let value; try { value = JSON.parse(line.slice(line.indexOf("{"))); } catch { continue; }
+            if (value.event !== "NUSA_EVENT_LOOP_STALL" || !Number.isFinite(value.at) || !Number.isFinite(value.durationMs)) continue;
+            const work = /^[A-Z_]{1,48}$/.test(value.workName || "") ? value.workName : "UNKNOWN";
+            const start = Math.floor(value.at / 600000) * 600000; const key = new Date(start).toISOString().slice(0, 16) + "Z";
+            const bucket = buckets.get(key) || { count: 0, maxMs: 0 }; bucket.count++; bucket.maxMs = Math.max(bucket.maxMs, Math.round(value.durationMs)); buckets.set(key, bucket);
+            total++; byWork[work] = (byWork[work] || 0) + 1;
+            if (worst === null || value.durationMs > worst.durationMs) worst = { at: new Date(value.at).toISOString().slice(0, 19) + "Z", durationMs: Math.round(value.durationMs), workName: work };
+          }
+          console.log(JSON.stringify({ stallEvents: total, oldestFirstBucketCount: buckets.size, worst, byWork }));
+          const top = [...buckets.entries()].sort((a, b) => b[1].count - a[1].count || (a[0] < b[0] ? -1 : 1)).slice(0, 12);
+          for (const [key, bucket] of top) console.log(key + " count=" + bucket.count + " maxMs=" + bucket.maxMs);
+          if (total === 0) console.log("STALL_EVENTS_UNAVAILABLE");
+          if (lines.length >= 3000) console.log("STALL_EVENTS_TRUNCATED_TO_LAST_3000");
+          '
       - name: Runtime liveness (local /health only)
         shell: bash
         run: |
