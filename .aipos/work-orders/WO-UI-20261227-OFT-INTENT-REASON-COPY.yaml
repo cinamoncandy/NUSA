@@ -1,0 +1,24 @@
+schema_version: 1
+id: WO-UI-20261227-OFT-INTENT-REASON-COPY
+title: "Plain Korean text for the seven OFT evidence codes of the merged intent contract"
+status: READY_FOR_REVIEW
+owner_request: 문구 7개를 새 Draft PR로 올린다 (2026-12-27)
+evidence:
+  measured:
+    - PR 3740 merged as 1299ee29; paperExecutionIntent.ts holds seven PAPER_EXECUTION_INTENT_OFT codes, unchanged from the reviewed head
+    - three codes (ENTRY_EVIDENCE_REQUIRED, PINNED_EXIT_EVIDENCE_REQUIRED, EXIT_BINDING_MISMATCH) are raised by buildPaperExecutionIntent, whose message the boundary publishes as BLOCKED:<code>
+    - the other four are raised by validatePaperExecutionIntent, whose callers on main replace the message with their own reason, so they are not expected on screen today
+  hypothesis:
+    - none
+scope:
+  - apps/mobile/src/paperOrderReason.ts seven entries
+  - tests/paper-order-reason.test.js one test
+change:
+  - adds cause, position state for a blocked sell, and who has to look; no contract, Risk, order or strategy code changed
+verification:
+  - paper order reason and mobile tests, tsc mobile, lint-mobile, validate-aipos-yaml
+prediction:
+  - a new or renamed OFT code fails the test until it has its own text
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation text only, no gate or threshold change
