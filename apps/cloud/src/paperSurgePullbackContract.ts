@@ -381,13 +381,43 @@ export function readSurgePullbackPositionContext(
   if (position != null && (!Number.isFinite(position.quantity) || position.quantity <= 0 || !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0)) return unknown("INVALID_ACCOUNT_POSITION");
 
   const fills = (state.fills as readonly OFTAccountFill[]).filter((fill) => fill.market === market).slice().sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
-  // Canonical fill timestamps do not include an exchange sequence. Do not invent an ordering
-  // when same-time BUY and SELL fills could change which entry evidence owns the residual.
+  // Canonical fill timestamps do not include an exchange sequence. Do not invent an ordering for
+  // opposite-side fills sharing a timestamp, even when the account projection happens to match.
   for (let index = 1; index < fills.length; index += 1) {
     const previous = fills[index - 1]!;
     const current = fills[index]!;
     if (previous.filledAt === current.filledAt && previous.side !== current.side) return unknown("FILL_ORDER_AMBIGUOUS");
   }
+  // Find the currently open inventory segment before requiring OFT provenance. Closed historical
+  // fills from other candidates cannot own today's position, but a missing or inconsistent
+  // account/ledger quantity must still fail closed.
+  let ledgerQuantity = 0;
+  let activeFillStart = 0;
+  for (let index = 0; index < fills.length;) {
+    const groupStart = index;
+    const first = fills[index]!;
+    if (!Number.isFinite(first.quantity) || first.quantity <= 0 || !Number.isFinite(first.price) || first.price <= 0 ||
+        !Number.isFinite(first.fee) || first.fee < 0 || !Number.isSafeInteger(first.filledAt) || first.filledAt < 0 || first.filledAt > now ||
+        (first.side !== "BUY" && first.side !== "SELL")) return unknown("FILL_LEDGER_INVALID");
+    const timestamp = fills[index]!.filledAt;
+    let groupDelta = 0;
+    while (index < fills.length && fills[index]!.filledAt === timestamp) {
+      const fill = fills[index]!;
+      if (!Number.isFinite(fill.quantity) || fill.quantity <= 0 || !Number.isFinite(fill.price) || fill.price <= 0 ||
+          !Number.isFinite(fill.fee) || fill.fee < 0 || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0 || fill.filledAt > now ||
+          (fill.side !== "BUY" && fill.side !== "SELL")) return unknown("FILL_LEDGER_INVALID");
+      groupDelta += fill.side === "BUY" ? fill.quantity : -fill.quantity;
+      index += 1;
+    }
+    const nextQuantity = ledgerQuantity + groupDelta;
+    if (!Number.isFinite(nextQuantity) || nextQuantity < -EPSILON) return unknown("SELL_EXCEEDS_LEDGER_POSITION");
+    if (ledgerQuantity <= EPSILON && nextQuantity > EPSILON) activeFillStart = groupStart;
+    ledgerQuantity = nextQuantity <= EPSILON ? 0 : nextQuantity;
+    if (ledgerQuantity === 0) activeFillStart = index;
+  }
+  if (position == null) return ledgerQuantity === 0 ? Object.freeze({ status: "FLAT" }) : unknown("LEDGER_POSITION_MISSING");
+  const activeFills = fills.slice(activeFillStart);
+  if (Math.abs(ledgerQuantity - position.quantity) > EPSILON) return unknown("ACCOUNT_LEDGER_QUANTITY_MISMATCH");
   let openQuantity = 0;
   let buyQuantity = 0;
   let grossEntryNotional = 0;
@@ -395,7 +425,7 @@ export function readSurgePullbackPositionContext(
   let firstEntryFillAt: number | undefined;
   let entryEvidence: SurgePullbackEntryEvidenceV1 | undefined;
   let pinnedBinding: PaperCandidateExecutionBinding | undefined;
-  for (const fill of fills) {
+  for (const fill of activeFills) {
     if (!Number.isFinite(fill.quantity) || fill.quantity <= 0 || !Number.isFinite(fill.price) || fill.price <= 0 ||
         !Number.isFinite(fill.fee) || fill.fee < 0 || !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0 || fill.filledAt > now) return unknown("FILL_LEDGER_INVALID");
     const provenance = fill.candidateProvenance;

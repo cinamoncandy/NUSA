@@ -216,6 +216,33 @@ test("missing and incompatible entry provenance fail closed as UNKNOWN rather th
   assert.equal(context.status, "UNKNOWN");
 });
 
+test("closed historical non-OFT fills do not taint a flat account or a later OFT-owned open position", () => {
+  const { state } = entryFill();
+  const legacyBuy = { id: "legacy-buy", orderId: "legacy-order-buy", market: "KRW-BTC", side: "BUY" as const,
+    quantity: 1, price: 100, fee: 0, filledAt: 100_000 } as PaperFillRecord;
+  const legacySell = { id: "legacy-sell", orderId: "legacy-order-sell", market: "KRW-BTC", side: "SELL" as const,
+    quantity: 1, price: 101, fee: 0, filledAt: 200_000 } as PaperFillRecord;
+  const withClosedHistory = { ...state, fills: [legacyBuy, legacySell, ...state.fills] } as PaperAccountState;
+  const open = readSurgePullbackPositionContext(withClosedHistory, "KRW-BTC", 500_000);
+  assert.equal(open.status, "OPEN");
+  const flat = readSurgePullbackPositionContext({ ...state, positions: [], fills: [legacyBuy, legacySell] }, "KRW-BTC", 500_000);
+  assert.deepEqual(flat, { status: "FLAT" });
+  const orphan = readSurgePullbackPositionContext({ ...state, positions: [], fills: [legacyBuy] }, "KRW-BTC", 500_000);
+  assert.equal(orphan.status, "UNKNOWN");
+  if (orphan.status === "UNKNOWN") assert.equal(orphan.reason, "LEDGER_POSITION_MISSING");
+});
+
+test("invalid fill time and side are rejected before ledger replay", () => {
+  const { state } = entryFill();
+  const badTime = { ...state, fills: [{ ...state.fills[0]!, filledAt: Number.NaN }] } as PaperAccountState;
+  const badSide = { ...state, fills: [{ ...state.fills[0]!, side: "HOLD" }] } as unknown as PaperAccountState;
+  for (const invalid of [badTime, badSide]) {
+    const result = readSurgePullbackPositionContext(invalid, "KRW-BTC", 500_000);
+    assert.equal(result.status, "UNKNOWN");
+    if (result.status === "UNKNOWN") assert.equal(result.reason, "FILL_LEDGER_INVALID");
+  }
+});
+
 test("cost-aware net 2R target uses actual entry fees and refuses missing cost evidence", () => {
   const incomplete = calculateSurgePullbackNetTwoRTarget({ quantity: 2, grossAverageEntryPrice: 110, entryFees: 0.11, support: 110 });
   assert.deepEqual(incomplete, { status: "INSUFFICIENT", reason: "OFT_EXIT_COST_EVIDENCE_INCOMPLETE" });
