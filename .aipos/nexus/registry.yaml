@@ -90,18 +90,18 @@ entries:
       finding: "Event-loop stalls about 276 per hour, max 18.8 s, 89 percent with no work label (/health, 2026-12-17, release 641be049)."
       cause: "SqliteResearchDatasetManifestStore.latest() loaded every stored manifest and hashed each newer row until the first match; MANIFEST_META_READ was 167.8 s in 25 min with 18 reads over 1 s, one per build."
       hypothesis: "Seven candidate sites (derive, receipt list, receipt verify, base slice read, bar read, validate read, series stats) were each rejected by their own label; the 18 slow reads matched 18 builds."
-      change: "PR 3615: latest() takes one candidate row at a time (instr on market and interval) and fingerprint-verifies only that row; no schema change."
-      result: "Same 25 min window: manifest lookup 167.8 s to 0.107 s; max stall 18.76 s to 5.18 s. Long-uptime run: manifest lookup 1.9 s in 8 h; GC max pause 63 ms. The /health cumulative stall snapshots conflict (103 at about 27 min versus a claim of 104 by 15 min), so the long-uptime stall rate is unverified."
+      change: "PRs 3632 and 3635: latest() selects exact market/interval candidates from a side index, verifies the selected manifest, and fails closed while index backfill is incomplete. This removes JSON-text narrowing."
+      result: "Read-only logs: run 50075488862 recorded 167,838 ms/54 reads (max 18,741 ms; 18 over 1 s); run 50099958998 recorded 107 ms/54 (max 9 ms; zero over 1 s); run 50189387038 recorded 1,896 ms/891 (max 15 ms; zero over 1 s). Stall rate is unverified: /health counts 115, 103 and 106 do not form one consistent same-process series."
       independentVerification: PENDING
-      followUp: "About 100 stalls in the first 15 minutes after a restart remain (max 5.18 s, no work label, not GC); one OBSERVATION_WRITE of 4.5 s was seen. Both are restart or rare events; the restart stalls were later traced and fixed (case-candle-retention-delete-restart-stalls). The same rule applies to any other read that scans a growing table."
+      followUp: "Keep PENDING until the scheduled 6 h and 24 h normal-uptime readings are available and the cumulative stall snapshots are reconciled; do not infer a per-hour rate from these captures."
     ko:
       title: "서버 멈춤: 매니페스트 조회가 전체 표를 읽던 문제"
       finding: "서버가 시간당 약 276번, 최대 18.8초 멈췄고 89%는 원인 이름표가 없었어요."
       cause: "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요."
       hypothesis: "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요."
-      change: "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요."
-      result: "같은 25분 기준 매니페스트 조회 167.8초 → 0.107초. 8시간 실행 조회는 1.9초였고 GC 최대 정지는 63ms예요. 장시간 정지 횟수는 누적 측정값이 서로 맞지 않아 아직 확인되지 않았어요."
-      followUp: "누적 정지 횟수 관측값의 불일치를 먼저 해결한 뒤 다시 측정해요."
+      change: "PR 3632·3635: 시장·간격 보조 인덱스로 후보를 좁히고 선택 행을 검증해요. 인덱스 채우기가 끝나지 않으면 조회를 거부해요."
+      result: "25분 비교 조회 시간은 167.838초에서 0.107초로 줄었고, 8.2시간 실행에서는 1.896초였어요. 누적 정지 횟수 115·103·106은 일관된 한 프로세스 기록이 아니어서 시간당 개선은 확인하지 않았어요."
+      followUp: "예약된 6시간·24시간 정상 가동 측정과 누적 정지 횟수 대조가 끝날 때까지 PENDING으로 둬요."
     evidence:
       - { path: packages/storage/src/researchDatasetManifest.ts, pr: 3615 }
       - { path: tests/research-manifest-latest.test.js }
