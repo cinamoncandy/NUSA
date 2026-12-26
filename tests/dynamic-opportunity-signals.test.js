@@ -26,6 +26,33 @@ test("M1 requires positive acceleration and relative turnover above one", () => 
   assert.equal(out.candidateCount, 1);
 });
 
+test("M1P rejects slowing declines and admits confirmed positive direction", () => {
+  const fallingButSlowing = markets.map((m) => row(m, {
+    return15m: -0.01, previousReturn15m: -0.03, relativeTurnover15m: 2,
+  }));
+  assert.equal(rankDynamicOpportunity(request("M1", fallingButSlowing)).status, "CANDIDATE_SELECTED");
+  assert.equal(rankDynamicOpportunity(request("M1P", fallingButSlowing)).status, "NO_ELIGIBLE_OPPORTUNITY");
+
+  const upward = fallingButSlowing.map((r, i) => i === 4
+    ? { ...r, return15m: 0.01, previousReturn15m: 0, relativeTurnover15m: 2 }
+    : r);
+  assert.equal(rankDynamicOpportunity(request("M1P", upward)).selectedMarket, markets[4]);
+});
+
+test("M1P ranks qualified candidates by positive acceleration and relative turnover", () => {
+  const rows = markets.map((m) => row(m, {
+    return15m: -0.02, previousReturn15m: -0.01, relativeTurnover15m: 1,
+  }));
+  rows[2] = { ...rows[2], return15m: 0.02, previousReturn15m: 0, relativeTurnover15m: 2 };
+  rows[7] = { ...rows[7], return15m: 0.01, previousReturn15m: 0, relativeTurnover15m: 8 };
+  rows[11] = { ...rows[11], return15m: 0.03, previousReturn15m: 0.02, relativeTurnover15m: 3 };
+
+  const out = rankDynamicOpportunity(request("M1P", rows));
+  assert.equal(out.candidateCount, 3);
+  assert.equal(out.selectedMarket, markets[7]);
+  assert.ok(Math.abs(out.score - 0.01 * Math.log(8)) < 1e-12);
+});
+
 test("M2 requires a breakout above the prior high with elevated turnover", () => {
   const rows = markets.map((m, i) => row(m, {
     close: i === 1 ? 102 : i === 2 ? 104 : 99,

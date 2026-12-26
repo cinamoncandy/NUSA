@@ -1,6 +1,6 @@
 "use strict";
 
-const STRATEGIES = new Set(["M0", "M1", "M2", "M3"]);
+const STRATEGIES = new Set(["M0", "M1", "M1P", "M2", "M3"]);
 const MIN_UNIVERSE = 20;
 const HOUR_MS = 3_600_000;
 // Reuse the existing active/validated completed-candle freshness ceiling in featureRegistry.ts.
@@ -77,10 +77,11 @@ function candidatesFor(strategy, rows) {
     if (!requiredFinite(rows, ["return60m"])) return null;
     return rows.filter((row) => row.return60m > 0).map((row) => ({ market: row.market, score: row.return60m }));
   }
-  if (strategy === "M1") {
+  if (strategy === "M1" || strategy === "M1P") {
     if (!requiredFinite(rows, ["return15m", "previousReturn15m", "relativeTurnover15m"]) || rows.some((row) => row.relativeTurnover15m <= 0)) return null;
     return rows.map((row) => ({ row, acceleration: row.return15m - row.previousReturn15m }))
-      .filter((x) => x.acceleration > 0 && x.row.relativeTurnover15m > 1)
+      .filter((x) => x.acceleration > 0 && x.row.relativeTurnover15m > 1
+        && (strategy !== "M1P" || x.row.return15m > 0))
       .map((x) => ({ market: x.row.market, score: x.acceleration * Math.log(x.row.relativeTurnover15m) }));
   }
   if (strategy === "M2") {
