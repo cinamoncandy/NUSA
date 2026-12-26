@@ -37,7 +37,7 @@ export class CloudRuntimeDashboardHydrator {
   private readonly now: () => number;
   private readonly maxPaperAllocation: number;
   private readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
-  private readonly paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[];
+  private paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[] | undefined;
   private paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined;
 
   public constructor(options: CloudRuntimeDashboardHydratorOptions = {}) {
@@ -55,6 +55,12 @@ export class CloudRuntimeDashboardHydrator {
     read: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined,
   ): void {
     this.paperCandidatePositionContext = read;
+  }
+
+  public setPaperCandidateMinuteCloseProvider(
+    read: (market: string, now: number) => readonly (readonly [number, number])[] | undefined,
+  ): void {
+    this.paperCandidateMinuteCloses = read;
   }
 
   public hydrate(provider: CloudDashboardStateProvider, observations: readonly IntelligenceObservation[] = []): void {
