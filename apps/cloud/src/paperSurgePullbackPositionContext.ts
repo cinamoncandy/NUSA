@@ -9,7 +9,9 @@ function validEntryFill(fill: PaperFillRecord, candidateId: string): boolean {
   const decision = provenance?.strategyDecision;
   const evidence = decision?.surgePullbackEntryEvidence;
   return fill.side === "BUY" &&
-    provenance?.binding.candidateId === candidateId &&
+    provenance?.schemaVersion === 1 &&
+    provenance.source === "CIO_DECISION_BINDING" &&
+    provenance.binding.candidateId === candidateId &&
     provenance.binding.candidateStrategy?.familyId === OFT_FAMILY &&
     decision?.action === "BUY" &&
     Array.isArray(evidence?.pullbackCloses) &&
