@@ -7,9 +7,10 @@ import {
   type PaperManualOrderContext
 } from "./paperTradingExecutionLoop";
 import type { CloudPaperRiskGate, CloudPaperRiskRequest } from "./cloudPaperCanonicalRiskGateway";
-import { validatePaperCandidateExecutionBinding } from "./cioDecisionEngine";
+import { validatePaperCandidateExecutionBinding, type PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { buildPaperExecutionIntent, UPBIT_KRW_MINIMUM_ORDER_KRW, paperExecutionIntentCommandId, validatePaperExecutionIntent } from "./paperExecutionIntent";
 import { PaperRuntimeExecutionCostEvidenceError, validatePaperObservedExecutionDepth, validatePaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
+import { buildPaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
 import { PaperTradePermissionMemory, refusePaperTradePermission, type PaperTradePermissionAuthority, type PaperTradePermissionQuery } from "./paperTradePermissionGuard";
 import type { CommissioningOrderPort, CommissioningOrderRequest, CommissioningStamp } from "./commissioningAuthority";
@@ -56,6 +57,49 @@ interface PermitDecision { readonly refusal: string | null; readonly stamp?: Com
 const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";
 
 export type PaperManualOrderAllocationContext = PaperManualOrderContext & { readonly investmentPercent?: number };
+
+function surgePullbackExecutionFailure(input: {
+  readonly binding: PaperCandidateExecutionBinding;
+  readonly market: string;
+  readonly now: number;
+  readonly quote: PaperExecutionTick["observedQuote"];
+  readonly side: "BUY" | "SELL";
+  readonly quantity: number;
+}): string | null {
+  const strategy = input.binding.candidateStrategy;
+  if (strategy?.familyId !== "surge-pullback-buy") return null;
+  const maxSpreadBps = strategy.parameters.maxSpreadBps;
+  const maxSlippageBps = strategy.parameters.maxSlippageBps;
+  if (typeof maxSpreadBps !== "number" || !Number.isFinite(maxSpreadBps) || maxSpreadBps <= 0 ||
+      typeof maxSlippageBps !== "number" || !Number.isFinite(maxSlippageBps) || maxSlippageBps <= 0) {
+    return "PAPER_SURGE_PULLBACK_EXECUTION_LIMITS_INVALID";
+  }
+  if (input.quote == null) return "PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED";
+  let quote;
+  try {
+    quote = validatePaperObservedExecutionQuote(input.quote, input.market, input.now);
+    validatePaperObservedExecutionDepth(quote, input.market, input.now);
+  } catch (error) {
+    return error instanceof PaperRuntimeExecutionCostEvidenceError ? error.code : "PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID";
+  }
+  const mid = (quote.askPrice + quote.bidPrice) / 2;
+  const spreadBps = (quote.askPrice - quote.bidPrice) / mid * 10_000;
+  if (!Number.isFinite(spreadBps) || spreadBps > maxSpreadBps) return "PAPER_SURGE_PULLBACK_SPREAD_LIMIT";
+  let depthExecution;
+  try {
+    depthExecution = buildPaperOrderBookExecutionReceipt({ quote, side: input.side, requestedQuantity: input.quantity, filledAt: input.now });
+  } catch {
+    return "PAPER_SURGE_PULLBACK_LIQUIDITY_UNAVAILABLE";
+  }
+  if (depthExecution.liquidityLimited || depthExecution.filledQuantity + 1e-8 < input.quantity) {
+    return "PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT";
+  }
+  const referencePrice = input.side === "BUY" ? quote.askPrice : quote.bidPrice;
+  const adverseMove = input.side === "BUY" ? depthExecution.vwapPrice - referencePrice : referencePrice - depthExecution.vwapPrice;
+  const slippageBps = Math.max(0, adverseMove / referencePrice * 10_000);
+  if (!Number.isFinite(slippageBps) || slippageBps > maxSlippageBps) return "PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT";
+  return null;
+}
 
 const normalizedHealth = (value: MobileDashboardApiInput["overallHealth"]): CloudPaperRiskRequest["overallHealth"] => value === "HEALTHY" ? "HEALTHY" : "DEGRADED";
 
@@ -231,6 +275,15 @@ export class CloudPaperExecutionBoundary {
       }
       const quoteFailure = this.executionQuoteFailure(tick);
       if (quoteFailure != null) return quoteFailure;
+      const candidateExecutionFailure = surgePullbackExecutionFailure({
+        binding,
+        market: working.market,
+        now: tick.now,
+        quote: tick.observedQuote,
+        side: working.side,
+        quantity: working.lifecycle.remainingQuantity,
+      });
+      if (candidateExecutionFailure != null) return this.blocked(candidateExecutionFailure);
       const continuationQuery = { decisionId: paperExecutionIntentCommandId(intent), strategyId: intent.candidateId, market: intent.market };
       const continuationOrder = { side: working.side, quantity: working.lifecycle.remainingQuantity, price: tick.price };
       const continuationPermitRefusal = refusePaperTradePermission(this.options.tradePermissionAuthority, continuationQuery, tick.now, this.permitMemory);
@@ -330,6 +383,18 @@ export class CloudPaperExecutionBoundary {
       if (reason === "PAPER_EXECUTION_INTENT_POSITION_REQUIRED") return this.rejected("insufficient paper position");
       return this.blocked(reason.startsWith("PAPER_EXECUTION_INTENT_") ? reason : "PAPER_EXECUTION_INTENT_INVALID");
     }
+
+    // Surge-pullback BUY and SELL intents share the same observed-depth gate. It must run before
+    // TradePermission, Risk, and the simulator so a missing SELL book cannot reach modeled fallback.
+    const candidateExecutionFailure = surgePullbackExecutionFailure({
+      binding: candidateBinding,
+      market: executionIntent.market,
+      now: tick.now,
+      quote: tick.observedQuote,
+      side: executionIntent.side,
+      quantity: executionIntent.quantity,
+    });
+    if (candidateExecutionFailure != null) return this.blocked(candidateExecutionFailure);
 
     if (executionIntent.side === "BUY" && executionIntent.market.startsWith("KRW-") && tick.observedQuote != null &&
         executionIntent.quantity * tick.observedQuote.askPrice < UPBIT_KRW_MINIMUM_ORDER_KRW) {
