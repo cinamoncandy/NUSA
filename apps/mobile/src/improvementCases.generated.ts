@@ -23,9 +23,11 @@ export const IMPROVEMENT_CASES: readonly unknown[] = [
       "cause": "최신 매니페스트를 찾으려고 저장된 것 전부를 메모리에 올리고 하나씩 검증했어요. 25분에 167.8초를 썼어요.",
       "hypothesis": "후보 7곳을 하나씩 이름표로 재서 모두 아님을 확인했고, 1초 넘는 느린 읽기 18회가 빌드 18회와 맞았어요.",
       "change": "한 번에 한 줄씩 찾고 그 한 줄만 검증하도록 바꿨어요. 저장 구조는 그대로예요.",
-      "result": "같은 25분 기준 매니페스트 조회 167.8초 → 0.107초. 8시간 실행 조회는 1.9초였고 GC 최대 정지는 63ms예요. 장시간 정지 횟수는 누적 측정값이 서로 맞지 않아 아직 확인되지 않았어요.",
-      "followUp": "누적 정지 횟수 관측값의 불일치를 먼저 해결한 뒤 다시 측정해요."
+      "result": "읽기 전용 로그에서 조회 총시간은 같은 25분에 167.838초 → 0.107초, 약 8시간 12분에 1.896초였어요. 최대 조회는 18.741초 → 9ms → 15ms였어요. 정지는 27분에 103회, 8시간 12분에 106회로 이후 약 7시간 45분 동안 3회 더 늘었어요.",
+      "followUp": "조회 개선은 확인됐고 시작 이후 소수의 다른 정지는 별도 원인으로 계속 추적해요."
     },
-    "independentVerification": "PENDING"
+    "independentVerification": "PASSED",
+    "verifiedBy": "codex",
+    "verificationRef": "PR #3615 independent review comment 7881365908; NEXUS run codex-return-review at HEAD 5b97ea8bf9402acc3c1e0db5cc286ff913c5a5bb"
   }
 ];
