@@ -1,0 +1,83 @@
+import type { PaperAccountState, PaperFillRecord } from "./paperTradingExecutionLoop";
+import type { SurgePullbackPositionContext } from "./paperCandidateStrategy";
+
+const EPSILON = 1e-8;
+const OFT_FAMILY = "surge-pullback-buy";
+
+function validEntryFill(fill: PaperFillRecord, candidateId: string): boolean {
+  const provenance = fill.candidateProvenance;
+  const decision = provenance?.strategyDecision;
+  const evidence = decision?.surgePullbackEntryEvidence;
+  return fill.side === "BUY" &&
+    provenance?.binding.candidateId === candidateId &&
+    provenance.binding.candidateStrategy?.familyId === OFT_FAMILY &&
+    decision?.action === "BUY" &&
+    Array.isArray(evidence?.pullbackCloses) &&
+    evidence.pullbackCloses.length >= 2 &&
+    evidence.pullbackCloses.length <= 5;
+}
+
+/**
+ * Rebuild the OFT state only from the canonical account fill ledger and current position.
+ * Ambiguous inventory, mixed strategies, missing entry evidence, or working orders return undefined.
+ */
+export function readSurgePullbackPositionContext(
+  state: PaperAccountState,
+  marketInput: string,
+  candidateId: string,
+  now: number,
+): SurgePullbackPositionContext | undefined {
+  const market = marketInput.trim().toUpperCase();
+  if (!market || !candidateId.trim() || !Number.isSafeInteger(now) || now < 0) return undefined;
+  const workingOrders = (state.workingOrders ?? []).filter((order) => order.market === market);
+  if (workingOrders.length > 0) return undefined;
+
+  const position = state.positions.find((item) => item.market === market && item.quantity > EPSILON);
+  if (position == null) return Object.freeze({ status: "FLAT" });
+  if (!Number.isFinite(position.quantity) || position.quantity <= 0 ||
+      !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0) return undefined;
+
+  const fills = state.fills.filter((fill) => fill.market === market).slice().sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
+  let quantity = 0;
+  let episodeValid = false;
+  let firstFillAt: number | undefined;
+  let pullbackCloses: readonly (readonly [number, number])[] | undefined;
+  let evidenceFingerprint: string | undefined;
+
+  for (const fill of fills) {
+    if (!Number.isFinite(fill.quantity) || fill.quantity <= 0 || !Number.isFinite(fill.price) || fill.price <= 0 ||
+        !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0 || fill.filledAt > now) return undefined;
+    if (fill.side === "BUY") {
+      const startsEpisode = quantity <= EPSILON;
+      if (startsEpisode) {
+        episodeValid = validEntryFill(fill, candidateId);
+        firstFillAt = fill.filledAt;
+        pullbackCloses = fill.candidateProvenance?.strategyDecision?.surgePullbackEntryEvidence?.pullbackCloses;
+        evidenceFingerprint = pullbackCloses == null ? undefined : JSON.stringify(pullbackCloses);
+      } else if (!episodeValid || !validEntryFill(fill, candidateId) ||
+          JSON.stringify(fill.candidateProvenance?.strategyDecision?.surgePullbackEntryEvidence?.pullbackCloses) !== evidenceFingerprint) {
+        episodeValid = false;
+      }
+      quantity += fill.quantity;
+    } else {
+      if (quantity + EPSILON < fill.quantity) return undefined;
+      quantity = Math.max(0, quantity - fill.quantity);
+      if (quantity <= EPSILON) {
+        quantity = 0;
+        episodeValid = false;
+        firstFillAt = undefined;
+        pullbackCloses = undefined;
+        evidenceFingerprint = undefined;
+      }
+    }
+  }
+
+  if (Math.abs(quantity - position.quantity) > EPSILON || !episodeValid || firstFillAt == null ||
+      pullbackCloses == null || firstFillAt > now) return undefined;
+  return Object.freeze({
+    status: "OPEN",
+    fillPrice: position.averageEntryPrice,
+    fillAt: firstFillAt,
+    pullbackCloses: Object.freeze(pullbackCloses.map(([closedAt, close]) => Object.freeze([closedAt, close] as const))),
+  });
+}
