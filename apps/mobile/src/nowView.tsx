@@ -8,13 +8,15 @@ import { fieldFonts } from "./fieldFonts";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
 import { IslandMark } from "./islandMark";
+import { HeartbeatPulse } from "./heartbeatPulse";
+import { recentFillText } from "./recentFillModel";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { HomeDestination } from "./homeView";
 import type { PersonalPaperOperationsLoadResult } from "./personalPaperOperationsClient";
 import type { WatchlistMarket } from "./watchlist";
 import type { PublicCandle } from "./chartViewModel";
 import { buildHomeFieldInput } from "./homeFieldInput";
-import { ambientToneFor, buildSparklines } from "./sparklineModel";
+import { ambientToneFor } from "./sparklineModel";
 import { buildIntelligenceField } from "./intelligenceFieldModel";
 import { haltCauseFromSnapshot } from "./haltReasonModel";
 import { buildLossLimitLine, buildTodayRealizedLine, lossStreakOf } from "./lossLimitModel";
@@ -94,7 +96,11 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     paperOrderCount: heartbeat?.paperOrderCount ?? null,
     fillCount: heartbeat?.paperFillCount ?? null,
     collectOnly: fieldInput.collectOnly === true,
+    recentFill: blocked ? null : recentFillText(snapshot?.paperLearning?.events, Date.now()),
+    marketEventCount: blocked ? null : heartbeat?.eventCount ?? null,
   });
+  // The row under the sphere: why the last decision did not become an order, or why zero decisions is normal.
+  const reason = model.why ?? (blocked ? null : model.countNote);
   // The main motion graphic: today's decision terrain from the server's display-only trace (nothing drawn while stale or blocked).
   const traceSource: { readonly decisionCount?: unknown; readonly decisionTrace?: unknown } | null = heartbeat ?? null;
   const rawLossLimit: { readonly consecutiveLossCount?: unknown; readonly maxConsecutiveLosses?: unknown; readonly periodStartedAt?: unknown; readonly limitReachedAt?: unknown } | null = heartbeat?.lossLimit ?? null;
@@ -124,14 +130,19 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
-      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow sparklines={blocked ? null : buildSparklines({ trace: traceSource?.decisionTrace, now: Date.now() })} tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} decisionCount={blocked ? null : dailyCounts.decisionCount} orderCount={blocked ? null : dailyCounts.paperOrderCount} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} countNote={blocked ? null : model.countNote} stats={model.stats} lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} board={board} relief={blocked ? null : buildRelief(terrain.rows)} />}
+      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} live={!blocked && dailyCounts.decisionCount != null} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} relief={blocked ? null : buildRelief(terrain.rows)} stages={stageLine.stages} />}
       {gate ? <View style={styles.gateBoard} testID="now-gate-board">{board}</View> : null}
+      {reason == null ? null : <Pressable accessibilityRole="button" accessibilityLabel={`${reason}. 이유 보기`} onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
+        <Text style={styles.whyText}>{reason}</Text><Text style={styles.link}>이유 보기</Text>
+      </Pressable>}
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
       <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} lossStreak={blocked ? null : lossStreakOf(rawLossLimit)} pnlText={model.delta} />
       {brokenStage == null && dataStamp == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
         <Text style={styles.foldText}>{detailOpen ? "자세히 접기 ▴" : "자세히 보기 ▾"}</Text>
       </Pressable>}
       {detailOpen ? <View testID="now-detail">
+        {gate ? null : <View style={styles.gateBoard} testID="now-board"><Text style={styles.detailTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>{board}</View>}
+        {blocked ? null : <HeartbeatPulse lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} width={size.width} reducedMotion={reduced} />}
       <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
         {stageLine.marketCount == null ? null : <Text style={styles.footnote} testID="now-market-count">들어온 시세 · 서버 시작 후 {stageLine.marketCount}건</Text>}
       {brokenStage == null ? null : <AiRise index={1} reducedMotion={reduced} style={styles.panelWrap}><GlassPanel strong testID="now-first-broken-stage">
@@ -159,9 +170,6 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
         <PanelLabel left="손실 한도" />
         <Text style={[styles.whyText, styles.panelText, { color: calmColors.attention }]}>{lossLimit.text}</Text>
       </GlassPanel></AiRise>}
-      {model.why == null ? null : <Pressable accessibilityRole="button" onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
-        <Text style={styles.whyText}>{model.why} <Text style={styles.link}>왜요?</Text></Text>
-      </Pressable>}
       {needsSetup ? <Pressable accessibilityRole="button" onPress={onGoSettings} style={styles.setup} testID="now-setup">
         <Text style={styles.setupText}>연결 설정 열기 →</Text>
       </Pressable> : null}
@@ -188,13 +196,13 @@ function NowTiles({ blocked, lossLimitState, lossStreak, pnlText }: { readonly b
 
 const styles = StyleSheet.create({
   gateBoard: { marginHorizontal: 14, marginTop: 14, gap: 12 },
-  boardTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700", paddingHorizontal: 20, marginTop: 14 },
+  detailTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700", paddingHorizontal: 6 },
   foldRow: { marginHorizontal: 20, marginTop: 14, minHeight: 44, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
   foldText: { color: calmColors.muted, fontSize: readableFont(13) },
-  tiles: { flexDirection: "row", gap: 8, paddingHorizontal: 14, marginTop: 14 },
-  tile: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
+  tiles: { flexDirection: "row", gap: 12, paddingHorizontal: 20, marginTop: 6 },
+  tile: { flex: 1, minWidth: 0, paddingVertical: 6 },
   tileLabel: { color: calmColors.muted, fontSize: readableFont(12) },
-  tileValue: { color: calmColors.text, fontSize: readableFont(15), fontWeight: "600", marginTop: 4 },
+  tileValue: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginTop: 3 },
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   content: { paddingBottom: 32, width: "100%", maxWidth: 720, alignSelf: "center" },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 18 },
@@ -215,9 +223,9 @@ const styles = StyleSheet.create({
   panelText: { marginTop: 4 },
   brand: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 5 },
   dim: { opacity: 0.55 },
-  why: { marginHorizontal: 20, marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
-  whyText: { color: calmColors.text, fontSize: readableFont(15), lineHeight: 23 },
-  link: { color: calmColors.muted, textDecorationLine: "underline" },
+  why: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 52, marginHorizontal: 20 },
+  whyText: { color: calmColors.text, fontSize: readableFont(14), lineHeight: 21, flexShrink: 1 },
+  link: { color: aiIslandPalette.accentStart, fontSize: readableFont(14), fontWeight: "600" },
   footnote: { color: calmColors.muted, fontSize: readableFont(12), paddingHorizontal: 20, marginTop: 4 },
   setup: { marginHorizontal: 20, marginTop: 18, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, minHeight: 48 },
   setupText: { color: calmColors.attention, fontSize: readableFont(15) },

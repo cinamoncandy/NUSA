@@ -1,0 +1,26 @@
+schema_version: 1
+id: WO-UI-20261227-NOW-RISING-SPHERE
+title: "Now screen: one statement and the rising dot sphere chosen by the owner"
+status: READY_FOR_REVIEW
+owner_request: 새 시안 3장 중 "가. 떠오르는 구체"를 "지금" 화면에 적용한다 (2026-12-27)
+evidence:
+  measured:
+    - the owner compared three mock images and chose the rising sphere
+    - in COLLECT_ONLY the old board read "판단에서 멈춤" although zero decisions is the designed state
+  hypothesis:
+    - none
+scope:
+  - apps/mobile/src instrumentNow.tsx, nowView.tsx, dotSphere.tsx (optional frame), nowScreenModel.ts, new risingSphereModel.ts and recentFillModel.ts
+  - tests that pinned the replaced layout, and new tests
+change:
+  - one statement first, then the large sphere with the four counted stages on an arc, the reason row and the three owner tiles without boxes
+  - the market board, account value and heartbeat move into the folded detail; nothing is removed from the app
+  - a PAPER fill is announced only when the server recorded one in the last ten minutes
+  - the loss limit screen and the sphere on other tabs are not changed
+verification:
+  - tsc root and mobile, lint-mobile, eslint, all mobile tests; Android screenshots come from the CI workflow; no device check
+prediction:
+  - the first view says what the app is doing before any number
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change
