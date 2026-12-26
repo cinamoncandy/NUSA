@@ -6,7 +6,7 @@ owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
 base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
-implementation_head: fc371798270f18e8acad6c093638f715871d71c5
+implementation_head: 4c7719a86cedcb32499c8634bbaa95bb7e4fd818
 branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
 related_prs:
   - 3725
@@ -44,7 +44,7 @@ invariants:
   - FLAT is returned only when a validated canonical account and ledger show zero inventory and no working order; uncertainty returns a reasoned UNKNOWN.
   - Net 2R target requires complete cost inputs matching the pinned cost-model version. Missing spread/slippage evidence is INCOMPLETE, never treated as zero.
   - The time exit excludes the bucket containing the first actual entry fill and counts 12 subsequent unique completed UTC minute buckets; unobserved buckets do not count.
-  - Entry strength is deterministic, non-probabilistic, derived only from the immutable candidate's minSurgeRate, and has a regression proving retrace depth does not add a confidence bonus.
+  - Entry strength is deterministic, non-probabilistic, derived only from the immutable candidate's minSurgeRate, and has a regression proving retrace depth does not add a confidence bonus; it does not use the generic 0.55 confidence gate for OFT eligibility.
   - A truncated history or unverifiable account quantity blocks inferred exits and is exposed for operational reconciliation; missing retention-start evidence returns WAIT.
   - PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, Risk, and canonical TradePermission remain unchanged.
 acceptance:
@@ -60,8 +60,8 @@ verification_commands:
   - "pnpm run validate:full"
   - "git diff --check"
 local_validation: "After a clean rebase onto main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6 and post-review fixes: strict TypeScript PASS; the seven focused execution/contract/requalification suites passed 51/51; git diff --check PASS."
-exact_head_ci: PENDING_AFTER_REVIEW_FIXES
-independent_review: PENDING_AFTER_REVIEW_FIXES
+exact_head_ci: PENDING_AFTER_CONFIDENCE_GATE_FIX
+independent_review: PENDING_AFTER_CONFIDENCE_GATE_FIX
 runtime_data_access: NONE
-next: "Post-review fixes address fill-bucket time-exit counting and remove the unregistered retrace confidence bonus. Commit/push this head, require fresh exact-head CI and non-author review, and do not merge before canonical PR merge order agreement. FLOW still owns completed-minute runtime bars and account restore wiring; do not change pinned qualification sources."
+next: "Fixes exclude the fill-containing bucket and determine OFT eligibility from the immutable surge/pullback/two-close rules without the generic 0.55 gate. Push this head, require fresh exact-head CI and non-author review, and do not merge before canonical PR merge order agreement. FLOW still owns completed-minute runtime bars and account restore wiring; do not change pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
