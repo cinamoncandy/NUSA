@@ -106,6 +106,21 @@ test("OFT requires a contiguous impulse, pullback, and two confirmation minutes"
   assert.notEqual(result.action, "BUY");
 });
 
+test("OFT entry strength is deterministic from the immutable surge threshold, not retrace depth", () => {
+  const shallowPullback = bars([100, 105, 112, 110, 108, 109, 110]);
+  const deeperPullback = bars([100, 105, 112, 106, 105, 106, 107]);
+  const shallow = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: shallowPullback, positionContext: { status: "FLAT" } });
+  const deeper = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: deeperPullback, positionContext: { status: "FLAT" } });
+  assert.equal(shallow.action, "WAIT");
+  assert.equal(deeper.action, "WAIT");
+  assert.equal(shallow.confidence, 0.2);
+  assert.equal(deeper.confidence, 0.2);
+  assert.equal(shallow.score, 0.2);
+  assert.equal(deeper.score, 0.2);
+  assert.equal(shallow.surgePullbackSignalEvidence, undefined);
+  assert.equal(deeper.surgePullbackSignalEvidence, undefined);
+});
+
 test("canonical entry evidence binds candidate/spec/binding/intent and rejects mutation", () => {
   const evidence = buildSurgePullbackEntryEvidence(signal(), binding(), 420_000, "paper-intent:entry-command");
   assert.match(evidence.evidenceSha256, /^[a-f0-9]{64}$/);
@@ -155,13 +170,13 @@ test("position restore pins original candidate and proves partial-fill average a
     assert.equal(context.entryFees, 0.11);
     assert.equal(context.firstEntryFillAt, 421_000);
     const replacementSpec = { ...binding().candidateStrategy!, candidateId: "replacement-candidate", familyId: "sma-crossover", parameters: { shortPeriod: 2, longPeriod: 3 } };
-    const pinnedExit = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 500_000,
-      bars: [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], positionContext: context,
+    const pinnedExit = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 550_000,
+      bars: [{ minuteStartAt: 480_000, closeAvailableAt: 540_000, close: 110 }], positionContext: context,
       exitCostModel: { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 }, retainedFromMinuteStartAt: 0 });
     assert.equal(pinnedExit.action, "SELL", "candidate replacement cannot replace the entry-time OFT exit contract");
     assert.equal(pinnedExit.surgePullbackEntryEvidence?.evidenceSha256, context.entryEvidence.evidenceSha256);
-    const unknownRetention = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 500_000,
-      bars: [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], positionContext: context,
+    const unknownRetention = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 550_000,
+      bars: [{ minuteStartAt: 480_000, closeAvailableAt: 540_000, close: 110 }], positionContext: context,
       exitCostModel: { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 } });
     assert.equal(unknownRetention.action, "WAIT");
     assert.equal(unknownRetention.reason, "OFT_EXIT_HISTORY_RETENTION_UNKNOWN");
@@ -262,28 +277,32 @@ test("cost-aware net 2R target uses actual entry fees and refuses missing cost e
   }
 });
 
-test("exit stop precedes same-close target; time exit counts twelve distinct completed buckets only", () => {
+test("exit stop precedes same-close target; time exit counts twelve full buckets after the fill bucket", () => {
   const { state } = entryFill();
   const restored = readSurgePullbackPositionContext(state, "KRW-BTC", 500_000);
   assert.equal(restored.status, "OPEN");
   if (restored.status !== "OPEN") return;
   const costModel = { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 };
-  const stop = evaluateSurgePullbackExit({ position: restored, bars: [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], now: 500_000, retainedFromMinuteStartAt: 0, costModel });
+  const stop = evaluateSurgePullbackExit({ position: restored, bars: [{ minuteStartAt: 480_000, closeAvailableAt: 540_000, close: 110 }], now: 550_000, retainedFromMinuteStartAt: 480_000, costModel });
   assert.equal(stop.action, "SELL");
   if (stop.action === "SELL") assert.equal(stop.reason, "STOP");
-  const retentionGap = evaluateSurgePullbackExit({ position: restored, bars: [{ minuteStartAt: 480_000, closeAvailableAt: 540_000, close: 110.1 }], now: 550_000, retainedFromMinuteStartAt: 480_000, costModel });
+  const retentionGap = evaluateSurgePullbackExit({ position: restored, bars: [{ minuteStartAt: 540_000, closeAvailableAt: 600_000, close: 110.1 }], now: 610_000, retainedFromMinuteStartAt: 540_000, costModel });
   assert.equal(retentionGap.action, "WAIT");
   if (retentionGap.action === "WAIT") assert.equal(retentionGap.reason, "OFT_EXIT_HISTORY_GAP");
-  const twelve = bars(Array.from({ length: 12 }, () => 110.1));
-  const timeExit = evaluateSurgePullbackExit({ position: restored, bars: twelve.map((bar) => ({ ...bar, minuteStartAt: 420_000 + bar.minuteStartAt, closeAvailableAt: 480_000 + bar.minuteStartAt })), now: 1_200_000, retainedFromMinuteStartAt: 0, costModel });
+  const firstFillAt = 600_059;
+  const position = { ...restored, firstEntryFillAt: firstFillAt };
+  const fillMinute = { minuteStartAt: 600_000, closeAvailableAt: 660_000, close: 110.1 };
+  const twelve = bars(Array.from({ length: 12 }, () => 110.1)).map((bar) => ({ ...bar,
+    minuteStartAt: 660_000 + bar.minuteStartAt, closeAvailableAt: 720_000 + bar.minuteStartAt }));
+  const timeExit = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve], now: 1_380_000, retainedFromMinuteStartAt: 660_000, costModel });
   assert.equal(timeExit.action, "SELL");
   if (timeExit.action === "SELL") assert.equal(timeExit.reason, "TIME_12_COMPLETED_MINUTES");
-  const eleven = evaluateSurgePullbackExit({ position: restored, bars: twelve.slice(0, 11).map((bar) => ({ ...bar, minuteStartAt: 420_000 + bar.minuteStartAt, closeAvailableAt: 480_000 + bar.minuteStartAt })), now: 1_200_000, retainedFromMinuteStartAt: 0, costModel });
+  const eleven = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve.slice(0, 11)], now: 1_320_000, retainedFromMinuteStartAt: 660_000, costModel });
   assert.notEqual(eleven.action === "SELL" && eleven.reason === "TIME_12_COMPLETED_MINUTES", true);
-  const gapBars = twelve.filter((_, index) => index !== 5).map((bar) => ({ ...bar, minuteStartAt: 420_000 + bar.minuteStartAt, closeAvailableAt: 480_000 + bar.minuteStartAt }));
-  const gap = evaluateSurgePullbackExit({ position: restored, bars: gapBars, now: 1_200_000, retainedFromMinuteStartAt: 0, costModel });
+  const gapBars = twelve.filter((_, index) => index !== 5);
+  const gap = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...gapBars], now: 1_380_000, retainedFromMinuteStartAt: 660_000, costModel });
   assert.notEqual(gap.action === "SELL" && gap.reason === "TIME_12_COMPLETED_MINUTES", true);
-  const truncated = evaluateSurgePullbackExit({ position: restored, bars: twelve, now: 1_200_000, retainedFromMinuteStartAt: 480_000, costModel });
+  const truncated = evaluateSurgePullbackExit({ position, bars: twelve, now: 1_380_000, retainedFromMinuteStartAt: 720_000, costModel });
   assert.equal(truncated.action, "WAIT");
   if (truncated.action === "WAIT") assert.equal(truncated.reason, "OFT_EXIT_HISTORY_GAP");
 });

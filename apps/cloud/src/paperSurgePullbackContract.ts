@@ -171,7 +171,10 @@ export function evaluatePaperSurgePullbackCandidate(input: Readonly<{
     const support = Math.min(...pullback);
     const retraceRate = (peak - support) / (peak - base);
     if (retraceRate < minRetraceRate || retraceRate > maxRetraceRate || firstConfirmation <= pullback.at(-1)! || secondConfirmation <= firstConfirmation) continue;
-    const confidence = Math.min(1, Math.max(0, (surgeRate - minSurgeRate) / Math.max(minSurgeRate, Number.EPSILON) + (1 - retraceRate) * 0.25));
+    // This is a deterministic entry-strength scale derived only from the immutable
+    // candidate's minSurgeRate. It is not a probability estimate; pullback depth is
+    // already constrained above and must not add an unregistered confidence bonus.
+    const confidence = Math.round(Math.min(1, Math.max(0, (surgeRate - minSurgeRate) / minSurgeRate)) * 10_000) / 10_000;
     const signalAt = checked.bars.at(-1)!.closeAvailableAt;
     const signalEvidence: SurgePullbackSignalEvidenceDraftV1 = Object.freeze({
       schemaVersion: 1,
@@ -496,13 +499,17 @@ export function evaluateSurgePullbackExit(input: Readonly<{
   const checked = validateCompletedPaperMinuteCloses(bars, now);
   const observedAt = checked.valid ? checked.bars.at(-1)?.closeAvailableAt ?? now : now;
   if (!checked.valid) return Object.freeze({ action: "WAIT", reason: checked.reason, observedAt });
-  if (!Number.isSafeInteger(retainedFromMinuteStartAt) || retainedFromMinuteStartAt < 0 || retainedFromMinuteStartAt > Math.floor(position.firstEntryFillAt / PAPER_MINUTE_MS) * PAPER_MINUTE_MS) {
+  const firstEligibleMinuteStartAt = (Math.floor(position.firstEntryFillAt / PAPER_MINUTE_MS) + 1) * PAPER_MINUTE_MS;
+  if (!Number.isSafeInteger(retainedFromMinuteStartAt) || retainedFromMinuteStartAt < 0 || retainedFromMinuteStartAt > firstEligibleMinuteStartAt) {
     return Object.freeze({ action: "WAIT", reason: "OFT_EXIT_HISTORY_GAP", observedAt });
   }
   const support = position.entryEvidence.support;
   const applicableCostModel = costModel?.version === position.entryEvidence.costModelVersion ? costModel : undefined;
   const target = calculateSurgePullbackNetTwoRTarget({ quantity: position.quantity, grossAverageEntryPrice: position.grossAverageEntryPrice, entryFees: position.entryFees, support, costModel: applicableCostModel });
-  const postFill = checked.bars.filter((bar) => bar.closeAvailableAt > position.firstEntryFillAt);
+  // Do not count or evaluate the bucket in which the fill happened. A close from
+  // that bucket may arrive after the fill, but it does not represent a full minute
+  // elapsed after entry. The next bucket is eligible even for an exact-boundary fill.
+  const postFill = checked.bars.filter((bar) => bar.minuteStartAt >= firstEligibleMinuteStartAt);
   if (postFill.length === 0) return Object.freeze({ action: "HOLD", reason: "OFT_EXIT_NO_POST_FILL_COMPLETED_MINUTE", observedAt });
   let distinctCompletedMinutes = 0;
   let priorMinuteStartAt = -1;
