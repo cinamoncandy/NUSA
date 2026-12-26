@@ -3,7 +3,8 @@
  * a malformed one gives null, so the screen never announces a trade that the server did not record.
  */
 export interface FillEventInput { readonly stage?: unknown; readonly status?: unknown; readonly market?: unknown; readonly occurredAt?: unknown; readonly fill?: { readonly side?: unknown } | null }
-export interface RecentFillText { readonly headline: string; readonly sub: string }
+/** `expiresAt`: the last moment (ms) the text is true; after it the same event gives null. */
+export interface RecentFillText { readonly headline: string; readonly sub: string; readonly expiresAt: number }
 
 export const RECENT_FILL_MS = 10 * 60_000;
 const CLOCK_SKEW_MS = 60_000;
@@ -25,5 +26,6 @@ export function recentFillText(events: readonly FillEventInput[] | null | undefi
   return Object.freeze({
     headline: name == null ? `방금 ${newest.market.replace(/^KRW-/, "")} ${word}가 체결됐어요` : `방금 ${name} ${buy ? "샀어요" : "팔았어요"}`,
     sub: `${clock} 모의 ${word} 체결 · 실제 돈은 쓰지 않아요`,
+    expiresAt: newest.at + RECENT_FILL_MS,
   });
 }

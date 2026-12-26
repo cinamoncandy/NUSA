@@ -78,3 +78,9 @@ export function stageNodes(stages: readonly Stage[]): readonly StageNode[] {
     return Object.freeze({ key: stage.key, label: stage.label, value, spoken: stage.state === "unknown" ? "알 수 없음" : value, state: stage.state });
   });
 }
+
+/** The stages count since the server started, which is not the same as "today" in the loss limit detail; said next to them whenever a count is shown. */
+export const STAGE_PERIOD_TEXT = "서버 시작 후 누계";
+export function stagePeriod(stages: readonly Stage[]): string | null {
+  return stages.some((stage) => stage.state !== "unknown") ? STAGE_PERIOD_TEXT : null;
+}

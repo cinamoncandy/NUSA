@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import type { ReliefSectors } from "./dotSphereModel";
-import { stageNodes, type Stage, type StageNode } from "./stageLineModel";
+import { stageNodes, stagePeriod, type Stage, type StageNode } from "./stageLineModel";
 import { splitHeroLines } from "./learningScreenModel";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
@@ -50,13 +50,14 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
     </View>
-    <StageRow nodes={stageNodes(stages)} dim={dim} />
+    <StageRow nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} />
   </View>;
 }
 
 /** The four counted stages on one line. The line is lit only between stages that both really have a count. */
-function StageRow({ nodes, dim }: { readonly nodes: readonly StageNode[]; readonly dim: boolean }) {
-  return <View style={[styles.stages, dim ? styles.dim : null]} accessible accessibilityLabel={nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")} testID="now-stage-row">
+function StageRow({ nodes, period, dim }: { readonly nodes: readonly StageNode[]; readonly period: string | null; readonly dim: boolean }) {
+  return <View style={dim ? styles.dim : null} accessible accessibilityLabel={`${period == null ? "" : `${period}. `}${nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")}`} testID="now-stage-row">
+    <View style={styles.stages}>
     {nodes.map((n, i) => {
       const passed = n.state === "passed", mark = n.key === "fill" ? latticePalette.fill : latticePalette.white;
       return <View key={n.key} style={styles.node} testID={`now-stage-${n.key}`}>
@@ -66,6 +67,8 @@ function StageRow({ nodes, dim }: { readonly nodes: readonly StageNode[]; readon
         <Text style={styles.nodeLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>{n.label}</Text>
       </View>;
     })}
+    </View>
+    {period == null ? null : <Text style={styles.period} numberOfLines={1} maxFontSizeMultiplier={1.3} testID="now-stage-period">{period}</Text>}
   </View>;
 }
 // The sphere is capped so it fits above the tab bar on a normal phone.
@@ -117,6 +120,7 @@ const styles = StyleSheet.create({
   mark: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.6, borderColor: calmColors.muted, marginBottom: 4 },
   nodeValue: { fontSize: 17, lineHeight: 23, fontWeight: "600", fontVariant: ["tabular-nums"] },
   nodeLabel: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 18 },
+  period: { color: calmColors.muted, fontSize: readableFont(12), lineHeight: 17, textAlign: "center", marginTop: 2 },
   equity: { paddingHorizontal: 20, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, paddingTop: 14 },
   equityRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
   equityLabel: { color: calmColors.muted, fontSize: readableFont(13) },

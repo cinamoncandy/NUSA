@@ -9,7 +9,7 @@ import { Reveal, useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
 import { IslandMark } from "./islandMark";
 import { HeartbeatPulse } from "./heartbeatPulse";
-import { recentFillText } from "./recentFillModel";
+import { useRecentFill } from "./useRecentFill";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { HomeDestination } from "./homeView";
 import type { PersonalPaperOperationsLoadResult } from "./personalPaperOperationsClient";
@@ -81,6 +81,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   const orderReason = blocked ? null : describePaperOrderReason(heartbeat?.lastPaperDecisionOutcome);
   const todayRealized = blocked ? null : buildTodayRealizedLine(heartbeat?.todayRealized, Date.now());
   const lossLimit = blocked ? null : buildLossLimitLine(heartbeat?.lossLimit, Date.now(), haltCause != null || field.phase === "HALTED");
+  const recentFill = useRecentFill(blocked ? null : snapshot?.paperLearning?.events);
   const model = buildNowScreen({
     phase: field.phase,
     phaseHeadline: field.headline,
@@ -96,7 +97,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     paperOrderCount: heartbeat?.paperOrderCount ?? null,
     fillCount: heartbeat?.paperFillCount ?? null,
     collectOnly: fieldInput.collectOnly === true,
-    recentFill: blocked ? null : recentFillText(snapshot?.paperLearning?.events, Date.now()),
+    recentFill,
     marketEventCount: blocked ? null : heartbeat?.eventCount ?? null,
   });
   // The row under the sphere: why the last decision did not become an order, or why zero decisions is normal.
