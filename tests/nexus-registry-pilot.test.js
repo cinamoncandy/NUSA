@@ -42,3 +42,15 @@ test("the plan tracking record separates core path work from off path work and m
   assert.match(oft.guidance, /REQUALIFICATION_REQUIRED/);
   assert.match(oft.guidance, /design input only/);
 });
+
+test("the chart pattern list is a deferred inactive record that links existing work and claims no evidence (2026-12-26)", () => {
+  const deferred = entry("strategy-reference-chart-patterns-deferred");
+  assert.ok(deferred);
+  assert.equal(deferred.status, "CANDIDATE");
+  assert.match(deferred.guidance, /DEFERRED \/ inactive/);
+  assert.match(deferred.guidance, /not profit evidence/);
+  assert.match(deferred.guidance, /3507/);
+  assert.match(deferred.guidance, /3719/);
+  assert.match(deferred.guidance, /No work order, owner or deadline/);
+  assert.doesNotMatch(deferred.guidance, /profitable|adopted|improves profit/i);
+});
