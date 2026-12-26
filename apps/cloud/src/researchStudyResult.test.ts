@@ -40,9 +40,13 @@ describe("autonomous study result handoff", () => {
     assert.equal(readOrderBookStudyResult(db)?.id, "ML_ORDERBOOK_60M_20261029");
   });
 
-  it("a failed study changes the meta-learner's next recommendation without anyone editing the ledger", () => {
-    const before = buildMetaLearningStatus({ ledger: RESEARCH_LEDGER_SNAPSHOT, researchMarkets: 1 });
-    const after = buildMetaLearningStatus({ ledger: [...RESEARCH_LEDGER_SNAPSHOT, parseOrderBookStudyResult(result)!], researchMarkets: 1 });
+  it("a failed study changes the next recommendation against its pre-result ledger snapshot", () => {
+    // The current compiled ledger already records the third failed order-book span. Remove that row to
+    // model the append-only ledger as it stood before this result was recorded.
+    const priorLedger = RESEARCH_LEDGER_SNAPSHOT.filter((entry) => entry.id !== "ML_ORDERBOOK_60M_20261126");
+    assert.equal(priorLedger.length, RESEARCH_LEDGER_SNAPSHOT.length - 1);
+    const before = buildMetaLearningStatus({ ledger: priorLedger, researchMarkets: 1 });
+    const after = buildMetaLearningStatus({ ledger: [...priorLedger, parseOrderBookStudyResult(result)!], researchMarkets: 1 });
     assert.equal(before.recommended, "ORDERBOOK+INTRADAY+ALL_KRW+ML");
     assert.notEqual(after.recommended, "ORDERBOOK+INTRADAY+ALL_KRW+ML", "the tried combination is no longer recommended");
     assert.equal(after.configurations, before.configurations + 3);
