@@ -11,7 +11,7 @@ base_sha_at_start: f771fb1b6d345051809f1aa60b3380401cf7836f
 implementation_branch: codex/wo-ops-20261211-release-direct-redesign
 existing_pull_request: 3517
 remote_pr_branch: codex/wo-ops-20261211-release-merge-queue
-pr_state: OPEN_DRAFT
+pr_state: OPEN_READY_AT_LAST_GITHUB_READ
 objective: >-
   A successful nusa/release-authorized status must not be a standalone merge capability. Only the canonical Release job, using the dedicated App actor allowed by the active main ruleset, may merge an exact audited PR after both deterministic gates and immediate final checks. The status remains a required evidence signal; stale success cannot authorize a separate merge path.
 prerequisite: >-
@@ -50,6 +50,8 @@ verification:
     - "PASS: 99/99 release, workflow-authority-map, stale-HOLD, P0 closure, path-rule, and gate regression tests via node --test."
     - "PASS: 15/15 Autopilot authorization and GitHub Release resolver TypeScript tests via temporary tsx with the locked TypeScript 5.9.3."
     - "PASS: git diff --check; workflow YAML parses; P0 helper CLI stdout is one JSON value and diagnostics go to stderr."
+    - "PASS after refreshing from main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6: 99/99 release/workflow tests and node --check scripts/release-p0-blocker-closure.js at local merge SHA 203b623474db524ca34fcfce661645752f5e4b72; AIPOS YAML/provenance pass."
+    - "ENVIRONMENT LIMIT: full TypeScript compile was attempted and reported missing React and React Native AsyncStorage declarations in this checkout; this is not recorded as a pass. Fresh GitHub exact-head CI is pending."
   repository:
     - "PASS: all five pnpm preflight component scripts invoked directly, including strict AIPOS YAML parsing; AIPOS work-order index and provenance checks; safety architecture, AI zero-authority, architecture graph, research architecture, architecture surface, AIPOS drift/conformance, safety invariant/input, and GitHub workflow YAML checks."
     - "ENVIRONMENT LIMIT: pnpm run preflight/validate:full wrappers attempted the full 912-package workspace install and stopped with ENOSPC before starting; component scripts were run directly."
