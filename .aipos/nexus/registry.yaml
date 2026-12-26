@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 22:20 KST, main 7eb792b5. Core path: contract source 3740 (Core, head 5b605a0b, CI pass). SUB quant review 21:40: the evaluator has an unregistered confidence score behind the 0.55 gate, so the effective entry rule differs from the spec; a contract and qualification blocker. FLOW agreed on order, Core agreement not seen. 3738 adapter work remains; 3725 (CI fails) unmerged. 3730 (MAIN) approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 22:34 KST, main 7eb792b5. Core path: SUB conditionally supports order 3740, 3725, 3738 (comment on 3725); Core agreement not seen. 3740 (Core, head 5b605a0b, CI pass) has two open SUB blockers: 12 minute exit fires one minute early (reproduced), unregistered confidence score behind the 0.55 gate. Local combine: 3740+3725 compiles, 2 boundary tests fail; 3740+3738 has 2 type errors, 4 fail; all fail closed. 3730 approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
