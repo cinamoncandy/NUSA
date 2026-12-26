@@ -112,17 +112,48 @@ describe("PAPER candidate strategy semantics", () => {
     });
     const confirmed = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
       [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 103], [7, 102], [8, 102.5], [9, 103],
-    ]);
+    ], Object.freeze({ status: "FLAT" }));
     assert.equal(confirmed.action, "BUY");
     assert.match(confirmed.reason, /^SURGE_PULLBACK_BUY:4:/);
     const chaseOnly = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
       [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 104.8], [7, 105],
-    ]);
+    ], Object.freeze({ status: "FLAT" }));
     assert.equal(chaseOnly.action, "HOLD", "a surge without a supported pullback and rebound is not a buy");
     const brokenSupport = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
       [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 102], [7, 101], [8, 101.5], [9, 102],
-    ]);
+    ], Object.freeze({ status: "FLAT" }));
     assert.equal(brokenSupport.action, "HOLD", "a pullback beyond the fixed retracement bound is not supported");
+  });
+
+
+  it("fails closed when the OFT position context is missing", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const result = evaluatePaperCandidateStrategy(s, [], 20, "KRW-BTC", [[1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 103], [7, 102], [8, 102.5], [9, 103]]);
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "SURGE_PULLBACK_POSITION_CONTEXT_REQUIRED");
+  });
+
+  it("emits stop, 2R target, or 12 completed-minute time exit from actual position context", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const fillAt = 1_000_000;
+    const position = Object.freeze({ status: "OPEN" as const, fillPrice: 103, fillAt, pullbackCloses: Object.freeze([[760_000, 103], [820_000, 102], [880_000, 102.5]] as const) });
+    const stop = evaluatePaperCandidateStrategy(s, [], fillAt + 60_000, "KRW-BTC", [[fillAt + 60_000, 102]], position);
+    const target = evaluatePaperCandidateStrategy(s, [], fillAt + 60_000, "KRW-BTC", [[fillAt + 60_000, 105]], position);
+    const bars = Array.from({ length: 12 }, (_, i) => [fillAt + (i + 1) * 60_000, 103] as const);
+    const time = evaluatePaperCandidateStrategy(s, [], fillAt + 12 * 60_000, "KRW-BTC", bars, position);
+    assert.match(stop.reason, /^SURGE_PULLBACK_EXIT:STOP:/);
+    assert.match(target.reason, /^SURGE_PULLBACK_EXIT:TARGET:/);
+    assert.match(time.reason, /^SURGE_PULLBACK_EXIT:TIME:/);
+  });
+
+  it("returns the earliest exit and gives stop priority over simultaneous time exit", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const fillAt = 1_000_000;
+    const position = Object.freeze({ status: "OPEN" as const, fillPrice: 103, fillAt, pullbackCloses: Object.freeze([[760_000, 103], [820_000, 102], [880_000, 102.5]] as const) });
+    const bars = Array.from({ length: 12 }, (_, i) => [fillAt + (i + 1) * 60_000, i === 11 ? 102 : 103] as const);
+    const result = evaluatePaperCandidateStrategy(s, [], fillAt + 12 * 60_000, "KRW-BTC", bars, position);
+    assert.match(result.reason, /^SURGE_PULLBACK_EXIT:STOP:/);
+    assert.equal(result.observedAt, fillAt + 12 * 60_000);
   });
 
   it("Donchian excludes the current observation from its channel and waits before a baseline exists", () => {
