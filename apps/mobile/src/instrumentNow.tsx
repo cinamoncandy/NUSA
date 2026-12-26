@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import type { ReliefSectors } from "./dotSphereModel";
@@ -24,13 +24,15 @@ interface Props {
   /** Hourly counts lifted off the sphere; null lifts nothing. */
   readonly relief?: ReliefSectors | null;
   readonly stages: readonly Stage[];
+  /** The one thing the person can do about this state (연결 설정 열기), right under the statement. Null draws nothing. */
+  readonly action?: { readonly label: string; readonly onPress: () => void } | null;
 }
 
 /**
  * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere, then 시세 → 판단 → 주문 → 체결 on one line below it.
  * A stage with a count is filled, one without is hollow; an unknown count is "—". Presentation only.
  */
-export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages }: Props) {
+export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, action = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const shown = live && !dim;
@@ -42,6 +44,9 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
       {splitHeroLines(headline).map((line, i) => <Text key={`${i}-${line}`} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{line}</Text>)}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
+    {action == null ? null : <Pressable accessibilityRole="button" onPress={action.onPress} style={({ pressed }) => [styles.action, pressed ? styles.dim : null]} testID="now-setup">
+      <Text style={styles.actionText}>{action.label}</Text>
+    </Pressable>}
     <View style={styles.scene} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
     </View>
@@ -101,6 +106,8 @@ const styles = StyleSheet.create({
   kicker: { color: calmColors.muted, fontSize: readableFont(14), fontWeight: "600" },
   headline: { fontSize: 38, lineHeight: 46, fontWeight: "700", letterSpacing: -1 },
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
+  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
+  actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
   scene: { marginTop: 8 },
   stages: { flexDirection: "row", paddingHorizontal: 12, marginTop: 4 },
   node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },

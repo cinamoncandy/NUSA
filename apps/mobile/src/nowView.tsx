@@ -130,18 +130,18 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
       <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
-      {gate ? <RiskGateFlow gate={gate} lossText={lossLimit?.text ?? null} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} decisionCount={dailyCounts.decisionCount} /> : <InstrumentNow tone={model.tone} headline={model.headline} sub={model.sub} dim={model.dim} live={!blocked && dailyCounts.decisionCount != null} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} relief={blocked ? null : buildRelief(terrain.rows)} stages={stageLine.stages} />}
-      {gate ? <View style={styles.gateBoard} testID="now-gate-board">{board}</View> : null}
+      <InstrumentNow tone={gate ? "ATTENTION" : model.tone} headline={gate ? gate.headline : model.headline} sub={gate ? lossLimit?.text ?? gate.detail : model.sub} dim={model.dim} live={!blocked && dailyCounts.decisionCount != null} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} relief={blocked ? null : buildRelief(terrain.rows)} stages={stageLine.stages} action={needsSetup ? { label: "연결 설정 열기", onPress: onGoSettings } : null} />
       {reason == null ? null : <Pressable accessibilityRole="button" accessibilityLabel={`${reason}. 이유 보기`} onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
         <Text style={styles.whyText}>{reason}</Text><Text style={styles.link}>이유 보기</Text>
       </Pressable>}
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
       <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} lossStreak={blocked ? null : lossStreakOf(rawLossLimit)} pnlText={model.delta} />
-      {brokenStage == null && dataStamp == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
+      {brokenStage == null && dataStamp == null && gate == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
         <Text style={styles.foldText}>{detailOpen ? "자세히 접기 ▴" : "자세히 보기 ▾"}</Text>
       </Pressable>}
       {detailOpen ? <View testID="now-detail">
-        {gate ? null : <View style={styles.gateBoard} testID="now-board"><Text style={styles.detailTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>{board}</View>}
+        {gate == null ? null : <RiskGateFlow gate={gate} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} />}
+        <View style={styles.board} testID="now-board"><Text style={styles.detailTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>{board}</View>
         {blocked ? null : <HeartbeatPulse lastHeartbeatAt={blocked ? null : heartbeat?.lastHeartbeatAt ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} width={size.width} reducedMotion={reduced} />}
       <InstrumentEquity value={model.equity} caption={model.delta} tone={model.deltaTone} dim={model.dim} />
         {stageLine.marketCount == null ? null : <Text style={styles.footnote} testID="now-market-count">들어온 시세 · 서버 시작 후 {stageLine.marketCount}건</Text>}
@@ -170,9 +170,6 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
         <PanelLabel left="손실 한도" />
         <Text style={[styles.whyText, styles.panelText, { color: calmColors.attention }]}>{lossLimit.text}</Text>
       </GlassPanel></AiRise>}
-      {needsSetup ? <Pressable accessibilityRole="button" onPress={onGoSettings} style={styles.setup} testID="now-setup">
-        <Text style={styles.setupText}>연결 설정 열기 →</Text>
-      </Pressable> : null}
     </ScrollView>
   </View>;
 }
@@ -195,7 +192,7 @@ function NowTiles({ blocked, lossLimitState, lossStreak, pnlText }: { readonly b
 }
 
 const styles = StyleSheet.create({
-  gateBoard: { marginHorizontal: 14, marginTop: 14, gap: 12 },
+  board: { marginHorizontal: 14, marginTop: 14, gap: 12 },
   detailTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700", paddingHorizontal: 6 },
   foldRow: { marginHorizontal: 20, marginTop: 14, minHeight: 44, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
   foldText: { color: calmColors.muted, fontSize: readableFont(13) },
@@ -227,6 +224,4 @@ const styles = StyleSheet.create({
   whyText: { color: calmColors.text, fontSize: readableFont(14), lineHeight: 21, flexShrink: 1 },
   link: { color: aiIslandPalette.accentStart, fontSize: readableFont(14), fontWeight: "600" },
   footnote: { color: calmColors.muted, fontSize: readableFont(12), paddingHorizontal: 20, marginTop: 4 },
-  setup: { marginHorizontal: 20, marginTop: 18, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, minHeight: 48 },
-  setupText: { color: calmColors.attention, fontSize: readableFont(15) },
 });

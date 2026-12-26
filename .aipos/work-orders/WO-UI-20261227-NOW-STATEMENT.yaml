@@ -10,13 +10,15 @@ evidence:
   hypothesis:
     - none
 scope:
-  - apps/mobile/src instrumentNow.tsx, nowView.tsx, nowScreenModel.ts, stageLineModel.ts and new recentFillModel.ts
+  - apps/mobile/src instrumentNow.tsx, nowView.tsx, riskGateFlow.tsx, riskGateModel.ts (headline), nowScreenModel.ts, stageLineModel.ts and new recentFillModel.ts
   - tests that pinned the replaced layout, and new tests
 change:
   - one statement first, then the original sphere, the four counted stages on one line, the reason row and the three owner tiles without boxes
   - the market board, account value and heartbeat move into the folded detail; nothing is removed from the app
   - a PAPER fill is announced only when the server recorded one in the last ten minutes
-  - the loss limit screen and the sphere itself (dotSphere.tsx) are not changed
+  - the loss limit state uses the same first view; its rail, hours, ledger and streak move into the folded detail (owner 2026-12-27)
+  - the connection setup button moves from the end of the page to right under the statement (owner 2026-12-27)
+  - the sphere itself (dotSphere.tsx) is not changed
 verification:
   - tsc root and mobile, lint-mobile, eslint, all mobile tests; Android screenshots come from the CI workflow; no device check
 prediction:

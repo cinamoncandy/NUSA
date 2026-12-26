@@ -45,3 +45,10 @@ test("source pin: 지금 keeps the original sphere (owner 2026-12-27), and the d
   for (const marker of ["{board}", "<HeartbeatPulse ", "<InstrumentEquity ", 'testID="now-market-count"']) assert.ok(detail.includes(marker), marker);
   assert.match(view, /model\.why \?\? \(blocked \? null : model\.countNote\)/);
 });
+
+test("source pin: 연결 설정 열기 sits right under the statement, above the sphere, and only when the connection needs setup (owner 2026-12-27)", () => {
+  const now = read("instrumentNow.tsx"), view = read("nowView.tsx");
+  assert.ok(now.indexOf("styles.statement") < now.indexOf('testID="now-setup"') && now.indexOf('testID="now-setup"') < now.indexOf("<DotSphere "));
+  assert.match(view, /action=\{needsSetup \? \{ label: "연결 설정 열기", onPress: onGoSettings \} : null\}/);
+  assert.doesNotMatch(view, /testID="now-setup"/, "one button, not two");
+});
