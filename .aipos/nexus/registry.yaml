@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 20:06 KST, main 7eb792b5. Core path: 3740 (Core, head 7f558574) CI pass, no independent review; 3725 (FLOW, head 4d1e751a) old base, CI fails on digests; 3738 (FLOW, head 89d05a69, stacked) no exact-head CI. All edit paperCandidateStrategy.ts. Order proposed, not agreed: 3740 sole contract source, then 3725, then 3738. Nothing merges before Core and FLOW agree. 3730 approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 20:10 KST, main 7eb792b5. Core path: contract source is paperSurgePullbackContract.ts (3740, Core, head 7f558574, CI pass, no independent review). FLOW agreed (relayed note, not in a PR comment): FLOW only wires calls to it, no duplicate logic, one FLOW integration PR on 3740 later; Core agreement not seen. 3725 (head 4d1e751a, CI fails) and 3738 (head 89d05a69, no CI) stay unmerged. 3730 approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
