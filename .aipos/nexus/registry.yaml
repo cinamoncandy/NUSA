@@ -282,7 +282,7 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Re-read heads before quoting (read 2026-12-26). PR 3730 (owner MAIN/Codex) head 483c45fa: code yes; CI success; 2 approvals on that head (a review is not a release approval); behind main; merged no; Audit/Release dispatch held by MAIN; applied to host no (needs host runbook, rollback, backup SHA-256, owner approval); host controlState still FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate). PR 3727 handoff: docs, approved, behind main."
+    guidance: "Re-read heads before quoting (read 2026-12-26 01:46 UTC). PR 3730 (owner MAIN/Codex) was updated to head d93ffb77 at 01:25: CI success on that head; the approvals on the old head 483c45fa were dismissed, so an independent approval of the new head is pending (a review is not a release approval); mergeable blocked; merged no; Audit/Release held by MAIN; applied to host no (needs host runbook, rollback, backup SHA-256, owner approval). Host controlState still FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
     evidence: []
   - id: oft-implementation-pr-3725-state
     kind: LESSON
@@ -298,7 +298,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, approval, live-readiness]
     trigger: "Showing OFT pilot status or anything that implies PAPER or LIVE readiness"
-    guidance: "Eight layers, never merged: code, CI, independent review, merge, host apply, PAPER observation, economics (out-of-sample net of cost), LIVE approval. OFT read 2026-12-26: code draft BUY only (3725); CI fail; review none; merge no; host runs 95d8a85e without it; PAPER none (COLLECT_ONLY, 0 orders, control tables missing); economics BLOCKED/INSUFFICIENT; LIVE not requested (liveAuthority NONE, owner decision only; open gates in docs/LIVE_READINESS_RUNBOOK.md and docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Box range and extra indicator screens are out of pilot scope."
+    guidance: "Eight layers, never merged: code, CI, independent review, merge, host apply, PAPER observation, economics (out-of-sample net of cost), LIVE approval. OFT read 2026-12-26: code draft BUY only (3725); CI fail; review none; merge no; host runs 95d8a85e without it; PAPER: general runtime and restart check passed (FLOW, 0 orders, 0 fills), no OFT order or fill; economics BLOCKED/INSUFFICIENT; LIVE not requested (liveAuthority NONE, owner decision; open gates in docs/LIVE_READINESS_RUNBOOK.md and docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Box range and extra indicator screens are out of pilot scope."
     evidence: []
   - id: release-chain-dispatch-requirements
     kind: LESSON
@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26. Core path (stalled over 40 h): 3725 needs exit contract, SELL gate and requalification (QUANT, FLOW, SUB); 3730 needs MAIN to release the audit hold and a host runbook; PAPER writer is off. Off the core path: 3735 stall bucket diagnosis (Draft; it removes no OFT blocker, it only shows when stalls happen, which can matter for the 30 s writer lease), 3727 and 3734 docs and tests. Claude hands over: plan versus progress, scope drift and next action per owner. Re-check daily; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26. Core path: 3725 needs exit contract, SELL gate and requalification (QUANT, FLOW, SUB), no push since 12-24; 3730 needs new-head approval, MAIN audit release and a host runbook; PAPER writer is off. FLOW on 3734: the actual-paper-runtime failure was a public feed gap (PAPER_ORDERBOOK_UNRECONCILED, 31 s stale, KRW-META2), no code defect; one rerun passed with 0 orders; not OFT proof. Off the core path: 3735 (Draft, removes no OFT blocker), 3727, 3734. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-evidence-layers
     kind: LESSON
