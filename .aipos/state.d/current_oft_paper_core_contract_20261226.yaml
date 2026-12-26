@@ -2,12 +2,12 @@ current_oft_paper_core_contract_20261226:
   work_order: WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   status: IN_PROGRESS
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
-  base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
   pull_request: 3740
-  implementation_head: d6af86323a16a373592bf6ab1f196747cbaef74c
-  local_validation: TARGETED_PASS_23_TESTS
-  exact_head_ci: PENDING_AFTER_D6AF8632
-  independent_review: PENDING
+  implementation_head: ac03a9c533a6294cf95d4f4c3096714f91a6f7ac
+  local_validation: "AFTER_MAIN_REBASE: strict TypeScript PASS; focused execution/contract/requalification suites 50/50 PASS; git diff --check PASS."
+  exact_head_ci: PENDING_AFTER_REBASE
+  independent_review: PENDING_AFTER_REBASE
   runtime_data_access: NONE
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Exact-head CI and independent review remain pending; FLOW runtime wiring must supply completed-minute bars and canonical account restore context through the additive Core interface."
+  next: "Push the rebased branch and verify fresh exact-head CI/review. Do not merge before canonical merge order agreement. FLOW supplies completed-minute bars and canonical account restore context; qualification pins remain unchanged."

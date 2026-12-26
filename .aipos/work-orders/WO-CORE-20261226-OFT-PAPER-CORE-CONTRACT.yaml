@@ -5,7 +5,8 @@ priority: P0
 owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
-base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
+implementation_head: ac03a9c533a6294cf95d4f4c3096714f91a6f7ac
 branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
 related_prs:
   - 3725
@@ -57,9 +58,9 @@ verification_commands:
   - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/ownerBaselinePaperStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
   - "pnpm run validate:full"
   - "git diff --check"
-local_validation: "TARGETED_PASS_23_TESTS; strict TypeScript and git diff --check pass."
-exact_head_ci: PENDING
-independent_review: PENDING
+local_validation: "After a clean rebase onto main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6: strict TypeScript PASS; the seven focused execution/contract/requalification suites passed 50/50; git diff --check PASS."
+exact_head_ci: PENDING_AFTER_REBASE
+independent_review: PENDING_AFTER_REBASE
 runtime_data_access: NONE
-next: "Closed historical non-OFT fill segments are ignored only after quantity replay proves they net to flat; current open fills remain provenance-checked and exit evaluation requires explicit retention-start evidence. PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars and the canonical restore context without changing pinned qualification sources."
+next: "Main rebase completed without conflicts and the focused local suite passed 50/50. Push the rebased contract, then require exact-head CI and a fresh non-author review. Do not merge; agree the canonical PR merge order first. FLOW still owns completed-minute runtime bars and account restore wiring; do not change pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
