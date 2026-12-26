@@ -4,6 +4,7 @@ const { PaperTradingExecutionLoop } = require("../dist/apps/cloud/src/paperTradi
 const { CloudPaperExecutionBoundary } = require("../dist/apps/cloud/src/cloudPaperExecutionBoundary.js");
 const { acceptingPaperTradePermissionAuthority } = require("../dist/apps/cloud/src/testing/paperTradePermissionTestKit.js");
 const { buildPaperObservedExecutionQuote } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
+const { evaluatePaperCandidateStrategy } = require("../dist/apps/cloud/src/paperCandidateStrategy.js");
 
 const genericDecision = Object.freeze({
   symbol: "KRW-BTC",
@@ -190,6 +191,57 @@ test("canonical ALLOW executes an immutable Research/League-bound PAPER challeng
   assert.equal(after.positions[0].market, "KRW-BTC");
   assert.equal(after.positions[0].quantity, 0.02);
   assert.equal(after.cash, 9_000_000);
+});
+
+test("completed OFT minute closes flow through the canonical PAPER fill ledger", () => {
+  const oftBinding = Object.freeze({
+    ...candidateBinding,
+    candidateId: "oft-synthetic-v1",
+    candidateStrategy: Object.freeze({
+      ...candidateBinding.candidateStrategy,
+      candidateId: "oft-synthetic-v1",
+      familyId: "surge-pullback-buy",
+      lineageId: "surge-pullback-v1",
+      parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 })
+    })
+  });
+  const minuteCloses = Object.freeze([
+    [60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5],
+    [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103]
+  ]);
+  const strategyDecision = evaluatePaperCandidateStrategy(oftBinding.candidateStrategy, [], 600_000, "KRW-BTC", minuteCloses, Object.freeze({ status: "FLAT" }));
+  assert.equal(strategyDecision.action, "BUY");
+  const oftDecision = Object.freeze({
+    ...decision,
+    action: strategyDecision.action,
+    score: strategyDecision.score,
+    confidence: strategyDecision.confidence,
+    decidedAt: 602_000,
+    paperCandidateBinding: oftBinding,
+    paperCandidateStrategyDecision: strategyDecision
+  });
+  const quote = buildPaperObservedExecutionQuote({
+    market: "KRW-BTC", observedAt: 600_000, totalAskSize: 1, totalBidSize: 1,
+    units: [{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 1, bidSize: 1 }]
+  });
+  const { loop, boundary } = build("ALLOW");
+  const result = boundary.processTick(Object.freeze({
+    ...tick,
+    now: 602_000,
+    observedAt: 600_000,
+    observedQuote: quote,
+    portfolio: Object.freeze({
+      ...tick.portfolio,
+      decidedAt: 602_000,
+      allocations: Object.freeze(tick.portfolio.allocations.map((allocation) => Object.freeze({ ...allocation, confidence: strategyDecision.confidence })))
+    }),
+    decisions: Object.freeze([oftDecision])
+  }));
+  assert.equal(result.status, "FILLED", result.reason);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.fills.length, 1);
+  assert.equal(loop.snapshot().positions.length, 1);
+  assert.deepEqual(result.fills[0].candidateProvenance.strategyDecision.surgePullbackEntryEvidence, strategyDecision.surgePullbackEntryEvidence);
 });
 
 test("PortfolioPlan capital is the canonical BUY sizing source even when CIO decision allocation is larger", () => {
