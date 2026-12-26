@@ -146,6 +146,18 @@ describe("PAPER candidate strategy semantics", () => {
     assert.match(time.reason, /^SURGE_PULLBACK_EXIT:TIME:/);
   });
 
+  it("fails closed for future fill or minute-close evidence", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const fillAt = 1_000_000;
+    const position = Object.freeze({ status: "OPEN" as const, fillPrice: 103, fillAt, pullbackCloses: Object.freeze([[760_000, 103], [820_000, 102], [880_000, 102.5]] as const) });
+    const futureFill = evaluatePaperCandidateStrategy(s, [], fillAt - 1, "KRW-BTC", [], position);
+    const futureClose = evaluatePaperCandidateStrategy(s, [], fillAt + 30_000, "KRW-BTC", [[fillAt + 60_000, 102]], position);
+    assert.equal(futureFill.reason, "SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
+    assert.equal(futureClose.reason, "SURGE_PULLBACK_MINUTE_CLOSES_INVALID");
+    assert.equal(futureFill.action, "WAIT");
+    assert.equal(futureClose.action, "WAIT");
+  });
+
   it("returns the earliest exit and gives stop priority over simultaneous time exit", () => {
     const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
     const fillAt = 1_000_000;
