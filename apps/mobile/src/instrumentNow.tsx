@@ -47,7 +47,7 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
     {action == null ? null : <Pressable accessibilityRole="button" onPress={action.onPress} style={({ pressed }) => [styles.action, pressed ? styles.dim : null]} testID="now-setup">
       <Text style={styles.actionText}>{action.label}</Text>
     </Pressable>}
-    <View style={styles.scene} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+    <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
     </View>
     <StageRow nodes={stageNodes(stages)} dim={dim} />
@@ -108,8 +108,10 @@ const styles = StyleSheet.create({
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
   action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
-  scene: { marginTop: 8 },
-  stages: { flexDirection: "row", paddingHorizontal: 12, marginTop: 4 },
+  // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
+  // stays, because the short "체결 n건" text appears there on a fill.
+  scene: { marginTop: -16 },
+  stages: { flexDirection: "row", paddingHorizontal: 12 },
   node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
   link: { position: "absolute", top: 5, left: "-50%", width: "100%", height: 1.5, transform: [{ scaleX: 0.72 }] },
   mark: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.6, borderColor: calmColors.muted, marginBottom: 4 },

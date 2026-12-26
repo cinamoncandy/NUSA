@@ -52,3 +52,9 @@ test("source pin: 연결 설정 열기 sits right under the statement, above the
   assert.match(view, /action=\{needsSetup \? \{ label: "연결 설정 열기", onPress: onGoSettings \} : null\}/);
   assert.doesNotMatch(view, /testID="now-setup"/, "one button, not two");
 });
+
+test("source pin: the sphere moves up into the empty edge of its own square, leaves the fill text its place below, and never takes a touch meant for the button", () => {
+  const now = read("instrumentNow.tsx");
+  assert.match(now, /scene: \{ marginTop: -16 \}/);
+  assert.match(now, /<View style=\{styles\.scene\} pointerEvents="none"/);
+});
