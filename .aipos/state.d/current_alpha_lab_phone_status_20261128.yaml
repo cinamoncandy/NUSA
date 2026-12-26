@@ -1,10 +1,15 @@
 current_alpha_lab_phone_status_20261128:
   work_order: WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
-  status: COMMITTED_PENDING_EXACT_HEAD_CI
+  status: MERGED_PENDING_HUMAN_DEVICE_ACCEPTANCE
   branch: codex/WO-UI-20261128-ALPHA-LAB-PHONE-STATUS
   pull_request: 3366
   implementation_sha: 8428982a7c964ff1420f6c0c86307cbbc4e51c3b
   base_pr: 3360
-  validation: "Implementation commit 8428982a7c964ff1420f6c0c86307cbbc4e51c3b is committed and pushed on PR #3366. 18 focused tests pass; root and mobile TypeScript checks pass; mobile lint passes; AIPOS YAML/drift/conformance/provenance, repository truth, architecture and safety validators pass. All five preflight component scripts pass directly. Exact-head GitHub CI is pending. The pnpm wrapper attempted dependency reinstall without a TTY."
-  next: "Wait for exact-head CI on PR #3366, then obtain independent review. Host and physical-device behavior remain unverified."
+  pull_request_state: CLOSED_MERGED
+  final_pr_head: 62d86946b413bc40b8194e3a2a80d6afc36cc17d
+  merge_commit: 1dae540f406677cc92d084f39415376e92e0a0da
+  merged_at_utc: "2026-12-01T03:30:04Z"
+  validation: "PR #3366 final head passed 9/9 workflows: CI 46565521589, Actual PAPER 46565521584, Mobile Native 46565521660, Android Product UX Acceptance 46565521598, Linux Host Control Tests 46565521597, Broker 46565521582, Capability 46565522076, Activation 46565521647, Transport 46565521667. Merge-commit checks passed 7/7: CI 46568973495, Actual PAPER 46568973795, Mobile Native 46568973643, Linux Host Control Tests 46568973730, Android Stable Release Trigger 46568973475, Event Bridge 46568973789, Sandbox Guard 46568973503. No formal GitHub review submission was found. These CI checks do not prove physical-device appearance."
+  physical_device_acceptance: PENDING_HUMAN
+  next: "Have the owner confirm the current phone build on a physical Android device and provide a screenshot or explicit acceptance. The status-v2 server code #3449 is merged but not deployed or enabled; no host target or allow-list was changed."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_REAL_ORDER_FALSE_REAL_TRANSFER_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
