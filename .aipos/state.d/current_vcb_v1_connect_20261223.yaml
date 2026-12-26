@@ -1,0 +1,13 @@
+current_vcb_v1_connect_20261223:
+  work_order: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  status: IN_PROGRESS
+  branch: WO-CORE-20261223-ISSUE-1813-V1-CONNECT
+  base_sha: add8913235a0adb0fa2a030602d11739564a0a6a
+  source: "Issue #1813 frozen V1; #1814 is closed/unmerged and is implementation reference only."
+  scope: "Connect exact nine-candidate V1 through the existing core strategy, Research robustness, and PAPER candidate paths."
+  data_access: "No market, canonical OOS, or holdout data read or run. Synthetic deterministic regression fixtures only."
+  local_validation: "2026-12-24 strict TypeScript compile PASS (mobile excluded); focused node:test suite PASS (146/146), direct subset PASS (47/47); Runtime/portability/platform/Android/AIPOS YAML+provenance/safety architecture/zero-authority and git diff --check PASS. Added Core overflow full-reset/recovery and PAPER current/prior derived-overflow fail-closed regressions. Synthetic fixtures only; no market/OOS/holdout data accessed."
+  prior_head_review: "7b105b0f4e4f23af94252faee61404d75dc077b5 had four findings, addressed in 3071cc0e. Review of 513f8ad2173bd8e44232384df136a54625fc0ad5 REJECTED with wrong-market malformed row filtering and candidate spec hash/code/cost binding validation findings, addressed in 1d9341e. Review of 1d9341e REJECTED with non-CHART observation validation and timestamp-free StrategyContext history findings, addressed in 8d5b275f. Review of 8d5b275f REJECTED because VCB candidate spec/code/cost fields were not tied to a verified binding fingerprint and selected price ordering could span streams; addressed in 5467fe39. Review of 5467fe39 REJECTED because it assumed all observation streams were chronologically sorted and minuteCloses lacked explicit market attribution. Latest local fixes limit ordering to selected chart prices, reject ambiguous mixed-market input, and require completed-bar market equality."
+  exact_head_ci: "At exact code head 9ab4282f72f69d39417f69fdb35694936180cd00: CI run 51498602194 PASS; Actual PAPER Public-Market Runtime Evidence run 51498602248 PASS; Linux Host Control Tests run 51498602305 PASS; Read-only Broker Credential Integration run 51498602286 PASS; all restricted-LIVE guard workflows PASS."
+  next: "Obtain fresh owner-designated non-author review, followed by separate Audit/Release gates; keep PR Draft and do not merge or enable execution authority."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

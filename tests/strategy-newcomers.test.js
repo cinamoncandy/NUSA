@@ -12,6 +12,7 @@ const {
   StochasticOscillatorStrategy,
   StrategyEngine,
 } = require("../dist/packages/core/src/strategyEngine.js");
+const { VolatilityCompressionBreakoutStrategy } = require("../dist/packages/core/src/volatilityCompressionBreakoutStrategy.js");
 const { StrategyRegistry } = require("../dist/apps/desktop/src/strategy/strategyRegistry.js");
 
 const FACTORIES = {
@@ -21,6 +22,7 @@ const FACTORIES = {
   "macd-momentum": () => new MacdMomentumStrategy(12, 26, 9),
   "stochastic-oscillator": () => new StochasticOscillatorStrategy(14, 3, 20, 80),
   "donchian-breakout": () => new DonchianBreakoutStrategy(20),
+  "volatility-compression-breakout": () => new VolatilityCompressionBreakoutStrategy(20, 0.7),
 };
 
 function drive(factory, prices, startTimestamp = 1_000) {
@@ -51,6 +53,9 @@ test("newcomers reject invalid construction parameters", () => {
   assert.equal(new StochasticOscillatorStrategy().id, "stochastic-oscillator");
   assert.equal(new DonchianBreakoutStrategy(20).id, "donchian-breakout");
   assert.throws(() => new DonchianBreakoutStrategy(1), /invalid Donchian period/);
+  assert.equal(new VolatilityCompressionBreakoutStrategy(20, 0.7).id, "volatility-compression-breakout");
+  assert.throws(() => new VolatilityCompressionBreakoutStrategy(15, 0.7), /outside frozen V1 candidates/);
+  assert.throws(() => new VolatilityCompressionBreakoutStrategy(20, 0.8), /outside frozen V1 candidates/);
   assert.throws(() => new RegimeGatedStrategy(null), /requires an inner strategy/);
 });
 
@@ -145,6 +150,132 @@ test("Donchian buys channel breakout and sells breakdown at exact ticks", () => 
   );
 });
 
+test("volatility compression breakout uses prior completed closes and only the frozen V1 grid", () => {
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const prefix = [...volatile, ...compressed, 100];
+  const buy = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...prefix, 105]);
+  assert.deepEqual([buy.at(-1).type, buy.at(-1).reason], ["BUY", "compressed-volatility-broke-above-channel"]);
+
+  const warming = new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
+    { market: "KRW-BTC", price: 105, timestamp: 20_000 },
+    { market: "KRW-BTC", prices: prefix.slice(2), positionQuantity: 0 },
+  );
+  assert.equal(warming.reason, "warming-up", "one fewer prior close must not compress warm-up");
+  const zeroVolatility = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...Array.from({ length: 31 }, () => 100), 105]);
+  assert.equal(zeroVolatility.at(-1).reason, "volatility-baseline-unavailable");
+
+  const engine = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  engine.start();
+  prefix.forEach((price, index) => engine.onTick({ market: "KRW-BTC", price, timestamp: 10_000 + index }, 0));
+  assert.equal(engine.onTick({ market: "KRW-BTC", price: 1, timestamp: 10_001 }, 0).reason, "stale-or-out-of-order-tick");
+  const breakoutTick = { market: "KRW-BTC", price: 105, timestamp: 20_000 };
+  const first = engine.onTick(breakoutTick, 0);
+  assert.equal(first.type, "BUY");
+  assert.deepEqual(engine.onTick(breakoutTick, 0), first, "duplicate tick is idempotent");
+  assert.equal(engine.onTick({ market: "KRW-BTC", price: 106, timestamp: 20_001 }, 0).type, "HOLD", "same-direction extension does not repeat the signal");
+});
+
+test("volatility compression matches PAPER on the first eligible completed-close breakout", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const prices = [...volatile, ...compressed, 105];
+  let signal;
+  prices.forEach((price, index) => {
+    signal = strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: index * 60_000 },
+      { market: "KRW-BTC", prices: prices.slice(0, index), positionQuantity: 0 },
+    );
+  });
+  assert.equal(signal.type, "BUY", "first completed close with a full prior window must not be dropped as baseline-only");
+});
+
+test("volatility compression drops a finite-price history with non-finite derived returns", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  const history = [1e-308, 1e308, ...Array(29).fill(100)];
+  for (const [index, price] of history.entries()) {
+    strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: index + 1 },
+      { market: "KRW-BTC", prices: history.slice(0, index), positionQuantity: 0 },
+    );
+  }
+  const invalidDerived = strategy.onTick(
+    { market: "KRW-BTC", price: 101, timestamp: history.length + 1 },
+    { market: "KRW-BTC", prices: history, positionQuantity: 0 },
+  );
+  assert.equal(invalidDerived.type, "HOLD");
+  assert.equal(invalidDerived.reason, "invalid-derived-return-history");
+  const afterReset = strategy.onTick(
+    { market: "KRW-BTC", price: 102, timestamp: history.length + 2 },
+    { market: "KRW-BTC", prices: [...history, 101], positionQuantity: 0 },
+  );
+  assert.equal(afterReset.reason, "warming-up", "invalid derived history must not remain in the V1 window");
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  let recovered;
+  [...volatile, ...compressed, 100, 105].forEach((price, index) => {
+    recovered = strategy.onTick(
+      { market: "KRW-BTC", price, timestamp: history.length + 100 + index },
+      { market: "KRW-BTC", prices: [], positionQuantity: 0 },
+    );
+  });
+  assert.equal(recovered.type, "BUY", "a full reset must allow a clean subsequent series to reach an actionable signal");
+});
+
+test("volatility compression downside break is spot liquidation only", () => {
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 110 : 90);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 99.9);
+  const prefix = [...volatile, ...compressed, 100];
+  const noPosition = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  noPosition.start();
+  prefix.forEach((price, index) => noPosition.onTick({ market: "KRW-BTC", price, timestamp: 30_000 + index }, 0));
+  assert.equal(noPosition.onTick({ market: "KRW-BTC", price: 95, timestamp: 31_000 }, 0).type, "HOLD");
+
+  const heldSpot = new StrategyEngine(new VolatilityCompressionBreakoutStrategy(10, 0.7));
+  heldSpot.start();
+  prefix.forEach((price, index) => heldSpot.onTick({ market: "KRW-BTC", price, timestamp: 40_000 + index }, 0));
+  assert.equal(heldSpot.onTick({ market: "KRW-BTC", price: 95, timestamp: 41_000 }, 1).type, "SELL");
+});
+
+test("volatility compression rejects null and out-of-order ticks and keeps the shared PAPER confidence gate", () => {
+  const strategy = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  assert.deepEqual(
+    [strategy.onTick(null, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).type,
+      strategy.onTick(null, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason],
+    ["HOLD", "invalid-market-input"],
+  );
+  strategy.onTick({ market: "KRW-BTC", price: 100, timestamp: 20_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 19_999 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 }).reason, "stale-or-out-of-order-tick");
+  assert.equal(strategy.onTick({ market: "KRW-BTC", price: 101, timestamp: 20_001 }, { market: "KRW-BTC", prices: [100], positionQuantity: 0, previousTickTimestamp: 20_000, previousTickPrice: 100, previousTickMarket: "KRW-BTC" }).reason, "warming-up");
+  const untrustedHistory = Array.from({ length: 40 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  assert.equal(new VolatilityCompressionBreakoutStrategy(10, 0.7).onTick(
+    { market: "KRW-BTC", price: 200, timestamp: 30_000 },
+    { market: "KRW-BTC", prices: untrustedHistory, positionQuantity: 0 },
+  ).reason, "warming-up", "context prices without timestamps cannot bypass ordered local warm-up");
+
+  const aligned = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  aligned.onTick({ market: "KRW-BTC", price: 100, timestamp: 40_000 }, { market: "KRW-BTC", prices: [], positionQuantity: 0 });
+  assert.equal(aligned.onTick(
+    { market: "KRW-BTC", price: 101, timestamp: 40_002 },
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0 },
+  ).reason, "warming-up", "timestamp-free context cannot bypass V1 warm-up");
+  assert.equal(aligned.onTick(
+    { market: "KRW-ETH", price: 101, timestamp: 40_003 },
+    { market: "KRW-ETH", prices: [100, 101], positionQuantity: 0 },
+  ).reason, "market-history-mismatch", "one strategy instance cannot mix market histories");
+  const restarted = new VolatilityCompressionBreakoutStrategy(10, 0.7);
+  assert.equal(restarted.onTick(
+    { market: "KRW-BTC", price: 101, timestamp: 39_999 },
+    { market: "KRW-BTC", prices: [100], positionQuantity: 0 },
+  ).reason, "warming-up", "after restart V1 starts a new local series and ignores timestamp-free engine history");
+
+  const volatile = Array.from({ length: 21 }, (_, index) => index % 2 === 0 ? 90 : 110);
+  const compressed = Array.from({ length: 10 }, (_, index) => index % 2 === 0 ? 100 : 100.1);
+  const lowConfidence = drive(() => new VolatilityCompressionBreakoutStrategy(10, 0.7), [...volatile, ...compressed, 100, 100.11]).at(-1);
+  assert.deepEqual([lowConfidence.type, lowConfidence.reason], ["HOLD", "confidence-below-paper-action-gate"]);
+});
+
 test("regime gate suppresses entries in forbidden regimes but never exits", () => {
   const alwaysBuy = {
     id: "stub-always-buy",
@@ -219,7 +350,7 @@ test("newcomers re-establish baseline after reset", () => {
     series.forEach((price, index) => engine.onTick({ market: "KRW-BTC", price, timestamp: 1_000 + index }, 0));
     strategy.reset();
     const next = engine.onTick({ market: "KRW-BTC", price: series.at(-1), timestamp: 2_000 }, 0);
-    assert.equal(next.reason, "baseline-established", `${id} did not re-establish baseline after reset`);
+    assert.equal(next.reason, id === "volatility-compression-breakout" ? "warming-up" : "baseline-established", `${id} did not re-establish its safe baseline after reset`);
   }
 });
 

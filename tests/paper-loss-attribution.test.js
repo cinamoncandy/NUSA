@@ -15,6 +15,7 @@ test("each of today's completed sells is attributed to the family that opened th
     fill("BUY", 100, NOW - 5e5, bound("sma-crossover")), fill("SELL", 98, NOW - 4e5),
     fill("BUY", 100, NOW - 3e5), fill("SELL", 97, NOW - 2e5),
     fill("BUY", 100, NOW - 1e5, bound("some-new-family")), fill("SELL", 90, NOW - 5e4),
+    fill("BUY", 100, NOW - 4e4, bound("volatility-compression-breakout")), fill("SELL", 99, NOW - 3e4),
   ];
   const a = attributeTodayLosses(fills, NOW);
   assert.deepEqual(a.byFamily, {
@@ -22,6 +23,7 @@ test("each of today's completed sells is attributed to the family that opened th
     RSI_MEAN_REVERSION: { completedSells: 1, losingSells: 0 },
     UNATTRIBUTED: { completedSells: 1, losingSells: 1 },
     OTHER_FAMILY: { completedSells: 1, losingSells: 1 },
+    VOLATILITY_COMPRESSION_BREAKOUT: { completedSells: 1, losingSells: 1 },
   });
   assert.equal(a.evaluatedAt, NOW);
   assert.doesNotMatch(JSON.stringify(a), /KRW|some-new-family|o\d|f\d/, "no market, raw family id or identifier leaves the module");
