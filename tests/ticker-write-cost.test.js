@@ -4,10 +4,8 @@ const assert = require("node:assert/strict");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
 const { SqliteDatabase } = require("../dist/packages/storage/src/index.js");
 const { SqlitePaperMarketObservationRepository } = require("../dist/packages/storage/src/paperMarketObservationRepository.js");
-const { PaperLearningEventRecorder } = require("../dist/apps/cloud/src/paperLearningObservability.js");
 
 const TABLE = "paper_public_market_observations";
 const inTemp = (run) => { const dir = mkdtempSync(join(tmpdir(), "nusa-ticker-write-")); try { return run(dir); } finally { rmSync(dir, { recursive: true, force: true }); } };
@@ -56,42 +54,8 @@ test("removing one surplus row does not sort the table", () => inTemp((dir) => {
   } finally { db.close(); }
 }));
 
-const event = (i) => ({ cycleId: `c${i}`, stage: "MARKET_DATA", occurredAt: 1_000 + i, market: "KRW-BTC", status: "PASS" });
-
-test("the display history survives a restart, stays capped, and writes only inside its work label", () => inTemp((dir) => {
-  const persistencePath = join(dir, "state.db");
-  let labelled = 0;
-  const writer = new PaperLearningEventRecorder({ persistencePath, maximumEvents: 5, runWrite: (write) => { labelled += 1; write(); } });
-  for (let i = 0; i < 9; i += 1) writer.record(event(i));
-  writer.record(event(8));
-  assert.equal(labelled, 9, "a duplicate is not written again");
-  writer.close();
-  const db = new DatabaseSync(persistencePath);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM paper_learning_observability_events").get().n, 5);
-  db.close();
-  const restarted = new PaperLearningEventRecorder({ persistencePath, maximumEvents: 5 });
-  assert.deepEqual(restarted.replay().map((item) => item.cycleId), ["c4", "c5", "c6", "c7", "c8"]);
-  restarted.close();
-}));
-
-test("a refused display write leaves no open transaction and recording continues", () => inTemp((dir) => {
-  const persistencePath = join(dir, "state.db");
-  const recorder = new PaperLearningEventRecorder({ persistencePath });
-  recorder.record(event(1));
-  const other = new DatabaseSync(persistencePath);
-  other.exec("CREATE TRIGGER refuse BEFORE INSERT ON paper_learning_observability_events BEGIN SELECT RAISE(ABORT, 'refused'); END");
-  recorder.record(event(2));
-  other.exec("DROP TRIGGER refuse");
-  recorder.record(event(3));
-  assert.deepEqual(recorder.replay().map((item) => item.cycleId), ["c1", "c2", "c3"], "memory keeps every event");
-  assert.deepEqual(other.prepare("SELECT occurred_at AS at FROM paper_learning_observability_events ORDER BY occurred_at").all().map((row) => row.at), [1_001, 1_003]);
-  other.close();
-  recorder.close();
-}));
-
 test("the synchronous writes of every ticker run inside a work label in the runtime", () => {
   const source = readFileSync(join(__dirname, "..", "apps/cloud/src/runtime.ts"), "utf8");
   assert.match(source, /withSynchronousWork\("MARKET_OBSERVATION_WRITE", \(\) => paperMarketObservationRepository\?\.append\(/);
-  assert.match(source, /withSynchronousWork\("PAPER_LEARNING_WRITE", write\)/);
   assert.match(source, /withSynchronousWork\("DASHBOARD_HYDRATE", \(\) => dashboardHydrator\.hydrate\(effectiveProvider, next\)\)/);
 });

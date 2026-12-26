@@ -569,7 +569,7 @@ export function startCloudRuntime(
   const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const paperLearningRecorder = new PaperLearningEventRecorder(
     durableRepository instanceof SqliteCloudDashboardSnapshotRepository
-      ? { persistencePath: config.cloudStateDbPath, runWrite: (write) => workTracker.withSynchronousWork("PAPER_LEARNING_WRITE", write) }
+      ? { persistencePath: config.cloudStateDbPath }
       : {}
   );
   const realReadOnlyEventRecorder = new RealReadOnlyEventRecorder(

@@ -59,9 +59,8 @@ export const EVENT_LOOP_WORK_NAMES = [
   // updating the in-memory store and counting signal candidates). Without this label a stall caused by the option would be counted as UNATTRIBUTED.
   "MARKET_STRUCTURE_INGEST",
   // Added 2026-12-27: the synchronous writes of every accepted ticker, which ran without a label. 175 of 209 stalls in the 2026-12-26 reading were
-  // UNATTRIBUTED; these say whether they are the durable market observation, the display-only PAPER learning history or the dashboard hydration.
+  // UNATTRIBUTED; these say whether they are the durable market observation or the dashboard hydration.
   "MARKET_OBSERVATION_WRITE",
-  "PAPER_LEARNING_WRITE",
   "DASHBOARD_HYDRATE",
 ] as const;
 export const EVENT_LOOP_STALL_WORK_NAMES = [...EVENT_LOOP_WORK_NAMES, "UNATTRIBUTED"] as const;
@@ -132,7 +131,6 @@ export function createEventLoopWorkTracker(now: () => number = () => performance
     OBSERVATION_WRITE: 0,
     MARKET_STRUCTURE_INGEST: 0,
     MARKET_OBSERVATION_WRITE: 0,
-    PAPER_LEARNING_WRITE: 0,
     DASHBOARD_HYDRATE: 0,
   };
 
@@ -285,7 +283,6 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     OBSERVATION_WRITE: 0,
     MARKET_STRUCTURE_INGEST: 0,
     MARKET_OBSERVATION_WRITE: 0,
-    PAPER_LEARNING_WRITE: 0,
     DASHBOARD_HYDRATE: 0,
     UNATTRIBUTED: 0,
   };
@@ -311,7 +308,6 @@ export function createEventLoopStallMonitor(options: EventLoopStallMonitorOption
     OBSERVATION_WRITE: 0,
     MARKET_STRUCTURE_INGEST: 0,
     MARKET_OBSERVATION_WRITE: 0,
-    PAPER_LEARNING_WRITE: 0,
     DASHBOARD_HYDRATE: 0,
     IDLE: 0,
   };

@@ -12,14 +12,13 @@ evidence:
     - part of the unattributed stalls is the observation write reading and sorting the whole table under disk pressure; not proven, the new labels will show it. The learning history is not a cause of that reading because the host was COLLECT_ONLY and wrote none
 scope:
   - packages/storage/src/paperMarketObservationRepository.ts retention query only
-  - apps/cloud/src/paperLearningObservability.ts durable write only
-  - apps/cloud/src/eventLoopStallMonitor.ts three labels, apps/cloud/src/runtime.ts label use
+  - apps/cloud/src/eventLoopStallMonitor.ts two labels, apps/cloud/src/runtime.ts label use
   - tests, and an explicit tap reporter in tests/nusa-control-cp11-mutations.test.js that failed on Node 24 Linux
 change:
   - the surplus rows are found by an index walk per market and merged; the kept rows are identical, a backlog over 256 rows still uses the full pass
-  - the display history commits insert and prune together with synchronous NORMAL; a power loss can lose its last few display rows
+  - not changed, apps/cloud/src/paperLearningObservability.ts is the pinned source of the REVIEW qualification record; its write cost (5220 to 68 syncs in a local trial) needs a change with requalification by its owner
 verification:
-  - after the change append 1.99 ms and 68 syncs in the same measurements; 60 randomised retention rounds equal the old rule; full compiled and tests suites on Node 24, validate:full, eslint
+  - after the change append 1.99 ms in the same measurement; 60 randomised retention rounds equal the old rule; full compiled and tests suites on Node 24, validate:full, eslint
 prediction:
   - after a host release the next diagnose shows fewer UNATTRIBUTED stalls and names the ticker writes that remain
 host_release: needed for effect; owner decision, not requested here
