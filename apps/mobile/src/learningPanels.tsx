@@ -13,8 +13,8 @@ const rowColor = (kind: "GAIN" | "LOSS" | "COST" | "RESULT", bp: number): string
   kind === "RESULT" ? (bp < 0 ? calmColors.attention : calmColors.text) : kind === "GAIN" ? calmColors.text : calmColors.muted;
 
 /** Registered studies: a vertical line, one dot per study, the next verdict highlighted. Dates are the frozen designs' verdict times. */
-export function StudyTimeline({ nowMs, orderBookStudy, studySchedule }: { readonly nowMs: number; /** Server heartbeat orderBookStudy (display only); untrusted, null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only); untrusted, null when absent. */ readonly studySchedule?: unknown }) {
-  const rows = buildStudyTimeline(nowMs, parseStudySchedule(studySchedule) ?? undefined, orderBookStudy);
+export function StudyTimeline({ nowMs, orderBookStudy, studySchedule, serverSeen = true }: { readonly nowMs: number; /** False when no server heartbeat was received. */ readonly serverSeen?: boolean; /** Server heartbeat orderBookStudy (display only); untrusted, null when absent. */ readonly orderBookStudy?: unknown; /** Server heartbeat studySchedule (display only); untrusted, null when absent. */ readonly studySchedule?: unknown }) {
+  const rows = buildStudyTimeline(nowMs, parseStudySchedule(studySchedule) ?? undefined, orderBookStudy, serverSeen);
   const [width, setWidth] = React.useState(0);
   const nextIndex = rows.findIndex((r) => r.next);
   return <View style={styles.block} testID="learning-studies" accessibilityLabel={rows.map((r) => `${r.id} ${r.dateLabel} ${r.status}`).join(". ")}>

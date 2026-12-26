@@ -1,0 +1,26 @@
+schema_version: 1
+id: WO-UI-20261227-LAB-HONEST-DISCONNECTED
+title: "Lab: say what is known without a server, and plain Korean for the connection card and state words"
+status: READY_FOR_REVIEW
+owner_request: 다른 탭 점검 목록의 1~5번을 고쳐서 새 Draft PR로 올린다 (2026-12-27)
+evidence:
+  measured:
+    - emulator frame with no server connection shows 모의투자 연계가 돌고 있어요 and 최근 평가 결론이 있어요 from records kept on the phone (LOCAL_FALLBACK)
+    - the same frame says 서버가 결과를 아직 안 보냈어요 for three studies although no heartbeat was received
+    - S2~S4 and S5 have no result source in the app, but the row says 결과를 확인하세요
+  hypothesis:
+    - none
+scope:
+  - apps/mobile/App.tsx, learningScreenModel.ts, learningPanelsModel.ts, learningPanels.tsx, learningView.tsx, fieldHeader.tsx, paperLearningMonitorView.tsx, new fieldWords.ts
+  - tests that pinned the replaced text, and new tests
+change:
+  - phone-only records and an empty projection get their own headline; a halt, an error and the collect-only pause still come first
+  - a past study says the result needs a connection when no heartbeat arrived, and that the app has no registered result when there is no source
+  - the connection card is one sentence and a button; state words in the read-only headers are Korean while the model codes stay
+verification:
+  - tsc root and mobile, lint-mobile, eslint, mobile tests; Android frames come from the CI workflow; no device check
+prediction:
+  - the disconnected Lab no longer claims anything about the server
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only, no strategy, Risk, order, authority, study or server change

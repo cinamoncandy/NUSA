@@ -91,6 +91,6 @@ test("App and the learning view pass the served schedule from the heartbeat to t
   assert.equal((read("apps/mobile/App.tsx").match(/studySchedule=\{snapshot\?\.operations\.heartbeat\?\.studySchedule \?\? null\}/g) || []).length, 2, "both render sites");
   const view = read("apps/mobile/src/learningView.tsx");
   assert.match(view, /const \{[^}]*\bstudySchedule\b[^}]*\.\.\.monitorProps\s*\} = props;/s, "studySchedule must be removed before monitorProps is spread into the legacy monitor");
-  assert.match(view, /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} \/>/);
+  assert.match(view, /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} serverSeen=\{serverSeen\} \/>/);
   assert.match(read("apps/mobile/src/learningPanels.tsx"), /parseStudySchedule\(studySchedule\) \?\? undefined/);
 });
