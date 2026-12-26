@@ -1,10 +1,17 @@
 current_risk_comparison_order_20261222:
   work_order: WO-CORE-20261222-RISK-LOSS-COMPARISON-ORDER
   issue: 2575
-  status: EXACT_HEAD_CI_PASS_PENDING_INDEPENDENT_REVIEW
+  status: COMPLETED
   branch: codex/issue-2575-lifecycle-check
   base_sha: 71a6112b9ef59f3a2176850c988812ca4074f957
   finding: "Distinct completed sells with identical timestamps were ordered by opaque orderId, so the offline loss-limit comparison invented execution order and could change streak outcomes."
   validation: "Focused comparison tests PASS 6/6 via isolated transpilation; targeted strict TypeScript compile PASS; preflight components PASS. Exact-head CI 50970931203, Actual PAPER metadata 50970931248, and four companion safety workflows all succeeded on 5ddf201604c2222e216ce7ccebbc3c3d13f7a486."
-  next: "PR #3706 remains Draft pending OWNER-designated independent review; do not interpret censored limit 4/5 output as evidence."
+  completion_evidence:
+    pull_request: 3706
+    implementation_head: 5ddf201604c2222e216ce7ccebbc3c3d13f7a486
+    merge_commit: 42019bc454bf7c43f75c64f440ee26412aa9f27e
+    independent_review: "APPROVED by gatinurshalisa-tech on 2026-12-22T06:38:09Z"
+    exact_head_ci: 50970931203
+    companion_runs: [50970931248, 50970931265, 50970931273, 50970931155, 50970931167]
+  next: "The fail-closed same-time ordering fix is merged. Issue #2575's empirical limits 3/4/5 comparison remains blocked until authorized uncensored per-fill data with cost assumptions is provided; do not treat censored limit-4/5 results as evidence."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
