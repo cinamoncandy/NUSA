@@ -282,7 +282,7 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Heads move; re-read before quoting (read 2026-12-26 22:20 KST). PR 3730 (owner MAIN/Codex) head b3838116: CI success and an independent approval on this head at 22:09 (a review is not a release approval); merged no; Audit/Release held by MAIN; applied to host no (host runbook draft awaits MAIN; rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    guidance: "Read 2026-12-27 00:07 KST; re-read before quoting. PR 3730 (owner MAIN/Codex) MERGED 2026-12-26 23:39 KST by the release app: head b3838116 (CI success, independent approval; a review is not a release approval), merge commit cf9e7a86. Applied to host: unverified (no host release or diagnose run since the merge). Last seen before it: controlState FAULTED/TABLES_MISSING on release 95d8a85e (run 51870816165, 12-26 09:27). Synthetic tests only. Next action: MAIN confirms host procedure, backup and rollback; owner approves any host change."
     evidence: []
   - id: oft-implementation-pr-3725-state
     kind: LESSON
@@ -290,7 +290,7 @@ entries:
     origin: MANUAL
     tags: [oft, research, handoff, ci]
     trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
-    guidance: "Re-read before quoting (read 2026-12-26 18:30 KST). PR 3725 (FLOW; Draft or Ready toggles): head 4d1e751a, SELL depth gate added, CI fails on 4 jobs (no pin was loosened). PR 3738 (draft, stacked on 3725, head f852d4e4, 17:07): exit contract on 1-minute closes with FLAT or OPEN context, stop, 2R target, 12 minute exit, entry context saved on the fill; it uses the average entry price (the partial fill basis is aggregate). No CI ran and no tests were run by the author. Open: both need main merged and requalification (SUB). Next action: FLOW rebases and runs CI, SUB requalifies."
+    guidance: "Read 2026-12-27 00:07 KST; heads move. PR 3725 (FLOW, draft) head 4d1e751a: SELL depth gate, CI fails on 4 jobs (test, coverage-core-0, 2, 3; no pin was loosened), no review. PR 3738 (FLOW, draft, stacked on 3725) head 89d05a69: exit contract, no CI ran, no review. PR 3740 (Core, draft) head 5b605a0b: entry and exit evidence, CI success, no review. Open: 3740 blockers, evidence wiring, one shared type, requalification. Next action: Core fixes 3740, FLOW rebases 3725 then 3738 and runs CI, SUB requalifies."
     evidence: []
   - id: oft-pilot-approval-layers
     kind: LESSON
@@ -298,7 +298,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, approval, live-readiness]
     trigger: "Showing OFT pilot status or anything that implies PAPER or LIVE readiness"
-    guidance: "Eight layers, never merged: code, CI, independent review, merge, host apply, PAPER observation, economics (out-of-sample net of cost), LIVE approval. OFT read 2026-12-26: code draft BUY only (3725); CI fail; review none; merge no; host runs 95d8a85e without it; PAPER: general runtime and restart check passed (FLOW, 0 orders, 0 fills), no OFT order or fill; economics BLOCKED/INSUFFICIENT; LIVE not requested (liveAuthority NONE, owner decision; open gates in docs/LIVE_READINESS_RUNBOOK.md and docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Box range and extra indicator screens are out of pilot scope."
+    guidance: "Eight layers, never merged: code, CI, independent review, merge, host apply, PAPER observation, economics (out-of-sample net of cost), LIVE approval. OFT read 2026-12-27 00:07 KST: code drafts 3740, 3725, 3738; CI pass, fail, not run; review none; merge no; host apply no evidence (last seen 95d8a85e, which lacks them); PAPER observation: no OFT order or fill evidence; economics BLOCKED/INSUFFICIENT; LIVE not requested (liveAuthority NONE, owner decision; docs/LIVE_READINESS_RUNBOOK.md, docs/NUSA_PASS_TO_PERMIT_2026-11-25.md). Box range and extra screens are out of pilot scope."
     evidence: []
   - id: release-chain-dispatch-requirements
     kind: LESSON
@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 22:34 KST, main 7eb792b5. Core path: SUB conditionally supports order 3740, 3725, 3738 (comment on 3725); Core agreement not seen. 3740 (Core, head 5b605a0b, CI pass) has two open SUB blockers: 12 minute exit fires one minute early (reproduced), unregistered confidence score behind the 0.55 gate. Local combine: 3740+3725 compiles, 2 boundary tests fail; 3740+3738 has 2 type errors, 4 fail; all fail closed. 3730 approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-27 00:07 KST, main cf9e7a86. Core path: 3740, 3725, 3738 in that order (SUB: conditional; Core agreement not seen). 3740 head 5b605a0b has two open SUB blockers: 12 minute exit fires 1 minute early (reproduced; expected 10:13Z), unregistered score at the 0.55 gate. Combined at main 7eb792b5: 3740+3725 2 tests fail; 3740+3738 2 type errors, 4 fail; all fail closed. 3730 merged, host apply unverified. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON

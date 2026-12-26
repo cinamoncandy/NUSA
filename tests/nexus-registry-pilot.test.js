@@ -23,7 +23,8 @@ test("the control recovery and OFT implementation records name owner, head and n
   assert.match(control.guidance, /head [0-9a-f]{8}/, "names the exact head it was read at");
   assert.match(control.guidance, /MAIN\/Codex/);
   assert.match(control.guidance, /review is not a release approval/);
-  assert.match(control.guidance, /applied to host no/);
+  // merged code is not an applied server: this stays unverified until a host run after the merge is read
+  assert.match(control.guidance, /Applied to host: unverified/);
   const oft = entry("oft-implementation-pr-3725-state");
   assert.match(oft.guidance, /head [0-9a-f]{8}/, "names the exact head it was read at");
   assert.match(oft.guidance, /FLOW/);
