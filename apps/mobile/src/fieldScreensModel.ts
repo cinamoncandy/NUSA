@@ -3,6 +3,7 @@
  * Intelligence Field. Pure projections of canonical read-only state: no authority, no
  * synthetic values, and uncertainty always renders as a non-green tone.
  */
+import { knownPaperPerformance, UNKNOWN_VALUE } from "./paperPerformanceKnown";
 import type { FieldPose, FieldSubsystem, FieldTone } from "./intelligenceFieldModel";
 import type { PaperLearningScreenState } from "./paperLearningScreen";
 import type { LiveReadinessObservabilitySnapshot } from "../../../packages/contracts/src/liveReadinessObservability";
@@ -21,9 +22,11 @@ const count = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.trun
 
 export function buildPaperFieldHeader(paper: PaperLearningScreenState): FieldHeaderModel {
   const perf = paper.performance;
+  // No account event was received: the cycle counts are unknown, not 0.
+  const known = knownPaperPerformance(paper);
   const facts = Object.freeze([
-    { label: "사이클", value: count(perf.completedCycles) },
-    { label: "체결 사이클", value: count(perf.filledCycles) },
+    { label: "사이클", value: known.completedCycles == null ? UNKNOWN_VALUE : count(known.completedCycles) },
+    { label: "체결 사이클", value: known.filledCycles == null ? UNKNOWN_VALUE : count(known.filledCycles) },
     { label: "데이터", value: paper.dataSource === "SERVER_STREAM" ? "서버" : paper.dataSource === "LOCAL_FALLBACK" ? "기기" : "확인 필요" },
   ]);
   const base = { eyebrow: "PAPER", facts } as const;

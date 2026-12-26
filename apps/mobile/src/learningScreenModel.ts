@@ -1,4 +1,5 @@
 import type { PaperLearningScreenState } from "./paperLearningScreen";
+import { knownPaperPerformance, UNKNOWN_VALUE } from "./paperPerformanceKnown";
 import { calmDeltaTone, type CalmTone } from "./uiKitModel";
 
 /**
@@ -77,13 +78,13 @@ export function buildLearningScreen(state: PaperLearningScreenState, options: Le
     : state.halt != null ? "멈춘 이유는 아래 자세히 보기에 있어요"
     : state.latestEvidence?.outcome == null ? "아직 평가 결론은 없어요" : "최근 평가 결론이 있어요";
   const narrowest = riskBlocked ? `가장 좁아지는 곳: 안전 (${state.latestRisk!.reason})` : null;
-  const p = state.performance;
+  const p = knownPaperPerformance(state);
   const rows: LearningRow[] = connected ? [
-    { label: "실현 손익", value: money(p.realizedPnL), tone: calmDeltaTone(p.realizedPnL) },
-    { label: "수수료", value: `₩${Math.round(p.fees).toLocaleString("ko-KR")}`, tone: "NORMAL" },
-    { label: "체결된 사이클", value: `${p.filledCycles} / ${p.completedCycles}`, tone: "NORMAL" },
+    { label: "실현 손익", value: p.realizedPnL == null ? UNKNOWN_VALUE : money(p.realizedPnL), tone: p.realizedPnL == null ? "MUTED" : calmDeltaTone(p.realizedPnL) },
+    { label: "수수료", value: p.fees == null ? UNKNOWN_VALUE : `₩${Math.round(p.fees).toLocaleString("ko-KR")}`, tone: "NORMAL" },
+    { label: "체결된 사이클", value: p.filledCycles == null || p.completedCycles == null ? UNKNOWN_VALUE : `${p.filledCycles} / ${p.completedCycles}`, tone: "NORMAL" },
     { label: "승률", value: p.winRate == null ? "—" : `${Math.round(p.winRate * 100)}%`, tone: "NORMAL" },
-    { label: "최대 낙폭", value: `${(p.maxDrawdown * 100).toFixed(1)}%`, tone: p.maxDrawdown > 0 ? "LOSS" : "MUTED" },
+    { label: "최대 낙폭", value: p.maxDrawdown == null ? UNKNOWN_VALUE : `${(p.maxDrawdown * 100).toFixed(1)}%`, tone: p.maxDrawdown != null && p.maxDrawdown > 0 ? "LOSS" : "MUTED" },
   ] : [];
   const periodLabel = connected ? (resultPeriodLabel(state) ?? "측정 기간을 알 수 없어요 · 0은 기록이 없다는 뜻일 수 있어요") : null;
   return Object.freeze({ tone, headline, sub, steps: Object.freeze(steps), narrowest, periodLabel, rows: Object.freeze(rows) });

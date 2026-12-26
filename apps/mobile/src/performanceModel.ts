@@ -5,7 +5,7 @@
 export interface PerformanceInput {
   readonly realizedPnL: number; readonly unrealizedPnL: number; readonly fees: number; readonly turnover: number;
   readonly completedCycles: number; readonly filledCycles: number;
-  readonly winRate: number | null; readonly expectancy: number | null; readonly maxDrawdown: number;
+  readonly winRate: number | null; readonly expectancy: number | null; /** A ratio of the peak account value (0.05 = 5%), not an amount in KRW. */ readonly maxDrawdown: number;
 }
 export interface PerformanceRow { readonly label: string; readonly value: string; readonly tone: "neutral" | "pos" | "neg" }
 export type HourDotState = "up" | "down" | "flat" | "empty";
@@ -24,7 +24,7 @@ export function buildPerformanceScreen(performance: PerformanceInput, serverSour
     { label: "평가 손익", value: won(performance.unrealizedPnL), tone: tone(performance.unrealizedPnL) },
     { label: "승률", value: performance.winRate == null ? "아직 없음" : `${Math.round(performance.winRate * 100)}%`, tone: "neutral" },
     { label: "거래당 기대값", value: performance.expectancy == null ? "아직 없음" : won(performance.expectancy), tone: performance.expectancy == null ? "neutral" : tone(performance.expectancy) },
-    { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−₩${Math.abs(Math.round(performance.maxDrawdown)).toLocaleString("ko-KR")}`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
+    { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−${(Math.abs(performance.maxDrawdown) * 100).toFixed(2)}%`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
     { label: "수수료", value: plain(performance.fees), tone: "neutral" },
     { label: "거래 대금", value: plain(performance.turnover), tone: "neutral" },
     { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },

@@ -11,11 +11,12 @@ const compiled = ts.transpileModule(fs.readFileSync(sourcePath, "utf8"), {
   fileName: sourcePath,
 }).outputText;
 const shim = { exports: {} };
-new Function("module", "exports", "require", compiled)(shim, shim.exports, require);
+const compiledRequire = (id) => id === "./paperPerformanceKnown" ? require("../dist/apps/mobile/src/paperPerformanceKnown.js") : require(id);
+new Function("module", "exports", "require", compiled)(shim, shim.exports, compiledRequire);
 const { buildPaperFieldHeader, buildLiveFieldHeader, fieldHeaderPose } = shim.exports;
 
 const perf = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 12, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
-const paper = (overrides = {}) => ({ status: "RUNNING", dataSource: "SERVER_STREAM", performance: perf, ...overrides });
+const paper = (overrides = {}) => ({ status: "RUNNING", dataSource: "SERVER_STREAM", performance: perf, latestAccount: { equity: 1, cash: 1, realizedPnL: 0, unrealizedPnL: 0 }, timeline: [], ...overrides });
 const safety = { killSwitchActive: false, staleMarketData: false, reconciliationMismatch: false, exchangeError: false, abnormalBalanceDrift: false, riskBudgetBreached: false, strategyInvalidated: false, latencyOrSlippageBreached: false };
 const live = (overrides = {}) => ({ status: "NOT_READY", blockers: ["a", "b"], liveAuthority: "NONE", runtimeSafety: safety, ...overrides });
 
@@ -27,6 +28,8 @@ test("PAPER header fails closed and never reads green without a verified source"
   const idle = buildPaperFieldHeader(paper());
   assert.match(idle.headline, /체결이 없습니다/);
   assert.equal(idle.facts.find((f) => f.label === "체결 사이클").value, "0");
+  const unmeasured = buildPaperFieldHeader(paper({ dataSource: "UNAVAILABLE", latestAccount: null }));
+  for (const label of ["사이클", "체결 사이클"]) assert.equal(unmeasured.facts.find((f) => f.label === label).value, "알 수 없음", "no account event: not a measured 0");
   for (const source of ["PROJECTION_ABSENT", "PROJECTION_EMPTY", "LOCAL_FALLBACK"]) assert.equal(buildPaperFieldHeader(paper({ dataSource: source })).tone, "amber");
   assert.equal(buildPaperFieldHeader(paper({ performance: { ...perf, filledCycles: 3 } })).headline, "PAPER 실행 중");
 });

@@ -11,7 +11,7 @@ const shim = { exports: {} };
 new Function("module", "exports", "require", compiled)(shim, shim.exports, require);
 const { buildPerformanceScreen } = shim.exports;
 
-const perf = (over = {}) => ({ realizedPnL: -40, unrealizedPnL: 11, fees: 38, turnover: 80000, completedCycles: 1200, filledCycles: 8, winRate: 0.375, expectancy: -5, maxDrawdown: 61, ...over });
+const perf = (over = {}) => ({ realizedPnL: -40, unrealizedPnL: 11, fees: 38, turnover: 80000, completedCycles: 1200, filledCycles: 8, winRate: 0.375, expectancy: -5, maxDrawdown: 0.061, ...over });
 
 test("performance is shown only for a server-sourced projection", () => {
   const off = buildPerformanceScreen(perf(), false);
@@ -25,7 +25,7 @@ test("rows read in plain Korean with signed won and honest empties", () => {
   assert.equal(row("총 손익").value, "−₩29");
   assert.equal(row("총 손익").tone, "neg");
   assert.equal(row("승률").value, "38%");
-  assert.equal(row("최대 낙폭").value, "−₩61");
+  assert.equal(row("최대 낙폭").value, "−6.10%", "the drawdown is a ratio of the peak, not an amount in KRW");
   assert.equal(row("체결 사이클 / 전체").value, "8 / 1,200");
   const empty = buildPerformanceScreen(perf({ winRate: null, expectancy: null, filledCycles: 0, maxDrawdown: 0 }), true);
   assert.equal(empty.rows.find((r) => r.label === "승률").value, "아직 없음");
