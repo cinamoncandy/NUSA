@@ -4,10 +4,10 @@ current_oft_paper_core_contract_20261226:
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
   pull_request: 3740
-  implementation_head: 4c7719a86cedcb32499c8634bbaa95bb7e4fd818
-  local_validation: "AFTER_MAIN_REBASE_AND_TWO_SUB_FINDINGS: strict TypeScript PASS; focused execution/contract/requalification suites 51/51 PASS; git diff --check PASS."
-  exact_head_ci: PENDING_AFTER_CONFIDENCE_GATE_FIX
-  independent_review: PENDING_AFTER_CONFIDENCE_GATE_FIX
+  implementation_head: 1fd875117cfaf225a71b52c95f9443f7993ea4b8
+  local_validation: "EXACT_BOUNDARY_REGRESSION: pnpm exec tsc -p tsconfig.json PASS; seven focused execution/contract/requalification suites 51/51 PASS; pnpm run preflight PASS; git diff --check PASS."
+  exact_head_ci: PENDING_AFTER_EXACT_BOUNDARY_REGRESSION
+  independent_review: PENDING_FRESH_REVIEW_ON_UPDATED_HEAD
   runtime_data_access: NONE
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
-  next: "Push the confidence-gate fix and verify fresh exact-head CI and non-author review. Do not merge before canonical merge order agreement. FLOW supplies completed-minute bars and canonical account restore context; qualification pins remain unchanged."
+  next: "Push the explicit exact-boundary regression and evidence update, then require exact-head CI and fresh non-author review. Preserve the independent PAPER adapter confidence/requalification gate and qualification pins. FLOW owns runtime bar/context/evidence wiring; no runtime order or profitability claim. Keep Draft and do not merge before canonical PR merge order agreement."
