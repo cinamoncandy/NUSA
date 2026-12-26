@@ -4,7 +4,7 @@ current_paper_account_return_series_20261226:
   branch: codex/wo-2009-account-return-series-20261226
   pull_request: 3737
   base_sha: 947e74c6fa5055eb9daeaeb56d0057d1ece15508
-  implementation_head: 23fda147c9a0d72b49b3aa7b56d14f553763db8d
+  implementation_head: 4a31bfdf02449f36fade763efcaa3daa11a7d809
   local_validation: "Targeted strict TypeScript PASS; synthetic series/persistence/migration/retirement tests 18/18 PASS; storage/accounting regressions 46/46 PASS; direct preflight components, architecture, safety, AI-zero-authority, AIPOS YAML/drift/provenance and diff-check PASS. The pnpm wrapper could not create its fixed home store in this environment; component scripts ran directly."
   exact_head_ci: PENDING
   independent_review: REQUESTED_gatinurshalisa-tech
