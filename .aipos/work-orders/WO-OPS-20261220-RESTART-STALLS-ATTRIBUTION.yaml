@@ -1,0 +1,15 @@
+schema_version: 1
+id: WO-OPS-20261220-RESTART-STALLS-ATTRIBUTION
+title: "Restart-stall case: the remaining stalls are host disk waits, not code"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directives: 24 h stable-operation evidence and attribution of stalls; investigate the backup stalls; no unmeasured claims."
+evidence:
+  measured: "Diagnose run 50644854323 (26 hour stall summary, after PR 3660) of the host journal: 97 stalls, 91 I/O backed (I/O wait at least half the stall) with CPU not running, 5 not backed, 1 unknown; 0 CPU computing. Sizes: 65 of 1-2 s, 31 of 2-5 s, 1 of 5 s or more. By label: 91 UNATTRIBUTED, 6 OBSERVATION_WRITE. By 10 minutes (UTC): 14:30 on 12-19 23, 14:40 62, 14:50 1, then 08:00 2, 11:10 1, 11:50 8. The 86 at 14:30 to 14:50 on 12-19 are the release backup of 09a4d033 (longest 6.8 s, 5.4 s of it I/O wait; the 12-18 backup had 76 stalls, longest 3.2 s). The process that has run since 14:57:26 UTC on 12-19 had 12 stalls (the earlier one at start, 2 at 08:00, 1 at 11:10, 8 at 11:50), longest 3.47 s with 3.2 s I/O wait and 191 ms CPU."
+  conclusion: "The remaining stalls are disk waits of the host, not code: CPU was not running during them. The code fixes (PR 3628) removed the CPU bound restart burst. The orderbook and tick retention queries were benchmarked at 110 ms for a 2,000,000 row market and do not explain them."
+  not_known: "What caused the disk waits at 08:00, 11:10 and 11:50 UTC (no scheduled job of ours matches; host or provider side is possible), and whether a lower backup cap reduces the backup stalls. The 16 MiB/s read and write cap (cgroup IOReadBandwidthMax and IOWriteBandwidthMax, nice 19) did not keep the event loop clear in the last two releases."
+scope:
+  - .aipos/nexus/registry.yaml
+  - apps/mobile/src/improvementCases.generated.ts
+change: "Case followUp replaced by the attribution above (400 character limit); mobile export regenerated. independentVerification stays PENDING."
+proposal: "At the next owner-run release lower the backup cap from 16 to 8 MiB/s (constant BACKUP_IO_BANDWIDTH_BYTES_PER_SECOND in deploy/oracle/nusa-release-step.sh, helper reinstall by the owner) and compare that backup with the two measured ones: stall count, longest stall and I/O share. Backup time roughly doubles (about 14 to 18 minutes now). Not changed here; it is an owner-run host change."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Records only."
