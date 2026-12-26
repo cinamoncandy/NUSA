@@ -282,7 +282,7 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Re-read heads before quoting (read 2026-12-26 01:46 UTC). PR 3730 (owner MAIN/Codex) was updated to head d93ffb77 at 01:25: CI success on that head; the approvals on the old head 483c45fa were dismissed, so an independent approval of the new head is pending (a review is not a release approval); mergeable blocked; merged no; Audit/Release held by MAIN; applied to host no (needs host runbook, rollback, backup SHA-256, owner approval). Host controlState still FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    guidance: "Heads move; re-read before quoting (read 2026-12-26 02:45 UTC). PR 3730 (owner MAIN/Codex) head 19ede966 after hardening commits (verified-history injection guard, 02:26); CI in progress on it; approvals on old head 483c45fa were dismissed so a new independent approval is pending (a review is not a release approval); mergeable blocked; merged no; Audit/Release held by MAIN; applied to host no (host runbook, rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only."
     evidence: []
   - id: oft-implementation-pr-3725-state
     kind: LESSON
@@ -290,7 +290,7 @@ entries:
     origin: MANUAL
     tags: [oft, research, handoff, ci]
     trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
-    guidance: "Re-read the head before quoting (read 2026-12-26). PR 3725 (FLOW, flow/oft-pullback, draft HOLD) head 748f1569, behind main, last push 2026-12-24. Code: BUY path only. CI fail (core shards 0,2,3: pinned qualification hashes; no pin was loosened). SUB verdict: REQUALIFICATION_REQUIRED, economics BLOCKED (PR comment 2026-12-25). FLOW review: no SELL decision exists and the SELL gate is conditioned on BUY, so an exit could use a modeled fill. QUANT exit proposal 2026-12-25 is design input only. Next action: QUANT freezes exit, FLOW adds SELL gate, SUB requalifies."
+    guidance: "Re-read the head before quoting (read 2026-12-26). PR 3725 (FLOW, flow/oft-pullback, draft HOLD) head 748f1569, behind main, no code push since 2026-12-24. Code: BUY path only. CI fail = three qualification pin checks (execution boundary source a57a24ba vs pinned b62e4751, module10XS, baseline digest); no pin was loosened. SUB: REQUALIFICATION_REQUIRED, economics BLOCKED. FLOW: no SELL decision and the SELL gate is BUY-only, so an exit could use a modeled fill. QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW adds SELL gate, SUB requalifies both code identities."
     evidence: []
   - id: oft-pilot-approval-layers
     kind: LESSON
