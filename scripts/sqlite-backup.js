@@ -11,7 +11,7 @@ const stamp = now.toISOString().replaceAll(/[:.]/g, "-");
 const daily = path.join(destination, `daily-cloud-state-${stamp}.db`);
 const weekly = path.join(destination, `weekly-cloud-state-${stamp}.db`);
 const sqlString = (value) => `'${value.replaceAll("'", "''")}'`;
-const DAILY_RETENTION = 2;
+const DAILY_RETENTION = 1;
 const WEEKLY_RETENTION = 1;
 const BACKUP_STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/;
 const SHA256_SIDECAR_RE = /^([a-f0-9]{64})  ([^\n]+)\n$/;
