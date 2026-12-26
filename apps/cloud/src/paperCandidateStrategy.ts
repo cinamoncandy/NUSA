@@ -306,7 +306,10 @@ export function evaluatePaperCandidateStrategy(
   if (spec.familyId === RSI_FAMILY) return evaluateRsi(spec, prices, now);
   if (spec.familyId === DONCHIAN_FAMILY) return evaluateDonchian(spec, prices, now);
   if (spec.familyId === SURGE_PULLBACK_FAMILY) {
-    if (positionContext?.status === "FLAT") return evaluateSurgePullback(spec, prices, now);
+    if (positionContext?.status === "FLAT") {
+      if (minuteCloses == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED" });
+      return evaluateSurgePullback(spec, minuteCloses, now);
+    }
     if (positionContext?.status === "OPEN") {
       if (minuteCloses == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED" });
       return evaluateSurgePullbackExit(minuteCloses, now, positionContext);
