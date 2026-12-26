@@ -183,7 +183,7 @@ test("malformed timestamp cannot displace a verified backup", () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("unverified newer snapshot cannot displace a verified recovery point", () => {
+test("unverified snapshot is preserved without changing one-daily retention", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nusa-sqlite-backup-unverified-"));
   const source = makeSource(root);
   const destination = path.join(root, "backups");
@@ -202,9 +202,11 @@ test("unverified newer snapshot cannot displace a verified recovery point", () =
 
   const result = runBackup(source, destination, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(fs.existsSync(path.join(destination, verified)), "verified prior recovery point must remain");
-  assert.ok(fs.existsSync(path.join(destination, `${verified}.sha256`)), "verified sidecar must remain");
-  assert.ok(fs.existsSync(path.join(destination, interrupted)), "unverified artifact is preserved but cannot compete for retention");
+  const payload = JSON.parse(result.stdout);
+  assert.ok(fs.existsSync(payload.output), "new verified snapshot must remain");
+  assert.ok(fs.existsSync(`${payload.output}.sha256`), "new verified snapshot sidecar must remain");
+  assert.equal(fs.existsSync(path.join(destination, verified)), false, "the older daily bucket falls outside one-daily retention");
+  assert.ok(fs.existsSync(path.join(destination, interrupted)), "unverified artifact remains fail-closed and does not compete for retention");
 
   fs.rmSync(root, { recursive: true, force: true });
 });
