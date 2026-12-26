@@ -671,8 +671,9 @@ function recordAiResearchJudgment(registryPath, input, options = {}) {
   if (hypothesis.retired) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["HYPOTHESIS_RETIRED"]) });
   if (hypothesis.verdicts.length > 0) return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["OUTCOME_ALREADY_RECORDED"]) });
 
-  const now = (options.now || (() => new Date()))();
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) fail("REGISTRY_CLOCK_INVALID");
+  // AI judgment timestamps are assigned from the process clock, never from caller options.
+  const now = new Date();
+  if (!Number.isFinite(now.getTime())) fail("REGISTRY_CLOCK_INVALID");
   const recordedAtUtc = now.toISOString();
   if (recordedAtUtc.slice(0, 10) >= hypothesis.firstEvaluableDate) {
     return Object.freeze({ status: "INVALID", reasonCodes: Object.freeze(["EVALUATION_ALREADY_STARTED"]) });

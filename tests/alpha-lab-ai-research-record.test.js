@@ -75,7 +75,11 @@ function record(overrides = {}) {
 }
 
 function appendOptions(f) {
-  return { checkpointPath: f.checkpointPath, now: () => new Date(RECORDED_AT) };
+  return { checkpointPath: f.checkpointPath };
+}
+
+function freezeRegistryClock(t, iso = RECORDED_AT) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(iso) });
 }
 
 test("AI judgment schema is strict, preserves raw confidence, and never creates a probability field", () => {
@@ -124,7 +128,8 @@ test("invalid schema and authority return INVALID and do not append to the synth
   }
 });
 
-test("recorded AI judgment is an append-only hash-chain event bound to a registered hypothesis", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("recorded AI judgment is an append-only hash-chain event bound to a registered hypothesis", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t);
   const f = fixture();
   try {
     const result = registry.recordAiResearchJudgment(f.registryPath, record(), appendOptions(f));
@@ -142,7 +147,8 @@ test("recorded AI judgment is an append-only hash-chain event bound to a registe
   }
 });
 
-test("the same model, prompt, input and observation cannot be re-recorded with a changed judgment", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("the same model, prompt, input and observation cannot be re-recorded with a changed judgment", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t);
   const f = fixture();
   try {
     assert.equal(registry.recordAiResearchJudgment(f.registryPath, record(), appendOptions(f)).status, "RECORDED");
@@ -165,10 +171,15 @@ test("the same model, prompt, input and observation cannot be re-recorded with a
   }
 });
 
-test("registry time replaces caller observation time and unregistered hypotheses fail closed", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("registry time replaces caller observation time and unregistered hypotheses fail closed", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t);
   const f = fixture();
   try {
-    const recorded = registry.recordAiResearchJudgment(f.registryPath, record({ observedAt: "2026-12-06T09:00:00.000Z" }), appendOptions(f));
+    const recorded = registry.recordAiResearchJudgment(
+      f.registryPath,
+      record({ observedAt: "2026-12-06T09:00:00.000Z" }),
+      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-06T09:00:00.000Z") },
+    );
     assert.equal(recorded.status, "RECORDED");
     assert.equal(recorded.row.payload.observedAt, RECORDED_AT, "the registry clock is authoritative for the stored timestamp");
     const unregistered = registry.recordAiResearchJudgment(f.registryPath, record({ hypothesisId: "unknown-hypothesis" }), appendOptions(f));
@@ -180,20 +191,22 @@ test("registry time replaces caller observation time and unregistered hypotheses
   }
 });
 
-test("AI judgment is rejected on and after the first evaluable UTC date, before any verdict exists", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("AI judgment is rejected on and after the first evaluable UTC date, before any verdict exists", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t, "2026-12-08T00:00:00.000Z");
   const f = fixture();
   try {
     const atBoundary = registry.recordAiResearchJudgment(
       f.registryPath,
       record({ observedAt: "2026-12-08T00:00:00.000Z" }),
-      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-08T00:00:00.000Z") },
+      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-07T09:00:00.000Z") },
     );
     assert.equal(atBoundary.status, "INVALID");
     assert.ok(atBoundary.reasonCodes.includes("EVALUATION_ALREADY_STARTED"));
+    t.mock.timers.setTime(Date.parse("2026-12-09T00:00:00.000Z"));
     const afterBoundary = registry.recordAiResearchJudgment(
       f.registryPath,
       record({ observedAt: "2026-12-09T00:00:00.000Z" }),
-      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-09T00:00:00.000Z") },
+      { checkpointPath: f.checkpointPath, now: () => new Date("2026-12-07T09:00:00.000Z") },
     );
     assert.equal(afterBoundary.status, "INVALID");
     assert.ok(afterBoundary.reasonCodes.includes("EVALUATION_ALREADY_STARTED"));
@@ -241,7 +254,8 @@ test("registry reader rejects a hash-consistent legacy AI judgment written after
   }
 });
 
-test("an AI judgment cannot be added after the hypothesis has a recorded outcome", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("an AI judgment cannot be added after the hypothesis has a recorded outcome", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t, "2026-12-08T12:00:00.000Z");
   const f = fixture();
   try {
     const resultPath = path.join(f.directory, "result.json");
@@ -270,7 +284,8 @@ test("an AI judgment cannot be added after the hypothesis has a recorded outcome
   }
 });
 
-test("registry chain tampering in an AI judgment is detected", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, () => {
+test("registry chain tampering in an AI judgment is detected", { skip: SUPPORTS_NOFOLLOW ? false : "requires O_NOFOLLOW for authoritative registry writes" }, (t) => {
+  freezeRegistryClock(t);
   const f = fixture();
   try {
     registry.recordAiResearchJudgment(f.registryPath, record(), appendOptions(f));
