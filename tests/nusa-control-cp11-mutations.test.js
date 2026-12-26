@@ -48,7 +48,7 @@ const mutants = [
 
 function runAgainst(file) {
   const env = { ...process.env, NUSA_CONTROL_UNDER_TEST: file }; delete env.NODE_TEST_CONTEXT; // a child test run must not believe it is nested
-  const r = spawnSync(process.execPath, ["-r", path.join(root, "tests", "register-dist.cjs"), "--test", "--test-name-pattern=CP11", path.join(root, "tests", "nusa-control-commissioning-grant.test.js")], { cwd: root, env, encoding: "utf8", timeout: 170_000 });
+  const r = spawnSync(process.execPath, ["-r", path.join(root, "tests", "register-dist.cjs"), "--test", "--test-reporter=tap", "--test-name-pattern=CP11", path.join(root, "tests", "nusa-control-commissioning-grant.test.js")], { cwd: root, env, encoding: "utf8", timeout: 170_000 });
   return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
 }
 

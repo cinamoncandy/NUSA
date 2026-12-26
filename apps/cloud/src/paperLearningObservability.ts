@@ -43,6 +43,8 @@ export interface PaperLearningEvent {
 export interface PaperLearningEventRecorderOptions {
   readonly persistencePath?: string;
   readonly maximumEvents?: number;
+  /** Runs the durable write inside a work label so a stall it causes is attributed. Observation only. */
+  readonly runWrite?: (write: () => void) => void;
 }
 
 const PERSISTENCE_SCHEMA_VERSION = 1;
@@ -145,6 +147,7 @@ export class PaperLearningEventRecorder {
   private readonly byId = new Map<string, PaperLearningEvent>();
   private readonly maximumEvents: number;
   private readonly persistencePath?: string;
+  private readonly runWrite: (write: () => void) => void;
   private persistence?: DatabaseSync;
   private hydrationAttempted = false;
   /** Cumulative per-process funnel counts over every event this recorder accepts for the first time (display only). */
@@ -153,6 +156,7 @@ export class PaperLearningEventRecorder {
   public constructor(options: PaperLearningEventRecorderOptions = {}) {
     this.maximumEvents = options.maximumEvents ?? DEFAULT_MAXIMUM_EVENTS;
     if (!Number.isSafeInteger(this.maximumEvents) || this.maximumEvents < 1 || this.maximumEvents > MAXIMUM_EVENTS) throw new Error("PAPER learning recorder limit is invalid");
+    this.runWrite = options.runWrite ?? ((write) => write());
     const configuredPath = options.persistencePath ?? process.env.NUSA_CLOUD_STATE_DB_PATH;
     this.persistencePath = configuredPath?.trim() || undefined;
   }
@@ -167,7 +171,7 @@ export class PaperLearningEventRecorder {
     this.byId.set(event.id, event);
     this.funnel.observe(event);
     this.pruneMemory();
-    this.persist(event);
+    this.runWrite(() => this.persist(event));
     return event;
   }
 
@@ -203,11 +207,14 @@ export class PaperLearningEventRecorder {
     if (this.hydrationAttempted) return;
     this.hydrationAttempted = true;
     if (this.persistencePath == null || this.persistencePath === ":memory:") return;
+    let database: DatabaseSync | undefined;
     try {
-      const database = new DatabaseSync(this.persistencePath);
+      database = new DatabaseSync(this.persistencePath);
       database.exec("PRAGMA busy_timeout = 5000");
       database.exec("PRAGMA journal_mode = WAL");
-      database.exec("PRAGMA synchronous = FULL");
+      // This connection holds display-only history. With WAL, NORMAL keeps the file consistent and only risks the last few display rows on a
+      // power loss; FULL forced about six disk syncs per market tick onto the thread that also runs PAPER and the writer lease.
+      database.exec("PRAGMA synchronous = NORMAL");
       database.exec("CREATE TABLE IF NOT EXISTS paper_learning_observability_events (event_id TEXT PRIMARY KEY, occurred_at INTEGER NOT NULL, schema_version INTEGER NOT NULL, payload_json TEXT NOT NULL)");
       database.exec("CREATE INDEX IF NOT EXISTS idx_paper_learning_observability_order ON paper_learning_observability_events(occurred_at DESC, event_id ASC)");
       const rows = database.prepare("SELECT event_id, payload_json FROM paper_learning_observability_events WHERE schema_version = ? ORDER BY occurred_at DESC, event_id ASC LIMIT ?").all(PERSISTENCE_SCHEMA_VERSION, this.maximumEvents) as Array<Record<string, unknown>>;
@@ -221,18 +228,25 @@ export class PaperLearningEventRecorder {
       this.pruneMemory();
       this.prunePersistence();
     } catch {
-      try { this.persistence?.close(); } catch { /* no-op */ }
+      // The handle opened above is not in `persistence` yet when setup fails, so close it directly.
+      try { database?.close(); } catch { /* no-op */ }
       this.persistence = undefined;
     }
   }
 
   private persist(event: PaperLearningEvent): void {
-    if (this.persistence == null) return;
+    const database = this.persistence;
+    if (database == null) return;
     try {
       const safe = sanitizedForPersistence(event);
-      this.persistence.prepare("INSERT INTO paper_learning_observability_events (event_id, occurred_at, schema_version, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING").run(safe.id, safe.occurredAt, PERSISTENCE_SCHEMA_VERSION, JSON.stringify(safe));
+      database.exec("BEGIN IMMEDIATE");
+      database.prepare("INSERT INTO paper_learning_observability_events (event_id, occurred_at, schema_version, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING").run(safe.id, safe.occurredAt, PERSISTENCE_SCHEMA_VERSION, JSON.stringify(safe));
       this.prunePersistence();
-    } catch { /* observability persistence cannot mutate or halt PAPER execution */ }
+      database.exec("COMMIT");
+    } catch {
+      /* observability persistence cannot mutate or halt PAPER execution */
+      try { if (database.isTransaction) database.exec("ROLLBACK"); } catch { /* no-op */ }
+    }
   }
 
   private pruneMemory(): void {

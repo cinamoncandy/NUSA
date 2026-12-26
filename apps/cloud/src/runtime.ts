@@ -566,9 +566,10 @@ export function startCloudRuntime(
   const JEV_MARKET_MICROSTRUCTURE_SAMPLE_INTERVAL_MS = 30_000;
 
   const orderIntentReasonCounters = new PaperFunnelCounters();
+  const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const paperLearningRecorder = new PaperLearningEventRecorder(
     durableRepository instanceof SqliteCloudDashboardSnapshotRepository
-      ? { persistencePath: config.cloudStateDbPath }
+      ? { persistencePath: config.cloudStateDbPath, runWrite: (write) => workTracker.withSynchronousWork("PAPER_LEARNING_WRITE", write) }
       : {}
   );
   const realReadOnlyEventRecorder = new RealReadOnlyEventRecorder(
@@ -738,7 +739,7 @@ export function startCloudRuntime(
   const latestExecutionQuotes = new Map<string, PaperObservedExecutionQuote>();
   const orderBookReconciler = new UpbitOrderBookReconciler();
   let marketConnectionGeneration = 0;
-  const safeHydrate = (next: readonly IntelligenceObservation[]): void => { try { dashboardHydrator.hydrate(effectiveProvider, next); } catch { effectiveProvider.clear(); } };
+  const safeHydrate = (next: readonly IntelligenceObservation[]): void => { try { workTracker.withSynchronousWork("DASHBOARD_HYDRATE", () => dashboardHydrator.hydrate(effectiveProvider, next)); } catch { effectiveProvider.clear(); } };
   // Market whose rejected tick set the current PUBLIC_MARKET_EVENT_REJECTED diagnostic, if any.
   let rejectedTickerMarket: string | undefined;
   const marketDataClient = config.upbitPublicDataEnabled ? marketDataClientFactory(config.upbitMarkets, (ticker) => {
@@ -784,7 +785,7 @@ export function startCloudRuntime(
     // Only accepted public-market events may become durable PAPER evidence.
     // This keeps stale/future/malformed transport input out of the canonical observation store.
     latestTickers.set(ticker.code, { market: ticker.code, price: ticker.trade_price, changeRate: ticker.signed_change_rate ?? null, volume: ticker.acc_trade_volume ?? null, observedAt: new Date(ticker.trade_timestamp).toISOString(), source: "UPBIT_PUBLIC_TICKER" });
-    try { paperMarketObservationRepository?.append({ market: ticker.code, observedAt: ticker.trade_timestamp, price: ticker.trade_price, signedChangeRate: ticker.signed_change_rate, accumulatedVolume: ticker.acc_trade_volume, accumulatedPrice: ticker.acc_trade_price_24h, sourceFingerprint: canonicalUpbitSourceFingerprint(ticker) }); }
+    try { workTracker.withSynchronousWork("MARKET_OBSERVATION_WRITE", () => paperMarketObservationRepository?.append({ market: ticker.code, observedAt: ticker.trade_timestamp, price: ticker.trade_price, signedChangeRate: ticker.signed_change_rate, accumulatedVolume: ticker.acc_trade_volume, accumulatedPrice: ticker.acc_trade_price_24h, sourceFingerprint: canonicalUpbitSourceFingerprint(ticker) })); }
     catch (error) { recordFailure(`PAPER_MARKET_OBSERVATION_REJECTED:${error instanceof PaperMarketObservationStoreError ? error.code : "UNKNOWN"}`); }
     retainObservation(observations, observation); safeHydrate([...observations.values()]);
     const researchTick = { market: ticker.code, price: ticker.trade_price, observedAt: ticker.trade_timestamp, now };
@@ -942,7 +943,6 @@ export function startCloudRuntime(
   futuresCollector?.start();
   const heartbeatTimer = setInterval(() => { heartbeat.lastHeartbeatAt = Date.now(); }, 2_000);
   // Display only: how long this process was blocked. A stall over the 30 s PAPER writer lease explains a lost lease.
-  const workTracker = eventLoopWorkTracker ?? createEventLoopWorkTracker();
   const stallMonitor = createEventLoopStallMonitor({
     hostIoPressureMs: createHostIoPressureReader(),
     processCpuMs: () => { const usage = process.cpuUsage(); return Math.round((usage.user + usage.system) / 1000); },
