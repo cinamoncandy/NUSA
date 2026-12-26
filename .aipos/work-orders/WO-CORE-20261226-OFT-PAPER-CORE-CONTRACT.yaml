@@ -43,7 +43,7 @@ invariants:
   - FLAT is returned only when a validated canonical account and ledger show zero inventory and no working order; uncertainty returns a reasoned UNKNOWN.
   - Net 2R target requires complete cost inputs matching the pinned cost-model version. Missing spread/slippage evidence is INCOMPLETE, never treated as zero.
   - The time exit counts 12 unique completed UTC minute buckets after the first actual entry fill; unobserved buckets do not count.
-  - A truncated history or unverifiable account quantity blocks inferred exits and is exposed for operational reconciliation.
+  - A truncated history or unverifiable account quantity blocks inferred exits and is exposed for operational reconciliation; missing retention-start evidence returns WAIT.
   - PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, Risk, and canonical TradePermission remain unchanged.
 acceptance:
   - Deterministic entry tests cover surge, bounded pullback, two consecutive rising completed closes, missing/gapped buckets, stale/future/duplicate/reversed/invalid bars, and evidence identity.
@@ -57,9 +57,9 @@ verification_commands:
   - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/ownerBaselinePaperStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
   - "pnpm run validate:full"
   - "git diff --check"
-local_validation: FULL_PASS
+local_validation: "TARGETED_PASS_23_TESTS; strict TypeScript and git diff --check pass."
 exact_head_ci: PENDING
 independent_review: PENDING
 runtime_data_access: NONE
-next: "Closed historical non-OFT fill segments are ignored only after quantity replay proves they net to flat; the current open segment remains provenance-checked. PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars and the canonical restore context without changing pinned qualification sources."
+next: "Closed historical non-OFT fill segments are ignored only after quantity replay proves they net to flat; current open fills remain provenance-checked and exit evaluation requires explicit retention-start evidence. PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars and the canonical restore context without changing pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
