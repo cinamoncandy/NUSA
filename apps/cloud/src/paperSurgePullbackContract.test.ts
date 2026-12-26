@@ -289,20 +289,34 @@ test("exit stop precedes same-close target; time exit counts twelve full buckets
   const retentionGap = evaluateSurgePullbackExit({ position: restored, bars: [{ minuteStartAt: 540_000, closeAvailableAt: 600_000, close: 110.1 }], now: 610_000, retainedFromMinuteStartAt: 540_000, costModel });
   assert.equal(retentionGap.action, "WAIT");
   if (retentionGap.action === "WAIT") assert.equal(retentionGap.reason, "OFT_EXIT_HISTORY_GAP");
-  const firstFillAt = 600_059;
+  const fillMinuteStartAt = Date.parse("2027-01-01T10:00:00.000Z");
+  const firstFillAt = fillMinuteStartAt + 59_000;
   const position = { ...restored, firstEntryFillAt: firstFillAt };
-  const fillMinute = { minuteStartAt: 600_000, closeAvailableAt: 660_000, close: 110.1 };
+  const fillMinute = { minuteStartAt: fillMinuteStartAt, closeAvailableAt: fillMinuteStartAt + 60_000, close: 110.1 };
   const twelve = bars(Array.from({ length: 12 }, () => 110.1)).map((bar) => ({ ...bar,
-    minuteStartAt: 660_000 + bar.minuteStartAt, closeAvailableAt: 720_000 + bar.minuteStartAt }));
-  const timeExit = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve], now: 1_380_000, retainedFromMinuteStartAt: 660_000, costModel });
+    minuteStartAt: fillMinuteStartAt + 60_000 + bar.minuteStartAt,
+    closeAvailableAt: fillMinuteStartAt + 120_000 + bar.minuteStartAt }));
+  const twelfthFullMinuteClose = fillMinuteStartAt + 13 * 60_000;
+  const timeExit = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve], now: twelfthFullMinuteClose, retainedFromMinuteStartAt: fillMinuteStartAt + 60_000, costModel });
   assert.equal(timeExit.action, "SELL");
-  if (timeExit.action === "SELL") assert.equal(timeExit.reason, "TIME_12_COMPLETED_MINUTES");
-  const eleven = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve.slice(0, 11)], now: 1_320_000, retainedFromMinuteStartAt: 660_000, costModel });
+  if (timeExit.action === "SELL") {
+    assert.equal(timeExit.reason, "TIME_12_COMPLETED_MINUTES");
+    assert.equal(timeExit.observedAt, twelfthFullMinuteClose, "10:00:59Z fill exits at 10:13Z after twelve fully post-fill minute buckets");
+  }
+  const eleven = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...twelve.slice(0, 11)], now: fillMinuteStartAt + 12 * 60_000, retainedFromMinuteStartAt: fillMinuteStartAt + 60_000, costModel });
   assert.notEqual(eleven.action === "SELL" && eleven.reason === "TIME_12_COMPLETED_MINUTES", true);
   const gapBars = twelve.filter((_, index) => index !== 5);
-  const gap = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...gapBars], now: 1_380_000, retainedFromMinuteStartAt: 660_000, costModel });
+  const gap = evaluateSurgePullbackExit({ position, bars: [fillMinute, ...gapBars], now: twelfthFullMinuteClose, retainedFromMinuteStartAt: fillMinuteStartAt + 60_000, costModel });
   assert.notEqual(gap.action === "SELL" && gap.reason === "TIME_12_COMPLETED_MINUTES", true);
-  const truncated = evaluateSurgePullbackExit({ position, bars: twelve, now: 1_380_000, retainedFromMinuteStartAt: 720_000, costModel });
+  const truncated = evaluateSurgePullbackExit({ position, bars: twelve, now: twelfthFullMinuteClose, retainedFromMinuteStartAt: fillMinuteStartAt + 120_000, costModel });
   assert.equal(truncated.action, "WAIT");
   if (truncated.action === "WAIT") assert.equal(truncated.reason, "OFT_EXIT_HISTORY_GAP");
+
+  const exactBoundaryPosition = { ...restored, firstEntryFillAt: fillMinuteStartAt };
+  const exactBoundaryExit = evaluateSurgePullbackExit({ position: exactBoundaryPosition, bars: [fillMinute, ...twelve], now: twelfthFullMinuteClose, retainedFromMinuteStartAt: fillMinuteStartAt + 60_000, costModel });
+  assert.equal(exactBoundaryExit.action, "SELL");
+  if (exactBoundaryExit.action === "SELL") {
+    assert.equal(exactBoundaryExit.reason, "TIME_12_COMPLETED_MINUTES");
+    assert.equal(exactBoundaryExit.observedAt, twelfthFullMinuteClose, "an exact-boundary fill also excludes its containing bucket and exits at 10:13Z");
+  }
 });
