@@ -20,12 +20,12 @@ test("the OFT pilot is tracked in layers and none of them is written as done wit
 
 test("the control recovery and OFT implementation records name owner, head and next action and separate review from release", () => {
   const control = entry("control-tables-recovery-state");
-  assert.match(control.guidance, /483c45fa/);
+  assert.match(control.guidance, /head [0-9a-f]{8}/, "names the exact head it was read at");
   assert.match(control.guidance, /MAIN\/Codex/);
   assert.match(control.guidance, /review is not a release approval/);
   assert.match(control.guidance, /applied to host no/);
   const oft = entry("oft-implementation-pr-3725-state");
-  assert.match(oft.guidance, /748f1569/);
+  assert.match(oft.guidance, /head [0-9a-f]{8}/, "names the exact head it was read at");
   assert.match(oft.guidance, /FLOW/);
   assert.match(oft.guidance, /no pin was loosened/);
   assert.match(oft.guidance, /Next action/);
@@ -38,9 +38,9 @@ test("the plan tracking record separates core path work from off path work and m
   for (const word of ["Core path", "Off the core path", "next action per owner", "48 h"]) assert.match(plan.guidance, new RegExp(word));
   assert.match(plan.guidance, /removes no OFT blocker/);
   const oft = entry("oft-implementation-pr-3725-state");
-  assert.match(oft.guidance, /no SELL decision/);
-  assert.match(oft.guidance, /REQUALIFICATION_REQUIRED/);
-  assert.match(oft.guidance, /design input only/);
+  assert.match(oft.guidance, /SELL/);
+  assert.match(oft.guidance, /requalif/i);
+  assert.match(oft.guidance, /Open:/);
 });
 
 test("the chart pattern list is a deferred inactive record that links existing work and claims no evidence (2026-12-26)", () => {

@@ -282,7 +282,7 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Heads move; re-read before quoting (read 2026-12-26 03:06 UTC). PR 3730 (owner MAIN/Codex) head 19ede966: CI success and an independent approval on this head (a review is not a release approval); earlier approvals on old head 483c45fa were dismissed; mergeable blocked; merged no; Audit/Release held by MAIN; applied to host no (host runbook, rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    guidance: "Heads move; re-read before quoting (read 2026-12-26 17:10 KST). PR 3730 (owner MAIN/Codex) head 6ccefa87 after merging main at 16:36: CI success, an independent approval on this head (a review is not a release approval), mergeable blocked, merged no; Audit/Release held by MAIN; applied to host no (host runbook draft awaits MAIN; rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
     evidence: []
   - id: oft-implementation-pr-3725-state
     kind: LESSON
@@ -290,7 +290,7 @@ entries:
     origin: MANUAL
     tags: [oft, research, handoff, ci]
     trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
-    guidance: "Re-read before quoting (read 2026-12-26 12:30 KST). PR 3725 (FLOW; Draft or Ready toggles): head 4d1e751a pushed 12:22 KST, earlier 748f1569. New: the depth, spread and slippage gate now covers SELL too (73 test lines). CI finished: failure on core shards 0, 2, 3 and test, the same shards as before (reasons on this head not read yet); no pin was loosened. Open: no SELL decision source, requalification (SUB: REQUALIFICATION_REQUIRED, economics BLOCKED), QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW implements it, SUB requalifies."
+    guidance: "Re-read before quoting (read 2026-12-26 17:10 KST). PR 3725 (FLOW; Draft or Ready toggles): head 4d1e751a, SELL depth gate added, CI fails on core shards 0, 2, 3 and test (no pin was loosened). SUB/Quant contract proposal 16:55: entry context on the BUY fill, exit by 1-minute closes (stop, 2R target, 12 minute time exit); it differs from the earlier 5-minute proposal, so freeze one. Open: partial fill basis (per tranche or aggregate) needs CORE or owner, SELL decision code, requalification. Next action: CORE decides, FLOW implements, SUB requalifies."
     evidence: []
   - id: oft-pilot-approval-layers
     kind: LESSON
@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 15:27 KST. Core path: 3725 head 4d1e751a (pushed 12:22, SELL gate added, exit decision and requalification open); 3730 (MAIN) head 19ede966 approved, audit hold, host runbook draft awaits MAIN. 3737 (Core, Draft, CI pass) stores PAPER account return data and rebinds a qualification source: feeds the later economics layer, not a blocker; its pins may interact with 3725 (not verified), so order them. Off the core path: 3735 (removes no OFT blocker), 3727, 3734. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 17:10 KST, main 7ad73435. Core path: 3725 needs exit contract frozen (1 or 5 minute bars, partial fills), SELL decision and requalification; 3730 (MAIN) approved, CI pass, audit hold, host runbook draft awaits MAIN. 3737 (Core) merged 16:31: PAPER account return data, the base for the later economics layer; its changed PAPER_ADAPTER pin means 3725 must merge main and recheck pins. 3734 (FLOW) approved, CI pass, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
