@@ -215,6 +215,7 @@ function evaluateSurgePullback(
     const base = Math.min(...closes.slice(baseStart, peakIndex));
     const peak = closes[peakIndex]!;
     const pullback = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
+    const pullbackCloses = prices.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
     const rebound = closes.slice(-2);
     if (base <= 0 || peak <= base || rebound.length !== 2) continue;
     const surgeRate = peak / base - 1;
@@ -230,6 +231,11 @@ function evaluateSurgePullback(
     return Object.freeze({
       action, score, confidence, observedAt,
       reason: `SURGE_PULLBACK_BUY:${surgeBars}:${round4(surgeRate)}:${round4(retraceRate)}:confirmed=2`,
+      ...(action === "BUY" ? {
+        surgePullbackEntryEvidence: Object.freeze({
+          pullbackCloses: Object.freeze(pullbackCloses.map(([closedAt, close]) => Object.freeze([closedAt, close] as const))),
+        }),
+      } : {}),
     });
   }
   return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
