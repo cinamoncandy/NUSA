@@ -1,0 +1,16 @@
+schema_version: 1
+id: WO-OPS-20261220-WIP-LEASE-FAILURE-CLASSIFIER
+title: "WIP/Lease: pure classifier that separates why an encrypted state cannot be read"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-20 directive: support MAIN recovery (PR 3655) with a safe way to tell a key mismatch, an inaccessible key and damaged ciphertext apart; do not duplicate MAIN-owned recovery work; no new permission platform."
+evidence:
+  measured: "Probe run 50560251790 returned STATE_UNREADABLE and requests failed with ENCRYPTED_PAYLOAD_INVALID (runs 50286421000, 50294083687). Reading scripts/lib/github-wip-lease.js and running synthetic cases shows why nothing more can be said: the state path (parseEncryptedState) reports a bad key as ENCRYPTION_KEY_INVALID but merges a damaged envelope, a wrong key and an altered ciphertext into ENCRYPTED_PAYLOAD_INVALID; the request path (decryptJson) reports every cause, including a missing key, as ENCRYPTED_PAYLOAD_INVALID; and the probe catches everything into STATE_UNREADABLE."
+  timeline_fact: "Recorded in the owner state: the Actions secret was last updated 2026-12-15T14:31:52Z, after the migration state commit verified at 2026-12-15T12:26:14Z. Secret value and local key are unavailable, so which side differs stays unestablished."
+scope:
+  - scripts/lib/github-wip-lease-failure-class.js
+  - tests/github-wip-lease-failure-class.test.js
+change: "A new pure function classifyStateReadFailure(text, rawKey, now) built only from exports of the existing library returns one closed label: ENVELOPE_STRUCTURE_INVALID (key independent), KEY_FORMAT_INVALID (state independent), AUTH_FAILED (well-formed key and envelope but GCM refuses: wrong key OR altered ciphertext or tag), PLAINTEXT_INVALID (decrypts, so the key is right) or READABLE. No I/O, no logging, never returns key, ciphertext or plaintext. No file owned by MAIN is modified and nothing is wired into a workflow, the probe or the migration."
+limitation: "AUTH_FAILED cannot separate a wrong key from altered ciphertext. That needs a non-secret key check value (for example a truncated HMAC of a fixed label under the key) stored next to the state, which is a state-schema change that needs its own design, review and owner approval. Recommended for the next schema revision, not implemented. A decrypted but non-JSON payload is also reported as AUTH_FAILED."
+verification: "tests/github-wip-lease-failure-class.test.js 8 pass (synthetic key loss, padded or short key, damaged envelope, wrong key, altered ciphertext and tag, decrypts-but-invalid, closed labels, purity); the existing github-wip-lease 38, key-concordance-probe 41 and key-loss-migration 11 tests still pass."
+not_authorized: "Wiring this into the probe or a workflow, rerunning the probe, any ciphertext or secret access, a state write, a claim and secret replacement are NOT authorized by this work order; MAIN decides whether and how to use it in its separately approved recovery design."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. New pure library and tests only."
