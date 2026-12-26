@@ -34,9 +34,11 @@ export function readSurgePullbackPositionContext(
   const workingOrders = (state.workingOrders ?? []).filter((order) => order.market === market);
   if (workingOrders.length > 0) return undefined;
 
-  const position = state.positions.find((item) => item.market === market && item.quantity > EPSILON);
-  if (position == null) return Object.freeze({ status: "FLAT" });
-  if (!Number.isFinite(position.quantity) || position.quantity <= 0 ||
+  const marketPositions = state.positions.filter((item) => item.market === market);
+  if (marketPositions.length === 0) return Object.freeze({ status: "FLAT" });
+  if (marketPositions.length !== 1) return undefined;
+  const position = marketPositions[0]!;
+  if (!Number.isFinite(position.quantity) || position.quantity <= EPSILON ||
       !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0) return undefined;
 
   const fills = state.fills.filter((fill) => fill.market === market).slice().sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
