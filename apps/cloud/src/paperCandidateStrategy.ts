@@ -2,10 +2,19 @@ import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src
 import type { PaperCandidateStrategyDecision } from "./cioDecisionEngine";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
+import {
+  evaluateSurgePullbackExit as evaluateCoreSurgePullbackExit,
+  SURGE_PULLBACK_FAMILY_ID,
+  validateCompletedPaperMinuteCloses,
+  type CompletedPaperMinuteClose,
+  type SurgePullbackPositionContext,
+  type SurgePullbackSignalEvidenceDraftV1,
+} from "./paperSurgePullbackContract";
 
 const SMA_FAMILY = "sma-crossover";
 const RSI_FAMILY = "rsi-mean-reversion";
 const DONCHIAN_FAMILY = "donchian-breakout";
+const SURGE_PULLBACK_FAMILY = SURGE_PULLBACK_FAMILY_ID;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
@@ -45,6 +54,74 @@ function parseRsiParameters(spec: PaperCandidateStrategySpec): { period: number;
     throw new Error("PAPER RSI candidate parameters are invalid");
   }
   return { period, oversold, overbought };
+}
+
+function parseSurgePullbackParameters(spec: PaperCandidateStrategySpec): {
+  surgeBars: number; minSurgeRate: number; minRetraceRate: number; maxRetraceRate: number; maxSpreadBps: number; maxSlippageBps: number;
+} {
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate, maxSpreadBps, maxSlippageBps } = spec.parameters;
+  if (!finitePositiveInteger(surgeBars) || surgeBars < 2 || surgeBars > 30 ||
+      typeof minSurgeRate !== "number" || !Number.isFinite(minSurgeRate) || minSurgeRate <= 0 || minSurgeRate >= 1 ||
+      typeof minRetraceRate !== "number" || !Number.isFinite(minRetraceRate) || minRetraceRate <= 0 || minRetraceRate >= 1 ||
+      typeof maxRetraceRate !== "number" || !Number.isFinite(maxRetraceRate) || maxRetraceRate <= minRetraceRate || maxRetraceRate >= 1 ||
+      typeof maxSpreadBps !== "number" || !Number.isFinite(maxSpreadBps) || maxSpreadBps <= 0 || maxSpreadBps > 100 ||
+      typeof maxSlippageBps !== "number" || !Number.isFinite(maxSlippageBps) || maxSlippageBps <= 0 || maxSlippageBps > 100) {
+    throw new Error("PAPER surge-pullback candidate parameters are invalid");
+  }
+  return { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate, maxSpreadBps, maxSlippageBps };
+}
+
+function evaluateSurgePullback(
+  spec: PaperCandidateStrategySpec,
+  marketInput: string | undefined,
+  bars: readonly CompletedPaperMinuteClose[],
+  now: number,
+): PaperCandidateStrategyDecision {
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = parseSurgePullbackParameters(spec);
+  const checked = validateCompletedPaperMinuteCloses(bars, now);
+  const observedAt = checked.valid ? checked.bars.at(-1)?.closeAvailableAt ?? now : now;
+  if (!checked.valid) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: checked.reason });
+  if (checked.bars.length < surgeBars + 5) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "OFT_COMPLETED_MINUTE_HISTORY_INSUFFICIENT" });
+  const closes = checked.bars.map((bar) => bar.close);
+  // The pattern must be contiguous from its base through both confirmation closes. A missing
+  // minute is not synthesized or counted as a completed bar.
+  for (let pullbackBars = 2; pullbackBars <= 5; pullbackBars += 1) {
+    const peakIndex = closes.length - pullbackBars - 3;
+    if (peakIndex < surgeBars) continue;
+    const startIndex = peakIndex - surgeBars;
+    const relevant = checked.bars.slice(startIndex, closes.length);
+    if (relevant.length !== surgeBars + 1 + pullbackBars + 2 || relevant.some((bar, index) => index > 0 && bar.minuteStartAt !== relevant[index - 1]!.minuteStartAt + 60_000)) continue;
+    const base = Math.min(...closes.slice(startIndex, peakIndex));
+    const peak = closes[peakIndex]!;
+    const pullbackValues = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
+    const rebound = closes.slice(-2);
+    if (base <= 0 || peak <= base || rebound.length !== 2) continue;
+    const surgeRate = peak / base - 1;
+    if (surgeRate < minSurgeRate) continue;
+    const support = Math.min(...pullbackValues);
+    const retraceRate = (peak - support) / (peak - base);
+    if (retraceRate < minRetraceRate || retraceRate > maxRetraceRate || rebound[0]! <= pullbackValues.at(-1)! || rebound[1]! <= rebound[0]!) continue;
+    const impulseConfidence = clamp((surgeRate - minSurgeRate) / Math.max(minSurgeRate, Number.EPSILON), 0, 1);
+    const score = round4(Math.min(1, impulseConfidence + (1 - retraceRate) * 0.25));
+    const confidence = score;
+    const signalAt = checked.bars.at(-1)!.closeAvailableAt;
+    const signalEvidence: SurgePullbackSignalEvidenceDraftV1 = Object.freeze({
+      schemaVersion: 1,
+      market: (marketInput ?? "").trim().toUpperCase(),
+      candidateId: spec.candidateId,
+      strategySpecificationHash: spec.specificationHash,
+      signalAt,
+      confirmationMinuteStartAts: Object.freeze([checked.bars.at(-2)!.minuteStartAt, checked.bars.at(-1)!.minuteStartAt]) as unknown as readonly [number, number],
+      pullbackCloses: Object.freeze(checked.bars.slice(peakIndex + 1, peakIndex + 1 + pullbackBars).map((bar) => Object.freeze({ minuteStartAt: bar.minuteStartAt, close: bar.close }))),
+      support,
+      costModelVersion: spec.costModelVersion,
+    });
+    const action = automaticPaperConfidenceAllowsAction(confidence) ? "BUY" : "WAIT";
+    return Object.freeze({ action, score, confidence, observedAt: signalAt,
+      reason: `SURGE_PULLBACK_BUY:${surgeBars}:${round4(surgeRate)}:${round4(retraceRate)}:confirmed=2`,
+      ...(action === "BUY" ? { surgePullbackSignalEvidence: signalEvidence } : {}) });
+  }
+  return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
 }
 
 function canonicalPrices(
@@ -179,7 +256,43 @@ export function evaluatePaperCandidateStrategy(
   market?: string,
   /** Completed minute closes; when supplied they replace the per-ticker series (see paperMinuteBars.ts). */
   minuteCloses?: readonly (readonly [number, number])[],
+  /** Strict bucketed OHLC-derived close contract. Required by OFT; tuples/ticks are not a fallback. */
+  completedMinuteBars?: readonly CompletedPaperMinuteClose[],
+  positionContext?: SurgePullbackPositionContext,
+  exitCostModel?: Readonly<{ version: string; feeRate: number; spreadBps: number; slippageBps: number; evidenceSha256: string }>,
+  retainedFromMinuteStartAt?: number,
 ): PaperCandidateStrategyDecision {
+  if (positionContext?.status === "OPEN" && positionContext.entryBinding.candidateStrategy?.familyId !== SURGE_PULLBACK_FAMILY) {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "POSITION_CONTEXT_UNVERIFIABLE:ENTRY_STRATEGY_SPEC_MISSING" });
+  }
+  const activeSpec = positionContext?.status === "OPEN" ? positionContext.entryBinding.candidateStrategy : spec;
+  if (activeSpec?.familyId === SURGE_PULLBACK_FAMILY) {
+    parseSurgePullbackParameters(activeSpec);
+    if (completedMinuteBars == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "OFT_COMPLETED_MINUTE_BARS_REQUIRED" });
+    if (positionContext == null || positionContext.status === "UNKNOWN") return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: positionContext?.status === "UNKNOWN" ? `POSITION_CONTEXT_UNVERIFIABLE:${positionContext.reason}` : "OFT_POSITION_CONTEXT_REQUIRED" });
+    if (positionContext.status === "FLAT") return evaluateSurgePullback(activeSpec, market, completedMinuteBars, now);
+    if (positionContext.market !== market?.trim().toUpperCase() || positionContext.candidateId !== activeSpec.candidateId ||
+        positionContext.strategySpecificationHash !== activeSpec.specificationHash ||
+        positionContext.bindingFingerprintSha256 !== positionContext.entryBinding.bindingFingerprintSha256 ||
+        positionContext.entryEvidence.bindingFingerprintSha256 !== positionContext.entryBinding.bindingFingerprintSha256) {
+      return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "POSITION_CONTEXT_UNVERIFIABLE:CANDIDATE_CONTEXT_MISMATCH" });
+    }
+    const result = evaluateCoreSurgePullbackExit({
+      position: positionContext,
+      bars: completedMinuteBars,
+      now,
+      retainedFromMinuteStartAt: retainedFromMinuteStartAt ?? positionContext.entryEvidence.pullbackCloses[0]!.minuteStartAt,
+      costModel: exitCostModel?.version === positionContext.entryEvidence.costModelVersion ? exitCostModel : undefined,
+    });
+    return Object.freeze({
+      action: result.action,
+      score: result.action === "SELL" ? 1 : 0,
+      confidence: result.action === "SELL" ? 1 : 0,
+      observedAt: result.observedAt,
+      reason: result.action === "SELL" ? `SURGE_PULLBACK_EXIT:${result.reason}` : result.reason,
+      surgePullbackEntryEvidence: positionContext.entryEvidence,
+    });
+  }
   const prices = minuteCloses ?? canonicalPrices(observations, now, market);
   if (spec.familyId === SMA_FAMILY) return evaluateSma(spec, prices, now);
   if (spec.familyId === RSI_FAMILY) return evaluateRsi(spec, prices, now);
