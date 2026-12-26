@@ -5,10 +5,10 @@ status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
 implementation_head: 70e667f66b
 pull_request: 3730
-validated_pr_head: be0480349ea3065d2e4d4f1b3d312701b23a8ba8
+validated_pr_head: PENDING_EXACT_HEAD_CI_AFTER_MAIN_REBASE
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
-  current_main: "947e74c6fa5055eb9daeaeb56d0057d1ece15508"
+  current_main: "7eb792b5482e02505d44ff63390f11d03c9420cf"
   existing_schema: "packages/storage/src/controlPlaneStore.ts defines control_plane_required_v1, control_runtime_state, and control_audit_records; TransactionalControlCommandService replays and verifies the existing ledger."
   existing_recovery: "scripts/paper-control-offline.js and paper-control-bootstrap-rehearsal.js only prepare a private snapshot or isolated in-memory rehearsal; neither installs schema into an operating DB."
 scope:
@@ -43,8 +43,9 @@ verification:
   - "PASS after latest-main rebase at exact head 2ecf0dafc98f0fc8168bffde54bbb07f48bde56f: CI run 51876150031 and all five companion workflows passed, including read-only PAPER runtime run 51876149852."
   - "Security hardening commit 70e667f66b rejects unverified direct historical-state injection. Final PR head be0480349ea3065d2e4d4f1b3d312701b23a8ba8 passed exact-head CI run 51883805063 and all five companion workflows."
   - "PASS locally after security hardening: recovery/control regression suite 38/38; pnpm run preflight passed using the existing /workspace/.pnpm-home/store/v11 cache; strict AIPOS YAML (1171 files) and git diff --check passed."
+  - "Rebased the current PR branch onto main 7eb792b5482e02505d44ff63390f11d03c9420cf without conflicts. Rebased implementation commit 94fb67e576 rejects caller-injected unverified history. Focused recovery/control tests PASS 38/38; both Python preflight/backup inventory test files PASS; pnpm run preflight PASS (1174 strict YAML files). Exact-head GitHub CI and read-only PAPER workflow are pending for the pushed rebased head."
   - "Actual PAPER run 51883805056 passed runtime safety and restart-recovery smoke; autonomous order, fill, and PnL evidence was incomplete (no natural action observed)."
-  - "Fresh non-author review remains pending after the security hardening."
+  - "Fresh non-author review is required after the main rebase; previous approval was on the old head."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
