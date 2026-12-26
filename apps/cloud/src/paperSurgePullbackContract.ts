@@ -4,7 +4,6 @@ import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import type { PaperCandidateStrategyDecision } from "./cioDecisionEngine";
 import type { PaperExecutionIntent } from "./paperExecutionIntent";
 import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
 
 export const SURGE_PULLBACK_FAMILY_ID = "surge-pullback-buy";
 export const PAPER_MINUTE_MS = 60_000;
@@ -172,8 +171,9 @@ export function evaluatePaperSurgePullbackCandidate(input: Readonly<{
     const retraceRate = (peak - support) / (peak - base);
     if (retraceRate < minRetraceRate || retraceRate > maxRetraceRate || firstConfirmation <= pullback.at(-1)! || secondConfirmation <= firstConfirmation) continue;
     // This is a deterministic entry-strength scale derived only from the immutable
-    // candidate's minSurgeRate. It is not a probability estimate; pullback depth is
-    // already constrained above and must not add an unregistered confidence bonus.
+    // candidate's minSurgeRate. It is not a probability estimate and does not gate
+    // eligibility: the spec-bound surge, retrace, and two-close rules above do that.
+    // Pullback depth must not add an unregistered confidence bonus.
     const confidence = Math.round(Math.min(1, Math.max(0, (surgeRate - minSurgeRate) / minSurgeRate)) * 10_000) / 10_000;
     const signalAt = checked.bars.at(-1)!.closeAvailableAt;
     const signalEvidence: SurgePullbackSignalEvidenceDraftV1 = Object.freeze({
@@ -188,10 +188,9 @@ export function evaluatePaperSurgePullbackCandidate(input: Readonly<{
       support,
       costModelVersion: spec.costModelVersion,
     });
-    const action = automaticPaperConfidenceAllowsAction(confidence) ? "BUY" : "WAIT";
-    return Object.freeze({ action, score: confidence, confidence, observedAt: signalAt,
+    return Object.freeze({ action: "BUY", score: confidence, confidence, observedAt: signalAt,
       reason: `SURGE_PULLBACK_BUY:${surgeBars}:${surgeRate.toFixed(4)}:${retraceRate.toFixed(4)}:confirmed=2`,
-      ...(action === "BUY" ? { surgePullbackSignalEvidence: signalEvidence } : {}) });
+      surgePullbackSignalEvidence: signalEvidence });
   }
   return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
 }

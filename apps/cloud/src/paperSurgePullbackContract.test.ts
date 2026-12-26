@@ -111,14 +111,14 @@ test("OFT entry strength is deterministic from the immutable surge threshold, no
   const deeperPullback = bars([100, 105, 112, 106, 105, 106, 107]);
   const shallow = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: shallowPullback, positionContext: { status: "FLAT" } });
   const deeper = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: deeperPullback, positionContext: { status: "FLAT" } });
-  assert.equal(shallow.action, "WAIT");
-  assert.equal(deeper.action, "WAIT");
+  assert.equal(shallow.action, "BUY", "spec-bound setup rules determine eligibility, not the generic 0.55 confidence gate");
+  assert.equal(deeper.action, "BUY", "spec-bound setup rules determine eligibility, not the generic 0.55 confidence gate");
   assert.equal(shallow.confidence, 0.2);
   assert.equal(deeper.confidence, 0.2);
   assert.equal(shallow.score, 0.2);
   assert.equal(deeper.score, 0.2);
-  assert.equal(shallow.surgePullbackSignalEvidence, undefined);
-  assert.equal(deeper.surgePullbackSignalEvidence, undefined);
+  assert.ok(shallow.surgePullbackSignalEvidence);
+  assert.ok(deeper.surgePullbackSignalEvidence);
 });
 
 test("canonical entry evidence binds candidate/spec/binding/intent and rejects mutation", () => {
