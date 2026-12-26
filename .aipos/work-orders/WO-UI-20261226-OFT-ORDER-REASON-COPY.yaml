@@ -1,0 +1,23 @@
+schema_version: 1
+id: WO-UI-20261226-OFT-ORDER-REASON-COPY
+title: "Plain Korean text for the OFT execution gate codes in the existing PAPER order reason model"
+status: READY_FOR_REVIEW
+owner_request: OFT PAPER 상태와 매매 근거를 사용자가 오해 없이 확인하도록 개선 (코드 문구 추가부터)
+evidence:
+  measured:
+    - the BLOCKED codes PAPER_SURGE_PULLBACK_* are returned by surgePullbackExecutionFailure through this.blocked, so the app receives BLOCKED:<code> (read in draft PR 3738 head f852d4e4)
+    - the existing model shows an unlisted code verbatim and never guesses a reason
+  hypothesis:
+    - the code names may change before 3725 and 3738 merge; the draft PR notes this and the unknown code rule keeps a renamed code safe
+scope:
+  - apps/mobile/src/paperOrderReason.ts eight entries
+  - tests/paper-order-reason.test.js one test
+change:
+  - adds text and category for the eight OFT execution gate codes; evidence gaps are INSUFFICIENT_EVIDENCE, limits are EXECUTION_BLOCKED; no contract, Risk, order or strategy code changed
+verification:
+  - node --test tests/paper-order-reason.test.js 8 pass, tsc mobile, lint-mobile
+prediction:
+  - a blocked OFT order shows why in plain Korean once 3725 and 3738 produce these codes; until then nothing changes on screen
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation text only, no new screen or data, no gate or threshold change
