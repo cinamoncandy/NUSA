@@ -13,7 +13,24 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   "EVIDENCE DETAIL": "근거 상세", "NO COMPLETED CYCLE": "완료된 주기 없음", "NO EVENTS": "이벤트 없음",
   "LOCAL FALLBACK": "기기 기록 대체", "STALE DATA": "오래된 시세", "PUBLIC FEED ERROR": "공개 시세 오류",
   "PAPER CONTEXT": "PAPER 참고", STRATEGY: "전략",
+  // 실거래 · 실계좌 · 재현 · 학습 화면 (2026-12-27)
+  STATUS: "상태", "LAST REFRESH": "마지막 확인", HEAD: "서버 코드 버전", ACTIVATION: "활성화 상태", LEASE: "활성화 임대", CREDENTIAL: "인증 정보",
+  GOVERNANCE: "거버넌스", "TRADE PERMISSION": "거래 허가", "RISK AUTHORITY": "위험 권한", RECONCILIATION: "대조", "KILL SWITCH TEST": "비상 정지 시험",
+  "CIRCUIT BREAKER": "자동 차단", "CREDENTIAL SOURCE": "인증 출처", "PROHIBITED MUTATION": "금지된 변경 검사",
+  "KILL SWITCH": "비상 정지", "STALE MARKET": "오래된 시세", "BALANCE DRIFT": "잔고 어긋남",
+  CONNECTION: "연결", FRESHNESS: "최신 여부", "LAST ERROR": "마지막 오류", ACCOUNT: "계좌", "OBSERVED AT": "확인 시각", "OPEN ORDERS": "열린 주문", ASSETS: "보유 종류",
+  REFRESH: "확인 횟수", ERROR: "오류 횟수", "ORDER MUTATION": "주문 변경", WITHDRAWAL: "출금", TRANSFER: "이체",
+  SYMBOL: "종목", GENERATED: "만든 시각", SESSION: "세션", CLOSED: "완료된 봉", DUPLICATE: "중복된 봉", STALE: "오래된 봉", "OUT OF ORDER": "순서가 어긋난 봉", "LAST MARKET": "마지막 시세",
+  SIGNALS: "신호", "HYPOTHETICAL ORDERS": "가상 주문", "HYPOTHETICAL FILLS": "가상 체결", "BROKER CALLS": "실제 주문 호출",
+  ATTENTION: "살펴볼 것", "EVIDENCE FRESHNESS": "근거 최신 여부", AUTHORITY: "권한", LATEST: "최신 기록", RESULT: "결과", HYPOTHESIS: "가설", FAILURE: "실패 이유", "RECENT LEARNING": "최근 학습",
 });
 
 export const monitorLabel = (label: string): string => LABELS[label] ?? label;
 export const MONITOR_LABEL_KEYS: readonly string[] = Object.freeze(Object.keys(LABELS));
+
+/** Fixed state words with one plain meaning. Anything else, server codes included, is shown as given. */
+const VALUES: Readonly<Record<string, string>> = Object.freeze({
+  UNKNOWN: "알 수 없음", UNAVAILABLE: "사용할 수 없음", ACTIVE: "작동함", CLEAR: "이상 없음", CONFIGURED: "설정됨", NOT_CONFIGURED: "설정 안 됨", FRESH: "최신", STALE: "오래됨",
+  BUY: "매수", SELL: "매도", FILLED: "체결", CANCELLED: "취소", REJECTED: "거부",
+});
+export const monitorValue = (value: string): string => VALUES[value] ?? value;

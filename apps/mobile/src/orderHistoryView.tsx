@@ -1,3 +1,5 @@
+import { serverErrorCopy } from "./serverErrorCopy";
+import { monitorValue } from "./monitorCopy";
 import { AiShell, GlassPanel, PanelLabel } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
 import React, { useMemo, useState } from "react";
@@ -30,7 +32,7 @@ function OrderRow({ order, last }: Readonly<{ order: ReturnType<typeof buildOrde
   const statusTone = order.status === "FILLED" ? "success" : order.status === "CANCELLED" ? "warning" : "danger";
   const sideTone = order.side === "BUY" ? theme.colors.success : theme.colors.warning;
   return <View testID={`order-history-${order.id}`} style={[styles.orderRow, !last && { borderBottomColor: theme.colors.border, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-    <View style={styles.rowHeader}><View style={styles.marketBlock}><View style={styles.marketLine}><Text style={[styles.market, { color: theme.colors.text }]}>{order.market}</Text><Text style={[styles.side, { color: sideTone }]}>{order.side}</Text></View><Text style={[styles.meta, { color: theme.colors.textMuted }]}>{new Date(order.filledAt).toLocaleString("ko-KR")}</Text></View><StatusChip label={order.status} tone={statusTone} /></View>
+    <View style={styles.rowHeader}><View style={styles.marketBlock}><View style={styles.marketLine}><Text style={[styles.market, { color: theme.colors.text }]}>{order.market}</Text><Text style={[styles.side, { color: sideTone }]}>{monitorValue(order.side)}</Text></View><Text style={[styles.meta, { color: theme.colors.textMuted }]}>{new Date(order.filledAt).toLocaleString("ko-KR")}</Text></View><StatusChip label={monitorValue(order.status)} tone={statusTone} /></View>
     <View style={styles.rowMetrics}><View style={styles.metric}><Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>수량</Text><Text style={[styles.metricValue, { color: theme.colors.text }]}>{order.quantity}</Text></View><View style={styles.metric}><Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>체결가</Text><Text style={[styles.metricValue, { color: theme.colors.text }]}>{money(order.price)}</Text></View><View style={styles.metric}><Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>수수료</Text><Text style={[styles.metricValueSmall, { color: theme.colors.text }]}>{money(order.fee)}</Text></View></View>
     {order.commissioning ? <CommissioningLabel /> : null}
     <Text style={[styles.orderId, { color: theme.colors.textMuted }]}>#{order.id}</Text>
@@ -68,7 +70,7 @@ function OrderHistoryBody({ rawOrders, closedTrades, orderHistoryTruncationPossi
 
   // Error and empty states keep the head; loading stays bare.
   const emptyHead = <ScreenHeader sphere {...HEAD_TEXT} />;
-  if (error) return <View style={styles.stateTop} testID="order-history-error">{emptyHead}<View style={styles.stateInner}><InlineNotice title="주문 이력을 표시할 수 없습니다" detail={error} tone="danger" /><NusaButton label="다시 불러오기" onPress={onRefresh} /></View></View>;
+  if (error) return <View style={styles.stateTop} testID="order-history-error">{emptyHead}<View style={styles.stateInner}><InlineNotice title="주문 이력을 표시할 수 없습니다" detail={serverErrorCopy(error)} tone="danger" /><NusaButton label="다시 불러오기" onPress={onRefresh} /></View></View>;
   if (model.state === "LOADING") return <View style={styles.state} testID="order-history-loading"><ActivityIndicator color={theme.colors.primary} /><Text style={[styles.stateTitle, { color: theme.colors.text }]}>주문 이력을 불러오는 중</Text></View>;
   if (model.state === "ERROR") return <View style={styles.stateTop} testID="order-history-error">{emptyHead}<View style={styles.stateInner}><InlineNotice title="주문 데이터 오류" detail={model.error ?? "Unknown order history error."} tone="danger" /></View></View>;
   return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={theme.colors.primary} refreshing={refreshing} onRefresh={onRefresh} />} testID="order-history-screen">

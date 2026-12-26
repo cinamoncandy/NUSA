@@ -1,3 +1,5 @@
+import { kstDateTime } from "./serverErrorCopy";
+import { monitorLabel } from "./monitorCopy";
 import React from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "./ThemeProvider";
@@ -40,6 +42,9 @@ function evidenceFreshness(recordedAt: string, nowMs: number): EvidenceFreshness
   return Object.freeze({ label: "STALE", detail: "72시간을 지난 증거입니다. 현재 상태를 대표한다고 가정하지 않습니다." });
 }
 
+/** Server times are UTC text; people read Korean time. Unreadable text is shown as given. */
+const recordedKst = (value: string | undefined): string => value == null ? "알 수 없음" : kstDateTime(Date.parse(value)) ?? value;
+
 export function SystemLearningSupervisorView({ baseUrl, credentialProvider, onClose }: Readonly<{ baseUrl: string; credentialProvider: DashboardCredentialProvider; onClose: () => void }>) {
   const { theme } = useTheme();
   const [result, setResult] = React.useState<EvolutionLearningSupervisorLoadResult>({ status: "UNAVAILABLE", reason: "System learning evidence has not been loaded yet." });
@@ -78,33 +83,33 @@ export function SystemLearningSupervisorView({ baseUrl, credentialProvider, onCl
       <Pressable accessibilityRole="button" onPress={onClose} testID="system-learning-close"><Text style={[styles.close, { color: theme.colors.textMuted }]}>닫기</Text></Pressable>
     </View>
     {attention ? <View style={[styles.attentionCard, { borderColor: attentionTone }]} testID="system-learning-attention">
-      <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>ATTENTION</Text><Text style={[styles.attentionLabel, { color: attentionTone }]}>{attention.label}</Text></View>
+      <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("ATTENTION")}</Text><Text style={[styles.attentionLabel, { color: attentionTone }]}>{attention.label}</Text></View>
       <Text style={[styles.value, { color: theme.colors.text }]}>{attention.detail}</Text>
     </View> : null}
     {freshness ? <View style={[styles.card, { borderColor: freshnessTone }]} testID="system-learning-freshness">
-      <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>EVIDENCE FRESHNESS</Text><Text style={[styles.attentionLabel, { color: freshnessTone }]}>{freshness.label}</Text></View>
+      <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("EVIDENCE FRESHNESS")}</Text><Text style={[styles.attentionLabel, { color: freshnessTone }]}>{freshness.label}</Text></View>
       <Text style={[styles.value, { color: theme.colors.text }]}>{freshness.detail}</Text>
-      <Text style={[styles.meta, { color: theme.colors.textMuted }]}>RECORDED {latest?.recordedAt}</Text>
+      <Text style={[styles.meta, { color: theme.colors.textMuted }]}>기록 {recordedKst(latest?.recordedAt)}</Text>
     </View> : null}
     <View style={[styles.card, { borderColor: theme.colors.borderStrong }]}>
-      <Text style={[styles.label, { color: theme.colors.textMuted }]}>AUTHORITY</Text>
+      <Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("AUTHORITY")}</Text>
       <Text style={[styles.value, { color: theme.colors.text }]}>READ ONLY · AI ZERO AUTHORITY · LIVE NONE</Text>
       <Text style={[styles.meta, { color: theme.colors.textMuted }]}>이 화면은 진화/시스템 학습의 증거만 보여주며 전략 승격, 주문, 자본 변경 권한을 갖지 않습니다.</Text>
     </View>
-    {ready == null ? <View style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-unavailable"><Text style={[styles.label, { color: theme.colors.textMuted }]}>EVIDENCE</Text><Text style={[styles.value, { color: theme.colors.text }]}>{unavailableReason ?? "System learning evidence is unavailable."}</Text></View>
-      : latest == null ? <View style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-empty"><Text style={[styles.label, { color: theme.colors.textMuted }]}>LATEST</Text><Text style={[styles.value, { color: theme.colors.text }]}>아직 검증된 시스템 학습 기록이 없습니다.</Text><Text style={[styles.meta, { color: theme.colors.textMuted }]}>EVENTS 0 · HEAD {ready.headHash.slice(0, 12)}</Text></View>
+    {ready == null ? <View style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-unavailable"><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("EVIDENCE")}</Text><Text style={[styles.value, { color: theme.colors.text }]}>{unavailableReason ?? "시스템 학습 기록을 받지 못했습니다."}</Text></View>
+      : latest == null ? <View style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-empty"><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("LATEST")}</Text><Text style={[styles.value, { color: theme.colors.text }]}>아직 검증된 시스템 학습 기록이 없습니다.</Text><Text style={[styles.meta, { color: theme.colors.textMuted }]}>EVENTS 0 · HEAD {ready.headHash.slice(0, 12)}</Text></View>
       : <>
         <View style={[styles.card, { borderColor: tone }]} testID="system-learning-latest">
-          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>RESULT</Text><Text style={[styles.outcome, { color: tone }]}>{latest.outcome}</Text></View>
+          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("RESULT")}</Text><Text style={[styles.outcome, { color: tone }]}>{latest.outcome}</Text></View>
           <Text style={[styles.problem, { color: theme.colors.text }]}>{latest.problem}</Text>
-          <Text style={[styles.meta, { color: theme.colors.textMuted }]}>VALIDATION {latest.validationStatus} · REUSABLE {latest.reusable ? "YES" : "NO"}</Text>
+          <Text style={[styles.meta, { color: theme.colors.textMuted }]}>검증 {latest.validationStatus} · 재사용 {latest.reusable ? "가능" : "불가"}</Text>
         </View>
         <View style={[styles.card, { borderColor: theme.colors.border }]}>
-          <Text style={[styles.label, { color: theme.colors.textMuted }]}>HYPOTHESIS</Text><Text style={[styles.value, { color: theme.colors.text }]}>{latest.hypothesis}</Text>
+          <Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("HYPOTHESIS")}</Text><Text style={[styles.value, { color: theme.colors.text }]}>{latest.hypothesis}</Text>
         </View>
-        {latest.failureReason ? <View style={[styles.card, { borderColor: theme.colors.danger }]}><Text style={[styles.label, { color: theme.colors.danger }]}>FAILURE</Text><Text style={[styles.value, { color: theme.colors.text }]}>{latest.failureReason}</Text></View> : null}
+        {latest.failureReason ? <View style={[styles.card, { borderColor: theme.colors.danger }]}><Text style={[styles.label, { color: theme.colors.danger }]}>{monitorLabel("FAILURE")}</Text><Text style={[styles.value, { color: theme.colors.text }]}>{latest.failureReason}</Text></View> : null}
         {priorLearning.length > 0 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: historyOpen }} onPress={() => setHistoryOpen((open) => !open)} style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-history-toggle">
-          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>RECENT LEARNING</Text><Text style={[styles.label, { color: theme.colors.aiSignalEnd }]}>{historyOpen ? "CLOSE" : "OPEN"}</Text></View>
+          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("RECENT LEARNING")}</Text><Text style={[styles.label, { color: theme.colors.aiSignalEnd }]}>{historyOpen ? "접기" : "펼치기"}</Text></View>
           <Text style={[styles.meta, { color: theme.colors.textMuted }]}>최신 기록 이전 {priorLearning.length}건의 검증된 시스템 학습 증거</Text>
           {historyOpen ? <View style={styles.details} testID="system-learning-history">
             {priorLearning.map((item, index) => {
@@ -117,20 +122,20 @@ export function SystemLearningSupervisorView({ baseUrl, credentialProvider, onCl
               return <View key={`${item.opportunityId}:${item.changeReference}:${item.recordedAt}`} style={[styles.historyItem, { borderTopColor: theme.colors.border }]} testID={`system-learning-history-item-${index}`}>
                 <View style={styles.row}><Text style={[styles.outcome, { color: itemTone }]}>{item.outcome}</Text><Text style={[styles.label, { color: itemTone }]}>{itemAttention.label}</Text></View>
                 <Text style={[styles.value, { color: theme.colors.text }]}>{item.problem}</Text>
-                <Text style={[styles.meta, { color: theme.colors.textMuted }]}>RECORDED {item.recordedAt} · REUSABLE {item.reusable ? "YES" : "NO"}</Text>
+                <Text style={[styles.meta, { color: theme.colors.textMuted }]}>기록 {recordedKst(item.recordedAt)} · 재사용 {item.reusable ? "가능" : "불가"}</Text>
               </View>;
             })}
           </View> : null}
         </Pressable> : null}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }} onPress={() => setDetailsOpen((open) => !open)} style={[styles.card, { borderColor: theme.colors.border }]} testID="system-learning-evidence-toggle">
-          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>EVIDENCE</Text><Text style={[styles.label, { color: theme.colors.aiSignalEnd }]}>{detailsOpen ? "CLOSE" : "OPEN"}</Text></View>
+          <View style={styles.row}><Text style={[styles.label, { color: theme.colors.textMuted }]}>{monitorLabel("EVIDENCE")}</Text><Text style={[styles.label, { color: theme.colors.aiSignalEnd }]}>{detailsOpen ? "접기" : "펼치기"}</Text></View>
           <Text style={[styles.meta, { color: theme.colors.textMuted }]}>EVENTS {ready.eventCount} · HEAD {ready.headHash.slice(0, 12)}</Text>
           {detailsOpen ? <View style={styles.details} testID="system-learning-evidence-details">
             <Text style={[styles.meta, { color: theme.colors.textMuted }]}>OPPORTUNITY {latest.opportunityId}</Text>
             <Text style={[styles.meta, { color: theme.colors.textMuted }]}>CHANGE {latest.changeReference}</Text>
             {latest.evidenceReferences.map((reference) => <Text key={reference} style={[styles.meta, { color: theme.colors.textMuted }]}>• {reference}</Text>)}
             {latest.rollbackReference ? <Text style={[styles.meta, { color: theme.colors.textMuted }]}>ROLLBACK {latest.rollbackReference}</Text> : null}
-            <Text style={[styles.meta, { color: theme.colors.textMuted }]}>RECORDED {latest.recordedAt}</Text>
+            <Text style={[styles.meta, { color: theme.colors.textMuted }]}>기록 {recordedKst(latest.recordedAt)}</Text>
           </View> : null}
         </Pressable>
       </>}
