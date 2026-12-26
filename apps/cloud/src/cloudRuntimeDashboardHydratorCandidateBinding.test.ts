@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { InMemoryCloudDashboardStateProvider } from "./cloudDashboardStateProvider";
 import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
+import type { SurgePullbackSignalEvidenceDraftV1 } from "./paperSurgePullbackContract";
 
 const HASH = "a".repeat(64);
 const principal = Object.freeze({ userId: "operator", scopes: Object.freeze(["dashboard:read"]) });
@@ -105,12 +106,14 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     const state = provider.read(principal);
     assert.ok(state);
     assert.equal(state.decisions[0]?.paperCandidateStrategyDecision?.action, "BUY");
-    const signalEvidence = state.decisions[0]?.paperCandidateStrategyDecision?.surgePullbackSignalEvidence;
+    const strategyDecision = state.decisions[0]?.paperCandidateStrategyDecision as (NonNullable<typeof state.decisions[0]["paperCandidateStrategyDecision"]> & {
+      readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1;
+    }) | undefined;
+    const signalEvidence = strategyDecision?.surgePullbackSignalEvidence;
     assert.ok(signalEvidence);
     assert.equal(signalEvidence.market, "KRW-BTC");
     assert.equal(signalEvidence.candidateId, "challenger-immutable-v9");
-    assert.ok("bindingFingerprintSha256" in signalEvidence);
-    assert.equal(signalEvidence.bindingFingerprintSha256, HASH);
+    assert.equal(signalEvidence.strategySpecificationHash, HASH);
     assert.deepEqual(signalEvidence.confirmationMinuteStartAts, [480_000, 540_000]);
     assert.deepEqual(signalEvidence.pullbackCloses, [{ minuteStartAt: 360_000, close: 103 }, { minuteStartAt: 420_000, close: 102 }]);
   });

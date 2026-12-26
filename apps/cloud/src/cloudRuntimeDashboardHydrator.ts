@@ -139,7 +139,7 @@ export class CloudRuntimeDashboardHydrator {
               ...(completedMinuteBars?.[0] == null ? {} : { retainedFromMinuteStartAt: completedMinuteBars[0].minuteStartAt }),
             })
             : evaluatePaperCandidateStrategy(candidateStrategy, marketGroups.get(market) ?? [], now, market);
-        decisions.push(decideCio({
+        const decision = decideCio({
           symbol: market,
           now,
           signals: marketIntelligence.signals,
@@ -150,7 +150,30 @@ export class CloudRuntimeDashboardHydrator {
           tradingEnabled: true,
           ...(paperCandidateBinding == null ? {} : { paperCandidateBinding }),
           ...(paperCandidateStrategyDecision == null ? {} : { paperCandidateStrategyDecision })
-        }));
+        });
+        const canonicalOftDecision = candidateStrategy?.familyId === SURGE_PULLBACK_FAMILY_ID && paperCandidateStrategyDecision != null
+          ? paperCandidateStrategyDecision as ReturnType<typeof evaluatePaperSurgePullbackCandidate>
+          : undefined;
+        const validatedStrategyDecision = decision.paperCandidateStrategyDecision;
+        if (canonicalOftDecision != null && validatedStrategyDecision != null &&
+            (canonicalOftDecision.surgePullbackSignalEvidence != null || canonicalOftDecision.surgePullbackEntryEvidence != null) &&
+            validatedStrategyDecision.action === canonicalOftDecision.action &&
+            validatedStrategyDecision.score === canonicalOftDecision.score &&
+            validatedStrategyDecision.confidence === canonicalOftDecision.confidence &&
+            validatedStrategyDecision.observedAt === canonicalOftDecision.observedAt) {
+          // CIO validates the common decision fields. Carry the canonical OFT proof only when
+          // it still describes that validated decision; the intent builder verifies its binding.
+          decisions.push(Object.freeze({
+            ...decision,
+            paperCandidateStrategyDecision: Object.freeze({
+              ...validatedStrategyDecision,
+              ...(canonicalOftDecision.surgePullbackSignalEvidence == null ? {} : { surgePullbackSignalEvidence: canonicalOftDecision.surgePullbackSignalEvidence }),
+              ...(canonicalOftDecision.surgePullbackEntryEvidence == null ? {} : { surgePullbackEntryEvidence: canonicalOftDecision.surgePullbackEntryEvidence }),
+            }),
+          }));
+        } else {
+          decisions.push(decision);
+        }
       }
 
       const hasExecutableMarketData = decisions.length > 0;
