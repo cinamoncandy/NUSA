@@ -19,6 +19,7 @@ test("account-return observations persist idempotently under the canonical write
     const first = execution.recordAccountReturnObservation({ contract, intervalIndex: 0, availableAt: 1_100, marks: [] });
     assert.equal(first.status, "RECORDED");
     assert.equal(execution.recordAccountReturnObservation({ contract, intervalIndex: 0, availableAt: 1_100, marks: [] }).status, "DUPLICATE");
+    assert.throws(() => execution.recordAccountReturnObservation({ contract, intervalIndex: 0, availableAt: 1_101, marks: [] }), (error: unknown) => error instanceof PaperAccountReturnSeriesError && error.code === "OBSERVATION_IDENTITY_CONFLICT");
     assert.deepEqual(repository.loadAccountReturnObservations(contract.seriesId).map((item) => item.intervalIndex), [0]);
     assert.throws(() => execution.recordAccountReturnObservation({ contract, intervalIndex: 2, availableAt: 3_100, marks: [] }), (error: unknown) => error instanceof PaperAccountReturnSeriesError && error.code === "OBSERVATION_SEQUENCE_GAP");
 
