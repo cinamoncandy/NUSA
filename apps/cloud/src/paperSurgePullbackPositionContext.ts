@@ -61,6 +61,9 @@ export function readSurgePullbackPositionContext(
       quantity += fill.quantity;
     } else {
       if (quantity + EPSILON < fill.quantity) return undefined;
+      if (quantity > EPSILON && (!episodeValid ||
+          fill.candidateProvenance?.binding.candidateId !== candidateId ||
+          fill.candidateProvenance.binding.candidateStrategy?.familyId !== OFT_FAMILY)) return undefined;
       quantity = Math.max(0, quantity - fill.quantity);
       if (quantity <= EPSILON) {
         quantity = 0;
