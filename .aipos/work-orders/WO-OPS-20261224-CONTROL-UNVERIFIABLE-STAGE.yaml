@@ -1,0 +1,19 @@
+schema_version: 1
+id: WO-OPS-20261224-CONTROL-UNVERIFIABLE-STAGE
+title: "Say where the control record fails to verify (fixed stage code) so the host cause of CONTROL_UNVERIFIABLE can be read from outside"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-24 owner: ㅇ 원인 조사 해 (investigate why the control record is unverifiable)."
+evidence:
+  measured: "After release 48d51f9b (DEPLOYED 2026-12-24 05:29 UTC) the read-only host check showed runtime.controlState mode FAULTED, killSwitchActive true, reason CONTROL_UNVERIFIABLE, with runMode COLLECT_ONLY. In apps/cloud/src/paperControlOverlay.ts that reason is the catch path: the control tables are not both present, a transaction is open, persisted-state verification throws, the revision read fails or the record changed during the read. The existing test required schema fails closed on a clean database shows the first of these for a database whose control plane was never provisioned. The host value does not say which one it is."
+  hypothesis: "Most likely the control tables were never provisioned on the host database (stage TABLES_MISSING). Not proven: this change is what makes it readable."
+scope:
+  - apps/cloud/src/healthControlState.ts
+  - apps/cloud/src/paperControlOverlay.ts
+  - apps/cloud/src/runtime.ts
+  - tests/transactional-control-command-service.test.js
+  - tests/cloud-runtime-liveness-health.test.js
+change: "The overlay records the stage of its latest verification failure as a fixed code (REVISION_READ, TABLE_QUERY, TABLES_MISSING, IN_TRANSACTION, VERIFY_PERSISTED_STATE, CONCURRENT_CHANGE; NONE after a read that verifies) and exposes it with lastUnverifiableStage(). Decisions are unchanged: the same conditions throw, the same mode, kill switch and issues are returned. The health controlState gains stage, reported only with reason CONTROL_UNVERIFIABLE and withdrawn to NONE for anything unknown; the host check prints it through the existing controlState entry."
+verification: "tests/transactional-control-command-service.test.js passes (21; 1 new: clean database gives TABLES_MISSING, corrupted ledger gives VERIFY_PERSISTED_STATE, a verified record clears it). tests/cloud-runtime-liveness-health.test.js passes (54, updated for stage). All 105 tests that read the overlay, runtime, server, diagnose workflow, health state or control plane pass. Not run on the host; the stage appears after a server release."
+prediction: "After the next server release the host check shows the stage. TABLES_MISSING means the control plane was never provisioned in the required policy; VERIFY_PERSISTED_STATE means the record exists but fails its integrity check; the other codes point to a read or timing problem."
+host_release: "Needed to show the value; run by the owner."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Observation only: the control veto, the kill switch and every verification condition are unchanged, and the stage code carries no free text."

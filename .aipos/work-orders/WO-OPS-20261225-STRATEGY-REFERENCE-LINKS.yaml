@@ -1,0 +1,25 @@
+schema_version: 1
+id: WO-OPS-20261225-STRATEGY-REFERENCE-LINKS
+title: "Record the owner strategy research list as hypotheses linked to OFT and box range in existing NEXUS"
+status: READY_FOR_REVIEW
+owner_request: 영상 4개, 차트 20개, 151 전략 저장소 자료를 기존 OFT와 박스권 연구에 근거와 함께 연결
+evidence:
+  measured:
+    - repository README (read 2026-12-25) says 68 non-option strategies, FastAPI, based on SSRN 3247865
+    - LICENSE file at HEAD returns 404 on 2026-12-25
+    - OFT and box range verdicts remain INSUFFICIENT (design doc section 0.2)
+  hypothesis:
+    - the listed ideas may improve OFT or box range after costs, unproven
+scope:
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md section 0.4
+  - .aipos/nexus/registry.yaml two entries
+  - tests/nexus-registry.test.js one test
+change:
+  - adds a hypothesis table (4 videos, 20 charts, 1 repository), source and limits, mapping to OFT, box range or Risk sizing; adds two NEXUS lessons and a pin test
+verification:
+  - node --test tests/nexus-registry.test.js 13 pass, validate-aipos-yaml PASS
+prediction:
+  - later work reuses one record instead of re-reading the materials; no strategy is adopted by this change
+host_release: not needed
+safety:
+  - PAPER_ONLY, record only, no server or trading change, no code copied, no new system, protected holdout not touched

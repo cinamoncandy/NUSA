@@ -160,3 +160,24 @@ test("the volatility compression V1 spec and the V2 trade flow candidate are rec
   const ledger = JSON.parse(fs.readFileSync(path.join(root, "docs/research-ledger/experiments.json"), "utf8"));
   assert.ok(!JSON.stringify(ledger).match(/VOLATILITY_COMPRESSION|vcb-/i), "no experiment is registered for the family yet; update the entries and the table when one is");
 });
+
+test("strategy reference materials are recorded as hypotheses with limits and no code copy (2026-12-25)", () => {
+  const root = path.join(__dirname, "..");
+  const real = yaml.load(fs.readFileSync(path.join(root, ".aipos/nexus/registry.yaml"), "utf8"));
+  const doc = fs.readFileSync(path.join(root, "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  const table = doc.slice(doc.indexOf("### 0.4 전략 연구 자료"), doc.indexOf("## 1. 왜 지금은"));
+  assert.ok(table.length > 800);
+  for (const id of ["10792", "10801", "10806", "10905", "차트 20개", "ThewindMom/151-trading-strategies"]) assert.match(table, new RegExp(id));
+  assert.match(table, /생존자 편향/);
+  assert.match(table, /코드 복사 금지/);
+  assert.match(table, /모두 가설/);
+  assert.doesNotMatch(table, /수익 확인|검증 완료|채택했다|수익성 개선/, "no unmeasured success is written as done");
+  for (const id of ["strategy-reference-hypotheses", "strategy-reference-repo-151-no-copy"]) {
+    const entry = real.entries.find((e) => e.id === id);
+    assert.ok(entry, id);
+    assert.equal(entry.status, "VERIFIED");
+    assert.match(entry.guidance, /section 0\.4/);
+  }
+  assert.match(real.entries.find((e) => e.id === "strategy-reference-repo-151-no-copy").guidance, /Copy no code/);
+  assert.match(real.entries.find((e) => e.id === "strategy-reference-hypotheses").guidance, /INSUFFICIENT/);
+});

@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 import { createDeliveryId, createGithubSignature, dispatchGithubEvent, isAuditFallbackEligible } from "../scripts/dispatch-github-event-to-autopilot.mjs";
 
-const workflow = fs.readFileSync(path.resolve(".github", "workflows", "autopilot-github-event-bridge.yml"), "utf8");
 const body = Buffer.from(JSON.stringify({ ref: "refs/heads/main", after: "a".repeat(40), repository: { full_name: "cinamoncandy/NUSA" } }));
 const safetyPayload = (extra = {}) => ({
   accepted: true,
@@ -172,27 +171,10 @@ test("a malformed control-plane reason still fails closed", async () => {
   );
 });
 
-test("the primary bridge remains read-only and fallback write authority is isolated", () => {
-  const normalized = workflow.replace(/\r\n/g, "\n");
-  const bridgeStart = normalized.indexOf("  bridge:\n");
-  const fallbackStart = normalized.indexOf("  audit-dispatch-fallback:\n");
-  assert.ok(bridgeStart >= 0);
-  assert.ok(fallbackStart > bridgeStart);
-  const bridgeJob = normalized.slice(bridgeStart, fallbackStart);
-  const fallbackJob = normalized.slice(fallbackStart);
-  assert.match(normalized, /permissions: \{\}/);
-  assert.equal((normalized.match(/contents: write/g) ?? []).length, 1);
-  assert.doesNotMatch(normalized, /actions: write/);
-  assert.doesNotMatch(normalized, /pull-requests: write/);
-  assert.doesNotMatch(normalized, /NUSA_GITHUB_TOKEN/);
-  assert.doesNotMatch(normalized, /NUSA_AUTOPILOT_HEALTH_URL/);
-  assert.match(bridgeJob, /contents: read/);
-  assert.match(bridgeJob, /id-token: write/);
-  assert.doesNotMatch(bridgeJob, /contents: write/);
-  assert.match(fallbackJob, /needs\.bridge\.outputs\.audit_fallback_eligible == 'true'/);
-  assert.match(fallbackJob, /contents: write/);
-  assert.match(fallbackJob, /actions: read/);
-  assert.match(fallbackJob, /pull-requests: read/);
+test("retired Cloudflare event bridge has no workflow or workflow authority", () => {
+  assert.equal(fs.existsSync(path.resolve(".github", "workflows", "autopilot-github-event-bridge.yml")), false);
+  const authority = JSON.parse(fs.readFileSync(path.resolve(".github", "workflow-authority-map.json"), "utf8"));
+  assert.equal(Object.keys(authority.jobs).some((key) => key.startsWith("autopilot-github-event-bridge.yml:")), false);
 });
 
 test("the bridge remains connected to the one existing event-planning spine", () => {

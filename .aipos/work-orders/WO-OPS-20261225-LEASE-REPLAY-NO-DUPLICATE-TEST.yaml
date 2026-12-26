@@ -1,0 +1,23 @@
+schema_version: 1
+id: WO-OPS-20261225-LEASE-REPLAY-NO-DUPLICATE-TEST
+title: "Synthetic test: no duplicate order or fill after abandoned-lease recovery and restart (issue 2770 evidence gap)"
+status: READY_FOR_REVIEW
+owner_request: 합성 테스트 PR 만들어 (이슈 2770 중복 부작용 증거 확인)
+evidence:
+  measured:
+    - host after release 95d8a85e shows paperOrderCount 0 and paperFillCount 0, so duplicate absence is not observable on the host (read-only diagnose 2026-12-25)
+    - existing lease recovery tests (30) do not assert replay duplicates
+    - negative control run locally - restoring a state whose idempotency tombstones were removed is refused with idempotency ledger mismatch, so damaged persistence fails closed instead of allowing a duplicate
+  hypothesis:
+    - none; this test pins existing behavior and claims no host or PAPER runtime evidence
+scope:
+  - tests/paper-lease-recovery-replay-no-duplicate.test.js only
+change:
+  - adds three synthetic tests that chain the existing abandoned-lease recovery and a restart from persisted account state, then replay executed commands and require DUPLICATE with an unchanged snapshot, plus a control that a new command fills once and a test that damaged persistence is refused
+verification:
+  - node --test tests/paper-lease-recovery-replay-no-duplicate.test.js 3 pass; negative control confirmed
+prediction:
+  - closes the synthetic part of the 2770 duplicate side effect gap; the PAPER runtime observation part stays open
+host_release: not needed
+safety:
+  - PAPER_ONLY, test only, no runtime or lease code changed, temporary files only

@@ -39,8 +39,15 @@ test("eligible unknown deterministic failure emits typed shadow fallback without
   assert.equal(receipt.domainObservation.aiAuthority, "ZERO_AUTHORITY");
 });
 
-test("disabled Jev preserves existing path and emits non-routing evidence", async () => {
-  const receipt = await observeJevCodingFailureShadow({ runnerRequest: req, failureReason: "UNCLASSIFIED_FAILURE", failureClass: "deterministic", env: {} });
+test("disabled Jev preserves the deterministic path without calling the provider", async () => {
+  let calls = 0;
+  const receipt = await observeJevCodingFailureShadow({
+    runnerRequest: req,
+    failureReason: "UNCLASSIFIED_FAILURE",
+    failureClass: "deterministic",
+    env: { AI: { async run() { calls += 1; return {}; } } },
+  });
+  assert.equal(calls, 0);
   assert.equal(receipt.selectedOutcome, "INSUFFICIENT_EVIDENCE");
   assert.equal(receipt.reasonCode, "SHADOW_FALLBACK");
   assert.equal(receipt.usableForRouting, false);
