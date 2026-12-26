@@ -32,14 +32,14 @@ const KNOWN: Readonly<Record<string, Readonly<{ category: PaperOrderReasonCatego
   "BLOCKED:STRATEGY_APPROVAL_REJECTED": { category: "RISK_BLOCKED", text: "전략 승인 조건(신뢰도·위험 등급)을 충족하지 못해 주문하지 않았습니다." },
   "BLOCKED:PAPER_CANDIDATE_BINDING_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "검증된 후보 전략 근거가 없어 자동 주문을 하지 않았습니다." },
   // OFT (surge pullback) execution gate. Names are read from draft PRs 3725 and 3738 and are not a final contract; an unlisted or renamed code still shows verbatim.
-  "BLOCKED:PAPER_SURGE_PULLBACK_EXECUTION_LIMITS_INVALID": { category: "EXECUTION_BLOCKED", text: "후보 전략의 스프레드·슬리피지 상한이 올바르지 않아 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "관측된 호가가 없어 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID": { category: "INSUFFICIENT_EVIDENCE", text: "호가 정보가 올바르지 않거나 오래되어 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_QUOTE_NOT_AFTER_SIGNAL": { category: "INSUFFICIENT_EVIDENCE", text: "신호 이후에 관측된 호가가 아직 없어 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_SPREAD_LIMIT": { category: "EXECUTION_BLOCKED", text: "호가 스프레드가 허용 한도보다 커서 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT": { category: "EXECUTION_BLOCKED", text: "예상 슬리피지가 허용 한도를 넘어 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT": { category: "EXECUTION_BLOCKED", text: "호가 잔량이 요청 수량보다 적어 주문하지 않았습니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_LIQUIDITY_UNAVAILABLE": { category: "INSUFFICIENT_EVIDENCE", text: "호가 잔량을 계산할 수 없어 주문하지 않았습니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_EXECUTION_LIMITS_INVALID": { category: "EXECUTION_BLOCKED", text: "후보 전략의 스프레드·슬리피지 상한 설정이 올바르지 않아 주문하지 않았습니다. 서버 담당의 설정 확인이 필요합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "관측된 호가가 없어 주문하지 않았습니다. 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID": { category: "INSUFFICIENT_EVIDENCE", text: "호가 정보가 올바르지 않거나 오래되어 주문하지 않았습니다. 새 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_QUOTE_NOT_AFTER_SIGNAL": { category: "INSUFFICIENT_EVIDENCE", text: "신호 이후에 관측된 호가가 아직 없어 주문하지 않았습니다. 신호 뒤 새 호가가 들어오면 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_SPREAD_LIMIT": { category: "EXECUTION_BLOCKED", text: "호가 스프레드(매수·매도 호가 차이)가 허용 한도보다 커서 주문하지 않았습니다. 스프레드가 줄면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT": { category: "EXECUTION_BLOCKED", text: "예상 슬리피지(체결가가 불리하게 움직이는 정도)가 허용 한도를 넘어 주문하지 않았습니다. 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT": { category: "EXECUTION_BLOCKED", text: "호가 잔량이 요청 수량보다 적어 주문하지 않았습니다. 잔량이 늘면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_LIQUIDITY_UNAVAILABLE": { category: "INSUFFICIENT_EVIDENCE", text: "호가 잔량을 계산할 수 없어 주문하지 않았습니다. 새 호가로 다음 판단 때 다시 확인합니다." },
 });
 
 export function describePaperOrderReason(outcome: string | null | undefined): PaperOrderReason | null {

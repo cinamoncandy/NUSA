@@ -74,11 +74,13 @@ test("the OFT execution gate codes get plain Korean text, evidence gaps are not 
     const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
     assert.equal(reason.category, "EXECUTION_BLOCKED", name);
     assert.match(reason.text, /주문하지 않았습니다/);
+    assert.match(reason.text, /(다시 확인합니다|확인이 필요합니다)/, `${name} tells the reader what happens next`);
   }
   for (const name of evidence) {
     const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
     assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", name);
     assert.match(reason.text, /주문하지 않았습니다/);
+    assert.match(reason.text, /다시 확인합니다/, `${name} tells the reader what happens next`);
   }
   const renamed = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW");
   assert.equal(renamed.category, "UNKNOWN");
