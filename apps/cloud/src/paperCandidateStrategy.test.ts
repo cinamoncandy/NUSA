@@ -134,6 +134,13 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(result.reason, "SURGE_PULLBACK_POSITION_CONTEXT_REQUIRED");
   });
 
+  it("requires completed minute closes for a flat OFT entry evaluation", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const result = evaluatePaperCandidateStrategy(s, observations([100, 100, 100, 100, 104.5, 103, 102, 102.5, 103]), 20, "KRW-BTC", undefined, Object.freeze({ status: "FLAT" }));
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED");
+  });
+
   it("emits stop, 2R target, or 12 completed-minute time exit from actual position context", () => {
     const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
     const fillAt = 1_000_000;
