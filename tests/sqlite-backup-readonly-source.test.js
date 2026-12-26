@@ -113,7 +113,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
   };
 
   // Nine distinct days, with two snapshots in one historical day. Final retention must
-  // contain the latest snapshot from at most seven distinct UTC days, not seven releases.
+  // contain the latest snapshot from at most three distinct UTC days, not three releases.
   for (let daysAgo = 1; daysAgo <= 9; daysAgo += 1) {
     const d = new Date(startOfUtcDay);
     d.setUTCDate(d.getUTCDate() - daysAgo);
@@ -122,7 +122,7 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
   }
 
   // Five distinct UTC weeks, each with two Sunday snapshots. Only the latest snapshot per
-  // week may survive, and only four distinct weeks are retained.
+  // week may survive, and only two distinct weeks are retained.
   const mostRecentSunday = new Date(startOfUtcDay);
   mostRecentSunday.setUTCDate(mostRecentSunday.getUTCDate() - mostRecentSunday.getUTCDay());
   for (let weeksAgo = 0; weeksAgo < 5; weeksAgo += 1) {
@@ -146,9 +146,9 @@ test("sqlite backup retention keeps one snapshot per UTC day/week bucket", () =>
     return d.toISOString().slice(0, 10);
   };
 
-  assert.equal(dailyFiles.length, 7);
+  assert.equal(dailyFiles.length, 3);
   assert.equal(new Set(dailyKeys).size, dailyFiles.length, "daily retention must deduplicate same-day releases");
-  assert.equal(weeklyFiles.length, 4);
+  assert.equal(weeklyFiles.length, 2);
   assert.equal(new Set(weeklyFiles.map(weeklyKey)).size, weeklyFiles.length, "weekly retention must deduplicate same-week releases");
   for (const sidecar of names.filter((name) => name.endsWith(".db.sha256"))) {
     assert.ok(fs.existsSync(path.join(destination, sidecar.slice(0, -".sha256".length))), `orphan sidecar: ${sidecar}`);
