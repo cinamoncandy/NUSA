@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import type { PaperAccountState, PaperFillRecord } from "./paperTradingExecutionLoop";
 import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
+import type { PaperCandidateStrategyDecision } from "./cioDecisionEngine";
 import type { PaperExecutionIntent } from "./paperExecutionIntent";
+import type { PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
 
 export const SURGE_PULLBACK_FAMILY_ID = "surge-pullback-buy";
 export const PAPER_MINUTE_MS = 60_000;
@@ -64,6 +67,128 @@ export type SurgePullbackExitResult =
   | Readonly<{ action: "WAIT"; reason: string; observedAt: number }>
   | Readonly<{ action: "HOLD"; reason: string; observedAt: number }>
   | Readonly<{ action: "SELL"; reason: "STOP" | "NET_2R_TARGET" | "TIME_12_COMPLETED_MINUTES"; observedAt: number; triggerClose: number; targetPrice?: number }>;
+
+export interface PaperCandidateStrategyDecisionWithSurgePullback extends PaperCandidateStrategyDecision {
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1;
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
+}
+
+function finitePositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function parseSurgePullbackParameters(spec: PaperCandidateStrategySpec): Readonly<{
+  surgeBars: number; minSurgeRate: number; minRetraceRate: number; maxRetraceRate: number;
+}> {
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate, maxSpreadBps, maxSlippageBps } = spec.parameters;
+  if (!finitePositiveInteger(surgeBars) || surgeBars < 2 || surgeBars > 30 ||
+      typeof minSurgeRate !== "number" || !Number.isFinite(minSurgeRate) || minSurgeRate <= 0 || minSurgeRate >= 1 ||
+      typeof minRetraceRate !== "number" || !Number.isFinite(minRetraceRate) || minRetraceRate <= 0 || minRetraceRate >= 1 ||
+      typeof maxRetraceRate !== "number" || !Number.isFinite(maxRetraceRate) || maxRetraceRate <= minRetraceRate || maxRetraceRate >= 1 ||
+      typeof maxSpreadBps !== "number" || !Number.isFinite(maxSpreadBps) || maxSpreadBps <= 0 || maxSpreadBps > 100 ||
+      typeof maxSlippageBps !== "number" || !Number.isFinite(maxSlippageBps) || maxSlippageBps <= 0 || maxSlippageBps > 100) {
+    throw new Error("PAPER surge-pullback candidate parameters are invalid");
+  }
+  return { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate };
+}
+
+/**
+ * Core OFT evaluator for FLOW to connect to the existing PAPER decision path. It is deliberately
+ * separate from paperCandidateStrategy.ts because that file's legacy baseline function is pinned
+ * by an owner qualification digest. No ticker tuple or tick fallback is accepted here.
+ */
+export function evaluatePaperSurgePullbackCandidate(input: Readonly<{
+  spec: PaperCandidateStrategySpec;
+  market: string;
+  bars?: readonly CompletedPaperMinuteClose[];
+  now: number;
+  positionContext?: SurgePullbackPositionContext;
+  exitCostModel?: Readonly<{ version: string; feeRate: number; spreadBps: number; slippageBps: number; evidenceSha256: string }>;
+  retainedFromMinuteStartAt?: number;
+}>): PaperCandidateStrategyDecisionWithSurgePullback {
+  const { spec, market, bars, now, positionContext, exitCostModel, retainedFromMinuteStartAt } = input;
+  const normalizedMarket = market.trim().toUpperCase();
+  if (bars == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "OFT_COMPLETED_MINUTE_BARS_REQUIRED" });
+  if (positionContext == null || positionContext.status === "UNKNOWN") {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now,
+      reason: positionContext?.status === "UNKNOWN" ? `POSITION_CONTEXT_UNVERIFIABLE:${positionContext.reason}` : "OFT_POSITION_CONTEXT_REQUIRED" });
+  }
+  if (!normalizedMarket || !Number.isSafeInteger(now) || now < 0) {
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "OFT_MARKET_OR_TIME_INVALID" });
+  }
+  if (positionContext.status === "OPEN") {
+    const entrySpec = positionContext.entryBinding.candidateStrategy;
+    if (entrySpec?.familyId !== SURGE_PULLBACK_FAMILY_ID ||
+        positionContext.market !== normalizedMarket || positionContext.candidateId !== entrySpec.candidateId ||
+        positionContext.strategySpecificationHash !== entrySpec.specificationHash ||
+        positionContext.bindingFingerprintSha256 !== positionContext.entryBinding.bindingFingerprintSha256 ||
+        positionContext.entryEvidence.bindingFingerprintSha256 !== positionContext.entryBinding.bindingFingerprintSha256) {
+      return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "POSITION_CONTEXT_UNVERIFIABLE:CANDIDATE_CONTEXT_MISMATCH" });
+    }
+    parseSurgePullbackParameters(entrySpec);
+    const result = evaluateSurgePullbackExit({
+      position: positionContext,
+      bars,
+      now,
+      retainedFromMinuteStartAt: retainedFromMinuteStartAt ?? positionContext.entryEvidence.pullbackCloses[0]!.minuteStartAt,
+      costModel: exitCostModel?.version === positionContext.entryEvidence.costModelVersion ? exitCostModel : undefined,
+    });
+    return Object.freeze({
+      action: result.action,
+      score: result.action === "SELL" ? 1 : 0,
+      confidence: result.action === "SELL" ? 1 : 0,
+      observedAt: result.observedAt,
+      reason: result.action === "SELL" ? `SURGE_PULLBACK_EXIT:${result.reason}` : result.reason,
+      surgePullbackEntryEvidence: positionContext.entryEvidence,
+    });
+  }
+
+  if (spec.familyId !== SURGE_PULLBACK_FAMILY_ID) throw new Error("PAPER surge-pullback evaluator requires its canonical family");
+  const checkedSpec = parseSurgePullbackParameters(spec);
+  const checked = validateCompletedPaperMinuteCloses(bars, now);
+  const observedAt = checked.valid ? checked.bars.at(-1)?.closeAvailableAt ?? now : now;
+  if (!checked.valid) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: checked.reason });
+  const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = checkedSpec;
+  if (checked.bars.length < surgeBars + 5) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "OFT_COMPLETED_MINUTE_HISTORY_INSUFFICIENT" });
+  const closes = checked.bars.map((bar) => bar.close);
+  for (let pullbackBars = 2; pullbackBars <= 5; pullbackBars += 1) {
+    const peakIndex = closes.length - pullbackBars - 3;
+    if (peakIndex < surgeBars) continue;
+    const startIndex = peakIndex - surgeBars;
+    const relevant = checked.bars.slice(startIndex);
+    if (relevant.length !== surgeBars + 1 + pullbackBars + 2 ||
+        relevant.some((bar, index) => index > 0 && bar.minuteStartAt !== relevant[index - 1]!.minuteStartAt + PAPER_MINUTE_MS)) continue;
+    const base = Math.min(...closes.slice(startIndex, peakIndex));
+    const peak = closes[peakIndex]!;
+    const pullback = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
+    const [firstConfirmation, secondConfirmation] = closes.slice(-2);
+    if (base <= 0 || peak <= base || firstConfirmation == null || secondConfirmation == null) continue;
+    const surgeRate = peak / base - 1;
+    if (surgeRate < minSurgeRate) continue;
+    const support = Math.min(...pullback);
+    const retraceRate = (peak - support) / (peak - base);
+    if (retraceRate < minRetraceRate || retraceRate > maxRetraceRate || firstConfirmation <= pullback.at(-1)! || secondConfirmation <= firstConfirmation) continue;
+    const confidence = Math.min(1, Math.max(0, (surgeRate - minSurgeRate) / Math.max(minSurgeRate, Number.EPSILON) + (1 - retraceRate) * 0.25));
+    const signalAt = checked.bars.at(-1)!.closeAvailableAt;
+    const signalEvidence: SurgePullbackSignalEvidenceDraftV1 = Object.freeze({
+      schemaVersion: 1,
+      market: normalizedMarket,
+      candidateId: spec.candidateId,
+      strategySpecificationHash: spec.specificationHash,
+      signalAt,
+      confirmationMinuteStartAts: Object.freeze([checked.bars.at(-2)!.minuteStartAt, checked.bars.at(-1)!.minuteStartAt]) as unknown as readonly [number, number],
+      pullbackCloses: Object.freeze(checked.bars.slice(peakIndex + 1, peakIndex + 1 + pullbackBars)
+        .map((bar) => Object.freeze({ minuteStartAt: bar.minuteStartAt, close: bar.close }))),
+      support,
+      costModelVersion: spec.costModelVersion,
+    });
+    const action = automaticPaperConfidenceAllowsAction(confidence) ? "BUY" : "WAIT";
+    return Object.freeze({ action, score: confidence, confidence, observedAt: signalAt,
+      reason: `SURGE_PULLBACK_BUY:${surgeBars}:${surgeRate.toFixed(4)}:${retraceRate.toFixed(4)}:confirmed=2`,
+      ...(action === "BUY" ? { surgePullbackSignalEvidence: signalEvidence } : {}) });
+  }
+  return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
+}
 
 function canonical(value: unknown): string {
   if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);

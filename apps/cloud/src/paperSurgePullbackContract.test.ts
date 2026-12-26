@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decideCio, type PaperCandidateExecutionBinding } from "./cioDecisionEngine";
 import { buildPaperExecutionIntent, paperExecutionIntentCommandId, validatePaperExecutionIntent } from "./paperExecutionIntent";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
 import {
   buildSurgePullbackEntryEvidence,
   bindSurgePullbackSignalEvidence,
   calculateSurgePullbackNetTwoRTarget,
+  evaluatePaperSurgePullbackCandidate,
   evaluateSurgePullbackExit,
   readSurgePullbackPositionContext,
   validateCompletedPaperMinuteCloses,
@@ -47,7 +47,7 @@ function bars(closes: readonly number[]): CompletedPaperMinuteClose[] {
 const validBars = bars([100, 105, 120, 112, 110, 111, 112]);
 
 function signal(): SurgePullbackSignalEvidenceV1 {
-  const decision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, validBars, { status: "FLAT" });
+  const decision = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: validBars, positionContext: { status: "FLAT" } });
   assert.equal(decision.action, "BUY");
   assert.ok(decision.surgePullbackSignalEvidence);
   const draft = decision.surgePullbackSignalEvidence!;
@@ -82,13 +82,13 @@ function entryFill(evidenceHash = "valid"): { fill: PaperFillRecord; state: Pape
 }
 
 test("OFT waits without explicitly bucketed completed minute closes; it never falls back to ticker tuples", () => {
-  const decision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", [[60_000, 100]], undefined, { status: "FLAT" });
+  const decision = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, positionContext: { status: "FLAT" } });
   assert.equal(decision.action, "WAIT");
   assert.equal(decision.reason, "OFT_COMPLETED_MINUTE_BARS_REQUIRED");
 });
 
 test("OFT accepts only ordered, non-duplicate, completed minute buckets and signals after two rising closes", () => {
-  const decision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, validBars, { status: "FLAT" });
+  const decision = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: validBars, positionContext: { status: "FLAT" } });
   assert.equal(decision.action, "BUY");
   assert.equal(decision.observedAt, 420_000);
   assert.equal(decision.surgePullbackSignalEvidence?.pullbackCloses.length, 2);
@@ -96,13 +96,13 @@ test("OFT accepts only ordered, non-duplicate, completed minute buckets and sign
 
   const duplicate = [...validBars.slice(0, 3), validBars[2]!, ...validBars.slice(3)];
   assert.equal(validateCompletedPaperMinuteCloses(duplicate, 500_000).valid, false);
-  assert.equal(evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, [...validBars].reverse(), { status: "FLAT" }).action, "WAIT");
-  assert.equal(evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 300_000, "KRW-BTC", undefined, validBars, { status: "FLAT" }).action, "WAIT");
+  assert.equal(evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: [...validBars].reverse(), positionContext: { status: "FLAT" } }).action, "WAIT");
+  assert.equal(evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 300_000, bars: validBars, positionContext: { status: "FLAT" } }).action, "WAIT");
 });
 
 test("OFT requires a contiguous impulse, pullback, and two confirmation minutes", () => {
   const missingMinute = validBars.map((bar, index) => index >= 4 ? { ...bar, minuteStartAt: bar.minuteStartAt + 60_000, closeAvailableAt: bar.closeAvailableAt + 60_000 } : bar);
-  const result = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 600_000, "KRW-BTC", undefined, missingMinute, { status: "FLAT" });
+  const result = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 600_000, bars: missingMinute, positionContext: { status: "FLAT" } });
   assert.notEqual(result.action, "BUY");
 });
 
@@ -114,7 +114,7 @@ test("canonical entry evidence binds candidate/spec/binding/intent and rejects m
 });
 
 test("OFT signal binding rejects candidate/spec disagreement without changing the pinned CIO gate", () => {
-  const candidateStrategyDecision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, validBars, { status: "FLAT" });
+  const candidateStrategyDecision = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: validBars, positionContext: { status: "FLAT" } });
   assert.ok(candidateStrategyDecision.surgePullbackSignalEvidence != null);
   const accepted = bindSurgePullbackSignalEvidence(candidateStrategyDecision.surgePullbackSignalEvidence!, binding(), 500_000);
   assert.equal(accepted.bindingFingerprintSha256, binding().bindingFingerprintSha256);
@@ -123,7 +123,7 @@ test("OFT signal binding rejects candidate/spec disagreement without changing th
 
 test("canonical PAPER intent preserves signal evidence and deterministically binds it to the fill command id", () => {
   const loopState = paperState({ initialCapital: 1_000_000, cash: 1_000_000, equity: 1_000_000 });
-  const candidateStrategyDecision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, validBars, { status: "FLAT" });
+  const candidateStrategyDecision = evaluatePaperSurgePullbackCandidate({ spec: binding().candidateStrategy!, market: "KRW-BTC", now: 500_000, bars: validBars, positionContext: { status: "FLAT" } });
   const decision = decideCio({
     symbol: "KRW-BTC", now: 500_000, signals: [{ source: "CHART", score: 0, confidence: 0.5, observedAt: 500_000, reason: "candidate evidence only" }],
     currentAllocation: 0, maxAllocation: 1, maxLeverage: 1, risk: "LOW", tradingEnabled: true,
@@ -155,9 +155,9 @@ test("position restore pins original candidate and proves partial-fill average a
     assert.equal(context.entryFees, 0.11);
     assert.equal(context.firstEntryFillAt, 421_000);
     const replacementSpec = { ...binding().candidateStrategy!, candidateId: "replacement-candidate", familyId: "sma-crossover", parameters: { shortPeriod: 2, longPeriod: 3 } };
-    const pinnedExit = evaluatePaperCandidateStrategy(replacementSpec, [], 500_000, "KRW-BTC", undefined,
-      [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], context,
-      { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 }, 0);
+    const pinnedExit = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 500_000,
+      bars: [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], positionContext: context,
+      exitCostModel: { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 }, retainedFromMinuteStartAt: 0 });
     assert.equal(pinnedExit.action, "SELL", "candidate replacement cannot replace the entry-time OFT exit contract");
     assert.equal(pinnedExit.surgePullbackEntryEvidence?.evidenceSha256, context.entryEvidence.evidenceSha256);
   }
