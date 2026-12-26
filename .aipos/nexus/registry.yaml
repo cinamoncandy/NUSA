@@ -290,7 +290,7 @@ entries:
     origin: MANUAL
     tags: [oft, research, handoff, ci]
     trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
-    guidance: "Re-read before quoting (read 2026-12-26 12:30 KST). PR 3725 (FLOW; Draft or Ready toggles): head 4d1e751a pushed 12:22 KST, earlier 748f1569. New: the depth, spread and slippage gate now covers SELL too (73 test lines). CI running, coverage-core-3 failing so far; no pin was loosened. Open: no SELL decision source, requalification (SUB: REQUALIFICATION_REQUIRED, economics BLOCKED), QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW implements it, SUB requalifies."
+    guidance: "Re-read before quoting (read 2026-12-26 12:30 KST). PR 3725 (FLOW; Draft or Ready toggles): head 4d1e751a pushed 12:22 KST, earlier 748f1569. New: the depth, spread and slippage gate now covers SELL too (73 test lines). CI finished: failure on core shards 0, 2, 3 and test, the same shards as before (reasons on this head not read yet); no pin was loosened. Open: no SELL decision source, requalification (SUB: REQUALIFICATION_REQUIRED, economics BLOCKED), QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW implements it, SUB requalifies."
     evidence: []
   - id: oft-pilot-approval-layers
     kind: LESSON
