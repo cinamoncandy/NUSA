@@ -282,7 +282,7 @@ entries:
     origin: MANUAL
     tags: [control-plane, recovery, host, handoff]
     trigger: "Reporting or acting on the host control tables (TABLES_MISSING, PR 3730 recovery tool, PR 3727 handoff)"
-    guidance: "Heads move; re-read before quoting (read 2026-12-26 21:40 KST). PR 3730 (owner MAIN/Codex) head b3838116 at 21:23 after a rebase on main: CI success; the approval on the previous head was dismissed, so a new independent approval is pending (a review is not a release approval); merged no; Audit/Release held by MAIN; applied to host no (host runbook draft awaits MAIN; rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
+    guidance: "Heads move; re-read before quoting (read 2026-12-26 22:20 KST). PR 3730 (owner MAIN/Codex) head b3838116: CI success and an independent approval on this head at 22:09 (a review is not a release approval); merged no; Audit/Release held by MAIN; applied to host no (host runbook draft awaits MAIN; rollback, backup SHA-256, owner approval open). Host controlState FAULTED/TABLES_MISSING (diagnose run 51870816165). Synthetic tests only. After recovery /health likely FAULTED/CONTROL_FAULT (estimate)."
     evidence: []
   - id: oft-implementation-pr-3725-state
     kind: LESSON
@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 21:40 KST, main 7eb792b5. Core path: contract source is paperSurgePullbackContract.ts (3740, Core), head 5b605a0b, CI pass, no independent review. FLOW agreed (relayed note), Core agreement not seen. 3738 (FLOW) adapter work remains: tuple closes capped at 60 bars versus completed minute closes. 3725 (CI fails) unmerged. 3730 (MAIN) new head, new approval pending. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741 (M1P rank research, not OFT). Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 22:20 KST, main 7eb792b5. Core path: contract source 3740 (Core, head 5b605a0b, CI pass). SUB quant review 21:40: the evaluator has an unregistered confidence score behind the 0.55 gate, so the effective entry rule differs from the spec; a contract and qualification blocker. FLOW agreed on order, Core agreement not seen. 3738 adapter work remains; 3725 (CI fails) unmerged. 3730 (MAIN) approved, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727, 3739, 3741. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
