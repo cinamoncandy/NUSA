@@ -54,3 +54,15 @@ test("the chart pattern list is a deferred inactive record that links existing w
   assert.match(deferred.guidance, /No work order, owner or deadline/);
   assert.doesNotMatch(deferred.guidance, /profitable|adopted|improves profit/i);
 });
+
+test("the research record rules keep the six statuses and create no work from saving (2026-12-26)", () => {
+  const rules = entry("strategy-reference-record-rules");
+  assert.ok(rules);
+  for (const word of ["reference candidate", "deferred hypothesis", "in research", "validation passed", "rejected", "integrated", "source and check date", "overlap and links"]) assert.match(rules.guidance, new RegExp(word));
+  assert.match(rules.guidance, /creates no work order, issue, PR, owner or deadline/);
+  assert.match(rules.guidance, /No protected holdout/);
+  const doc = fs.readFileSync(path.join(__dirname, "..", "docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md"), "utf8");
+  const section = doc.slice(doc.indexOf("연구 항목 기록 규칙과 상태"), doc.indexOf("층 구분: 위 모든 줄은"));
+  for (const status of ["참고 후보", "보류 가설", "연구 중", "검증 통과", "기각", "통합됨"]) assert.match(section, new RegExp(status));
+  assert.match(section, /성과는 자료 수가 아니라/);
+});

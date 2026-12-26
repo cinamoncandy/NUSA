@@ -327,6 +327,17 @@ entries:
       - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
       - { path: tests/nexus-registry.test.js }
     proof: "node --test tests/nexus-registry.test.js"
+  - id: strategy-reference-record-rules
+    kind: LESSON
+    status: CANDIDATE
+    origin: MANUAL
+    tags: [references, research, record, status]
+    trigger: "Adding or reviewing an external research idea record for OFT or box range"
+    guidance: "Record per item, where possible: source and check date; claim and OFT or box range link; measurable condition and needed data; failure conditions, counterexamples, bias; cost and fill realism checks; overlap and links; status and next review condition. Status: reference candidate, deferred hypothesis, in research (owner and scope approved), validation passed (independent out-of-sample), rejected (reason recorded), integrated (code and regression done). Saving creates no work order, issue, PR, owner or deadline. No protected holdout. Success cases are not profit proof. See section 0.4."
+    evidence:
+      - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
+      - { path: tests/nexus-registry.test.js }
+    proof: "node --test tests/nexus-registry.test.js"
   - id: strategy-reference-evidence-layers
     kind: LESSON
     status: VERIFIED
