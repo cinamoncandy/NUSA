@@ -11,6 +11,7 @@ import { LEGACY_PAPER_ACCOUNTING_MIGRATION_VERSION, assertPaperAccountingReconci
 import { createPaperOrderLifecycle, transitionPaperOrderLifecycle, validatePaperOrderLifecycle, type PaperOrderLifecycleState } from "./paperOrderLifecycle";
 import { paperExecutionIntentCommandId, validatePaperExecutionIntent, type PaperExecutionIntent } from "./paperExecutionIntent";
 import { buildPaperOrderBookExecutionReceipt, validatePaperOrderBookExecutionReceipt, PaperOrderBookExecutionError, type PaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
+import { PaperAccountReturnSeriesError, buildPaperAccountReturnObservation, verifyPaperAccountReturnObservation, type PaperAccountReturnMarkEvidence, type PaperAccountReturnObservation, type PaperAccountReturnSeriesContract } from "./paperAccountReturnSeries";
 
 /** Account identity used by every PAPER deployment before per-capital accounts existed. */
 export const LEGACY_PAPER_ACCOUNT_ID = "paper-default";
@@ -196,7 +197,7 @@ function reservedWorkingSellQuantity(state: PaperAccountState, market: string, e
     sum + (order.side === "SELL" && order.market === market && order.id !== excludingOrderId
       ? order.lifecycle.remainingQuantity : 0), 0));
 }
-export interface PaperAccountRepository { save(state: PaperAccountState): void; loadLatest(): PaperAccountState | undefined; loadHistory?: () => readonly PaperAccountState[]; loadFills?: () => readonly PaperFillRecord[]; clear(): void; startWriterLease?: () => void; close?: () => void; }
+export interface PaperAccountRepository { save(state: PaperAccountState): void; loadLatest(): PaperAccountState | undefined; loadHistory?: () => readonly PaperAccountState[]; loadFills?: () => readonly PaperFillRecord[]; appendAccountReturnObservation?: (observation: PaperAccountReturnObservation) => "RECORDED" | "DUPLICATE"; loadAccountReturnObservations?: (seriesId: string) => readonly PaperAccountReturnObservation[]; clear(): void; startWriterLease?: () => void; close?: () => void; }
 
 /**
  * Production writer-lease timing. The lease is 120 s because PAPER startup is single-threaded synchronous work on a 1-vCPU host:
@@ -340,6 +341,87 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
   public loadFills(): readonly PaperFillRecord[] {
     this.assertLeaseHeld();
     return this.readFillLedgerRows();
+  }
+  /** Persist immutable NAV evidence only while this repository's existing PAPER writer lease is held. */
+  public appendAccountReturnObservation(observation: PaperAccountReturnObservation): "RECORDED" | "DUPLICATE" {
+    if (!verifyPaperAccountReturnObservation(observation)) throw new PaperAccountReturnSeriesError("OBSERVATION_CHECKSUM_INVALID", "PAPER account-return observation checksum is invalid");
+    const expectedBinding = createHash("sha256").update(JSON.stringify({ accountId: this.accountId, seriesId: observation.seriesId }), "utf8").digest("hex");
+    if (observation.accountBindingSha256 !== expectedBinding) throw new PaperAccountReturnSeriesError("OBSERVATION_ACCOUNT_MISMATCH", "PAPER account-return observation belongs to another account");
+    return this.db.transaction(() => {
+      this.assertLeaseHeld();
+      const existing = this.db.connection.prepare(`
+        SELECT interval_start_at, interval_end_at, available_at, disposition, payload_json, checksum_sha256 FROM cloud_paper_account_return_observations
+        WHERE account_id = ? AND series_id = ? AND interval_index = ?
+      `).get(this.accountId, observation.seriesId, observation.intervalIndex) as Record<string, string> | undefined;
+      if (existing != null) {
+        if (String(existing.checksum_sha256) === observation.checksumSha256
+          && String(existing.payload_json) === JSON.stringify(observation)
+          && Number(existing.interval_start_at) === observation.intervalStartAt
+          && Number(existing.interval_end_at) === observation.intervalEndAt
+          && Number(existing.available_at) === observation.availableAt
+          && String(existing.disposition) === observation.disposition) return "DUPLICATE";
+        throw new PaperAccountReturnSeriesError("OBSERVATION_IDENTITY_CONFLICT", "PAPER account-return interval was reused with different evidence");
+      }
+      for (const mark of observation.marks) {
+        const source = this.db.connection.prepare(`
+          SELECT payload_json, evidence_fingerprint_sha256 FROM paper_public_market_observations
+          WHERE market = ? AND observed_at_ms = ?
+        `).get(mark.market, mark.observedAt) as Record<string, string> | undefined;
+        if (source == null || String(source.evidence_fingerprint_sha256) !== mark.sourceFingerprintSha256) {
+          throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_UNAVAILABLE", "position mark is not bound to a persisted canonical public observation");
+        }
+        let payload: Record<string, unknown>;
+        try { payload = JSON.parse(String(source.payload_json)) as Record<string, unknown>; }
+        catch { throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_CORRUPTED", "persisted position mark source cannot be decoded"); }
+        if (payload.source !== "UPBIT_PUBLIC_TICKER" || payload.market !== mark.market
+          || payload.observedAt !== mark.observedAt || payload.price !== mark.price) {
+          throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_MISMATCH", "position mark differs from its persisted canonical public observation");
+        }
+      }
+      const prior = this.db.connection.prepare(`
+        SELECT interval_index, interval_end_at, payload_json, checksum_sha256 FROM cloud_paper_account_return_observations
+        WHERE account_id = ? AND series_id = ? ORDER BY interval_index DESC LIMIT 1
+      `).get(this.accountId, observation.seriesId) as Record<string, string | number | bigint> | undefined;
+      if (prior == null) {
+        if (observation.intervalIndex !== 0) throw new PaperAccountReturnSeriesError("OBSERVATION_SEQUENCE_GAP", "first PAPER account-return interval is missing");
+      } else {
+        const priorIndex = Number(prior.interval_index);
+        const priorEnd = Number(prior.interval_end_at);
+        const priorRecord = JSON.parse(String(prior.payload_json)) as PaperAccountReturnObservation;
+        if (!verifyPaperAccountReturnObservation(priorRecord) || String(prior.checksum_sha256) !== priorRecord.checksumSha256
+          || Number(prior.interval_index) !== priorRecord.intervalIndex || Number(prior.interval_end_at) !== priorRecord.intervalEndAt) throw new PaperAccountReturnSeriesError("OBSERVATION_PRIOR_CHECKSUM_INVALID", "prior PAPER account-return evidence is corrupt");
+        if (observation.intervalIndex !== priorIndex + 1 || observation.intervalStartAt !== priorEnd
+          || observation.seriesFingerprintSha256 !== priorRecord.seriesFingerprintSha256) throw new PaperAccountReturnSeriesError("OBSERVATION_SEQUENCE_GAP", "PAPER account-return intervals must be contiguous under one frozen contract");
+      }
+      this.db.connection.prepare(`
+        INSERT INTO cloud_paper_account_return_observations
+          (account_id, series_id, interval_index, interval_start_at, interval_end_at, available_at, disposition, payload_json, checksum_sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(this.accountId, observation.seriesId, observation.intervalIndex, observation.intervalStartAt, observation.intervalEndAt,
+        observation.availableAt, observation.disposition, JSON.stringify(observation), observation.checksumSha256);
+      return "RECORDED";
+    });
+  }
+  public loadAccountReturnObservations(seriesId: string): readonly PaperAccountReturnObservation[] {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(seriesId)) throw new PaperAccountReturnSeriesError("INVALID_SERIES_ID", "PAPER account-return series identity is invalid");
+    this.assertLeaseHeld();
+    const rows = this.db.connection.prepare(`
+      SELECT interval_index, interval_start_at, interval_end_at, available_at, disposition, payload_json, checksum_sha256
+      FROM cloud_paper_account_return_observations WHERE account_id = ? AND series_id = ? ORDER BY interval_index ASC
+    `).all(this.accountId, seriesId) as Array<Record<string, string | number | bigint>>;
+    const records = rows.map((row, index) => {
+      const record = JSON.parse(String(row.payload_json)) as PaperAccountReturnObservation;
+      const expectedBinding = createHash("sha256").update(JSON.stringify({ accountId: this.accountId, seriesId }), "utf8").digest("hex");
+      if (!verifyPaperAccountReturnObservation(record) || String(row.checksum_sha256) !== record.checksumSha256
+        || record.accountBindingSha256 !== expectedBinding || Number(row.interval_index) !== index
+        || Number(row.interval_start_at) !== record.intervalStartAt || Number(row.interval_end_at) !== record.intervalEndAt
+        || Number(row.available_at) !== record.availableAt || String(row.disposition) !== record.disposition
+        || (index > 0 && Number(row.interval_start_at) !== Number(rows[index - 1]!.interval_end_at))) {
+        throw new PaperAccountReturnSeriesError("OBSERVATION_SERIES_INCOMPLETE", "PAPER account-return series has corrupt, missing, duplicate, or out-of-order evidence");
+      }
+      return Object.freeze(record);
+    });
+    return Object.freeze(records);
   }
   /** Verify the existing writer boundary before a supervised learning tick can proceed. */
   public verifyWriterLease(): void {
@@ -1079,6 +1161,31 @@ export class PaperTradingExecutionLoop {
   }
 
   public snapshot(): PaperAccountState { return this.state; }
+
+  /**
+   * Persist one caller-scheduled interval boundary from the canonical PAPER account. No cadence is
+   * guessed here; the research series supplies its frozen timing contract and timestamped marks.
+   */
+  public recordAccountReturnObservation(input: {
+    readonly contract: PaperAccountReturnSeriesContract;
+    readonly intervalIndex: number;
+    readonly availableAt: number;
+    readonly marks: readonly PaperAccountReturnMarkEvidence[];
+  }): { readonly status: "RECORDED" | "DUPLICATE"; readonly observation: PaperAccountReturnObservation } {
+    if (this.repository?.appendAccountReturnObservation == null || this.repository.loadFills == null) {
+      throw new PaperAccountReturnSeriesError("CANONICAL_ACCOUNT_REPOSITORY_UNAVAILABLE", "canonical account-return persistence is unavailable");
+    }
+    const observation = buildPaperAccountReturnObservation({
+      contract: input.contract,
+      intervalIndex: input.intervalIndex,
+      availableAt: input.availableAt,
+      account: this.state,
+      fills: this.repository.loadFills(),
+      marks: input.marks,
+    });
+    const status = this.repository.appendAccountReturnObservation(observation);
+    return Object.freeze({ status, observation });
+  }
 
   public openLimitOrder(command: PersonalPaperOrderCommand, context: PaperManualOrderContext): PaperExecutionResult {
     let validated: PersonalPaperOrderCommand;
