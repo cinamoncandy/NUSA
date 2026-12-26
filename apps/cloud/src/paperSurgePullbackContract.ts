@@ -125,12 +125,15 @@ export function evaluatePaperSurgePullbackCandidate(input: Readonly<{
         positionContext.entryEvidence.bindingFingerprintSha256 !== positionContext.entryBinding.bindingFingerprintSha256) {
       return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "POSITION_CONTEXT_UNVERIFIABLE:CANDIDATE_CONTEXT_MISMATCH" });
     }
+    if (retainedFromMinuteStartAt == null) {
+      return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "OFT_EXIT_HISTORY_RETENTION_UNKNOWN" });
+    }
     parseSurgePullbackParameters(entrySpec);
     const result = evaluateSurgePullbackExit({
       position: positionContext,
       bars,
       now,
-      retainedFromMinuteStartAt: retainedFromMinuteStartAt ?? positionContext.entryEvidence.pullbackCloses[0]!.minuteStartAt,
+      retainedFromMinuteStartAt,
       costModel: exitCostModel?.version === positionContext.entryEvidence.costModelVersion ? exitCostModel : undefined,
     });
     return Object.freeze({

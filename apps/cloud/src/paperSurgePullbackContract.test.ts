@@ -160,6 +160,11 @@ test("position restore pins original candidate and proves partial-fill average a
       exitCostModel: { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 }, retainedFromMinuteStartAt: 0 });
     assert.equal(pinnedExit.action, "SELL", "candidate replacement cannot replace the entry-time OFT exit contract");
     assert.equal(pinnedExit.surgePullbackEntryEvidence?.evidenceSha256, context.entryEvidence.evidenceSha256);
+    const unknownRetention = evaluatePaperSurgePullbackCandidate({ spec: replacementSpec, market: "KRW-BTC", now: 500_000,
+      bars: [{ minuteStartAt: 420_000, closeAvailableAt: 480_000, close: 110 }], positionContext: context,
+      exitCostModel: { version: COST_VERSION, feeRate: 0.0005, spreadBps: 4, slippageBps: 5, evidenceSha256: H2 } });
+    assert.equal(unknownRetention.action, "WAIT");
+    assert.equal(unknownRetention.reason, "OFT_EXIT_HISTORY_RETENTION_UNKNOWN");
   }
   const mismatch = readSurgePullbackPositionContext({ ...state, positions: [{ ...state.positions[0]!, quantity: 3 }] }, "KRW-BTC", 500_000);
   assert.equal(mismatch.status, "UNKNOWN");
