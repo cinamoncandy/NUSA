@@ -2,7 +2,6 @@ export type CioAction = "BUY" | "SELL" | "HOLD" | "REDUCE" | "EXIT" | "WAIT";
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type SignalSource = "MACRO" | "NEWS" | "CHART" | "ONCHAIN" | "ETF" | "FUNDING" | "OI" | "RISK";
 import { normalizePaperCandidateStrategy, type PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
-import { bindSignalEvidenceForDecision, SURGE_PULLBACK_FAMILY_ID, validateSurgePullbackEntryEvidence, type SurgePullbackEntryEvidenceV1, type SurgePullbackSignalEvidenceDraftV1, type SurgePullbackSignalEvidenceV1 } from "./paperSurgePullbackContract";
 
 /**
  * Fail-closed transport form of the research-side PAPER candidate binding receipt.
@@ -33,9 +32,6 @@ export interface PaperCandidateStrategyDecision {
   readonly confidence: number;
   readonly reason: string;
   readonly observedAt: number;
-  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceV1 | SurgePullbackSignalEvidenceDraftV1;
-  /** Pinned entry evidence carried by an exit decision, even if the active candidate changed. */
-  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
 }
 
 export interface CioSignal {
@@ -123,34 +119,12 @@ export function validatePaperCandidateExecutionBinding(
   return Object.freeze({ ...binding, candidateId, datasetId, ...(binding.candidateStrategy == null ? {} : { candidateStrategy: normalizePaperCandidateStrategy(binding.candidateStrategy, candidateId) }) });
 }
 
-function validateCandidateStrategyDecision(value: PaperCandidateStrategyDecision, now: number, binding: PaperCandidateExecutionBinding): PaperCandidateStrategyDecision {
+function validateCandidateStrategyDecision(value: PaperCandidateStrategyDecision, now: number): PaperCandidateStrategyDecision {
   if (value == null || !["BUY", "SELL", "HOLD", "WAIT"].includes(value.action)) throw new Error("paper candidate strategy decision action is invalid");
   if (!Number.isFinite(value.score) || value.score < -1 || value.score > 1) throw new Error("paper candidate strategy decision score is invalid");
   assertUnit(value.confidence, "paper candidate strategy decision confidence");
   if (!Number.isSafeInteger(value.observedAt) || value.observedAt < 0 || value.observedAt > now || !value.reason.trim()) throw new Error("paper candidate strategy decision evidence is invalid");
-  const strategy = binding.candidateStrategy;
-  let surgePullbackSignalEvidence: SurgePullbackSignalEvidenceV1 | undefined;
-  let surgePullbackEntryEvidence: SurgePullbackEntryEvidenceV1 | undefined;
-  if (strategy?.familyId === SURGE_PULLBACK_FAMILY_ID) {
-    if (value.action === "BUY") {
-      if (value.surgePullbackSignalEvidence == null || value.surgePullbackEntryEvidence != null) throw new Error("OFT BUY decision evidence is invalid");
-      surgePullbackSignalEvidence = bindSignalEvidenceForDecision(value.surgePullbackSignalEvidence, binding, now);
-      if (surgePullbackSignalEvidence.signalAt !== value.observedAt) throw new Error("OFT signal time does not match the completed minute evidence");
-    } else {
-      if (value.surgePullbackSignalEvidence != null || (value.action !== "WAIT" && value.surgePullbackEntryEvidence == null)) throw new Error("OFT non-entry decision evidence is invalid");
-      surgePullbackEntryEvidence = value.surgePullbackEntryEvidence == null ? undefined : validateSurgePullbackEntryEvidence(value.surgePullbackEntryEvidence);
-      if (surgePullbackEntryEvidence != null && (surgePullbackEntryEvidence.bindingFingerprintSha256 !== binding.bindingFingerprintSha256 ||
-          surgePullbackEntryEvidence.candidateId !== binding.candidateId ||
-          surgePullbackEntryEvidence.strategySpecificationHash !== strategy.specificationHash ||
-          surgePullbackEntryEvidence.costModelVersion !== strategy.costModelVersion)) throw new Error("OFT exit decision does not match its pinned entry context");
-    }
-  } else if (value.surgePullbackSignalEvidence != null || value.surgePullbackEntryEvidence != null) {
-    throw new Error("non-OFT candidate cannot carry OFT evidence");
-  }
-  return Object.freeze({ action: value.action, score: round4(value.score), confidence: round4(value.confidence), reason: value.reason.trim(), observedAt: value.observedAt,
-    ...(surgePullbackSignalEvidence == null ? {} : { surgePullbackSignalEvidence }),
-    ...(surgePullbackEntryEvidence == null ? {} : { surgePullbackEntryEvidence }),
-  });
+  return Object.freeze({ action: value.action, score: round4(value.score), confidence: round4(value.confidence), reason: value.reason.trim(), observedAt: value.observedAt });
 }
 
 export function decideCio(input: CioDecisionInput): CioDecision {
@@ -165,12 +139,10 @@ export function decideCio(input: CioDecisionInput): CioDecision {
   const candidateBinding = input.paperCandidateBinding == null
     ? undefined
     : validatePaperCandidateExecutionBinding(input.paperCandidateBinding, input.now);
-  if (input.paperCandidateStrategyDecision != null && candidateBinding?.candidateStrategy == null) {
-    throw new Error("paper candidate strategy decision requires an immutable candidate strategy binding");
-  }
   const candidateStrategyDecision = input.paperCandidateStrategyDecision == null
     ? undefined
-    : validateCandidateStrategyDecision(input.paperCandidateStrategyDecision, input.now, candidateBinding!);
+    : validateCandidateStrategyDecision(input.paperCandidateStrategyDecision, input.now);
+  if (candidateStrategyDecision != null && candidateBinding?.candidateStrategy == null) throw new Error("paper candidate strategy decision requires an immutable candidate strategy binding");
   const seen = new Set<SignalSource>();
   let weightedScore = 0;
   let totalWeight = 0;

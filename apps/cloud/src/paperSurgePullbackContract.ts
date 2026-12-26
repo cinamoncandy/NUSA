@@ -73,7 +73,7 @@ function canonical(value: unknown): string {
   }
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`;
   }
   throw new Error("OFT evidence contains an unsupported value");
@@ -358,12 +358,4 @@ export function evaluateSurgePullbackExit(input: Readonly<{
   }
   if (target.status === "INSUFFICIENT") return Object.freeze({ action: "WAIT", reason: target.reason, observedAt });
   return Object.freeze({ action: "HOLD", reason: "OFT_EXIT_NOT_TRIGGERED", observedAt });
-}
-
-export function bindSignalEvidenceForDecision(
-  draft: SurgePullbackSignalEvidenceDraftV1,
-  binding: PaperCandidateExecutionBinding,
-  decisionAt: number,
-): SurgePullbackSignalEvidenceV1 {
-  return bindSurgePullbackSignalEvidence(draft, binding, decisionAt);
 }

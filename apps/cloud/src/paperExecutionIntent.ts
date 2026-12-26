@@ -8,6 +8,7 @@ import {
   validateSurgePullbackEntryEvidence,
   validateBoundSurgePullbackSignalEvidence,
   type SurgePullbackEntryEvidenceV1,
+  type SurgePullbackSignalEvidenceDraftV1,
   type SurgePullbackSignalEvidenceV1,
 } from "./paperSurgePullbackContract";
 
@@ -81,6 +82,10 @@ export interface PaperExecutionIntentInput {
   readonly decision: CioDecision;
   readonly state: PaperAccountState;
   readonly investmentPercent: number;
+  /** FLOW passes the exact candidate evaluation evidence alongside the already validated CIO decision. */
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1 | SurgePullbackSignalEvidenceV1;
+  /** FLOW passes the restored entry proof for an exit, using the entry-time binding. */
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
   /**
    * The enforced per-order notional cap (the risk gate's own `maxOrderNotional`). When set, a SELL exit is sized to at most
    * this notional per order, so a position larger than the cap leaves in several orders instead of being rejected whole.
@@ -140,11 +145,11 @@ export function buildPaperExecutionIntent(input: PaperExecutionIntentInput): Pap
   let surgePullbackEntryEvidence: SurgePullbackEntryEvidenceV1 | undefined;
   if (candidateStrategy?.familyId === SURGE_PULLBACK_FAMILY_ID) {
     if (side === "BUY") {
-      const signalEvidence = input.decision.paperCandidateStrategyDecision?.surgePullbackSignalEvidence;
+      const signalEvidence = input.surgePullbackSignalEvidence;
       if (signalEvidence == null || input.decision.paperCandidateStrategyDecision?.action !== "BUY") throw new Error("PAPER_EXECUTION_INTENT_OFT_ENTRY_EVIDENCE_REQUIRED");
       surgePullbackSignalEvidence = bindSurgePullbackSignalEvidence(signalEvidence, binding, input.decision.decidedAt);
     } else {
-      const entryEvidence = input.decision.paperCandidateStrategyDecision?.surgePullbackEntryEvidence;
+      const entryEvidence = input.surgePullbackEntryEvidence;
       if (entryEvidence == null || input.decision.paperCandidateStrategyDecision?.action !== "SELL") throw new Error("PAPER_EXECUTION_INTENT_OFT_PINNED_EXIT_EVIDENCE_REQUIRED");
       surgePullbackEntryEvidence = validateSurgePullbackEntryEvidence(entryEvidence);
       if (surgePullbackEntryEvidence.candidateId !== binding.candidateId ||
@@ -153,7 +158,7 @@ export function buildPaperExecutionIntent(input: PaperExecutionIntentInput): Pap
           surgePullbackEntryEvidence.costModelVersion !== candidateStrategy.costModelVersion ||
           surgePullbackEntryEvidence.market !== market) throw new Error("PAPER_EXECUTION_INTENT_OFT_EXIT_BINDING_MISMATCH");
     }
-  } else if (input.decision.paperCandidateStrategyDecision?.surgePullbackSignalEvidence != null || input.decision.paperCandidateStrategyDecision?.surgePullbackEntryEvidence != null) {
+  } else if (input.surgePullbackSignalEvidence != null || input.surgePullbackEntryEvidence != null) {
     throw new Error("PAPER_EXECUTION_INTENT_NON_OFT_CANNOT_CARRY_OFT_EVIDENCE");
   }
   if (!Number.isFinite(input.investmentPercent) || input.investmentPercent < 0 || input.investmentPercent > 100) {
