@@ -187,6 +187,17 @@ function sellSetup(options = {}) {
   return { boundary, loop, sellTick, riskCalls };
 }
 
+
+test("surge-pullback SELL requires a quote observed after its exit signal close", () => {
+  const { boundary, loop, sellTick, riskCalls } = sellSetup({ decisionAt: 600_000, quoteObservedAt: 599_990, now: 600_100 });
+  const before = loop.snapshot();
+  const result = boundary.processTick(sellTick);
+  assert.equal(result.status, "BLOCKED");
+  assert.equal(result.reason, "PAPER_SURGE_PULLBACK_QUOTE_NOT_AFTER_SIGNAL");
+  assert.deepEqual(loop.snapshot(), before);
+  assert.equal(riskCalls.count, 0);
+});
+
 for (const status of ["HALT", "REJECT"]) {
   test(`${status} produces zero orders, fills, cash mutation, and position mutation`, () => {
     const { loop, boundary, evaluations } = build(status);
