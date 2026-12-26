@@ -195,6 +195,20 @@ test("transactional failure rolls back both control DDL and genesis rows", () =>
   } finally { connection.close(); }
 });
 
+test("direct table recovery refuses caller-injected unverified historical state", t => {
+  const { targetPath } = fixture(t);
+  const connection = new DatabaseSync(targetPath);
+  const before = fs.readFileSync(targetPath);
+  try {
+    assert.throws(() => recoverControlTables(adapter(connection), () => true, {
+      state: { mode: "STOPPED", healthy: false, killSwitchActive: false },
+      rows: []
+    }), /HISTORY_BACKUP_NOT_VERIFIED/);
+    assert.deepEqual(fs.readFileSync(targetPath), before);
+    assert.equal(connection.prepare("SELECT count(*) AS n FROM main.sqlite_schema WHERE substr(name,1,8)='control_'").get().n, 0);
+  } finally { connection.close(); }
+});
+
 test("file procedure retains its preimage and rolls failed DDL back to the unchanged target", t => {
   const { root, targetPath } = fixture(t);
   const before = fs.readFileSync(targetPath);

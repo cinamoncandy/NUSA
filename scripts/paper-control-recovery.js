@@ -18,6 +18,7 @@ const CONTROL_TABLES = Object.freeze([
 ]);
 const GENESIS_HASH = "0".repeat(64);
 const SIDECARS = Object.freeze(["-wal", "-journal"]);
+const VERIFIED_HISTORY = Symbol("verified-control-history");
 
 function hashFile(filename) {
   const hash = createHash("sha256");
@@ -171,7 +172,13 @@ function inspectHistoricalBackup(filename, expectedIdentity) {
     if (state.mode !== "STOPPED") throw new Error("HISTORY_BACKUP_NOT_FAIL_CLOSED_STOPPED");
     if (rows.length === 0) throw new Error("HISTORY_BACKUP_HAS_NO_VERIFIABLE_HISTORY");
     assertIdentity(filename, expectedIdentity);
-    return Object.freeze({ filename, expectedIdentity, state, rows: Object.freeze(rows.map(row => Object.freeze({ ...row }))) });
+    return Object.freeze({
+      [VERIFIED_HISTORY]: true,
+      filename,
+      expectedIdentity,
+      state,
+      rows: Object.freeze(rows.map(row => Object.freeze({ ...row })))
+    });
   } finally { connection.close(); }
 }
 
@@ -199,6 +206,9 @@ function databaseAdapter(connection) {
 
 function recoverControlTables(database, assertWriterFenced, historical = undefined) {
   if (typeof assertWriterFenced !== "function") throw new Error("WRITER_FENCE_REQUIRED");
+  if (historical !== undefined && historical?.[VERIFIED_HISTORY] !== true) {
+    throw new Error("HISTORY_BACKUP_NOT_VERIFIED");
+  }
   const connection = database.connection;
   assertNusaDashboardDatabase(connection);
   verifyIntegrity(connection);
