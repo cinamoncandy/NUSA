@@ -246,7 +246,8 @@ function evaluateSurgePullbackExit(
 ): PaperCandidateStrategyDecision {
   const observedAt = minuteCloses.at(-1)?.[0] ?? now;
   const wait = (reason: string): PaperCandidateStrategyDecision => Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason });
-  if (!Number.isSafeInteger(position.fillAt) || position.fillAt <= 0 ||
+  if (!Number.isSafeInteger(now) || now < 0 ||
+      !Number.isSafeInteger(position.fillAt) || position.fillAt <= 0 || position.fillAt > now ||
       !Number.isFinite(position.fillPrice) || position.fillPrice <= 0 ||
       !Array.isArray(position.pullbackCloses) || position.pullbackCloses.length < 2 || position.pullbackCloses.length > 5) {
     return wait("SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
@@ -259,7 +260,7 @@ function evaluateSurgePullbackExit(
   }
   previousAt = 0;
   for (const point of minuteCloses) {
-    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt ||
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt || point[0] > now ||
         !Number.isFinite(point[1]) || point[1] <= 0) return wait("SURGE_PULLBACK_MINUTE_CLOSES_INVALID");
     previousAt = point[0];
   }
