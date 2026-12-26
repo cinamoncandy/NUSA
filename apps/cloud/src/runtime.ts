@@ -94,6 +94,7 @@ import {
 } from "./liveReadinessSourceProvider";
 import { RealReadOnlyEventRecorder } from "./realReadOnlyObservabilityPersistence";
 import type { RealReadOnlyEvent, RealReadOnlyObservabilitySnapshot } from "../../../packages/contracts/src/realReadOnlyObservability";
+import { createRealReadOnlyRuntimeMonitorFromEnvironment, type RealReadOnlyRuntimeMonitor } from "./realReadOnlyRuntimeMonitor";
 import { readCloudRuntimeSafety, readPaperAutoLearningReadiness } from "./liveReadinessRuntimeReaders";
 import { paperExecutionObservationId, PaperRealizedPeriodProducer, SqlitePaperRealizedPeriodRepository, type PaperRealizedPeriodCanonicalCloseInput, type PaperRealizedPeriodCloseInput, type PaperRealizedPeriodOpenInput, type PersistedPaperRealizedPeriodPlan } from "./paperRealizedPeriodProducer";
 import { readCanonicalPaperTickerBenchmark } from "./paperMarketBenchmark";
@@ -324,6 +325,7 @@ export interface CloudRuntimeOptions {
   /** Canonical TradePermission source for strategy orders (#3108). Omitted in production: no permit exists, so no strategy order is created. */
   readonly tradePermissionAuthority?: PaperTradePermissionAuthority;
   readonly eventLoopWorkTracker?: EventLoopWorkTracker;
+  readonly realReadOnlyRuntimeMonitor?: RealReadOnlyRuntimeMonitor;
 }
 
 /** Same runtime as startCloudRuntime; undefined options take the same defaults. */
@@ -354,6 +356,7 @@ export function startCloudRuntimeFromOptions(options: CloudRuntimeOptions): Clou
     options.researchRollingHoldout,
     options.tradePermissionAuthority,
     options.eventLoopWorkTracker,
+    options.realReadOnlyRuntimeMonitor,
   );
 }
 
@@ -394,7 +397,8 @@ export function startCloudRuntime(
   researchRollingHoldout?: () => Readonly<Record<string, object>> | null,
   /** Canonical TradePermission source for strategy orders (#3108); the default has no permit, so no strategy order is created. */
   tradePermissionAuthority: PaperTradePermissionAuthority = NO_PAPER_TRADE_PERMISSION_AUTHORITY,
-  eventLoopWorkTracker?: EventLoopWorkTracker
+  eventLoopWorkTracker?: EventLoopWorkTracker,
+  realReadOnlyRuntimeMonitor?: RealReadOnlyRuntimeMonitor,
 ): CloudRuntimeHandle {
   const config = readCloudRuntimeConfig(env);
   const paperSupervisor = readPaperRuntimeSupervisorProjection(env);
@@ -574,6 +578,7 @@ export function startCloudRuntime(
   const realReadOnlyEventRecorder = new RealReadOnlyEventRecorder(
     durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? { persistencePath: config.cloudStateDbPath } : {}
   );
+  realReadOnlyRuntimeMonitor?.start((event) => realReadOnlyEventRecorder.record(event));
   const paperMarketObservationRepository = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new SqlitePaperMarketObservationRepository(durableRepository.database())
     : undefined;
@@ -684,6 +689,8 @@ export function startCloudRuntime(
       state: readControlled(operatorPrincipal),
       connectionState: marketConnectionState,
     })),
+    realAccountMonitor: liveReadinessSourceReaders?.realAccountMonitor ?? (realReadOnlyRuntimeMonitor == null ? undefined : () => realReadOnlyRuntimeMonitor.getReadinessObservations().realAccountMonitor),
+    accountFingerprint: liveReadinessSourceReaders?.accountFingerprint ?? (realReadOnlyRuntimeMonitor == null ? undefined : () => realReadOnlyRuntimeMonitor.getReadinessObservations().accountFingerprint),
     shadowReplay: liveReadinessSourceReaders?.shadowReplay ?? (shadowObservabilityProvider == null ? undefined : (() => {
       try {
         const snapshot = validateShadowObservabilitySnapshot(shadowObservabilityProvider(operatorPrincipal));
@@ -695,6 +702,7 @@ export function startCloudRuntime(
     })),
   };
   const liveReadinessSourceProvider = createLiveReadinessSourceProvider({ now: () => new Date().toISOString(), sourceVersion, readers: defaultLiveReadinessReaders });
+  const effectiveRealReadOnlyObservabilityProvider = realReadOnlyObservabilityProvider ?? (realReadOnlyRuntimeMonitor == null ? undefined : (_principal, events) => realReadOnlyRuntimeMonitor.getObservabilitySnapshot(events));
   const effectiveResearchRuntime: CloudRuntimeResearchRuntimeLike | undefined = researchAutomation ?? researchRuntime;
   // researchAutomation gates itself: a non-READY recover() halts its own RUNNING sessions, so its
   // onMarketData sees none left and no-ops. The plain researchRuntime path has no such self-gate --
@@ -1150,7 +1158,7 @@ export function startCloudRuntime(
     loadDashboard: (principal) => { const input = readControlled(principal); if (input === undefined) throw new Error("dashboard state is not ready"); return buildMobileDashboardResponse(input); },
     loadPaperOperations,
     ...(shadowObservabilityProvider == null ? {} : { loadShadowOperations: shadowObservabilityProvider }),
-    ...(realReadOnlyObservabilityProvider == null ? {} : { loadRealReadOnlyOperations: (principal: DashboardPrincipal) => realReadOnlyObservabilityProvider(principal, realReadOnlyEventRecorder.replay()) }),
+    ...(effectiveRealReadOnlyObservabilityProvider == null ? {} : { loadRealReadOnlyOperations: (principal: DashboardPrincipal) => effectiveRealReadOnlyObservabilityProvider(principal, realReadOnlyEventRecorder.replay()) }),
     loadLiveReadiness: () => liveReadinessSourceProvider.getSnapshot(),
     loadEngineeringOperations: () => engineeringOperatingReadModel.getSnapshot(),
     ...(loadEvolutionLearning == null ? {} : { loadEvolutionLearning }),
@@ -1198,7 +1206,7 @@ export function startCloudRuntime(
     inspectPaperRealizedPeriodForMixedBinding: (periodId) => requirePaperRealizedPeriodProducer().inspectOpenPeriodForMixedBinding(periodId),
     nextPaperRealizedPeriodIndex: () => requirePaperRealizedPeriodProducer().nextPeriodIndex(),
     listPaperRealizedPeriods: () => requirePaperRealizedPeriodProducer().listRealizedPeriods(),
-    stop: async () => { try { clearInterval(pipelineAlarmTimer); marketStructureRefresher?.stop(); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
+    stop: async () => { try { clearInterval(pipelineAlarmTimer); marketStructureRefresher?.stop(); stopHealthExport?.(); clearInterval(heartbeatTimer); stallMonitor.stop(); processPauseObserver.stop(); startupCpuProfiler.stop(); marketDataClient?.stop(); if (microstructureFlushTimer != null) clearInterval(microstructureFlushTimer); orderBookCollector?.stop(); futuresCollector?.stop(); microstructureRecorder?.flush(); realReadOnlyRuntimeMonitor?.stop(); await handle.stop(); } finally { paperLearningRecorder.close(); realReadOnlyEventRecorder.close(); effectivePaperRepository?.close?.(); if (durableRepository != null) effectiveProvider instanceof DurableCloudDashboardStateProvider ? effectiveProvider.close() : durableRepository.close(); } }
   };
 }
 
@@ -1234,7 +1242,14 @@ function main(): void {
     experimentTicks: () => research.orchestrator.experimentTicks(),
     currentHeavyWorkName: () => research.currentHeavyWorkName(),
   };
-  const handle = startCloudRuntimeFromOptions({ env: process.env, snapshotRepository: snapshot, researchAutomation, eventLoopWorkTracker, aiRuntime: createCloudAiRuntime(process.env) });
+  const handle = startCloudRuntimeFromOptions({
+    env: process.env,
+    snapshotRepository: snapshot,
+    researchAutomation,
+    eventLoopWorkTracker,
+    aiRuntime: createCloudAiRuntime(process.env),
+    realReadOnlyRuntimeMonitor: createRealReadOnlyRuntimeMonitorFromEnvironment(process.env),
+  });
   registerGracefulShutdown(handle);
 }
 if (require.main === module) main();

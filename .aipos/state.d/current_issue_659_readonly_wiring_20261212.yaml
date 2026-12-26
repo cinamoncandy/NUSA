@@ -1,0 +1,31 @@
+current_issue_659_readonly_wiring_20261212:
+  work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
+  issue: 659
+  branch: codex/issue-659-postmerge-state-20261212
+  base_sha: b3bd2c711fe898fce58b972ac3a0061d5ce8ee8f
+  main_sync_head: d0afee766f04c7031e91de6f713f497ec44a7757
+  pull_request: 3530
+  status: EXACT_HEAD_CI_PASS_DRAFT_REMAINS
+  scope: "Wire only the canonical authenticated Upbit READ_ONLY account summary into existing REAL_READ_ONLY observability and real-account readiness readers."
+  implementation: "Sanitized summary gains masked credential hint plus HMAC fingerprint; Cloud polls loopback GET at 30-second cadence with 90-second freshness bound, and uses the same source in both production roots. Reconciliation remains UNKNOWN; no order endpoint is called."
+  validation:
+    focused_cloud_tests: PASS_13_OF_13
+    relay_service_tests: PASS_21_OF_21
+    focused_typescript_dependency_graph: PASS
+    focused_typescript_emit: PASS
+    full_repository_typescript_check: BLOCKED_MISSING_UNRELATED_WORKSPACE_DEPENDENCIES
+    security_gate: FIRST_EXACT_HEAD_7EA49703_FOUND_TWO_NON_SECRET_TEST_FIXTURE_LITERALS_FIXED_AND_RESCANNED_ZERO
+    exact_head_ci: PASS_PR_HEAD_A093D092_RUN_51700895302
+    exact_head_companion_workflows: PASS_5_OF_5_RUNS_51700895252_51700895264_51700895287_51700895312_51700895338
+    independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
+    production_relay_token_and_runtime_health: UNKNOWN_NOT_READ_OR_DEPLOYED
+    main_sync_runtime_and_readiness_tests: PASS_68_OF_68
+    main_sync_relay_service_tests: PASS_21_OF_21
+    main_sync_targeted_typescript_dependency_graph: PASS
+    main_sync_preflight_components: PASS_6_OF_6
+    main_sync_full_repository_typecheck: NOT_RUN_TARGETED_CHANGED_DEPENDENCY_GRAPH_ONLY
+    main_sync_pnpm_offline_install: BLOCKED_SUPPLY_CHAIN_POLICY_METADATA_MISSING_FOR_CACHED_LOCKFILE_ENTRY
+    previous_pr_head_ci: PASS_6_OF_6
+    current_main_sync_ci: PASS_PR_HEAD_A093D092_ALL_6_WORKFLOWS
+  next: "Keep existing PR #3530 Draft. Exact-head CI and all five companion workflows passed on a093d0928ff0bde5421e34b7298281abeca69bb1. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
