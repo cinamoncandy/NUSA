@@ -171,6 +171,9 @@ export function decideCio(input: CioDecisionInput): CioDecision {
     ? undefined
     : validateCandidateStrategyDecision(input.paperCandidateStrategyDecision, input.now);
   if (candidateStrategyDecision != null && candidateBinding?.candidateStrategy == null) throw new Error("paper candidate strategy decision requires an immutable candidate strategy binding");
+  if (candidateStrategyDecision?.surgePullbackEntryEvidence != null && candidateBinding?.candidateStrategy?.familyId !== "surge-pullback-buy") {
+    throw new Error("surge-pullback entry evidence requires the bound OFT strategy family");
+  }
   const seen = new Set<SignalSource>();
   let weightedScore = 0;
   let totalWeight = 0;
