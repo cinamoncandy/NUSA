@@ -48,7 +48,7 @@ export function buildRiskGate(input: RiskGateInput): RiskGateModel | null {
   const day = streak != null && start != null && stop != null && typeof now === "number" && Number.isFinite(now) && start <= stop && stop <= now && now - start <= 86_400_000 ? Object.freeze({ start, stop, now }) : null;
   const fmt = (n: number) => n.toLocaleString("en-US");
   return Object.freeze({
-    headline: "판단은 돌고 있어요\n새 매수는 위험 단계에서 멈춤",
+    headline: "새 매수를 멈췄어요",
     detail: waiting != null && waiting > 0 ? `매수 신호 ${fmt(waiting)}번이 문 앞에서 기다려요` : `판단 ${fmt(decisions)}번 · 새 주문 0건`,
     waiting,
     signals,

@@ -92,7 +92,7 @@ test("the line has the seven columns of the final design; 기회, 위험 and 학
 
 test("source pin: the Now screen has the 시장 전체 title, the three tiles, and the folded detail (owner 2026-12-23)", () => {
   const view = read("nowView.tsx");
-  assert.match(read("instrumentNow.tsx"), /testID="now-board-title">시장 전체</);
+  assert.match(view, /testID="now-board-title">시장 전체</);
   assert.match(view, /<NowTiles blocked=\{blocked\}/);
   for (const id of ["chance", "risk", "pnl"]) assert.match(view, new RegExp(`id: "${id}"`));
   assert.match(view, /const \[detailOpen, setDetailOpen\] = useState\(false\)/, "the detail is closed until opened");

@@ -5,7 +5,7 @@ import { buildRiskGate } from "./riskGateModel";
 test("the gate shows only when the server's loss limit stopped buying and decisions ran with no order", () => {
   const gate = buildRiskGate({ lossLimitState: "STOPPED", decisionCount: 3292, paperOrderCount: 0, buySignalCount: 482, buyBlockedCount: 482 });
   assert.ok(gate);
-  assert.match(gate.headline, /위험 단계에서 멈춤/);
+  assert.match(gate.headline, /새 매수를 멈췄어요/);
   assert.equal(gate.detail, "매수 신호 482번이 문 앞에서 기다려요");
   assert.equal(gate.waiting, 482);
   for (const state of ["WARNING", "DISABLED", null] as const) assert.equal(buildRiskGate({ lossLimitState: state, decisionCount: 10, paperOrderCount: 0 }), null);
