@@ -73,6 +73,27 @@ describe("canonical OFT position context", () => {
     });
   });
 
+  it("rebuilds a partially filled entry after restart only when each fill carries the same signal evidence", () => {
+    const first = fill("buy-partial-1", "BUY", 0.4, 100, 1_000, entryDecision);
+    const second = fill("buy-partial-2", "BUY", 0.6, 105, 1_100, entryDecision);
+    const account = state({
+      positions: [{ market: "KRW-BTC", quantity: 1, averageEntryPrice: 103 } as never],
+      fills: [second, first],
+    });
+    assert.deepEqual(readSurgePullbackPositionContext(account, "KRW-BTC", candidateId, 3_000), {
+      status: "OPEN",
+      fillPrice: 103,
+      fillAt: 1_000,
+      pullbackCloses: [[700, 101], [800, 102]],
+    });
+
+    const conflictingSecond = fill("buy-partial-2-conflict", "BUY", 0.6, 105, 1_100, Object.freeze({
+      ...entryDecision,
+      surgePullbackEntryEvidence: Object.freeze({ pullbackCloses: Object.freeze([[700, 101], [800, 103]] as const) }),
+    }));
+    assert.equal(readSurgePullbackPositionContext(state({ positions: account.positions, fills: [first, conflictingSecond] }), "KRW-BTC", candidateId, 3_000), undefined);
+  });
+
   it("fails closed on a residual position too small to reconcile", () => {
     const account = state({
       positions: [{ market: "KRW-BTC", quantity: 1e-9, averageEntryPrice: 103 } as never],
