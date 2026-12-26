@@ -1,22 +1,22 @@
 schema_version: 1
-id: WO-UI-20261227-NOW-RISING-SPHERE
-title: "Now screen: one statement and the rising dot sphere chosen by the owner"
+id: WO-UI-20261227-NOW-STATEMENT
+title: "Now screen: one statement, the original dot sphere and the stage row"
 status: READY_FOR_REVIEW
-owner_request: 새 시안 3장 중 "가. 떠오르는 구체"를 "지금" 화면에 적용한다 (2026-12-27)
+owner_request: 시안 "가"의 배치를 "지금" 화면에 쓰되 구체는 원래 구체를 쓴다 (2026-12-27)
 evidence:
   measured:
-    - the owner compared three mock images and chose the rising sphere
+    - the owner chose the layout from three mock images, saw it on the emulator, then asked for the original sphere
     - in COLLECT_ONLY the old board read "판단에서 멈춤" although zero decisions is the designed state
   hypothesis:
     - none
 scope:
-  - apps/mobile/src instrumentNow.tsx, nowView.tsx, dotSphere.tsx (optional frame), nowScreenModel.ts, new risingSphereModel.ts and recentFillModel.ts
+  - apps/mobile/src instrumentNow.tsx, nowView.tsx, nowScreenModel.ts, stageLineModel.ts and new recentFillModel.ts
   - tests that pinned the replaced layout, and new tests
 change:
-  - one statement first, then the large sphere with the four counted stages on an arc, the reason row and the three owner tiles without boxes
+  - one statement first, then the original sphere, the four counted stages on one line, the reason row and the three owner tiles without boxes
   - the market board, account value and heartbeat move into the folded detail; nothing is removed from the app
   - a PAPER fill is announced only when the server recorded one in the last ten minutes
-  - the loss limit screen and the sphere on other tabs are not changed
+  - the loss limit screen and the sphere itself (dotSphere.tsx) are not changed
 verification:
   - tsc root and mobile, lint-mobile, eslint, all mobile tests; Android screenshots come from the CI workflow; no device check
 prediction:

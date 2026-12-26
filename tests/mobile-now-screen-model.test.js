@@ -100,12 +100,12 @@ test("the zero note appears only for a healthy live COLLECT_ONLY server that rea
   assert.equal(buildNowScreen({ ...zero, phase: "ATTENTION", phaseHeadline: "H", phaseDetail: "D" }).countNote, null, "an attention state never gets the calm explanation");
 });
 
-test("source pin (owner 2026-12-27, 떠오르는 구체): 지금 is one statement, then the rising sphere with its stage arc; the market board is in the detail", () => {
+test("source pin (owner 2026-12-27): 지금 is one statement, then the original sphere, then the stage row; the market board is in the detail", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
   assert.doesNotMatch(inst, /<InstrumentHero|<Odometer|styles\.countWrap|styles\.ledger/);
   assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a state that needs attention colours the statement");
   assert.ok(inst.indexOf("styles.statement") < inst.indexOf("<DotSphere "), "statement, then the sphere");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<StageArcView "), "the arc is drawn over the sphere");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<StageRow "), "the stage row is below the sphere");
   assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
   assert.match(view, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\);/);

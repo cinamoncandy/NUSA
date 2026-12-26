@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
-import { Canvas, Circle, Group, LinearGradient, Path, Points, Rect, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
+import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { calmPalette, latticePalette, spherePalette } from "./designSystem";
 import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, apparentRadius, dot, dotYaw, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
-import { RISING_DOTS, inFrame, risingFillTarget, risingTickFor, type SphereFrame } from "./risingSphereModel";
 
 const DOTS = fibonacciDots();
-const FADE_OUT = ["rgba(255,255,255,1)", "rgba(255,255,255,0)"];
 
 /**
  * The dot sphere of "지금" (구체B, owner-named 2026-12-12). Idle motion (turning, dim twinkle, a thin scan band) runs only while live data is
@@ -14,15 +12,13 @@ const FADE_OUT = ["rgba(255,255,255,1)", "rgba(255,255,255,0)"];
  * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
  * No event, no effect. Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, frame: rising = null, reducedMotion, testID = "now-sphere" }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere" }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
   /** Hourly counts as heights (구체B, reference image): dots in an hour with decisions rise off the surface in ice, in an hour with orders in pink. Null or flat data lifts nothing. */
   readonly relief?: ReliefSectors | null;
   readonly width: number;
-  /** The rising sphere of 지금: a large sphere of which only the upper part is drawn, fading out below. Null draws the whole sphere. */
-  readonly frame?: SphereFrame | null;
   readonly reducedMotion: boolean | null;
   readonly testID?: string;
 }) {
@@ -47,10 +43,9 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const advanced = marketTickAdvanced(previousMarket.current, lastMarketEventAt);
     previousMarket.current = lastMarketEventAt;
     if (!advanced || !animate || lastMarketEventAt == null) return;
-    const born = Date.now();
-    ticks.current = pushTick(ticks.current, rising == null ? tickFor(lastMarketEventAt, born) : risingTickFor(lastMarketEventAt, born, rising, dotYaw((born - startedAt.current) / 1000, live, moving)));
+    ticks.current = pushTick(ticks.current, tickFor(lastMarketEventAt, Date.now()));
     setKick((n) => n + 1);
-  }, [lastMarketEventAt, animate, live, moving, rising]);
+  }, [lastMarketEventAt, animate]);
   // A real rise of the PAPER fill count starts the fill effect.
   useEffect(() => {
     const rose = fillAdvanced(previousFill.current, fillCount);
@@ -60,10 +55,9 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     // One short tap for a real fill, only when the OS allows motion (reduced motion = no haptics).
     if (rose && moving) Vibration.vibrate(FILL_HAPTIC_MS);
     if (!rose || !animate) return;
-    const born = Date.now();
-    fills.current = pushFill(fills.current, rising == null ? fillFor(born) : { born, target: risingFillTarget(rising, dotYaw((born - startedAt.current) / 1000, live, moving)) });
+    fills.current = pushFill(fills.current, fillFor(Date.now()));
     setKick((n) => n + 1);
-  }, [fillCount, animate, live, moving, rising]);
+  }, [fillCount, animate, moving]);
   useEffect(() => {
     if (chip == null) return undefined;
     const timer = setTimeout(() => setChip(null), FILL_CHIP_MS);
@@ -85,18 +79,17 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const now = Date.now();
     const seconds = (now - startedAt.current) / 1000;
     const yaw = dotYaw(seconds, live, moving);
-    const cx = rising?.cx ?? size / 2, cy = rising?.cy ?? size / 2, S = rising?.scale ?? size * 0.33, Rs = apparentRadius(S);
+    const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
     const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
     const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
     // Front dots are drawn in DOT_SHADE_STEPS batches, brighter and larger where the light falls (구체B refinement, owner 2026-12-21).
     const groups: { x: number; y: number }[][] = Array.from({ length: DOT_SHADE_STEPS }, () => []);
     const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
-    (rising == null ? DOTS : RISING_DOTS).forEach((d, i) => {
+    DOTS.forEach((d, i) => {
       const sector = relief == null ? -1 : sectorOf(d);
       const hOrder = relief == null ? 0 : relief.order[sector] ?? 0, hDecision = relief == null ? 0 : relief.decision[sector] ?? 0;
       const rise = Math.max(hOrder, hDecision);
       const q = project(rise > 0 ? [d[0] * (1 + 0.16 * rise), d[1] * (1 + 0.16 * rise), d[2] * (1 + 0.16 * rise)] : d, yaw, cx, cy, S);
-      if (rising != null && !inFrame(q, rising)) return;
       let fw = 0, mw = 0, tone: -1 | 0 | 1 = 0;
       for (const { f, p } of fillState) if (p!.kind === "burst") fw = Math.max(fw, fillWave(d, f.target, p!.t));
       for (const { t, p } of tickState) if (p!.kind === "ring") { const w = waveLight(d, t.target, p!.t * TICK_RING_S); if (w > mw) { mw = w; tone = waveTone(d, t.target, p!.t * TICK_RING_S); } }
@@ -125,7 +118,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const flash = fillState.some(({ p }) => p!.kind === "burst" && p!.t < 0.6);
     return { cx, cy, Rs, rimRot: animate ? seconds * 0.5 : 0, groups, lit, drops, fx, flash, seconds };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame, size, live, moving, animate, relief, rising]);
+  }, [frame, size, live, moving, animate, relief]);
 
   // The 60 tick minute dial (구체B refinement). Only the minute of the last real market event is lime; with no timestamp nothing is.
   const dial = useMemo(() => {
@@ -140,14 +133,13 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     return { short, long, hot };
   }, [size, lastMarketEventAt]);
   const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 서버 신호를 받지 못해 멈춰 있어요";
-  const boxWidth = rising?.width ?? size, boxHeight = rising?.height ?? size;
-  return <View style={{ width: boxWidth, height: boxHeight, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
-    <Canvas style={{ width: boxWidth, height: boxHeight }} pointerEvents="none">
+  return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
+    <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs}><RadialGradient c={vec(scene.cx - scene.Rs * 0.28, scene.cy - scene.Rs * 0.32)} r={scene.Rs * 1.25} colors={["rgba(34,46,60,0.55)", "rgba(8,12,18,0)", "rgba(120,160,200,0.10)"]} positions={[0, 0.6, 1]} /></Circle>
-      {rising != null ? null : <><Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={live ? 0.22 : 0.12} />
+      <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={live ? 0.22 : 0.12} />
       <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={live ? 0.42 : 0.2} />
-      {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}</>}
+      {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}
       {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.85)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
       {scene.drops.map((d, i) => <Circle key={`d${i}`} cx={d.x} cy={d.y} r={2.8} color={spherePalette.lime} opacity={d.a} />)}
@@ -164,7 +156,6 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       <Group origin={vec(scene.cx, scene.cy)} transform={[{ rotate: scene.rimRot }]} opacity={live ? 1 : 0.85}>
         <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.95)", "rgba(255,255,255,0)", "rgba(150,200,255,0)", "rgba(150,200,255,0.5)", "rgba(150,200,255,0)", "rgba(255,255,255,0)"]} positions={[0, 0.05, 0.22, 0.6, 0.67, 0.76, 1]} /></Circle>
       </Group>
-      {rising == null ? null : <Rect x={0} y={0} width={boxWidth} height={boxHeight} blendMode="dstIn"><LinearGradient start={vec(0, rising.fadeFrom)} end={vec(0, boxHeight)} colors={FADE_OUT} /></Rect>}
     </Canvas>
     {chip == null ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
       <View style={styles.chipDot} /><Text style={styles.chipText}>체결 {chip.toLocaleString("ko-KR")}건</Text>

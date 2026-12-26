@@ -5,44 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const load = (name) => require(path.join(__dirname, "..", "dist/apps/mobile/src", `${name}.js`));
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", "apps/mobile/src", file), "utf8");
-const rising = load("risingSphereModel");
-const { project } = load("dotSphereModel");
-const { buildStageLine } = load("stageLineModel");
+const { buildStageLine, stageNodes } = load("stageLineModel");
 const { recentFillText, RECENT_FILL_MS } = load("recentFillModel");
 const { buildNowScreen } = load("nowScreenModel");
 
-test("on every phone width the four stages and their labels stay on the screen and above the sphere, in order", () => {
-  for (const width of [320, 360, 390, 412, 480, 560, 900]) {
-    const frame = rising.risingFrame(width);
-    assert.ok(frame.width <= rising.RISING_MAX_WIDTH);
-    const { nodes, radius } = rising.stageArc(buildStageLine({ eventCount: 9, decisionCount: 3, orderCount: 1, fillCount: 1 }).stages, frame);
-    assert.deepEqual(nodes.map((n) => n.key), ["market", "decision", "order", "fill"]);
-    for (const [i, node] of nodes.entries()) {
-      assert.ok(node.x - 34 >= 0 && node.x + 34 <= frame.width, `${width} ${node.key} label fits`);
-      assert.ok(node.y - 58 >= 0 && node.y < frame.height, `${width} ${node.key} height`);
-      assert.ok(Math.abs(Math.hypot(node.x - frame.cx, node.y - frame.cy) - radius) < 1e-6);
-      if (i > 0) assert.ok(node.x - nodes[i - 1].x >= 56, `${width} labels do not run into each other`);
-    }
-  }
-  assert.equal(rising.risingFrame(0), null);
-  assert.equal(rising.risingFrame(Number.NaN), null);
-});
-
-test("the arc shows the server's counts; an unknown count is a dash and is read aloud as 알 수 없음, never 0", () => {
-  const frame = rising.risingFrame(412);
-  const some = rising.stageArc(buildStageLine({ eventCount: 20352, decisionCount: 0 }).stages, frame).nodes;
+test("the stage row shows the server's counts; an unknown count is a dash and is read aloud as 알 수 없음, never 0", () => {
+  const some = stageNodes(buildStageLine({ eventCount: 20352, decisionCount: 0 }).stages);
+  assert.deepEqual(some.map((n) => n.key), ["market", "decision", "order", "fill"]);
   assert.deepEqual(some.map((n) => [n.value, n.spoken, n.state]), [["받는 중", "받는 중", "passed"], ["0", "0", "stopped"], ["—", "알 수 없음", "unknown"], ["—", "알 수 없음", "unknown"]]);
-});
-
-test("a market tick and a fill always land on a spot that can be seen, for any time and turn", () => {
-  const frame = rising.risingFrame(390);
-  for (let i = 0; i < 200; i += 1) {
-    const yaw = i * 0.37, at = 1_798_000_000_000 + i * 7919;
-    for (const target of [rising.risingTickFor(at, at, frame, yaw).target, rising.risingFillTarget(frame, yaw)]) {
-      const p = project(target, yaw, frame.cx, frame.cy, frame.scale);
-      assert.ok(rising.inFrame(p, frame) && p.y > rising.RISING_TOP && p.y <= frame.fadeFrom + 45, `${i} ${p.y}`);
-    }
-  }
 });
 
 const now = Date.UTC(2026, 11, 27, 5, 36);
@@ -65,10 +35,12 @@ test("the statement says 시세를 모으고 있어요 only when market events a
   assert.equal(buildNowScreen({ ...base, recentFill, phase: "HALTED" }).headline, "h");
 });
 
-test("source pin: the whole sphere on other screens is unchanged, and the detail keeps every number that left the first view", () => {
-  const sphere = read("dotSphere.tsx"), view = read("nowView.tsx");
-  assert.match(sphere, /rising\?\.scale \?\? size \* 0\.33/);
-  assert.match(sphere, /rising != null \? null : <><Path path=\{dial\.short\}/, "the minute dial stays on the whole sphere");
+test("source pin: 지금 keeps the original sphere (owner 2026-12-27), and the detail keeps every number that left the first view", () => {
+  const sphere = read("dotSphere.tsx"), view = read("nowView.tsx"), now = read("instrumentNow.tsx");
+  assert.match(sphere, /S = size \* 0\.33/);
+  assert.match(sphere, /<Path path=\{dial\.short\}/, "the minute dial is there");
+  assert.match(now, /const SPHERE_MAX = 340;/);
+  assert.match(now, /<StageRow nodes=\{stageNodes\(stages\)\}/);
   const detail = view.slice(view.indexOf('testID="now-detail"'));
   for (const marker of ["{board}", "<HeartbeatPulse ", "<InstrumentEquity ", 'testID="now-market-count"']) assert.ok(detail.includes(marker), marker);
   assert.match(view, /model\.why \?\? \(blocked \? null : model\.countNote\)/);

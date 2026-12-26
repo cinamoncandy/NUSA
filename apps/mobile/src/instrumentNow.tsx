@@ -1,11 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Canvas, Circle, Path, Skia } from "@shopify/react-native-skia";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import type { ReliefSectors } from "./dotSphereModel";
-import { risingFrame, stageArc, type SphereFrame, type StageArc } from "./risingSphereModel";
-import type { Stage } from "./stageLineModel";
+import { stageNodes, type Stage, type StageNode } from "./stageLineModel";
 import { splitHeroLines } from "./learningScreenModel";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
@@ -29,8 +27,8 @@ interface Props {
 }
 
 /**
- * "지금", owner choice "가. 떠오르는 구체" (2026-12-27): one sentence about what is happening, then the dot sphere rising into the screen with
- * 시세 → 판단 → 주문 → 체결 on an arc above it. A stage with a count is filled, one without is hollow; an unknown count is "—". Presentation only.
+ * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere, then 시세 → 판단 → 주문 → 체결 on one line below it.
+ * A stage with a count is filled, one without is hollow; an unknown count is "—". Presentation only.
  */
 export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages }: Props) {
   const reduced = useReducedMotion();
@@ -38,46 +36,35 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const shown = live && !dim;
   const attention = dim || tone !== "NORMAL";
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
-  const frame = useMemo(() => risingFrame(width), [width]);
   return <View testID="now-hero">
     <View style={styles.statement} accessible accessibilityRole="header" accessibilityLabel={`모의투자. ${headline}. ${sub ?? ""}`} testID={attention ? "now-banner" : "now-statement"}>
       <Text style={styles.kicker}>모의투자</Text>
       {splitHeroLines(headline).map((line, i) => <Text key={`${i}-${line}`} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{line}</Text>)}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
-    <View style={[styles.scene, dim ? styles.dim : null]} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))} testID="now-rising">
-      {frame == null ? null : <View style={{ width: frame.width, height: frame.height }}>
-        <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={frame.width} frame={frame} reducedMotion={reduced} />
-        <StageArcView arc={stageArc(stages, frame)} frame={frame} />
-      </View>}
+    <View style={styles.scene} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
     </View>
+    <StageRow nodes={stageNodes(stages)} dim={dim} />
   </View>;
 }
 
-/** The arc and its four stages. The lit part runs through the stages that really have a count. */
-function StageArcView({ arc, frame }: { readonly arc: StageArc; readonly frame: SphereFrame }) {
-  const segments = useMemo(() => arc.nodes.slice(1).map((to, i) => {
-    const from = arc.nodes[i]!;
-    const path = Skia.Path.Make();
-    const angle = (x: number, y: number) => (Math.atan2(y - frame.cy, x - frame.cx) * 180) / Math.PI;
-    const start = angle(from.x, from.y);
-    path.addArc(Skia.XYWHRect(frame.cx - arc.radius, frame.cy - arc.radius, arc.radius * 2, arc.radius * 2), start, angle(to.x, to.y) - start);
-    return { path, lit: from.state === "passed" && to.state === "passed" };
-  }), [arc, frame]);
-  return <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible accessibilityLabel={arc.nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")} testID="now-stage-arc">
-    <Canvas style={{ width: frame.width, height: frame.height }}>
-      {segments.map((segment, i) => <Path key={i} path={segment.path} style="stroke" strokeWidth={1.6} color={segment.lit ? latticePalette.white : wavePalette.idle} opacity={segment.lit ? 1 : 0.6} />)}
-      {arc.nodes.map((n) => n.state === "passed"
-        ? <Circle key={n.key} cx={n.x} cy={n.y} r={6} color={n.key === "fill" ? latticePalette.fill : latticePalette.white} />
-        : <Circle key={n.key} cx={n.x} cy={n.y} r={5.2} style="stroke" strokeWidth={1.6} color={calmColors.muted} />)}
-    </Canvas>
-    {arc.nodes.map((n) => <View key={n.key} style={[styles.node, { left: n.x - NODE_WIDTH / 2, top: n.y - 58 }]} testID={`now-stage-${n.key}`}>
-      <Text style={[styles.nodeValue, { color: n.state !== "passed" ? calmColors.muted : n.key === "fill" ? latticePalette.fill : calmColors.text }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{n.value}</Text>
-      <Text style={styles.nodeLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>{n.label}</Text>
-    </View>)}
+/** The four counted stages on one line. The line is lit only between stages that both really have a count. */
+function StageRow({ nodes, dim }: { readonly nodes: readonly StageNode[]; readonly dim: boolean }) {
+  return <View style={[styles.stages, dim ? styles.dim : null]} accessible accessibilityLabel={nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")} testID="now-stage-row">
+    {nodes.map((n, i) => {
+      const passed = n.state === "passed", mark = n.key === "fill" ? latticePalette.fill : latticePalette.white;
+      return <View key={n.key} style={styles.node} testID={`now-stage-${n.key}`}>
+        {i === 0 ? null : <View style={[styles.link, { backgroundColor: passed && nodes[i - 1]!.state === "passed" ? latticePalette.white : wavePalette.idle }]} />}
+        <View style={[styles.mark, passed ? { backgroundColor: mark, borderColor: mark } : null]} />
+        <Text style={[styles.nodeValue, { color: !passed ? calmColors.muted : n.key === "fill" ? latticePalette.fill : calmColors.text }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{n.value}</Text>
+        <Text style={styles.nodeLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>{n.label}</Text>
+      </View>;
+    })}
   </View>;
 }
-const NODE_WIDTH = 68;
+// The sphere is capped so it fits above the tab bar on a normal phone.
+const SPHERE_MAX = 340;
 
 /** Account value in the instrument language: a section label, the amount in the mono display face, and the change since the start. */
 export function InstrumentEquity({ value, caption, tone, dim }: { readonly value: string; readonly caption: string | null; readonly tone: CalmTone; readonly dim: boolean }) {
@@ -114,8 +101,11 @@ const styles = StyleSheet.create({
   kicker: { color: calmColors.muted, fontSize: readableFont(14), fontWeight: "600" },
   headline: { fontSize: 38, lineHeight: 46, fontWeight: "700", letterSpacing: -1 },
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
-  scene: { marginTop: 14, alignItems: "center" },
-  node: { position: "absolute", width: NODE_WIDTH, alignItems: "center" },
+  scene: { marginTop: 8 },
+  stages: { flexDirection: "row", paddingHorizontal: 12, marginTop: 4 },
+  node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
+  link: { position: "absolute", top: 5, left: "-50%", width: "100%", height: 1.5, transform: [{ scaleX: 0.72 }] },
+  mark: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.6, borderColor: calmColors.muted, marginBottom: 4 },
   nodeValue: { fontSize: 17, lineHeight: 23, fontWeight: "600", fontVariant: ["tabular-nums"] },
   nodeLabel: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 18 },
   equity: { paddingHorizontal: 20, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, paddingTop: 14 },
