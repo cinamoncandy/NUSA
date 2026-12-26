@@ -1,0 +1,12 @@
+current_paper_account_return_series_20261226:
+  work_order: WO-CORE-20261226-PAPER-ACCOUNT-RETURN-SERIES
+  status: COMMITTED_LOCAL_PENDING_PR
+  branch: codex/wo-2009-account-return-series-20261226
+  base_sha: 947e74c6fa5055eb9daeaeb56d0057d1ece15508
+  implementation_head: 0afdc1425c6a94d78035c39aa6d972b8ff03f736
+  local_validation: "Targeted strict TypeScript PASS; synthetic series/persistence/migration/retirement tests 18/18 PASS; storage/accounting regressions 46/46 PASS; direct preflight components, architecture, safety, AI-zero-authority, AIPOS YAML/drift/provenance and diff-check PASS. The pnpm wrapper could not create its fixed home store in this environment; component scripts ran directly."
+  exact_head_ci: PENDING
+  independent_review: PENDING
+  runtime_data_access: NONE
+  next: "Push branch and open a draft PR against main; require exact-head CI and independent review before merge."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

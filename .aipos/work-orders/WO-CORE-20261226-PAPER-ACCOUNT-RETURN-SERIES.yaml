@@ -78,4 +78,4 @@ verification_commands:
 local_validation: PASS
 exact_head_ci: PENDING
 independent_review: PENDING
-next: "Commit the locally validated implementation, publish a draft PR against main, then obtain exact-head CI and independent review. Keep all observations synthetic; do not expose a return metric or access runtime data."
+next: "Publish a draft PR against main, then obtain exact-head CI and independent review. Keep all observations synthetic; do not expose a return metric or access runtime data."
