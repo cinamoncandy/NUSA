@@ -68,3 +68,19 @@ export function splitTwoTone(text: string | null): readonly [string, string | nu
   const i = text.lastIndexOf(",");
   return i < 0 ? [text, null] : [text.slice(0, i + 1), text.slice(i + 1)];
 }
+
+export interface StageNode { readonly key: Stage["key"]; readonly label: string; readonly value: string; readonly spoken: string; readonly state: StageState }
+
+/** The stages as short marks for 지금. The number is the server's; an unknown count is "—" and is read aloud as 알 수 없음, never 0. */
+export function stageNodes(stages: readonly Stage[]): readonly StageNode[] {
+  return stages.map((stage) => {
+    const value = stage.value.replace(/ · 막힘$/, "");
+    return Object.freeze({ key: stage.key, label: stage.label, value, spoken: stage.state === "unknown" ? "알 수 없음" : value, state: stage.state });
+  });
+}
+
+/** The stages count since the server started, which is not the same as "today" in the loss limit detail; said next to them whenever a count is shown. */
+export const STAGE_PERIOD_TEXT = "서버 시작 후 누계";
+export function stagePeriod(stages: readonly Stage[]): string | null {
+  return stages.some((stage) => stage.state !== "unknown") ? STAGE_PERIOD_TEXT : null;
+}
