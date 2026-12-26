@@ -31,9 +31,9 @@ function provenance(strategyDecision: PaperCandidateStrategyDecision): PaperFill
   return Object.freeze({ schemaVersion: 1, source: "CIO_DECISION_BINDING", decisionAt: strategyDecision.observedAt, binding, strategyDecision });
 }
 
-function fill(id: string, side: "BUY" | "SELL", quantity: number, price: number, filledAt: number, decision: PaperCandidateStrategyDecision): PaperFillRecord {
+function fill(id: string, side: "BUY" | "SELL", quantity: number, price: number, filledAt: number, decision: PaperCandidateStrategyDecision, fee = 0): PaperFillRecord {
   return {
-    id, orderId: `order-${id}`, market: "KRW-BTC", side, quantity, price, fee: 0, filledAt,
+    id, orderId: `order-${id}`, market: "KRW-BTC", side, quantity, price, fee, filledAt,
     candidateProvenance: provenance(decision),
   } as PaperFillRecord;
 }
@@ -100,6 +100,20 @@ describe("canonical OFT position context", () => {
       fills: [],
     });
     assert.equal(readSurgePullbackPositionContext(account, "KRW-BTC", candidateId, 3_000), undefined);
+  });
+
+  it("reconciles fee-inclusive average entry and rejects a mismatched account average", () => {
+    const buy = fill("buy-average-mismatch", "BUY", 1, 103, 1_000, entryDecision, 1);
+    const account = state({
+      positions: [{ market: "KRW-BTC", quantity: 1, averageEntryPrice: 104 } as never],
+      fills: [buy],
+    });
+    assert.equal(readSurgePullbackPositionContext(account, "KRW-BTC", candidateId, 3_000)?.status, "OPEN");
+    const mismatched = state({
+      positions: [{ market: "KRW-BTC", quantity: 1, averageEntryPrice: 104.01 } as never],
+      fills: [buy],
+    });
+    assert.equal(readSurgePullbackPositionContext(mismatched, "KRW-BTC", candidateId, 3_000), undefined);
   });
 
   it("fails closed when the open position lacks matching OFT fill evidence", () => {

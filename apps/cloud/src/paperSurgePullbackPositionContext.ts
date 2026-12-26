@@ -42,6 +42,7 @@ export function readSurgePullbackPositionContext(
 
   const fills = state.fills.filter((fill) => fill.market === market).slice().sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
   let quantity = 0;
+  let costBasis = 0;
   let episodeValid = false;
   let firstFillAt: number | undefined;
   let pullbackCloses: readonly (readonly [number, number])[] | undefined;
@@ -49,6 +50,7 @@ export function readSurgePullbackPositionContext(
 
   for (const fill of fills) {
     if (!Number.isFinite(fill.quantity) || fill.quantity <= 0 || !Number.isFinite(fill.price) || fill.price <= 0 ||
+        !Number.isFinite(fill.fee) || fill.fee < 0 ||
         !Number.isSafeInteger(fill.filledAt) || fill.filledAt < 0 || fill.filledAt > now) return undefined;
     if (fill.side === "BUY") {
       const startsEpisode = quantity <= EPSILON;
@@ -62,12 +64,15 @@ export function readSurgePullbackPositionContext(
         episodeValid = false;
       }
       quantity += fill.quantity;
+      costBasis += fill.price * fill.quantity + fill.fee;
     } else {
       if (quantity + EPSILON < fill.quantity) return undefined;
       if (quantity > EPSILON && (!episodeValid ||
           fill.candidateProvenance?.binding.candidateId !== candidateId ||
           fill.candidateProvenance?.binding.candidateStrategy?.familyId !== OFT_FAMILY)) return undefined;
+      const averageCost = quantity <= EPSILON ? 0 : costBasis / quantity;
       quantity = Math.max(0, quantity - fill.quantity);
+      costBasis = quantity <= EPSILON ? 0 : averageCost * quantity;
       if (quantity <= EPSILON) {
         quantity = 0;
         episodeValid = false;
@@ -80,7 +85,7 @@ export function readSurgePullbackPositionContext(
 
   if (position == null) return Math.abs(quantity) <= EPSILON ? Object.freeze({ status: "FLAT" }) : undefined;
   if (Math.abs(quantity - position.quantity) > EPSILON || !episodeValid || firstFillAt == null ||
-      pullbackCloses == null || firstFillAt > now) return undefined;
+      pullbackCloses == null || firstFillAt > now || Math.abs(costBasis / quantity - position.averageEntryPrice) > EPSILON) return undefined;
   return Object.freeze({
     status: "OPEN",
     fillPrice: position.averageEntryPrice,
