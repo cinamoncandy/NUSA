@@ -4,9 +4,9 @@ current_oft_paper_core_contract_20261226:
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
   pull_request: 3740
-  implementation_head: c67574bc0eea4c0aae2c11915a090259b53080a1
-  local_validation: FULL_PASS
-  exact_head_ci: PENDING
+  implementation_head: c41f481ffae1bee86e5ed787d0e52f44e18062da
+  local_validation: TARGETED_PASS_23_TESTS
+  exact_head_ci: PENDING_AFTER_C41F481F
   independent_review: PENDING
   runtime_data_access: NONE
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

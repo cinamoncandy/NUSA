@@ -48,7 +48,7 @@ invariants:
 acceptance:
   - Deterministic entry tests cover surge, bounded pullback, two consecutive rising completed closes, missing/gapped buckets, stale/future/duplicate/reversed/invalid bars, and evidence identity.
   - Evidence tests cover canonical serialization, digest stability, mutation, binding mismatch, and intent-command binding.
-  - Ledger tests cover partial entries, partial exits, candidate replacement, restart restore, working orders, mixed provenance, and account/ledger quantity or average-cost mismatch.
+  - Ledger tests cover closed historical non-OFT fills, partial entries, partial exits, candidate replacement, restart restore, working orders, mixed provenance, and account/ledger quantity or average-cost mismatch.
   - Exit tests cover actual fill cost basis, complete/incomplete cost models, net 2R target math, stop precedence, and the 12th unique completed minute bucket.
   - Targeted strict TypeScript and focused regressions pass on the exact implementation SHA; full repository validation is run where feasible.
   - Exact-head CI and non-author review are requested only after local validation; no merge or release is performed by the author.
@@ -61,5 +61,5 @@ local_validation: FULL_PASS
 exact_head_ci: PENDING
 independent_review: PENDING
 runtime_data_access: NONE
-next: "The OFT evaluator is isolated in paperSurgePullbackContract.ts so the pinned legacy baseline source remains unchanged; PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars, entry evidence, and canonical account restore context without changing pinned qualification sources."
+next: "Closed historical non-OFT fill segments are ignored only after quantity replay proves they net to flat; the current open segment remains provenance-checked. PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars and the canonical restore context without changing pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
