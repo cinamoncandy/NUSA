@@ -63,5 +63,5 @@ local_validation: FULL_PASS
 exact_head_ci: PENDING
 independent_review: PENDING
 runtime_data_access: NONE
-next: "Flow must wire the completed-minute source and canonical account restore context without changing the pinned PAPER adapter source; exact-head CI and non-author review remain pending."
+next: "PR #3740 exact-head CI and non-author review are pending; reconcile overlapping #3725/#3738 strategy changes before merge, then FLOW supplies completed-minute bars and canonical account restore context without changing the pinned PAPER adapter source."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
