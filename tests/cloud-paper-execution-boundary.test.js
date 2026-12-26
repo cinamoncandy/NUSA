@@ -4,6 +4,36 @@ const { PaperTradingExecutionLoop } = require("../dist/apps/cloud/src/paperTradi
 const { CloudPaperExecutionBoundary } = require("../dist/apps/cloud/src/cloudPaperExecutionBoundary.js");
 const { acceptingPaperTradePermissionAuthority } = require("../dist/apps/cloud/src/testing/paperTradePermissionTestKit.js");
 const { buildPaperObservedExecutionQuote } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
+const {
+  bindSurgePullbackSignalEvidence,
+  buildSurgePullbackEntryEvidence,
+  evaluatePaperSurgePullbackCandidate,
+} = require("../dist/apps/cloud/src/paperSurgePullbackContract.js");
+
+const surgeBars = Object.freeze([100, 101, 102, 103, 110, 108, 106, 107, 108].map((close, index) => Object.freeze({
+  minuteStartAt: index * 60_000,
+  closeAvailableAt: (index + 1) * 60_000,
+  close,
+})));
+
+function buildOftSignal(binding, decisionAt) {
+  const candidateDecision = evaluatePaperSurgePullbackCandidate({
+    spec: binding.candidateStrategy,
+    market: "KRW-BTC",
+    now: decisionAt,
+    bars: surgeBars,
+    positionContext: { status: "FLAT" },
+  });
+  assert.equal(candidateDecision.action, "BUY");
+  assert.ok(candidateDecision.surgePullbackSignalEvidence);
+  return candidateDecision;
+}
+
+function buildOftEntryEvidence(binding, decisionAt) {
+  const candidateDecision = buildOftSignal(binding, decisionAt);
+  const bound = bindSurgePullbackSignalEvidence(candidateDecision.surgePullbackSignalEvidence, binding, decisionAt);
+  return buildSurgePullbackEntryEvidence(bound, binding, decisionAt, "paper-intent:fixture-oft-entry");
+}
 
 const genericDecision = Object.freeze({
   symbol: "KRW-BTC",
@@ -110,7 +140,12 @@ function build(status, loopOptions = {}) {
 
 function sellSetup(options = {}) {
   const { loop } = build("ALLOW");
-  const seeded = loop.processTick({ ...tick, decisions: Object.freeze([genericDecision]) });
+  const seedDecisionAt = 578_000;
+  const seeded = loop.processTick({ ...tick, now: 580_000, observedAt: 579_000,
+    observedQuote: buildPaperObservedExecutionQuote({ market: "KRW-BTC", observedAt: 579_000, totalAskSize: 1, totalBidSize: 1,
+      units: [{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 1, bidSize: 1 }] }),
+    portfolio: Object.freeze({ ...tick.portfolio, decidedAt: seedDecisionAt }),
+    decisions: Object.freeze([Object.freeze({ ...genericDecision, decidedAt: seedDecisionAt })]) });
   assert.equal(seeded.status, "FILLED");
   const sellBinding = Object.freeze({ ...candidateBinding, candidateStrategy: Object.freeze({
     ...candidateBinding.candidateStrategy,
@@ -118,15 +153,17 @@ function sellSetup(options = {}) {
     lineageId: "surge-pullback-buy-v1",
     parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
   }) });
-  const decisionAt = options.decisionAt ?? 2_100;
-  const now = options.now ?? 2_200;
+  const decisionAt = options.decisionAt ?? 600_000;
+  const now = options.now ?? 600_100;
+  const entryEvidence = buildOftEntryEvidence(sellBinding, decisionAt);
   const sellDecision = Object.freeze({
     ...decision,
     action: "SELL",
     decidedAt: decisionAt,
     allocation: 0.1,
     paperCandidateBinding: sellBinding,
-    paperCandidateStrategyDecision: Object.freeze({ action: "SELL", score: 1, confidence: 1, reason: "SURGE_PULLBACK_STOP", observedAt: decisionAt - 10 }),
+    paperCandidateStrategyDecision: Object.freeze({ action: "SELL", score: 1, confidence: 1, reason: "SURGE_PULLBACK_STOP", observedAt: decisionAt - 10,
+      surgePullbackEntryEvidence: entryEvidence }),
   });
   const state = loop.snapshot();
   const sellPortfolio = Object.freeze({ allocations: Object.freeze([]), deployedCapital: state.equity - state.cash, cashCapital: state.cash, reservedCapital: 0,
@@ -603,13 +640,19 @@ test("surge-pullback BUY requires fresh depth within spread and slippage limits"
     lineageId: "surge-pullback-buy-v1",
     parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
   }) });
+  const decisionAt = 600_000;
+  const oftDecision = buildOftSignal(surgeBinding, decisionAt);
   const surgeDecision = Object.freeze({
     ...decision,
+    decidedAt: decisionAt,
     paperCandidateBinding: surgeBinding,
-    paperCandidateStrategyDecision: Object.freeze({ action: "BUY", score: 1, confidence: 1, reason: "SURGE_PULLBACK_BUY:4:confirmed=2", observedAt: 950 }),
+    paperCandidateStrategyDecision: Object.freeze(oftDecision),
   });
-  const surgeTick = (units, quoteObservedAt = 1_500) => Object.freeze({
+  const surgeTick = (units, quoteObservedAt = 600_050) => Object.freeze({
     ...tick,
+    now: 600_100,
+    observedAt: quoteObservedAt,
+    portfolio: Object.freeze({ ...tick.portfolio, decidedAt: decisionAt }),
     decisions: Object.freeze([surgeDecision]),
     observedQuote: buildPaperObservedExecutionQuote({ market: "KRW-BTC", observedAt: quoteObservedAt,
       totalAskSize: units.reduce((sum, unit) => sum + unit.askSize, 0),
@@ -617,7 +660,7 @@ test("surge-pullback BUY requires fresh depth within spread and slippage limits"
   });
   const good = [{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 1, bidSize: 1 }];
   const cases = [
-    ["missing book", { ...tick, decisions: Object.freeze([surgeDecision]), observedQuote: undefined }, "PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED"],
+    ["missing book", { ...surgeTick(good), observedQuote: undefined }, "PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED"],
     ["wide spread", surgeTick([{ askPrice: 50_000_000, bidPrice: 49_900_000, askSize: 1, bidSize: 1 }]), "PAPER_SURGE_PULLBACK_SPREAD_LIMIT"],
     ["shallow book", surgeTick([{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 0.001, bidSize: 1 }]), "PAPER_SURGE_PULLBACK_LIQUIDITY_INSUFFICIENT"],
     ["excess sweep slippage", surgeTick([
@@ -644,7 +687,7 @@ test("surge-pullback BUY requires fresh depth within spread and slippage limits"
 test("surge-pullback SELL requires fresh bid depth and blocks modeled or adverse execution before Risk", () => {
   const cases = [
     ["missing quote", { missingQuote: true }, "PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED"],
-    ["stale quote", { now: 40_000, decisionAt: 39_900, quoteObservedAt: 1_000 }, "STALE_QUOTE"],
+    ["stale quote", { now: 660_000, decisionAt: 600_000, quoteObservedAt: 1_000 }, "STALE_QUOTE"],
     ["missing depth", { summaryOnly: true }, "ORDERBOOK_DEPTH_PROVENANCE_REQUIRED"],
     ["invalid depth", { tamperDepth: true }, "ORDERBOOK_DEPTH_FINGERPRINT_MISMATCH"],
     ["wide spread", { units: [{ askPrice: 50_000_000, bidPrice: 49_900_000, askSize: 1, bidSize: 1 }] }, "PAPER_SURGE_PULLBACK_SPREAD_LIMIT"],
