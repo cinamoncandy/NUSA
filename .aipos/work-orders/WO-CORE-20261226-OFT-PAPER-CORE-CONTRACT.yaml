@@ -6,7 +6,7 @@ owner: nusa-development
 repository: cinamoncandy/NUSA
 base_branch: main
 base_sha: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
-implementation_head: ac03a9c533a6294cf95d4f4c3096714f91a6f7ac
+implementation_head: fc371798270f18e8acad6c093638f715871d71c5
 branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
 related_prs:
   - 3725
@@ -43,7 +43,8 @@ invariants:
   - Open-position management uses its entry-time strategy specification even after the active candidate changes.
   - FLAT is returned only when a validated canonical account and ledger show zero inventory and no working order; uncertainty returns a reasoned UNKNOWN.
   - Net 2R target requires complete cost inputs matching the pinned cost-model version. Missing spread/slippage evidence is INCOMPLETE, never treated as zero.
-  - The time exit counts 12 unique completed UTC minute buckets after the first actual entry fill; unobserved buckets do not count.
+  - The time exit excludes the bucket containing the first actual entry fill and counts 12 subsequent unique completed UTC minute buckets; unobserved buckets do not count.
+  - Entry strength is deterministic, non-probabilistic, derived only from the immutable candidate's minSurgeRate, and has a regression proving retrace depth does not add a confidence bonus.
   - A truncated history or unverifiable account quantity blocks inferred exits and is exposed for operational reconciliation; missing retention-start evidence returns WAIT.
   - PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, Risk, and canonical TradePermission remain unchanged.
 acceptance:
@@ -58,9 +59,9 @@ verification_commands:
   - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/ownerBaselinePaperStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
   - "pnpm run validate:full"
   - "git diff --check"
-local_validation: "After a clean rebase onto main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6: strict TypeScript PASS; the seven focused execution/contract/requalification suites passed 50/50; git diff --check PASS."
-exact_head_ci: PENDING_AFTER_REBASE
-independent_review: PENDING_AFTER_REBASE
+local_validation: "After a clean rebase onto main cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6 and post-review fixes: strict TypeScript PASS; the seven focused execution/contract/requalification suites passed 51/51; git diff --check PASS."
+exact_head_ci: PENDING_AFTER_REVIEW_FIXES
+independent_review: PENDING_AFTER_REVIEW_FIXES
 runtime_data_access: NONE
-next: "Main rebase completed without conflicts and the focused local suite passed 50/50. Push the rebased contract, then require exact-head CI and a fresh non-author review. Do not merge; agree the canonical PR merge order first. FLOW still owns completed-minute runtime bars and account restore wiring; do not change pinned qualification sources."
+next: "Post-review fixes address fill-bucket time-exit counting and remove the unregistered retrace confidence bonus. Commit/push this head, require fresh exact-head CI and non-author review, and do not merge before canonical PR merge order agreement. FLOW still owns completed-minute runtime bars and account restore wiring; do not change pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
