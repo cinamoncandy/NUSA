@@ -110,26 +110,37 @@ describe("PAPER candidate strategy semantics", () => {
       lineageId: "surge-pullback-buy-v1",
       parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
     });
-    const confirmed = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
-      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 103], [7, 102], [8, 102.5], [9, 103],
+    const confirmed = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 600_000, "KRW-BTC", [
+      [60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103],
     ], Object.freeze({ status: "FLAT" }));
     assert.equal(confirmed.action, "BUY");
     assert.match(confirmed.reason, /^SURGE_PULLBACK_BUY:4:/);
-    assert.deepEqual(confirmed.surgePullbackEntryEvidence?.pullbackCloses, [[6, 103], [7, 102]]);
-    const chaseOnly = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
-      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 104.8], [7, 105],
+    assert.deepEqual(confirmed.surgePullbackEntryEvidence?.pullbackCloses, [[360_000, 103], [420_000, 102]]);
+    const chaseOnly = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 480_000, "KRW-BTC", [
+      [60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 104.8], [420_000, 105],
     ], Object.freeze({ status: "FLAT" }));
     assert.equal(chaseOnly.action, "HOLD", "a surge without a supported pullback and rebound is not a buy");
-    const brokenSupport = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 20, "KRW-BTC", [
-      [1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 102], [7, 101], [8, 101.5], [9, 102],
+    const brokenSupport = evaluatePaperCandidateStrategy(surgePullbackSpec, [], 600_000, "KRW-BTC", [
+      [60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 102], [420_000, 101], [480_000, 101.5], [540_000, 102],
     ], Object.freeze({ status: "FLAT" }));
     assert.equal(brokenSupport.action, "HOLD", "a pullback beyond the fixed retracement bound is not supported");
+  });
+
+  it("fails closed when completed minute closes contain a gap inside the signal window", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const closes: readonly (readonly [number, number])[] = [
+      [60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100],
+      [300_000, 104.5], [420_000, 103], [480_000, 102], [540_000, 102.5], [600_000, 103],
+    ];
+    const result = evaluatePaperCandidateStrategy(s, [], 620_000, "KRW-BTC", closes, Object.freeze({ status: "FLAT" }));
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
   });
 
 
   it("fails closed when the OFT position context is missing", () => {
     const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
-    const result = evaluatePaperCandidateStrategy(s, [], 20, "KRW-BTC", [[1, 100], [2, 100], [3, 100], [4, 100], [5, 104.5], [6, 103], [7, 102], [8, 102.5], [9, 103]]);
+    const result = evaluatePaperCandidateStrategy(s, [], 600_000, "KRW-BTC", [[60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103]]);
     assert.equal(result.action, "WAIT");
     assert.equal(result.reason, "SURGE_PULLBACK_POSITION_CONTEXT_REQUIRED");
   });
@@ -152,6 +163,17 @@ describe("PAPER candidate strategy semantics", () => {
     assert.match(stop.reason, /^SURGE_PULLBACK_EXIT:STOP:/);
     assert.match(target.reason, /^SURGE_PULLBACK_EXIT:TARGET:/);
     assert.match(time.reason, /^SURGE_PULLBACK_EXIT:TIME:/);
+  });
+
+  it("does not derive a stop, target, or time exit across missing post-fill minute closes", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const fillAt = 1_000_000;
+    const position = Object.freeze({ status: "OPEN" as const, fillPrice: 103, fillAt, pullbackCloses: Object.freeze([[760_000, 103], [820_000, 102]] as const) });
+    const result = evaluatePaperCandidateStrategy(s, [], fillAt + 3 * 60_000, "KRW-BTC", [
+      [fillAt + 60_000, 103], [fillAt + 180_000, 102],
+    ], position);
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
   });
 
   it("fails closed for future fill or minute-close evidence", () => {

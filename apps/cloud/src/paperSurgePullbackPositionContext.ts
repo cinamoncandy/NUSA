@@ -35,11 +35,10 @@ export function readSurgePullbackPositionContext(
   if (workingOrders.length > 0) return undefined;
 
   const marketPositions = state.positions.filter((item) => item.market === market);
-  if (marketPositions.length === 0) return Object.freeze({ status: "FLAT" });
-  if (marketPositions.length !== 1) return undefined;
-  const position = marketPositions[0]!;
-  if (!Number.isFinite(position.quantity) || position.quantity <= EPSILON ||
-      !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0) return undefined;
+  if (marketPositions.length > 1) return undefined;
+  const position = marketPositions[0];
+  if (position != null && (!Number.isFinite(position.quantity) || position.quantity <= EPSILON ||
+      !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0)) return undefined;
 
   const fills = state.fills.filter((fill) => fill.market === market).slice().sort((a, b) => a.filledAt - b.filledAt || a.id.localeCompare(b.id));
   let quantity = 0;
@@ -79,6 +78,7 @@ export function readSurgePullbackPositionContext(
     }
   }
 
+  if (position == null) return Math.abs(quantity) <= EPSILON ? Object.freeze({ status: "FLAT" }) : undefined;
   if (Math.abs(quantity - position.quantity) > EPSILON || !episodeValid || firstFillAt == null ||
       pullbackCloses == null || firstFillAt > now) return undefined;
   return Object.freeze({

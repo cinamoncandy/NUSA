@@ -83,9 +83,9 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
 
   it("passes the canonical position context and retains the OFT entry evidence", () => {
     const provider = new InMemoryCloudDashboardStateProvider();
-    const closes = Object.freeze([[1_000, 100], [1_060, 100], [1_120, 100], [1_180, 100], [1_240, 104.5], [1_300, 103], [1_360, 102], [1_420, 102.5], [1_480, 103]] as const);
+    const closes = Object.freeze([[60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103]] as const);
     const hydrator = new CloudRuntimeDashboardHydrator({
-      now: () => 3_000,
+      now: () => 600_000,
       paperCandidateBindingProvider: { read: () => binding({
         candidateStrategy: Object.freeze({
           candidateId: "challenger-immutable-v9", familyId: "surge-pullback-buy", lineageId: "surge-pullback-v1",
@@ -98,14 +98,14 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     hydrator.setPaperCandidatePositionContextProvider((market, id, now) => {
       assert.equal(market, "KRW-BTC");
       assert.equal(id, "challenger-immutable-v9");
-      assert.equal(now, 3_000);
+      assert.equal(now, 600_000);
       return Object.freeze({ status: "FLAT" });
     });
-    hydrator.hydrate(provider, [observation]);
+    hydrator.hydrate(provider, [Object.freeze({ ...observation, observedAt: 590_000, expiresAt: 610_000 })]);
     const state = provider.read(principal);
     assert.ok(state);
     assert.equal(state.decisions[0]?.paperCandidateStrategyDecision?.action, "BUY");
-    assert.deepEqual(state.decisions[0]?.paperCandidateStrategyDecision?.surgePullbackEntryEvidence?.pullbackCloses, [[1_300, 103], [1_360, 102]]);
+    assert.deepEqual(state.decisions[0]?.paperCandidateStrategyDecision?.surgePullbackEntryEvidence?.pullbackCloses, [[360_000, 103], [420_000, 102]]);
   });
 
   it("keeps ordinary champion PAPER decisions unbound when no challenger is active", () => {

@@ -53,6 +53,11 @@ describe("canonical OFT position context", () => {
     assert.equal(readSurgePullbackPositionContext(pending, "KRW-BTC", candidateId, 3_000), undefined);
   });
 
+  it("does not restore FLAT when the canonical fill ledger has an unmatched entry", () => {
+    const unmatchedBuy = fill("buy-unmatched", "BUY", 1, 103, 1_000, entryDecision);
+    assert.equal(readSurgePullbackPositionContext(state({ fills: [unmatchedBuy] }), "KRW-BTC", candidateId, 3_000), undefined);
+  });
+
   it("rebuilds OPEN context from matching entry fills and their persisted pullback closes", () => {
     const buy = fill("buy-1", "BUY", 1, 103, 1_000, entryDecision);
     const sell = fill("sell-1", "SELL", 0.25, 104, 2_000, exitDecision);

@@ -207,11 +207,18 @@ function evaluateSurgePullback(
   const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = parseSurgePullbackParameters(spec);
   const closes = prices.map(([, price]) => price);
   const observedAt = prices.at(-1)?.[0] ?? now;
+  let gappedSignalWindow = false;
   // Candidate v1 freezes a 2..5 completed-bar pullback and two completed rising confirmation bars.
   for (let pullbackBars = 2; pullbackBars <= 5; pullbackBars += 1) {
     const peakIndex = closes.length - pullbackBars - 3;
     if (peakIndex < surgeBars) continue;
     const baseStart = peakIndex - surgeBars;
+    const signalWindow = prices.slice(baseStart);
+    if (signalWindow.some(([closedAt], index) => index > 0 &&
+        Math.floor(closedAt / 60_000) - Math.floor(signalWindow[index - 1]![0] / 60_000) !== 1)) {
+      gappedSignalWindow = true;
+      continue;
+    }
     const base = Math.min(...closes.slice(baseStart, peakIndex));
     const peak = closes[peakIndex]!;
     const pullback = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
@@ -238,6 +245,7 @@ function evaluateSurgePullback(
       } : {}),
     });
   }
+  if (gappedSignalWindow) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED" });
   return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
 }
 
@@ -275,6 +283,11 @@ function evaluateSurgePullbackExit(
   if (!Number.isFinite(riskUnit) || riskUnit <= 0) return wait("SURGE_PULLBACK_POSITION_R_INVALID");
   const afterFill = minuteCloses.filter(([closedAt]) => closedAt > position.fillAt);
   if (afterFill.length === 0) return wait("SURGE_PULLBACK_EXIT_INSUFFICIENT_POST_FILL_CLOSES");
+  for (let index = 1; index < afterFill.length; index += 1) {
+    if (Math.floor(afterFill[index]![0] / 60_000) - Math.floor(afterFill[index - 1]![0] / 60_000) !== 1) {
+      return wait("SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
+    }
+  }
   const target = position.fillPrice + 2 * riskUnit;
   for (let index = 0; index < afterFill.length; index += 1) {
     const [closedAt, close] = afterFill[index]!;
