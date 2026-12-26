@@ -88,7 +88,13 @@ test("sqlite backup still succeeds without injected faults", () => {
   const destination = path.join(root, "backups");
   const result = runBackup(source, destination, null);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).status, "PASS");
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.status, "PASS");
+  if (new Date().getUTCDay() === 0) {
+    const weekly = path.join(destination, path.basename(payload.output).replace("daily-cloud-state-", "weekly-cloud-state-"));
+    assert.ok(fs.existsSync(weekly), "Sunday backup must create the weekly recovery name");
+    assert.equal(fs.statSync(payload.output).ino, fs.statSync(weekly).ino, "daily and weekly names must share snapshot storage when hard links are supported");
+  }
   fs.rmSync(root, { recursive: true, force: true });
 });
 
