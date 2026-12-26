@@ -1,0 +1,25 @@
+schema_version: 1
+id: WO-OPS-20261226-DIAGNOSE-STALL-BUCKETS
+title: "Optional read-only stall bucket view in the host diagnose workflow"
+status: READY_FOR_REVIEW
+owner_request: 멈춤 시각별 진단 항목을 추가하는 작은 PR
+evidence:
+  measured:
+    - AUTHOR REPORTED, not independently verified - Claude read 95 stalls since start (about 7.9 per hour), max 10964 ms, 80 UNATTRIBUTED and 15 OBSERVATION_WRITE from the read-only diagnose run 51870816165 (2026-12-26 00:27 UTC); /health keeps totals only so the time of day is unknown
+    - runtime.ts already logs each stall as NUSA_EVENT_LOOP_STALL with at, durationMs and workName
+  hypothesis:
+    - the daily 17:50 to 18:10 UTC burst may be visible in per bucket counts; not proven
+scope:
+  - .github/workflows/paper-host-diagnose.yml one optional input and one optional step
+  - tests/oracle-host-diagnose-workflow.test.js one test
+change:
+  - adds input stall_buckets (default false) and a step that reads the nusa service log of the last 26 hours, keeps the last 3000 stall lines, and prints counts per 10 minute UTC bucket, the worst stall and counts by fixed work code
+verification:
+  - node --test tests/oracle-host-diagnose-workflow.test.js 29 pass, including a synthetic run of the embedded script
+relevance_to_oft_pilot:
+  - removes no OFT blocker; the OFT core path is PR 3725 (exit contract, SELL gate, requalification) and PR 3730 (control tables). This only shows when stalls happen, which can matter for the 30 s PAPER writer lease. Keep Draft behind the core path work
+prediction:
+  - the owner dispatch with stall_buckets=true shows when the stalls happen; no host or runtime change
+host_release: not needed
+safety:
+  - PAPER_ONLY, read-only host commands (journalctl, grep, tail, node over stdin), low I/O priority and 40 s timeout, opt-in only, no secrets, no restart, no write, not a release control file

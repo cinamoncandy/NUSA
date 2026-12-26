@@ -435,3 +435,28 @@ test("the read-only diagnose shows the backfill lines and the gap-fill lines of 
   assert.match(text, /emit "diag-gapfill-lines" "gapfill_lines=\$gapfill"/);
   assert.doesNotMatch(text, /systemctl\s+(restart|stop|kill|start|reload|enable|disable)/, "the diagnose never restarts or stops anything");
 });
+
+test("the optional stall bucket step is opt-in, read-only, bounded, and its script buckets synthetic stall lines per 10 minutes", () => {
+  const steps = text.split(/^      - name: /m).slice(1);
+  const step = steps.find((s) => s.startsWith("Event loop stall buckets (read-only, optional)"));
+  assert.ok(step, "the step exists");
+  assert.match(step, /\n        if: \$\{\{ inputs\.stall_buckets == true \|\| inputs\.stall_buckets == 'true' \}\}\n/, "off unless asked");
+  assert.match(text, /\n      stall_buckets:\n[\s\S]*?default: false\n\s+type: boolean\n/);
+  assert.match(step, /ionice -c3 nice -n19 timeout 40 journalctl -u nusa --since "-26 hours"/);
+  assert.match(step, /tail -3000/, "input bounded");
+  const script = step.slice(step.indexOf("node -e '") + "node -e '".length, step.lastIndexOf("'"));
+  const base = Date.UTC(2026, 11, 25, 17, 50, 0);
+  const row = (offsetMs, durationMs, workName) => `{"event":"NUSA_EVENT_LOOP_STALL","at":${base + offsetMs},"durationMs":${durationMs},"workName":"${workName}","ioPressureDeltaMs":null,"cpuDeltaMs":null}`;
+  const input = [row(0, 5000, "UNATTRIBUTED"), row(60_000, 6400, "UNATTRIBUTED"), row(120_000, 900, "OBSERVATION_WRITE"), row(1_300_000, 1200, "UNATTRIBUTED"), "not json", `{"event":"OTHER","at":1,"durationMs":1}`].join("\n");
+  const run = require("node:child_process").spawnSync(process.execPath, ["-e", script], { input, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const lines = run.stdout.trim().split("\n");
+  const summary = JSON.parse(lines[0]);
+  assert.equal(summary.stallEvents, 4);
+  assert.deepEqual(summary.worst, { at: "2026-12-25T17:51:00Z", durationMs: 6400, workName: "UNATTRIBUTED" });
+  assert.deepEqual(summary.byWork, { UNATTRIBUTED: 3, OBSERVATION_WRITE: 1 });
+  assert.equal(lines[1], "2026-12-25T17:50Z count=3 maxMs=6400", "the three stalls inside one 10 minute bucket are counted together");
+  assert.match(lines[2], /^2026-12-25T18:10Z count=1 maxMs=1200$/);
+  const empty = require("node:child_process").spawnSync(process.execPath, ["-e", script], { input: "", encoding: "utf8" });
+  assert.match(empty.stdout, /STALL_EVENTS_UNAVAILABLE/);
+});
