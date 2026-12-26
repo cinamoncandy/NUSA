@@ -290,7 +290,7 @@ entries:
     origin: MANUAL
     tags: [oft, research, handoff, ci]
     trigger: "Reporting the state of the OFT surge pullback implementation (PR 3725) or calling OFT implemented, tested or profitable"
-    guidance: "Re-read the head before quoting (read 2026-12-26 03:06 UTC). PR 3725 (FLOW, flow/oft-pullback) is no longer Draft; head 748f1569, behind main, no code push since 2026-12-24. Code: BUY path only. CI fail = three qualification pin checks (execution boundary source a57a24ba vs pinned b62e4751, module10XS, baseline digest); no pin was loosened. SUB: REQUALIFICATION_REQUIRED, economics BLOCKED. FLOW: no SELL decision and the SELL gate is BUY-only. QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW adds SELL gate, SUB requalifies both code identities."
+    guidance: "Re-read the head before quoting (read 2026-12-26 03:06 UTC). PR 3725 (FLOW, flow/oft-pullback; Draft or Ready toggles, check the PR) head 748f1569, behind main, no code push since 2026-12-24. Code: BUY path only. CI fail = three qualification pin checks (execution boundary source a57a24ba vs pinned b62e4751, module10XS, baseline digest); no pin was loosened. SUB: REQUALIFICATION_REQUIRED, economics BLOCKED. FLOW: no SELL decision and the SELL gate is BUY-only. QUANT exit proposal is design input only. Next action: QUANT freezes exit, FLOW adds SELL gate, SUB requalifies both code identities."
     evidence: []
   - id: oft-pilot-approval-layers
     kind: LESSON
