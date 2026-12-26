@@ -193,16 +193,16 @@ safety_surface_followup:
   next: "The safety-surface follow-up is merged. Do not connect actual Upbit create/cancel endpoints or credential execution: WO-0051, WO-0035/0036, and the OWNER decision on PR #1085 block them. Continue Issue #659 only through canonical read-only evidence; actual account-to-ledger reconciliation and real exchange outage/restart recovery remain UNKNOWN."
 
 latest_main_sync:
-  base_commit: d2276efe25124033bddb6638a5217d5b2ab8458a
-  integration: "Preserved eventLoopWorkTracker and realReadOnlyRuntimeMonitor together in CloudRuntimeOptions, positional forwarding, and both production composition roots."
+  base_commit: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  integration: "Merged latest main without conflicts. The main delta adds the #3734 duplicate-order recovery regression and its WO; neither overlaps this PR's runtime, relay, or evidence files."
   local_validation:
-    focused_runtime_and_relay_tests: PASS_37_OF_37
+    focused_runtime_relay_and_main_added_replay_tests: PASS_31_OF_31
     runtime_preflight_components: PASS_5_OF_5
-    aipos_yaml_drift_conformance_provenance: PASS
-    full_repository_typecheck: BLOCKED_MISSING_UNRELATED_ELECTRON_REACT_VITEST_SIGSTORE_DEPENDENCIES
-    pnpm_preflight_wrapper: BLOCKED_PNPM_STORE_DIRECTORY_ENOENT
-    diff_check_against_current_main: PASS
-  prior_pr_head_c96a918c_ci: PASS_6_OF_6
-  current_main_sync_head_ci: PASS_PR_HEAD_A093D092_RUN_51700895302_ALL_6_WORKFLOWS
-  next_permitted_action: "Push the validated merge to existing Draft PR #3530 and verify exact-head CI. Keep Draft; do not mark Ready, merge, deploy, read production credentials, connect order endpoints, or mutate account state."
+    strict_aipos_yaml: PASS_1173_FILES
+    diff_check: PASS
+    full_repository_typecheck: NOT_RUN_LOCAL_TYPESCRIPT_UNAVAILABLE
+  current_main_sync_head_ci: PENDING_CI_AFTER_PUSH
+  current_main_sync_companion_workflows: PENDING_5_OF_5_AFTER_PUSH
+  independent_review: NOT_REQUESTED_PER_OWNER_INSTRUCTION
+  next_permitted_action: "Push the conflict-free latest-main merge to the existing Draft PR #3530, then verify exact-head CI and five companion workflows. Keep Draft; do not mark Ready, merge, deploy, read production credentials, connect order endpoints, or mutate account state."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

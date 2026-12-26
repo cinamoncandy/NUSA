@@ -2,10 +2,10 @@ current_issue_659_readonly_wiring_20261212:
   work_order: WO-ISSUE-659-LIVE-READINESS-PRODUCTION-WIRING
   issue: 659
   branch: codex/issue-659-postmerge-state-20261212
-  base_sha: b3bd2c711fe898fce58b972ac3a0061d5ce8ee8f
-  main_sync_head: d0afee766f04c7031e91de6f713f497ec44a7757
+  base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  main_sync_head: c10799766f0026a20c1684af6f5a2fcede785895
   pull_request: 3530
-  status: EXACT_HEAD_CI_PASS_DRAFT_REMAINS
+  status: MAIN_SYNC_LOCAL_PASS_EXACT_HEAD_CI_PENDING_DRAFT_REMAINS
   scope: "Wire only the canonical authenticated Upbit READ_ONLY account summary into existing REAL_READ_ONLY observability and real-account readiness readers."
   implementation: "Sanitized summary gains masked credential hint plus HMAC fingerprint; Cloud polls loopback GET at 30-second cadence with 90-second freshness bound, and uses the same source in both production roots. Reconciliation remains UNKNOWN; no order endpoint is called."
   validation:
@@ -27,5 +27,10 @@ current_issue_659_readonly_wiring_20261212:
     main_sync_pnpm_offline_install: BLOCKED_SUPPLY_CHAIN_POLICY_METADATA_MISSING_FOR_CACHED_LOCKFILE_ENTRY
     previous_pr_head_ci: PASS_6_OF_6
     current_main_sync_ci: PASS_PR_HEAD_A093D092_ALL_6_WORKFLOWS
-  next: "Keep existing PR #3530 Draft. Exact-head CI and all five companion workflows passed on a093d0928ff0bde5421e34b7298281abeca69bb1. No deploy, merge, credential access, order mutation, or claim of live account reconciliation/recovery."
+    recheck_after_main_7eb792b5_tests: PASS_31_OF_31
+    recheck_after_main_7eb792b5_preflight_components: PASS_5_OF_5
+    recheck_after_main_7eb792b5_aipos_yaml: PASS_1173_FILES
+    recheck_after_main_7eb792b5_exact_head_ci: PENDING_FOR_C10799766
+    recheck_after_main_7eb792b5_companion_workflows: PENDING_FOR_C10799766
+  next: "Push the conflict-free merge of main 7eb792b5482e02505d44ff63390f11d03c9420cf to existing Draft PR #3530 and verify exact-head CI plus all five companion workflows. Keep Draft per owner instruction; do not mark Ready, merge, deploy, read production credentials, connect order endpoints, or mutate account state."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
