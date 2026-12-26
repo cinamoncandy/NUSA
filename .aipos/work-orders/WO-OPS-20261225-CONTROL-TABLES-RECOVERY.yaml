@@ -1,14 +1,15 @@
 schema_version: 1
 id: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
 title: "Fail-closed support procedure for recovering missing server control tables"
-status: IN_PROGRESS
+status: COMPLETED
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
-implementation_head: 70e667f66b
+implementation_head: b38381169730c5be2839a311ce81ec49f8db2109
 pull_request: 3730
-validated_pr_head: PENDING_EXACT_HEAD_CI_AFTER_MAIN_REBASE
+validated_pr_head: b38381169730c5be2839a311ce81ec49f8db2109
+merge_commit: cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
-  current_main: "7eb792b5482e02505d44ff63390f11d03c9420cf"
+  current_main_at_merge: "7eb792b5482e02505d44ff63390f11d03c9420cf"
   existing_schema: "packages/storage/src/controlPlaneStore.ts defines control_plane_required_v1, control_runtime_state, and control_audit_records; TransactionalControlCommandService replays and verifies the existing ledger."
   existing_recovery: "scripts/paper-control-offline.js and paper-control-bootstrap-rehearsal.js only prepare a private snapshot or isolated in-memory rehearsal; neither installs schema into an operating DB."
 scope:
@@ -45,8 +46,12 @@ verification:
   - "PASS locally after security hardening: recovery/control regression suite 38/38; pnpm run preflight passed using the existing /workspace/.pnpm-home/store/v11 cache; strict AIPOS YAML (1171 files) and git diff --check passed."
   - "Rebased the current PR branch onto main 7eb792b5482e02505d44ff63390f11d03c9420cf without conflicts. Rebased implementation commit 94fb67e576 rejects caller-injected unverified history. Focused recovery/control tests PASS 38/38; both Python preflight/backup inventory test files PASS; pnpm run preflight PASS (1174 strict YAML files). Exact-head GitHub CI and read-only PAPER workflow are pending for the pushed rebased head."
   - "Actual PAPER run 51883805056 passed runtime safety and restart-recovery smoke; autonomous order, fill, and PnL evidence was incomplete (no natural action observed)."
-  - "Fresh non-author review is required after the main rebase; previous approval was on the old head."
+  - "The fresh non-author review requirement after the main rebase was satisfied on exact head b38381169730c5be2839a311ce81ec49f8db2109 before the canonical Audit/Release run."
+  - "PASS exact PR head b38381169730c5be2839a311ce81ec49f8db2109: CI 51947196647 and required companions 51947196645, 51947196646, 51947196648, 51947196661, 51947196668."
+  - "APPROVED on exact head b38381169730c5be2839a311ce81ec49f8db2109 by sitinurjannah-bot at 2026-12-26T13:06:17Z."
+  - "PASS canonical Audit/Release run 51962301546; expected-head merge completed as cf9e7a86f7dd7ed5b6644f4bb048855eff113fb6."
+  - "PASS post-merge CI 51962463404, read-only PAPER runtime evidence 51962463316, and exact-main PAPER readiness convergence 51962969891. Canonical Cloudflare Deploy 51963519664, Promote 51963519616, Android stable release 51963702356, and Windows stable release 51963541304 reported success."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
-safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. This work implements support code and synthetic tests only; server cutover and resume require separate explicit operations approval."
+safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Implementation and synthetic tests are complete; recovery against an operating host/database, cutover, and resume were not performed and require separate explicit operations approval."
