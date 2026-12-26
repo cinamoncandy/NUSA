@@ -1,0 +1,24 @@
+current_control_tables_recovery_20261225:
+  work_order: WO-OPS-20261225-CONTROL-TABLES-RECOVERY
+  status: IN_PROGRESS
+  implementation_branch: codex/control-recovery-3727
+  implementation_head: 70e667f66b
+  pull_request: 3730
+  validated_pr_head: be0480349ea3065d2e4d4f1b3d312701b23a8ba8
+  base_sha: 947e74c6fa5055eb9daeaeb56d0057d1ece15508
+  source_handoff_pr: 3727
+  finding: "The canonical store already defines the control schema and the transactional service already verifies/replays its hash chain. Existing offline tools only handle a private copy or in-memory rehearsal. A direct low-level helper call could inject caller-constructed historical state, bypassing the pinned backup verifier."
+  implementation: "Add a guarded path-based recovery helper. Explicit backup candidates are pinned and checked read-only through the canonical control schema/audit replay; valid STOPPED history is restored unchanged, while no observed history initializes empty STOPPED genesis without audit records. Malformed, disagreeing or non-STOPPED history is refused. Historical injection is now restricted to immutable results from the module's verified backup inspector."
+  validation:
+    synthetic_tests: "PASS locally after security hardening: combined recovery and existing control regression suite 38/38; successor exact-head CI is pending"
+    existing_control_regressions: "PASS: paper-control-offline and transactional-control-command-service"
+    aipos_preflight: "PASS locally with the existing /workspace/.pnpm-home/store/v11 cache; strict AIPOS YAML parsed 1171 files"
+    exact_head_ci: "Final PR head be0480349ea3065d2e4d4f1b3d312701b23a8ba8 passed CI run 51883805063 and all five companion workflows"
+    independent_review: "PENDING fresh non-author review after latest-main sync; existing designated reviewer request remains"
+  boundaries:
+    production_db_touched: false
+    server_action: NONE
+    paper_only: true
+    live_authority: NONE
+    resume_allowed: false
+  next: "Obtain fresh non-author review on the security-hardened PR head. Audit/Release remains separately gated; no operational host execution, cutover, or resume."
