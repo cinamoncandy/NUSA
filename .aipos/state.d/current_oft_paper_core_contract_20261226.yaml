@@ -1,0 +1,13 @@
+current_oft_paper_core_contract_20261226:
+  work_order: WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
+  status: IN_PROGRESS
+  branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
+  base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+  pull_request: null
+  implementation_head: PENDING_COMMIT
+  local_validation: FULL_PASS
+  exact_head_ci: PENDING
+  independent_review: PENDING
+  runtime_data_access: NONE
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
+  next: "Exact-head CI and independent review remain pending; FLOW runtime wiring must supply completed-minute bars and canonical account restore context through the additive Core interface."

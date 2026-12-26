@@ -1,0 +1,67 @@
+id: WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
+title: "Complete the deterministic OFT PAPER entry, provenance, restore, and exit contract"
+status: IN_PROGRESS
+priority: P0
+owner: nusa-development
+repository: cinamoncandy/NUSA
+base_branch: main
+base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
+branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
+related_prs:
+  - 3725
+  - 3738
+authority_impact: accounting-persistence
+owner_authorization: >-
+  OWNER's 2026-12-26 instruction to implement the OFT core entry/exit math and
+  persistent evidence contract with regression validation. This does not
+  authorize runtime wiring owned by FLOW, data collection, PAPER activation,
+  release, deployment, or LIVE mutation.
+objective: >-
+  Implement deterministic OFT completed-minute entry evidence, bind every
+  partial entry fill to one immutable evidence digest and canonical intent,
+  restore an open position from the canonical account/fill ledger under the
+  entry-time candidate specification, and calculate stop/time exits plus a
+  net-cost 2R target only when a complete matching cost model is supplied.
+scope:
+  - packages/contracts/src/paperCandidateExecutionBinding.ts
+  - apps/cloud/src/paperSurgePullbackContract.ts
+  - apps/cloud/src/cioDecisionEngine.ts
+  - apps/cloud/src/paperCandidateStrategy.ts
+  - apps/cloud/src/paperExecutionIntent.ts
+  - apps/cloud/src/paperSurgePullbackContract.test.ts
+  - .aipos/work-orders/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT.yaml
+  - .aipos/state.d/current_oft_paper_core_contract_20261226.yaml
+exclusions:
+  - Flow-owned runtime adapters, hydrator, minute-source storage, and execution boundary files
+  - Any new data collection or access to protected/holdout data
+  - Strategy qualification, promotion, profitability claims, and PAPER runtime activation
+  - Risk/TradePermission bypass, threshold relaxation, deployment, or LIVE execution
+invariants:
+  - OFT uses explicit completed-minute records; missing or invalid data returns WAIT and never falls back to ticks.
+  - Surge/pullback parameters are taken only from the immutable candidate specification; no default thresholds are invented.
+  - Persisted entry evidence is canonically serialized, hashed, and tied to the exact candidate, spec, binding, signal bars, cost-model version, and canonical PAPER intent command ID.
+  - All partial entry fills for one order/intent carry identical evidence; provenance mismatch makes restore UNKNOWN.
+  - Open-position management uses its entry-time strategy specification even after the active candidate changes.
+  - FLAT is returned only when a validated canonical account and ledger show zero inventory and no working order; uncertainty returns a reasoned UNKNOWN.
+  - Net 2R target requires complete cost inputs matching the pinned cost-model version. Missing spread/slippage evidence is INCOMPLETE, never treated as zero.
+  - The time exit counts 12 unique completed UTC minute buckets after the first actual entry fill; unobserved buckets do not count.
+  - A truncated history or unverifiable account quantity blocks inferred exits and is exposed for operational reconciliation.
+  - PAPER_ONLY, liveAuthority NONE, productionMutationAllowed false, aiAuthority ZERO_AUTHORITY, Risk, and canonical TradePermission remain unchanged.
+acceptance:
+  - Deterministic entry tests cover surge, bounded pullback, two consecutive rising completed closes, missing/gapped buckets, stale/future/duplicate/reversed/invalid bars, and evidence identity.
+  - Evidence tests cover canonical serialization, digest stability, mutation, binding mismatch, and intent-command binding.
+  - Ledger tests cover partial entries, partial exits, candidate replacement, restart restore, working orders, mixed provenance, and account/ledger quantity or average-cost mismatch.
+  - Exit tests cover actual fill cost basis, complete/incomplete cost models, net 2R target math, stop precedence, and the 12th unique completed minute bucket.
+  - Targeted strict TypeScript and focused regressions pass on the exact implementation SHA; full repository validation is run where feasible.
+  - Exact-head CI and non-author review are requested only after local validation; no merge or release is performed by the author.
+verification_commands:
+  - "pnpm exec tsc -p tsconfig.json"
+  - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
+  - "pnpm run validate:full"
+  - "git diff --check"
+local_validation: FULL_PASS
+exact_head_ci: PENDING
+independent_review: PENDING
+runtime_data_access: NONE
+next: "Flow must wire the completed-minute source and canonical account restore context without changing the pinned PAPER adapter source; exact-head CI and non-author review remain pending."
+safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
