@@ -7,6 +7,10 @@ const SMA_FAMILY = "sma-crossover";
 const RSI_FAMILY = "rsi-mean-reversion";
 const DONCHIAN_FAMILY = "donchian-breakout";
 const SURGE_PULLBACK_FAMILY = "surge-pullback-buy";
+
+export type SurgePullbackPositionContext =
+  | Readonly<{ status: "FLAT" }>
+  | Readonly<{ status: "OPEN"; fillPrice: number; fillAt: number; pullbackCloses: readonly (readonly [number, number])[] }>;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
 
@@ -203,14 +207,22 @@ function evaluateSurgePullback(
   const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = parseSurgePullbackParameters(spec);
   const closes = prices.map(([, price]) => price);
   const observedAt = prices.at(-1)?.[0] ?? now;
+  let gappedSignalWindow = false;
   // Candidate v1 freezes a 2..5 completed-bar pullback and two completed rising confirmation bars.
   for (let pullbackBars = 2; pullbackBars <= 5; pullbackBars += 1) {
     const peakIndex = closes.length - pullbackBars - 3;
     if (peakIndex < surgeBars) continue;
     const baseStart = peakIndex - surgeBars;
+    const signalWindow = prices.slice(baseStart);
+    if (signalWindow.some(([closedAt], index) => index > 0 &&
+        Math.floor(closedAt / 60_000) - Math.floor(signalWindow[index - 1]![0] / 60_000) !== 1)) {
+      gappedSignalWindow = true;
+      continue;
+    }
     const base = Math.min(...closes.slice(baseStart, peakIndex));
     const peak = closes[peakIndex]!;
     const pullback = closes.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
+    const pullbackCloses = prices.slice(peakIndex + 1, peakIndex + 1 + pullbackBars);
     const rebound = closes.slice(-2);
     if (base <= 0 || peak <= base || rebound.length !== 2) continue;
     const surgeRate = peak / base - 1;
@@ -226,9 +238,69 @@ function evaluateSurgePullback(
     return Object.freeze({
       action, score, confidence, observedAt,
       reason: `SURGE_PULLBACK_BUY:${surgeBars}:${round4(surgeRate)}:${round4(retraceRate)}:confirmed=2`,
+      ...(action === "BUY" ? {
+        surgePullbackEntryEvidence: Object.freeze({
+          pullbackCloses: Object.freeze(pullbackCloses.map(([closedAt, close]) => Object.freeze([closedAt, close] as const))),
+        }),
+      } : {}),
     });
   }
+  if (gappedSignalWindow) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED" });
   return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_NOT_CONFIRMED" });
+}
+
+/**
+ * Synthetic exit evaluation over completed 1-minute closes and actual filled-position context.
+ * fillPrice is the canonical position average entry price; fillAt is its first entry fill time.
+ */
+function evaluateSurgePullbackExit(
+  minuteCloses: readonly (readonly [number, number])[],
+  now: number,
+  position: Extract<SurgePullbackPositionContext, { status: "OPEN" }>,
+): PaperCandidateStrategyDecision {
+  const observedAt = minuteCloses.at(-1)?.[0] ?? now;
+  const wait = (reason: string): PaperCandidateStrategyDecision => Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt, reason });
+  if (!Number.isSafeInteger(now) || now < 0 ||
+      !Number.isSafeInteger(position.fillAt) || position.fillAt <= 0 || position.fillAt > now ||
+      !Number.isFinite(position.fillPrice) || position.fillPrice <= 0 ||
+      !Array.isArray(position.pullbackCloses) || position.pullbackCloses.length < 2 || position.pullbackCloses.length > 5) {
+    return wait("SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
+  }
+  let previousAt = 0;
+  for (const point of position.pullbackCloses) {
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt ||
+        point[0] >= position.fillAt || !Number.isFinite(point[1]) || point[1] <= 0) return wait("SURGE_PULLBACK_POSITION_CONTEXT_INVALID");
+    previousAt = point[0];
+  }
+  previousAt = 0;
+  for (const point of minuteCloses) {
+    if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt || point[0] > now ||
+        !Number.isFinite(point[1]) || point[1] <= 0) return wait("SURGE_PULLBACK_MINUTE_CLOSES_INVALID");
+    previousAt = point[0];
+  }
+  const support = Math.min(...position.pullbackCloses.map(([, close]) => close));
+  const riskUnit = position.fillPrice - support;
+  if (!Number.isFinite(riskUnit) || riskUnit <= 0) return wait("SURGE_PULLBACK_POSITION_R_INVALID");
+  const afterFill = minuteCloses.filter(([closedAt]) => closedAt > position.fillAt);
+  if (afterFill.length === 0) return wait("SURGE_PULLBACK_EXIT_INSUFFICIENT_POST_FILL_CLOSES");
+  const fillMinute = Math.floor(position.fillAt / 60_000);
+  const firstPostFillMinute = Math.floor(afterFill[0]![0] / 60_000);
+  if (firstPostFillMinute > fillMinute + 1) return wait("SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
+  for (let index = 1; index < afterFill.length; index += 1) {
+    if (Math.floor(afterFill[index]![0] / 60_000) - Math.floor(afterFill[index - 1]![0] / 60_000) !== 1) {
+      return wait("SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
+    }
+  }
+  const target = position.fillPrice + 2 * riskUnit;
+  for (let index = 0; index < afterFill.length; index += 1) {
+    const [closedAt, close] = afterFill[index]!;
+    const exit = close <= support ? "STOP" : close >= target ? "TARGET" : index + 1 >= 12 ? "TIME" : undefined;
+    if (exit !== undefined) return Object.freeze({
+      action: "SELL", score: 1, confidence: 1, observedAt: closedAt,
+      reason: `SURGE_PULLBACK_EXIT:${exit}:fillAt=${position.fillAt}:support=${round4(support)}:target=${round4(target)}:completedBars=${index + 1}`,
+    });
+  }
+  return Object.freeze({ action: "HOLD", score: 0, confidence: 0, observedAt, reason: "SURGE_PULLBACK_EXIT_NOT_TRIGGERED" });
 }
 
 /**
@@ -242,11 +314,23 @@ export function evaluatePaperCandidateStrategy(
   market?: string,
   /** Completed minute closes; when supplied they replace the per-ticker series (see paperMinuteBars.ts). */
   minuteCloses?: readonly (readonly [number, number])[],
+  /** Required explicit flat/open state for the surge-pullback family. */
+  positionContext?: SurgePullbackPositionContext,
 ): PaperCandidateStrategyDecision {
   const prices = minuteCloses ?? canonicalPrices(observations, now, market);
   if (spec.familyId === SMA_FAMILY) return evaluateSma(spec, prices, now);
   if (spec.familyId === RSI_FAMILY) return evaluateRsi(spec, prices, now);
   if (spec.familyId === DONCHIAN_FAMILY) return evaluateDonchian(spec, prices, now);
-  if (spec.familyId === SURGE_PULLBACK_FAMILY) return evaluateSurgePullback(spec, prices, now);
+  if (spec.familyId === SURGE_PULLBACK_FAMILY) {
+    if (positionContext?.status === "FLAT") {
+      if (minuteCloses == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED" });
+      return evaluateSurgePullback(spec, minuteCloses, now);
+    }
+    if (positionContext?.status === "OPEN") {
+      if (minuteCloses == null) return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_MINUTE_CLOSES_REQUIRED" });
+      return evaluateSurgePullbackExit(minuteCloses, now, positionContext);
+    }
+    return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: prices.at(-1)?.[0] ?? now, reason: "SURGE_PULLBACK_POSITION_CONTEXT_REQUIRED" });
+  }
   throw new Error(`unsupported PAPER candidate strategy family: ${spec.familyId}`);
 }

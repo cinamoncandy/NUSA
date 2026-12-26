@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PaperTradingExecutionLoop, type PaperAccountRepository, type PaperAccountState } from "./paperTradingExecutionLoop";
-import type { CioDecision, PaperCandidateExecutionBinding } from "./cioDecisionEngine";
+import type { CioDecision, PaperCandidateExecutionBinding, PaperCandidateStrategyDecision } from "./cioDecisionEngine";
 
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
@@ -90,6 +90,33 @@ test("canonical strategy fill persists candidate provenance and truthful incompl
   assert.deepEqual(repository.saved?.fills[0]?.runtimeExecutionCostEvidence, evidence);
   assert.equal(result.fills[0]?.candidateProvenance?.binding.liveAuthority, "NONE");
   assert.equal(result.fills[0]?.candidateProvenance?.binding.productionMutationAllowed, false);
+});
+
+test("canonical PAPER fills retain OFT entry evidence across restart", () => {
+  const repository = new CapturingRepository();
+  const loop = new PaperTradingExecutionLoop({ initialCapital: 10_000, repository });
+  const candidateBinding: PaperCandidateExecutionBinding = Object.freeze({
+    ...binding(),
+    candidateStrategy: Object.freeze({
+      candidateId: "candidate-alpha",
+      familyId: "surge-pullback-buy",
+      lineageId: "surge-pullback-v1",
+      specificationHash: SHA_A,
+      codeSha: "d".repeat(40),
+      costModelVersion: "cost-v1",
+      parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+    }),
+  });
+  const strategyDecision: PaperCandidateStrategyDecision = Object.freeze({
+    action: "BUY", score: 0.8, confidence: 0.8, reason: "SURGE_PULLBACK_BUY", observedAt: 2_900,
+    surgePullbackEntryEvidence: Object.freeze({ pullbackCloses: Object.freeze([[2_700, 99], [2_800, 100]] as const) }),
+  });
+  const actionable = Object.freeze({ ...decision(candidateBinding), paperCandidateStrategyDecision: strategyDecision });
+  const result = loop.processTick(tick([actionable]));
+  assert.equal(result.status, "FILLED");
+  assert.deepEqual(result.fills[0]?.candidateProvenance?.strategyDecision, strategyDecision);
+  const restored = new PaperTradingExecutionLoop({ initialCapital: 10_000, restoredState: result.state });
+  assert.deepEqual(restored.snapshot().fills[0]?.candidateProvenance?.strategyDecision, strategyDecision);
 });
 
 test("unbound strategy fills remain explicitly unattributed and have no cost evidence", () => {

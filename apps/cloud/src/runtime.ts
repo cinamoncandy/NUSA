@@ -16,6 +16,7 @@ import { createStartupCpuProfiler } from "./startupCpuProfiler";
 import { createHostIoPressureReader } from "./hostIoPressure";
 import { createEventLoopStallMonitor, createEventLoopWorkTracker, type EventLoopWorkName, type EventLoopWorkTracker } from "./eventLoopStallMonitor";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository, paperAccountIdForCapital, type PaperAccountRepository } from "./paperTradingExecutionLoop";
+import { PaperMinuteBarSource } from "./paperMinuteBars";
 import { CloudPaperCanonicalRiskGateway } from "./cloudPaperCanonicalRiskGateway";
 import { cloudPaperRiskLimitsForCapital } from "./paperRiskLimitScaling";
 import { configurePaperExitOrderNotionalCap } from "./paperExecutionIntent";
@@ -33,6 +34,7 @@ import { startCloudDashboardServer, type CloudDashboardServerHandle, type CloudR
 import { loadAlphaLabStatusFromRepository } from "./alphaLabStatusSource";
 import { MarketStructureRefresher, MarketStructureTickerStore } from "./marketStructureTicker";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
+import { readSurgePullbackPositionContext } from "./paperSurgePullbackPositionContext";
 import { UpbitWebSocketClient, type UpbitOrderBook, type UpbitTicker, type UpbitTrade, type UpbitWebSocketOptions } from "./upbitWebSocket";
 import type { MarketMicrostructureRecorder } from "./marketMicrostructureRecorder";
 import type { ResearchOrderBookCollector } from "./researchOrderBookCollector";
@@ -153,7 +155,11 @@ export type CloudEffectiveRunMode = "COLLECT_ONLY" | "PAPER_ORDERS";
 export function effectiveRunMode(env: NodeJS.ProcessEnv): CloudEffectiveRunMode {
   return isPaperOrderPathEnabled(env) ? "PAPER_ORDERS" : "COLLECT_ONLY";
 }
-export interface CloudRuntimeDashboardHydratorLike { hydrate(provider: CloudDashboardStateProvider, observations?: readonly IntelligenceObservation[]): void; }
+export interface CloudRuntimeDashboardHydratorLike {
+  hydrate(provider: CloudDashboardStateProvider, observations?: readonly IntelligenceObservation[]): void;
+  setPaperCandidatePositionContextProvider?: (read: (market: string, candidateId: string, now: number) => import("./paperCandidateStrategy").SurgePullbackPositionContext | undefined) => void;
+  setPaperCandidateMinuteCloseProvider?: (read: (market: string, now: number) => readonly (readonly [number, number])[] | undefined) => void;
+}
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
 export interface CloudRuntimeResearchRuntimeLike { onMarketData(tick: ResearchRuntimeMarketDataTick): void; }
 export interface CloudRuntimeResearchRecoveryLike { recover(): ResearchRecoveryResult; }
@@ -572,6 +578,10 @@ export function startCloudRuntime(
   const paperMarketObservationRepository = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
     ? new SqlitePaperMarketObservationRepository(durableRepository.database())
     : undefined;
+  const paperCandidateMinuteBarSource = paperMarketObservationRepository == null ? undefined : new PaperMinuteBarSource(
+    (market, startAt, endAt) => paperMarketObservationRepository.readWindow(market, startAt, endAt)
+      .map((item) => Object.freeze({ observedAt: item.observedAt, price: item.price })),
+  );
   const effectivePaperRepository = paperAccountRepository ?? (config.paperInitialCapitalKrw !== undefined && durableRepository instanceof SqliteCloudDashboardSnapshotRepository ? new SqliteCloudPaperAccountRepository(durableRepository.database(), { accountId: strategyPaperAccountId(config.paperInitialCapitalKrw), deferWriterLease: true }) : undefined);
   let effectivePaperLoop: PaperTradingExecutionLoop | undefined;
   const paperRealizedPeriodProducer = durableRepository instanceof SqliteCloudDashboardSnapshotRepository
@@ -649,6 +659,10 @@ export function startCloudRuntime(
     if (!paperOrderPathEnabled) { paperRuntimeStarted = true; return; }
     effectivePaperRepository?.startWriterLease?.();
     effectivePaperLoop = paperExecutionLoop ?? (config.paperInitialCapitalKrw === undefined || effectivePaperRepository === undefined ? undefined : new PaperTradingExecutionLoop({ initialCapital: config.paperInitialCapitalKrw, repository: effectivePaperRepository, readP0State: readPaperP0State }));
+    dashboardHydrator.setPaperCandidatePositionContextProvider?.((market, candidateId, now) =>
+      effectivePaperLoop == null ? undefined : readSurgePullbackPositionContext(effectivePaperLoop.snapshot(), market, candidateId, now));
+    dashboardHydrator.setPaperCandidateMinuteCloseProvider?.((market, now) =>
+      paperCandidateMinuteBarSource?.read(market, now));
     productionPaperBoundary = effectivePaperLoop != null && productionPaperRiskGate != null
       ? new CloudPaperExecutionBoundary({ loop: effectivePaperLoop, riskGate: productionPaperRiskGate, readP0State: readPaperP0State, tradePermissionAuthority: commissioningOnlyMode ? NO_PAPER_TRADE_PERMISSION_AUTHORITY : tradePermissionAuthority })
       : undefined;

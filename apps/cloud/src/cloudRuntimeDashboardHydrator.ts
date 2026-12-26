@@ -4,7 +4,7 @@ import { runPortfolioEngineV10 } from "./portfolioEngineV10";
 import type { MobileDashboardApiInput } from "./mobileDashboardApi";
 import type { CloudDashboardStateProvider } from "./cloudDashboardStateProvider";
 import type { IntelligenceObservation } from "./marketIntelligenceFusion";
-import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
+import { evaluatePaperCandidateStrategy, type SurgePullbackPositionContext } from "./paperCandidateStrategy";
 
 export interface PaperCandidateBindingProvider {
   read(market: string, decisionAt: number): PaperCandidateExecutionBinding | undefined;
@@ -14,8 +14,9 @@ export interface CloudRuntimeDashboardHydratorOptions {
   readonly now?: () => number;
   readonly maxPaperAllocation?: number;
   readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
-  /** Completed 1-minute closes per market for the candidate strategy; when absent the per-ticker series is used. */
+  /** Completed 1-minute closes per market. OFT waits when unavailable; other candidate families may use ticker observations. */
   readonly paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[];
+  readonly paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined;
 }
 
 const DEFAULT_MAX_PAPER_ALLOCATION = 0.1;
@@ -36,16 +37,30 @@ export class CloudRuntimeDashboardHydrator {
   private readonly now: () => number;
   private readonly maxPaperAllocation: number;
   private readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
-  private readonly paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[];
+  private paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[] | undefined;
+  private paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined;
 
   public constructor(options: CloudRuntimeDashboardHydratorOptions = {}) {
     this.now = options.now ?? (() => Date.now());
     this.maxPaperAllocation = options.maxPaperAllocation ?? DEFAULT_MAX_PAPER_ALLOCATION;
     this.paperCandidateBindingProvider = options.paperCandidateBindingProvider;
     this.paperCandidateMinuteCloses = options.paperCandidateMinuteCloses;
+    this.paperCandidatePositionContext = options.paperCandidatePositionContext;
     if (!Number.isFinite(this.maxPaperAllocation) || this.maxPaperAllocation <= 0 || this.maxPaperAllocation > 1) {
       throw new Error("maxPaperAllocation must be in (0, 1]");
     }
+  }
+
+  public setPaperCandidatePositionContextProvider(
+    read: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined,
+  ): void {
+    this.paperCandidatePositionContext = read;
+  }
+
+  public setPaperCandidateMinuteCloseProvider(
+    read: (market: string, now: number) => readonly (readonly [number, number])[] | undefined,
+  ): void {
+    this.paperCandidateMinuteCloses = read;
   }
 
   public hydrate(provider: CloudDashboardStateProvider, observations: readonly IntelligenceObservation[] = []): void {
@@ -90,9 +105,22 @@ export class CloudRuntimeDashboardHydrator {
           .filter((allocation) => allocation.symbol === market && allocation.instrument === "SPOT")
           .reduce((sum, allocation) => sum + allocation.share, 0) ?? 0);
         const paperCandidateBinding = this.paperCandidateBindingProvider?.read(market, now);
+        let positionContext: SurgePullbackPositionContext | undefined;
+        try {
+          positionContext = paperCandidateBinding == null
+            ? undefined
+            : this.paperCandidatePositionContext?.(market, paperCandidateBinding.candidateId, now);
+        } catch { positionContext = undefined; }
         const paperCandidateStrategyDecision = paperCandidateBinding?.candidateStrategy == null
           ? undefined
-          : evaluatePaperCandidateStrategy(paperCandidateBinding.candidateStrategy, marketGroups.get(market) ?? [], now, market, this.paperCandidateMinuteCloses?.(market, now));
+          : evaluatePaperCandidateStrategy(
+            paperCandidateBinding.candidateStrategy,
+            marketGroups.get(market) ?? [],
+            now,
+            market,
+            this.paperCandidateMinuteCloses?.(market, now),
+            positionContext,
+          );
         decisions.push(decideCio({
           symbol: market,
           now,
