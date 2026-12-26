@@ -66,3 +66,23 @@ test("partial-fill WAIT outcomes are fills, not no-order reasons", () => {
   assert.equal(describePaperOrderReason("WAIT:PAPER_LIMIT_PARTIALLY_FILLED").category, "FILLED");
   assert.equal(describePaperOrderReason("WAIT:PAPER_STRATEGY_BUDGET_EXHAUSTED").category, "UNKNOWN");
 });
+
+test("the OFT execution gate codes get plain Korean text, evidence gaps are not labelled as limits, and a renamed code still shows verbatim", () => {
+  const limits = ["EXECUTION_LIMITS_INVALID", "SPREAD_LIMIT", "SLIPPAGE_LIMIT", "LIQUIDITY_INSUFFICIENT"];
+  const evidence = ["ORDERBOOK_REQUIRED", "ORDERBOOK_INVALID", "QUOTE_NOT_AFTER_SIGNAL", "LIQUIDITY_UNAVAILABLE"];
+  for (const name of limits) {
+    const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
+    assert.equal(reason.category, "EXECUTION_BLOCKED", name);
+    assert.match(reason.text, /주문하지 않았습니다/);
+  }
+  for (const name of evidence) {
+    const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", name);
+    assert.match(reason.text, /주문하지 않았습니다/);
+  }
+  const renamed = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW");
+  assert.equal(renamed.category, "UNKNOWN");
+  assert.equal(renamed.code, "BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW", "an unlisted code keeps its original text");
+  assert.doesNotMatch(renamed.text, /위험/, "an unknown OFT code is not labelled as a risk result");
+});
+
