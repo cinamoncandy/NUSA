@@ -8,7 +8,7 @@ import {
 } from "./paperTradingExecutionLoop";
 import type { CloudPaperRiskGate, CloudPaperRiskRequest } from "./cloudPaperCanonicalRiskGateway";
 import { validatePaperCandidateExecutionBinding, type PaperCandidateExecutionBinding } from "./cioDecisionEngine";
-import { buildPaperExecutionIntent, UPBIT_KRW_MINIMUM_ORDER_KRW, paperExecutionIntentCommandId, validatePaperExecutionIntent } from "./paperExecutionIntent";
+import { buildPaperExecutionIntent, UPBIT_KRW_MINIMUM_ORDER_KRW, paperExecutionIntentCommandId, validatePaperExecutionIntent, type PaperExecutionIntent } from "./paperExecutionIntent";
 import { PaperRuntimeExecutionCostEvidenceError, validatePaperObservedExecutionDepth, validatePaperObservedExecutionQuote } from "./paperRuntimeExecutionCostEvidence";
 import { buildPaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import { automaticPaperConfidenceAllowsAction } from "./automaticPaperExecutionPolicy";
@@ -57,6 +57,9 @@ interface PermitDecision { readonly refusal: string | null; readonly stamp?: Com
 const COMMISSIONING_ASKED_ON = "PAPER_TRADE_PERMISSION_ABSENT";
 
 export type PaperManualOrderAllocationContext = PaperManualOrderContext & { readonly investmentPercent?: number };
+
+type PaperCandidateDecisionWithOftEvidence = NonNullable<PaperExecutionTick["decisions"][number]["paperCandidateStrategyDecision"]> &
+  Pick<PaperExecutionIntent, "surgePullbackSignalEvidence" | "surgePullbackEntryEvidence">;
 
 function surgePullbackExecutionFailure(input: {
   readonly binding: PaperCandidateExecutionBinding;
@@ -345,6 +348,7 @@ export class CloudPaperExecutionBoundary {
     try { candidateBinding = validatePaperCandidateExecutionBinding(decision.paperCandidateBinding, decision.decidedAt); }
     catch { return this.blocked("PAPER_CANDIDATE_BINDING_INVALID"); }
     const candidateDecision = decision.paperCandidateStrategyDecision;
+    const candidateDecisionWithOftEvidence = candidateDecision as PaperCandidateDecisionWithOftEvidence;
     if (candidateBinding.candidateStrategy == null ||
         candidateDecision.action !== decision.action ||
         candidateDecision.score !== decision.score ||
@@ -381,8 +385,8 @@ export class CloudPaperExecutionBoundary {
         decision,
         state,
         investmentPercent,
-        surgePullbackSignalEvidence: candidateDecision.surgePullbackSignalEvidence,
-        surgePullbackEntryEvidence: candidateDecision.surgePullbackEntryEvidence,
+        surgePullbackSignalEvidence: candidateDecisionWithOftEvidence.surgePullbackSignalEvidence,
+        surgePullbackEntryEvidence: candidateDecisionWithOftEvidence.surgePullbackEntryEvidence,
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : "PAPER_EXECUTION_INTENT_INVALID";

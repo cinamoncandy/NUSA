@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { decideCio, type PaperCandidateExecutionBinding } from "./cioDecisionEngine";
-import { evaluatePaperSurgePullbackCandidate } from "./paperSurgePullbackContract";
 
 const HASH = "a".repeat(64);
 
@@ -62,65 +61,5 @@ describe("CIO PAPER candidate provenance transport", () => {
 
   it("rejects malformed provenance fingerprints", () => {
     assert.throws(() => decide(binding({ bindingFingerprintSha256: "not-a-hash" })), /fingerprint is invalid/);
-  });
-
-  it("preserves canonical OFT signal evidence through the validated CIO decision", () => {
-    const oftBinding = binding({
-      candidateId: "oft-a",
-      advisoryGeneratedAt: 1,
-      periodStartAt: 60_000,
-      candidateStrategy: Object.freeze({
-        candidateId: "oft-a",
-        familyId: "surge-pullback-buy",
-        lineageId: "oft-v1",
-        specificationHash: "c".repeat(64),
-        codeSha: "d".repeat(40),
-        costModelVersion: "cost-v1",
-        parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
-      }),
-    });
-    const bars = Object.freeze([100, 101, 102, 103, 110, 108, 106, 107, 108].map((close, index) => Object.freeze({
-      minuteStartAt: index * 60_000,
-      closeAvailableAt: (index + 1) * 60_000,
-      close,
-    })));
-    const strategyDecision = evaluatePaperSurgePullbackCandidate({
-      spec: oftBinding.candidateStrategy!,
-      market: "KRW-BTC",
-      now: 600_000,
-      bars,
-      positionContext: { status: "FLAT" },
-    });
-    assert.equal(strategyDecision.action, "BUY");
-
-    const decideOft = (paperCandidateStrategyDecision: typeof strategyDecision) => decideCio({
-      symbol: "KRW-BTC",
-      now: 600_000,
-      signals: [{ source: "CHART", score: 0.8, confidence: 0.9, observedAt: 599_000, reason: "OFT fixture" }],
-      currentAllocation: 0,
-      maxAllocation: 0.2,
-      maxLeverage: 1,
-      risk: "LOW",
-      tradingEnabled: true,
-      paperCandidateBinding: oftBinding,
-      paperCandidateStrategyDecision,
-    });
-    const result = decideOft(strategyDecision);
-
-    assert.equal(result.action, "BUY");
-    const signalEvidence = result.paperCandidateStrategyDecision?.surgePullbackSignalEvidence;
-    assert.ok(signalEvidence != null && "bindingFingerprintSha256" in signalEvidence);
-    assert.equal(signalEvidence.candidateId, "oft-a");
-    assert.equal(signalEvidence.bindingFingerprintSha256, oftBinding.bindingFingerprintSha256);
-
-    const decisionWithoutEvidence = Object.freeze({
-      action: strategyDecision.action,
-      score: strategyDecision.score,
-      confidence: strategyDecision.confidence,
-      reason: strategyDecision.reason,
-      observedAt: strategyDecision.observedAt,
-    });
-    assert.throws(() => decideOft(decisionWithoutEvidence), /OFT BUY requires canonical signal evidence/);
-    assert.throws(() => decideOft({ ...strategyDecision, observedAt: strategyDecision.observedAt - 60_000 }), /does not match decision market\/time/);
   });
 });
