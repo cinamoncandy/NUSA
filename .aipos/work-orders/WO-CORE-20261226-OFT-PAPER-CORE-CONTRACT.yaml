@@ -25,7 +25,6 @@ objective: >-
 scope:
   - packages/contracts/src/paperCandidateExecutionBinding.ts
   - apps/cloud/src/paperSurgePullbackContract.ts
-  - apps/cloud/src/paperCandidateStrategy.ts
   - apps/cloud/src/paperExecutionIntent.ts
   - apps/cloud/src/paperSurgePullbackContract.test.ts
   - .aipos/work-orders/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT.yaml
@@ -55,12 +54,12 @@ acceptance:
   - Exact-head CI and non-author review are requested only after local validation; no merge or release is performed by the author.
 verification_commands:
   - "pnpm exec tsc -p tsconfig.json"
-  - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
+  - "node --require ./tests/register-dist.cjs --test --test-reporter=spec dist/apps/cloud/src/paperSurgePullbackContract.test.js dist/apps/cloud/src/paperCandidateStrategy.test.js dist/apps/cloud/src/ownerBaselinePaperStrategy.test.js dist/apps/cloud/src/paperExecutionIntent.test.js dist/apps/cloud/src/paperTradingExecutionLoop.behaviour.test.js dist/apps/cloud/src/paperTradingExecutionLoop.requalification.test.js dist/apps/cloud/src/cloudPaperExecutionBoundary.requalification.test.js"
   - "pnpm run validate:full"
   - "git diff --check"
 local_validation: FULL_PASS
 exact_head_ci: PENDING
 independent_review: PENDING
 runtime_data_access: NONE
-next: "PR #3740 exact-head CI and non-author review are pending; reconcile overlapping #3725/#3738 strategy changes before merge, then FLOW supplies completed-minute bars, entry evidence, and canonical account restore context without changing pinned qualification sources."
+next: "The OFT evaluator is isolated in paperSurgePullbackContract.ts so the pinned legacy baseline source remains unchanged; PR #3740 exact-head CI and non-author review are pending. FLOW supplies completed-minute bars, entry evidence, and canonical account restore context without changing pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED
