@@ -35,10 +35,13 @@ test("a halt or an error still comes before the phone-only notice, and so does t
 test("without a server heartbeat a past study does not claim that the server sent no result, and a future one is unchanged", () => {
   const now = Date.parse("2026-12-15T00:00:00Z");
   const off = buildStudyTimeline(now, undefined, undefined, false), on = buildStudyTimeline(now, undefined, undefined, true);
-  for (const row of off.filter((r) => r.id !== "S5")) {
+  for (const row of off.filter((r) => r.id.startsWith("호가"))) {
     assert.match(row.status, /판정 시점이 지났어요 · 연결하면 결과를 확인해요/, row.id);
     assert.doesNotMatch(row.status, /안 보냈어요|결과가 없어요/);
   }
+  const s2 = (rows) => rows.find((r) => r.id === "S2~S4").status;
+  assert.equal(s2(off), "판정 시점이 지났어요 · 앱에 아직 결과가 없어요", "no result source: connecting would not show one");
+  assert.equal(s2(off), s2(on));
   const s5 = (rows) => rows.find((r) => r.id === "S5").status;
   assert.equal(s5(off), s5(on));
   assert.match(on.find((r) => r.id === "호가").status, /서버가 결과를 아직 안 보냈어요/);
