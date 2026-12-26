@@ -13,6 +13,7 @@ const PROTECTED_ROOTS = [
   "apps/executor",
   "apps/autopilot",
   "packages",
+  "services",
   "supabase",
   "deploy",
   ".github/workflows"
@@ -30,7 +31,8 @@ const RESEARCH_ONLY_MODULES = [
   "scripts/lib/walk-forward-multi-market-runner.js",
   "scripts/lib/walk-forward-multi-market-verifier.js",
   "scripts/lib/parameter-robustness-runner.js",
-  "scripts/lib/parameter-robustness-verifier.js"
+  "scripts/lib/parameter-robustness-verifier.js",
+  "scripts/alpha-lab/price-action-detectors.js"
 ];
 const SOURCE_EXTENSIONS = new Set([".cjs", ".js", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -158,7 +160,9 @@ test("boundary guard resolves extensionless and explicit relative research impor
     'const verifier = require.resolve("../../../scripts/lib/parameter-robustness-verifier", { paths: [] });',
     'import { verifyWalkForwardResult } from "../../../scripts/lib/walk-forward-verifier.js";',
     'const portfolioRunner = require("../../../scripts/lib/walk-forward-multi-market-runner");',
-    'const portfolioVerifier = require.resolve("../../../scripts/lib/walk-forward-multi-market-verifier.js", { paths: [] });'
+    'const portfolioVerifier = require.resolve("../../../scripts/lib/walk-forward-multi-market-verifier.js", { paths: [] });',
+    'const priceAction = require("../../../scripts/alpha-lab/price-action-detectors");',
+    'import { detectCrtRangeEvents } from "../../../scripts/alpha-lab/price-action-detectors.js";'
   ].join("\n");
 
   assert.deepEqual(findResearchOnlyImports(mutatedSource, importerPath), [
@@ -166,7 +170,9 @@ test("boundary guard resolves extensionless and explicit relative research impor
     "apps/desktop/src/candidate.js -> scripts/lib/parameter-robustness-verifier.js",
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-runner.js",
     "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-multi-market-verifier.js",
-    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-verifier.js"
+    "apps/desktop/src/candidate.js -> scripts/alpha-lab/price-action-detectors.js",
+    "apps/desktop/src/candidate.js -> scripts/lib/walk-forward-verifier.js",
+    "apps/desktop/src/candidate.js -> scripts/alpha-lab/price-action-detectors.js"
   ]);
   assert.deepEqual(findResearchOnlyImports(
     '// require("../../../scripts/lib/walk-forward-runner");\nconst note = "scripts/lib/walk-forward-runner.js";',
@@ -176,6 +182,10 @@ test("boundary guard resolves extensionless and explicit relative research impor
     'const note = "quoted text // marker"; const runner = require("../../../scripts/lib/walk-forward-runner");',
     importerPath
   ), ["apps/desktop/src/candidate.js -> scripts/lib/walk-forward-runner.js"]);
+  assert.deepEqual(findResearchOnlyImports(
+    'const detector = require("../../scripts/alpha-lab/price-action-detectors");',
+    path.join(ROOT, "services", "nusa-mcp", "candidate.js")
+  ), ["services/nusa-mcp/candidate.js -> scripts/alpha-lab/price-action-detectors.js"]);
 });
 
 test("Alpha Gauntlet research runners stay outside product and release import surfaces", () => {

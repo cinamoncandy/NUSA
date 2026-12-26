@@ -41,8 +41,23 @@ steps:
   - id: X1
     what: "Report 5m and 1h candle coverage and gaps per KRW market from the existing manifests, excluding blind-window days. Output a short research note and a machine-readable summary; no new data fetch unless the existing candle collector already covers it."
   - id: X2
-    what: "Pure detectors in scripts/alpha-lab/: CRT (1h CRH/CRL, 5m sweep and range-return, market-structure and Fibonacci filters), and candle patterns (Hammer, Hanging Man, Gravestone Doji, Bullish/Bearish Engulfing, Morning/Evening Star) as functions of a closed-candle array. All thresholds are named constants taken from the design/pre-registration, none tuned on data."
+    what: "Pure detectors in scripts/alpha-lab/: CRT (1h CRH/CRL, 5m sweep and range-return, market-structure and Fibonacci filters), and candle patterns (Hammer, Hanging Man, Gravestone Doji, Bullish/Bearish Engulfing, Morning/Evening Star) as functions of a closed-candle array. Thresholds are named required caller-supplied rule fields; no numeric defaults are bundled before X4 preregistration."
     tests: "no-look-ahead: truncated vs extended arrays give identical output on the common prefix; a 1h reference is used by 5m bars only after the hour has closed; entry at the next bar; shuffled-future test; each pattern on hand-built cases (positive, near-miss, negative)."
+    progress_2026_12_09: >-
+      Implemented research-only pure detectors in scripts/alpha-lab/price-action-detectors.js.
+      Numeric pattern and CRT thresholds are mandatory caller-supplied fields; no defaults
+      or X4 preregistration values were invented. Pattern observations cover Hammer,
+      Hanging Man, Gravestone Doji, Bullish/Bearish Engulfing, and Morning/Evening Star.
+      CRT uses only an hourly candle fully closed before the 5m signal bar starts; lower
+      sweep-return observations require confirmed higher-low and declared Fibonacci-band
+      filters, while upper sweeps remain observations and no short signal is emitted.
+      Output is research-only, records caller rule provenance as unverified, uses theoretical
+      candle-close time only, and does not model fills, strategy eligibility, or profitability.
+      Synthetic tests cover positive/near-miss/negative examples for all seven patterns,
+      prefix/future invariance, hourly close boundary, next-bar entry boundary, and the
+      product/service/release import boundary. Local focused suites passed; this record does not
+      claim exact-head CI or non-author review, which must be checked against the live PR
+      head. No market, blind, sealed, or PAPER outcome data was accessed.
   - id: X3
     what: "Exploration report on allowed history for H-CRT and H-CANDLE: signal counts, gross and net (15 bp per side) bar-matched excess, look count declared. Exploration only; it is never confirmation and must say so."
 blocked_until_owner:
