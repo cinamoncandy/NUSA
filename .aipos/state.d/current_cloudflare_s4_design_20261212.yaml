@@ -1,0 +1,35 @@
+current_cloudflare_s4_design_20261212:
+  work_order: WO-OPS-20261212-CLOUDFLARE-S4-RETIREMENT-DESIGN
+  status: OWNER_DELEGATED_S4A_DRAFT
+  branch: codex/wo-ops-20261212-cloudflare-s4-design
+  base_sha: 97f70a819ab355542e42c7e2ed7203590143ac98
+  pull_request: 3534
+  pull_request_url: https://github.com/cinamoncandy/NUSA/pull/3534
+  pull_request_head_at_open: 7ea1208deef5867b719d692b470100cc2a8fe8a6
+  pull_request_state: OPEN_DRAFT
+  draft_pr_mergeable_at_open: false
+  owner_request: "2026-12-12: OWNER asked to complete the staged Oracle Cloud and Cloudflare retirement."
+  owner_confirmation:
+    retirement_intent: RECORDED
+    s4a_shadow_removal: DELEGATED_BY_OWNER
+    cloudflare_account_scope: UNKNOWN
+  s3b_merged_commit: a1b17042facd66aaacab965a592f37768c6d7472
+  shadow_evidence:
+    eligible_decisions: 23
+    counted_at_utc: "2026-12-12T14:02:05Z"
+    run_workflow_id: 348514628
+    run_urls_recorded_in_work_order: true
+  s4a_pr: 3535
+  s4a_pr_url: https://github.com/cinamoncandy/NUSA/pull/3535
+  s4a_pr_state: OPEN_DRAFT
+  owner_scope: "알아서해 authorizes preparation of the repository-only S4a Draft; it is not proof that external Cloudflare resources are unused and does not authorize merge, deployment, or account changes."
+  safety:
+    paper_only: true
+    live_authority: NONE
+    production_mutation_allowed: false
+    ai_authority: ZERO_AUTHORITY
+    secrets_read: false
+    cloudflare_mutation: NONE
+    code_deletion: "S4a removal proposed only in unmerged Draft PR #3535"
+    merged_or_deployed: false
+  next: "S4a PR #3535 is open Draft. Await exact-head CI, independent review, and OWNER merge decision; keep S4b/S4c and external cleanup separate."
