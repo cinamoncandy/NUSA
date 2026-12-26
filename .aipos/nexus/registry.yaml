@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26 17:10 KST, main 7ad73435. Core path: 3725 needs exit contract frozen (1 or 5 minute bars, partial fills), SELL decision and requalification; 3730 (MAIN) approved, CI pass, audit hold, host runbook draft awaits MAIN. 3737 (Core) merged 16:31: PAPER account return data, the base for the later economics layer; its changed PAPER_ADAPTER pin means 3725 must merge main and recheck pins. 3734 (FLOW) approved, CI pass, audit hold. Off the core path: 3735 (removes no OFT blocker), 3727. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 18:20 KST, main 7eb792b5. Core path: 3725 needs exit contract frozen (1 or 5 minute bars, partial fills), SELL decision and requalification; 3730 (MAIN) approved, CI pass, audit hold, host runbook draft awaits MAIN. Merged: 3737 (Core, 16:31, PAPER account return data, the base for the later economics layer; changed the PAPER_ADAPTER pin, so 3725 must merge main and recheck pins) and 3734 (FLOW test, 17:15, synthetic only, 0 orders; 2770 stays open). Off the core path: 3735 (removes no OFT blocker), 3727. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
