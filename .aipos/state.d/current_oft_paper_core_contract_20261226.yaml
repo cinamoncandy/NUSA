@@ -3,8 +3,8 @@ current_oft_paper_core_contract_20261226:
   status: IN_PROGRESS
   branch: codex/WO-CORE-20261226-OFT-PAPER-CORE-CONTRACT
   base_sha: 7eb792b5482e02505d44ff63390f11d03c9420cf
-  pull_request: null
-  implementation_head: PENDING_COMMIT
+  pull_request: 3740
+  implementation_head: 6b1f662ec2854e5d9d567e0aaca98213e8e3fd44
   local_validation: FULL_PASS
   exact_head_ci: PENDING
   independent_review: PENDING
