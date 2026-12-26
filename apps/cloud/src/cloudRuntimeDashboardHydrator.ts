@@ -14,7 +14,7 @@ export interface CloudRuntimeDashboardHydratorOptions {
   readonly now?: () => number;
   readonly maxPaperAllocation?: number;
   readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
-  /** Completed 1-minute closes per market for the candidate strategy; when absent the per-ticker series is used. */
+  /** Completed 1-minute closes per market. OFT waits when unavailable; other candidate families may use ticker observations. */
   readonly paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[];
   readonly paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => SurgePullbackPositionContext | undefined;
 }
