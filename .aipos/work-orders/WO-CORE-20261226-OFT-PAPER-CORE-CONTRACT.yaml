@@ -25,7 +25,6 @@ objective: >-
 scope:
   - packages/contracts/src/paperCandidateExecutionBinding.ts
   - apps/cloud/src/paperSurgePullbackContract.ts
-  - apps/cloud/src/cioDecisionEngine.ts
   - apps/cloud/src/paperCandidateStrategy.ts
   - apps/cloud/src/paperExecutionIntent.ts
   - apps/cloud/src/paperSurgePullbackContract.test.ts
@@ -63,5 +62,5 @@ local_validation: FULL_PASS
 exact_head_ci: PENDING
 independent_review: PENDING
 runtime_data_access: NONE
-next: "PR #3740 exact-head CI and non-author review are pending; reconcile overlapping #3725/#3738 strategy changes before merge, then FLOW supplies completed-minute bars and canonical account restore context without changing the pinned PAPER adapter source."
+next: "PR #3740 exact-head CI and non-author review are pending; reconcile overlapping #3725/#3738 strategy changes before merge, then FLOW supplies completed-minute bars, entry evidence, and canonical account restore context without changing pinned qualification sources."
 safety: PAPER_ONLY_ZERO_AUTHORITY_FAIL_CLOSED

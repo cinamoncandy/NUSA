@@ -5,6 +5,7 @@ import { buildPaperExecutionIntent, paperExecutionIntentCommandId, validatePaper
 import { evaluatePaperCandidateStrategy } from "./paperCandidateStrategy";
 import {
   buildSurgePullbackEntryEvidence,
+  bindSurgePullbackSignalEvidence,
   calculateSurgePullbackNetTwoRTarget,
   evaluateSurgePullbackExit,
   readSurgePullbackPositionContext,
@@ -112,18 +113,12 @@ test("canonical entry evidence binds candidate/spec/binding/intent and rejects m
   assert.throws(() => validateSurgePullbackEntryEvidence({ ...evidence, support: evidence.support + 1 }), /hash mismatch/);
 });
 
-test("CIO decision validation preserves OFT evidence and rejects candidate/spec disagreement", () => {
+test("OFT signal binding rejects candidate/spec disagreement without changing the pinned CIO gate", () => {
   const candidateStrategyDecision = evaluatePaperCandidateStrategy(binding().candidateStrategy!, [], 500_000, "KRW-BTC", undefined, validBars, { status: "FLAT" });
-  const input = {
-    symbol: "KRW-BTC", now: 500_000, signals: [{ source: "CHART" as const, score: 0, confidence: 0.5, observedAt: 500_000, reason: "candidate evidence only" }],
-    currentAllocation: 0, maxAllocation: 1, maxLeverage: 1, risk: "LOW" as const, tradingEnabled: true,
-    paperCandidateBinding: binding(), paperCandidateStrategyDecision: candidateStrategyDecision,
-  };
-  const accepted = decideCio(input);
-  const acceptedEvidence = accepted.paperCandidateStrategyDecision?.surgePullbackSignalEvidence;
-  assert.ok(acceptedEvidence != null && "bindingFingerprintSha256" in acceptedEvidence);
-  assert.equal(acceptedEvidence.bindingFingerprintSha256, binding().bindingFingerprintSha256);
-  assert.throws(() => decideCio({ ...input, paperCandidateStrategyDecision: { ...candidateStrategyDecision, surgePullbackSignalEvidence: { ...candidateStrategyDecision.surgePullbackSignalEvidence!, candidateId: "other" } } }), /does not match its candidate binding/);
+  assert.ok(candidateStrategyDecision.surgePullbackSignalEvidence != null);
+  const accepted = bindSurgePullbackSignalEvidence(candidateStrategyDecision.surgePullbackSignalEvidence!, binding(), 500_000);
+  assert.equal(accepted.bindingFingerprintSha256, binding().bindingFingerprintSha256);
+  assert.throws(() => bindSurgePullbackSignalEvidence({ ...candidateStrategyDecision.surgePullbackSignalEvidence!, candidateId: "other" }, binding(), 500_000), /does not match its candidate binding/);
 });
 
 test("canonical PAPER intent preserves signal evidence and deterministically binds it to the fill command id", () => {
@@ -137,7 +132,9 @@ test("canonical PAPER intent preserves signal evidence and deterministically bin
   const portfolio = Object.freeze({ allocations: Object.freeze([Object.freeze({ symbol: "KRW-BTC", instrument: "SPOT" as const, action: "BUY" as const,
     capital: 100_000, share: 0.1, leverage: 1, confidence: decision.confidence, risk: decision.risk })]),
     deployedCapital: 100_000, cashCapital: 900_000, reservedCapital: 0, grossShare: 0.1, futuresShare: 0, decidedAt: decision.decidedAt });
-  const intent = buildPaperExecutionIntent({ now: 500_000, market: "KRW-BTC", referencePrice: 110, portfolio, decision, state: loopState, investmentPercent: 100 });
+  assert.throws(() => buildPaperExecutionIntent({ now: 500_000, market: "KRW-BTC", referencePrice: 110, portfolio, decision, state: loopState, investmentPercent: 100 }), /PAPER_EXECUTION_INTENT_OFT_ENTRY_EVIDENCE_REQUIRED/);
+  const intent = buildPaperExecutionIntent({ now: 500_000, market: "KRW-BTC", referencePrice: 110, portfolio, decision, state: loopState, investmentPercent: 100,
+    surgePullbackSignalEvidence: candidateStrategyDecision.surgePullbackSignalEvidence });
   const restored = validatePaperExecutionIntent(intent);
   assert.equal(restored.candidateStrategyFamilyId, "surge-pullback-buy");
   assert.equal(restored.surgePullbackSignalEvidence?.candidateId, candidateId);

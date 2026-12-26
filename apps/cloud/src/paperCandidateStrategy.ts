@@ -8,6 +8,7 @@ import {
   validateCompletedPaperMinuteCloses,
   type CompletedPaperMinuteClose,
   type SurgePullbackPositionContext,
+  type SurgePullbackEntryEvidenceV1,
   type SurgePullbackSignalEvidenceDraftV1,
 } from "./paperSurgePullbackContract";
 
@@ -17,6 +18,11 @@ const DONCHIAN_FAMILY = "donchian-breakout";
 const SURGE_PULLBACK_FAMILY = SURGE_PULLBACK_FAMILY_ID;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round4 = (value: number): number => Math.round(value * 10_000) / 10_000;
+
+export interface PaperCandidateStrategyDecisionWithSurgePullback extends PaperCandidateStrategyDecision {
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1;
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
+}
 
 function finitePositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
@@ -76,7 +82,7 @@ function evaluateSurgePullback(
   marketInput: string | undefined,
   bars: readonly CompletedPaperMinuteClose[],
   now: number,
-): PaperCandidateStrategyDecision {
+): PaperCandidateStrategyDecisionWithSurgePullback {
   const { surgeBars, minSurgeRate, minRetraceRate, maxRetraceRate } = parseSurgePullbackParameters(spec);
   const checked = validateCompletedPaperMinuteCloses(bars, now);
   const observedAt = checked.valid ? checked.bars.at(-1)?.closeAvailableAt ?? now : now;
@@ -261,7 +267,7 @@ export function evaluatePaperCandidateStrategy(
   positionContext?: SurgePullbackPositionContext,
   exitCostModel?: Readonly<{ version: string; feeRate: number; spreadBps: number; slippageBps: number; evidenceSha256: string }>,
   retainedFromMinuteStartAt?: number,
-): PaperCandidateStrategyDecision {
+): PaperCandidateStrategyDecisionWithSurgePullback {
   if (positionContext?.status === "OPEN" && positionContext.entryBinding.candidateStrategy?.familyId !== SURGE_PULLBACK_FAMILY) {
     return Object.freeze({ action: "WAIT", score: 0, confidence: 0, observedAt: now, reason: "POSITION_CONTEXT_UNVERIFIABLE:ENTRY_STRATEGY_SPEC_MISSING" });
   }
