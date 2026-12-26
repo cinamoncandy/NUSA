@@ -283,6 +283,9 @@ function evaluateSurgePullbackExit(
   if (!Number.isFinite(riskUnit) || riskUnit <= 0) return wait("SURGE_PULLBACK_POSITION_R_INVALID");
   const afterFill = minuteCloses.filter(([closedAt]) => closedAt > position.fillAt);
   if (afterFill.length === 0) return wait("SURGE_PULLBACK_EXIT_INSUFFICIENT_POST_FILL_CLOSES");
+  const fillMinute = Math.floor(position.fillAt / 60_000);
+  const firstPostFillMinute = Math.floor(afterFill[0]![0] / 60_000);
+  if (firstPostFillMinute > fillMinute + 1) return wait("SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
   for (let index = 1; index < afterFill.length; index += 1) {
     if (Math.floor(afterFill[index]![0] / 60_000) - Math.floor(afterFill[index - 1]![0] / 60_000) !== 1) {
       return wait("SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");

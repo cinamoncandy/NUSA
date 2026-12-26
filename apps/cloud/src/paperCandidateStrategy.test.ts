@@ -176,6 +176,17 @@ describe("PAPER candidate strategy semantics", () => {
     assert.equal(result.reason, "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
   });
 
+  it("fails closed when the first completed close after the fill is missing", () => {
+    const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
+    const fillAt = 1_000_000;
+    const position = Object.freeze({ status: "OPEN" as const, fillPrice: 103, fillAt, pullbackCloses: Object.freeze([[760_000, 103], [820_000, 102]] as const) });
+    const result = evaluatePaperCandidateStrategy(s, [], fillAt + 2 * 60_000, "KRW-BTC", [
+      [fillAt + 2 * 60_000, 101],
+    ], position);
+    assert.equal(result.action, "WAIT");
+    assert.equal(result.reason, "SURGE_PULLBACK_MINUTE_CLOSES_GAPPED");
+  });
+
   it("fails closed for future fill or minute-close evidence", () => {
     const s = { ...spec, familyId: "surge-pullback-buy", parameters: { surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 } } as PaperCandidateStrategySpec;
     const fillAt = 1_000_000;
