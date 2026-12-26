@@ -5,7 +5,7 @@ status: IN_PROGRESS
 owner_request: "Owner instruction following the #3727 control-table recovery handoff."
 implementation_head: 70e667f66b
 pull_request: 3730
-validated_pr_head: d93ffb7745b5671e130ca398074e055355ddc39a
+validated_pr_head: be0480349ea3065d2e4d4f1b3d312701b23a8ba8
 evidence:
   handoff: "PR #3727 docs-only handoff: docs/ops/NUSA_CONTROL_TABLES_RECOVERY_HANDOFF.md"
   current_main: "947e74c6fa5055eb9daeaeb56d0057d1ece15508"
@@ -41,9 +41,10 @@ verification:
   - "PASS exact-head PR CI run 51727988973 at ad2a6734a65840a2a0777d4f63c62197d6d0226b; all required jobs passed. Companion workflows passed, including read-only PAPER runtime run 51727988969."
   - "Rebased PR branch currently descends from main 947e74c6fa5055eb9daeaeb56d0057d1ece15508. Exact-head CI, fresh independent review, Audit/Release, and any operational action remain separate gates."
   - "PASS after latest-main rebase at exact head 2ecf0dafc98f0fc8168bffde54bbb07f48bde56f: CI run 51876150031 and all five companion workflows passed, including read-only PAPER runtime run 51876149852."
-  - "At previous PR head d93ffb7745b5671e130ca398074e055355ddc39a, CI run 51877270113 and all five companion workflows passed. Security hardening commit 70e667f66b rejects unverified direct historical-state injection; exact-head CI for the successor is pending and must not reuse the previous result."
-  - "PASS locally after security hardening: recovery/control regression suite 38/38; pnpm run preflight passed using the existing /workspace/.pnpm-home/store/v11 cache; git diff --check passed."
-  - "Fresh non-author review remains pending for the current successor head."
+  - "Security hardening commit 70e667f66b rejects unverified direct historical-state injection. Final PR head be0480349ea3065d2e4d4f1b3d312701b23a8ba8 passed exact-head CI run 51883805063 and all five companion workflows."
+  - "PASS locally after security hardening: recovery/control regression suite 38/38; pnpm run preflight passed using the existing /workspace/.pnpm-home/store/v11 cache; strict AIPOS YAML (1171 files) and git diff --check passed."
+  - "Actual PAPER run 51883805056 passed runtime safety and restart-recovery smoke; autonomous order, fill, and PnL evidence was incomplete (no natural action observed)."
+  - "Fresh non-author review remains pending after the security hardening."
 prohibited:
   - "Do not run the recovery procedure against an operating host, production database, or production backup in this work order."
   - "Do not stop/start/restart services, cut over a database, resume PAPER, fabricate audit history, or change authority/Risk."
