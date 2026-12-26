@@ -166,7 +166,14 @@ try {
   dailyDigest = verifyAndManifest(daily);
   const weeklyCreated = now.getUTCDay() === 0;
   if (weeklyCreated) {
-    fs.copyFileSync(daily, weekly, fs.constants.COPYFILE_EXCL);
+    try {
+      // Daily and weekly snapshots from the same release are identical. A hard link keeps
+      // both retention names while charging the database blocks only once.
+      fs.linkSync(daily, weekly);
+    } catch (error) {
+      if (!error || !["EPERM", "EOPNOTSUPP", "ENOTSUP"].includes(error.code)) throw error;
+      fs.copyFileSync(daily, weekly, fs.constants.COPYFILE_EXCL);
+    }
     verifyAndManifest(weekly);
   }
   pruneRetention(path.basename(daily), weeklyCreated ? path.basename(weekly) : null);
