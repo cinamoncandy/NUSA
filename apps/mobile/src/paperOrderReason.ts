@@ -31,10 +31,17 @@ const KNOWN: Readonly<Record<string, Readonly<{ category: PaperOrderReasonCatego
   "BLOCKED:P0_STATE_UNVERIFIABLE": { category: "RISK_BLOCKED", text: "경보 상태를 확인할 수 없어 주문을 막았습니다." },
   "BLOCKED:STRATEGY_APPROVAL_REJECTED": { category: "RISK_BLOCKED", text: "전략 승인 조건(신뢰도·위험 등급)을 충족하지 못해 주문하지 않았습니다." },
   "BLOCKED:PAPER_CANDIDATE_BINDING_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "검증된 후보 전략 근거가 없어 자동 주문을 하지 않았습니다." },
+  // Public order-book checks on main, shared by every PAPER strategy (executionQuoteFailure). The OFT gate passes these same codes through.
+  "BLOCKED:INVALID_ORDERBOOK_QUOTE": { category: "INSUFFICIENT_EVIDENCE", text: "쓸 수 있는 호가가 없거나 호가 기록이 올바르지 않아 주문을 진행하지 않았습니다. 새 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:STALE_QUOTE": { category: "INSUFFICIENT_EVIDENCE", text: "마지막 호가가 5초보다 오래되어 주문을 진행하지 않았습니다. 새 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:FUTURE_QUOTE": { category: "INSUFFICIENT_EVIDENCE", text: "호가 시각이 서버의 판단 시각보다 늦어 주문을 진행하지 않았습니다. 다음 판단 때 새 호가로 다시 확인합니다." },
+  "BLOCKED:MISSING_BOOK_SIDE": { category: "INSUFFICIENT_EVIDENCE", text: "매수 호가나 매도 호가 한쪽이 비어 있어 주문을 진행하지 않았습니다. 양쪽 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:CROSSED_ORDERBOOK": { category: "INSUFFICIENT_EVIDENCE", text: "매수 호가가 매도 호가보다 낮지 않은 비정상 호가라 주문을 진행하지 않았습니다. 다음 판단 때 새 호가로 다시 확인합니다." },
+  "BLOCKED:ORDERBOOK_DEPTH_PROVENANCE_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "호가 잔량 기록이 없어 주문을 진행하지 않았습니다. 잔량이 포함된 호가가 들어오면 다음 판단 때 다시 확인합니다." },
   // OFT (surge pullback) execution gate. Names are read from draft PRs 3725 and 3738 and are not a final contract; an unlisted or renamed code still shows verbatim.
   "BLOCKED:PAPER_SURGE_PULLBACK_EXECUTION_LIMITS_INVALID": { category: "EXECUTION_BLOCKED", text: "후보 전략의 스프레드·슬리피지 상한 설정이 올바르지 않아 주문하지 않았습니다. 서버 담당의 설정 확인이 필요합니다." },
   "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_REQUIRED": { category: "INSUFFICIENT_EVIDENCE", text: "관측된 호가가 없어 주문하지 않았습니다. 호가가 들어오면 다음 판단 때 다시 확인합니다." },
-  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID": { category: "INSUFFICIENT_EVIDENCE", text: "호가 정보가 올바르지 않거나 오래되어 주문하지 않았습니다. 새 호가가 들어오면 다음 판단 때 다시 확인합니다." },
+  "BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID": { category: "INSUFFICIENT_EVIDENCE", text: "호가 확인 중 예상하지 못한 문제가 생겨 주문하지 않았습니다. 다음 판단 때 새 호가로 다시 확인합니다." },
   "BLOCKED:PAPER_SURGE_PULLBACK_QUOTE_NOT_AFTER_SIGNAL": { category: "INSUFFICIENT_EVIDENCE", text: "신호 이후에 관측된 호가가 아직 없어 주문하지 않았습니다. 신호 뒤 새 호가가 들어오면 다시 확인합니다." },
   "BLOCKED:PAPER_SURGE_PULLBACK_SPREAD_LIMIT": { category: "EXECUTION_BLOCKED", text: "호가 스프레드(매수·매도 호가 차이)가 허용 한도보다 커서 주문하지 않았습니다. 스프레드가 줄면 다음 판단 때 다시 확인합니다." },
   "BLOCKED:PAPER_SURGE_PULLBACK_SLIPPAGE_LIMIT": { category: "EXECUTION_BLOCKED", text: "예상 슬리피지(체결가가 불리하게 움직이는 정도)가 허용 한도를 넘어 주문하지 않았습니다. 다음 판단 때 다시 확인합니다." },

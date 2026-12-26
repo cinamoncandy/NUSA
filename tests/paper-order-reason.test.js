@@ -88,3 +88,24 @@ test("the OFT execution gate codes get plain Korean text, evidence gaps are not 
   assert.doesNotMatch(renamed.text, /위험/, "an unknown OFT code is not labelled as a risk result");
 });
 
+test("order-book codes the PAPER boundary really raises are explained, and the OFT fallback does not claim the quote was old", () => {
+  const { buildPaperObservedExecutionQuote, validatePaperObservedExecutionQuote, validatePaperObservedExecutionDepth } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
+  const quote = buildPaperObservedExecutionQuote({ market: "KRW-BTC", observedAt: 10_000, totalAskSize: 1, totalBidSize: 1, units: [{ askPrice: 101, bidPrice: 100, askSize: 1, bidSize: 1 }] });
+  const { depth: _depth, depthFingerprintSha256: _hash, ...summary } = quote;
+  const codeOf = (run) => { try { run(); } catch (error) { return error.code; } return null; };
+  assert.equal(codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 15_000)), null, "five seconds old is still accepted");
+  const raised = {
+    STALE_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 15_001)),
+    FUTURE_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 9_999)),
+    INVALID_ORDERBOOK_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-ETH", 10_001)),
+    ORDERBOOK_DEPTH_PROVENANCE_REQUIRED: codeOf(() => validatePaperObservedExecutionDepth(summary, "KRW-BTC", 10_001)),
+  };
+  for (const [expected, code] of Object.entries(raised)) assert.equal(code, expected);
+  for (const code of [...Object.keys(raised), "MISSING_BOOK_SIDE", "CROSSED_ORDERBOOK"]) {
+    const reason = describePaperOrderReason(`BLOCKED:${code}`);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", code);
+    assert.match(reason.text, /주문을 진행하지 않았습니다.*다시 확인합니다/, code);
+  }
+  assert.match(describePaperOrderReason("BLOCKED:STALE_QUOTE").text, /5초/);
+  assert.doesNotMatch(describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID").text, /오래/, "an old quote is reported as STALE_QUOTE instead");
+});
