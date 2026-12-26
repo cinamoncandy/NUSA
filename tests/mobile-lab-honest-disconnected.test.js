@@ -36,13 +36,13 @@ test("without a server heartbeat a past study does not claim that the server sen
   const now = Date.parse("2026-12-15T00:00:00Z");
   const off = buildStudyTimeline(now, undefined, undefined, false), on = buildStudyTimeline(now, undefined, undefined, true);
   for (const row of off.filter((r) => r.id !== "S5")) {
-    assert.match(row.status, /서버에 연결된 뒤 확인할 수 있어요/, row.id);
-    assert.doesNotMatch(row.status, /안 보냈어요|등록되지/);
+    assert.match(row.status, /판정 시점이 지났어요 · 연결하면 결과를 확인해요/, row.id);
+    assert.doesNotMatch(row.status, /안 보냈어요|결과가 없어요/);
   }
   const s5 = (rows) => rows.find((r) => r.id === "S5").status;
   assert.equal(s5(off), s5(on));
   assert.match(on.find((r) => r.id === "호가").status, /서버가 결과를 아직 안 보냈어요/);
-  assert.match(on.find((r) => r.id === "S2~S4").status, /이 앱에는 결과가 아직 등록되지 않았어요/);
+  assert.match(on.find((r) => r.id === "S2~S4").status, /앱에 아직 결과가 없어요/);
 });
 
 test("the Lab screens are told whether a heartbeat arrived, and the connection card is one plain sentence and a button", () => {

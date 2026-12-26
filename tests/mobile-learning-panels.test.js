@@ -109,7 +109,7 @@ test("before the verdict time the row is unchanged even if an object is present"
 test("other studies are not touched by the result object", () => {
   const rows = m.buildStudyTimeline(Date.parse("2026-12-30T00:00:00Z"), undefined, study);
   assert.deepEqual(rows.map((r) => r.id), ["호가", "호가2", "S2~S4", "호가3", "S5"]);
-  assert.match(rows[2].status, /판정 시점이 지났어요 · 이 앱에는 결과가 아직 등록되지 않았어요/);
+  assert.match(rows[2].status, /판정 시점이 지났어요 · 앱에 아직 결과가 없어요/);
 });
 
 test("the result is wired from the heartbeat, with no raw colour in the model and CRLF-safe source reads", () => {

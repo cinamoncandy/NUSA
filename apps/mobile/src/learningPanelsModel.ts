@@ -96,14 +96,14 @@ export function buildStudyTimeline(nowMs: number, studies: ReadonlyArray<Registe
     const past = s.verdictAtMs <= nowMs;
     const resultStudyId = s.resultStudyId ?? (Object.prototype.hasOwnProperty.call(RESULT_STUDY_ID_BY_ROW, s.id) ? RESULT_STUDY_ID_BY_ROW[s.id] : undefined);
     const result = past && resultStudyId !== undefined ? parseStudyResult(orderBookStudy, resultStudyId) : null;
-    if (past && !serverSeen) return Object.freeze({ id: s.id, name: s.name, dateLabel, status: "판정 시점이 지났어요 · 결과는 서버에 연결된 뒤 확인할 수 있어요", tone: "MUTED" as const, next: i === nextIndex });
+    if (past && !serverSeen) return Object.freeze({ id: s.id, name: s.name, dateLabel, status: "판정 시점이 지났어요 · 연결하면 결과를 확인해요", tone: "MUTED" as const, next: i === nextIndex });
     if (past && resultStudyId !== undefined) {
       const markets = result == null ? "" : ` · 대상 시장 ${result.eligible}개`;
       if (result?.status === "HOLDOUT_PASS") return Object.freeze({ id: s.id, name: s.name, dateLabel, status: `합격 · 앞으로 모의로만 검증할 후보예요 (실전 아님)${markets}`, tone: "ORDER" as const, next: i === nextIndex });
       if (result?.status === "HOLDOUT_FAIL") return Object.freeze({ id: s.id, name: s.name, dateLabel, status: `불합격 · 그대로 기록해요${markets}`, tone: "ATTENTION" as const, next: i === nextIndex });
       return Object.freeze({ id: s.id, name: s.name, dateLabel, status: "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", tone: "ATTENTION" as const, next: i === nextIndex });
     }
-    const status = past ? "판정 시점이 지났어요 · 이 앱에는 결과가 아직 등록되지 않았어요" : `${s.frozen ? "설계 고정됨" : "결과 대기"} · ${left}일 남음`;
+    const status = past ? "판정 시점이 지났어요 · 앱에 아직 결과가 없어요" : `${s.frozen ? "설계 고정됨" : "결과 대기"} · ${left}일 남음`;
     return Object.freeze({ id: s.id, name: s.name, dateLabel, status, tone: past ? "ATTENTION" as const : s.frozen ? "MUTED" as const : "ATTENTION" as const, next: i === nextIndex });
   }));
 }
