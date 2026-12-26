@@ -2,6 +2,15 @@ import { createHash } from "node:crypto";
 import type { CioDecision } from "./cioDecisionEngine";
 import type { PortfolioPlan } from "./portfolioOrchestrator";
 import type { PaperAccountState } from "./paperTradingExecutionLoop";
+import {
+  bindSurgePullbackSignalEvidence,
+  SURGE_PULLBACK_FAMILY_ID,
+  validateSurgePullbackEntryEvidence,
+  validateBoundSurgePullbackSignalEvidence,
+  type SurgePullbackEntryEvidenceV1,
+  type SurgePullbackSignalEvidenceDraftV1,
+  type SurgePullbackSignalEvidenceV1,
+} from "./paperSurgePullbackContract";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const round8 = (value: number): number => Number(value.toFixed(8));
@@ -55,6 +64,13 @@ export interface PaperExecutionIntent {
   readonly investmentPercent: number;
   readonly candidateId: string;
   readonly candidateBindingFingerprintSha256: string;
+  /** Present only for the existing OFT family; persisted with the canonical order/fill intent. */
+  readonly candidateStrategyFamilyId?: string;
+  readonly candidateStrategySpecificationHash?: string;
+  readonly candidateCostModelVersion?: string;
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceV1;
+  /** Original entry context copied to an OFT exit intent, independent of current candidate selection. */
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
   readonly intentFingerprintSha256: string;
 }
 
@@ -66,6 +82,10 @@ export interface PaperExecutionIntentInput {
   readonly decision: CioDecision;
   readonly state: PaperAccountState;
   readonly investmentPercent: number;
+  /** FLOW passes the exact candidate evaluation evidence alongside the already validated CIO decision. */
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1 | SurgePullbackSignalEvidenceV1;
+  /** FLOW passes the restored entry proof for an exit, using the entry-time binding. */
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
   /**
    * The enforced per-order notional cap (the risk gate's own `maxOrderNotional`). When set, a SELL exit is sized to at most
    * this notional per order, so a position larger than the cap leaves in several orders instead of being rejected whole.
@@ -120,6 +140,27 @@ export function buildPaperExecutionIntent(input: PaperExecutionIntentInput): Pap
   if (allocations.length > 1) throw new Error("PAPER_EXECUTION_INTENT_PORTFOLIO_AMBIGUOUS");
 
   const side = input.decision.action === "BUY" ? "BUY" as const : "SELL" as const;
+  const candidateStrategy = binding.candidateStrategy;
+  let surgePullbackSignalEvidence: SurgePullbackSignalEvidenceV1 | undefined;
+  let surgePullbackEntryEvidence: SurgePullbackEntryEvidenceV1 | undefined;
+  if (candidateStrategy?.familyId === SURGE_PULLBACK_FAMILY_ID) {
+    if (side === "BUY") {
+      const signalEvidence = input.surgePullbackSignalEvidence;
+      if (signalEvidence == null || input.decision.paperCandidateStrategyDecision?.action !== "BUY") throw new Error("PAPER_EXECUTION_INTENT_OFT_ENTRY_EVIDENCE_REQUIRED");
+      surgePullbackSignalEvidence = bindSurgePullbackSignalEvidence(signalEvidence, binding, input.decision.decidedAt);
+    } else {
+      const entryEvidence = input.surgePullbackEntryEvidence;
+      if (entryEvidence == null || input.decision.paperCandidateStrategyDecision?.action !== "SELL") throw new Error("PAPER_EXECUTION_INTENT_OFT_PINNED_EXIT_EVIDENCE_REQUIRED");
+      surgePullbackEntryEvidence = validateSurgePullbackEntryEvidence(entryEvidence);
+      if (surgePullbackEntryEvidence.candidateId !== binding.candidateId ||
+          surgePullbackEntryEvidence.bindingFingerprintSha256 !== binding.bindingFingerprintSha256 ||
+          surgePullbackEntryEvidence.strategySpecificationHash !== candidateStrategy.specificationHash ||
+          surgePullbackEntryEvidence.costModelVersion !== candidateStrategy.costModelVersion ||
+          surgePullbackEntryEvidence.market !== market) throw new Error("PAPER_EXECUTION_INTENT_OFT_EXIT_BINDING_MISMATCH");
+    }
+  } else if (input.surgePullbackSignalEvidence != null || input.surgePullbackEntryEvidence != null) {
+    throw new Error("PAPER_EXECUTION_INTENT_NON_OFT_CANNOT_CARRY_OFT_EVIDENCE");
+  }
   if (!Number.isFinite(input.investmentPercent) || input.investmentPercent < 0 || input.investmentPercent > 100) {
     throw new Error("PAPER_EXECUTION_INTENT_INVESTMENT_PERCENT_INVALID");
   }
@@ -189,6 +230,13 @@ export function buildPaperExecutionIntent(input: PaperExecutionIntentInput): Pap
     investmentPercent: input.investmentPercent,
     candidateId: binding.candidateId.trim(),
     candidateBindingFingerprintSha256: binding.bindingFingerprintSha256,
+    ...(candidateStrategy?.familyId === SURGE_PULLBACK_FAMILY_ID ? {
+      candidateStrategyFamilyId: candidateStrategy.familyId,
+      candidateStrategySpecificationHash: candidateStrategy.specificationHash,
+      candidateCostModelVersion: candidateStrategy.costModelVersion,
+      ...(surgePullbackSignalEvidence == null ? {} : { surgePullbackSignalEvidence }),
+      ...(surgePullbackEntryEvidence == null ? {} : { surgePullbackEntryEvidence }),
+    } : {}),
   });
   return Object.freeze({ ...canonical, intentFingerprintSha256: canonicalHash(payload(canonical)) });
 }
@@ -213,6 +261,28 @@ export function validatePaperExecutionIntent(intent: PaperExecutionIntent): Pape
   if (!intent.candidateId.trim() || !SHA256.test(intent.candidateBindingFingerprintSha256) || !SHA256.test(intent.intentFingerprintSha256)) {
     throw new Error("PAPER_EXECUTION_INTENT_PROVENANCE_INVALID");
   }
+  if (intent.candidateStrategyFamilyId === SURGE_PULLBACK_FAMILY_ID) {
+    if (intent.candidateStrategySpecificationHash == null || !SHA256.test(intent.candidateStrategySpecificationHash) || !intent.candidateCostModelVersion?.trim()) {
+      throw new Error("PAPER_EXECUTION_INTENT_OFT_STRATEGY_IDENTITY_INVALID");
+    }
+    if (intent.side === "BUY") {
+      if (intent.surgePullbackSignalEvidence == null || intent.surgePullbackEntryEvidence != null ||
+          intent.surgePullbackSignalEvidence.candidateId !== intent.candidateId || intent.surgePullbackSignalEvidence.bindingFingerprintSha256 !== intent.candidateBindingFingerprintSha256 ||
+          intent.surgePullbackSignalEvidence.strategySpecificationHash !== intent.candidateStrategySpecificationHash || intent.surgePullbackSignalEvidence.costModelVersion !== intent.candidateCostModelVersion) throw new Error("PAPER_EXECUTION_INTENT_OFT_ENTRY_EVIDENCE_INVALID");
+      try { validateBoundSurgePullbackSignalEvidence(intent.surgePullbackSignalEvidence, intent.candidateId, intent.candidateBindingFingerprintSha256, intent.decisionDecidedAt); }
+      catch { throw new Error("PAPER_EXECUTION_INTENT_OFT_ENTRY_EVIDENCE_INVALID"); }
+    } else if (intent.surgePullbackEntryEvidence == null || intent.surgePullbackSignalEvidence != null ||
+        intent.surgePullbackEntryEvidence.candidateId !== intent.candidateId || intent.surgePullbackEntryEvidence.bindingFingerprintSha256 !== intent.candidateBindingFingerprintSha256) {
+      throw new Error("PAPER_EXECUTION_INTENT_OFT_EXIT_EVIDENCE_INVALID");
+    }
+    if (intent.surgePullbackEntryEvidence != null) {
+      validateSurgePullbackEntryEvidence(intent.surgePullbackEntryEvidence);
+      if (intent.surgePullbackEntryEvidence.strategySpecificationHash !== intent.candidateStrategySpecificationHash || intent.surgePullbackEntryEvidence.costModelVersion !== intent.candidateCostModelVersion) throw new Error("PAPER_EXECUTION_INTENT_OFT_EXIT_SPECIFICATION_MISMATCH");
+    }
+  } else if (intent.candidateStrategyFamilyId != null || intent.candidateStrategySpecificationHash != null || intent.candidateCostModelVersion != null ||
+      intent.surgePullbackSignalEvidence != null || intent.surgePullbackEntryEvidence != null) {
+    throw new Error("PAPER_EXECUTION_INTENT_STRATEGY_EVIDENCE_INVALID");
+  }
   const expected = canonicalHash(payload({
     schemaVersion: intent.schemaVersion,
     source: intent.source,
@@ -231,6 +301,11 @@ export function validatePaperExecutionIntent(intent: PaperExecutionIntent): Pape
     investmentPercent: intent.investmentPercent,
     candidateId: intent.candidateId.trim(),
     candidateBindingFingerprintSha256: intent.candidateBindingFingerprintSha256,
+    ...(intent.candidateStrategyFamilyId == null ? {} : { candidateStrategyFamilyId: intent.candidateStrategyFamilyId }),
+    ...(intent.candidateStrategySpecificationHash == null ? {} : { candidateStrategySpecificationHash: intent.candidateStrategySpecificationHash }),
+    ...(intent.candidateCostModelVersion == null ? {} : { candidateCostModelVersion: intent.candidateCostModelVersion }),
+    ...(intent.surgePullbackSignalEvidence == null ? {} : { surgePullbackSignalEvidence: intent.surgePullbackSignalEvidence }),
+    ...(intent.surgePullbackEntryEvidence == null ? {} : { surgePullbackEntryEvidence: intent.surgePullbackEntryEvidence }),
   }));
   if (intent.intentFingerprintSha256 !== expected) throw new Error("PAPER_EXECUTION_INTENT_FINGERPRINT_MISMATCH");
   return intent;

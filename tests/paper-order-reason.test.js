@@ -27,6 +27,25 @@ test("exchange-minimum and allocation blocks are execution constraints, risk and
   assert.equal(describePaperOrderReason("FILLED:FILLED").category, "FILLED");
 });
 
+test("every OFT evidence code in the merged intent contract has plain Korean text; a blocked sell says the position is unchanged", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "apps", "cloud", "src", "paperExecutionIntent.ts"), "utf8");
+  const codes = [...new Set([...source.matchAll(/"(PAPER_EXECUTION_INTENT_OFT_[A-Z_]+)"/g)].map((match) => match[1]))];
+  assert.equal(codes.length, 7, "a new or renamed code needs its own text");
+  const texts = codes.map((code) => {
+    const outcome = codePaperDecisionOutcome({ status: "BLOCKED", reason: code });
+    const reason = describePaperOrderReason(outcome);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", code);
+    assert.equal(reason.code, `BLOCKED:${code}`);
+    assert.match(reason.text, /서버 담당의 확인이 필요합니다/, code);
+    assert.doesNotMatch(reason.text, /다시 확인합니다|위험|PAPER_/, code);
+    if (code.includes("EXIT")) assert.match(reason.text, /매도하지 않았습니다\. 보유한 모의 수량은 그대로입니다/, code);
+    else assert.doesNotMatch(reason.text, /매도/, code);
+    return reason.text;
+  });
+  assert.equal(new Set(texts).size, 7, "each cause reads differently");
+  assert.equal(describePaperOrderReason("BLOCKED:PAPER_EXECUTION_INTENT_OFT_SOMETHING_NEW").category, "UNKNOWN");
+});
+
 test("an unrecognised code is shown verbatim, and malformed or absent values produce no reason", () => {
   assert.equal(describePaperOrderReason("BLOCKED:SOME_NEW_REASON").text, "직전 판단 결과: BLOCKED:SOME_NEW_REASON");
   for (const value of [null, undefined, "", "hold", "balance is 9,999 KRW", "blocked:lower_case"]) assert.equal(describePaperOrderReason(value), null, String(value));
