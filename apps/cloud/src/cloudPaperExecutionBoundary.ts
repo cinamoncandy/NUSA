@@ -65,6 +65,7 @@ function surgePullbackExecutionFailure(input: {
   readonly quote: PaperExecutionTick["observedQuote"];
   readonly side: "BUY" | "SELL";
   readonly quantity: number;
+  readonly signalObservedAt?: number;
 }): string | null {
   const strategy = input.binding.candidateStrategy;
   if (strategy?.familyId !== "surge-pullback-buy") return null;
@@ -79,6 +80,10 @@ function surgePullbackExecutionFailure(input: {
   try {
     quote = validatePaperObservedExecutionQuote(input.quote, input.market, input.now);
     validatePaperObservedExecutionDepth(quote, input.market, input.now);
+    if (input.signalObservedAt !== undefined &&
+        (!Number.isSafeInteger(input.signalObservedAt) || quote.observedAt <= input.signalObservedAt)) {
+      return "PAPER_SURGE_PULLBACK_QUOTE_NOT_AFTER_SIGNAL";
+    }
   } catch (error) {
     return error instanceof PaperRuntimeExecutionCostEvidenceError ? error.code : "PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID";
   }
@@ -393,6 +398,7 @@ export class CloudPaperExecutionBoundary {
       quote: tick.observedQuote,
       side: executionIntent.side,
       quantity: executionIntent.quantity,
+      signalObservedAt: candidateDecision.observedAt,
     });
     if (candidateExecutionFailure != null) return this.blocked(candidateExecutionFailure);
 
