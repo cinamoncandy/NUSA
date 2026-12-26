@@ -16,12 +16,12 @@ test("the stage row shows the server's counts; an unknown count is a dash and is
 });
 
 const now = Date.UTC(2026, 11, 27, 5, 36);
-const fill = (over = {}) => ({ stage: "FILL", market: "KRW-BTC", occurredAt: now - 60_000, fill: { side: "BUY" }, ...over });
+const fill = (over = {}) => ({ stage: "FILL", status: "PASS", market: "KRW-BTC", occurredAt: now - 60_000, fill: { side: "BUY" }, ...over });
 
 test("a trade is announced only for a recent fill the server recorded", () => {
   assert.deepEqual({ ...recentFillText([fill()], now) }, { headline: "방금 비트코인을 샀어요", sub: "14:35 모의 매수 체결 · 실제 돈은 쓰지 않아요" });
   assert.equal(recentFillText([fill(), fill({ occurredAt: now - 1_000, market: "KRW-ABC", fill: { side: "SELL" } })], now).headline, "방금 ABC 매도가 체결됐어요");
-  for (const events of [null, [], [fill({ stage: "ORDER_INTENT" })], [fill({ occurredAt: now - RECENT_FILL_MS - 1 })], [fill({ occurredAt: now + 120_000 })], [fill({ fill: null })], [fill({ occurredAt: "x" })]]) assert.equal(recentFillText(events, now), null);
+  for (const events of [null, [], [fill({ stage: "ORDER_INTENT" })], [fill({ occurredAt: now - RECENT_FILL_MS - 1 })], [fill({ occurredAt: now + 120_000 })], [fill({ fill: null })], [fill({ status: "FAIL" })], [fill({ status: undefined })], [fill({ occurredAt: "x" })]]) assert.equal(recentFillText(events, now), null);
 });
 
 const base = { phase: "CONNECTED", phaseHeadline: "h", phaseDetail: "d", staleLabel: null, equity: null, totalPnl: null, startingEquity: null, orderReasonText: null, whyLines: [], decisionCount: 0, paperOrderCount: 0, fillCount: 0, collectOnly: true };

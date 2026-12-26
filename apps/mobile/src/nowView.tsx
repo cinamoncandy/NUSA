@@ -136,9 +136,9 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
       </Pressable>}
       {todayRealized == null ? null : <Text style={[styles.footnote, { color: todayRealized.tone === "LOSS" ? calmColors.loss : calmColors.text }]} testID="now-today-realized">{todayRealized.text}</Text>}
       <NowTiles blocked={blocked} lossLimitState={lossLimit?.state ?? null} lossStreak={blocked ? null : lossStreakOf(rawLossLimit)} pnlText={model.delta} />
-      {brokenStage == null && dataStamp == null && gate == null ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailOpen }} accessibilityLabel={detailOpen ? "자세히 접기" : "자세히 보기"} onPress={() => setDetailOpen((open) => !open)} style={styles.foldRow} testID="now-detail-toggle">
         <Text style={styles.foldText}>{detailOpen ? "자세히 접기 ▴" : "자세히 보기 ▾"}</Text>
-      </Pressable>}
+      </Pressable>
       {detailOpen ? <View testID="now-detail">
         {gate == null ? null : <RiskGateFlow gate={gate} windowNote={partialWindowNote(heartbeat?.buyCountsSince, Date.now())} terrain={terrain} />}
         <View style={styles.board} testID="now-board"><Text style={styles.detailTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>{board}</View>
