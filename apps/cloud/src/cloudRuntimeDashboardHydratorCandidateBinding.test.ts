@@ -81,6 +81,33 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     assert.match(state.decisions[0]?.reasons[0] ?? "", /^PAPER_CANDIDATE:sma-crossover:/);
   });
 
+  it("passes the canonical position context and retains the OFT entry evidence", () => {
+    const provider = new InMemoryCloudDashboardStateProvider();
+    const closes = Object.freeze([[1_000, 100], [1_060, 100], [1_120, 100], [1_180, 100], [1_240, 104.5], [1_300, 103], [1_360, 102], [1_420, 102.5], [1_480, 103]] as const);
+    const hydrator = new CloudRuntimeDashboardHydrator({
+      now: () => 3_000,
+      paperCandidateBindingProvider: { read: () => binding({
+        candidateStrategy: Object.freeze({
+          candidateId: "challenger-immutable-v9", familyId: "surge-pullback-buy", lineageId: "surge-pullback-v1",
+          specificationHash: HASH, codeSha: "b".repeat(40), costModelVersion: "cost-v1",
+          parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+        }),
+      }) },
+      paperCandidateMinuteCloses: () => closes,
+      paperCandidatePositionContext: (market, id, now) => {
+        assert.equal(market, "KRW-BTC");
+        assert.equal(id, "challenger-immutable-v9");
+        assert.equal(now, 3_000);
+        return Object.freeze({ status: "FLAT" });
+      },
+    });
+    hydrator.hydrate(provider, [observation]);
+    const state = provider.read(principal);
+    assert.ok(state);
+    assert.equal(state.decisions[0]?.paperCandidateStrategyDecision?.action, "BUY");
+    assert.deepEqual(state.decisions[0]?.paperCandidateStrategyDecision?.surgePullbackEntryEvidence?.pullbackCloses, [[1_300, 103], [1_360, 102]]);
+  });
+
   it("keeps ordinary champion PAPER decisions unbound when no challenger is active", () => {
     const provider = new InMemoryCloudDashboardStateProvider();
     new CloudRuntimeDashboardHydrator({ now: () => 3_000 }).hydrate(provider, [observation]);
