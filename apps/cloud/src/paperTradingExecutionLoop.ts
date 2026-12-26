@@ -12,6 +12,7 @@ import { createPaperOrderLifecycle, transitionPaperOrderLifecycle, validatePaper
 import { paperExecutionIntentCommandId, validatePaperExecutionIntent, type PaperExecutionIntent } from "./paperExecutionIntent";
 import { buildPaperOrderBookExecutionReceipt, validatePaperOrderBookExecutionReceipt, PaperOrderBookExecutionError, type PaperOrderBookExecutionReceipt } from "./paperOrderBookExecution";
 import { PaperAccountReturnSeriesError, buildPaperAccountReturnObservation, verifyPaperAccountReturnObservation, type PaperAccountReturnMarkEvidence, type PaperAccountReturnObservation, type PaperAccountReturnSeriesContract } from "./paperAccountReturnSeries";
+import { SqlitePaperMarketObservationRepository } from "../../../packages/storage/src/paperMarketObservationRepository";
 
 /** Account identity used by every PAPER deployment before per-capital accounts existed. */
 export const LEGACY_PAPER_ACCOUNT_ID = "paper-default";
@@ -362,19 +363,15 @@ export class SqliteCloudPaperAccountRepository implements PaperAccountRepository
           && String(existing.disposition) === observation.disposition) return "DUPLICATE";
         throw new PaperAccountReturnSeriesError("OBSERVATION_IDENTITY_CONFLICT", "PAPER account-return interval was reused with different evidence");
       }
+      const marketObservations = new SqlitePaperMarketObservationRepository(this.db);
       for (const mark of observation.marks) {
-        const source = this.db.connection.prepare(`
-          SELECT payload_json, evidence_fingerprint_sha256 FROM paper_public_market_observations
-          WHERE market = ? AND observed_at_ms = ?
-        `).get(mark.market, mark.observedAt) as Record<string, string> | undefined;
-        if (source == null || String(source.evidence_fingerprint_sha256) !== mark.sourceFingerprintSha256) {
+        let source;
+        try { source = marketObservations.readWindow(mark.market, mark.observedAt, mark.observedAt).find((item) => item.observedAt === mark.observedAt); }
+        catch { throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_CORRUPTED", "persisted position mark source cannot be verified"); }
+        if (source == null || source.evidenceFingerprintSha256 !== mark.sourceFingerprintSha256) {
           throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_UNAVAILABLE", "position mark is not bound to a persisted canonical public observation");
         }
-        let payload: Record<string, unknown>;
-        try { payload = JSON.parse(String(source.payload_json)) as Record<string, unknown>; }
-        catch { throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_CORRUPTED", "persisted position mark source cannot be decoded"); }
-        if (payload.source !== "UPBIT_PUBLIC_TICKER" || payload.market !== mark.market
-          || payload.observedAt !== mark.observedAt || payload.price !== mark.price) {
+        if (source.source !== "UPBIT_PUBLIC_TICKER" || source.market !== mark.market || source.price !== mark.price) {
           throw new PaperAccountReturnSeriesError("POSITION_MARK_SOURCE_MISMATCH", "position mark differs from its persisted canonical public observation");
         }
       }

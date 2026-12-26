@@ -193,7 +193,9 @@ export function verifyPaperAccountReturnObservation(observation: PaperAccountRet
       const position = observation.valuedPositions[index]!;
       if (mark.market !== position.market || mark.price !== position.markPrice || mark.observedAt !== position.observedAt
         || mark.sourceFingerprintSha256 !== position.sourceFingerprintSha256 || !finitePositive(position.quantity)
+        || !finitePositive(mark.price) || !safeInteger(mark.observedAt) || !SHA256.test(mark.sourceFingerprintSha256)
         || (index > 0 && observation.valuedPositions[index - 1]!.market.localeCompare(position.market) >= 0)
+        || !safeInteger(position.observedAt)
         || position.observedAt > observation.intervalEndAt || observation.intervalEndAt - position.observedAt > observation.maximumMarkAgeMs
         || !SHA256.test(position.sourceFingerprintSha256)) return false;
       markedEquity += position.quantity * position.markPrice;

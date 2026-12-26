@@ -6,6 +6,7 @@ import path from "node:path";
 import { SqliteDatabase } from "../../../packages/storage/src/index";
 import { PaperTradingExecutionLoop, SqliteCloudPaperAccountRepository } from "./paperTradingExecutionLoop";
 import { buildPaperAccountReturnObservation, PaperAccountReturnSeriesError, type PaperAccountReturnSeriesContract } from "./paperAccountReturnSeries";
+import { SqlitePaperMarketObservationRepository } from "../../../packages/storage/src/paperMarketObservationRepository";
 import type { PaperAccountState, PaperFillRecord } from "./paperTradingExecutionLoop";
 
 const contract: PaperAccountReturnSeriesContract = Object.freeze({ schemaVersion: 1, seriesId: "synthetic-series", accountId: "paper-default", initialCapital: 1_000, anchorAt: 0, intervalMs: 1_000, maximumAvailabilityDelayMs: 200, maximumMarkAgeMs: 300 });
@@ -33,7 +34,7 @@ test("account-return observations persist idempotently under the canonical write
   }
 });
 
-test("a position mark must resolve to the persisted canonical public observation", () => {
+test("position marks require canonical public observation provenance before account-series append", () => {
   const database = new SqliteDatabase(":memory:");
   const repository = new SqliteCloudPaperAccountRepository(database, { accountId: contract.accountId, now: () => 10_000 });
   try {
@@ -46,6 +47,12 @@ test("a position mark must resolve to the persisted canonical public observation
       orders: Object.freeze([]), fills: Object.freeze([fill]), processedIdempotencyKeys: Object.freeze([]), updatedAt: 900 });
     const observation = buildPaperAccountReturnObservation({ contract, intervalIndex: 0, availableAt: 1_100, account, fills: [fill], marks: [{ market: "KRW-BTC", price: 100, observedAt: 900, sourceFingerprintSha256: "b".repeat(64) }] });
     assert.throws(() => repository.appendAccountReturnObservation(observation), (error: unknown) => error instanceof PaperAccountReturnSeriesError && error.code === "POSITION_MARK_SOURCE_UNAVAILABLE");
+    const market = new SqlitePaperMarketObservationRepository(database);
+    market.append({ market: "KRW-BTC", observedAt: 900, price: 100 });
+    const source = market.readWindow("KRW-BTC", 900, 900)[0]!;
+    const complete = buildPaperAccountReturnObservation({ contract, intervalIndex: 0, availableAt: 1_100, account, fills: [fill], marks: [{ market: source.market, price: source.price, observedAt: source.observedAt, sourceFingerprintSha256: source.evidenceFingerprintSha256 }] });
+    assert.equal(repository.appendAccountReturnObservation(complete), "RECORDED");
+    assert.deepEqual(repository.loadAccountReturnObservations(contract.seriesId).map((item) => item.intervalIndex), [0]);
   } finally {
     repository.close();
     database.close();
