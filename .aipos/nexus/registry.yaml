@@ -314,7 +314,7 @@ entries:
     origin: MANUAL
     tags: [oft, pilot, plan, tracking]
     trigger: "Reporting daily progress against the OFT pilot plan or judging whether other work delays it"
-    guidance: "Read 2026-12-26. Core path: 3725 needs exit contract, SELL gate and requalification (QUANT, FLOW, SUB), no push since 12-24; 3730 needs new-head approval, MAIN audit release and a host runbook; PAPER writer is off. FLOW on 3734: the actual-paper-runtime failure was a public feed gap (PAPER_ORDERBOOK_UNRECONCILED, 31 s stale, KRW-META2), no code defect; one rerun passed with 0 orders; not OFT proof. Off the core path: 3735 (Draft, removes no OFT blocker), 3727, 3734. Track next action per owner; 48 h stall means an alternative plan."
+    guidance: "Read 2026-12-26 02:50 UTC. Core path: 3725 needs exit contract, SELL gate and requalification (QUANT, FLOW, SUB), no code push since 12-24; 3730 (MAIN) head 19ede966 CI success, new independent approval pending, audit hold, host runbook open; PAPER writer is off. 3734 (FLOW): runtime failure was a public feed gap (31 s stale), no code defect; rerun passed, 0 orders; not OFT proof. Off the core path: 3735 (Draft, removes no OFT blocker), 3727, 3734. Track next action per owner; 48 h stall means an alternative plan."
     evidence: []
   - id: strategy-reference-chart-patterns-deferred
     kind: LESSON
@@ -322,7 +322,7 @@ entries:
     origin: MANUAL
     tags: [references, deferred, inactive, oft, box-range]
     trigger: "Considering chart patterns (flag, pennant, triangle, wedge, contraction, SFP, inside bar, engulfing, false breakout) for OFT or box range"
-    guidance: "DEFERRED / inactive research hypotheses from the owner list of 75 chart patterns (cryptoultimae.com/chart-patterns.html, not fetched here). Success cases and made-up charts are not profit evidence. Overlap by name only: 3507 (engulfing, CRT sweep, maybe SFP), 3719 (volatility contraction), inside bar already screened as fail on 2026-10-13. Others not found in the repository. No work order, owner or deadline; the lead reviews after 3730, 3725 and 3734 are cleared. Changes no priority. See section 0.4."
+    guidance: "DEFERRED / inactive research hypotheses from the owner list of 75 chart patterns (cryptoultimae.com/chart-patterns.html, not fetched here). Success cases and made-up charts are not profit evidence. Link: 3507 (engulfing, CRT sweep, maybe SFP), 3719 (volatility contraction); inside bar was screened fail on 2026-10-13. Limits: fix numeric definitions first, count tests (75 patterns), signal on a closed bar and fill at the next quote, costs, unprotected data only. No work order, owner or deadline; lead reviews after 3730, 3725, 3734. Section 0.4."
     evidence:
       - { path: docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md }
       - { path: tests/nexus-registry.test.js }
