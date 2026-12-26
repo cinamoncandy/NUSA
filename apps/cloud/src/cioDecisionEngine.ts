@@ -2,6 +2,14 @@ export type CioAction = "BUY" | "SELL" | "HOLD" | "REDUCE" | "EXIT" | "WAIT";
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type SignalSource = "MACRO" | "NEWS" | "CHART" | "ONCHAIN" | "ETF" | "FUNDING" | "OI" | "RISK";
 import { normalizePaperCandidateStrategy, type PaperCandidateStrategySpec } from "../../../packages/contracts/src/paperCandidateExecutionBinding";
+import {
+  bindSurgePullbackSignalEvidence,
+  SURGE_PULLBACK_FAMILY_ID,
+  validateSurgePullbackEntryEvidence,
+  type SurgePullbackEntryEvidenceV1,
+  type SurgePullbackSignalEvidenceDraftV1,
+  type SurgePullbackSignalEvidenceV1,
+} from "./paperSurgePullbackContract";
 
 /**
  * Fail-closed transport form of the research-side PAPER candidate binding receipt.
@@ -26,18 +34,15 @@ export interface PaperCandidateExecutionBinding {
   readonly candidateStrategy?: PaperCandidateStrategySpec;
 }
 
-export interface PaperCandidateSurgePullbackEntryEvidence {
-  readonly pullbackCloses: readonly (readonly [number, number])[];
-}
-
 export interface PaperCandidateStrategyDecision {
   readonly action: "BUY" | "SELL" | "HOLD" | "WAIT";
   readonly score: number;
   readonly confidence: number;
   readonly reason: string;
   readonly observedAt: number;
-  /** Immutable completed pullback closes that justified an OFT BUY; persisted with actual fills for restart-safe exits. */
-  readonly surgePullbackEntryEvidence?: PaperCandidateSurgePullbackEntryEvidence;
+  /** Canonical OFT evidence is carried through CIO so the existing intent builder can bind it. */
+  readonly surgePullbackSignalEvidence?: SurgePullbackSignalEvidenceDraftV1 | SurgePullbackSignalEvidenceV1;
+  readonly surgePullbackEntryEvidence?: SurgePullbackEntryEvidenceV1;
 }
 
 export interface CioSignal {
@@ -125,32 +130,48 @@ export function validatePaperCandidateExecutionBinding(
   return Object.freeze({ ...binding, candidateId, datasetId, ...(binding.candidateStrategy == null ? {} : { candidateStrategy: normalizePaperCandidateStrategy(binding.candidateStrategy, candidateId) }) });
 }
 
-function validateCandidateStrategyDecision(value: PaperCandidateStrategyDecision, now: number): PaperCandidateStrategyDecision {
+function validateCandidateStrategyDecision(
+  value: PaperCandidateStrategyDecision,
+  now: number,
+  symbol: string,
+  binding: PaperCandidateExecutionBinding | undefined,
+): PaperCandidateStrategyDecision {
   if (value == null || !["BUY", "SELL", "HOLD", "WAIT"].includes(value.action)) throw new Error("paper candidate strategy decision action is invalid");
   if (!Number.isFinite(value.score) || value.score < -1 || value.score > 1) throw new Error("paper candidate strategy decision score is invalid");
   assertUnit(value.confidence, "paper candidate strategy decision confidence");
   if (!Number.isSafeInteger(value.observedAt) || value.observedAt < 0 || value.observedAt > now || !value.reason.trim()) throw new Error("paper candidate strategy decision evidence is invalid");
-  let surgePullbackEntryEvidence: PaperCandidateSurgePullbackEntryEvidence | undefined;
-  if (value.surgePullbackEntryEvidence !== undefined) {
-    const points = value.surgePullbackEntryEvidence?.pullbackCloses;
-    if (value.action !== "BUY" || !Array.isArray(points) || points.length < 2 || points.length > 5) {
-      throw new Error("paper candidate surge-pullback entry evidence is invalid");
+  const strategy = binding?.candidateStrategy;
+  const isOft = strategy?.familyId === SURGE_PULLBACK_FAMILY_ID;
+  let surgePullbackSignalEvidence: SurgePullbackSignalEvidenceV1 | undefined;
+  let surgePullbackEntryEvidence: SurgePullbackEntryEvidenceV1 | undefined;
+  if (value.surgePullbackSignalEvidence != null) {
+    if (!isOft || value.action !== "BUY") throw new Error("paper candidate OFT signal evidence is not valid for this decision");
+    surgePullbackSignalEvidence = bindSurgePullbackSignalEvidence(value.surgePullbackSignalEvidence, binding!, now);
+    if (surgePullbackSignalEvidence.market !== symbol.trim().toUpperCase() || surgePullbackSignalEvidence.signalAt !== value.observedAt) {
+      throw new Error("paper candidate OFT signal evidence does not match decision market/time");
     }
-    let previousAt = 0;
-    for (const point of points) {
-      if (!Array.isArray(point) || point.length !== 2 || !Number.isSafeInteger(point[0]) || point[0] <= previousAt ||
-          point[0] > value.observedAt || !Number.isFinite(point[1]) || point[1] <= 0) {
-        throw new Error("paper candidate surge-pullback entry evidence is invalid");
-      }
-      previousAt = point[0];
-    }
-    surgePullbackEntryEvidence = Object.freeze({
-      pullbackCloses: Object.freeze(points.map(([observedAt, close]) => Object.freeze([observedAt, close] as const))),
-    });
   }
+  if (value.surgePullbackEntryEvidence != null) {
+    if (!isOft || value.action === "BUY") throw new Error("paper candidate OFT entry evidence is not valid for this decision");
+    surgePullbackEntryEvidence = validateSurgePullbackEntryEvidence(value.surgePullbackEntryEvidence);
+    if (surgePullbackEntryEvidence.market !== symbol.trim().toUpperCase() ||
+        surgePullbackEntryEvidence.signalAt > value.observedAt ||
+        surgePullbackEntryEvidence.candidateId !== binding!.candidateId ||
+        surgePullbackEntryEvidence.bindingFingerprintSha256 !== binding!.bindingFingerprintSha256 ||
+        surgePullbackEntryEvidence.strategySpecificationHash !== strategy!.specificationHash ||
+        surgePullbackEntryEvidence.costModelVersion !== strategy!.costModelVersion) {
+      throw new Error("paper candidate OFT entry evidence does not match its binding");
+    }
+  }
+  if (isOft && value.action === "BUY" && surgePullbackSignalEvidence == null) throw new Error("paper candidate OFT BUY requires canonical signal evidence");
+  if (isOft && value.action === "SELL" && surgePullbackEntryEvidence == null) throw new Error("paper candidate OFT SELL requires canonical entry evidence");
   return Object.freeze({
-    action: value.action, score: round4(value.score), confidence: round4(value.confidence),
-    reason: value.reason.trim(), observedAt: value.observedAt,
+    action: value.action,
+    score: round4(value.score),
+    confidence: round4(value.confidence),
+    reason: value.reason.trim(),
+    observedAt: value.observedAt,
+    ...(surgePullbackSignalEvidence == null ? {} : { surgePullbackSignalEvidence }),
     ...(surgePullbackEntryEvidence == null ? {} : { surgePullbackEntryEvidence }),
   });
 }
@@ -169,11 +190,8 @@ export function decideCio(input: CioDecisionInput): CioDecision {
     : validatePaperCandidateExecutionBinding(input.paperCandidateBinding, input.now);
   const candidateStrategyDecision = input.paperCandidateStrategyDecision == null
     ? undefined
-    : validateCandidateStrategyDecision(input.paperCandidateStrategyDecision, input.now);
+    : validateCandidateStrategyDecision(input.paperCandidateStrategyDecision, input.now, input.symbol, candidateBinding);
   if (candidateStrategyDecision != null && candidateBinding?.candidateStrategy == null) throw new Error("paper candidate strategy decision requires an immutable candidate strategy binding");
-  if (candidateStrategyDecision?.surgePullbackEntryEvidence != null && candidateBinding?.candidateStrategy?.familyId !== "surge-pullback-buy") {
-    throw new Error("surge-pullback entry evidence requires the bound OFT strategy family");
-  }
   const seen = new Set<SignalSource>();
   let weightedScore = 0;
   let totalWeight = 0;

@@ -381,6 +381,8 @@ export class CloudPaperExecutionBoundary {
         decision,
         state,
         investmentPercent,
+        surgePullbackSignalEvidence: candidateDecision.surgePullbackSignalEvidence,
+        surgePullbackEntryEvidence: candidateDecision.surgePullbackEntryEvidence,
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : "PAPER_EXECUTION_INTENT_INVALID";
