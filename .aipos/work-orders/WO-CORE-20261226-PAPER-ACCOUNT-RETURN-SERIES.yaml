@@ -23,6 +23,8 @@ objective: >-
   INSUFFICIENT.
 scope:
   - apps/cloud/src/paperTradingExecutionLoop.ts
+  - apps/cloud/src/moduleQualificationV1.ts
+  - apps/cloud/src/paperTradingExecutionLoop.requalification.test.ts
   - apps/cloud/src/paperAccountReturnSeries.ts
   - apps/cloud/src/paperAccountReturnSeries.test.ts
   - apps/cloud/src/paperAccountReturnSeries.persistence.test.ts
@@ -69,6 +71,7 @@ verification_commands:
   - "node --test dist/apps/cloud/src/paperAccountReturnSeries.test.js dist/apps/cloud/src/paperAccountReturnSeries.persistence.test.js dist/apps/cloud/src/paperAccountRetirement.test.js dist/packages/storage/src/cloudPaperAccountReturnObservationMigration.test.js dist/packages/storage/src/cloudPaperAccountHistoryMigration.test.js"
   - "node -r ./tests/register-dist.cjs --test tests/storage-migrations.test.js tests/migration-026-immutability.test.js tests/research-holdout-ledger.test.js tests/research-memory-semantics.test.js tests/research-candle-store.test.js"
   - "Targeted strict TypeScript compile for the changed Cloud and storage sources."
+  - "Exact PAPER_ADAPTER git-blob identity check with criteria retained as UNVERIFIED and stage retained as TARGET_ONLY."
   - "node scripts/check-runtime.js; node scripts/validate-repository-portability.js; node scripts/validate-platform-independent-tests.js; node scripts/validate-android-release-contract.js"
   - "node scripts/validate-repository-truth.js; node scripts/validate-safety-architecture.js; node scripts/validate-ai-zero-authority.js"
   - "node scripts/validate-aipos-yaml.js"
