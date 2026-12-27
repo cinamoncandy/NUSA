@@ -13,7 +13,7 @@ function load(name) {
 }
 const { buildLearningScreen } = load("learningScreenModel");
 const perf = { realizedPnL: -23, unrealizedPnL: 0, fees: 2.5, turnover: 0, completedCycles: 10, filledCycles: 2, winRate: null, expectancy: null, maxDrawdown: 0.022 };
-const base = { readOnly: true, mode: "PAPER", currentCycle: "c", status: "RUNNING", dataSource: "CLOUD", latestMarket: "KRW-XRP", latestStrategy: {}, latestSignal: { action: "BUY" }, latestDecision: { action: "BUY", allocation: 0.1, confidence: 0.6 }, latestGates: [], latestRisk: { status: "FAIL", reason: "CONSECUTIVE_LOSS_LIMIT" }, latestFill: null, latestAccount: null, latestEvidence: null, timeline: [], recentCycles: [], performance: perf, entryPoints: [], autoRefresh: true, halt: null };
+const base = { readOnly: true, mode: "PAPER", currentCycle: "c", status: "RUNNING", dataSource: "CLOUD", latestMarket: "KRW-XRP", latestStrategy: {}, latestSignal: { action: "BUY" }, latestDecision: { action: "BUY", allocation: 0.1, confidence: 0.6 }, latestGates: [], latestRisk: { status: "FAIL", reason: "CONSECUTIVE_LOSS_LIMIT" }, latestFill: null, latestAccount: { equity: 1, cash: 1, realizedPnL: -23, unrealizedPnL: 0 }, latestEvidence: null, timeline: [], recentCycles: [], performance: perf, entryPoints: [], autoRefresh: true, halt: null };
 
 test("risk block is shown as the narrowest step, in amber, with the server's code", () => {
   const m = buildLearningScreen(base);
@@ -32,6 +32,12 @@ test("missing server data never shows results or healthy", () => {
     assert.equal(m.rows.length, 0);
     assert.equal(m.headline, "Lab 정보를 받지 못했어요");
   }
+});
+
+test("a connected server that sent no event reads 알 수 없음, never a measured 0", () => {
+  const zero = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 0, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
+  const m = buildLearningScreen({ ...base, dataSource: "PROJECTION_EMPTY", latestAccount: null, timeline: [], performance: zero });
+  for (const label of ["실현 손익", "수수료", "체결된 사이클", "최대 낙폭"]) assert.equal(m.rows.find((r) => r.label === label).value, "알 수 없음", label);
 });
 
 test("halted is red", () => {

@@ -5,7 +5,7 @@
 export interface PerformanceInput {
   readonly realizedPnL: number; readonly unrealizedPnL: number; readonly fees: number; readonly turnover: number;
   readonly completedCycles: number; readonly filledCycles: number;
-  readonly winRate: number | null; readonly expectancy: number | null; readonly maxDrawdown: number;
+  readonly winRate: number | null; readonly expectancy: number | null; /** A ratio of the peak account value (0.05 = 5%), not an amount in KRW. */ readonly maxDrawdown: number;
 }
 export interface PerformanceRow { readonly label: string; readonly value: string; readonly tone: "neutral" | "pos" | "neg" }
 export type HourDotState = "up" | "down" | "flat" | "empty";
@@ -18,18 +18,23 @@ const tone = (v: number): PerformanceRow["tone"] => (v > 0 ? "pos" : v < 0 ? "ne
 export function buildPerformanceScreen(performance: PerformanceInput, serverSourced: boolean, equity: readonly EquityPoint[] = [], nowMs: number = 0, events: readonly StrategyEventInput[] = []): PerformanceScreen {
   if (!serverSourced) return Object.freeze({ available: false, hours: buildHourDots([], nowMs), headline: "서버 PAPER 기록이 연결되면 성과를 표시합니다.", rows: Object.freeze([]), periods: Object.freeze([]), strategies: Object.freeze([]) });
   const total = performance.realizedPnL + performance.unrealizedPnL;
+  // No event carries the account (or no event was given at all): profit, drawdown and cycle counts were never measured, so they are not 0.
+  const unmeasured = events.every((event) => event.account == null);
+  // Fees and turnover come from fills: without an account or a fill nothing measured them either (same rule as paperPerformanceKnown).
+  const noTrades = unmeasured && events.every((event) => event.fill == null);
+  const unknown = (label: string): PerformanceRow => ({ label, value: "알 수 없음", tone: "neutral" });
   const rows: PerformanceRow[] = [
-    { label: "총 손익", value: won(total), tone: tone(total) },
-    { label: "실현 손익", value: won(performance.realizedPnL), tone: tone(performance.realizedPnL) },
-    { label: "평가 손익", value: won(performance.unrealizedPnL), tone: tone(performance.unrealizedPnL) },
+    unmeasured ? unknown("총 손익") : { label: "총 손익", value: won(total), tone: tone(total) },
+    unmeasured ? unknown("실현 손익") : { label: "실현 손익", value: won(performance.realizedPnL), tone: tone(performance.realizedPnL) },
+    unmeasured ? unknown("평가 손익") : { label: "평가 손익", value: won(performance.unrealizedPnL), tone: tone(performance.unrealizedPnL) },
     { label: "승률", value: performance.winRate == null ? "아직 없음" : `${Math.round(performance.winRate * 100)}%`, tone: "neutral" },
     { label: "거래당 기대값", value: performance.expectancy == null ? "아직 없음" : won(performance.expectancy), tone: performance.expectancy == null ? "neutral" : tone(performance.expectancy) },
-    { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−₩${Math.abs(Math.round(performance.maxDrawdown)).toLocaleString("ko-KR")}`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
-    { label: "수수료", value: plain(performance.fees), tone: "neutral" },
-    { label: "거래 대금", value: plain(performance.turnover), tone: "neutral" },
-    { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
+    unmeasured ? unknown("최대 낙폭") : { label: "최대 낙폭", value: performance.maxDrawdown === 0 ? "없음" : `−${(Math.abs(performance.maxDrawdown) * 100).toFixed(2)}%`, tone: performance.maxDrawdown === 0 ? "neutral" : "neg" },
+    noTrades ? unknown("수수료") : { label: "수수료", value: plain(performance.fees), tone: "neutral" },
+    noTrades ? unknown("거래 대금") : { label: "거래 대금", value: plain(performance.turnover), tone: "neutral" },
+    unmeasured ? unknown("체결 사이클 / 전체") : { label: "체결 사이클 / 전체", value: `${performance.filledCycles.toLocaleString("ko-KR")} / ${performance.completedCycles.toLocaleString("ko-KR")}`, tone: "neutral" },
   ];
-  const headline = performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
+  const headline = unmeasured ? "계좌 기록이 아직 없어 성과를 알 수 없습니다." : performance.filledCycles === 0 ? (performance.realizedPnL !== 0 || performance.unrealizedPnL !== 0 ? "아직 체결이 없어 성과를 판단하기 이릅니다. 손익은 계좌 누적 기준이고, 수수료·거래 대금·체결 수는 최근 기록 기준이에요." : "아직 체결이 없어 성과를 판단하기 이릅니다.") : `체결 사이클 ${performance.filledCycles}개 기준 PAPER 성과입니다.`;
   return Object.freeze({ available: true, hours: buildHourDots(equity, nowMs), headline, rows: Object.freeze(rows.map((row) => Object.freeze(row))), periods: buildPeriodPerformance(equity, nowMs), strategies: buildStrategyPerformance(events) });
 }
 
@@ -78,7 +83,8 @@ export function buildPeriodPerformance(points: readonly EquityPoint[], nowMs: nu
 /**
  * Per-strategy figures from the same server events: realized change between consecutive observed cycles is credited to the
  * strategy of the later cycle, fills and fees come from the fill events. The first observed cycle is only the baseline (its
- * earlier history is not in the events), so it adds no realized change. Events without a strategy id are grouped as "미지정".
+ * earlier history is not in the events), so it adds no realized change;
+ * a strategy with no later cycle reads unknown, not 0. Events without a strategy id are grouped as "미지정".
  */
 export interface StrategyEventInput {
   readonly cycleId: string; readonly occurredAt: number; readonly strategyId?: string;
@@ -95,12 +101,12 @@ export function buildStrategyPerformance(events: readonly StrategyEventInput[]):
     cycles.set(event.cycleId, cycle);
   }
   const ordered = [...cycles.values()].filter((cycle) => cycle.realized != null).sort((a, b) => a.realizedAt - b.realizedAt);
-  const byStrategy = new Map<string, { cycles: number; fills: number; fees: number; realized: number }>();
-  const entry = (name: string) => { const e = byStrategy.get(name) ?? { cycles: 0, fills: 0, fees: 0, realized: 0 }; byStrategy.set(name, e); return e; };
-  for (const cycle of cycles.values()) { const e = entry(cycle.strategy ?? "미지정"); e.cycles += 1; e.fills += cycle.fills; e.fees += cycle.fees; }
-  for (let i = 1; i < ordered.length; i += 1) entry(ordered[i].strategy ?? "미지정").realized += (ordered[i].realized as number) - (ordered[i - 1].realized as number);
+  const byStrategy = new Map<string, { cycles: number; fills: number; fees: number; measured: boolean; realized: number | null }>();
+  const entry = (name: string) => { const e = byStrategy.get(name) ?? { cycles: 0, fills: 0, fees: 0, measured: false, realized: null }; byStrategy.set(name, e); return e; };
+  for (const cycle of cycles.values()) { const e = entry(cycle.strategy ?? "미지정"); e.cycles += 1; e.fills += cycle.fills; e.fees += cycle.fees; e.measured ||= cycle.realized != null || cycle.fills > 0; }
+  for (let i = 1; i < ordered.length; i += 1) { const e = entry(ordered[i].strategy ?? "미지정"); e.realized = (e.realized ?? 0) + (ordered[i].realized as number) - (ordered[i - 1].realized as number); }
   return Object.freeze([...byStrategy.entries()].sort((a, b) => b[1].cycles - a[1].cycles || a[0].localeCompare(b[0])).slice(0, 6).map(([name, e]) =>
-    Object.freeze({ label: `전략 ${name}`, value: `실현 ${won(e.realized)} · 체결 ${e.fills.toLocaleString("ko-KR")}회 · 수수료 ${plain(e.fees)}`, tone: tone(e.realized) })));
+    Object.freeze({ label: `전략 ${name}`, value: `실현 ${e.realized == null ? "알 수 없음" : won(e.realized)} · ${e.measured ? `체결 ${e.fills.toLocaleString("ko-KR")}회 · 수수료 ${plain(e.fees)}` : "체결·수수료 알 수 없음"}`, tone: e.realized == null ? "neutral" : tone(e.realized) })));
 }
 
 const HOUR_MS = 60 * 60 * 1000;

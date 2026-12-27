@@ -15,14 +15,14 @@ export function StrategiesView({ presentation }: Readonly<{ presentation: Strate
   const { theme } = useTheme();
   const ui = visualSystem(theme);
   return <ScreenFrame testID="strategies-view">
-    <ScreenTitle title="Strategies" detail="Governance가 확인한 전략 상태만 표시합니다." />
+    <ScreenTitle title="전략" detail="검증 절차가 확인한 전략 상태만 표시합니다." />
     <Surface testID="strategy-champion">
-      <Text style={{ color: ui.color.textMuted, fontSize: readableFont(11) }}>CHAMPION</Text>
-      <Text style={{ color: ui.color.text, fontSize: 20, fontWeight: "700", marginTop: 6 }}>{presentation.champion ?? "—"}</Text>
+      <Text style={{ color: ui.color.textMuted, fontSize: readableFont(11) }}>현재 전략</Text>
+      <Text style={{ color: ui.color.text, fontSize: 20, fontWeight: "700", marginTop: 6 }}>{presentation.champion ?? "알 수 없음"}</Text>
     </Surface>
     <Surface testID="strategy-challenger">
-      <Text style={{ color: ui.color.textMuted, fontSize: readableFont(11) }}>CHALLENGER</Text>
-      <Text style={{ color: ui.color.text, fontSize: 20, fontWeight: "700", marginTop: 6 }}>{presentation.challenger ?? "—"}</Text>
+      <Text style={{ color: ui.color.textMuted, fontSize: readableFont(11) }}>도전 전략</Text>
+      <Text style={{ color: ui.color.text, fontSize: 20, fontWeight: "700", marginTop: 6 }}>{presentation.challenger ?? "알 수 없음"}</Text>
     </Surface>
     <View>
       <Text style={{ color: ui.color.textMuted, fontSize: 12 }}>

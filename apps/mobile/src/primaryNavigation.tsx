@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   PRIMARY_DESTINATIONS,
   primaryDestinationDisplayLabels,
-  primaryDestinationLabels,
   type PrimaryDestination,
 } from "./navigationContract";
 import { useTheme } from "./ThemeProvider";
@@ -43,7 +42,7 @@ export function PrimaryNavigation({
           const active = !obscured && activeDestination === destination;
           return <Pressable
             accessibilityHint={DESCRIPTIONS[destination]}
-            accessibilityLabel={primaryDestinationLabels[destination]}
+            accessibilityLabel={primaryDestinationDisplayLabels[destination]}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             key={destination}

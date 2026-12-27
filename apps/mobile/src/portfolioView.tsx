@@ -1,3 +1,4 @@
+import { serverErrorCopy } from "./serverErrorCopy";
 import { AiShell } from "./aiKit";
 import { plainScreenChip } from "./stageTraceModel";
 import React from "react";
@@ -78,7 +79,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
   return <ScrollView style={{ backgroundColor: "transparent" }} contentContainerStyle={[styles.content, { maxWidth: tablet ? 1080 : 720 }]} refreshControl={<RefreshControl tintColor={theme.colors.primary} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false} testID="portfolio-screen">
     <AuthorityRail detail="PAPER 서버 관측 · 읽기 전용 · LIVE 없음" status={usingLocalPaper ? "이 기기 모의투자" : accountAvailable ? "서버 연결됨" : error ? "응답 확인 불가" : "값 확인 불가"} tone={hasVisiblePortfolio ? "success" : "warning"} testID="portfolio-authority-rail" />
     <ScreenLead sphere eyebrow="포트폴리오" title="모의투자 자산과 결과" detail="서버가 제공한 계정·포지션·위험 관측값을 표시해요. 계산할 수 없는 값은 알 수 없음으로 남깁니다." badge="모의투자" badgeTone="primary" />
-    {error ? <StateNotice title="PAPER 자산 정보 일부 불완전" detail={error} tone="danger" /> : null}
+    {error ? <StateNotice title="PAPER 자산 정보 일부 불완전" detail={serverErrorCopy(error)} tone="danger" /> : null}
     {!paperSnapshotAvailable && localModel == null ? <StateNotice title={stale ? "오래된 PAPER 데이터" : "PAPER 서버 값 확인 불가"} detail={stale ? "서버 데이터가 오래되어 현재 상태로 표시하지 않습니다. 다시 연결되면 최신 값만 보여드립니다." : "서버 응답을 받을 수 없거나 아직 연결되지 않았습니다. 모르는 값은 0으로 채우지 않습니다."} tone="warning" /> : null}
     {snapshot?.account.available === false ? <StateNotice title="PAPER 계정 값 확인 불가" detail={snapshot.account.reason ?? "서버가 계정 값을 사용할 수 없다고 응답했습니다."} tone="warning" /> : null}
     {!summaryUnknown && account != null && serverFailure != null && serverFailure.kind !== "UNAVAILABLE" ? <StateNotice title={serverFailure.title} detail={serverFailure.detail} tone="warning" testID="portfolio-consistency-notice" /> : null}
