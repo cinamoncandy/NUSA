@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AiBackdropFrame, GlassEdge } from "./aiKit";
+import { AiBackdropFrame } from "./aiKit";
 import { Animated, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
@@ -11,7 +11,7 @@ import { fieldFonts } from "./fieldFonts";
 import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
 import { timelineDot, timelineLine, type TimelineDot } from "./timelineDotModel";
-import { glassSurface, latticePalette, readableFont, spherePalette } from "./designSystem";
+import { latticePalette, readableFont, spherePalette } from "./designSystem";
 
 const DOT_COLOR: Readonly<Record<TimelineDot, string>> = Object.freeze({ NOW: spherePalette.lime, FILL: latticePalette.fill, ATTENTION: calmColors.attention, MUTED: calmColors.muted, PLAIN: spherePalette.white });
 
@@ -52,16 +52,14 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
     </View>}
     {RECORDS_GROUPS.map((group, g) => <Reveal key={group.title} index={g} reducedMotion={reduced} style={styles.group}>
       <SectionLabel left={group.title} right={`${group.items.length}`} />
-      {group.items.map((item) => <PressScale
+      {group.items.map((item, i) => <PressScale
         accessibilityRole="button"
         accessibilityLabel={`${item.title}, ${item.hint}`}
         key={item.destination}
         onPress={() => onOpen(item.destination)}
-        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [styles.row, i === 0 ? styles.rowFirst : null, { opacity: pressed ? 0.6 : 1 }]}
         testID={`more-${item.destination}`}
       >
-        <GlassEdge radius={glassSurface.radius} />
-        <View style={styles.iconBox}><View style={styles.node} /></View>
         <View style={styles.rowMain}>
           <Text style={styles.rowTitle}>{item.title}</Text>
           <Text style={styles.hint}>{item.hint}</Text>
@@ -139,13 +137,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "transparent" },
   content: { paddingBottom: 40, width: "100%", maxWidth: 720, alignSelf: "center" },
   group: { paddingHorizontal: 20, marginTop: 14 },
-  // 구체B (mock 기록 list): every entry is a rounded row card with an icon box, title, hint, optional count and a drawn chevron.
-  row: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 10, paddingHorizontal: 14, marginTop: 8, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, gap: 14, overflow: "hidden" },
-  iconBox: { width: 38, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  node: { width: 8, height: 8, borderRadius: 999, borderWidth: 1.2, borderColor: calmColors.text, opacity: 0.85 },
-  // The four things that happened sit as a 2x2 grid of tiles (touch target well above 48 px); other groups stay as rows.
-  // PressScale wraps its Pressable in an Animated.View, so the equal-width rule sits on this cell, not on the tile.
-  // Two lines are always reserved for the hint so the titles of neighbouring tiles line up (an emulator capture showed one hint wrapping and the other not).
+  // A plain list (owner 2026-12-27): title, hint, optional count and a drawn chevron, one hairline between entries and no box around each.
+  row: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingVertical: 10, gap: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
+  rowFirst: { borderTopWidth: 0 },
   tileCount: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { color: calmColors.text, fontSize: readableFont(16) },

@@ -25,9 +25,7 @@ export function SafetyView({ snapshot, unavailableReason, unavailableKind = "FAI
     <FrozenLockSphere />
     <View style={styles.list}>
       <SectionLabel left="현물 실거래 준비" right="읽기 전용" />
-      <CalmRow label="모드" hint="이 앱은 모의투자만 해요" value="PAPER 전용" tone="NORMAL" />
       {model.rows.filter((row) => row.label === "실거래" || row.label === "AI").map((row, i) => <Reveal key={row.label} index={i} reducedMotion={reduced}><CalmRow label={row.label} hint={row.hint} value={row.value} tone={row.tone} /></Reveal>)}
-      <CalmRow label="바꾸는 곳" hint="앱 안에는 실거래를 켜는 곳이 없어요" value="없음" tone="NORMAL" />
       {gates == null ? null : <GateDots gates={gates} reducedMotion={reduced} />}
       {snapshot == null ? <CalmRow label="실거래 준비 정보" hint={liveUnavailableMessage(unavailableKind)} value="받지 못함" tone="ATTENTION" /> : null}
     </View>
