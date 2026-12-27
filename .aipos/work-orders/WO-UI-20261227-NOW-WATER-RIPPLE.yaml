@@ -1,0 +1,24 @@
+schema_version: 1
+id: WO-UI-20261227-NOW-WATER-RIPPLE
+title: "Now screen: still water under the dot sphere, with ripples for real server events only"
+status: READY_FOR_REVIEW
+owner_request: 구체 밑에 "잔잔한 물결"을 넣어서 Draft PR로 올린다 (2026-12-27, 시안 가)
+evidence:
+  measured:
+    - the owner sent a reference video of water effects, saw two mock images on the real frame and chose the calm one
+  hypothesis:
+    - the extra drawing is small next to the sphere, which already redraws at about 30 frames a second while live; not measured on a phone
+scope:
+  - new apps/mobile/src/waterRippleModel.ts and waterRipple.tsx, one line in instrumentNow.tsx, one new test file
+change:
+  - a flat still surface behind and below the sphere, inside the empty part of the sphere's own square, so nothing else moves
+  - a lime ripple when the last market event time advances (at most one per 1.1 s) and a wider mint one when the PAPER fill count rises
+  - faint and still without live data; never moves under reduce-motion; steps back while the 체결 n건 text is shown on it
+  - drawn in code; no part of the reference video is used
+verification:
+  - tsc root and mobile, lint-mobile, eslint, mobile tests; Android frames come from the CI workflow and show only the disconnected state
+prediction:
+  - the sphere reads as floating over water and the numbers below stay as readable as before
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only; dotSphere.tsx, strategy, Risk, order, authority and server code are not changed

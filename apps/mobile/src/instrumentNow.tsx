@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
+import { WaterRipple } from "./waterRipple";
 import type { ReliefSectors } from "./dotSphereModel";
 import { stageNodes, stagePeriod, type Stage, type StageNode } from "./stageLineModel";
 import { splitHeroLines } from "./learningScreenModel";
@@ -29,7 +30,7 @@ interface Props {
 }
 
 /**
- * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere, then 시세 → 판단 → 주문 → 체결 on one line below it.
+ * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere over still water, then 시세 → 판단 → 주문 → 체결 on one line below it.
  * A stage with a count is filled, one without is hollow; an unknown count is "—". Presentation only.
  */
 export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, action = null }: Props) {
@@ -48,6 +49,7 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
       <Text style={styles.actionText}>{action.label}</Text>
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} reducedMotion={reduced} /> : null}
       {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
     </View>
     <StageRow nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} />
