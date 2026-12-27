@@ -117,7 +117,7 @@ verification:
   - node scripts/github-wip-lease-preflight.js
   - pnpm run preflight
   - git diff --check
-next_action: "Obtain fresh non-author validation of exact implementation HEAD e48b337eb5b1bb9220210b02882c3ca1fbdddffd. Keep PR #3492 Draft and mutation disabled. Any official coordination activation still requires the separate owner steps recorded above."
+next_action: "No further step here; the path is retired by WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT (code merged as 9fa16807d14f6ac70b005f554ff30d15793541ef). Operational cleanup is tracked only there."
 validation_results:
   recovery_follow_up: "Implementation commit 19c53bfcbd12ff73ccd494f278c53cc14299b23a adds encrypted request issue times, a seven-day replay limit with five-minute future skew, and receipt compaction only strictly after the full replay window expires. Local focused tests pass 37/37; exact-head CI and fresh non-author review remain pending. No activation preflight or live state-ref rehearsal has run for this revision."
   focused_tests: "node --test tests/github-wip-lease.test.js tests/github-wip-lease-preflight.test.js: 37/37 PASS on Node 24.22.3. Node syntax checks, workflow authority-map (58), action pinning, PyYAML parsing of changed records, and git diff --check pass. Repository validator validate-aipos-yaml.js could not run because js-yaml is not installed in the isolated worktree; exact-head CI is required."

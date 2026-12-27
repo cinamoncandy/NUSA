@@ -84,5 +84,5 @@ validation:
     - pnpm run preflight
     - pnpm exec eslint scripts/github-wip-lease-key-loss-migration.js scripts/lib/github-wip-lease.js tests/github-wip-lease-key-loss-migration.test.js
     - git diff --check
-next: "Recover the exact current state key from a protected backup. GitHub Actions secrets are write-only; secret metadata cannot recover the value. If no protected copy exists, stop and prepare a separately reviewed recovery design with independently verifiable timing/provenance. Do not replace the secret, rerun migration against unsigned state d3460f1250d1ae0cef5b876e5e548a6529fd07ab, enable mutation, or issue the claim until a successful status read verifies key/state concordance. No market-data access or experiments are authorized."
+next: "No further step here; the path is retired by WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT (code merged as 9fa16807d14f6ac70b005f554ff30d15793541ef). Operational cleanup is tracked only there. Do not reapply the key-loss migration (state d3460f1250d1ae0cef5b876e5e548a6529fd07ab is unsigned), replace the secret or enable mutation; operational cleanup stays on hold until its separate approval."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
