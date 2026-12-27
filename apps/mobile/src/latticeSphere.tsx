@@ -235,7 +235,7 @@ export function StudyLattice({ count, nextIndex, width, testID = "learning-latti
     return { cx, cy, R, P, front, back, markers };
   }, [size, count, lattice]);
   const shownCount = scene.markers.length;
-  const label = `연구 구. 사전 등록 연구 ${count}개${shownCount < count ? `, 구에는 앞의 ${shownCount}개만 표시해요` : ""}, 번호는 아래 목록과 같아요${nextIndex == null || nextIndex >= shownCount ? "" : `. 다음 판정은 ${nextIndex + 1}번`}`;
+  const label = `연구 구. 사전 등록 연구 ${count}개${shownCount < count ? `, 구에는 앞의 ${shownCount}개만 표시해요` : ""}, 번호는 위 목록과 같아요${nextIndex == null || nextIndex >= shownCount ? "" : `. 다음 판정은 ${nextIndex + 1}번`}`;
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.R} color="rgba(14,18,22,0.55)" />
