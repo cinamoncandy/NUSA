@@ -4,6 +4,7 @@ import { buildEquitySeries } from "./performanceModel";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { NusaButton } from "./components";
 import { FieldHeader } from "./fieldHeader";
+import { fieldWord } from "./fieldWords";
 import { buildPaperFieldHeader, paperRiskWord, paperSourceWord } from "./fieldScreensModel";
 import { useTheme } from "./ThemeProvider";
 import type { PaperLearningScreenState, PaperLearningUiEvent } from "./paperLearningScreen";
@@ -135,7 +136,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
   >
     <View style={styles.fieldBleed}><FieldHeader model={buildPaperFieldHeader(state)} testID="paper-field-header" /></View>
     {state.dataSource === "SERVER_STREAM" ? <EquityChart points={buildEquitySeries(state.timeline, Date.now())} /> : null}
-    <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]} testID="paper-learning-read-only-label">PAPER LEARNING · READ ONLY</Text>
+    <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]} testID="paper-learning-read-only-label">모의투자 학습 · 읽기 전용</Text>
     <MetricStrip
       items={[
         { label: "자산", value: money(state.latestAccount?.equity), tone: "neutral" },
@@ -151,7 +152,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
         <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>데이터 출처</Text>
         <Text style={[styles.sourceValue, { color: theme.colors.text }]}>{paperSourceWord(state.dataSource)}</Text>
       </View>
-      <View style={[styles.sourcePill, { borderColor: sourceColor }]}><Text style={[styles.sourcePillText, { color: sourceColor }]}>{state.dataSource === "SERVER_STREAM" ? "SERVER" : state.dataSource === "LOCAL_FALLBACK" ? "LOCAL" : "CHECK"}</Text></View>
+      <View style={[styles.sourcePill, { borderColor: sourceColor }]}><Text style={[styles.sourcePillText, { color: sourceColor }]}>{state.dataSource === "SERVER_STREAM" || state.dataSource === "LOCAL_FALLBACK" ? fieldWord(state.dataSource) : "확인 필요"}</Text></View>
     </View>
     {state.halt == null ? null : <StateNotice
       title={state.halt.title}
