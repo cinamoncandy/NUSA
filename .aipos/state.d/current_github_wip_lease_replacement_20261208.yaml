@@ -24,5 +24,5 @@ current_github_wip_lease_replacement_20261208:
   state_ref_created: false
   bootstrap_marker_created: false
   activation_preflight_run: false
-  next: "PR #3492 is merged. The configured key does not authenticate the existing state. Continue only under WO-OPS-20261214-GITHUB-WIP-KEY-LOSS-RECOVERY; keep mutation disabled and the state refs intact until that migration is independently reviewed."
+  next: "No further step here; the path is retired by WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT (code merged as 9fa16807d14f6ac70b005f554ff30d15793541ef). Operational cleanup is tracked only there."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

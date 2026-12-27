@@ -5,6 +5,8 @@ current_github_wip_key_concordance_probe_20261219:
   branch: codex/wo-ops-20261219-github-wip-key-concordance-probe
   base_commit: 52386ad7152060974a1095d47dbbc466445ab0af
   pull_request: 3643
+  pull_request_state: MERGED
+  merge_commit: 09a4d03371d0c30f6a28e65d2ca9a23dbd916391
   implementation_head: "Read the current exact source head from GitHub PR #3643 before review or dispatch."
   initial_implementation_commit: b915ded0de3b4ae679d944ef8119b08a2634fbe9
   state_ref_snapshot: d3460f1250d1ae0cef5b876e5e548a6529fd07ab
@@ -15,6 +17,6 @@ current_github_wip_key_concordance_probe_20261219:
   exact_head_ci: PENDING
   independent_review: PENDING_NON_AUTHOR
   environment_protection_confirmation: PENDING_OWNER
-  hosted_probe: PENDING_SINGLE_APPROVED_RUN
-  next: "At the current exact PR head, obtain all required CI and a fresh non-author implementation review. Then verify environment protections before the single read-only probe and separate non-owner environment review."
+  hosted_probe: "DONE; the single approved run 50560251790 returned STATE_UNREADABLE (2026-12-20)"
+  next: "No further step here; the path is retired by WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT (code merged as 9fa16807d14f6ac70b005f554ff30d15793541ef). Operational cleanup is tracked only there."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY
