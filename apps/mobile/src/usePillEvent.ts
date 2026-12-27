@@ -15,9 +15,8 @@ export function usePillEvent(live: boolean, counts: PillCounts, category: PaperO
     before.current = after;
     if (found?.kind === "DECISION") lastDecision.current = now;
     setEvent((shown) => (live ? nextPill(shown, found, now) : null));
-    // The outcome only words an event; a change of it alone is not one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, decision, order, fill]);
+    // The outcome only words an event: when it changes alone the counts did not rise, so nothing starts.
+  }, [live, decision, order, fill, category]);
   useEffect(() => {
     if (event == null) return undefined;
     const timer = setTimeout(() => setEvent((shown) => (shown === event ? null : shown)), PILL_MS[event.kind]);

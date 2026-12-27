@@ -53,14 +53,16 @@ test("the pill hook: a reconnect is never an event, a real rise is, and it goes 
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.after(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = was; });
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: at });
-  const Probe = ({ live, counts }) => usePillEvent(live, counts, null)?.title ?? "없음";
+  const Probe = ({ live, counts, category = null }) => usePillEvent(live, counts, category)?.title ?? "없음";
   let view;
-  const show = (live, counts) => act(() => { const e = React.createElement(Probe, { live, counts }); if (view) view.update(e); else view = create(e); });
+  const show = (live, counts, category) => act(() => { const e = React.createElement(Probe, { live, counts, category }); if (view) view.update(e); else view = create(e); });
   show(true, c(5, 1, 1)); assert.equal(view.toJSON(), "없음");
   show(true, c(5, 1, 2)); assert.equal(view.toJSON(), "2번째 모의 체결");
   show(true, c(6, 1, 2)); assert.equal(view.toJSON(), "2번째 모의 체결", "the fill stays");
   act(() => { t.mock.timers.tick(p.PILL_MS.FILL); }); assert.equal(view.toJSON(), "없음");
+  show(true, c(6, 1, 2), "WAITING"); assert.equal(view.toJSON(), "없음", "a new outcome alone is not an event");
   show(true, c(6, 2, 2)); assert.equal(view.toJSON(), "2번째 모의 주문");
+  show(true, c(6, 2, 2), "FILLED"); assert.equal(view.toJSON(), "2번째 모의 주문", "and does not end one");
   show(false, c(6, 2, 2)); assert.equal(view.toJSON(), "없음", "nothing is said without live data");
   show(true, c(9, 9, 9)); assert.equal(view.toJSON(), "없음", "what happened while away is not said to happen now");
   act(() => { view.unmount(); });
