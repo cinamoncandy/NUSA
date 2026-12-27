@@ -33,6 +33,8 @@ export interface PortfolioViewProps {
   readonly onOpenPaperLearning?: () => void;
 }
 
+const UPBIT_STATUS_WORD: Readonly<Record<UpbitReadOnlyConnectionStatus, string>> = Object.freeze({ DISCONNECTED: "연결 안 됨", LOADING: "확인 중", READY: "연결됨", STALE: "오래됨", ERROR: "오류" });
+
 function money(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "알 수 없음";
   return `₩${Math.round(value).toLocaleString("ko-KR")}`;
@@ -122,7 +124,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
       {onOpenPaperLearning ? <NusaButton label="학습 / 평가 근거 보기" tone="neutral" onPress={onOpenPaperLearning} testID="portfolio-paper-learning" /> : null}
     </IntelligenceSection>}
     <IntelligenceSection style={tablet ? styles.column : undefined} title="실계좌 기준선" kicker="실계좌 · 읽기 전용" tone="info" testID="portfolio-upbit-read-only">
-      <FactRow label="연결" value={String(upbitStatus)} tone={upbitConnected ? "success" : upbitError ? "danger" : "neutral"} />{upbitSnapshot == null ? null : <><FactRow label="원화 사용 가능" value={money(upbitSnapshot.cash.available)} /><FactRow label="원화 묶임" value={money(upbitSnapshot.cash.locked)} /><FactRow label="보유 자산" value={String(upbitSnapshot.assets.length)} /></>}
+      <FactRow label="연결" value={UPBIT_STATUS_WORD[upbitStatus]} tone={upbitConnected ? "success" : upbitError ? "danger" : "neutral"} />{upbitSnapshot == null ? null : <><FactRow label="원화 사용 가능" value={money(upbitSnapshot.cash.available)} /><FactRow label="원화 묶임" value={money(upbitSnapshot.cash.locked)} /><FactRow label="보유 자산" value={String(upbitSnapshot.assets.length)} /></>}
       {upbitError ? <StateNotice title="실계좌 정보 일부 불완전" detail={upbitError} tone="warning" testID="portfolio-upbit-monitor-error" /> : null}
       <Text style={[styles.note, { color: theme.colors.textMuted }]}>실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다.</Text>
     </IntelligenceSection>

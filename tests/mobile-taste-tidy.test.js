@@ -52,6 +52,8 @@ test("the 자산 screen says once that nothing is known, and still shows every c
   assert.doesNotMatch(unknown.json, UNKNOWN_CARD);
   assert.ok(unknown.has("portfolio-paper-learning"), "the way to the evidence stays");
   assert.ok(unknown.has("portfolio-upbit-read-only"));
+  assert.match(unknown.json, /연결 안 됨/);
+  assert.doesNotMatch(unknown.json, /DISCONNECTED/);
   const failed = draw({ error: "x [TIMEOUT /api/paper-operations @ 2026-12-26T15:10:00.000Z]" });
   assert.equal(failed.notices.length, 1);
   assert.match(failed.notices[0].props.detail, /제시간에 답하지 않았습니다[\s\S]*TIMEOUT/, "the cause and its evidence are kept");
@@ -65,4 +67,7 @@ test("source pin: one top on every tab, no tab numbers, the same thin title", ()
   for (const file of fs.readdirSync(SRC).filter((n) => n.endsWith(".tsx"))) assert.doesNotMatch(read(file), /index="0\d \/ |>0\d \/ /, file);
   assert.match(read("instrumentNow.tsx"), /headline: \{ fontSize: 38, lineHeight: 46, fontWeight: "300"/);
   assert.match(read("nowView.tsx"), /<View style=\{styles\.topRow\}>/);
+  // Measured on the emulator (head 45e444b1): with 36 dp in these three gaps the tiles were 17.2 dp too low and the menu cut their values.
+  const gap = (file, style, name) => Number(new RegExp(`  ${style}: \\{[^\\n]*?${name}: (\\d+)`).exec(read(file))[1]);
+  assert.ok(gap("nowView.tsx", "topRow", "paddingTop") + gap("instrumentNow.tsx", "statement", "paddingTop") + gap("instrumentNow.tsx", "action", "marginTop") <= 36 - 17.2);
 });

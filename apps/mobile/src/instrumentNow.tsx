@@ -127,10 +127,11 @@ export function MiniSpark({ line, color, label }: { readonly line: Sparkline; re
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.75 },
-  statement: { paddingHorizontal: 20, paddingTop: 10 },
+  // The shared NUSA bar above takes about 18 dp more than the old brand row: these gaps give it back so the three tiles stay above the menu.
+  statement: { paddingHorizontal: 20, paddingTop: 2 },
   headline: { fontSize: 38, lineHeight: 46, fontWeight: "300", letterSpacing: -1.4 },
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
-  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
+  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 10, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
   // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
   // stays: the water lies there.

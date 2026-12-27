@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
   tileValue: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginTop: 3 },
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   content: { paddingBottom: 32, width: "100%", maxWidth: 720, alignSelf: "center" },
-  topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 20, paddingTop: 12 },
+  topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 20, paddingTop: 6 },
   kicker: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 0.2 },
   panelWrap: { marginHorizontal: 14, marginTop: 14 },
   stampRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginTop: 6 },
