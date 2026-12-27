@@ -92,6 +92,12 @@ test("the net uses the sphere's own dots, stays on it, and ends", () => {
   for (const ms of [-1, m.LINKS_MS, Number.NaN]) assert.equal(m.linkScene(links, ms, 0, size), null);
 });
 
+test("the pill takes no more height than the stage row it replaced, so the three tiles stay above the menu", () => {
+  const [, top, bottom] = /wrap: \{ marginTop: (-?\d+), marginBottom: (-?\d+) \}/.exec(read("nowPill.tsx"));
+  const stageRow = 12 + 4 + 23 + 18; // mark, its margin, number, label in instrumentNow.tsx
+  assert.ok(p.PILL_ROW_HEIGHT + Number(top) + Number(bottom) <= stageRow);
+});
+
 test("source pin: no random source, no motion under reduce-motion, and no condition values the server does not send", () => {
   const all = ["nowPill.tsx", "nowPillModel.ts", "usePillEvent.ts", "decisionLinks.tsx", "decisionLinksModel.ts", "decodeText.tsx", "decodeTextModel.ts"].map(read).join("\n");
   assert.doesNotMatch(all, /Math\.random|fetch\(|눌림|거래량|AI가/);

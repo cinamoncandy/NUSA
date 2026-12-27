@@ -22,7 +22,7 @@ export function NowPill({ event, nodes, period, dim, available, reducedMotion }:
     return () => run.stop();
   }, [shape.width, shape.height, shape.radius, reducedMotion, width, height, radius]);
   const ink = event == null ? calmColors.text : spherePalette.ink;
-  return <View style={dim ? styles.dim : null}>
+  return <View style={[styles.wrap, dim ? styles.dim : null]}>
     <View style={styles.row}>
       <Animated.View style={[styles.pill, { width, height, borderRadius: radius }, event == null ? null : { backgroundColor: PILL_COLOR[event.kind], borderColor: PILL_COLOR[event.kind] }]} testID="now-pill" accessible accessibilityLiveRegion={event == null || event.kind === "DECISION" ? "none" : "polite"} accessibilityLabel={event == null ? `${period == null ? "" : `${period}. `}${rest.spoken}` : `${event.title}${event.detail == null ? "" : `. ${event.detail}`}`}>
         {event == null
@@ -38,6 +38,8 @@ export function NowPill({ event, nodes, period, dim, available, reducedMotion }:
 }
 
 const styles = StyleSheet.create({
+  // The empty room above and below the resting pill overlaps the water edge and the gap above the tiles, so the three tiles stay above the menu.
+  wrap: { marginTop: -14, marginBottom: -10 },
   dim: { opacity: 0.75 },
   row: { height: PILL_ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
   pill: { alignItems: "center", justifyContent: "center", paddingHorizontal: 16, overflow: "hidden", backgroundColor: spherePalette.navLine, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
