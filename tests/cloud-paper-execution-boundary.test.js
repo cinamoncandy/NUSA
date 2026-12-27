@@ -229,6 +229,54 @@ test("canonical ALLOW executes an immutable Research/League-bound PAPER challeng
   assert.equal(after.cash, 9_000_000);
 });
 
+test("completed OFT minute closes flow through the canonical PAPER fill ledger", () => {
+  const oftBinding = Object.freeze({
+    ...candidateBinding,
+    candidateId: "oft-synthetic-v1",
+    candidateStrategy: Object.freeze({
+      ...candidateBinding.candidateStrategy,
+      candidateId: "oft-synthetic-v1",
+      familyId: "surge-pullback-buy",
+      lineageId: "surge-pullback-v1",
+      parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 })
+    })
+  });
+  const strategyDecision = buildOftSignal(oftBinding, 600_000);
+  assert.equal(strategyDecision.action, "BUY");
+  const oftDecision = Object.freeze({
+    ...decision,
+    action: strategyDecision.action,
+    score: strategyDecision.score,
+    confidence: strategyDecision.confidence,
+    decidedAt: 602_000,
+    paperCandidateBinding: oftBinding,
+    paperCandidateStrategyDecision: strategyDecision
+  });
+  const quote = buildPaperObservedExecutionQuote({
+    market: "KRW-BTC", observedAt: 600_000, totalAskSize: 1, totalBidSize: 1,
+    units: [{ askPrice: 50_000_000, bidPrice: 49_999_999, askSize: 1, bidSize: 1 }]
+  });
+  const { loop, boundary } = build("ALLOW");
+  const result = boundary.processTick(Object.freeze({
+    ...tick,
+    now: 602_000,
+    observedAt: 600_000,
+    observedQuote: quote,
+    portfolio: Object.freeze({
+      ...tick.portfolio,
+      decidedAt: 602_000,
+      allocations: Object.freeze(tick.portfolio.allocations.map((allocation) => Object.freeze({ ...allocation, confidence: strategyDecision.confidence })))
+    }),
+    decisions: Object.freeze([oftDecision])
+  }));
+  assert.equal(result.status, "FILLED", result.reason);
+  assert.equal(result.orders.length, 1);
+  assert.equal(result.fills.length, 1);
+  assert.equal(loop.snapshot().positions.length, 1);
+  assert.equal(result.fills[0].executionIntent.surgePullbackSignalEvidence?.candidateId, "oft-synthetic-v1");
+  assert.equal(result.fills[0].executionIntent.surgePullbackSignalEvidence?.bindingFingerprintSha256, oftBinding.bindingFingerprintSha256);
+});
+
 test("PortfolioPlan capital is the canonical BUY sizing source even when CIO decision allocation is larger", () => {
   const { loop, boundary, evaluations } = build("ALLOW");
   const largerDecision = Object.freeze({ ...decision, allocation: 0.5 });
