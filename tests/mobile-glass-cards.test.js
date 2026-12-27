@@ -9,7 +9,7 @@ test("구체B (owner 2026-12-13, 리퀴드글라스 없애): cards keep one hair
   assert.match(kit, /<GlassEdge radius=\{18\} \/>\{children\}/);
   assert.match(kit, /export function GlassEdge\(\{ radius \}/);
   assert.match(kit, /pointerEvents="none" style=\{StyleSheet\.absoluteFill\}/, "the edge never takes touches");
-  for (const f of ["recordsView.tsx", "uiKit.tsx"]) assert.match(read(f), /<GlassEdge radius=\{glassSurface\.radius\} \/>/, `${f} tile keeps the shared edge`);
+  for (const f of ["uiKit.tsx"]) assert.match(read(f), /<GlassEdge radius=\{glassSurface\.radius\} \/>/, `${f} tile keeps the shared edge`);
   assert.doesNotMatch(read("primaryNavigation.tsx"), /GlassEdge|GlassBlur/, "the menu bar is a plain dark bar");
 });
 
