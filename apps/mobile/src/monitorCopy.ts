@@ -31,6 +31,9 @@ export const MONITOR_LABEL_KEYS: readonly string[] = Object.freeze(Object.keys(L
 /** Fixed state words with one plain meaning. Anything else, server codes included, is shown as given. */
 const VALUES: Readonly<Record<string, string>> = Object.freeze({
   UNKNOWN: "알 수 없음", UNAVAILABLE: "사용할 수 없음", ACTIVE: "작동함", CLEAR: "이상 없음", CONFIGURED: "설정됨", NOT_CONFIGURED: "설정 안 됨", FRESH: "최신", STALE: "오래됨",
+  // 실계좌 관측: 상태, 연결 결과, 대조 결과
+  HEALTHY: "정상", DEGRADED: "일부 이상", ERROR: "오류", OFFLINE: "연결 끊김", CONNECTED: "연결됨", CLOCK_UNSAFE: "시간 불일치", INVALID_CREDENTIALS: "인증 정보 오류", IP_NOT_ALLOWED: "허용되지 않은 IP",
+  NETWORK_ERROR: "네트워크 오류", TIMEOUT: "응답 시간 초과", PROVIDER_ERROR: "거래소 오류", MATCH: "일치", DIFF: "차이 있음",
   BUY: "매수", SELL: "매도", FILLED: "체결", CANCELLED: "취소", REJECTED: "거부",
 });
 export const monitorValue = (value: string): string => VALUES[value] ?? value;

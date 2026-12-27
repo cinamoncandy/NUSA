@@ -97,3 +97,22 @@ test("settings routes reset, reject and suspend through the question", () => {
   assert.match(view, /<ConfirmAction [^\n]*onConfirm=\{resetSettings\}/);
   assert.match(view, /action === "REJECT" \|\| action === "SUSPEND" \? <ConfirmAction /);
 });
+
+test("an empty server event list is unknown too, not a measured 0 (automatic independent review P1)", () => {
+  const zero = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 0, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
+  const screen = buildPerformanceScreen(zero, true, [], 2_000, []);
+  for (const label of ["총 손익", "실현 손익", "평가 손익", "최대 낙폭", "수수료", "거래 대금", "체결 사이클 / 전체"]) assert.equal(screen.rows.find((r) => r.label === label).value, "알 수 없음", label);
+  assert.doesNotMatch(screen.headline, /체결이 없어/);
+});
+
+test("the real account and replay screens put the plain cause first and read their state in Korean (automatic independent review P1)", () => {
+  const { monitorValue } = require(dist("monitorCopy.js"));
+  for (const file of ["realReadOnlyMonitorView.tsx", "shadowObservabilityMonitorView.tsx"]) assert.match(src(file), /unavailableReason \? serverErrorCopy\(unavailableReason\)/, file);
+  assert.match(src("realReadOnlyMonitorView.tsx"), /StatusChip label=\{monitorValue\(status\)\}/);
+  const contract = fs.readFileSync(path.join(root, "packages/contracts/src/realReadOnlyObservability.ts"), "utf8");
+  for (const type of ["RealReadOnlyRuntimeStatus", "RealReadOnlyConnectionCode", "RealReadOnlyReconciliationStatus", "RealReadOnlyFreshness"]) {
+    const codes = [...new RegExp(`export type ${type} =([^;]+);`).exec(contract)[1].matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]);
+    assert.ok(codes.length >= 3, type);
+    for (const code of codes) assert.match(monitorValue(code), /[가-힣]/, `${type} ${code}`);
+  }
+});
