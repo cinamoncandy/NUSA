@@ -1,0 +1,165 @@
+<title>알약 시안 디지털판</title>
+<meta name="claude:search" content="NUSA 앱 '지금' 화면의 가 시안에 디지털과 AI 느낌을 더한 움직이는 시안 세 장. 계기판, 신경망, 점 글자 방식을 단추로 비교한다. 어두운 휴대폰 화면 세 개에 점 구체와 알약이 있다. UI 모션 프로토타입, 화면 목업.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--g:#1f3540;--ink:#f4f8fb;--soft:#c3d2da;--ph:#111314;--mut:#a6adb1;--line:#2c3133;--lime:#c4f54a;--ice:#bfe9ff;--mint:#7ce3b0;--pink:#ff9ec4;--amber:#ffb95e}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:var(--g);color:var(--ink);font:16px/1.55 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-x:clip}
+.band{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1360px;margin-inline:auto}
+header{padding-block:28px 14px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.03em;font-weight:700}
+header p{color:var(--soft);margin-top:8px;max-width:62ch}
+.ctl{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--g);padding-block:10px}
+.ctl div{display:flex;gap:8px;flex-wrap:wrap}
+button{font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 15px;border-radius:22px;border:1px solid #57707d;background:none;color:var(--ink);cursor:pointer}
+button:hover{background:#2c4754}button[aria-pressed=true]{background:var(--ink);color:#10181c;border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;padding-block:14px 30px}
+figure{display:flex;flex-direction:column;align-items:center}
+figcaption{width:100%;max-width:390px;margin-bottom:14px}
+figcaption b{display:block;font-size:21px;line-height:1.3}figcaption span{color:var(--soft);font-size:15px}
+.step{display:none;gap:8px;margin-top:4px}
+@media(max-width:1080px){.row{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}figure{flex:0 0 min(390px,100%);scroll-snap-align:center}.step{display:flex}}
+.ph{position:relative;width:100%;max-width:390px;height:812px;background:var(--ph);border-radius:38px;overflow:hidden;border:1px solid #3a4a52;font-variant-numeric:tabular-nums;transition:background .5s}
+.st{display:flex;justify-content:space-between;padding:14px 24px 0;font-size:13px;font-weight:600}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:12px 22px 0}.hd b{letter-spacing:.24em;font-size:14px;font-weight:600}
+.chip{font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:16px;padding:4px 12px}.chip:before{content:"";display:inline-block;width:7px;height:7px;border-radius:9px;background:var(--mint);margin-right:7px;vertical-align:1px}.off .chip:before{background:var(--amber)}
+.say{padding:16px 22px 0;height:142px}.say p:first-child{font-size:33px;line-height:1.22;font-weight:700;letter-spacing:-.035em}.say p+p{font-size:15px;color:var(--mut);margin-top:8px}.off .say p:first-child{color:var(--amber)}
+.w{display:inline-block;white-space:pre;animation:up .52s cubic-bezier(.2,1.35,.4,1) both}
+@keyframes up{from{opacity:0;transform:translateY(.55em)}}
+canvas{display:block;width:100%}
+.scene{position:relative}
+.trio{display:flex;padding:0 22px;position:absolute;left:0;right:0;bottom:100px}.trio div{flex:1}.trio span{display:block;font-size:13px;color:var(--mut)}.trio b{font-size:17px;font-weight:600;white-space:nowrap}.off .trio b{color:var(--mut);font-weight:500}
+nav{position:absolute;left:12px;right:12px;bottom:12px;height:66px;border-radius:30px;border:1px solid var(--line);background:#0c0d0e;display:flex;padding:5px}nav i{flex:1;font-style:normal;font-size:13px;font-weight:600;color:var(--mut);display:grid;place-items:center;border-radius:25px}nav i:first-child{background:#f4f4f2;color:#0a0e13}
+.pill{position:absolute;left:50%;overflow:hidden;display:grid;place-items:center;text-align:center;background:#1e2426;top:0}
+.pill p{padding:0 18px;font-size:15px;line-height:1.4}.pill b{display:block;font-size:17px;font-weight:600}
+.why{padding:0;position:absolute;left:22px;right:22px;top:158px}
+.why li{list-style:none;display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 0 11px 26px;font-size:15px;opacity:0;transform:translateY(18px)}
+.why b{font-weight:600}.why em{font-style:normal;font-weight:600}.why .bar{grid-column:1/3;height:6px;border-radius:4px;background:#2b3336;position:relative;margin-top:4px}.why .bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;transform-origin:0 50%}.why .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.stage{position:absolute;left:22px;right:22px;bottom:164px;display:flex}.stage div{flex:1;font-size:13px;color:var(--mut)}.stage b{display:block;font-size:19px;color:var(--ink);font-weight:600}.off .stage b{color:var(--mut)}
+.big{position:absolute;left:22px;right:22px;bottom:164px;display:flex;align-items:flex-end;justify-content:space-between}
+.roll{display:flex;height:56px;overflow:hidden;font-size:52px;line-height:56px;font-weight:700;letter-spacing:-.04em}.roll span{display:block;width:.6em;text-align:center}.roll span i{display:block;height:56px;font-style:normal}
+.big p{font-size:13px;color:var(--mut)}.big .r{text-align:right;font-size:14px;line-height:1.75}.big .r b{font-weight:600;color:var(--ink)}
+.about{border-top:1px solid #3d5561;padding-block:26px 44px}.about h2{font-size:22px;letter-spacing:-.02em;margin-bottom:12px}
+.about dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.about dt{font-weight:600}.about dd{color:var(--soft);font-size:15px;margin-top:4px}.about a{color:var(--ice)}.about small{display:block;color:var(--soft);font-size:14px;margin-top:20px}
+@media(max-width:760px){.about dl{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.w{animation:none}}
+.scene canvas{position:relative;z-index:1;pointer-events:none}.pill{border:1px solid #333b3e}
+.mono{font-family:"IBM Plex Mono","Noto Sans KR",monospace}
+.log{font-size:14px;line-height:1.5;text-align:left;width:100%;padding:0 20px}.log span{display:flex;justify-content:space-between}.cur{display:inline-block;width:8px;height:15px;background:currentColor;vertical-align:-2px;animation:bl 1s steps(2) infinite}@keyframes bl{50%{opacity:0}}
+.nod{display:flex;gap:18px;font-size:14px;color:var(--mut)}.nod i{font-style:normal;transition:color .3s}.nod i:before{content:"";display:block;width:12px;height:12px;border-radius:9px;border:1.5px solid currentColor;margin:0 auto 4px;transition:background .3s}.nod .ok{color:var(--mint)}.nod .no{color:var(--amber)}.nod .ok:before,.nod .no:before{background:currentColor}
+</style>
+<header class="band"><h1>가 시안에 디지털 느낌 더하기</h1><p>원래 구체와 커지는 알약은 그대로 두고, 조건을 확인하는 순간을 세 가지 방식으로 보여 줍니다. 화면 속 숫자와 문구는 모두 예시입니다.</p></header>
+<div class="ctl"><div class="band" role="group" aria-label="움직임 고르기">
+<button id="b-auto" aria-pressed="true">자동 재생</button><button id="b-tick">시세 도착</button><button id="b-dec">판단</button><button id="b-fill">모의 체결</button><button id="b-off" aria-pressed="false">연결 끊김</button></div></div>
+<main class="band">
+<div class="step"><button id="b-prev">이전 시안</button><button id="b-next">다음 시안</button></div>
+<div class="row" id="row"></div></main>
+<section class="about"><div class="band"><h2>무엇이 다른가요</h2><dl>
+<div><dt>가-1. 계기판</dt><dd>빛줄이 구체를 훑고, 확인한 숫자가 가는 선 끝에 하나씩 붙습니다. 큰 문장은 글자가 맞춰지듯 바뀝니다.</dd></div>
+<div><dt>가-2. 신경망</dt><dd>구체의 점들이 선으로 이어지고, 신호가 알약까지 내려가 조건 세 개를 차례로 켭니다.</dd></div>
+<div><dt>가-3. 점 글자</dt><dd>구체의 점이 떨어져 나와 전광판 같은 글자를 만들고, 끝나면 구체로 돌아갑니다.</dd></div></dl>
+<small>주문은 정해진 규칙이 판단하고 AI는 의견만 냅니다. 그래서 화면에 "AI가 판단했다"고 쓰지 않고 "조건 확인"이라고 씁니다.</small></div></section>
+<script>{
+const $=(s,r=document)=>r.querySelector(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const LIME=[196,245,74],MINT=[124,227,176],ICE=[191,233,255],AMB=[255,185,94],DOT=[237,242,245],GREY=[120,128,132];
+const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`,cl=v=>Math.max(0,Math.min(1,v)),ease=v=>v*v*(3-2*v);
+const names=[['a','가-1. 계기판','빛줄이 훑고 숫자가 붙습니다'],['b','가-2. 신경망','점이 이어지고 신호가 내려갑니다'],['c','가-3. 점 글자','구체의 점이 글자가 됩니다']];
+$('#row').innerHTML=names.map(([k,n,d])=>`<figure><figcaption><b>${n}</b><span>${d}</span></figcaption><div class="ph" id="ph-${k}"><div class="st"><span>14:36</span><span>84%</span></div><div class="hd"><b>NUSA</b><span class="chip"></span></div><div class="say"><p></p><p></p></div><div class="scene"><canvas aria-hidden="true"></canvas><div class="pill"><div></div></div></div><div class="trio"><div><span>기회</span><b data-k="q"></b></div><div><span>위험 한도</span><b data-k="r"></b></div><div><span>순손익</span><b data-k="p"></b></div></div><nav aria-hidden="true">${['지금','Lab','실거래','선물','기록'].map(t=>`<i>${t}</i>`).join('')}</nav></div></figure>`).join('');
+const spring=(v,k,c)=>({v,to:v,s:0,go(dt){if(still){this.v=this.to;return}for(let i=0;i<2;i++){const h=dt/2;this.s+=(k*(this.to-this.v)-c*this.s)*h;this.v+=this.s*h}}});
+const N=760,P=[],G=Math.PI*(3-Math.sqrt(5));for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y);P.push([Math.cos(G*i)*r,y,Math.sin(G*i)*r])}
+const TC=Math.cos(.38),TS=Math.sin(.38);
+let yaw=0,on=true,T=0,ticks=[],rip=[],seed=5,cur='idle',t0=0,next=null,back=0;
+const data={d:128,o:3,f:3},HH=384,X={y:138,r:112};
+const CH={dec:[['거래량','0.7x',0],['눌림 깊이','1.8%',1],['호가 차이','0.04%',1]],fill:[['거래량','1.6x',1],['눌림 깊이','1.9%',1],['호가 차이','0.03%',1]]};let want='dec';
+function sphere(c,x,y,r,dial,fx,gone){
+  const cs=Math.cos(yaw),sn=Math.sin(yaw);
+  let g=c.createRadialGradient(x-r*.25,y-r*.3,r*.05,x,y,r);g.addColorStop(0,'#121820');g.addColorStop(.6,'#020303');g.addColorStop(1,'#10161c');
+  c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill();
+  c.lineWidth=1;c.strokeStyle='rgba(244,244,242,.28)';c.stroke();
+  c.lineWidth=1.8;c.strokeStyle=on?'rgba(244,244,242,.75)':'rgba(160,168,172,.4)';c.beginPath();c.arc(x,y,r,-.15,1.15);c.stroke();
+  for(let i=0;i<N;i++){const p=P[i],px=p[0]*cs+p[2]*sn,z1=-p[0]*sn+p[2]*cs,py=p[1]*TC-z1*TS,pz=p[1]*TS+z1*TC;if(pz<0)continue;
+    let a=.25+.6*Math.max(0,(-px+py+.9)/2.3),col=on?DOT:GREY,s=.75+pz*.35;if(gone&&gone.has(i))continue;if(fx!=null){const w=Math.exp(-((py-fx)**2)/.006);if(w>.1){col=ICE;a=Math.min(1,a+w);s+=w*.7}}
+    for(const t of ticks){const age=(T-t.born-.45);if(age<0)continue;const q=P[t.i],d=Math.acos(Math.max(-1,Math.min(1,p[0]*q[0]+p[1]*q[1]+p[2]*q[2])));const w=Math.exp(-((d-age*1.5)**2)/(t.fill?.03:.008))*Math.max(0,1-age/(t.fill?2.4:1.5));if(w>.12){col=t.col;a=Math.min(1,a+w);s+=w*(t.fill?1.3:.8)}}
+    c.fillStyle=rgba(col,a);c.beginPath();c.arc(x+px*r,y-py*r,s*r/115,0,7);c.fill()}
+  for(const t of ticks){const age=T-t.born;if(age>.45)continue;const q=P[t.i],px=q[0]*cs+q[2]*sn,z1=-q[0]*sn+q[2]*cs,py=q[1]*TC-z1*TS,k=1+(1-age/.45)**2*.55;c.fillStyle=rgba(t.col,1);c.beginPath();c.arc(x+px*r*k,y-py*r*k,t.fill?4:2.6,0,7);c.fill()}
+  if(dial)for(let i=0;i<60;i++){const an=i*Math.PI/30,L=i%5?4:8;c.strokeStyle=`rgba(200,210,216,${i%5?.16:.34})`;c.lineWidth=1;c.beginPath();c.moveTo(x+Math.sin(an)*r*1.2,y-Math.cos(an)*r*1.2);c.lineTo(x+Math.sin(an)*(r*1.2-L),y-Math.cos(an)*(r*1.2-L));c.stroke()}
+}
+function water(c,x,y,w,q=1){
+  const f=.165;c.lineWidth=.9;
+  for(const [s,a,l,o] of [[.24,3.5,3.7,.36],[.48,2.6,2.3,.27],[.48,5.4,2.1,.24],[.74,3,1.5,.17],[.74,5.8,1.6,.16]]){c.strokeStyle=rgba(DOT,o*q*(on?1:.5));c.beginPath();c.ellipse(x,y,w*s,w*s*f,0,a,a+l);c.stroke()}
+  for(const r of rip){const t=(T-r.born)/(r.fill?3.4:2.2);for(let i=0;i<(r.fill?3:2);i++){const l=(t-i*.14)/(1-i*.14);if(l<=0||l>=1)continue;const R=w*(r.fill?1:.45)*(1-(1-l)**2);c.strokeStyle=rgba(r.col,(1-l)*.85*q);c.lineWidth=r.fill?1.6:1.1;c.beginPath();c.ellipse(x+(r.fill?0:r.at*w*.5),y,R,R*f,0,0,7);c.stroke()}}
+}
+
+
+const ph={};for(const [k] of names){const el=$('#ph-'+k),cv=$('canvas',el);ph[k]={el,cv,c:cv.getContext('2d'),W:0,vis:true,pill:$('.pill',el),box:$('.pill>div',el)}}
+function size(){for(const k in ph){const p=ph[k],W=p.cv.clientWidth,d=Math.min(2,devicePixelRatio||1);if(!W)continue;p.W=W;p.cv.width=W*d;p.cv.height=HH*d;p.cv.style.height=HH+'px';p.c.setTransform(d,0,0,d,0,0)}mode(cur);if(still)draw(0)}
+const see=new IntersectionObserver(es=>{for(const e of es)ph[e.target.id.slice(-1)].vis=e.isIntersecting});for(const k in ph)see.observe(ph[k].el);
+const A={w:spring(236,210,15),h:spring(44,210,15),r:spring(22,160,14)};
+const proj=i=>{const p=P[i],cs=Math.cos(yaw),sn=Math.sin(yaw),x=p[0]*cs+p[2]*sn,z1=-p[0]*sn+p[2]*cs;return[x,p[1]*TC-z1*TS,p[1]*TS+z1*TC]};
+
+const SAY={idle:['시세를 보며\n기다리고 있어요','조건이 맞을 때만 모의 주문해요'],chk:['조건을\n확인하고 있어요','정해진 규칙 3개를 차례로 봅니다'],dec:['이번에는\n사지 않았어요','거래량이 기준보다 적었어요'],fill:['방금 비트코인을\n모의로 샀어요','14:36, 모의 주문 1건 체결'],off:['서버 연결이\n필요해요','설정에서 연결을 확인해 주세요']};
+let shown='',scr=null;
+function say(m){if(shown===m)return;shown=m;for(const k in ph){const [h,s]=ph[k].el.querySelectorAll('.say p');h.setAttribute('aria-label',SAY[m][0]);h.textContent='';let n=0;
+  if(k==='a'&&!still){const cs=[];SAY[m][0].split('\n').forEach((l,i)=>{if(i)h.append(document.createElement('br'));const e=document.createElement('span');e.dataset.t=l;h.append(e);cs.push(e)});scr={cs,at:T}}
+  else SAY[m][0].split('\n').forEach((l,i)=>{if(i)h.append(document.createElement('br'));l.split(/(?<= )/).forEach(w=>{const e=document.createElement('span');e.className='w';e.style.animationDelay=n++*70+'ms';e.textContent=w;h.append(e)})});s.textContent=SAY[m][1]}}
+const JUNK='가나다라마바사아자차0123456789';
+function scramble(){if(!scr)return;const q=(T-scr.at)/.75;let n=0,all=scr.cs.reduce((a,e)=>a+e.dataset.t.length,0);for(const e of scr.cs){e.textContent=[...e.dataset.t].map(ch=>{const at=n++/all;return ch===' '||q>at+.35?ch:q<at-.1?'\u2007':JUNK[Math.floor(T*28+n*7)%JUNK.length]}).join('')}if(q>1.4)scr=null}
+function nums(){const U='알 수 없음',v=on?{q:'찾는 중',r:'1/5 연패',p:'+₩12,400'}:{q:U,r:U,p:U};document.querySelectorAll('[data-k]').forEach(e=>e.textContent=v[e.dataset.k]);document.querySelectorAll('.chip').forEach(e=>e.textContent=on?'모의투자':'연결 대기');for(const k in ph)ph[k].el.classList.toggle('off',!on)}
+
+function put(box,b,t){box.className='';box.textContent='';const p=document.createElement('p');if(b){const e=document.createElement('b');e.textContent=b;p.append(e)}p.append(t);box.append(p)}
+let lit=-1;
+function mode(m){const W=ph.a.W||360;A.w.to={idle:236,tick:176,chk:Math.min(300,W-60),dec:290,fill:W-44,off:150}[m];A.h.to={idle:44,tick:44,chk:84,dec:66,fill:78,off:44}[m];A.r.to={idle:22,tick:22,chk:22,dec:24,fill:18,off:22}[m];lit=-1;
+  for(const k in ph){const {pill,box}=ph[k],dots=k==='c'&&(m==='dec'||m==='fill'||m==='chk');
+    pill.style.background=dots?'#070809':m==='fill'?'#7ce3b0':m==='dec'?'#bfe9ff':'#1e2426';pill.style.color=m==='fill'||m==='dec'?'#0b1a17':m==='tick'?'#c4f54a':'#dfe5e8';
+    if(dots){put(box,'','');continue}
+    if(m==='chk'){box.className=k==='a'?'log mono':'nod';box.innerHTML=k==='a'?'<span class="l">조건 확인 <i class="cur"></i></span>':CH[want].map(c=>`<i>${c[0]}</i>`).join('');continue}
+    const t={idle:['',`판단 ${data.d} · 주문 ${data.o} · 체결 ${data.f}`],tick:['','시세 도착'],dec:[`판단 ${data.d}번째`,'거래량이 적어 사지 않음'],fill:['모의 매수 체결','0.0012 BTC · 조건 3개 통과'],off:['','연결 안 됨']}[m];put(box,...t)}
+  if(m==='chk')led('확인 중');if(m==='dec')led('사지 않음');if(m==='fill')led('모의 체결')}
+function check(){const n=Math.min(2,Math.floor((T-t0-.35)/.65));if(cur!=='chk'||n<=lit||n<0)return;lit=n;
+  ph.a.box.innerHTML=CH[want].slice(0,n+1).map(([a,b,ok])=>`<span><i style="font-style:normal">${a}</i><i style="font-style:normal;color:${ok?'var(--mint)':'var(--amber)'}">${b} ${ok?'통과':'부족'}</i></span>`).join('');
+  [...ph.b.box.children].forEach((e,i)=>e.className=i<=n?(CH[want][i][2]?'ok':'no'):'')}
+
+let glyph=[],flyAt=-99,flyBack=-99,src=[];
+function led(txt){const c=document.createElement('canvas');c.width=96;c.height=20;const x=c.getContext('2d',{willReadFrequently:true});x.font='700 17px "Noto Sans KR",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(txt,48,11);const d=x.getImageData(0,0,96,20).data,o=[];for(let j=0;j<20;j++)for(let i=0;i<96;i++)if(d[(j*96+i)*4+3]>120)o.push([i-47.5,j-9.5]);
+  glyph=o;flyAt=T;src=[];const f=[];for(let i=0;i<N;i++)if(proj(i)[2]>.05)f.push(i);for(let i=0;i<o.length;i++)src.push(f[(i*37)%f.length])}
+
+const NODES=[];for(let n=0;n<N;n++){const i=(n*311)%N;if(NODES.every(j=>(P[i][0]-P[j][0])**2+(P[i][1]-P[j][1])**2+(P[i][2]-P[j][2])**2>.13))NODES.push(i)}
+const EDGE=[];NODES.forEach((a,i)=>{const d=NODES.map((b,j)=>[j,(P[a][0]-P[b][0])**2+(P[a][1]-P[b][1])**2+(P[a][2]-P[b][2])**2]).filter(e=>e[0]!==i).sort((p,q)=>p[1]-q[1]);for(const [j] of d.slice(0,4))if(!EDGE.some(e=>e[0]===NODES[j]&&e[1]===a))EDGE.push([a,NODES[j]])});
+
+function draw(dt){
+  if(on&&!still)yaw+=dt*.16;for(const k in A)A[k].go(dt);scramble();check();
+  const age=T-t0,busy=cur==='chk',col=want==='fill'?MINT:ICE;
+  for(const k in ph){const p=ph[k];if(!p.vis||!p.W)continue;const c=p.c,x=p.W/2;c.clearRect(0,0,p.W,HH);
+    p.pill.style.width=A.w.v+'px';p.pill.style.height=Math.max(30,A.h.v)+'px';p.pill.style.borderRadius=Math.max(8,A.r.v)+'px';p.pill.style.transform=`translate(-50%,${338-A.h.v/2}px)`;
+    water(c,x,272,142,busy?.5:1);
+    if(k==='a'){sphere(c,x,X.y,X.r,true,busy?1-((age*.75)%1)*2:null);
+      if(busy){const yy=X.y-(1-((age*.75)%1)*2)*X.r,h=Math.sqrt(Math.max(0,X.r**2-(yy-X.y)**2));c.strokeStyle=rgba(ICE,.55);c.lineWidth=1;c.beginPath();c.moveTo(x-h,yy);c.lineTo(x+h,yy);c.stroke()}
+      if(busy||cur==='dec'||cur==='fill'){const pos=[[-.52,.5,-1,34],[.6,.3,1,84],[-.5,-.42,-1,214]];CH[want].forEach(([a,b,ok],i)=>{const q=busy?cl((age-.35-i*.65)/.35):1;if(q<=0)return;const [ux,uy,sd,ty]=pos[i],sx=x+ux*X.r,sy=X.y-uy*X.r,ex=sd<0?18:p.W-18,cc=ok?MINT:AMB,kx=sd<0?74:p.W-74;
+          c.strokeStyle=rgba(cc,.8);c.lineWidth=1.1;c.beginPath();c.moveTo(sx,sy);c.lineTo(sx+(kx-sx)*cl(q*2),sy+(ty+6-sy)*cl(q*2));if(q>.5)c.lineTo(kx+(ex-kx)*(q*2-1),ty+6);c.stroke();c.strokeRect(sx-4,sy-4,8,8);
+          c.fillStyle=rgba(cc,q);c.font='600 14px "IBM Plex Mono",monospace';c.textAlign=sd<0?'left':'right';c.fillText(b,ex,ty)})}}
+    if(k==='b'){sphere(c,x,X.y,X.r,true);const q=busy?cl(age/.5):Math.max(.4,cl(1-age/.7))*(cur==='dec'||cur==='fill');
+      if(q>0){c.lineWidth=1;for(const [a,b] of EDGE){const u=proj(a),v=proj(b);if(u[2]<.02||v[2]<.02)continue;const w=.5+.5*Math.sin(age*5-(u[1]+1)*3.2+a),l=cl(q*2.2-(1-u[1])*.55);c.strokeStyle=rgba(col,(.16+.5*w)*l);c.beginPath();c.moveTo(x+u[0]*X.r,X.y-u[1]*X.r);c.lineTo(x+v[0]*X.r,X.y-v[1]*X.r);c.stroke()}
+        for(const a of NODES){const u=proj(a);if(u[2]<.02)continue;c.fillStyle=rgba(col,q);c.beginPath();c.arc(x+u[0]*X.r,X.y-u[1]*X.r,2.4,0,7);c.fill()}
+        for(let i=0;i<3;i++){const ok=CH[want][i][2],cc=ok?MINT:AMB,ex=x+(i-1)*80,ey=338-A.h.v/2,sx=x+(i-1)*34,sy=X.y+X.r*.93,g=busy?cl((age-.1-i*.65)/.45):1,pt=t=>[(1-t)**2*sx+2*t*(1-t)*sx+t*t*ex,(1-t)**2*sy+2*t*(1-t)*(ey-8)+t*t*ey];c.strokeStyle=rgba(cc,.75*q);c.lineWidth=1.4;c.beginPath();c.moveTo(sx,sy);for(let t=.1;t<=g+.001;t+=.1)c.lineTo(...pt(t));c.stroke();if(g>0&&g<1){c.fillStyle=rgba(cc,1);c.beginPath();c.arc(...pt(g),4,0,7);c.fill()}}}}
+    if(k==='c'){const act=busy||cur==='dec'||cur==='fill',S=Math.min(2.75,(p.W-70)/96),since=act?T-flyAt:T-flyBack,gone=new Set(),pts=[];
+      if(act||since<.9)glyph.forEach((g,i)=>{const dl=(i%23)/23*.45;let q=still?+act:ease(cl((since-dl)/.55));if(!act)q=1-q;if(q<=0)return;const u=proj(src[i]);if(i<150)gone.add(src[i]);const sx=x+u[0]*X.r,sy=X.y-u[1]*X.r,ex=x+g[0]*S,ey=338+g[1]*S,bow=Math.sin(q*Math.PI)*((i%9)-4)*5;pts.push([sx+(ex-sx)*q+bow,sy+(ey-sy)*q,.8+q*.42,q])});
+      sphere(c,x,X.y,X.r,true,null,gone);const cc=busy?DOT:cur==='fill'?MINT:cur==='dec'?ICE:DOT;
+      for(const [a,b,r,q] of pts){c.fillStyle=rgba(cc,.55+.45*q);c.beginPath();c.arc(a,b,r,0,7);c.fill()}}
+  }}
+function set(m,sec,then){const was=cur;cur=m;t0=T;if((was==='dec'||was==='fill'||was==='chk')&&(m==='idle'||m==='off'))flyBack=T;mode(m);back=sec?T+sec:0;next=then||null;if(m!=='tick')say(m);if(still)draw(0)}
+function hit(col,fill){seed=(seed*37+11)%N;let i=seed;for(let n=0;n<N;n++)if(proj((seed+n)%N)[2]>.55){i=(seed+n)%N;break}ticks=[...ticks.filter(t=>T-t.born<3),{i,col,fill,born:T}].slice(-5);rip=[...rip.filter(r=>T-r.born<3.4),{born:T+.35,col,fill,at:(seed%97)/48-1}].slice(-4)}
+const run=w=>{if(!on)link(true);want=w;const done=()=>{data.d++;if(w==='fill'){data.o++;data.f++}hit(w==='fill'?MINT:ICE,w==='fill');set(w,w==='fill'?6:5)};still?done():set('chk',2.6,done)};
+const ev={tick(){if(!on)link(true);hit(LIME);if(cur==='idle'||cur==='tick')set('tick',1.1)},dec(){run('dec')},fill(){run('fill')}};
+function link(v){on=v;$('#b-off').setAttribute('aria-pressed',String(!v));ticks=[];rip=[];nums();set(v?'idle':'off')}
+let auto=!still,at=1,step=0;const plan=[[1,'tick'],[2,'dec'],[9.5,'tick'],[2,'fill'],[11,'tick']];
+function setAuto(v){auto=v;at=T+.8;$('#b-auto').setAttribute('aria-pressed',String(v))}
+let last=0;function loop(ms){const dt=Math.min(.05,(ms-last)/1000||0);last=ms;T+=dt;if(back&&T>back){back=0;const f=next;next=null;f?f():set('idle')}
+  if(auto&&T>at){ev[plan[step][1]]();step=(step+1)%plan.length;at=T+plan[step][0]}draw(dt);requestAnimationFrame(loop)}
+for(const k of ['tick','dec','fill'])$('#b-'+k).onclick=()=>{setAuto(false);ev[k]()};
+$('#b-off').onclick=()=>{setAuto(false);link(!on)};$('#b-auto').onclick=()=>{if(!on)link(true);setAuto(!auto)};
+const go=d=>{const r=$('#row'),w=r.firstElementChild.offsetWidth+18;r.scrollTo({left:Math.round(r.scrollLeft/w+d)*w,behavior:still?'auto':'smooth'})};
+$('#b-prev').onclick=()=>go(-1);$('#b-next').onclick=()=>go(1);
+new ResizeObserver(size).observe($('#row'));size();nums();set('idle');if(!still)requestAnimationFrame(loop);
+}</script>
