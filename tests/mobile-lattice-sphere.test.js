@@ -66,7 +66,7 @@ test("nodes are dimmer and greyer without data; back nodes are small and faint",
 
 test("source pin: 지금 draws the sphere from the counts it has, never for the still islands, and the sphere reads no data of its own", () => {
   const now = read("instrumentNow.tsx");
-  assert.match(now, /<DotSphere live=\{shown\} lastMarketEventAt=\{lastMarketEventAt\}/);
+  assert.match(now, /<DotSphere live=\{moving\} lastMarketEventAt=\{lastMarketEventAt\}/);
   assert.doesNotMatch(now, /IslandCore/, "the island is gone from 지금");
   const sphere = read("latticeSphere.tsx");
   assert.doesNotMatch(sphere, /fetch\(|decisionTrace|Math\.random/);
@@ -99,7 +99,7 @@ test("the plain nodes are drawn as a few point sets, not one element per node", 
 
 test("source pin: the records corner sphere lights nothing, never turns, and does not catch touches", () => {
   const view = read("recordsView.tsx");
-  assert.match(view, /<DotSphere live=\{hb != null\} lastMarketEventAt=\{null\} width=\{CORNER_SIZE\}/, "구체B dot sphere: it only moves while a heartbeat is fresh");
+  assert.match(view, /<DotSphere live=\{false\} lastMarketEventAt=\{null\} width=\{CORNER_SIZE\}/, "구체B dot sphere: still, because this screen has no market event to move with");
   assert.match(view, /<View style=\{styles\.corner\} pointerEvents="none" testID="records-sphere">/);
 });
 

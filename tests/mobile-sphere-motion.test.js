@@ -133,6 +133,23 @@ test("a sphere without `alive` is drawn finished from the first frame", (t) => {
   v.unmount();
 });
 
+test("known counts without a recent market event keep the sphere still (independent review)", (t) => {
+  const at = 1_798_000_000_000;
+  assert.deepEqual([[at, at], [at, at + m.MARKET_RECENT_MS], [at, at + m.MARKET_RECENT_MS + 1], [null, at], [at, null], [Number.NaN, at], [at + m.MARKET_RECENT_MS + 1, at]].map(([a, b]) => m.marketRecent(a, b)), [true, true, false, false, false, false, false]);
+  const now = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
+  assert.match(now, /const moving = shown && marketRecent\(lastMarketEventAt, snapshotAt\);/);
+  assert.match(now, /<DecisionLinks [^\n]*live=\{moving\}/, "the net turns with the sphere");
+  // The market event stays where it is while heartbeats go on arriving: a minute later nothing moves and no frame is asked for.
+  const v = mount(t, { live: m.marketRecent(at, at), lastMarketEventAt: at });
+  v.run(4000); assert.ok(v.pending() > 0, "moves while the event is recent");
+  v.show({ live: m.marketRecent(at, at + 61_000), lastMarketEventAt: at });
+  const still = JSON.stringify(v.all()); v.run(3000);
+  assert.equal(JSON.stringify(v.all()), still); assert.equal(v.pending(), 0);
+  v.show({ live: m.marketRecent(at + 90_000, at + 91_000), lastMarketEventAt: at + 90_000 });
+  assert.ok(v.pending() > 0, "a new event starts it again");
+  v.unmount();
+});
+
 test("source pin: only the big sphere is alive, and its motion model has no clock and no random source", () => {
   const read = (f) => fs.readFileSync(path.join(SRC, f), "utf8");
   assert.match(read("instrumentNow.tsx"), /<DotSphere [^\n]*showChip=\{false\} alive \/>/);

@@ -8,8 +8,8 @@ import { GATHER_S, fillPush, gatherBody, gatherDue, gatherPoint, gatherProgress,
 const DOTS = fibonacciDots();
 
 /**
- * The dot sphere of "지금" (구체B, owner-named 2026-12-12). Idle motion (turning, dim twinkle, a thin scan band) runs only while live data is
- * present and the OS allows motion. Two events, both tied to real server values: a market tick when the last-market-event timestamp
+ * The dot sphere of "지금" (구체B, owner-named 2026-12-12). Idle motion (turning, dim twinkle, a thin scan band) runs only while market events
+ * are recent and the OS allows motion. Two events, both tied to real server values: a market tick when the last-market-event timestamp
  * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
  * No event, no effect. With `alive` (the big 지금 sphere) the dots also gather from the water when the screen opens, the surface breathes while live,
  * and the two events move the surface itself (sphereMotionModel). Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
@@ -175,7 +175,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     }
     return { short, long, hot };
   }, [size, lastMarketEventAt]);
-  const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 서버 신호를 받지 못해 멈춰 있어요";
+  const label = live ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" opacity={scene.body} />

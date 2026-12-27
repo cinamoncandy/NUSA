@@ -2,7 +2,7 @@
  * Motion of the big "지금" sphere (owner 2026-12-28). Pure geometry on the sphere's own dots: no random source, no clock, no value of its own.
  *  1. gather: the dots lie on the water under the sphere, lift off turning, and build the sphere from the bottom up. Played when the screen opens;
  *     it says nothing about the market.
- *  2. swell: while live data is present the surface breathes, a few percent, like a liquid.
+ *  2. swell: while market events are recent the surface breathes, a few percent, like a liquid.
  *  3. push: a real market tick dents the surface where it lands and a real fill lifts it, both along the light wave that already exists.
  */
 import { TICK_RING_S, dot, fillWave, type V3 } from "./dotSphereModel";
@@ -13,6 +13,14 @@ export const GATHER_GAP_MS = 60_000;
 const GATHER_RISE_S = 1.25;
 const WATER_Y = -1.12;
 const TURN = 2.4;
+
+/** The sphere turns and breathes only this long after the last market event (independent review of #3752: a known decision count is not market activity). */
+export const MARKET_RECENT_MS = 60_000;
+/** True while the server's last market event is recent, both times from the server so the phone clock plays no part. Unknown is never recent. */
+export function marketRecent(lastMarketEventAt: number | null, snapshotAt: number | null): boolean {
+  if (lastMarketEventAt == null || snapshotAt == null || !Number.isFinite(lastMarketEventAt) || !Number.isFinite(snapshotAt)) return false;
+  return Math.abs(snapshotAt - lastMarketEventAt) <= MARKET_RECENT_MS;
+}
 
 export const gathering = (seconds: number | null): boolean => seconds != null && seconds < GATHER_S;
 export function gatherDue(lastMs: number | null, nowMs: number): boolean {
