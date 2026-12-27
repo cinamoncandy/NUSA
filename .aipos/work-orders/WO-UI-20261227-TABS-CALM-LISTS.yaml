@@ -1,0 +1,27 @@
+schema_version: 1
+id: WO-UI-20261227-TABS-CALM-LISTS
+title: "Other tabs: results before dates in Lab, a plain records list, one locked row in LIVE, a quiet example button in futures"
+status: READY_FOR_REVIEW
+owner_request: 다른 탭 점검 목록에서 다른 열린 PR과 겹치지 않는 8~11번을 고친다 (2026-12-27, 일단 다른 작업부터)
+evidence:
+  measured:
+    - on the emulator frames of 2026-12-27 the Lab study sphere fills about a third of the screen and dates are the largest text, while the result is the smallest
+    - every records entry had a box and the same empty circle, and the LIVE tab stated the locked state in three rows
+  hypothesis:
+    - the plainer lists are faster to read; not tested with a user
+scope:
+  - learningPanels.tsx, latticeSphere.tsx (one spoken label), recordsView.tsx, safetyView.tsx, safetyScreenModel.ts, futuresView.tsx and their tests
+change:
+  - Lab studies show name, then result, then a small verdict date; the list comes first and the numbered sphere follows at 200 or less
+  - records entries are plain rows with one hairline between them; the test ids, order and counts are unchanged
+  - LIVE keeps the locked, AI, gate and missing data rows; the mode and where to change rows are folded into the locked row hint
+  - the futures example button is a small underlined text at the end with a 48 touch height; the example label and default off are unchanged
+not_in_scope:
+  - items 6 and 7 of the same list, which touch files that PR 3743 changes
+verification:
+  - tsc root and mobile, lint-mobile, eslint, preflight, mobile tests; Android frames come from the CI workflow and show only the disconnected state
+prediction:
+  - the first study result is readable in Lab without scrolling past the sphere
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only; strategy, Risk, order, authority and server code are not changed

@@ -11,8 +11,10 @@ test("source pins: the frozen sphere is still, takes no touch, has no props from
   assert.doesNotMatch(c, /Animated|requestAnimationFrame|useEffect|fetch\(|Math\.random\(|snapshot|#[0-9A-Fa-f]{6}\b/);
   const v = read("apps/mobile/src/safetyView.tsx");
   assert.match(v, /<FrozenLockSphere \/>/);
-  assert.match(v, /label="모드"[^>]*value="PAPER 전용"/);
-  assert.match(v, /label="바꾸는 곳"[^>]*value="없음"/);
+  // The three rows that said the same thing are one fact row now (owner 2026-12-27); the fact itself comes from the model.
+  assert.doesNotMatch(v, /label="모드"|label="바꾸는 곳"/);
+  assert.match(v, /row\.label === "실거래" \|\| row\.label === "AI"/);
+  assert.match(read("apps/mobile/src/safetyScreenModel.ts"), /label: "실거래", hint: "모의투자만 해요\. 앱 안에 실거래를 켜는 곳이 없어요", value: "잠김 · 영구"/);
 });
 
 test("model: front dots only, darker than the live sphere, deterministic", () => {

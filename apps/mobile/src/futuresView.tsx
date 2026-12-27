@@ -87,8 +87,9 @@ const styles = StyleSheet.create({
   chip: { fontSize: readableFont(11), borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 6, paddingVertical: 2 },
   chipPass: { color: calmColors.order, borderColor: calmColors.order },
   chipFail: { color: calmColors.attention, borderColor: calmColors.attention },
-  previewBtn: { marginHorizontal: 20, marginTop: 24, minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
-  previewText: { color: calmColors.muted, fontSize: readableFont(13) },
+  // Small and quiet at the very end: a made-up example must not compete with the real screen. The touch height stays 48.
+  previewBtn: { alignSelf: "center", marginTop: 28, minHeight: 48, paddingHorizontal: 16, justifyContent: "center" },
+  previewText: { color: calmColors.muted, fontSize: readableFont(12), textDecorationLine: "underline" },
   screen: { flex: 1, backgroundColor: "transparent" },
   content: { paddingBottom: 40, width: "100%", maxWidth: 720, alignSelf: "center" },
   sub: { paddingHorizontal: 20, marginTop: 14 },
