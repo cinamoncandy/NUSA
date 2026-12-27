@@ -64,7 +64,7 @@ export function LearningView(props: Props) {
   return <AiShell chip={plainScreenChip("LEARN")}><ScrollView style={styles.screen} contentContainerStyle={styles.content} testID="learning-view" refreshControl={<RefreshControl refreshing={props.refreshing || alphaLabRefreshing} onRefresh={refreshVisibleData} />}>
     {funnel ? <LearningFunnel model={funnel} /> : <>
       <View style={styles.heroWrap}>
-        <InstrumentHero index="02 / Lab" reserve={CORNER_SPHERE_RESERVE} lines={splitHeroLines(model.headline).map((text) => ({ text, color: calmToneColor(model.tone) }))} label={model.headline} />
+        <InstrumentHero index="Lab" reserve={CORNER_SPHERE_RESERVE} lines={splitHeroLines(model.headline).map((text) => ({ text, color: calmToneColor(model.tone) }))} label={model.headline} />
         <View style={styles.heroSphere} pointerEvents="none"><CornerSphere testID="lab-head-sphere" /></View>
       </View>
       {model.sub ? <Reveal index={1} reducedMotion={reduced}><Text style={styles.sub}>{model.sub}</Text></Reveal> : null}

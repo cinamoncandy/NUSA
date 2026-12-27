@@ -61,8 +61,8 @@ test("real-account monitor remains separate from PAPER and surfaces current trut
   assert.match(portfolio, /실계좌 · 읽기 전용/);
   assert.match(portfolio, /testID="portfolio-upbit-read-only"/);
   assert.match(portfolio, /실계좌 잔고는 감독용 기준선이며 PAPER 성과와 절대 합산하지 않습니다/);
-  assert.match(portfolio, /upbitSnapshot\?\.cash\.available/);
-  assert.match(portfolio, /upbitSnapshot\?\.cash\.locked/);
+  assert.match(portfolio, /upbitSnapshot\.cash\.available/);
+  assert.match(portfolio, /upbitSnapshot\.cash\.locked/);
   assert.match(portfolio, /upbitStatus === "READY"/);
   assert.doesNotMatch(lifecycle + portfolio + client, /productionMutationAllowed\s*=\s*true|liveAuthority\s*=\s*["'](?:FULL|LIVE)["']/);
   assert.doesNotMatch(client, /method:\s*"(?:POST|PUT|PATCH|DELETE)"/);

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
 import { Canvas, PaintStyle, Picture, Skia, StrokeCap, StrokeJoin, createPicture, type SkCanvas, type SkPaint, type SkPicture } from "@shopify/react-native-skia";
 import type { DecisionTerrainModel } from "./decisionTerrainModel";
 import { TERRAIN_POINTS, easeOutCubic, smoothTerrainRow } from "./decisionTerrainGeometry";
 import { calmColors } from "./uiKitModel";
-import { fieldFonts } from "./fieldFonts";
 import { readableFont } from "./designSystem";
 
 /**
@@ -134,10 +134,10 @@ export function DecisionRidge({ model, tone, decisionCount, width, reducedMotion
     <Canvas style={{ width, height }} pointerEvents="none">{picture ? <Picture picture={picture} /> : null}</Canvas>
     <View pointerEvents="none" style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
       {model.rows.map((row, k) => ((row.hour % 3 === 0 && k < rowCount - 2) || k === rowCount - 1)
-        ? <Text key={`${row.hour}-${k}`} style={[fieldFonts.mono, styles.hour, { top: layout.y0(k) - 7 }, k === rowCount - 1 ? styles.hourNow : null]}>{String(row.hour).padStart(2, "0")}</Text>
+        ? <MonoText key={`${row.hour}-${k}`} style={[styles.hour, { top: layout.y0(k) - 7 }, k === rowCount - 1 ? styles.hourNow : null]}>{String(row.hour).padStart(2, "0")}</MonoText>
         : null)}
-      {tone === "limit" && model.stop != null ? <Text style={[fieldFonts.mono, styles.limit, { top: layout.y0(model.stop.row) - 18 }]}>LIMIT</Text> : null}
-      <Text style={[fieldFonts.mono, styles.chip, { color: tone === "limit" ? calmColors.attention : tone === "live" ? calmColors.text : calmColors.muted, borderColor: tone === "limit" ? calmColors.attention : calmColors.line }]}>{chip}</Text>
+      {tone === "limit" && model.stop != null ? <MonoText style={[styles.limit, { top: layout.y0(model.stop.row) - 18 }]}>LIMIT</MonoText> : null}
+      <MonoText style={[styles.chip, { color: tone === "limit" ? calmColors.attention : tone === "live" ? calmColors.text : calmColors.muted, borderColor: tone === "limit" ? calmColors.attention : calmColors.line }]}>{chip}</MonoText>
     </View>
   </View>;
 }

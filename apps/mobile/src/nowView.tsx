@@ -1,13 +1,12 @@
 import React, { useState } from "react";
+import { MonoText } from "./monoText";
 import { firstBrokenStage } from "./firstBrokenStageModel";
 import { AiBackdrop, AiRise, AiStatusChip, GlassPanel, PanelLabel } from "./aiKit";
 import { nowStatusChip, stageTraceIndex } from "./stageTraceModel";
 import { buildStageDetail, STAGE_DETAIL_SOURCE_NOTE } from "./stageDetailModel";
 import { buildDataStamp } from "./dataStampModel";
-import { fieldFonts } from "./fieldFonts";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { aiIslandPalette } from "./designSystem";
-import { IslandMark } from "./islandMark";
 import { HeartbeatPulse } from "./heartbeatPulse";
 import { useRecentFill } from "./useRecentFill";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -130,7 +129,8 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
     <AiBackdrop width={size.width} height={size.height} glow={blocked || heartbeat == null ? "neutral" : ambientToneFor(field.tone)} />
     {blocked || stale || heartbeat == null ? null : <BackgroundAura width={size.width} height={size.height} counters={{ lastMarketEventAt: heartbeat.lastMarketEventAt ?? null, decisionCount: dailyCounts.decisionCount, fillCount: heartbeat.paperFillCount ?? null }} stopped={brokenStage != null || gate != null} reducedMotion={reduced} />}
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false}>
-      <View style={styles.brandRow}><View style={styles.brandLeft}><IslandMark size={18} /><Text style={styles.brand}>NUSA</Text></View><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
+      {/* Every tab has the same top: the NUSA bar, the safety line, then the screen. This row only names the screen and its state. */}
+      <View style={styles.topRow}><Text style={styles.kicker} accessibilityElementsHidden importantForAccessibility="no">모의투자</Text><AiStatusChip text={chip.text} live={chip.live} reducedMotion={reduced} /></View>
       <InstrumentNow tone={gate ? "ATTENTION" : model.tone} headline={gate ? gate.headline : model.headline} sub={gate ? lossLimit?.text ?? gate.detail : model.sub} dim={model.dim} live={!blocked && dailyCounts.decisionCount != null} fillCount={blocked ? null : heartbeat?.paperFillCount ?? null} lastMarketEventAt={blocked ? null : heartbeat?.lastMarketEventAt ?? null} relief={blocked ? null : buildRelief(terrain.rows)} stages={stageLine.stages} counts={{ decision: blocked ? null : heartbeat?.decisionCount ?? null, order: blocked ? null : heartbeat?.paperOrderCount ?? null, fill: blocked ? null : heartbeat?.paperFillCount ?? null }} snapshotAt={blocked ? null : snapshot?.generatedAt ?? null} outcome={orderReason?.category ?? null} action={needsSetup ? { label: "연결 설정 열기", onPress: onGoSettings } : null} />
       {reason == null ? null : <Pressable accessibilityRole="button" accessibilityLabel={`${reason}. 이유 보기`} onPress={() => onNavigate("Paper")} style={styles.why} testID="now-why">
         <Text style={styles.whyText}>{reason}</Text><Text style={styles.link}>이유 보기</Text>
@@ -164,7 +164,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
 
       {dataStamp == null ? null : <View style={styles.stampRow} accessible accessibilityLabel={`서버 집계, ${dataStamp.age} 갱신`} testID="now-data-stamp">
         <View style={[styles.stampDot, { backgroundColor: blocked ? calmColors.muted : calmColors.text }]} />
-        <Text style={[fieldFonts.mono, styles.stampText]} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</Text>
+        <MonoText style={styles.stampText} numberOfLines={1}>{dataStamp.label} · {dataStamp.age} · {dataStamp.note}</MonoText>
       </View>}
       </View> : null}
       {dataStamp == null ? <Text style={styles.footnote}>숫자는 서버가 시작된 뒤부터 센 값이에요</Text> : null}
@@ -204,8 +204,8 @@ const styles = StyleSheet.create({
   tileValue: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "600", marginTop: 3 },
   shell: { flex: 1, backgroundColor: aiIslandPalette.ground },
   content: { paddingBottom: 32, width: "100%", maxWidth: 720, alignSelf: "center" },
-  brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 18 },
-  brandLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 20, paddingTop: 12 },
+  kicker: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 0.2 },
   panelWrap: { marginHorizontal: 14, marginTop: 14 },
   stampRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginTop: 6 },
   stampDot: { width: 5, height: 5, borderRadius: 3 },
@@ -220,7 +220,6 @@ const styles = StyleSheet.create({
   detailSource: { color: calmColors.muted, fontSize: readableFont(11), marginTop: 4 },
   panelNote: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19, marginTop: 4 },
   panelText: { marginTop: 4 },
-  brand: { color: calmColors.muted, fontSize: readableFont(12), letterSpacing: 5 },
   dim: { opacity: 0.55 },
   why: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 52, marginHorizontal: 20 },
   whyText: { color: calmColors.text, fontSize: readableFont(14), lineHeight: 21, flexShrink: 1 },

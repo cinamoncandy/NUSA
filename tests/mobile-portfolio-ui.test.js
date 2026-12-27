@@ -67,7 +67,7 @@ test("Portfolio screen exposes server-backed values and does not derive account 
   assert.match(source, /position\.openedAt === undefined/);
   assert.match(source, /portfolio-server-risk-summary/);
   assert.match(source, /formatRiskEvaluationAge\(riskSummary\?\.evaluatedAt\)/);
-  assert.match(source, /label="현재 낙폭" value="알 수 없음"/);
+  assert.match(source, /label="노출 · 현재 낙폭 · 최대 낙폭 · 당일 손실" value="알 수 없음"/);
   assert.match(source, /const localModel = buildLocalModel\(localPortfolio\)/);
   assert.doesNotMatch(source, /buildLocalModel\(snapshot\)|snapshot\.account\.position\.quantity \*/);
   assert.match(source, /testID="portfolio-upbit-read-only"/);

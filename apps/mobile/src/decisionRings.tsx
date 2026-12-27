@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { MonoText } from "./monoText";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 import { HoloSphere } from "./holoSphere";
 import { useTheme } from "./ThemeProvider";
-import { fieldFonts } from "./fieldFonts";
 import { buildDecisionRings, type DecisionRingsInput } from "./decisionRingsModel";
 import { fieldHero, fieldRadii, labelFont } from "./designSystem";
 import { holoChipPlacement } from "./holoModel";
@@ -35,18 +35,18 @@ export function DecisionRings({ status = null, marketLabel = null, ...props }: D
       <Text style={[styles.detail, { color: theme.colors.textMuted }]}>{status.detail}</Text>
     </View> : null}
     {model.state === "UNKNOWN" ? (status ? null : <Text style={[styles.pending, { color: theme.colors.textMuted }]} testID="home-decision-rings-count">{model.headline}</Text>) : <>
-      <Text style={[fieldFonts.monoMedium, styles.count, { color: theme.colors.text }]} testID="home-decision-rings-count">{model.headline}</Text>
+      <MonoText medium style={[styles.count, { color: theme.colors.text }]} testID="home-decision-rings-count">{model.headline}</MonoText>
       <Text style={[styles.detail, { color: theme.colors.textMuted }]}>{model.detail}</Text>
     </>}
     <View style={{ width: HERO_SIZE, height: HERO_SIZE }}>
       <HoloSphere decisionCount={model.decisionCount} fillCount={model.paperOrderCount} tone={status?.tone === "halt" ? "halt" : status ? "hold" : "normal"} reducedMotion={reducedMotion} size={HERO_SIZE} testID="home-holo" />
       {marketLabel != null && MARKET_CHIP.test(marketLabel) && status == null ? <View style={[styles.chip, holoChipPlacement(HERO_SIZE, marketLabel)]} testID="home-hero-market" pointerEvents="none">
-        <Text style={[fieldFonts.monoMedium, styles.chipText]}>{marketLabel}</Text>
+        <MonoText medium style={styles.chipText}>{marketLabel}</MonoText>
       </View> : null}
     </View>
     <View style={styles.legend}>
-      <Text style={[fieldFonts.mono, styles.legendText, { color: theme.colors.textMuted }]}>판단마다 빛이 시장에서 장부까지 흐르고, 주문이 나가면 PAPER가 라임으로 점화합니다</Text>
-      <Text style={[fieldFonts.mono, styles.legendText, { color: fieldHero.lime }]} testID="home-decision-rings-orders">PAPER 주문 {model.paperOrderCount == null ? "—" : model.paperOrderCount.toLocaleString("ko-KR")}건</Text>
+      <MonoText style={[styles.legendText, { color: theme.colors.textMuted }]}>판단마다 빛이 시장에서 장부까지 흐르고, 주문이 나가면 PAPER가 라임으로 점화합니다</MonoText>
+      <MonoText style={[styles.legendText, { color: fieldHero.lime }]} testID="home-decision-rings-orders">PAPER 주문 {model.paperOrderCount == null ? "—" : model.paperOrderCount.toLocaleString("ko-KR")}건</MonoText>
     </View>
   </View>;
 }

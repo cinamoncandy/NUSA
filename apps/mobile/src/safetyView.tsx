@@ -20,7 +20,7 @@ export function SafetyView({ snapshot, unavailableReason, unavailableKind = "FAI
   const model = buildSafetyScreen(gates, snapshot?.blockers ?? []);
   return <AiBackdropFrame><ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl tintColor={calmColors.text} refreshing={refreshing} onRefresh={() => { void onRefresh(); }} />} testID="safety-view">
     <View style={styles.head}>
-      <InstrumentHero index="03 / 실거래" lines={[{ text: "실제 돈은" }, { text: "안 움직여요" }]} />
+      <InstrumentHero index="실거래" lines={[{ text: "실제 돈은" }, { text: "안 움직여요" }]} />
     </View>
     <FrozenLockSphere />
     <View style={styles.list}>

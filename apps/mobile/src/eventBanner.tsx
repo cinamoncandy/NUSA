@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "./ThemeProvider";
-import { fieldFonts } from "./fieldFonts";
 import { advanceBanner, type Banner, type BannerCursor, type BannerEvent } from "./eventBannerModel";
 import { fieldRadii, readableFont } from "./designSystem";
 
@@ -41,8 +41,8 @@ export function EventBanner({ ready, sourceKey, events, halted }: Readonly<Props
   return <Pressable onPress={() => setBanner(null)} accessibilityRole="alert" accessibilityLiveRegion="assertive" accessibilityLabel={`PAPER. ${banner.title}. ${banner.detail}`} testID="event-banner" style={[styles.row, { backgroundColor: theme.colors.surface, borderColor: color }]}>
     <View style={[styles.bar, { backgroundColor: color }]} />
     <View style={styles.text}>
-      <Text style={[fieldFonts.monoMedium, styles.title, { color: theme.colors.text }]} numberOfLines={1}>{banner.title}</Text>
-      <Text style={[fieldFonts.mono, styles.detail, { color: theme.colors.textMuted }]} numberOfLines={1}>{banner.detail} · PAPER</Text>
+      <MonoText medium style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>{banner.title}</MonoText>
+      <MonoText style={[styles.detail, { color: theme.colors.textMuted }]} numberOfLines={1}>{banner.detail} · PAPER</MonoText>
     </View>
   </Pressable>;
 }

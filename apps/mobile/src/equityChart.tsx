@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
+import { MonoText } from "./monoText";
 import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { Canvas, Circle, Path, Skia } from "@shopify/react-native-skia";
 import { useTheme } from "./ThemeProvider";
-import { fieldFonts } from "./fieldFonts";
 import { labelFont } from "./designSystem";
 import type { EquityPoint } from "./performanceModel";
 
@@ -27,7 +27,7 @@ export function EquityChart({ points }: Readonly<{ points: readonly EquityPoint[
   const up = points[points.length - 1].equity >= points[0].equity;
   const color = up ? theme.colors.success : theme.colors.danger;
   return <View style={styles.wrap} testID="paper-equity-chart" accessibilityLabel={`최근 7일 PAPER 자산 ${up ? "상승" : "하락"}`}>
-    <Text style={[fieldFonts.mono, styles.caption, { color: theme.colors.textMuted }]}>최근 7일 자산</Text>
+    <MonoText style={[styles.caption, { color: theme.colors.textMuted }]}>최근 7일 자산</MonoText>
     <View style={{ height: HEIGHT }} onLayout={(event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width))}>
       {path ? <Canvas style={{ width, height: HEIGHT }}>
         <Path path={path.line} style="stroke" strokeWidth={1.8} color={color} />

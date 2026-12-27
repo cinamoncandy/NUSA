@@ -60,7 +60,6 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
   return <View testID="now-hero">
     <View style={styles.statement} accessible accessibilityRole="header" accessibilityLabel={`모의투자. ${headline}. ${sub ?? ""}`} testID={attention ? "now-banner" : "now-statement"}>
-      <Text style={styles.kicker}>모의투자</Text>
       {splitHeroLines(headline).map((line, i) => <DecodedText key={i} text={line} reducedMotion={reduced} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} />)}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
@@ -128,9 +127,8 @@ export function MiniSpark({ line, color, label }: { readonly line: Sparkline; re
 
 const styles = StyleSheet.create({
   dim: { opacity: 0.75 },
-  statement: { paddingHorizontal: 20, paddingTop: 20 },
-  kicker: { color: calmColors.muted, fontSize: readableFont(14), fontWeight: "600" },
-  headline: { fontSize: 38, lineHeight: 46, fontWeight: "700", letterSpacing: -1 },
+  statement: { paddingHorizontal: 20, paddingTop: 10 },
+  headline: { fontSize: 38, lineHeight: 46, fontWeight: "300", letterSpacing: -1.4 },
   sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
   action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },

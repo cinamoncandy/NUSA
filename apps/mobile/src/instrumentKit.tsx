@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   beat: { height: HEARTBEAT_HEIGHT, overflow: "hidden", marginTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line },
 });
 
-/** Screen opener of the instrument design: a mono index ("03 / 안전") over a large two-line statement. */
+/** Screen opener of the instrument design: the tab name over a large two-line statement. */
 export function InstrumentHero({ index, lines, label, reserve = 0, topGap = 0, scale = 1 }: { /** Multiplies the fitted title size (0.6 to 1). The 지금 head is a sentence, so it asks for a smaller size and lets the decision number lead. Default 1 changes nothing. */ readonly scale?: number; /** Extra space above the index (the 지금 head has no header band above it). Default 0 changes nothing. */ readonly topGap?: number; /** Pixels kept free on the right (a corner graphic): the title shrinks to fit the rest. Default 0 changes nothing. */ readonly reserve?: number; readonly index: string; readonly lines: readonly { readonly text: string; readonly amber?: boolean; readonly color?: string }[]; readonly label?: string }) {
   const reduced = useReducedMotion();
   // Shrink all lines together until the widest fits the screen, so no syllable is left alone on an extra line.

@@ -1,0 +1,29 @@
+schema_version: 1
+id: WO-UI-20261228-TASTE-TIDY
+title: "Mobile: one top on every tab, no torn Korean labels, unknown said once, empty entries together"
+status: READY_FOR_REVIEW
+owner_request: 테스트 스킬로 찾은 다섯 가지를 고쳐서 Draft PR로 올린다 (2026-12-28)
+evidence:
+  measured:
+    - on the emulator frames of head 3c48d30a the disconnected 자산 screen repeats 확인 불가 or 알 수 없음 more than six times
+    - IBM Plex Mono has no Hangul glyph, so Korean labels keep wide mono spaces and letter spacing
+    - 지금 hid the shared NUSA bar and drew its own brand row and a bold title, other tabs show the bar and a thin title
+    - 전략, 위험 한도, 서버 상태 and 도움말 open without content
+  hypothesis:
+    - none
+scope:
+  - apps/mobile App.tsx and the views and display helpers listed in the pull request
+  - tests for the above
+change:
+  - 자산 shows one notice when the server gave nothing and this device has no PAPER record; every card returns as soon as one value is known
+  - text with Korean in it uses the normal font and spacing; codes, times and numbers stay mono
+  - every tab has the NUSA bar, then the safety line; the 지금 title is thin like the others
+  - tab numbers are removed
+  - the four entries without content stand together in a last group
+verification:
+  - tsc root and mobile, lint-mobile, type-safety audit, all mobile tests, preflight; no device check
+prediction:
+  - the screens read calmer without hiding a known value or a safety line
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MonoText } from "./monoText";
 import { Text, View, StyleSheet } from "react-native";
 import { BlendMode, Canvas, PaintStyle, Picture, PointMode, Skia, StrokeCap, createPicture, TileMode, type SkCanvas, type SkPaint, type SkPicture, type SkPoint } from "@shopify/react-native-skia";
 import {
@@ -6,7 +7,6 @@ import {
   type CoreBurst, type CoreTone, type CoreWave, type Vec3,
 } from "./decisionCoreModel";
 import { calmColors } from "./uiKitModel";
-import { fieldFonts } from "./fieldFonts";
 import { readableFont } from "./designSystem";
 
 /**
@@ -91,7 +91,7 @@ export function DecisionCore({ tone, decisionCount, orderCount, width, reducedMo
   const label = `판단 코어. ${decisionCount == null ? "판단 수를 받지 못했어요" : `오늘 판단 ${decisionCount.toLocaleString("en-US")}번`}${orderCount == null ? "" : `, 모의 주문 ${orderCount.toLocaleString("en-US")}번`}${tone === "limit" ? ". 새 매수는 멈춰 있어요" : ""}`;
   return <View style={{ width, height }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width, height }} pointerEvents="none">{picture ? <Picture picture={picture} /> : null}</Canvas>
-    <Text style={[fieldFonts.mono, styles.chip, { color: tone === "limit" ? calmColors.attention : tone === "live" ? calmColors.text : calmColors.muted, borderColor: tone === "limit" ? calmColors.attention : calmColors.line }]} importantForAccessibility="no-hide-descendants">{chip}</Text>
+    <MonoText style={[styles.chip, { color: tone === "limit" ? calmColors.attention : tone === "live" ? calmColors.text : calmColors.muted, borderColor: tone === "limit" ? calmColors.attention : calmColors.line }]} importantForAccessibility="no-hide-descendants">{chip}</MonoText>
   </View>;
 }
 

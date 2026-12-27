@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { MonoText } from "./monoText";
 import { buildJournal, journalTime } from "./journalModel";
 import { fieldFonts } from "./fieldFonts";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -262,7 +263,7 @@ export function HomeView({
       {journal.length === 0 ? null : <View style={styles.journal} testID="home-journal">
         <View style={styles.journalHead}><Text style={[styles.sectionTitle, { color: theme.colors.text }]}>최근 기록</Text><Text style={[styles.journalHint, { color: theme.colors.textMuted }]}>중요한 일만</Text></View>
         {journal.map((entry, index) => <View key={entry.id} style={[styles.journalRow, index > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border } : null]} testID={`home-journal-${entry.kind}`}>
-          <Text style={[fieldFonts.mono, styles.journalTime, { color: theme.colors.textMuted }]}>{journalTime(entry.at)}</Text>
+          <MonoText style={[styles.journalTime, { color: theme.colors.textMuted }]}>{journalTime(entry.at)}</MonoText>
           <View style={[styles.journalDot, entry.kind === "fill" ? { backgroundColor: theme.colors.success, borderColor: theme.colors.success } : entry.kind === "hold" ? { borderColor: theme.colors.warning } : entry.kind === "halt" ? { backgroundColor: theme.colors.danger, borderColor: theme.colors.danger } : { borderColor: theme.colors.border, backgroundColor: theme.colors.border }]} />
           <View style={styles.journalBody}>
             <Text style={[styles.journalTitle, { color: entry.kind === "quiet" ? theme.colors.textMuted : theme.colors.text }]}>{entry.title}</Text>
