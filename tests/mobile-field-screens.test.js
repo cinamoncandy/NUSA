@@ -34,6 +34,21 @@ test("PAPER header fails closed and never reads green without a verified source"
   assert.equal(buildPaperFieldHeader(paper({ performance: { ...perf, filledCycles: 3 } })).headline, "PAPER 실행 중");
 });
 
+test("a server stream without an account event never claims fills, no fills or progressing cycles (independent review P2)", () => {
+  const { buildPaperLearningScreen } = require("../dist/apps/mobile/src/paperLearningScreen.js");
+  const event = { id: "a", cycleId: "a", market: "KRW-BTC", occurredAt: 1_000, stage: "PNL", status: "PASS" };
+  const real = buildPaperLearningScreen([event], "RUNNING", "SERVER_STREAM");
+  assert.equal(real.latestAccount ?? null, null);
+  assert.ok(real.timeline.length > 0);
+  for (const state of [real, paper({ latestAccount: null, timeline: [event] }), paper({ latestAccount: null, performance: { ...perf, filledCycles: 3 } })]) {
+    const header = buildPaperFieldHeader(state);
+    assert.doesNotMatch(`${header.headline} ${header.detail}`, /체결이 없|체결이 있었던|진행되지만|실행 중|\d/);
+    assert.match(header.headline, /알 수 없습니다/);
+    assert.notEqual(header.tone, "green");
+    for (const label of ["사이클", "체결 사이클"]) assert.equal(header.facts.find((f) => f.label === label).value, "알 수 없음");
+  }
+});
+
 test("LIVE header is always SEALED or HALTED and never claims LIVE is active", () => {
   assert.equal(buildLiveFieldHeader(null, "offline").statusWord, "SEALED");
   assert.equal(buildLiveFieldHeader(live()).statusWord, "SEALED");

@@ -19,6 +19,7 @@ change:
   - reset, reject and suspend ask first; cancel does nothing
   - four records entries say they are not ready
   - screen audit items 4, 5, 7, 8, 9 and 10, plain cause and Korean time for server errors, Korean labels on monitor screens, tabs read aloud as shown, 48 dp gate dots, readable header labels, safety line announced; item 6 (the always unknown 기회 tile) is not changed because the owner chose the three tiles on 2026-12-23
+  - independent review P2 fixed; the PAPER header says the fill state is unknown when the server sent no account event
 verification:
   - tsc root and mobile, lint-mobile, all mobile tests, validate-aipos-yaml; no device check
 prediction:

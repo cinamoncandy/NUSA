@@ -21,7 +21,6 @@ export interface FieldHeaderModel {
 const count = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.trunc(value)).toLocaleString("en-US") : "—");
 
 export function buildPaperFieldHeader(paper: PaperLearningScreenState): FieldHeaderModel {
-  const perf = paper.performance;
   // No account event was received: the cycle counts are unknown, not 0.
   const known = knownPaperPerformance(paper);
   const facts = Object.freeze([
@@ -46,8 +45,12 @@ export function buildPaperFieldHeader(paper: PaperLearningScreenState): FieldHea
     // Absent/empty projections and local fallback are not server-runtime evidence: never green.
     return Object.freeze({ ...base, statusWord: "UNVERIFIED", tone: "amber", headline: "서버 실행 기록이\n확인되지 않았습니다", detail: "표시 중인 내용은 서버 실행 증거가 아닙니다.", subsystem: "governance" });
   }
-  if (perf.filledCycles > 0) {
-    return Object.freeze({ ...base, statusWord: "RUNNING", tone: "green", headline: "PAPER 실행 중", detail: `가상 체결이 있었던 사이클 ${count(perf.filledCycles)}개가 기록되었습니다.`, subsystem: "paper" });
+  if (known.filledCycles == null) {
+    // The server answered but sent no account event: neither a fill nor the absence of one was measured, so nothing reads green.
+    return Object.freeze({ ...base, statusWord: "RUNNING", tone: "dim", headline: "체결 여부를\n알 수 없습니다", detail: "서버 기록에 계좌 정보가 없어 사이클과 가상 체결 수를 확인할 수 없습니다.", subsystem: "governance" });
+  }
+  if (known.filledCycles > 0) {
+    return Object.freeze({ ...base, statusWord: "RUNNING", tone: "green", headline: "PAPER 실행 중", detail: `가상 체결이 있었던 사이클 ${count(known.filledCycles)}개가 기록되었습니다.`, subsystem: "paper" });
   }
   return Object.freeze({ ...base, statusWord: "RUNNING", tone: "green", headline: "관측은 하지만\n체결이 없습니다", detail: "사이클은 진행되지만 가상 체결이 있었던 사이클은 아직 없습니다.", subsystem: "paper" });
 }
