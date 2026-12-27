@@ -90,6 +90,6 @@ const styles = StyleSheet.create({
   detail: { color: fieldPalette.muted, fontSize: 13, lineHeight: 19, marginTop: 6 },
   facts: { flexDirection: "row", marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: fieldPalette.dim, paddingTop: 10 },
   fact: { flex: 1, gap: 2 },
-  factLabel: { color: fieldPalette.dim, fontSize: labelFont(9), letterSpacing: 1.6, ...fieldFonts.mono },
+  factLabel: { color: fieldPalette.muted, fontSize: labelFont(9), letterSpacing: 1.6, ...fieldFonts.mono },
   factValue: { color: fieldPalette.label, fontSize: 13, fontVariant: ["tabular-nums"], ...fieldFonts.mono },
 });

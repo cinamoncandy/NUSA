@@ -58,6 +58,7 @@ scope:
     - .aipos/state.d/current_github_wip_lease_key_loss_recovery_20261214.yaml
     - .aipos/state.d/current_github_wip_key_concordance_probe_20261219.yaml
     - .aipos/state.d/current_github_wip_lease_retirement_20261220.yaml
+    - .aipos/state.d/current_github_wip_event_input_20261215.yaml
   includes:
     - "Delete the GitHub coordination WIP/Lease mutator, key-loss helper, preflight, and read-only concordance probe from the code candidate."
     - "Remove NEXUS's GitHub Lease attestation inputs and checks while retaining sealed HEAD, branch, work-order scope, budget, loop, idempotency, reconcile, and handoff checks."
@@ -87,9 +88,13 @@ acceptance:
   - "All references to PAPER_WRITER_LEASE_LOST and the PAPER writer lease remain unchanged."
   - "No secret, state, marker, ruleset, environment, variable, or runtime trading state is accessed or changed."
   - "Exact-head CI and fresh non-author verification pass before official transition; main remains protected until then."
-transition_status: CODE_CANDIDATE_ONLY
-exact_head_ci: PASS_A34982ED076DF1B40B67968A421CDB01AF15FAE7 (CI run 50692736930; PAPER runtime evidence run 50692737934)
-independent_review: PASS_WITH_NOTES_INTERNAL_NON_AUTHOR_AGENT; FORMAL_EXTERNAL_REVIEW_PENDING
-official_transition: PENDING_AUDIT_RELEASE
-next_action: "Keep PR #3664 Draft pending owner-designated formal review. This status-record update requires exact-head CI again. The automatic independent-review workflow refused the 236799-byte diff at its 150000-byte limit; a separate non-author static review returned PASS_WITH_NOTES and identified no code defect. After formal review, resolve any findings, rerun exact-head CI, then use the existing Audit/Release path. Do not change GitHub settings, secrets, coordination refs, or the PAPER writer lease."
+transition_status: CODE_MERGED_OPERATIONAL_TRANSITION_PENDING
+merge: "PR 3664 head b6dab98cebc4fc7ca5168db34d8986312f89efb1 merged 2026-12-21 09:35 KST as main 9fa16807d14f6ac70b005f554ff30d15793541ef by nusa-release-authority[bot]."
+exact_head_ci: "PASS at the merged head b6dab98cebc4fc7ca5168db34d8986312f89efb1; CI run 50700763486, PAPER runtime evidence run 50700763485, four restricted LIVE and read-only broker checks PASS; post-merge main CI run 50701852768 PASS"
+audit_release: "PASS for the code merge only; run 50701659697 (audit and release jobs success, nusa/release-authorized success on the merged head). It checks deterministic gates and is not an independent code review"
+independent_review: "NOT_RECORDED; GitHub has no review submission on PR 3664 and the automatic review refused the diff size. Only the internal non-author static review PASS_WITH_NOTES (before the merged head) is recorded. Comments of 2026-12-21 and 2026-12-22 on PR 3664 ask for the formal review and a separate independent Validator verdict; neither was found"
+official_transition: PENDING_FORMAL_REVIEW_AND_OWNER_DECISION
+operational_transition: "NOT_DONE. Read 2026-12-27 19:46 KST - refs nusa-wip-lease-state d3460f1250d1ae0cef5b876e5e548a6529fd07ab and nusa-wip-lease-bootstrap 65bc289200a66196018dc772ad7817c7e74a9753 still exist, and ruleset 29418616 nusa-wip-lease-state-protection is still active"
+operational_unverified: "This session (Claude cloud session, GitHub proxy) got HTTP 403 for environments, variables and secrets at 2026-12-27 19:45 KST. The non-author review of PR 3751 could read the environment list and variable metadata with its own access (HTTP 200), so the refusal is specific to this session. The variable value, the environment rules and the secret were not checked by either and stay unknown"
+next_action: "1) Owner names the formal non-author review and Validator for the merged code (merge 9fa16807). 2) Only after that, the owner decides the operational cleanup of the two refs, ruleset 29418616, the environment, the variable and the secret. Until then do not change any of them or the PAPER writer lease. Open drafts 3655, 3657 and 3659 belong to the retired path and wait for an owner decision to close."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

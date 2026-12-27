@@ -7,10 +7,10 @@ import { fieldRadii } from "./designSystem";
 import { HeartbeatArt, RiskGaugeArt } from "./detailArt";
 
 const copy: Readonly<Record<"Risk" | "Performance" | "SystemStatus" | "Help", { title: string; detail: string }>> = {
-  Risk: { title: "Risk", detail: "검증된 Risk evidence가 이 화면 계약에 연결되기 전에는 값을 추정하거나 합성하지 않습니다." },
-  Performance: { title: "Performance", detail: "검증된 PAPER 성과 기록이 연결되기 전에는 수익률·손익·성과 지표를 표시하지 않습니다." },
-  SystemStatus: { title: "System Status", detail: "검증된 runtime health projection이 연결되기 전에는 정상 상태를 추정하지 않습니다." },
-  Help: { title: "Help", detail: "검증된 도움말 콘텐츠가 아직 이 화면에 연결되지 않았습니다." },
+  Risk: { title: "위험 한도", detail: "서버의 위험 한도 기록이 아직 이 화면에 연결되지 않았습니다. 값을 짐작해서 보여주지 않습니다." },
+  Performance: { title: "성과", detail: "검증된 PAPER 성과 기록이 연결되기 전에는 수익률·손익·성과 지표를 표시하지 않습니다." },
+  SystemStatus: { title: "서버 상태", detail: "서버 상태 기록이 아직 이 화면에 연결되지 않았습니다. 정상이라고 짐작하지 않습니다." },
+  Help: { title: "도움말", detail: "도움말 내용이 아직 준비되지 않았습니다." },
 };
 
 export type TruthfulMoreDetail = keyof typeof copy;
@@ -28,7 +28,7 @@ export function MoreDetailView({ destination, onClose }: Readonly<{ destination:
     <Surface>
       <Text style={[styles.status, { color: visual.color.warning }]}>준비 중</Text>
       <Text style={[styles.detail, { color: visual.color.textMuted }]}>{item.detail}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="More로 돌아가기" onPress={onClose} style={[styles.button, { borderColor: visual.color.border, minHeight: visual.touchTarget }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="기록으로 돌아가기" onPress={onClose} style={[styles.button, { borderColor: visual.color.border, minHeight: visual.touchTarget }]}>
         <Text style={[styles.buttonText, { color: visual.color.text }]}>돌아가기</Text>
       </Pressable>
     </Surface>

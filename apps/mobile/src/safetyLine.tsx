@@ -8,7 +8,7 @@ import { readableFont } from "./designSystem";
 export function SafetyLine({ line }: Readonly<{ line: SafetyLineModel }>) {
   const { theme } = useTheme();
   const color = line.tone === "ok" ? theme.colors.success : line.tone === "halt" ? theme.colors.danger : theme.colors.warning;
-  return <View style={[styles.row, { borderBottomColor: theme.colors.border }]} testID="safety-line" accessibilityRole="summary" accessibilityLabel={`${line.word}. ${line.detail}`}>
+  return <View style={[styles.row, { borderBottomColor: theme.colors.border }]} testID="safety-line" accessible accessibilityLiveRegion="polite" accessibilityRole="summary" accessibilityLabel={`${line.word}. ${line.detail}`}>
     <View style={[styles.dot, { backgroundColor: color }]} />
     <Text style={[styles.word, { color: line.tone === "ok" ? theme.colors.text : color }]} testID="safety-line-word">{line.word}</Text>
     <Text style={[styles.detail, { color: theme.colors.textMuted }]} numberOfLines={2}>· {line.detail}</Text>

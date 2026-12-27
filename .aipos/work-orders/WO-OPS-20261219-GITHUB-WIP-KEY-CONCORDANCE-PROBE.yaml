@@ -109,5 +109,5 @@ verification:
   - git diff --check
 exact_head_ci: PENDING
 independent_review: PENDING_NON_AUTHOR
-next_action: "The missing/invalid trusted Date and HTTP-denial regressions are published on PR #3643. Obtain required CI and a fresh non-author review at the current exact head. Then verify environment protections before permitting the single read-only probe through the separate non-owner environment reviewer gate."
+next_action: "No further step here; the path is retired by WO-OPS-20261220-GITHUB-WIP-LEASE-RETIREMENT (code merged as 9fa16807d14f6ac70b005f554ff30d15793541ef). Operational cleanup is tracked only there."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY

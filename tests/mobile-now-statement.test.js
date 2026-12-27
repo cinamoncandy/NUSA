@@ -40,9 +40,9 @@ test("source pin: 지금 keeps the original sphere (owner 2026-12-27), and the d
   assert.match(sphere, /S = size \* 0\.33/);
   assert.match(sphere, /<Path path=\{dial\.short\}/, "the minute dial is there");
   assert.match(now, /const SPHERE_MAX = 340;/);
-  assert.match(now, /<StageRow nodes=\{stageNodes\(stages\)\} period=\{stagePeriod\(stages\)\}/);
+  assert.match(now, /<NowPill event=\{event\} nodes=\{stageNodes\(stages\)\} period=\{stagePeriod\(stages\)\}/);
   const detail = view.slice(view.indexOf('testID="now-detail"'));
-  for (const marker of ["{board}", "<HeartbeatPulse ", "<InstrumentEquity ", 'testID="now-market-count"']) assert.ok(detail.includes(marker), marker);
+  for (const marker of ["<StageRow stages={stageLine.stages}", "{board}", "<HeartbeatPulse ", "<InstrumentEquity ", 'testID="now-market-count"']) assert.ok(detail.includes(marker), marker);
   assert.match(view, /model\.why \?\? \(blocked \? null : model\.countNote\)/);
 });
 
@@ -68,6 +68,7 @@ test("stage counts say 서버 시작 후 누계 when they differ from today's lo
   assert.equal(stagePeriod(stages), "서버 시작 후 누계");
   assert.equal(stagePeriod(buildStageLine({}).stages), null);
   assert.match(read("instrumentNow.tsx"), /testID="now-stage-period">\{period\}</);
+  assert.match(read("nowPill.tsx"), /testID="now-pill-period">\{period\}</);
 });
 
 test("방금 …샀어요 goes away by itself when it expires, with no new data, and its timer is cleaned up (GRILL-002)", (t) => {
