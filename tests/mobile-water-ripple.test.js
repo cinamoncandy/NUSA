@@ -51,6 +51,20 @@ test("a busy market gives calm single ripples, and a fill is never dropped for t
   assert.ok(withFill.length <= w.MAX_RIPPLES);
 });
 
+test("market ripples never push out a fill that is still on the water", () => {
+  let list = [];
+  for (const ms of [0, 500, 1000]) list = w.pushRipple(list, w.fillRipple(ms));
+  for (const ms of [1100, 2200, 3300]) {
+    list = w.pushRipple(list, w.tickRipple(ms, ms));
+    assert.equal(list.filter((r) => r.kind === "FILL").length, 3, `${ms}`);
+    assert.ok(list.length <= w.MAX_RIPPLES);
+  }
+  let fills = [];
+  for (const ms of [0, 10, 20, 30, 40]) fills = w.pushRipple(fills, w.fillRipple(ms));
+  assert.deepEqual(fills.map((r) => r.born), [10, 20, 30, 40], "only a newer fill replaces the oldest one");
+  assert.ok(w.pushRipple(fills, w.tickRipple(50, 50)).every((r) => r.kind === "FILL"), "a tick finds no room among four fills");
+});
+
 test("source pin: ripples come only from real server advances, frames run only while one is alive, and the sphere is untouched", () => {
   const src = read("waterRipple.tsx"), now = read("instrumentNow.tsx");
   assert.match(src, /const animate = live && reducedMotion === false;/, "still without live data, before the OS answers and under reduce-motion");
@@ -60,6 +74,6 @@ test("source pin: ripples come only from real server advances, frames run only w
   assert.match(src, /cancelAnimationFrame\(handle\)/);
   assert.doesNotMatch(src + read("waterRippleModel.ts"), /Math\.random|setInterval|fetch\(/);
   assert.ok(now.indexOf("<WaterRipple ") < now.indexOf("<DotSphere "), "the water is behind the sphere");
-  assert.match(now, /<WaterRipple [^\n]*fillCount=\{shown \? fillCount : null\}/);
+  assert.match(now, /<WaterRipple [^\n]*fillCount=\{fresh \? fillCount : null\}/);
   assert.doesNotMatch(read("dotSphere.tsx"), /[Ww]ater/);
 });

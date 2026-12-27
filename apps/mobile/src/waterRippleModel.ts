@@ -41,7 +41,11 @@ export function ripplePhase(ripple: Ripple, now: number): number | null {
 export function pushRipple(ripples: readonly Ripple[], next: Ripple): readonly Ripple[] {
   const alive = ripples.filter((r) => ripplePhase(r, next.born) != null);
   if (next.kind === "TICK" && alive.some((r) => r.kind === "TICK" && next.born - r.born < TICK_RIPPLE_GAP_MS)) return Object.freeze(alive);
-  return Object.freeze([...alive, next].slice(-MAX_RIPPLES));
+  const all = [...alive, next];
+  if (all.length <= MAX_RIPPLES) return Object.freeze(all);
+  // Room is made by the oldest market ripple; a fill gives way only to newer fills.
+  const drop = Math.max(0, all.findIndex((r) => r.kind === "TICK"));
+  return Object.freeze(all.filter((_, i) => i !== drop));
 }
 
 /** The rings of one ripple now: two for a market event, three wider ones for a PAPER fill. They stay inside the water. */

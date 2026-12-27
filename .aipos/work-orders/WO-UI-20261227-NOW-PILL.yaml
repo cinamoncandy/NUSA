@@ -10,13 +10,15 @@ evidence:
   hypothesis:
     - the short net and the settling letters read as digital without tiring the eye; not tested on a phone
 scope:
-  - new nowPill.tsx, nowPillModel.ts, usePillEvent.ts, decisionLinks.tsx, decisionLinksModel.ts, decodeText.tsx, decodeTextModel.ts and one test file
+  - new nowPill.tsx, nowPillModel.ts, usePillEvent.ts, useFreshCounts.ts, useForeground.tsx, decisionLinks.tsx, decisionLinksModel.ts, decodeText.tsx, decodeTextModel.ts and one test file
   - instrumentNow.tsx, nowView.tsx, waterRipple.tsx, and two optional inputs of dotSphere.tsx (shared start time, fill text off); its drawing is not changed
 change:
   - at rest the pill shows 판단, 주문 and 체결 as the server counted them; an unknown count stays a dash
   - a real rise springs it to a larger shape in the app's own colours (ice decision, pink order, mint fill) for 4.5 to 6.5 s; decisions at most once a minute
   - for 2.6 s thin lines join dots of the sphere and a signal runs down to the pill; the statement settles letter by letter when it changes
   - the four stage row moved into 자세히 보기 with all its numbers
+  - after the background or a lost connection the first newer snapshot is only a new starting point, for the pill, the water and the sphere (independent review P2)
+  - a market ripple never pushes out a fill ripple that is still shown (independent review P2)
   - a first value, a reconnect and a restarted counter are never events; reduce-motion changes only the text and shape, at once
 verification:
   - tsc root and mobile, lint-mobile, eslint, preflight, mobile tests; Android frames come from the CI workflow and show only the disconnected state

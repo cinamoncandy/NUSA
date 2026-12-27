@@ -7,6 +7,8 @@ import { DecisionLinks } from "./decisionLinks";
 import { DecodedText } from "./decodeText";
 import { NowPill, PILL_COLOR } from "./nowPill";
 import { usePillEvent } from "./usePillEvent";
+import { useForeground } from "./useForeground";
+import { useFreshCounts } from "./useFreshCounts";
 import type { PillCounts } from "./nowPillModel";
 import type { PaperOrderReasonCategory } from "./paperOrderReason";
 import type { ReliefSectors } from "./dotSphereModel";
@@ -33,6 +35,8 @@ interface Props {
   readonly stages: readonly Stage[];
   /** The server's own counts since it started; a real rise makes the pill grow. */
   readonly counts: PillCounts;
+  /** When the server made these values (ms), or null. */
+  readonly snapshotAt: number | null;
   /** What the last decision came to, as the server reported it. */
   readonly outcome?: PaperOrderReasonCategory | null;
   /** The one thing the person can do about this state (연결 설정 열기), right under the statement. Null draws nothing. */
@@ -43,12 +47,14 @@ interface Props {
  * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere over still water, then one pill with the counts
  * that grows when a decision, an order or a fill really happened (owner choice "가"). Presentation only.
  */
-export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, counts, outcome = null, action = null }: Props) {
+export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, counts, snapshotAt, outcome = null, action = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const epoch = useRef(Date.now()).current;
   const shown = live && !dim;
-  const event = usePillEvent(shown, counts, outcome);
+  // A count that rose while the app was away is not something that happens now, for the pill, the water and the sphere alike.
+  const fresh = useFreshCounts(shown && useForeground(), snapshotAt);
+  const event = usePillEvent(fresh, counts, outcome);
   const attention = dim || tone !== "NORMAL";
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
   return <View testID="now-hero">
@@ -61,8 +67,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
       <Text style={styles.actionText}>{action.label}</Text>
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
-      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} reducedMotion={reduced} /> : null}
-      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} /> : null}
+      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} /> : null}
       {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
     <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />

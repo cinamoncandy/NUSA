@@ -68,6 +68,35 @@ test("the pill hook: a reconnect is never an event, a real rise is, and it goes 
   act(() => { view.unmount(); });
 });
 
+test("what happened while the app was in the background is not said to happen now (independent review P2)", (t) => {
+  const mobile = require("node:module").createRequire(path.join(__dirname, "..", "apps/mobile/package.json"));
+  const Module = require("node:module"), original = Module._resolveFilename, reactFile = mobile.resolve("react");
+  Module._resolveFilename = function resolve(request, ...rest) { return request === "react" ? reactFile : original.call(this, request, ...rest); };
+  let usePillEvent, useFreshCounts;
+  try { ({ usePillEvent } = load("usePillEvent")); ({ useFreshCounts } = load("useFreshCounts")); } finally { Module._resolveFilename = original; }
+  const React = mobile("react"), { act, create } = mobile("react-test-renderer"), was = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = was; });
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: at });
+  const Probe = ({ front, live, counts, made }) => usePillEvent(useFreshCounts(front && live, made), counts, null)?.title ?? "없음";
+  let view;
+  const show = (front, counts, made, live = true) => { act(() => { const e = React.createElement(Probe, { front, live, counts, made }); if (view) view.update(e); else view = create(e); }); return view.toJSON(); };
+  assert.equal(show(true, c(10, 1, 1), 100), "없음");
+  assert.equal(show(true, c(10, 1, 2), 200), "2번째 모의 체결");
+  assert.equal(show(false, c(10, 1, 2), 200), "없음", "the shown event ends when the app leaves");
+  assert.equal(show(true, c(10, 1, 2), 200), "없음", "back, still the old snapshot");
+  assert.equal(show(true, c(11, 2, 3), 300), "없음", "the first new snapshot is only the new starting point");
+  assert.equal(show(true, c(11, 2, 4), 400), "4번째 모의 체결", "the next real rise is shown");
+  assert.equal(show(false, c(11, 2, 5), 500), "없음", "a snapshot that arrives in the background is not an event");
+  assert.equal(show(true, c(11, 2, 6), 600), "없음");
+  assert.equal(show(true, c(11, 2, 6), null, false), "없음", "a lost connection is the same");
+  assert.equal(show(true, c(11, 2, 7), 700), "없음");
+  assert.equal(show(true, c(11, 2, 8), 800), "8번째 모의 체결");
+  act(() => { view.unmount(); });
+  assert.match(read("instrumentNow.tsx"), /useFreshCounts\(shown && useForeground\(\), snapshotAt\)/);
+  assert.match(read("nowView.tsx"), /snapshotAt=\{blocked \? null : snapshot\?\.generatedAt \?\? null\}/);
+});
+
 test("the statement settles letter by letter, keeps its length and spaces, and ends as the real text", () => {
   const { decodeText, DECODE_MS } = load("decodeTextModel"), text = "시세를 모으고 있어요";
   for (let ms = 0; ms < DECODE_MS; ms += 50) {
@@ -99,7 +128,7 @@ test("the pill takes no more height than the stage row it replaced, so the three
 });
 
 test("source pin: no random source, no motion under reduce-motion, and no condition values the server does not send", () => {
-  const all = ["nowPill.tsx", "nowPillModel.ts", "usePillEvent.ts", "decisionLinks.tsx", "decisionLinksModel.ts", "decodeText.tsx", "decodeTextModel.ts"].map(read).join("\n");
+  const all = ["nowPill.tsx", "nowPillModel.ts", "usePillEvent.ts", "useFreshCounts.ts", "decisionLinks.tsx", "decisionLinksModel.ts", "decodeText.tsx", "decodeTextModel.ts"].map(read).join("\n");
   assert.doesNotMatch(all, /Math\.random|fetch\(|눌림|거래량|AI가/);
   assert.match(read("nowPill.tsx"), /if \(reducedMotion !== false\) \{ for \(const \[value, end\] of to\) value\.setValue\(end\); return undefined; \}/);
   assert.match(read("decisionLinks.tsx"), /const animate = live && reducedMotion === false && eventAt != null;/);
