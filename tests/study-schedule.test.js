@@ -81,7 +81,7 @@ test("the app draws the served schedule, shows only its own result id, and falls
   const third = { schemaVersion: 1, studyId: "ML_ORDERBOOK_60M_20261126", status: "HOLDOUT_FAIL", eligible: 5, discoveryPass: false };
   const after = Date.parse("2026-12-10T09:00:00Z");
   assert.match(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가3").status, /^불합격/);
-  assert.equal(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가2").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요");
+  assert.equal(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가2").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요");
   // an absent or malformed schedule leaves the built-in list (no invented study)
   assert.deepEqual(m.buildStudyTimeline(now, m.parseStudySchedule([row({ extra: 1 })]) ?? undefined).map((r) => r.id), m.buildStudyTimeline(now).map((r) => r.id));
 });
@@ -91,6 +91,6 @@ test("App and the learning view pass the served schedule from the heartbeat to t
   assert.equal((read("apps/mobile/App.tsx").match(/studySchedule=\{snapshot\?\.operations\.heartbeat\?\.studySchedule \?\? null\}/g) || []).length, 2, "both render sites");
   const view = read("apps/mobile/src/learningView.tsx");
   assert.match(view, /const \{[^}]*\bstudySchedule\b[^}]*\.\.\.monitorProps\s*\} = props;/s, "studySchedule must be removed before monitorProps is spread into the legacy monitor");
-  assert.match(view, /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} serverSeen=\{serverSeen\} \/>/);
+  assert.match(view, /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} \/>/);
   assert.match(read("apps/mobile/src/learningPanels.tsx"), /parseStudySchedule\(studySchedule\) \?\? undefined/);
 });

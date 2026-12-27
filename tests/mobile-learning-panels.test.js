@@ -20,7 +20,7 @@ test("the study timeline is sorted, marks the next verdict and counts days", () 
 
 test("a verdict time in the past without a server result says so instead of claiming progress", () => {
   const rows = m.buildStudyTimeline(Date.parse("2026-11-01T00:00:00Z"));
-  assert.match(rows[0].status, /판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요/);
+  assert.match(rows[0].status, /판정 시점이 지났어요 · 결과를 아직 받지 못했어요/);
   assert.equal(rows[0].tone, "ATTENTION");
   assert.equal(rows[1].next, true);
 });
@@ -91,7 +91,7 @@ test("a server PASS is a paper-only candidate and never reads as live or authori
 });
 
 test("no object, or a malformed one, after the verdict time says the server has not sent it and never claims pass/fail", () => {
-  const waiting = "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요";
+  const waiting = "판정 시점이 지났어요 · 결과를 아직 받지 못했어요";
   const bads = [undefined, null, [], "HOLDOUT_PASS", { ...study, status: "WAITING_DATA" }, { ...study, studyId: "OTHER" }, { ...study, schemaVersion: 2 }, { ...study, eligible: -1 }, { ...study, eligible: 1.5 }, { ...study, eligible: "180" }, { ...study, discoveryPass: "yes" }, { ...study, extra: 1 }, { ...study, resultFileMtimeMs: "x" }];
   for (const bad of bads) {
     const r = row(bad);
@@ -115,7 +115,7 @@ test("other studies are not touched by the result object", () => {
 test("the result is wired from the heartbeat, with no raw colour in the model and CRLF-safe source reads", () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, "..", p), "utf8").replace(/\r\n/g, "\n");
   assert.match(read("apps/mobile/App.tsx"), /orderBookStudy=\{snapshot\?\.operations\.heartbeat\?\.orderBookStudy \?\? null\}/);
-  assert.match(read("apps/mobile/src/learningView.tsx"), /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} serverSeen=\{serverSeen\} \/>/);
+  assert.match(read("apps/mobile/src/learningView.tsx"), /<StudyTimeline nowMs=\{Date\.now\(\)\} orderBookStudy=\{orderBookStudy\} studySchedule=\{studySchedule\} \/>/);
   assert.doesNotMatch(read("apps/mobile/src/learningPanelsModel.ts"), /#[0-9a-fA-F]{3,8}\b/);
 });
 
@@ -173,8 +173,8 @@ test("the second order-book study has its own row that follows only its own resu
   const afterEnd = Date.parse("2026-11-18T09:00:00Z");
   const withResult = rows(second, afterEnd);
   assert.equal(find(withResult, "호가2").status, "합격 · 앞으로 모의로만 검증할 후보예요 (실전 아님) · 대상 시장 120개");
-  assert.equal(find(withResult, "호가").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", "the first study's row never shows the second study's result");
-  assert.equal(find(rows(study, afterEnd), "호가2").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", "the second row never shows the first study's result");
+  assert.equal(find(withResult, "호가").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요", "the first study's row never shows the second study's result");
+  assert.equal(find(rows(study, afterEnd), "호가2").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요", "the second row never shows the first study's result");
 });
 
 test("the third order-book study has its own row (verdict 2026-12-10 11:00 KST) that follows only its own result", () => {
@@ -185,12 +185,12 @@ test("the third order-book study has its own row (verdict 2026-12-10 11:00 KST) 
   assert.match(find(rows(undefined, Date.parse("2026-11-26T09:00:00Z")), "호가3").status, /^설계 고정됨 · \d+일 남음$/);
   const afterEnd = Date.parse("2026-12-10T09:00:00Z");
   assert.equal(find(rows(third, afterEnd), "호가3").status.startsWith("판정 시점이 지났는데"), false, "its own result is shown");
-  assert.equal(find(rows(second, afterEnd), "호가3").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", "the third row never shows the second study's result");
-  assert.equal(find(rows(third, afterEnd), "호가2").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", "the second row never shows the third study's result");
+  assert.equal(find(rows(second, afterEnd), "호가3").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요", "the third row never shows the second study's result");
+  assert.equal(find(rows(third, afterEnd), "호가2").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요", "the second row never shows the third study's result");
 });
 
 test("a result of the second order-book study is never shown on the first study's row", () => {
   const second = { ...study, studyId: "ML_ORDERBOOK_60M_20261111", status: "HOLDOUT_PASS" };
   const r = row(second);
-  assert.equal(r.status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요");
+  assert.equal(r.status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요");
 });

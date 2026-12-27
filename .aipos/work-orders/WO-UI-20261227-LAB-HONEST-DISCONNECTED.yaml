@@ -11,11 +11,11 @@ evidence:
   hypothesis:
     - none
 scope:
-  - apps/mobile/App.tsx, learningScreenModel.ts, learningPanelsModel.ts, learningPanels.tsx, learningView.tsx, fieldHeader.tsx, paperLearningMonitorView.tsx, new fieldWords.ts
+  - apps/mobile/App.tsx, learningScreenModel.ts, learningPanelsModel.ts, fieldHeader.tsx, paperLearningMonitorView.tsx, new fieldWords.ts
   - tests that pinned the replaced text, and new tests
 change:
   - phone-only records and an empty projection get their own headline; a halt, an error and the collect-only pause still come first
-  - a past study says the result needs a connection when no heartbeat arrived, and that the app has no registered result when there is no source
+  - a past study says that the app has not received a result, or has none when there is no source; it claims nothing about the server, so an old snapshot cannot make it wrong
   - the connection card is one sentence and a button; state words in the read-only headers are Korean while the model codes stay
 verification:
   - tsc root and mobile, lint-mobile, eslint, mobile tests; Android frames come from the CI workflow; no device check

@@ -32,25 +32,21 @@ test("a halt or an error still comes before the phone-only notice, and so does t
   assert.equal(buildLearningScreen(state({ dataSource: "LOCAL_FALLBACK", status: "PAUSED" }), { collectOnly: true }).headline, "수집 전용이라 판단은 쉬어요");
 });
 
-test("without a server heartbeat a past study does not claim that the server sent no result, and a future one is unchanged", () => {
-  const now = Date.parse("2026-12-15T00:00:00Z");
-  const off = buildStudyTimeline(now, undefined, undefined, false), on = buildStudyTimeline(now, undefined, undefined, true);
-  for (const row of off.filter((r) => r.id.startsWith("호가"))) {
-    assert.match(row.status, /판정 시점이 지났어요 · 연결하면 결과를 확인해요/, row.id);
-    assert.doesNotMatch(row.status, /안 보냈어요|결과가 없어요/);
+test("a past study says only what the app has: the text is the same with no connection, an old snapshot or a live one", () => {
+  const now = Date.parse("2026-12-30T00:00:00Z");
+  const rows = buildStudyTimeline(now);
+  for (const row of rows) {
+    assert.equal(row.status, row.id.startsWith("호가") ? "판정 시점이 지났어요 · 결과를 아직 받지 못했어요" : "판정 시점이 지났어요 · 앱에 아직 결과가 없어요", row.id);
+    assert.doesNotMatch(row.status, /서버가|안 보냈|연결하면|확인하세요/, row.id);
   }
-  const s2 = (rows) => rows.find((r) => r.id === "S2~S4").status;
-  assert.equal(s2(off), "판정 시점이 지났어요 · 앱에 아직 결과가 없어요", "no result source: connecting would not show one");
-  assert.equal(s2(off), s2(on));
-  const s5 = (rows) => rows.find((r) => r.id === "S5").status;
-  assert.equal(s5(off), s5(on));
-  assert.match(on.find((r) => r.id === "호가").status, /서버가 결과를 아직 안 보냈어요/);
-  assert.match(on.find((r) => r.id === "S2~S4").status, /앱에 아직 결과가 없어요/);
+  // GRILL P2: the model takes no freshness or connection input, so an old heartbeat cannot change the claim.
+  assert.doesNotMatch(read("src/learningPanelsModel.ts") + read("src/learningView.tsx") + read("App.tsx"), /serverSeen/);
+  const result = { schemaVersion: 1, studyId: "ML_ORDERBOOK_60M_20261126", status: "HOLDOUT_FAIL", eligible: 3, discoveryPass: false };
+  assert.match(buildStudyTimeline(now, undefined, result).find((r) => r.id === "호가3").status, /불합격/);
 });
 
-test("the Lab screens are told whether a heartbeat arrived, and the connection card is one plain sentence and a button", () => {
+test("the connection card is one plain sentence and a button", () => {
   const app = read("App.tsx");
-  assert.equal(app.split("serverSeen={snapshot?.operations.heartbeat != null}").length, app.split("learningFunnel={snapshot?.operations.heartbeat?.learningFunnel ?? null}").length);
   const card = app.slice(app.indexOf("function DashboardConnectionRequired"), app.indexOf("export default function App()"));
   assert.match(card, /label="연결 설정 열기"/);
   assert.doesNotMatch(card, /endpoint|토큰|PAPER CONNECTION|\{reason\}/);
