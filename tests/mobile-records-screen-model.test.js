@@ -28,13 +28,14 @@ test("no LIVE entry and no English codes in titles", () => {
   }
 });
 
-test("source pin (구체B, 2026-12-14): every 기록 entry is one list row card (icon box, title, hint, drawn chevron) and keeps its more- testID and onOpen", () => {
+test("source pin (owner 2026-12-27): every 기록 entry is one plain list row (title, hint, drawn chevron; no box, no empty icon) and keeps its more- testID and onOpen", () => {
   const fs = require("node:fs"), path = require("node:path");
   const view = fs.readFileSync(path.join(__dirname, "..", "apps", "mobile", "src", "recordsView.tsx"), "utf8").replace(/\r\n/g, "\n");
   assert.doesNotMatch(view, /records-tiles|tileCell|minHeight: 112/, "the 2x2 tiles are gone");
   assert.equal((view.match(/testID=\{`more-\$\{item\.destination\}`\}/g) ?? []).length, 1, "one row for every entry");
   assert.equal((view.match(/onPress=\{\(\) => onOpen\(item\.destination\)\}/g) ?? []).length, 1);
-  assert.match(view, /<View style=\{styles\.iconBox\}><View style=\{styles\.node\} \/><\/View>/);
+  assert.doesNotMatch(view, /iconBox|GlassEdge/);
+  assert.match(view, /  row: \{[^\n]*minHeight: 60/, "touch height above 48");
   assert.match(view, /<View style=\{styles\.chevron\} \/>/);
 });
 
