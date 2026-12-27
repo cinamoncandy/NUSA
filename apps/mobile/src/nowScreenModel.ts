@@ -25,6 +25,10 @@ export interface NowScreenInput {
   readonly fillCount: number | null;
   /** The server is healthy and has no order path (COLLECT_ONLY): "all normal" would hide that orders are off. */
   readonly collectOnly?: boolean;
+  /** A PAPER fill the server reported in the last minutes; it is said first while the state is healthy. */
+  readonly recentFill?: { readonly headline: string; readonly sub: string } | null;
+  /** Market events counted by the server since it started; "시세를 모으고 있어요" is said only when some really arrived. */
+  readonly marketEventCount?: number | null;
 }
 
 export interface NowScreenModel {
@@ -43,6 +47,8 @@ export interface NowScreenModel {
 
 const PAPER_ONLY_SUB = "모의투자만 하고 있어요 · 실거래 잠김";
 const COLLECT_ONLY_HEADLINE = "주문 없이 지켜보는 중이에요";
+const COLLECTING_HEADLINE = "시세를 모으고 있어요";
+const COLLECTING_SUB = "수집 전용이라 주문은 하지 않아요";
 const COLLECT_ONLY_COUNT_NOTE = "수집 전용이라 0건이 정상이에요";
 // The safety facts (collect-only, orders off, live locked) already sit in the top band and the status chip; this line says what is happening instead of repeating them.
 const COLLECT_ONLY_SUB = "연구는 데이터를 모으는 중이에요";
@@ -70,14 +76,18 @@ export function buildNowScreen(input: NowScreenInput): NowScreenModel {
   const healthy = !stale && (input.phase === "CONNECTED" || input.phase === "ATTENTION");
   const tone: CalmTone = input.phase === "HALTED" ? "LOSS" : healthy ? "NORMAL" : "ATTENTION";
   const reconnecting = stale && input.reconnecting === true;
+  const fill = healthy ? input.recentFill ?? null : null;
+  const collecting = input.marketEventCount != null && input.marketEventCount > 0;
   const headline = reconnecting ? "다시 연결하는 중이에요"
     : stale ? "최근 값을 보여주고 있어요"
-    : input.phase === "CONNECTED" && input.collectOnly === true ? COLLECT_ONLY_HEADLINE
+    : fill != null ? fill.headline
+    : input.phase === "CONNECTED" && input.collectOnly === true ? (collecting ? COLLECTING_HEADLINE : COLLECT_ONLY_HEADLINE)
     : input.phase === "CONNECTED" ? "모두 정상이에요"
     : input.phaseHeadline.replace(/\n/g, " ");
   const sub = reconnecting ? `${input.staleLabel} · 곧 새 값으로 바뀌어요`
     : stale ? `${input.staleLabel} · 연결되면 자동으로 바뀌어요`
-    : input.phase === "CONNECTED" && input.collectOnly === true ? COLLECT_ONLY_SUB
+    : fill != null ? fill.sub
+    : input.phase === "CONNECTED" && input.collectOnly === true ? (collecting ? COLLECTING_SUB : COLLECT_ONLY_SUB)
     : input.phase === "CONNECTED" ? PAPER_ONLY_SUB
     : input.phaseDetail;
   const unverified = stale || !healthy && input.phase !== "HALTED";
