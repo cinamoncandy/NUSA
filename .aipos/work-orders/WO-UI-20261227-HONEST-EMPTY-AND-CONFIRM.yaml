@@ -21,6 +21,7 @@ change:
   - screen audit items 4, 5, 7, 8, 9 and 10, plain cause and Korean time for server errors, Korean labels on monitor screens, tabs read aloud as shown, 48 dp gate dots, readable header labels, safety line announced; item 6 (the always unknown 기회 tile) is not changed because the owner chose the three tiles on 2026-12-23
   - independent review P2 fixed; the PAPER header says the fill state is unknown when the server sent no account event
   - automatic independent review at head e2829dca fixed; an empty server event list reads unknown on the performance screen, and the real account and replay screens show the plain cause and Korean state words
+  - automatic independent review at head d86891aa fixed; fees and turnover need an account or a fill event, and the performance screen without events reads unknown by default
 verification:
   - tsc root and mobile, lint-mobile, all mobile tests, validate-aipos-yaml; no device check
 prediction:

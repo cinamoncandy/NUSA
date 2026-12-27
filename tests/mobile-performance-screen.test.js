@@ -12,6 +12,8 @@ new Function("module", "exports", "require", compiled)(shim, shim.exports, requi
 const { buildPerformanceScreen } = shim.exports;
 
 const perf = (over = {}) => ({ realizedPnL: -40, unrealizedPnL: 11, fees: 38, turnover: 80000, completedCycles: 1200, filledCycles: 8, winRate: 0.375, expectancy: -5, maxDrawdown: 0.061, ...over });
+/** One server event that carries the account: without it every result reads as unknown. */
+const measured = [{ cycleId: "m", occurredAt: 1, account: { realizedPnL: 0 } }];
 
 test("performance is shown only for a server-sourced projection", () => {
   const off = buildPerformanceScreen(perf(), false);
@@ -20,27 +22,27 @@ test("performance is shown only for a server-sourced projection", () => {
 });
 
 test("rows read in plain Korean with signed won and honest empties", () => {
-  const screen = buildPerformanceScreen(perf(), true);
+  const screen = buildPerformanceScreen(perf(), true, [], 0, measured);
   const row = (label) => screen.rows.find((r) => r.label === label);
   assert.equal(row("총 손익").value, "−₩29");
   assert.equal(row("총 손익").tone, "neg");
   assert.equal(row("승률").value, "38%");
   assert.equal(row("최대 낙폭").value, "−6.10%", "the drawdown is a ratio of the peak, not an amount in KRW");
   assert.equal(row("체결 사이클 / 전체").value, "8 / 1,200");
-  const empty = buildPerformanceScreen(perf({ winRate: null, expectancy: null, filledCycles: 0, maxDrawdown: 0 }), true);
+  const empty = buildPerformanceScreen(perf({ winRate: null, expectancy: null, filledCycles: 0, maxDrawdown: 0 }), true, [], 0, measured);
   assert.equal(empty.rows.find((r) => r.label === "승률").value, "아직 없음");
   assert.match(empty.headline, /이릅니다/);
 });
 
 test("the headline explains the two windows only when there is a result but no fill", () => {
-  const withPnl = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: -6925, unrealizedPnL: -7 }), true);
+  const withPnl = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: -6925, unrealizedPnL: -7 }), true, [], 0, measured);
   assert.match(withPnl.headline, /아직 체결이 없어/);
   assert.match(withPnl.headline, /계좌 누적 기준/);
-  const offsetting = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: -5, unrealizedPnL: 5 }), true);
+  const offsetting = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: -5, unrealizedPnL: 5 }), true, [], 0, measured);
   assert.match(offsetting.headline, /계좌 누적 기준/);
-  const flat = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: 0, unrealizedPnL: 0 }), true);
+  const flat = buildPerformanceScreen(perf({ filledCycles: 0, realizedPnL: 0, unrealizedPnL: 0 }), true, [], 0, measured);
   assert.doesNotMatch(flat.headline, /계좌 누적/);
-  const filled = buildPerformanceScreen(perf({ filledCycles: 8 }), true);
+  const filled = buildPerformanceScreen(perf({ filledCycles: 8 }), true, [], 0, measured);
   assert.doesNotMatch(filled.headline, /계좌 누적/);
 });
 
@@ -107,7 +109,7 @@ test("periods: bad input is ignored, a zero baseline shows no percentage, the sc
   const on = buildPerformanceScreen(perf(), true, [{ at: NOW - 2 * DAY, equity: 1_000_000 }, { at: NOW - 1000, equity: 1_000_100 }], NOW);
   assert.equal(on.periods.length, 3);
   assert.equal(on.periods[0].value, "+₩100 (+0.01%)");
-  assert.equal(buildPerformanceScreen(perf(), true).periods.length, 3, "no equity points: three honest empty rows");
+  assert.equal(buildPerformanceScreen(perf(), true, [], 0, measured).periods.length, 3, "no equity points: three honest empty rows");
 });
 
 const { buildStrategyPerformance } = shim.exports;
@@ -127,6 +129,13 @@ test("strategies: realized change is credited to the strategy of the later cycle
   assert.equal(byLabel["전략 RSI"].tone, "neg");
   assert.equal(byLabel["전략 미지정"].value, "실현 ₩0 · 체결 0회 · 수수료 ₩0");
   assert.equal(byLabel["전략 미지정"].tone, "neutral");
+});
+
+test("strategies: a realized change or a fill nobody measured reads unknown, never 0", () => {
+  const value = (events) => buildStrategyPerformance(events)[0].value;
+  assert.equal(value([{ cycleId: "a", occurredAt: 1, strategyId: "A" }]), "실현 알 수 없음 · 체결·수수료 알 수 없음");
+  assert.equal(value([{ cycleId: "a", occurredAt: 1, strategyId: "A", account: { realizedPnL: 50 } }]), "실현 알 수 없음 · 체결 0회 · 수수료 ₩0", "the first cycle is only the baseline");
+  assert.equal(value([{ cycleId: "a", occurredAt: 1, strategyId: "A", account: { realizedPnL: 50 } }, { cycleId: "b", occurredAt: 2, strategyId: "A", account: { realizedPnL: 50 } }]), "실현 ₩0 · 체결 0회 · 수수료 ₩0", "a measured 0 stays 0");
 });
 
 test("strategies: no events, bad rows and more than six strategies stay honest and bounded", () => {

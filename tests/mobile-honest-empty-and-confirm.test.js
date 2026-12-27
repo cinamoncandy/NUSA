@@ -25,7 +25,7 @@ test("a failed server response leaves the PAPER result unknown, and a real accou
 
 test("a 5% fall from the peak reads as 5%, not as 0 won", () => {
   const state = buildPaperLearningScreen([event("a", 1_000, 100), event("b", 2_000, 95)], "RUNNING");
-  const row = buildPerformanceScreen(state.performance, true).rows.find((r) => r.label === "최대 낙폭");
+  const row = buildPerformanceScreen(state.performance, true, [], 2_000, state.timeline).rows.find((r) => r.label === "최대 낙폭");
   assert.equal(row.value, "−5.00%");
   assert.equal(row.tone, "neg");
 });
@@ -100,9 +100,22 @@ test("settings routes reset, reject and suspend through the question", () => {
 
 test("an empty server event list is unknown too, not a measured 0 (automatic independent review P1)", () => {
   const zero = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 0, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
-  const screen = buildPerformanceScreen(zero, true, [], 2_000, []);
-  for (const label of ["총 손익", "실현 손익", "평가 손익", "최대 낙폭", "수수료", "거래 대금", "체결 사이클 / 전체"]) assert.equal(screen.rows.find((r) => r.label === label).value, "알 수 없음", label);
-  assert.doesNotMatch(screen.headline, /체결이 없어/);
+  for (const screen of [buildPerformanceScreen(zero, true, [], 2_000, []), buildPerformanceScreen(zero, true)]) {
+    for (const label of ["총 손익", "실현 손익", "평가 손익", "최대 낙폭", "수수료", "거래 대금", "체결 사이클 / 전체"]) assert.equal(screen.rows.find((r) => r.label === label).value, "알 수 없음", label);
+    assert.doesNotMatch(screen.headline, /체결이 없어/);
+  }
+});
+
+test("fees and turnover are known only from an account or a fill, the same on both screens (automatic independent review P1)", () => {
+  const base = { id: "d", cycleId: "d", market: "KRW-BTC", occurredAt: 1_000, stage: "DECISION", status: "SKIP" };
+  const fill = { ...base, id: "f", stage: "FILL", status: "PASS", fill: { side: "BUY", quantity: 2, price: 100, fee: 3 } };
+  const read = (events) => {
+    const state = buildPaperLearningScreen(events, "RUNNING"), rows = buildPerformanceScreen(state.performance, true, [], 2_000, state.timeline).rows, known = knownPaperPerformance(state);
+    return [known.fees, known.turnover, rows.find((r) => r.label === "수수료").value, rows.find((r) => r.label === "거래 대금").value];
+  };
+  assert.deepEqual(read([base]), [null, null, "알 수 없음", "알 수 없음"], "only a decision: nothing measured the fees");
+  assert.deepEqual(read([base, fill]), [3, 200, "₩3", "₩200"]);
+  assert.deepEqual(read([event("a", 1_000, 100)]), [0, 0, "₩0", "₩0"], "an account without a fill is a real 0");
 });
 
 test("the real account and replay screens put the plain cause first and read their state in Korean (automatic independent review P1)", () => {

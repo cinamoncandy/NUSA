@@ -7,12 +7,13 @@ export type KnownPaperPerformance = { readonly [K in keyof PaperLearningPerforma
 
 /**
  * `performance` starts every sum at 0, so with no account event it reads as "손익 0" although nothing was measured. Profit, drawdown
- * and cycle counts are only derived from account events; fees and turnover only from events that were received at all.
+ * and cycle counts are only derived from account events; fees and turnover only from fills, so without an account or a
+ * fill event (for example only market or decision events) they are unknown too.
  */
 export function knownPaperPerformance(state: Pick<PaperLearningScreenState, "performance" | "latestAccount" | "timeline">): KnownPaperPerformance {
   const p = state.performance;
   const account = state.latestAccount != null;
-  const events = account || state.timeline.length > 0;
+  const trades = account || state.timeline.some((event) => event.fill != null);
   return Object.freeze({
     realizedPnL: account ? p.realizedPnL : null,
     unrealizedPnL: account ? p.unrealizedPnL : null,
@@ -21,7 +22,7 @@ export function knownPaperPerformance(state: Pick<PaperLearningScreenState, "per
     filledCycles: account ? p.filledCycles : null,
     winRate: p.winRate,
     expectancy: p.expectancy,
-    fees: events ? p.fees : null,
-    turnover: events ? p.turnover : null,
+    fees: trades ? p.fees : null,
+    turnover: trades ? p.turnover : null,
   });
 }
