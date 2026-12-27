@@ -97,9 +97,10 @@ export function buildStudyTimeline(nowMs: number, studies: ReadonlyArray<Registe
       const markets = result == null ? "" : ` · 대상 시장 ${result.eligible}개`;
       if (result?.status === "HOLDOUT_PASS") return Object.freeze({ id: s.id, name: s.name, dateLabel, status: `합격 · 앞으로 모의로만 검증할 후보예요 (실전 아님)${markets}`, tone: "ORDER" as const, next: i === nextIndex });
       if (result?.status === "HOLDOUT_FAIL") return Object.freeze({ id: s.id, name: s.name, dateLabel, status: `불합격 · 그대로 기록해요${markets}`, tone: "ATTENTION" as const, next: i === nextIndex });
-      return Object.freeze({ id: s.id, name: s.name, dateLabel, status: "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요", tone: "ATTENTION" as const, next: i === nextIndex });
+      // True with no connection, with an old snapshot and with a live one: it says what this app has, not what the server did.
+      return Object.freeze({ id: s.id, name: s.name, dateLabel, status: "판정 시점이 지났어요 · 결과를 아직 받지 못했어요", tone: "ATTENTION" as const, next: i === nextIndex });
     }
-    const status = past ? "판정 시점이 지났어요 · 결과를 확인하세요" : `${s.frozen ? "설계 고정됨" : "결과 대기"} · ${left}일 남음`;
+    const status = past ? "판정 시점이 지났어요 · 앱에 아직 결과가 없어요" : `${s.frozen ? "설계 고정됨" : "결과 대기"} · ${left}일 남음`;
     return Object.freeze({ id: s.id, name: s.name, dateLabel, status, tone: past ? "ATTENTION" as const : s.frozen ? "MUTED" as const : "ATTENTION" as const, next: i === nextIndex });
   }));
 }
