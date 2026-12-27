@@ -80,7 +80,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
 
   // Nothing came from the server and this device has no PAPER record: one notice says why, and the cards that could only repeat "알 수 없음" are left out.
   // Any snapshot at all (snapshot != null), also an unavailable or unreadable one, keeps every card and its own reason.
-  const nothingKnown = summaryUnknown && snapshot == null && !paperSnapshotAvailable && positions === undefined && riskSummary === undefined;
+  const nothingKnown = summaryUnknown && snapshot == null && !paperSnapshotAvailable && positions == null && riskSummary == null;
 
   return <ScrollView style={{ backgroundColor: "transparent" }} contentContainerStyle={[styles.content, { maxWidth: tablet ? 1080 : 720 }]} refreshControl={<RefreshControl tintColor={theme.colors.primary} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false} testID="portfolio-screen">
     <AuthorityRail detail="PAPER 서버 관측 · 읽기 전용 · LIVE 없음" status={usingLocalPaper ? "이 기기 모의투자" : accountAvailable ? "서버 연결됨" : error ? "응답 확인 불가" : "값 확인 불가"} tone={hasVisiblePortfolio ? "success" : "warning"} testID="portfolio-authority-rail" />

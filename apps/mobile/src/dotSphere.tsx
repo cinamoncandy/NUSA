@@ -41,17 +41,18 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   const [frame, setFrame] = useState(0);
   const [kick, setKick] = useState(0);
   const [chip, setChip] = useState<number | null>(null);
-  // When the dots began to gather (ms); null when there is nothing to play. Until the OS answers about motion they wait on the water, so the finished
-  // sphere never flashes first.
+  // When the dots began to gather (ms); null when there is nothing to play. Until the OS answers about motion for the first time nothing is drawn, so
+  // neither the finished sphere nor the dots on the water flash. Later mounts know the last answer: with motion reduced they are finished at once.
   const gatherFrom = useRef<number | null>(null);
   // False on a remount within a minute: gatherFrom is null then, and null draws the finished sphere, so a cut-off entrance never stays on the water.
-  const waiting = useRef(alive && gatherDue(lastGatherAt, Date.now()));
+  const waiting = useRef(alive && !motionReduced && reducedMotion !== true && gatherDue(lastGatherAt, Date.now()));
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => setActive(s === "active"));
     return () => sub.remove();
   }, []);
   useEffect(() => {
+    if (reducedMotion != null) motionReduced = reducedMotion;
     if (!waiting.current || reducedMotion == null) return;
     waiting.current = false;
     if (!moving) { setFrame((n) => n + 1); return; }
@@ -106,15 +107,16 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     const cx = size / 2, cy = size / 2, S = size * 0.33, Rs = apparentRadius(S);
     const tickState = ticks.current.map((t) => ({ t, p: tickPhase(t, now) })).filter((x) => x.p != null);
     const fillState = fills.current.map((f) => ({ f, p: fillPhase(f, now) })).filter((x) => x.p != null);
-    const since = waiting.current ? 0 : moving && gatherFrom.current != null ? (now - gatherFrom.current) / 1000 : null;
-    const entering = gathering(since), body = entering ? gatherBody(since!) : 1;
-    // The breathing grows in after the dots have settled, so nothing jumps.
+    const unanswered = waiting.current;
+    const since = moving && gatherFrom.current != null ? (now - gatherFrom.current) / 1000 : null;
+    const entering = gathering(since), body = unanswered ? 0 : entering ? gatherBody(since!) : 1;
+    // The breathing and the hourly relief grow in after the dots have settled, so nothing jumps.
     const calm = since == null ? 1 : Math.max(0, Math.min(1, (since - GATHER_S) / 0.9));
     const mist: { x: number; y: number }[] = [];
     // Front dots are drawn in DOT_SHADE_STEPS batches, brighter and larger where the light falls (구체B refinement, owner 2026-12-21).
     const groups: { x: number; y: number }[][] = Array.from({ length: DOT_SHADE_STEPS }, () => []);
     const lit: { x: number; y: number; r: number; a: number; c: string }[] = [];
-    DOTS.forEach((d, i) => {
+    if (!unanswered) DOTS.forEach((d, i) => {
       const sector = relief == null ? -1 : sectorOf(d);
       const hOrder = relief == null ? 0 : relief.order[sector] ?? 0, hDecision = relief == null ? 0 : relief.decision[sector] ?? 0;
       const rise = Math.max(hOrder, hDecision);
@@ -124,7 +126,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
         if (g < 1 && p.z < 0) { if (g < 0.92) mist.push({ x: p.x, y: p.y }); } else if (p.z >= 0) { if (g < 0.35) mist.push({ x: p.x, y: p.y }); else groups[shadeStep(dotShade(p).brightness)]!.push({ x: p.x, y: p.y }); }
         return;
       }
-      let by = 0.16 * rise;
+      let by = 0.16 * rise * calm;
       if (alive && animate) {
         by += swell(d, seconds) * calm;
         for (const { t, p } of tickState) if (p!.kind === "ring") by += tickPush(d, t.target, p!.t * TICK_RING_S);
@@ -180,7 +182,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} opacity={scene.body}><RadialGradient c={vec(scene.cx - scene.Rs * 0.28, scene.cy - scene.Rs * 0.32)} r={scene.Rs * 1.25} colors={["rgba(34,46,60,0.55)", "rgba(8,12,18,0)", "rgba(120,160,200,0.10)"]} positions={[0, 0.6, 1]} /></Circle>
       <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={(live ? 0.22 : 0.12) * scene.body} />
       <Path path={dial.long} style="stroke" strokeCap="round" strokeWidth={0.9} color={spherePalette.white} opacity={(live ? 0.42 : 0.2) * scene.body} />
-      {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4)} />)}
+      {dial.hot.map((h, i) => <Path key={`h${i}`} path={h.path} style="stroke" strokeCap="round" strokeWidth={1.5} color={spherePalette.lime} opacity={h.hot * (live ? 1 : 0.4) * scene.body} />)}
       {scene.mist.length === 0 ? null : <Points points={scene.mist} mode="points" style="stroke" strokeCap="round" strokeWidth={1.3} color={spherePalette.dotFront} opacity={0.4} />}
       {scene.groups.map((pts, g) => pts.length === 0 ? null : <Points key={`g${g}`} points={pts} mode="points" style="stroke" strokeCap="round" strokeWidth={DOT_SHADE_WIDTH[g]!} color={spherePalette.dotFront} opacity={(live ? DOT_SHADE_OPACITY[g]! * (animate ? 0.88 + 0.12 * twinkle(g, scene.seconds) : 1) : DOT_SHADE_OPACITY[g]! * 0.85)} />)}
       {scene.lit.map((d, i) => <Circle key={`l${i}`} cx={d.x} cy={d.y} r={d.r} color={d.c} opacity={d.a} />)}
@@ -207,6 +209,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
 
 /** When the big sphere last gathered (ms), kept while the app runs so changing tabs does not play it every time. */
 let lastGatherAt: number | null = null;
+/** The last answer the OS gave about reduced motion, so a new mount does not have to wait for it again. */
+let motionReduced = false;
 
 /** Length of the fill haptic tap (ms). */
 export const FILL_HAPTIC_MS = 30;

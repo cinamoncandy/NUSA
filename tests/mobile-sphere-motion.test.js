@@ -66,11 +66,12 @@ function mount(t, props) {
   const show = (extra = {}) => act(() => { const e = React.createElement(mod.exports.DotSphere, { ...base, ...extra }); if (view) view.update(e); else view = create(e); });
   const run = (ms) => { for (let at = 0; at < ms; at += 40) act(() => { t.mock.timers.tick(40); ts0 += 40; const now = [...queue.values()]; queue = new Map(); for (const fn of now) fn(ts0); }); };
   const dots = () => view.root.findAll((n) => n.type === "Points").flatMap((n) => n.props.points);
+  const all = () => [...dots(), ...view.root.findAll((n) => n.type === "Circle" && n.props.r < 4).map((n) => ({ x: n.props.cx, y: n.props.cy }))];
   const lowest = () => Math.min(...dots().map((p) => p.y));
   show();
   const remount = () => { act(() => view.unmount()); view = undefined; queue = new Map(); show(); };
   const app = (state) => act(() => { for (const fn of appListeners) fn(state); });
-  return { remount, app, show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
+  return { all, remount, app, show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
 }
 
 test("without live data only the entrance moves: it ends as the still sphere and asks for no more frames", (t) => {
@@ -86,10 +87,16 @@ test("without live data only the entrance moves: it ends as the still sphere and
 
 test("reduce-motion, an unanswered motion setting and the small spheres", (t) => {
   const v = mount(t, { reducedMotion: null });
-  assert.ok(v.lowest() > C, "waits on the water until the OS answers");
+  assert.equal(v.dots().length, 0, "nothing is drawn until the OS answers");
   v.show({ reducedMotion: true });
   assert.ok(v.lowest() < C - S * 0.9, "the finished sphere at once");
   assert.equal(v.pending(), 0);
+  // The next opening knows the answer (automatic independent review): never the water, not even for a frame, however much later it is.
+  for (const later of [1_000, 90_000]) { t.mock.timers.tick(later); v.remount(); assert.ok(v.lowest() < C - S * 0.9, "finished in the first frame while the OS is asked again"); assert.equal(v.pending(), 0); }
+  // Motion allowed again: the entrance is back the time after.
+  v.show({ reducedMotion: false }); assert.equal(v.pending(), 0);
+  v.remount(); assert.equal(v.dots().length, 0);
+  v.show({ reducedMotion: false }); v.run(200); assert.ok(v.pending() > 0);
   v.unmount();
 });
 
@@ -106,6 +113,16 @@ test("an entrance that is cut off ends as the finished sphere, never on the wate
   v.run(600); v.app("background"); assert.equal(v.pending(), 0, "no frame while the app is away");
   t.mock.timers.tick(5_000); v.app("active");
   assert.ok(v.lowest() < C - S * 0.9, "back from the background: finished");
+  v.unmount();
+});
+
+test("the hourly relief grows in after the dots have settled, so nothing jumps", (t) => {
+  const relief = { decision: new Array(24).fill(1), order: new Array(24).fill(0) };
+  const v = mount(t, { live: true, relief });
+  const top = () => Math.min(...v.all().map((p) => p.y));
+  v.run(m.GATHER_S * 1000 + 40); const settled = top();
+  v.run(80); assert.ok(Math.abs(top() - settled) < 4, `${top()} ${settled}`);
+  v.run(1200); assert.ok(settled - top() > 8, "then it rises to its full height");
   v.unmount();
 });
 
