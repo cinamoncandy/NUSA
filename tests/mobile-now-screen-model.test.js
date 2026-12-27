@@ -100,18 +100,17 @@ test("the zero note appears only for a healthy live COLLECT_ONLY server that rea
   assert.equal(buildNowScreen({ ...zero, phase: "ATTENTION", phaseHeadline: "H", phaseDetail: "D" }).countNote, null, "an attention state never gets the calm explanation");
 });
 
-test("source pin (구체B, 2026-12-13): 지금 is banner (attention only) -> sphere -> stage line; the old headline, 판단·오늘 number and note are gone", () => {
+test("source pin (owner 2026-12-27): 지금 is one statement, then the original sphere, then the stage row; the market board is in the detail", () => {
   const inst = fs.readFileSync(path.join(SRC, "instrumentNow.tsx"), "utf8");
   assert.doesNotMatch(inst, /<InstrumentHero|<Odometer|styles\.countWrap|styles\.ledger/);
-  assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a banner only when something needs attention");
-  assert.ok(inst.indexOf('testID="now-banner"') < inst.indexOf("<DotSphere "), "banner, then the sphere");
-  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("{board}"), "sphere before the board body");
-  assert.match(inst, /width=\{Math\.min\(width, SPHERE_MAX\)\}/, "sphere capped so it fits above the tab bar");
-  assert.match(inst, /const SPHERE_MAX = 340;/);
+  assert.match(inst, /const attention = dim \|\| tone !== "NORMAL";/, "a state that needs attention colours the statement");
+  assert.ok(inst.indexOf("styles.statement") < inst.indexOf("<DotSphere "), "statement, then the sphere");
+  assert.ok(inst.indexOf("<DotSphere ") < inst.indexOf("<StageRow "), "the stage row is below the sphere");
   assert.doesNotMatch(inst, /"LIVE"/, "no pink LIVE word next to a 'LIVE locked' band");
   const view = fs.readFileSync(path.join(SRC, "nowView.tsx"), "utf8");
   assert.match(view, /const stageLine = blocked \|\| heartbeat == null \? buildStageLine\(\{\}\) : buildStageLine\(\{ eventCount: heartbeat\.eventCount, decisionCount: heartbeat\.decisionCount, orderCount: heartbeat\.paperOrderCount, fillCount: heartbeat\.paperFillCount \}\);/);
-  assert.match(view, /board=\{board\}/);
+  assert.match(view, /stages=\{stageLine\.stages\}/);
+  assert.ok(view.indexOf('testID="now-board"') > view.indexOf('testID="now-detail"'), "the market numbers are in the folded detail");
 });
 
 test("while the app re-proves its session after resume, saved values say 다시 연결하는 중 instead of a stale warning", () => {

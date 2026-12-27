@@ -6,26 +6,21 @@ import { fieldFonts } from "./fieldFonts";
 import type { RiskGateModel } from "./riskGateModel";
 import type { DecisionTerrainModel } from "./decisionTerrainModel";
 import { HourDial } from "./hourDial";
-import { Heartbeat, Odometer, Panel, SectionLabel, instrumentType, useReducedMotion } from "./instrumentKit";
+import { Heartbeat, Odometer, Panel, SectionLabel, useReducedMotion } from "./instrumentKit";
 
-// Now-screen block while the consecutive-loss limit holds new buys (redesign 2026-10-20, owner-chosen 계기판 design): a big
-// "새 매수 멈춤", today's decisions rolling up over a heartbeat, a schematic rail where signals run to the risk gate and stop (the
-// order side stays dashed and empty), a tap-to-explain ledger and the streak cells. Presentation of server counters only; an
-// unknown counter is left out, never drawn as 0. Every loop stops when the OS reduce-motion setting is on.
+// Where the flow stopped, in the folded detail of 지금 while the consecutive-loss limit holds new buys (the statement, the sphere and the stage
+// line above it are the same as in every other state, owner 2026-12-27): today's hours, a schematic rail where signals run to the risk gate and
+// stop (the order side stays dashed and empty), a tap-to-explain ledger and the streak cells. Presentation of server counters only; an unknown
+// counter is left out, never drawn as 0. Every loop stops when the OS reduce-motion setting is on.
 const RAIL_HEIGHT = 118;
 const NODES = [0.04, 0.37, 0.71, 0.96] as const;
 const PULSES = 6;
 const CYCLE_MS = 1100;
 
-export function RiskGateFlow({ gate, lossText = null, windowNote = null, terrain = null }: {
+export function RiskGateFlow({ gate, windowNote = null, terrain = null }: {
   readonly gate: RiskGateModel;
   /** The main motion graphic: today's decision ridgeline with the lines from the stop time on in amber. Without it the heartbeat trace stands in. */
   readonly terrain?: DecisionTerrainModel | null;
-  /** Today's decision count, so new decisions drop needles on the terrain. */
-  /** Ignored since UI v8 (the hour ring shows counts per hour); kept so callers need not change. */
-  readonly decisionCount?: number | null;
-  /** The server's loss-limit sentence (buildLossLimitLine). */
-  readonly lossText?: string | null;
   /** Shown when the buy counters started after a mid-day server restart (partialWindowNote). */
   readonly windowNote?: string | null;
 }) {
@@ -40,17 +35,10 @@ export function RiskGateFlow({ gate, lossText = null, windowNote = null, terrain
   ].filter((r): r is NonNullable<typeof r> => r != null);
 
   return <View style={styles.wrap} testID="now-risk-gate" onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width) - 40)}>
-    <Text style={[fieldFonts.mono, instrumentType.index]}>01 / 지금</Text>
-    <View accessible accessibilityRole="header" accessibilityLabel={`새 매수 멈춤. ${lossText ?? gate.detail}`} style={styles.hero}>
-      <Text style={instrumentType.heroLine}>새 매수</Text>
-      <Text style={[instrumentType.heroLine, { color: calmColors.attention }]}>멈춤</Text>
-    </View>
-    <Text style={instrumentType.sub} accessibilityElementsHidden importantForAccessibility="no">{lossText ?? gate.detail}</Text>
-
     <View style={styles.section}>
       <SectionLabel left="판단 · 도는 중" right="오늘" />
       {terrain == null ? <Heartbeat width={width} reducedMotion={reducedMotion} /> : width > 0 ? <HourDial model={terrain} size={Math.min(width, 260)} live reducedMotion={reducedMotion} testID="risk-gate-hour-dial" /> : null}
-      <Odometer value={gate.decisions} size={84} reducedMotion={reducedMotion} />
+      <Odometer value={gate.decisions} size={48} reducedMotion={reducedMotion} />
     </View>
 
     <View style={styles.section}>
@@ -79,7 +67,7 @@ export function RiskGateFlow({ gate, lossText = null, windowNote = null, terrain
         <View style={styles.cells}>{Array.from({ length: gate.streak.max }, (_, i) => <StreakCell key={i} index={i} filled={i < gate.streak!.count} reducedMotion={reducedMotion} />)}</View>
         <View style={styles.streakRow}>
           <Text style={styles.streakText}>{`${gate.streak.count} / ${gate.streak.max} · 자정에 초기화`}</Text>
-          <Text style={[fieldFonts.monoMedium, styles.hold]}>HOLD</Text>
+          <Text style={styles.hold}>매수 멈춤</Text>
         </View>
       </Panel>
     </View>}
@@ -204,7 +192,6 @@ function StreakCell({ index, filled, reducedMotion }: { readonly index: number; 
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 20, paddingTop: 12 },
-  hero: { marginTop: 14 },
   section: { marginTop: 26 },
   railPanel: { paddingHorizontal: 0, paddingVertical: 0 },
   line: { position: "absolute", top: 57, height: 1.5, backgroundColor: calmColors.muted, opacity: 0.45 },
@@ -247,5 +234,5 @@ const styles = StyleSheet.create({
   cellOn: { backgroundColor: calmColors.attention },
   streakRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 10 },
   streakText: { color: calmColors.muted, fontSize: readableFont(13) },
-  hold: { color: calmColors.attention, fontSize: readableFont(12), letterSpacing: 1 },
+  hold: { color: calmColors.attention, fontSize: readableFont(13), fontWeight: "600" },
 });

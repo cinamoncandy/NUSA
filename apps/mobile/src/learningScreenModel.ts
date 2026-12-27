@@ -66,16 +66,22 @@ export function buildLearningScreen(state: PaperLearningScreenState, options: Le
   // COLLECT_ONLY has no order path, so the loop is paused by design: neutral wording and colour, never an alarm. A halt, an error
   // or a risk block still wins, and missing data is still shown as missing.
   const collectOnlyPause = connected && options.collectOnly === true && state.status === "PAUSED" && !riskBlocked && state.halt == null;
-  const tone: CalmTone = !connected ? "ATTENTION" : state.status === "HALTED" || state.status === "ERROR" ? "LOSS" : collectOnlyPause ? "NORMAL" : state.status === "PAUSED" || riskBlocked ? "ATTENTION" : "NORMAL";
+  // Records kept on this phone, or no record at all, say nothing about whether the server is running. A server halt or error still comes first.
+  const localOnly = state.dataSource === "LOCAL_FALLBACK", noRecord = state.dataSource === "PROJECTION_EMPTY";
+  const tone: CalmTone = !connected ? "ATTENTION" : state.status === "HALTED" || state.status === "ERROR" ? "LOSS" : collectOnlyPause ? "NORMAL" : localOnly || noRecord || state.status === "PAUSED" || riskBlocked ? "ATTENTION" : "NORMAL";
   const headline = !connected ? "Lab 정보를 받지 못했어요"
     : state.status === "HALTED" ? "PAPER 연계가 멈춰 있어요"
     : state.status === "ERROR" ? "PAPER 연계에 오류가 있어요"
     : collectOnlyPause ? "수집 전용이라 판단은 쉬어요"
+    : localOnly ? "이 휴대폰의 기록만 보여요"
+    : noRecord ? "아직 서버 기록이 없어요"
     : state.status === "PAUSED" ? "PAPER 연계가 잠시 쉬고 있어요"
     : "모의투자 연계가 돌고 있어요";
   const sub = !connected ? "빈 값은 결과가 없다는 뜻이 아니에요"
     : collectOnlyPause ? (noDecisionSeen(state) ? "주문이 꺼져 있어서 판단은 0건이에요 · 연구는 데이터를 모으는 중이에요" : "주문이 꺼져 있어서 지금은 판단하지 않아요 · 연구는 데이터를 모으는 중이에요")
     : state.halt != null ? "멈춘 이유는 아래 자세히 보기에 있어요"
+    : localOnly ? "서버의 모의투자 기록을 받지 못했어요. 서버가 돌고 있는지는 여기서 알 수 없어요"
+    : noRecord ? "기록이 들어오면 여기에 보여드려요"
     : state.latestEvidence?.outcome == null ? "아직 평가 결론은 없어요" : "최근 평가 결론이 있어요";
   const narrowest = riskBlocked ? `가장 좁아지는 곳: 안전 (${state.latestRisk!.reason})` : null;
   const p = knownPaperPerformance(state);

@@ -111,7 +111,7 @@ test("PAPER and LIVE headers draw the lattice sphere (design E), still and lit o
 test("PAPER body does not repeat the header status band and keeps the read-only marker", () => {
   const view = fs.readFileSync(path.join(root, "apps/mobile/src/paperLearningMonitorView.tsx"), "utf8");
   assert.doesNotMatch(view, /<AuthorityRail|<ScreenLead/);
-  assert.match(view, /testID="paper-learning-read-only-label">PAPER LEARNING · READ ONLY</);
+  assert.match(view, /testID="paper-learning-read-only-label">모의투자 학습 · 읽기 전용</);
   const os = fs.readFileSync(path.join(root, "apps/mobile/src/intelligenceOs.tsx"), "utf8");
   assert.doesNotMatch(os, /metricStrip: \{[^}]*borderRadius/);
 });
