@@ -23,7 +23,7 @@ export interface CloudRuntimeDashboardHydratorOptions {
   readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
   /** Completed 1-minute closes per market. OFT waits when unavailable; other candidate families may use ticker observations. */
   readonly paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[];
-  readonly paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => CanonicalSurgePullbackPositionContext | undefined;
+  readonly paperCandidatePositionContext?: (market: string, candidateId: string | undefined, now: number) => CanonicalSurgePullbackPositionContext | undefined;
 }
 
 const DEFAULT_MAX_PAPER_ALLOCATION = 0.1;
@@ -45,7 +45,7 @@ export class CloudRuntimeDashboardHydrator {
   private readonly maxPaperAllocation: number;
   private readonly paperCandidateBindingProvider?: PaperCandidateBindingProvider;
   private paperCandidateMinuteCloses?: (market: string, now: number) => readonly (readonly [number, number])[] | undefined;
-  private paperCandidatePositionContext?: (market: string, candidateId: string, now: number) => CanonicalSurgePullbackPositionContext | undefined;
+  private paperCandidatePositionContext?: (market: string, candidateId: string | undefined, now: number) => CanonicalSurgePullbackPositionContext | undefined;
 
   public constructor(options: CloudRuntimeDashboardHydratorOptions = {}) {
     this.now = options.now ?? (() => Date.now());
@@ -59,7 +59,7 @@ export class CloudRuntimeDashboardHydrator {
   }
 
   public setPaperCandidatePositionContextProvider(
-    read: (market: string, candidateId: string, now: number) => CanonicalSurgePullbackPositionContext | undefined,
+    read: (market: string, candidateId: string | undefined, now: number) => CanonicalSurgePullbackPositionContext | undefined,
   ): void {
     this.paperCandidatePositionContext = read;
   }
@@ -107,17 +107,23 @@ export class CloudRuntimeDashboardHydrator {
           now,
           observations: [...globalObservations, ...marketGroups.get(market)!]
         }).fused;
-        if (marketIntelligence.signals.length === 0) continue;
         const currentAllocation = clampUnit(previous?.portfolio.allocations
           .filter((allocation) => allocation.symbol === market && allocation.instrument === "SPOT")
           .reduce((sum, allocation) => sum + allocation.share, 0) ?? 0);
-        const paperCandidateBinding = this.paperCandidateBindingProvider?.read(market, now);
+        const activePaperCandidateBinding = this.paperCandidateBindingProvider?.read(market, now);
         let positionContext: CanonicalSurgePullbackPositionContext | undefined;
         try {
-          positionContext = paperCandidateBinding == null
-            ? undefined
-            : this.paperCandidatePositionContext?.(market, paperCandidateBinding.candidateId, now);
+          positionContext = this.paperCandidatePositionContext?.(market, activePaperCandidateBinding?.candidateId, now);
         } catch { positionContext = undefined; }
+        // An open OFT position stays governed by the entry-time binding from the canonical
+        // account/fill restore, even when the active challenger is absent or has changed.
+        const pinnedOpenOftBinding = positionContext?.status === "OPEN" &&
+          positionContext.entryBinding.candidateStrategy?.familyId === SURGE_PULLBACK_FAMILY_ID
+          ? positionContext.entryBinding
+          : undefined;
+        const paperCandidateBinding = pinnedOpenOftBinding ?? activePaperCandidateBinding;
+        const hasOpenOftPosition = pinnedOpenOftBinding != null;
+        if (marketIntelligence.signals.length === 0 && !hasOpenOftPosition) continue;
         const minuteCloseTuples = this.paperCandidateMinuteCloses?.(market, now);
         let completedMinuteBars: readonly CompletedPaperMinuteClose[] | undefined;
         if (minuteCloseTuples != null) {
@@ -142,7 +148,11 @@ export class CloudRuntimeDashboardHydrator {
         const decision = decideCio({
           symbol: market,
           now,
-          signals: marketIntelligence.signals,
+          // CIO requires at least one signal. A neutral, non-authoritative input lets only the
+          // canonical pinned OFT exit decision proceed when no intelligence signal is available.
+          signals: marketIntelligence.signals.length > 0 ? marketIntelligence.signals : [Object.freeze({
+            source: "RISK" as const, score: 0, confidence: 0, observedAt: now, reason: "OFT_POSITION_MANAGEMENT_ONLY",
+          })],
           currentAllocation,
           maxAllocation: Math.max(this.maxPaperAllocation, currentAllocation),
           maxLeverage: 1,

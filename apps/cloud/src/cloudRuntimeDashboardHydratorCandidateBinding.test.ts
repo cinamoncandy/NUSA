@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 import { CloudRuntimeDashboardHydrator } from "./cloudRuntimeDashboardHydrator";
 import { InMemoryCloudDashboardStateProvider } from "./cloudDashboardStateProvider";
 import type { PaperCandidateExecutionBinding } from "./cioDecisionEngine";
-import type { SurgePullbackSignalEvidenceDraftV1 } from "./paperSurgePullbackContract";
+import {
+  bindSurgePullbackSignalEvidence,
+  evaluatePaperSurgePullbackCandidate,
+  readSurgePullbackPositionContext,
+  type SurgePullbackSignalEvidenceDraftV1,
+} from "./paperSurgePullbackContract";
+import type { PaperAccountState, PaperFillRecord } from "./paperTradingExecutionLoop";
 
 const HASH = "a".repeat(64);
 const principal = Object.freeze({ userId: "operator", scopes: Object.freeze(["dashboard:read"]) });
@@ -134,6 +140,64 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     const decision = provider.read(principal)?.decisions[0]?.paperCandidateStrategyDecision;
     assert.equal(decision?.action, "WAIT");
     assert.equal(decision?.reason, "POSITION_CONTEXT_UNVERIFIABLE:ACCOUNT_LEDGER_QUANTITY_MISMATCH");
+  });
+
+  it("uses the pinned OFT position binding to evaluate an exit without a current challenger or intelligence signal", () => {
+    const entryBinding = binding({ candidateStrategy: Object.freeze({
+      candidateId: "challenger-immutable-v9", familyId: "surge-pullback-buy", lineageId: "surge-pullback-v1",
+      specificationHash: HASH, codeSha: "b".repeat(40), costModelVersion: "cost-v1",
+      parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+    }) });
+    const bars = Object.freeze([[60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103]] as const);
+    const signal = evaluatePaperSurgePullbackCandidate({ spec: entryBinding.candidateStrategy!, market: "KRW-BTC", now: 600_000,
+      bars: bars.map(([observedAt, close]) => ({ minuteStartAt: observedAt, closeAvailableAt: observedAt + 60_000, close })), positionContext: { status: "FLAT" } });
+    assert.equal(signal.action, "BUY");
+    const boundSignal = bindSurgePullbackSignalEvidence(signal.surgePullbackSignalEvidence!, entryBinding, 600_000);
+    const intentFingerprintSha256 = "c".repeat(64);
+    const fill = Object.freeze({
+      id: "entry-fill", orderId: "entry-order", market: "KRW-BTC", side: "BUY" as const,
+      quantity: 1, price: 103, fee: 0.1, filledAt: 600_000,
+      executionIntent: Object.freeze({
+        intentFingerprintSha256, candidateId: entryBinding.candidateId,
+        candidateBindingFingerprintSha256: entryBinding.bindingFingerprintSha256,
+        candidateStrategyFamilyId: "surge-pullback-buy", candidateStrategySpecificationHash: HASH,
+        candidateCostModelVersion: "cost-v1", market: "KRW-BTC", side: "BUY", decisionDecidedAt: 600_000,
+        surgePullbackSignalEvidence: boundSignal,
+      }) as unknown as PaperFillRecord["executionIntent"],
+      candidateProvenance: Object.freeze({ schemaVersion: 1 as const, source: "CIO_DECISION_BINDING" as const, decisionAt: 600_000, binding: entryBinding }),
+    }) as PaperFillRecord;
+    const positionContext = readSurgePullbackPositionContext({
+      version: 1, initialCapital: 10_000, cash: 9_896.9, equity: 9_997.9, realizedPnL: 0, unrealizedPnL: -2.1,
+      positions: [{ market: "KRW-BTC", quantity: 1, averageEntryPrice: 103.1, realizedPnL: 0, unrealizedPnL: -2.1, markPrice: 101 }],
+      orders: [{ id: "entry-order", idempotencyKey: `paper-intent:${intentFingerprintSha256}`, market: "KRW-BTC", side: "BUY", quantity: 1,
+        price: 103, fee: 0.1, status: "FILLED", createdAt: 600_000, filledAt: 600_000 }],
+      fills: [fill], processedIdempotencyKeys: [`paper-intent:${intentFingerprintSha256}`], updatedAt: 600_000,
+    } as PaperAccountState, "KRW-BTC", 780_000);
+    assert.equal(positionContext.status, "OPEN");
+    if (positionContext.status !== "OPEN") return;
+    assert.equal(positionContext.entryBinding.bindingFingerprintSha256, entryBinding.bindingFingerprintSha256);
+    const provider = new InMemoryCloudDashboardStateProvider({
+      mode: "PAPER",
+      portfolio: { allocations: [{ symbol: "KRW-BTC", instrument: "SPOT", share: 0.1 }], deployedCapital: 100, cashCapital: 900, reservedCapital: 0 },
+    } as never);
+    let contextReads = 0;
+    const hydrator = new CloudRuntimeDashboardHydrator({ now: () => 780_000 });
+    hydrator.setPaperCandidateMinuteCloseProvider(() => [[660_000, positionContext.entryEvidence.support - 1]]);
+    hydrator.setPaperCandidatePositionContextProvider((market, candidateId, now) => {
+      contextReads += 1;
+      assert.equal(market, "KRW-BTC");
+      assert.equal(candidateId, undefined);
+      assert.equal(now, 780_000);
+      return positionContext;
+    });
+    hydrator.hydrate(provider, [Object.freeze({ ...observation, sentiment: 0, confidence: 0.1, observedAt: 770_000, expiresAt: 790_000 })]);
+
+    const state = provider.read(principal);
+    assert.equal(contextReads, 1);
+    assert.equal(state?.decisions[0]?.symbol, "KRW-BTC");
+    assert.equal(state?.decisions[0]?.action, "SELL");
+    assert.equal(state?.decisions[0]?.paperCandidateBinding?.candidateId, entryBinding.candidateId);
+    assert.equal(state?.decisions[0]?.paperCandidateStrategyDecision?.action, "SELL");
   });
 
   it("keeps ordinary champion PAPER decisions unbound when no challenger is active", () => {

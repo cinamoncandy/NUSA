@@ -157,7 +157,7 @@ export function effectiveRunMode(env: NodeJS.ProcessEnv): CloudEffectiveRunMode 
 }
 export interface CloudRuntimeDashboardHydratorLike {
   hydrate(provider: CloudDashboardStateProvider, observations?: readonly IntelligenceObservation[]): void;
-  setPaperCandidatePositionContextProvider?: (read: (market: string, candidateId: string, now: number) => import("./paperSurgePullbackContract").SurgePullbackPositionContext | undefined) => void;
+  setPaperCandidatePositionContextProvider?: (read: (market: string, candidateId: string | undefined, now: number) => import("./paperSurgePullbackContract").SurgePullbackPositionContext | undefined) => void;
   setPaperCandidateMinuteCloseProvider?: (read: (market: string, now: number) => readonly (readonly [number, number])[] | undefined) => void;
 }
 export interface CloudRuntimeMarketDataClientLike { subscribe(markets: readonly string[]): void; start(): void; stop(): void; }
