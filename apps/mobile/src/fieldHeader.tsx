@@ -5,6 +5,7 @@ import { fieldMotion, fieldPalette, labelFont } from "./designSystem";
 import type { FieldSubsystem, FieldTone } from "./intelligenceFieldModel";
 import { LatticeSphere } from "./latticeSphere";
 import { fieldHeaderPose, type FieldHeaderModel } from "./fieldScreensModel";
+import { fieldWord } from "./fieldWords";
 
 /**
  * Compact header band for secondary tabs: the lattice sphere (design E, the same figure as the HOME tab), drawn still and lit or grey by the tab's
@@ -54,11 +55,11 @@ export function FieldHeader({ model, testID }: Readonly<{ model: FieldHeaderMode
   const tone = TONE[model.tone];
   const sealed = model.eyebrow === "LIVE" && model.statusWord === "SEALED";
   const onLayout = (event: LayoutChangeEvent) => setWidth(Math.round(event.nativeEvent.layout.width));
-  return <View style={styles.shell} testID={testID} accessibilityRole="summary" accessibilityLabel={`${model.eyebrow} ${model.statusWord}. ${model.headline.replace("\n", " ")}. ${model.detail}`}>
+  return <View style={styles.shell} testID={testID} accessibilityRole="summary" accessibilityLabel={`${fieldWord(model.eyebrow)} ${fieldWord(model.statusWord)}. ${model.headline.replace("\n", " ")}. ${model.detail}`}>
     <View style={styles.statusRow}>
-      <Text style={styles.eyebrow}>{model.eyebrow}</Text>
+      <Text style={styles.eyebrow}>{fieldWord(model.eyebrow)}</Text>
       <View style={[styles.dot, { backgroundColor: tone }]} />
-      <Text style={[styles.status, { color: tone }]} testID={`${testID}-status`}>{model.statusWord}</Text>
+      <Text style={[styles.status, { color: tone }]} testID={`${testID}-status`}>{fieldWord(model.statusWord)}</Text>
     </View>
     <View style={styles.field} onLayout={onLayout}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: presence, transform: [{ scale: spread }] }]}>
@@ -89,6 +90,6 @@ const styles = StyleSheet.create({
   detail: { color: fieldPalette.muted, fontSize: 13, lineHeight: 19, marginTop: 6 },
   facts: { flexDirection: "row", marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: fieldPalette.dim, paddingTop: 10 },
   fact: { flex: 1, gap: 2 },
-  factLabel: { color: fieldPalette.dim, fontSize: labelFont(9), letterSpacing: 1.6, ...fieldFonts.mono },
+  factLabel: { color: fieldPalette.muted, fontSize: labelFont(9), letterSpacing: 1.6, ...fieldFonts.mono },
   factValue: { color: fieldPalette.label, fontSize: 13, fontVariant: ["tabular-nums"], ...fieldFonts.mono },
 });

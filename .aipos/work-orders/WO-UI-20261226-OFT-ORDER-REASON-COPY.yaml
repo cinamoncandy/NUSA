@@ -1,0 +1,27 @@
+schema_version: 1
+id: WO-UI-20261226-OFT-ORDER-REASON-COPY
+title: "Plain Korean text for the OFT execution gate codes in the existing PAPER order reason model"
+status: READY_FOR_REVIEW
+owner_request: OFT PAPER 상태와 매매 근거를 사용자가 오해 없이 확인하도록 개선 (코드 문구 추가부터)
+evidence:
+  measured:
+    - the BLOCKED codes PAPER_SURGE_PULLBACK_* are returned by surgePullbackExecutionFailure through this.blocked, so the app receives BLOCKED:<code> (rechecked 2026-12-27 KST after both drafts moved - all 8 codes are in 3725 head d1d8e737 and 3738 head 4566c926)
+    - an old or malformed quote is not reported as ORDERBOOK_INVALID; the gate passes through the order-book codes that already exist on main (STALE_QUOTE and others), which had no text
+    - the existing model shows an unlisted code verbatim and never guesses a reason
+  open:
+    - none for this file; the seven PAPER_EXECUTION_INTENT_OFT codes got their text in merged PR 3747
+  hypothesis:
+    - the code names may change before 3725 and 3738 merge; the draft PR notes this and the unknown code rule keeps a renamed code safe
+scope:
+  - apps/mobile/src/paperOrderReason.ts eight OFT entries and six order-book entries already on main
+  - tests/paper-order-reason.test.js three tests
+change:
+  - adds text (cause and when a new check is possible) and category for the eight OFT execution gate codes; evidence gaps are INSUFFICIENT_EVIDENCE, limits are EXECUTION_BLOCKED; adds text for the six main order-book codes and stops the ORDERBOOK_INVALID text from claiming the quote was old; no contract, Risk, order or strategy code changed
+  - independent review P2 fixed; no text promises a new check any more, each says a check is possible when the next decision runs, and ORDERBOOK_INVALID (unexpected error) points to the server owner instead of a new quote
+verification:
+  - node --test tests/paper-order-reason.test.js tests/paper-funnel-counters.test.js, tsc mobile, lint-mobile, validate-aipos-yaml; the text of each code was compared with the gate in draft PRs 3725 and 3738 (all 8 in both)
+prediction:
+  - a blocked OFT order shows why in plain Korean once 3725 and 3738 produce these codes; until then nothing changes on screen
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation text only, no new screen or data, no gate or threshold change

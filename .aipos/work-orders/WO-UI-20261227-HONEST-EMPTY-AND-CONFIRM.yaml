@@ -1,0 +1,31 @@
+schema_version: 1
+id: WO-UI-20261227-HONEST-EMPTY-AND-CONFIRM
+title: "Mobile: no measured zero without data, a question before destructive actions, honest hints for empty screens"
+status: READY_FOR_REVIEW
+owner_request: 화면 점검 목록 1~3번을 고쳐 Draft PR로 올린다
+evidence:
+  measured:
+    - with an UNAVAILABLE server the PAPER screen state has no account event but performance is all 0, and the monitor showed it as profit and drawdown 0
+    - buildPerformance returns maxDrawdown as a ratio while the performance screen printed it as rounded KRW, so a 5 percent fall read as 0 won
+    - settings reset and operator reject and suspend ran on the first press
+    - strategies, risk, system status and help open without content
+  hypothesis:
+    - none
+scope:
+  - apps/mobile/src display models and views listed in the pull request, one new display helper and one new confirm component
+  - tests for the above
+change:
+  - values without an account event read 알 수 없음; drawdown on the performance screen is a percentage
+  - reset, reject and suspend ask first; cancel does nothing
+  - four records entries say they are not ready
+  - screen audit items 4, 5, 7, 8, 9 and 10, plain cause and Korean time for server errors, Korean labels on monitor screens, tabs read aloud as shown, 48 dp gate dots, readable header labels, safety line announced; item 6 (the always unknown 기회 tile) is not changed because the owner chose the three tiles on 2026-12-23
+  - independent review P2 fixed; the PAPER header says the fill state is unknown when the server sent no account event
+  - automatic independent review at head e2829dca fixed; an empty server event list reads unknown on the performance screen, and the real account and replay screens show the plain cause and Korean state words
+  - automatic independent review at head d86891aa fixed; fees and turnover need an account or a fill event, and the performance screen without events reads unknown by default
+verification:
+  - tsc root and mobile, lint-mobile, all mobile tests, validate-aipos-yaml; no device check
+prediction:
+  - a failed server response no longer looks like a measured zero result
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change

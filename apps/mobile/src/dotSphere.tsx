@@ -12,7 +12,7 @@ const DOTS = fibonacciDots();
  * advances (a lime dot lands, a ring spreads, nearby dots light), and a fill effect when the PAPER fill count rises (mint, strong).
  * No event, no effect. Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere" }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere", epoch, showChip = true }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
@@ -21,6 +21,10 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   readonly width: number;
   readonly reducedMotion: boolean | null;
   readonly testID?: string;
+  /** Shared starting time (ms), so something drawn over the sphere can turn with it. */
+  readonly epoch?: number;
+  /** False where the screen itself says "체결 n건". */
+  readonly showChip?: boolean;
 }) {
   const size = Math.max(0, Math.min(width, 360));
   const moving = reducedMotion === false;
@@ -29,7 +33,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   const fills = useRef<readonly FillFx[]>([]);
   const previousMarket = useRef<number | null>(lastMarketEventAt);
   const previousFill = useRef<number | null>(fillCount);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(epoch ?? Date.now());
   const [frame, setFrame] = useState(0);
   const [kick, setKick] = useState(0);
   const [chip, setChip] = useState<number | null>(null);
@@ -157,7 +161,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
         <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} style="stroke" strokeWidth={1.8}><SweepGradient c={vec(scene.cx, scene.cy)} colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.95)", "rgba(255,255,255,0)", "rgba(150,200,255,0)", "rgba(150,200,255,0.5)", "rgba(150,200,255,0)", "rgba(255,255,255,0)"]} positions={[0, 0.05, 0.22, 0.6, 0.67, 0.76, 1]} /></Circle>
       </Group>
     </Canvas>
-    {chip == null ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
+    {chip == null || !showChip ? null : <View style={styles.chip} pointerEvents="none" testID="now-fill-chip" accessibilityRole="text" accessibilityLabel={`체결 ${chip}건`}>
       <View style={styles.chipDot} /><Text style={styles.chipText}>체결 {chip.toLocaleString("ko-KR")}건</Text>
     </View>}
   </View>;

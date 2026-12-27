@@ -19,7 +19,7 @@ test("the funnel hero and the tab hint use the new name too", () => {
 
 test("the new headlines still fit the hero at 320 px", () => {
   const m = require("../dist/apps/mobile/src/learningScreenModel.js");
-  for (const t of ["PAPER 연계가 멈춰 있어요", "PAPER 연계에 오류가 있어요", "PAPER 연계가 잠시 쉬고 있어요", "모의투자 연계가 돌고 있어요", "Lab 정보를 받지 못했어요"]) {
+  for (const t of ["PAPER 연계가 멈춰 있어요", "PAPER 연계에 오류가 있어요", "PAPER 연계가 잠시 쉬고 있어요", "모의투자 연계가 돌고 있어요", "이 휴대폰의 기록만 보여요", "아직 서버 기록이 없어요", "Lab 정보를 받지 못했어요"]) {
     assert.ok(m.heroFontSize(m.splitHeroLines(t), 320) >= 36, t);
   }
 });

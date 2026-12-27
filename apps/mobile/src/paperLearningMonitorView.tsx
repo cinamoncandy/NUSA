@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { EquityChart } from "./equityChart";
 import { buildEquitySeries } from "./performanceModel";
+import { knownPaperPerformance, UNKNOWN_VALUE } from "./paperPerformanceKnown";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { NusaButton } from "./components";
 import { FieldHeader } from "./fieldHeader";
+import { fieldWord } from "./fieldWords";
 import { buildPaperFieldHeader, paperRiskWord, paperSourceWord } from "./fieldScreensModel";
 import { useTheme } from "./ThemeProvider";
 import type { PaperLearningScreenState, PaperLearningUiEvent } from "./paperLearningScreen";
@@ -120,8 +122,11 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
   const latestOrderEvent = useMemo(() => state.timeline.find((event) => event.stage === "ORDER_INTENT") ?? null, [state.timeline]);
   const latestTerminalEvent = useMemo(() => state.timeline.find((event) => event.stage === "HALT" || event.stage === "ERROR" || event.stage === "IDEMPOTENCY") ?? null, [state.timeline]);
   const sourceMessage = useMemo(() => dataSourceMessage(state), [state]);
-  const totalPnl = state.latestAccount == null ? state.performance.realizedPnL + state.performance.unrealizedPnL : state.latestAccount.realizedPnL + state.latestAccount.unrealizedPnL;
-  const pnlTone: IntelligenceTone = totalPnl > 0 ? "success" : totalPnl < 0 ? "danger" : "neutral";
+  // Without an account event nothing was measured: show "알 수 없음", never the calculator's starting 0.
+  const known = knownPaperPerformance(state);
+  const totalPnl = state.latestAccount == null ? null : state.latestAccount.realizedPnL + state.latestAccount.unrealizedPnL;
+  const pnlTone: IntelligenceTone = totalPnl == null || totalPnl === 0 ? "neutral" : totalPnl > 0 ? "success" : "danger";
+  const pnlColor = (value: number | null): string => value == null ? theme.colors.textMuted : value >= 0 ? theme.colors.success : theme.colors.danger;
   const learningLabel = state.latestEvidence?.outcome == null ? "대기" : learningOutcomeLabel[state.latestEvidence.outcome] ?? state.latestEvidence.outcome;
   const learningTone: IntelligenceTone = state.latestEvidence?.outcome === "PROMOTE" ? "success" : state.latestEvidence?.outcome === "REJECT" ? "danger" : "neutral";
   const sourceColor = sourceTone(state.dataSource) === "success" ? theme.colors.success : sourceTone(state.dataSource) === "warning" ? theme.colors.warning : theme.colors.danger;
@@ -135,11 +140,11 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
   >
     <View style={styles.fieldBleed}><FieldHeader model={buildPaperFieldHeader(state)} testID="paper-field-header" /></View>
     {state.dataSource === "SERVER_STREAM" ? <EquityChart points={buildEquitySeries(state.timeline, Date.now())} /> : null}
-    <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]} testID="paper-learning-read-only-label">PAPER LEARNING · READ ONLY</Text>
+    <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]} testID="paper-learning-read-only-label">모의투자 학습 · 읽기 전용</Text>
     <MetricStrip
       items={[
         { label: "자산", value: money(state.latestAccount?.equity), tone: "neutral" },
-        { label: "총 손익", value: signedMoney(totalPnl), tone: pnlTone },
+        { label: "총 손익", value: totalPnl == null ? UNKNOWN_VALUE : signedMoney(totalPnl), tone: pnlTone },
         { label: "위험", value: paperRiskWord(state.latestRisk?.status), tone: riskTone(state.latestRisk?.status) },
         { label: "학습", value: learningLabel, tone: learningTone },
       ]}
@@ -151,7 +156,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
         <Text style={[styles.eyebrow, { color: theme.colors.textMuted }]}>데이터 출처</Text>
         <Text style={[styles.sourceValue, { color: theme.colors.text }]}>{paperSourceWord(state.dataSource)}</Text>
       </View>
-      <View style={[styles.sourcePill, { borderColor: sourceColor }]}><Text style={[styles.sourcePillText, { color: sourceColor }]}>{state.dataSource === "SERVER_STREAM" ? "SERVER" : state.dataSource === "LOCAL_FALLBACK" ? "LOCAL" : "CHECK"}</Text></View>
+      <View style={[styles.sourcePill, { borderColor: sourceColor }]}><Text style={[styles.sourcePillText, { color: sourceColor }]}>{state.dataSource === "SERVER_STREAM" || state.dataSource === "LOCAL_FALLBACK" ? fieldWord(state.dataSource) : "확인 필요"}</Text></View>
     </View>
     {state.halt == null ? null : <StateNotice
       title={state.halt.title}
@@ -213,14 +218,14 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
 
     <IntelligenceSection title="누적 PAPER 성과" kicker="RESULT" tone={pnlTone} testID="paper-learning-performance">
       <View style={styles.performanceGrid}>
-        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("REALIZED")}</Text><Text style={[styles.performanceValue, { color: state.performance.realizedPnL >= 0 ? theme.colors.success : theme.colors.danger }]}>{signedMoney(state.performance.realizedPnL)}</Text></View>
-        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("UNREALIZED")}</Text><Text style={[styles.performanceValue, { color: state.performance.unrealizedPnL >= 0 ? theme.colors.success : theme.colors.danger }]}>{signedMoney(state.performance.unrealizedPnL)}</Text></View>
+        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("REALIZED")}</Text><Text style={[styles.performanceValue, { color: pnlColor(known.realizedPnL) }]}>{known.realizedPnL == null ? UNKNOWN_VALUE : signedMoney(known.realizedPnL)}</Text></View>
+        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("UNREALIZED")}</Text><Text style={[styles.performanceValue, { color: pnlColor(known.unrealizedPnL) }]}>{known.unrealizedPnL == null ? UNKNOWN_VALUE : signedMoney(known.unrealizedPnL)}</Text></View>
         <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("WIN RATE")}</Text><Text style={[styles.performanceValue, { color: theme.colors.text }]}>{state.performance.winRate == null ? "—" : `${formatNumber(state.performance.winRate * 100, 1)}%`}</Text></View>
-        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("MAX DD")}</Text><Text style={[styles.performanceValue, { color: theme.colors.text }]}>{`${formatNumber(state.performance.maxDrawdown * 100, 2)}%`}</Text></View>
+        <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("MAX DD")}</Text><Text style={[styles.performanceValue, { color: theme.colors.text }]}>{known.maxDrawdown == null ? UNKNOWN_VALUE : `${formatNumber(known.maxDrawdown * 100, 2)}%`}</Text></View>
       </View>
-      <FactRow label={monitorLabel("CYCLES / FILLED")} value={`${state.performance.completedCycles} / ${state.performance.filledCycles}`} />
-      <FactRow label={monitorLabel("FEES")} value={money(state.performance.fees)} />
-      <FactRow label={monitorLabel("TURNOVER")} value={formatNumber(state.performance.turnover)} />
+      <FactRow label={monitorLabel("CYCLES / FILLED")} value={known.completedCycles == null || known.filledCycles == null ? UNKNOWN_VALUE : `${known.completedCycles} / ${known.filledCycles}`} />
+      <FactRow label={monitorLabel("FEES")} value={known.fees == null ? UNKNOWN_VALUE : money(known.fees)} />
+      <FactRow label={monitorLabel("TURNOVER")} value={known.turnover == null ? UNKNOWN_VALUE : formatNumber(known.turnover)} />
       <FactRow label={monitorLabel("EXPECTANCY")} value={formatNumber(state.performance.expectancy)} />
       <Text style={[styles.disclaimer, { color: theme.colors.textMuted }]}>PAPER 성과는 실제 LIVE 성과를 보장하지 않습니다.</Text>
     </IntelligenceSection>

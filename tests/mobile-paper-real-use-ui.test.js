@@ -90,7 +90,7 @@ test("primary mobile workspaces remain intentionally bounded and supervision-fir
 
   assert.match(paper, /PaperLearningMonitorView/);
   assert.match(paperMonitor, /contentContainerStyle=\{styles\.content\}/);
-  assert.match(paperMonitor, /PAPER LEARNING · READ ONLY/);
+  assert.match(paperMonitor, /모의투자 학습 · 읽기 전용/);
   assert.doesNotMatch(paper, /productionMutationAllowed: true/);
 
   assert.match(home, /useWindowDimensions/);

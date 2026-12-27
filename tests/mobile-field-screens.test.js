@@ -11,11 +11,12 @@ const compiled = ts.transpileModule(fs.readFileSync(sourcePath, "utf8"), {
   fileName: sourcePath,
 }).outputText;
 const shim = { exports: {} };
-new Function("module", "exports", "require", compiled)(shim, shim.exports, require);
+const compiledRequire = (id) => id === "./paperPerformanceKnown" ? require("../dist/apps/mobile/src/paperPerformanceKnown.js") : require(id);
+new Function("module", "exports", "require", compiled)(shim, shim.exports, compiledRequire);
 const { buildPaperFieldHeader, buildLiveFieldHeader, fieldHeaderPose } = shim.exports;
 
 const perf = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 12, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
-const paper = (overrides = {}) => ({ status: "RUNNING", dataSource: "SERVER_STREAM", performance: perf, ...overrides });
+const paper = (overrides = {}) => ({ status: "RUNNING", dataSource: "SERVER_STREAM", performance: perf, latestAccount: { equity: 1, cash: 1, realizedPnL: 0, unrealizedPnL: 0 }, timeline: [], ...overrides });
 const safety = { killSwitchActive: false, staleMarketData: false, reconciliationMismatch: false, exchangeError: false, abnormalBalanceDrift: false, riskBudgetBreached: false, strategyInvalidated: false, latencyOrSlippageBreached: false };
 const live = (overrides = {}) => ({ status: "NOT_READY", blockers: ["a", "b"], liveAuthority: "NONE", runtimeSafety: safety, ...overrides });
 
@@ -27,8 +28,25 @@ test("PAPER header fails closed and never reads green without a verified source"
   const idle = buildPaperFieldHeader(paper());
   assert.match(idle.headline, /체결이 없습니다/);
   assert.equal(idle.facts.find((f) => f.label === "체결 사이클").value, "0");
+  const unmeasured = buildPaperFieldHeader(paper({ dataSource: "UNAVAILABLE", latestAccount: null }));
+  for (const label of ["사이클", "체결 사이클"]) assert.equal(unmeasured.facts.find((f) => f.label === label).value, "알 수 없음", "no account event: not a measured 0");
   for (const source of ["PROJECTION_ABSENT", "PROJECTION_EMPTY", "LOCAL_FALLBACK"]) assert.equal(buildPaperFieldHeader(paper({ dataSource: source })).tone, "amber");
   assert.equal(buildPaperFieldHeader(paper({ performance: { ...perf, filledCycles: 3 } })).headline, "PAPER 실행 중");
+});
+
+test("a server stream without an account event never claims fills, no fills or progressing cycles (independent review P2)", () => {
+  const { buildPaperLearningScreen } = require("../dist/apps/mobile/src/paperLearningScreen.js");
+  const event = { id: "a", cycleId: "a", market: "KRW-BTC", occurredAt: 1_000, stage: "PNL", status: "PASS" };
+  const real = buildPaperLearningScreen([event], "RUNNING", "SERVER_STREAM");
+  assert.equal(real.latestAccount ?? null, null);
+  assert.ok(real.timeline.length > 0);
+  for (const state of [real, paper({ latestAccount: null, timeline: [event] }), paper({ latestAccount: null, performance: { ...perf, filledCycles: 3 } })]) {
+    const header = buildPaperFieldHeader(state);
+    assert.doesNotMatch(`${header.headline} ${header.detail}`, /체결이 없|체결이 있었던|진행되지만|실행 중|\d/);
+    assert.match(header.headline, /알 수 없습니다/);
+    assert.notEqual(header.tone, "green");
+    for (const label of ["사이클", "체결 사이클"]) assert.equal(header.facts.find((f) => f.label === label).value, "알 수 없음");
+  }
 });
 
 test("LIVE header is always SEALED or HALTED and never claims LIVE is active", () => {
@@ -108,7 +126,7 @@ test("PAPER and LIVE headers draw the lattice sphere (design E), still and lit o
 test("PAPER body does not repeat the header status band and keeps the read-only marker", () => {
   const view = fs.readFileSync(path.join(root, "apps/mobile/src/paperLearningMonitorView.tsx"), "utf8");
   assert.doesNotMatch(view, /<AuthorityRail|<ScreenLead/);
-  assert.match(view, /testID="paper-learning-read-only-label">PAPER LEARNING · READ ONLY</);
+  assert.match(view, /testID="paper-learning-read-only-label">모의투자 학습 · 읽기 전용</);
   const os = fs.readFileSync(path.join(root, "apps/mobile/src/intelligenceOs.tsx"), "utf8");
   assert.doesNotMatch(os, /metricStrip: \{[^}]*borderRadius/);
 });

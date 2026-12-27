@@ -1,65 +1,101 @@
-import React, { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { HeartbeatPulse } from "./heartbeatPulse";
-import { Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
+import React, { useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
+import { WaterRipple } from "./waterRipple";
+import { DecisionLinks } from "./decisionLinks";
+import { DecodedText } from "./decodeText";
+import { NowPill, PILL_COLOR } from "./nowPill";
+import { usePillEvent } from "./usePillEvent";
+import { useForeground } from "./useForeground";
+import { useFreshCounts } from "./useFreshCounts";
+import type { PillCounts } from "./nowPillModel";
+import type { PaperOrderReasonCategory } from "./paperOrderReason";
 import type { ReliefSectors } from "./dotSphereModel";
+import { stageNodes, stagePeriod, type Stage, type StageNode } from "./stageLineModel";
+import { splitHeroLines } from "./learningScreenModel";
 import { aiIslandPalette } from "./designSystem";
 import { calmColors, calmToneColor, type CalmTone } from "./uiKitModel";
-import { fieldFonts } from "./fieldFonts";
-import { readableFont, latticePalette, calmPalette } from "./designSystem";
-import type { Sparkline, SparklineSet } from "./sparklineModel";
+import { readableFont, latticePalette, wavePalette } from "./designSystem";
+import type { Sparkline } from "./sparklineModel";
 
 interface Props {
-  /** Last-12-hour mini lines for 판단 / 주문 / 체결. Null draws none. */
-  readonly sparklines?: SparklineSet | null;
   readonly tone: CalmTone;
   readonly headline: string;
   readonly sub: string | null;
   readonly dim: boolean;
-  readonly decisionCount: number | null;
-  /** Today's PAPER order count; each rise throws sparks off the core. */
-  readonly orderCount: number | null;
-  /** Today's PAPER fill count; each rise makes the wave lock into one line. */
-  readonly fillCount?: number | null;
-  /** One calm line under the number (why zero is normal). Null draws nothing. */
-  readonly countNote?: string | null;
-  readonly stats: readonly { readonly label: string; readonly value: string; readonly tone: CalmTone }[];
-  /** Server-reported time of its last heartbeat (ms). The scan line sweeps when this advances. */
-  readonly lastHeartbeatAt?: number | null;
-  /** Server-reported time of the last market event (ms). The 시세 mark flashes when this advances. */
-  readonly lastMarketEventAt?: number | null;
-  /** The stat block, key numbers, chart and list of the "시장 전체" board, drawn under the sphere inside the same plate. Null draws only the sphere. */
-  readonly board?: React.ReactNode;
-  /** Hourly counts lifted off the sphere (reference image); null lifts nothing. */
+  /** Server values are present and current; false keeps the sphere still and grey. */
+  readonly live: boolean;
+  /** The server's PAPER fill count; each real rise plays the mint effect. */
+  readonly fillCount: number | null;
+  /** Server-reported time of the last market event (ms); each advance lands one dot. */
+  readonly lastMarketEventAt: number | null;
+  /** Hourly counts lifted off the sphere; null lifts nothing. */
   readonly relief?: ReliefSectors | null;
+  readonly stages: readonly Stage[];
+  /** The server's own counts since it started; a real rise makes the pill grow. */
+  readonly counts: PillCounts;
+  /** When the server made these values (ms), or null. */
+  readonly snapshotAt: number | null;
+  /** What the last decision came to, as the server reported it. */
+  readonly outcome?: PaperOrderReasonCategory | null;
+  /** The one thing the person can do about this state (연결 설정 열기), right under the statement. Null draws nothing. */
+  readonly action?: { readonly label: string; readonly onPress: () => void } | null;
 }
 
-/** "지금" instrument view for every state without the risk gate: hero line, the decision odometer (number first, above the fold), the dot sphere (구체B), the stage line (big market number and 시세 → 판단 → 주문 → 체결). Presentation only. */
-export function InstrumentNow({ sparklines = null, tone, headline, sub, dim, decisionCount, orderCount, fillCount = null, countNote = null, stats, lastHeartbeatAt = null, lastMarketEventAt = null, board = null, relief = null }: Props) {
+/**
+ * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere over still water, then one pill with the counts
+ * that grows when a decision, an order or a fill really happened (owner choice "가"). Presentation only.
+ */
+export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, counts, snapshotAt, outcome = null, action = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const live = !dim && decisionCount != null;
-  // 구체B (owner 2026-12-13, "왜 이 디자인이 되지 않느냐"): the sphere leads the screen, then the big market number and the stage line. When everything is
-  // fine the old headline, the 판단·오늘 odometer and the sparkline are gone (the stage line already says 판단 0 · 막힘); only a state that needs
-  // attention (stale, connecting, halted) gets one quiet banner above the sphere.
+  const epoch = useRef(Date.now()).current;
+  const shown = live && !dim;
+  // A count that rose while the app was away is not something that happens now, for the pill, the water and the sphere alike.
+  const foreground = useForeground();
+  const fresh = useFreshCounts(shown && foreground, snapshotAt);
+  const event = usePillEvent(fresh, counts, outcome);
   const attention = dim || tone !== "NORMAL";
+  const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
   return <View testID="now-hero">
-    {attention ? <View style={[styles.banner, { borderColor: calmToneColor(tone) }]} testID="now-banner" accessible accessibilityLabel={`${headline}. ${sub ?? ""}`}>
-      <View style={styles.bannerHead}><View style={[styles.bannerDot, { backgroundColor: calmToneColor(tone) }]} /><Text style={[styles.bannerTitle, { color: calmToneColor(tone) }]}>{headline}</Text></View>
-      {sub ? <Text style={styles.bannerSub}>{sub}</Text> : null}
-    </View> : null}
-    {/* The "시장 전체" board of the final design: one plate holding the title, the sphere, the stat block and the market numbers. */}
-    <View style={styles.board} testID="now-board">
-      <Text style={styles.boardTitle} accessibilityRole="header" testID="now-board-title">시장 전체</Text>
-      <View style={styles.panelWrap} onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
-        {width > 0 ? <DotSphere live={live} lastMarketEventAt={lastMarketEventAt} fillCount={live ? fillCount : null} relief={live ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
-        {width > 0 && live ? <HeartbeatPulse lastHeartbeatAt={lastHeartbeatAt} lastMarketEventAt={lastMarketEventAt} width={width} reducedMotion={reduced} /> : null}
-      </View>
-      {board == null ? null : <View style={[styles.boardBody, dim ? styles.dim : null]}>{board}</View>}
+    <View style={styles.statement} accessible accessibilityRole="header" accessibilityLabel={`모의투자. ${headline}. ${sub ?? ""}`} testID={attention ? "now-banner" : "now-statement"}>
+      <Text style={styles.kicker}>모의투자</Text>
+      {splitHeroLines(headline).map((line, i) => <DecodedText key={i} text={line} reducedMotion={reduced} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} />)}
+      {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
+    {action == null ? null : <Pressable accessibilityRole="button" onPress={action.onPress} style={({ pressed }) => [styles.action, pressed ? styles.dim : null]} testID="now-setup">
+      <Text style={styles.actionText}>{action.label}</Text>
+    </Pressable>}
+    <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
+      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
+    </View>
+    <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;
 }
+
+/** The four counted stages on one line, in the folded detail. The line is lit only between stages that both really have a count. */
+export function StageRow({ stages, dim }: { readonly stages: readonly Stage[]; readonly dim: boolean }) {
+  const nodes: readonly StageNode[] = stageNodes(stages), period = stagePeriod(stages);
+  return <View style={dim ? styles.dim : null} accessible accessibilityLabel={`${period == null ? "" : `${period}. `}${nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")}`} testID="now-stage-row">
+    <View style={styles.stages}>
+    {nodes.map((n, i) => {
+      const passed = n.state === "passed", mark = n.key === "fill" ? latticePalette.fill : latticePalette.white;
+      return <View key={n.key} style={styles.node} testID={`now-stage-${n.key}`}>
+        {i === 0 ? null : <View style={[styles.link, { backgroundColor: passed && nodes[i - 1]!.state === "passed" ? latticePalette.white : wavePalette.idle }]} />}
+        <View style={[styles.mark, passed ? { backgroundColor: mark, borderColor: mark } : null]} />
+        <Text style={[styles.nodeValue, { color: !passed ? calmColors.muted : n.key === "fill" ? latticePalette.fill : calmColors.text }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{n.value}</Text>
+        <Text style={styles.nodeLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>{n.label}</Text>
+      </View>;
+    })}
+    </View>
+    {period == null ? null : <Text style={styles.period} numberOfLines={1} maxFontSizeMultiplier={1.3} testID="now-stage-period">{period}</Text>}
+  </View>;
+}
+// The sphere is capped so it fits above the tab bar on a normal phone.
+const SPHERE_MAX = 340;
 
 /** Account value in the instrument language: a section label, the amount in the mono display face, and the change since the start. */
 export function InstrumentEquity({ value, caption, tone, dim }: { readonly value: string; readonly caption: string | null; readonly tone: CalmTone; readonly dim: boolean }) {
@@ -90,23 +126,24 @@ export function MiniSpark({ line, color, label }: { readonly line: Sparkline; re
   </View>;
 }
 
-// The sphere is capped so it fits above the tab bar on a normal phone (an emulator capture showed the full 350 px sphere cut off by the bar).
-const SPHERE_MAX = 340;
-
-const instrumentSub = { color: calmColors.muted, fontSize: readableFont(14), lineHeight: 21 } as const;
-
 const styles = StyleSheet.create({
   dim: { opacity: 0.75 },
-  banner: { marginHorizontal: 14, marginTop: 14, paddingVertical: 10, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, gap: 2 },
-  bannerHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  bannerDot: { width: 8, height: 8, borderRadius: 4 },
-  board: { marginHorizontal: 14, marginTop: 14, padding: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: calmColors.line, backgroundColor: aiIslandPalette.groundGlow },
-  boardTitle: { color: calmColors.text, fontSize: readableFont(17), fontWeight: "700" },
-  boardBody: { marginTop: 4, gap: 12 },
-  bannerTitle: { fontSize: readableFont(15), fontWeight: "700" },
-  bannerSub: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 19 },
-  sub: { paddingHorizontal: 20, marginTop: 10 },
-  panelWrap: { marginTop: 6 },
+  statement: { paddingHorizontal: 20, paddingTop: 20 },
+  kicker: { color: calmColors.muted, fontSize: readableFont(14), fontWeight: "600" },
+  headline: { fontSize: 38, lineHeight: 46, fontWeight: "700", letterSpacing: -1 },
+  sub: { color: calmColors.muted, fontSize: readableFont(15), lineHeight: 22, marginTop: 8 },
+  action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
+  actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
+  // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
+  // stays: the water lies there.
+  scene: { marginTop: -16 },
+  stages: { flexDirection: "row", paddingHorizontal: 12 },
+  node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
+  link: { position: "absolute", top: 5, left: "-50%", width: "100%", height: 1.5, transform: [{ scaleX: 0.72 }] },
+  mark: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.6, borderColor: calmColors.muted, marginBottom: 4 },
+  nodeValue: { fontSize: 17, lineHeight: 23, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  nodeLabel: { color: calmColors.muted, fontSize: readableFont(13), lineHeight: 18 },
+  period: { color: calmColors.muted, fontSize: readableFont(12), lineHeight: 17, textAlign: "center", marginTop: 2 },
   equity: { paddingHorizontal: 20, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line, paddingTop: 14 },
   equityRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
   equityLabel: { color: calmColors.muted, fontSize: readableFont(13) },

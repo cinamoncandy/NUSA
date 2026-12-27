@@ -9,6 +9,9 @@ export interface RecordsGroup { readonly title: string; readonly items: readonly
 
 const e = (destination: MoreDestination, title: string, hint: string): RecordsEntry => Object.freeze({ destination, title, hint });
 
+/** These four screens open without content today, so the list says so instead of promising it. Put the real hint back when the screen has data. */
+const NOT_READY = "준비 중 · 아직 볼 내용이 없어요";
+
 export const RECORDS_GROUPS: readonly RecordsGroup[] = Object.freeze([
   Object.freeze({ title: "일어난 일", items: Object.freeze([
     e("OrderHistory", "주문 기록", "주문과 체결, 수수료"),
@@ -17,14 +20,14 @@ export const RECORDS_GROUPS: readonly RecordsGroup[] = Object.freeze([
     e("Portfolio", "자산", "현금과 보유 코인"),
   ]) }),
   Object.freeze({ title: "판단 규칙", items: Object.freeze([
-    e("Strategies", "전략", "어떤 규칙으로 판단하는지"),
-    e("Risk", "위험 한도", "언제 멈추는지"),
+    e("Strategies", "전략", NOT_READY),
+    e("Risk", "위험 한도", NOT_READY),
   ]) }),
   Object.freeze({ title: "앱", items: Object.freeze([
     e("Notifications", "알림", "받은 알림"),
-    e("SystemStatus", "서버 상태", "연결과 응답"),
+    e("SystemStatus", "서버 상태", NOT_READY),
     e("Settings", "설정", "연결과 앱 설정"),
-    e("Help", "도움말", "용어와 사용법"),
+    e("Help", "도움말", NOT_READY),
   ]) }),
 ]);
 

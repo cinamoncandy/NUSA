@@ -27,6 +27,25 @@ test("exchange-minimum and allocation blocks are execution constraints, risk and
   assert.equal(describePaperOrderReason("FILLED:FILLED").category, "FILLED");
 });
 
+test("every OFT evidence code in the merged intent contract has plain Korean text; a blocked sell says the position is unchanged", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "apps", "cloud", "src", "paperExecutionIntent.ts"), "utf8");
+  const codes = [...new Set([...source.matchAll(/"(PAPER_EXECUTION_INTENT_OFT_[A-Z_]+)"/g)].map((match) => match[1]))];
+  assert.equal(codes.length, 7, "a new or renamed code needs its own text");
+  const texts = codes.map((code) => {
+    const outcome = codePaperDecisionOutcome({ status: "BLOCKED", reason: code });
+    const reason = describePaperOrderReason(outcome);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", code);
+    assert.equal(reason.code, `BLOCKED:${code}`);
+    assert.match(reason.text, /서버 담당의 확인이 필요합니다/, code);
+    assert.doesNotMatch(reason.text, /다시 확인합니다|위험|PAPER_/, code);
+    if (code.includes("EXIT")) assert.match(reason.text, /매도하지 않았습니다\. 보유한 모의 수량은 그대로입니다/, code);
+    else assert.doesNotMatch(reason.text, /매도/, code);
+    return reason.text;
+  });
+  assert.equal(new Set(texts).size, 7, "each cause reads differently");
+  assert.equal(describePaperOrderReason("BLOCKED:PAPER_EXECUTION_INTENT_OFT_SOMETHING_NEW").category, "UNKNOWN");
+});
+
 test("an unrecognised code is shown verbatim, and malformed or absent values produce no reason", () => {
   assert.equal(describePaperOrderReason("BLOCKED:SOME_NEW_REASON").text, "직전 판단 결과: BLOCKED:SOME_NEW_REASON");
   for (const value of [null, undefined, "", "hold", "balance is 9,999 KRW", "blocked:lower_case"]) assert.equal(describePaperOrderReason(value), null, String(value));
@@ -65,4 +84,55 @@ test("partial-fill WAIT outcomes are fills, not no-order reasons", () => {
   assert.equal(describePaperOrderReason("WAIT:PAPER_STRATEGY_PARTIALLY_FILLED").category, "FILLED");
   assert.equal(describePaperOrderReason("WAIT:PAPER_LIMIT_PARTIALLY_FILLED").category, "FILLED");
   assert.equal(describePaperOrderReason("WAIT:PAPER_STRATEGY_BUDGET_EXHAUSTED").category, "UNKNOWN");
+});
+
+test("the OFT execution gate codes get plain Korean text, evidence gaps are not labelled as limits, and a renamed code still shows verbatim", () => {
+  const limits = ["EXECUTION_LIMITS_INVALID", "SPREAD_LIMIT", "SLIPPAGE_LIMIT", "LIQUIDITY_INSUFFICIENT"];
+  const evidence = ["ORDERBOOK_REQUIRED", "ORDERBOOK_INVALID", "QUOTE_NOT_AFTER_SIGNAL", "LIQUIDITY_UNAVAILABLE"];
+  for (const name of limits) {
+    const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
+    assert.equal(reason.category, "EXECUTION_BLOCKED", name);
+    assert.match(reason.text, /주문하지 않았습니다/);
+    assert.match(reason.text, /(다음 판단이 실행되면 다시 확인할 수 있습니다|확인이 필요합니다)/, `${name} tells the reader what comes next`);
+  }
+  for (const name of evidence) {
+    const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", name);
+    assert.match(reason.text, /주문하지 않았습니다/);
+    assert.match(reason.text, /(다음 판단이 실행되면 다시 확인할 수 있습니다|확인이 필요합니다)/, `${name} tells the reader what comes next`);
+  }
+  const renamed = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW");
+  assert.equal(renamed.category, "UNKNOWN");
+  assert.equal(renamed.code, "BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW", "an unlisted code keeps its original text");
+  assert.doesNotMatch(renamed.text, /위험/, "an unknown OFT code is not labelled as a risk result");
+});
+
+test("order-book codes the PAPER boundary really raises are explained, and the OFT fallback does not claim the quote was old", () => {
+  const { buildPaperObservedExecutionQuote, validatePaperObservedExecutionQuote, validatePaperObservedExecutionDepth } = require("../dist/apps/cloud/src/paperRuntimeExecutionCostEvidence.js");
+  const quote = buildPaperObservedExecutionQuote({ market: "KRW-BTC", observedAt: 10_000, totalAskSize: 1, totalBidSize: 1, units: [{ askPrice: 101, bidPrice: 100, askSize: 1, bidSize: 1 }] });
+  const { depth: _depth, depthFingerprintSha256: _hash, ...summary } = quote;
+  const codeOf = (run) => { try { run(); } catch (error) { return error.code; } return null; };
+  assert.equal(codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 15_000)), null, "five seconds old is still accepted");
+  const raised = {
+    STALE_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 15_001)),
+    FUTURE_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-BTC", 9_999)),
+    INVALID_ORDERBOOK_QUOTE: codeOf(() => validatePaperObservedExecutionQuote(quote, "KRW-ETH", 10_001)),
+    ORDERBOOK_DEPTH_PROVENANCE_REQUIRED: codeOf(() => validatePaperObservedExecutionDepth(summary, "KRW-BTC", 10_001)),
+  };
+  for (const [expected, code] of Object.entries(raised)) assert.equal(code, expected);
+  for (const code of [...Object.keys(raised), "MISSING_BOOK_SIDE", "CROSSED_ORDERBOOK"]) {
+    const reason = describePaperOrderReason(`BLOCKED:${code}`);
+    assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", code);
+    assert.match(reason.text, /주문을 진행하지 않았습니다.*다음 판단이 실행되면 다시 확인할 수 있습니다/, code);
+  }
+  assert.match(describePaperOrderReason("BLOCKED:STALE_QUOTE").text, /5초/);
+  assert.doesNotMatch(describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID").text, /오래/, "an old quote is reported as STALE_QUOTE instead");
+});
+
+test("no reason promises a new check: the server only returns the code and schedules nothing (independent review P2)", () => {
+  const source = require("node:fs").readFileSync("apps/mobile/src/paperOrderReason.ts", "utf8");
+  assert.doesNotMatch(source, /다시 확인합니다/);
+  const unexpected = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID").text;
+  assert.doesNotMatch(unexpected, /새 호가/, "an unexpected error is not said to be solved by a new quote");
+  assert.match(unexpected, /확인이 필요합니다/);
 });
