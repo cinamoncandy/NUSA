@@ -132,6 +132,15 @@ export class CloudRuntimeDashboardHydrator {
             return Object.freeze({ minuteStartAt, closeAvailableAt: minuteStartAt + PAPER_MINUTE_MS, close });
           }));
         }
+        // Re-evaluate OFT on the latest completed 1-minute bucket before the runtime
+        // execution path consumes this hydrated decision. A fresh ticker cannot make an
+        // old completed-bar signal current; when the previous UTC minute has no close,
+        // Core receives no usable bars and returns WAIT. This uses the strategy's own
+        // timeframe and does not invent a separate signal-age threshold.
+        const latestCompletedMinuteStartAt = Math.floor(now / PAPER_MINUTE_MS) * PAPER_MINUTE_MS - PAPER_MINUTE_MS;
+        const latestCompletedMinuteBars = completedMinuteBars?.at(-1)?.minuteStartAt === latestCompletedMinuteStartAt
+          ? completedMinuteBars
+          : undefined;
         const candidateStrategy = paperCandidateBinding?.candidateStrategy;
         const paperCandidateStrategyDecision = candidateStrategy == null
           ? undefined
@@ -140,9 +149,9 @@ export class CloudRuntimeDashboardHydrator {
               spec: candidateStrategy,
               market,
               now,
-              bars: completedMinuteBars,
+              bars: latestCompletedMinuteBars,
               positionContext,
-              ...(completedMinuteBars?.[0] == null ? {} : { retainedFromMinuteStartAt: completedMinuteBars[0].minuteStartAt }),
+              ...(latestCompletedMinuteBars?.[0] == null ? {} : { retainedFromMinuteStartAt: latestCompletedMinuteBars[0].minuteStartAt }),
             })
             : evaluatePaperCandidateStrategy(candidateStrategy, marketGroups.get(market) ?? [], now, market);
         const decision = decideCio({

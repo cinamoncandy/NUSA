@@ -124,6 +124,43 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     assert.deepEqual(signalEvidence.pullbackCloses, [{ minuteStartAt: 360_000, close: 103 }, { minuteStartAt: 420_000, close: 102 }]);
   });
 
+  it("re-evaluates OFT against the latest completed minute before execution", () => {
+    let now = 600_000;
+    const provider = new InMemoryCloudDashboardStateProvider();
+    let closes: readonly (readonly [number, number])[] = Object.freeze([[60_000, 100], [120_000, 100], [180_000, 100], [240_000, 100], [300_000, 104.5], [360_000, 103], [420_000, 102], [480_000, 102.5], [540_000, 103]] as const);
+    const hydrator = new CloudRuntimeDashboardHydrator({
+      now: () => now,
+      paperCandidateBindingProvider: { read: () => binding({ candidateStrategy: Object.freeze({
+        candidateId: "challenger-immutable-v9", familyId: "surge-pullback-buy", lineageId: "surge-pullback-v1",
+        specificationHash: HASH, codeSha: "b".repeat(40), costModelVersion: "cost-v1",
+        parameters: Object.freeze({ surgeBars: 4, minSurgeRate: 0.03, minRetraceRate: 0.2, maxRetraceRate: 0.6, maxSpreadBps: 10, maxSlippageBps: 10 }),
+      }) }) },
+    });
+    hydrator.setPaperCandidateMinuteCloseProvider(() => closes);
+    hydrator.setPaperCandidatePositionContextProvider(() => Object.freeze({ status: "FLAT" }));
+
+    hydrator.hydrate(provider, [Object.freeze({ ...observation, observedAt: 590_000, expiresAt: 610_000 })]);
+    assert.equal(provider.read(principal)?.decisions[0]?.paperCandidateStrategyDecision?.action, "BUY");
+
+    // A fresh market tick arrives 20 minutes later, but the persisted minute source still
+    // ends at the old confirmation. The execution tick must receive Core's WAIT, not replay
+    // the old signal with the fresh quote.
+    now = 1_800_000;
+    hydrator.hydrate(provider, [Object.freeze({ ...observation, observedAt: 1_790_000, expiresAt: 1_810_000 })]);
+    const refreshed = provider.read(principal)?.decisions[0]?.paperCandidateStrategyDecision;
+    assert.equal(refreshed?.action, "WAIT");
+    assert.equal(refreshed?.reason, "OFT_COMPLETED_MINUTE_BARS_REQUIRED");
+
+    const latestCloses: Array<readonly [number, number]> = [...closes];
+    for (let minuteStartAt = 600_000; minuteStartAt <= 1_740_000; minuteStartAt += 60_000) latestCloses.push([minuteStartAt, 103]);
+    closes = Object.freeze(latestCloses);
+    hydrator.hydrate(provider, [Object.freeze({ ...observation, observedAt: 1_790_000, expiresAt: 1_810_000 })]);
+    const current = provider.read(principal)?.decisions[0]?.paperCandidateStrategyDecision;
+    assert.equal(current?.action, "HOLD");
+    assert.equal(current?.reason, "SURGE_PULLBACK_NOT_CONFIRMED");
+    assert.equal(current?.observedAt, 1_800_000);
+  });
+
   it("fails closed when canonical account and ledger context is unknown", () => {
     const provider = new InMemoryCloudDashboardStateProvider();
     const hydrator = new CloudRuntimeDashboardHydrator({
@@ -182,7 +219,7 @@ describe("CloudRuntimeDashboardHydrator PAPER challenger composition", () => {
     } as never);
     let contextReads = 0;
     const hydrator = new CloudRuntimeDashboardHydrator({ now: () => 780_000 });
-    hydrator.setPaperCandidateMinuteCloseProvider(() => [[660_000, positionContext.entryEvidence.support - 1]]);
+    hydrator.setPaperCandidateMinuteCloseProvider(() => [[660_000, positionContext.entryEvidence.support - 1], [720_000, 101]]);
     hydrator.setPaperCandidatePositionContextProvider((market, candidateId, now) => {
       contextReads += 1;
       assert.equal(market, "KRW-BTC");
