@@ -93,8 +93,62 @@ test("what happened while the app was in the background is not said to happen no
   assert.equal(show(true, c(11, 2, 7), 700), "없음");
   assert.equal(show(true, c(11, 2, 8), 800), "8번째 모의 체결");
   act(() => { view.unmount(); });
-  assert.match(read("instrumentNow.tsx"), /useFreshCounts\(shown && useForeground\(\), snapshotAt\)/);
+  assert.match(read("instrumentNow.tsx"), /const foreground = useForeground\(\);\n  const fresh = useFreshCounts\(shown && foreground, snapshotAt\)/);
   assert.match(read("nowView.tsx"), /snapshotAt=\{blocked \? null : snapshot\?\.generatedAt \?\? null\}/);
+});
+
+test("the real 지금 view keeps rendering when the connection drops, the screen dims and the app leaves and returns (independent review P2)", (t) => {
+  const ts = require("typescript"), src = path.join(__dirname, "..", "apps/mobile/src"), dist = path.join(__dirname, "..", "dist/apps/mobile/src");
+  const mobile = require("node:module").createRequire(path.join(__dirname, "..", "apps/mobile/package.json"));
+  const React = mobile("react"), { act, create } = mobile("react-test-renderer"), was = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = was; });
+  const listeners = new Set(), seen = {};
+  const AppState = { currentState: "active", addEventListener: (_name, fn) => { listeners.add(fn); return { remove: () => listeners.delete(fn) }; } };
+  const reactNative = new Proxy({ AppState, StyleSheet: { create: (x) => x } }, { get: (o, k) => k in o ? o[k] : String(k) });
+  const stub = new Proxy({}, { get: (_o, k) => k === "useReducedMotion" ? () => true : k === "__esModule" ? true : (props) => { seen[k] = props; return null; } });
+  const cache = new Map();
+  const loadSource = (id) => {
+    if (cache.has(id)) return cache.get(id).exports;
+    const file = [`${id}.tsx`, `${id}.ts`].map((n) => path.join(src, n)).find((n) => fs.existsSync(n)), module = { exports: {} };
+    cache.set(id, module);
+    const code = ts.transpileModule(fs.readFileSync(file, "utf8"), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+    new Function("module", "exports", "require", code)(module, module.exports, (request) => {
+      if (request === "react-native") return reactNative;
+      if (!request.startsWith(".")) return mobile(request);
+      const name = request.slice(2);
+      if (["useForeground", "useFreshCounts", "usePillEvent"].includes(name)) return loadSource(name);
+      return fs.existsSync(path.join(dist, `${name}.js`)) && !fs.existsSync(path.join(src, `${name}.tsx`)) ? require(path.join(dist, `${name}.js`)) : stub;
+    });
+    return module.exports;
+  };
+  const { InstrumentNow } = loadSource("instrumentNow");
+  const errors = [], original = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  t.after(() => { console.error = original; });
+  let view;
+  const show = (extra, fill, snapshotAt) => act(() => {
+    const e = React.createElement(InstrumentNow, { tone: "NORMAL", headline: "지켜보는 중", sub: null, dim: false, live: true, fillCount: fill, lastMarketEventAt: at, stages: buildStageLine({}).stages, counts: c(5, 1, fill), snapshotAt, ...extra });
+    if (view) view.update(e); else view = create(e);
+  });
+  const app = (state) => act(() => { for (const fn of listeners) fn(state); });
+  const pill = () => seen.NowPill.event?.kind ?? null;
+  show({}, 1, 1); assert.equal(pill(), null);
+  show({ live: false }, 1, 1); show({ dim: true }, 1, 1);
+  show({}, 4, 2); assert.equal(pill(), null, "the first value after a drop is a new starting point");
+  app("background"); show({}, 6, 3); app("active"); show({}, 7, 4);
+  assert.equal(pill(), null, "the first value after the background is a new starting point");
+  show({}, 8, 5); assert.equal(pill(), "FILL", "a rise after that is shown");
+  assert.deepEqual(errors.filter((e) => /hook/i.test(e)), []);
+  act(() => view.unmount());
+  assert.equal(listeners.size, 0);
+});
+
+test("no mobile source calls a hook inside a condition", () => {
+  const src = path.join(__dirname, "..", "apps/mobile/src");
+  const found = fs.readdirSync(src, { recursive: true }).map(String).filter((n) => /\.tsx?$/.test(n))
+    .filter((n) => /(&&|\|\||\?\?|\?)\s*use[A-Z]\w*\(/.test(fs.readFileSync(path.join(src, n), "utf8")));
+  assert.deepEqual(found, []);
 });
 
 test("the statement settles letter by letter, keeps its length and spaces, and ends as the real text", () => {

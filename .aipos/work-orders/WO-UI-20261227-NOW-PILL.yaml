@@ -20,6 +20,7 @@ change:
   - after the background or a lost connection the first newer snapshot is only a new starting point, for the pill, the water and the sphere (independent review P2)
   - a market ripple never pushes out a fill ripple that is still shown (independent review P2)
   - a first value, a reconnect and a restarted counter are never events; reduce-motion changes only the text and shape, at once
+  - independent re-check P2 fixed; useForeground is called on every render (it sat behind a condition and broke the view when the connection dropped), with a render test of the real view
 verification:
   - tsc root and mobile, lint-mobile, eslint, preflight, mobile tests; Android frames come from the CI workflow and show only the disconnected state
 prediction:

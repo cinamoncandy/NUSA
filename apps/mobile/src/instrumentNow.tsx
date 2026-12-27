@@ -53,7 +53,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const epoch = useRef(Date.now()).current;
   const shown = live && !dim;
   // A count that rose while the app was away is not something that happens now, for the pill, the water and the sphere alike.
-  const fresh = useFreshCounts(shown && useForeground(), snapshotAt);
+  const foreground = useForeground();
+  const fresh = useFreshCounts(shown && foreground, snapshotAt);
   const event = usePillEvent(fresh, counts, outcome);
   const attention = dim || tone !== "NORMAL";
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
