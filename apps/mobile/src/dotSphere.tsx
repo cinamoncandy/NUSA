@@ -44,6 +44,7 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   // When the dots began to gather (ms); null when there is nothing to play. Until the OS answers about motion they wait on the water, so the finished
   // sphere never flashes first.
   const gatherFrom = useRef<number | null>(null);
+  // False on a remount within a minute: gatherFrom is null then, and null draws the finished sphere, so a cut-off entrance never stays on the water.
   const waiting = useRef(alive && gatherDue(lastGatherAt, Date.now()));
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {

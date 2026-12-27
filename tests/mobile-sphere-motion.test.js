@@ -55,9 +55,10 @@ function mount(t, props) {
   let queue = new Map(), id = 0, ts0 = 0;
   globalThis.requestAnimationFrame = (fn) => { id += 1; queue.set(id, fn); return id; };
   globalThis.cancelAnimationFrame = (n) => { queue.delete(n); };
+  const appListeners = new Set();
   const Path = { Make: () => ({ moveTo() {}, lineTo() {} }) };
   const canvas = new Proxy({ Skia: { Path }, vec: (x, y) => ({ x, y }) }, { get: (o, k) => k in o ? o[k] : String(k) });
-  const native = { AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, StyleSheet: { create: (x) => x }, Vibration: { vibrate() {} }, Text: "Text", View: "View" };
+  const native = { AppState: { currentState: "active", addEventListener: (_n, fn) => { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; } }, StyleSheet: { create: (x) => x }, Vibration: { vibrate() {} }, Text: "Text", View: "View" };
   const code = ts.transpileModule(fs.readFileSync(path.join(SRC, "dotSphere.tsx"), "utf8"), { fileName: "dotSphere.tsx", compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const mod = { exports: {} };
   new Function("module", "exports", "require", code)(mod, mod.exports, (r) => r === "react-native" ? native : r === "@shopify/react-native-skia" ? canvas : r.startsWith(".") ? require(path.join(DIST, `${r.slice(2)}.js`)) : mobile(r));
@@ -67,7 +68,9 @@ function mount(t, props) {
   const dots = () => view.root.findAll((n) => n.type === "Points").flatMap((n) => n.props.points);
   const lowest = () => Math.min(...dots().map((p) => p.y));
   show();
-  return { show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
+  const remount = () => { act(() => view.unmount()); view = undefined; queue = new Map(); show(); };
+  const app = (state) => act(() => { for (const fn of appListeners) fn(state); });
+  return { remount, app, show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
 }
 
 test("without live data only the entrance moves: it ends as the still sphere and asks for no more frames", (t) => {
@@ -87,6 +90,22 @@ test("reduce-motion, an unanswered motion setting and the small spheres", (t) =>
   v.show({ reducedMotion: true });
   assert.ok(v.lowest() < C - S * 0.9, "the finished sphere at once");
   assert.equal(v.pending(), 0);
+  v.unmount();
+});
+
+test("an entrance that is cut off ends as the finished sphere, never on the water (automatic independent review)", (t) => {
+  const v = mount(t, {});
+  v.run(600);
+  assert.ok(v.pending() > 0, "still gathering");
+  v.remount();
+  assert.ok(v.lowest() < C - S * 0.9, "another tab and back within a minute: finished in the first frame");
+  v.run(200); assert.ok(v.lowest() < C - S * 0.9); assert.equal(v.pending(), 0);
+  t.mock.timers.tick(61_000);
+  v.remount();
+  assert.ok(v.lowest() > C, "a minute later it plays again");
+  v.run(600); v.app("background"); assert.equal(v.pending(), 0, "no frame while the app is away");
+  t.mock.timers.tick(5_000); v.app("active");
+  assert.ok(v.lowest() < C - S * 0.9, "back from the background: finished");
   v.unmount();
 });
 

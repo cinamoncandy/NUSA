@@ -61,6 +61,11 @@ test("the 자산 screen says once that nothing is known, and still shows every c
   for (const id of ["portfolio-supervisor-summary", "portfolio-server-positions", "portfolio-server-risk-summary", "portfolio-account-breakdown"]) assert.ok(partly.has(id), `${id} is shown when the server answered, even without a value`);
   assert.match(partly.json, UNKNOWN_CARD);
   assert.ok(draw({ positions: [] }).has("portfolio-server-positions"), "one known value brings the cards back");
+  // Any snapshot at all, also an unreadable one, keeps every card (automatic independent review).
+  for (const account of [{ available: false, reason: "MARKET_DATA_UNAVAILABLE" }, { equity: "broken" }]) for (const paperSnapshotAvailable of [true, false]) {
+    const answered = draw({ snapshot: { account, openOrderCount: 0 }, paperSnapshotAvailable });
+    for (const id of ["portfolio-supervisor-summary", "portfolio-server-positions", "portfolio-server-risk-summary", "portfolio-account-breakdown"]) assert.ok(answered.has(id), id);
+  }
 });
 
 test("source pin: one top on every tab, no tab numbers, the same thin title", () => {

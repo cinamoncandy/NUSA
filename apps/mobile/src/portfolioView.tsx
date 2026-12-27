@@ -79,6 +79,7 @@ function PortfolioBody({ snapshot, investmentPercent, positions, riskSummary, pa
   const serverFailure: PortfolioFailure | null = snapshot != null && !usingLocalPaper ? (() => { const r = buildPortfolioViewState(snapshot); return r.state === "UNREADABLE" ? r.failure : null; })() : null;
 
   // Nothing came from the server and this device has no PAPER record: one notice says why, and the cards that could only repeat "알 수 없음" are left out.
+  // Any snapshot at all (snapshot != null), also an unavailable or unreadable one, keeps every card and its own reason.
   const nothingKnown = summaryUnknown && snapshot == null && !paperSnapshotAvailable && positions === undefined && riskSummary === undefined;
 
   return <ScrollView style={{ backgroundColor: "transparent" }} contentContainerStyle={[styles.content, { maxWidth: tablet ? 1080 : 720 }]} refreshControl={<RefreshControl tintColor={theme.colors.primary} refreshing={refreshing} onRefresh={onRefresh} />} showsVerticalScrollIndicator={false} testID="portfolio-screen">
