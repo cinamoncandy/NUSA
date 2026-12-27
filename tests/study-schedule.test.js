@@ -81,7 +81,7 @@ test("the app draws the served schedule, shows only its own result id, and falls
   const third = { schemaVersion: 1, studyId: "ML_ORDERBOOK_60M_20261126", status: "HOLDOUT_FAIL", eligible: 5, discoveryPass: false };
   const after = Date.parse("2026-12-10T09:00:00Z");
   assert.match(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가3").status, /^불합격/);
-  assert.equal(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가2").status, "판정 시점이 지났는데 서버가 결과를 아직 안 보냈어요");
+  assert.equal(m.buildStudyTimeline(after, parsed, third).find((r) => r.id === "호가2").status, "판정 시점이 지났어요 · 결과를 아직 받지 못했어요");
   // an absent or malformed schedule leaves the built-in list (no invented study)
   assert.deepEqual(m.buildStudyTimeline(now, m.parseStudySchedule([row({ extra: 1 })]) ?? undefined).map((r) => r.id), m.buildStudyTimeline(now).map((r) => r.id));
 });
