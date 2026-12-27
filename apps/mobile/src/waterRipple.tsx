@@ -3,13 +3,12 @@ import { AppState, View } from "react-native";
 import { Canvas, Circle, Group, Oval, Path, RadialGradient, Skia, vec } from "@shopify/react-native-skia";
 import { latticePalette, spherePalette } from "./designSystem";
 import { fillAdvanced, marketTickAdvanced } from "./dotSphereModel";
-import { FILL_CHIP_MS } from "./dotSphere";
 import { STILL_ARCS, fillRipple, pushRipple, ripplePhase, rippleRings, tickRipple, waterFrame, waterGlints, type Ripple } from "./waterRippleModel";
 
 /**
  * Still water under the dot sphere, drawn behind it. A ripple starts only when the server's last market event time advances (lime) or its PAPER
  * fill count rises (mint); between ripples nothing is redrawn. Without live data it is faint and still, and under reduce-motion it never moves.
- * While the short "체결 n건" text is shown on it the surface steps back, so the text stays readable. Presentation only.
+ * Presentation only.
  */
 export function WaterRipple({ size, live, lastMarketEventAt, fillCount, reducedMotion }: {
   readonly size: number;
@@ -25,7 +24,6 @@ export function WaterRipple({ size, live, lastMarketEventAt, fillCount, reducedM
   const previousFill = useRef<number | null>(fillCount);
   const [, setTick] = useState(0);
   const [run, setRun] = useState(0);
-  const [quiet, setQuiet] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => setActive(s === "active"));
@@ -41,14 +39,10 @@ export function WaterRipple({ size, live, lastMarketEventAt, fillCount, reducedM
   useEffect(() => {
     const rose = fillAdvanced(previousFill.current, fillCount);
     previousFill.current = fillCount;
-    if (!rose) return undefined;
-    setQuiet(true);
-    if (animate) { ripples.current = pushRipple(ripples.current, fillRipple(Date.now())); setRun((n) => n + 1); }
-    const timer = setTimeout(() => setQuiet(false), FILL_CHIP_MS);
-    return () => { clearTimeout(timer); setQuiet(false); };
-    // A change of `animate` alone must not end the quiet time early.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fillCount]);
+    if (!rose || !animate) return;
+    ripples.current = pushRipple(ripples.current, fillRipple(Date.now()));
+    setRun((n) => n + 1);
+  }, [fillCount, animate]);
   // Frames are requested only while a ripple is on the water.
   useEffect(() => {
     if (!animate) { ripples.current = []; setTick((n) => n + 1); return undefined; }
@@ -78,7 +72,7 @@ export function WaterRipple({ size, live, lastMarketEventAt, fillCount, reducedM
   }, [frame]);
   if (frame == null || still == null) return null;
   const now = Date.now();
-  const surface = quiet ? 0.3 : live ? 1 : 0.5;
+  const surface = live ? 1 : 0.5;
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="now-water" style={{ position: "absolute", top: frame.top, alignSelf: "center", width: frame.width, height: frame.height }}>
     <Canvas style={{ width: frame.width, height: frame.height }}>
       {/* A round glow pressed flat, so it fades out evenly to every side of the surface. */}

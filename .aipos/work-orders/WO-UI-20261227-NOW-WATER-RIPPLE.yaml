@@ -13,7 +13,7 @@ scope:
 change:
   - a flat still surface behind and below the sphere, inside the empty part of the sphere's own square, so nothing else moves
   - a lime ripple when the last market event time advances (at most one per 1.1 s) and a wider mint one when the PAPER fill count rises
-  - faint and still without live data; never moves under reduce-motion; steps back while the 체결 n건 text is shown on it
+  - faint and still without live data; never moves under reduce-motion; the fill text moved from the water to the pill (WO-UI-20261227-NOW-PILL)
   - drawn in code; no part of the reference video is used
 verification:
   - tsc root and mobile, lint-mobile, eslint, mobile tests; Android frames come from the CI workflow and show only the disconnected state

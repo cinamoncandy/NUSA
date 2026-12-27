@@ -59,7 +59,6 @@ test("source pin: ripples come only from real server advances, frames run only w
   assert.match(src, /some\(\(r\) => ripplePhase\(r, now\) != null\)\) handle = requestAnimationFrame\(loop\)/);
   assert.match(src, /cancelAnimationFrame\(handle\)/);
   assert.doesNotMatch(src + read("waterRippleModel.ts"), /Math\.random|setInterval|fetch\(/);
-  assert.match(src, /quiet \? 0\.3 :/, "the surface steps back while 체결 n건 is shown");
   assert.ok(now.indexOf("<WaterRipple ") < now.indexOf("<DotSphere "), "the water is behind the sphere");
   assert.match(now, /<WaterRipple [^\n]*fillCount=\{shown \? fillCount : null\}/);
   assert.doesNotMatch(read("dotSphere.tsx"), /[Ww]ater/);
