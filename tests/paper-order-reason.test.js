@@ -93,13 +93,13 @@ test("the OFT execution gate codes get plain Korean text, evidence gaps are not 
     const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
     assert.equal(reason.category, "EXECUTION_BLOCKED", name);
     assert.match(reason.text, /주문하지 않았습니다/);
-    assert.match(reason.text, /(다시 확인합니다|확인이 필요합니다)/, `${name} tells the reader what happens next`);
+    assert.match(reason.text, /(다음 판단이 실행되면 다시 확인할 수 있습니다|확인이 필요합니다)/, `${name} tells the reader what comes next`);
   }
   for (const name of evidence) {
     const reason = describePaperOrderReason(`BLOCKED:PAPER_SURGE_PULLBACK_${name}`);
     assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", name);
     assert.match(reason.text, /주문하지 않았습니다/);
-    assert.match(reason.text, /다시 확인합니다/, `${name} tells the reader what happens next`);
+    assert.match(reason.text, /(다음 판단이 실행되면 다시 확인할 수 있습니다|확인이 필요합니다)/, `${name} tells the reader what comes next`);
   }
   const renamed = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_SOMETHING_NEW");
   assert.equal(renamed.category, "UNKNOWN");
@@ -123,8 +123,16 @@ test("order-book codes the PAPER boundary really raises are explained, and the O
   for (const code of [...Object.keys(raised), "MISSING_BOOK_SIDE", "CROSSED_ORDERBOOK"]) {
     const reason = describePaperOrderReason(`BLOCKED:${code}`);
     assert.equal(reason.category, "INSUFFICIENT_EVIDENCE", code);
-    assert.match(reason.text, /주문을 진행하지 않았습니다.*다시 확인합니다/, code);
+    assert.match(reason.text, /주문을 진행하지 않았습니다.*다음 판단이 실행되면 다시 확인할 수 있습니다/, code);
   }
   assert.match(describePaperOrderReason("BLOCKED:STALE_QUOTE").text, /5초/);
   assert.doesNotMatch(describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID").text, /오래/, "an old quote is reported as STALE_QUOTE instead");
+});
+
+test("no reason promises a new check: the server only returns the code and schedules nothing (independent review P2)", () => {
+  const source = require("node:fs").readFileSync("apps/mobile/src/paperOrderReason.ts", "utf8");
+  assert.doesNotMatch(source, /다시 확인합니다/);
+  const unexpected = describePaperOrderReason("BLOCKED:PAPER_SURGE_PULLBACK_ORDERBOOK_INVALID").text;
+  assert.doesNotMatch(unexpected, /새 호가/, "an unexpected error is not said to be solved by a new quote");
+  assert.match(unexpected, /확인이 필요합니다/);
 });

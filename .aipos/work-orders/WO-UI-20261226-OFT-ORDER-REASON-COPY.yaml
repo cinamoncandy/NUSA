@@ -14,9 +14,10 @@ evidence:
     - the code names may change before 3725 and 3738 merge; the draft PR notes this and the unknown code rule keeps a renamed code safe
 scope:
   - apps/mobile/src/paperOrderReason.ts eight OFT entries and six order-book entries already on main
-  - tests/paper-order-reason.test.js two tests
+  - tests/paper-order-reason.test.js three tests
 change:
-  - adds text (cause and what happens next) and category for the eight OFT execution gate codes; evidence gaps are INSUFFICIENT_EVIDENCE, limits are EXECUTION_BLOCKED; adds text for the six main order-book codes and stops the ORDERBOOK_INVALID text from claiming the quote was old; no contract, Risk, order or strategy code changed
+  - adds text (cause and when a new check is possible) and category for the eight OFT execution gate codes; evidence gaps are INSUFFICIENT_EVIDENCE, limits are EXECUTION_BLOCKED; adds text for the six main order-book codes and stops the ORDERBOOK_INVALID text from claiming the quote was old; no contract, Risk, order or strategy code changed
+  - independent review P2 fixed; no text promises a new check any more, each says a check is possible when the next decision runs, and ORDERBOOK_INVALID (unexpected error) points to the server owner instead of a new quote
 verification:
   - node --test tests/paper-order-reason.test.js tests/paper-funnel-counters.test.js, tsc mobile, lint-mobile, validate-aipos-yaml; the text of each code was compared with the gate in draft PRs 3725 and 3738 (all 8 in both)
 prediction:
