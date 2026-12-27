@@ -1,0 +1,30 @@
+schema_version: 1
+id: WO-UI-20261227-NOW-PILL
+title: "Now screen: one pill under the sphere that grows when a decision, order or fill really happened"
+status: READY_FOR_REVIEW
+owner_request: 가 시안(원래 구체와 커지는 알약)을 개선해서 적용한다 (2026-12-27)
+evidence:
+  measured:
+    - the owner compared the moving mocks, chose 가 and asked for a more digital look on it
+    - the server sends decision, order and fill counts and the last coded outcome; it does not send the measured value of each condition, so the three condition gauges of the mock are not built
+  hypothesis:
+    - the short net and the settling letters read as digital without tiring the eye; not tested on a phone
+scope:
+  - new nowPill.tsx, nowPillModel.ts, usePillEvent.ts, useFreshCounts.ts, useForeground.tsx, decisionLinks.tsx, decisionLinksModel.ts, decodeText.tsx, decodeTextModel.ts and one test file
+  - instrumentNow.tsx, nowView.tsx, waterRipple.tsx, and two optional inputs of dotSphere.tsx (shared start time, fill text off); its drawing is not changed
+change:
+  - at rest the pill shows 판단, 주문 and 체결 as the server counted them; an unknown count stays a dash
+  - a real rise springs it to a larger shape in the app's own colours (ice decision, pink order, mint fill) for 4.5 to 6.5 s; decisions at most once a minute
+  - for 2.6 s thin lines join dots of the sphere and a signal runs down to the pill; the statement settles letter by letter when it changes
+  - the four stage row moved into 자세히 보기 with all its numbers
+  - after the background or a lost connection the first newer snapshot is only a new starting point, for the pill, the water and the sphere (independent review P2)
+  - a market ripple never pushes out a fill ripple that is still shown (independent review P2)
+  - a first value, a reconnect and a restarted counter are never events; reduce-motion changes only the text and shape, at once
+  - independent re-check P2 fixed; useForeground is called on every render (it sat behind a condition and broke the view when the connection dropped), with a render test of the real view
+verification:
+  - tsc root and mobile, lint-mobile, eslint, preflight, mobile tests; Android frames come from the CI workflow and show only the disconnected state
+prediction:
+  - a PAPER fill is noticed without reading the numbers
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only; strategy, Risk, order, authority and server code are not changed

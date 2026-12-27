@@ -1,7 +1,16 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
+import { WaterRipple } from "./waterRipple";
+import { DecisionLinks } from "./decisionLinks";
+import { DecodedText } from "./decodeText";
+import { NowPill, PILL_COLOR } from "./nowPill";
+import { usePillEvent } from "./usePillEvent";
+import { useForeground } from "./useForeground";
+import { useFreshCounts } from "./useFreshCounts";
+import type { PillCounts } from "./nowPillModel";
+import type { PaperOrderReasonCategory } from "./paperOrderReason";
 import type { ReliefSectors } from "./dotSphereModel";
 import { stageNodes, stagePeriod, type Stage, type StageNode } from "./stageLineModel";
 import { splitHeroLines } from "./learningScreenModel";
@@ -24,38 +33,52 @@ interface Props {
   /** Hourly counts lifted off the sphere; null lifts nothing. */
   readonly relief?: ReliefSectors | null;
   readonly stages: readonly Stage[];
+  /** The server's own counts since it started; a real rise makes the pill grow. */
+  readonly counts: PillCounts;
+  /** When the server made these values (ms), or null. */
+  readonly snapshotAt: number | null;
+  /** What the last decision came to, as the server reported it. */
+  readonly outcome?: PaperOrderReasonCategory | null;
   /** The one thing the person can do about this state (연결 설정 열기), right under the statement. Null draws nothing. */
   readonly action?: { readonly label: string; readonly onPress: () => void } | null;
 }
 
 /**
- * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere, then 시세 → 판단 → 주문 → 체결 on one line below it.
- * A stage with a count is filled, one without is hollow; an unknown count is "—". Presentation only.
+ * "지금" (owner 2026-12-27): one sentence about what is happening, the owner's original dot sphere over still water, then one pill with the counts
+ * that grows when a decision, an order or a fill really happened (owner choice "가"). Presentation only.
  */
-export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, action = null }: Props) {
+export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastMarketEventAt, relief = null, stages, counts, snapshotAt, outcome = null, action = null }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
+  const epoch = useRef(Date.now()).current;
   const shown = live && !dim;
+  // A count that rose while the app was away is not something that happens now, for the pill, the water and the sphere alike.
+  const foreground = useForeground();
+  const fresh = useFreshCounts(shown && foreground, snapshotAt);
+  const event = usePillEvent(fresh, counts, outcome);
   const attention = dim || tone !== "NORMAL";
   const color = tone === "NORMAL" ? calmColors.text : calmToneColor(tone);
   return <View testID="now-hero">
     <View style={styles.statement} accessible accessibilityRole="header" accessibilityLabel={`모의투자. ${headline}. ${sub ?? ""}`} testID={attention ? "now-banner" : "now-statement"}>
       <Text style={styles.kicker}>모의투자</Text>
-      {splitHeroLines(headline).map((line, i) => <Text key={`${i}-${line}`} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{line}</Text>)}
+      {splitHeroLines(headline).map((line, i) => <DecodedText key={i} text={line} reducedMotion={reduced} style={[styles.headline, { color }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} />)}
       {sub ? <Text style={styles.sub}>{sub}</Text> : null}
     </View>
     {action == null ? null : <Pressable accessibilityRole="button" onPress={action.onPress} style={({ pressed }) => [styles.action, pressed ? styles.dim : null]} testID="now-setup">
       <Text style={styles.actionText}>{action.label}</Text>
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
-      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={shown ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} /> : null}
+      {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
-    <StageRow nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} />
+    <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;
 }
 
-/** The four counted stages on one line. The line is lit only between stages that both really have a count. */
-function StageRow({ nodes, period, dim }: { readonly nodes: readonly StageNode[]; readonly period: string | null; readonly dim: boolean }) {
+/** The four counted stages on one line, in the folded detail. The line is lit only between stages that both really have a count. */
+export function StageRow({ stages, dim }: { readonly stages: readonly Stage[]; readonly dim: boolean }) {
+  const nodes: readonly StageNode[] = stageNodes(stages), period = stagePeriod(stages);
   return <View style={dim ? styles.dim : null} accessible accessibilityLabel={`${period == null ? "" : `${period}. `}${nodes.map((n) => `${n.label} ${n.spoken}`).join(", ")}`} testID="now-stage-row">
     <View style={styles.stages}>
     {nodes.map((n, i) => {
@@ -112,7 +135,7 @@ const styles = StyleSheet.create({
   action: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", marginHorizontal: 20, marginTop: 14, paddingHorizontal: 22, borderRadius: 24, backgroundColor: calmColors.text },
   actionText: { color: calmColors.ground, fontSize: readableFont(15), fontWeight: "700" },
   // The sphere's own square has about 30 empty points above the minute dial; the sphere moves up into that space, unchanged. The same space below
-  // stays, because the short "체결 n건" text appears there on a fill.
+  // stays: the water lies there.
   scene: { marginTop: -16 },
   stages: { flexDirection: "row", paddingHorizontal: 12 },
   node: { flex: 1, minWidth: 0, alignItems: "center", paddingHorizontal: 4 },
