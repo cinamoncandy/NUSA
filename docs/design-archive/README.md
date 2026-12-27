@@ -8,4 +8,6 @@
 | 구체A 첫 시안 | `sphere-a-first.html` | https://claude.ai/artifact/SDBRcuLztNj8BKMvFwo6vx | 구체A의 바탕이 된 가, 나, 다 |
 | 삼문 | `sammun.html` | https://claude.ai/artifact/1LKYDssRZ2mwj4Dn39A8BR | 호가의 바다, 조건 세 개의 문, 비트코인 동전 |
 
-지금 앱에 들어 있는 점 구체 디자인의 이름은 구체B이며 이 보관함과 별개다.
+## 이름이 겹치는 점
+
+`구체A`는 이전 문서(`docs/NUSA_UIUX_RULES.md`, `docs/design/NUSA_DESIGN_V13_HANDOFF.md`)에서 초기 점 구체를 가리키며 복원 지점은 `claude/design-sphere-a` 브랜치다. 그 브랜치는 건드리지 않았다. 2026-12-27에 소유자가 이 시안도 구체A로 부르기로 했으므로, 구분이 필요하면 날짜를 붙여 "구체A(12-27)"라고 쓴다. 지금 앱에 들어 있는 점 구체는 구체B다.
