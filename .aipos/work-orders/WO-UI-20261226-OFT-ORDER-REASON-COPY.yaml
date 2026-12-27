@@ -5,11 +5,11 @@ status: READY_FOR_REVIEW
 owner_request: OFT PAPER 상태와 매매 근거를 사용자가 오해 없이 확인하도록 개선 (코드 문구 추가부터)
 evidence:
   measured:
-    - the BLOCKED codes PAPER_SURGE_PULLBACK_* are returned by surgePullbackExecutionFailure through this.blocked, so the app receives BLOCKED:<code> (read in draft PR 3738 head 89d05a69, 8 codes, and 3725 head 4d1e751a, 7 codes; rechecked 2026-12-27 KST)
+    - the BLOCKED codes PAPER_SURGE_PULLBACK_* are returned by surgePullbackExecutionFailure through this.blocked, so the app receives BLOCKED:<code> (rechecked 2026-12-27 KST after both drafts moved - all 8 codes are in 3725 head d1d8e737 and 3738 head 4566c926)
     - an old or malformed quote is not reported as ORDERBOOK_INVALID; the gate passes through the order-book codes that already exist on main (STALE_QUOTE and others), which had no text
     - the existing model shows an unlisted code verbatim and never guesses a reason
   open:
-    - the seven PAPER_EXECUTION_INTENT_OFT codes of draft PR 3740 have no text yet because that contract is not settled; they show verbatim
+    - none for this file; the seven PAPER_EXECUTION_INTENT_OFT codes got their text in merged PR 3747
   hypothesis:
     - the code names may change before 3725 and 3738 merge; the draft PR notes this and the unknown code rule keeps a renamed code safe
 scope:
@@ -18,7 +18,7 @@ scope:
 change:
   - adds text (cause and what happens next) and category for the eight OFT execution gate codes; evidence gaps are INSUFFICIENT_EVIDENCE, limits are EXECUTION_BLOCKED; adds text for the six main order-book codes and stops the ORDERBOOK_INVALID text from claiming the quote was old; no contract, Risk, order or strategy code changed
 verification:
-  - node --test tests/paper-order-reason.test.js tests/paper-funnel-counters.test.js, tsc mobile, lint-mobile, validate-aipos-yaml; the text of each code was compared with the gate in draft PRs 3725 (7 codes) and 3738 (all 8)
+  - node --test tests/paper-order-reason.test.js tests/paper-funnel-counters.test.js, tsc mobile, lint-mobile, validate-aipos-yaml; the text of each code was compared with the gate in draft PRs 3725 and 3738 (all 8 in both)
 prediction:
   - a blocked OFT order shows why in plain Korean once 3725 and 3738 produce these codes; until then nothing changes on screen
 host_release: not needed (app build only)
