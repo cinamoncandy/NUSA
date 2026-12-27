@@ -1,0 +1,25 @@
+schema_version: 1
+id: WO-UI-20261228-SPHERE-MOTION
+title: "Mobile: the 지금 sphere gathers from the water, breathes, and gives way under real events"
+status: READY_FOR_REVIEW
+owner_request: 테스트 스킬 기준으로 구체에 멋진 모션을 추가한다 (2026-12-28); one memorable moment, the rest quiet
+evidence:
+  measured:
+    - frames drawn from the same model show the dots leaving the water, building the sphere from the bottom, and the dent and swell of a tick and a fill
+  hypothesis:
+    - battery use of the extra geometry per frame is small; not measured on a phone
+scope:
+  - apps/mobile/src/sphereMotionModel.ts, dotSphere.tsx, instrumentNow.tsx, decisionLinks.tsx, decisionLinksModel.ts
+  - tests/mobile-sphere-motion.test.js
+change:
+  - the big sphere plays a 1.9 second entrance when the screen opens, at most once a minute; it says nothing about the market
+  - while live data is present the surface breathes at most 2.6 percent
+  - a real market tick dents the surface where it lands and a real fill lifts it; no event, no push
+  - small corner spheres are unchanged; reduce-motion shows the finished sphere at once
+verification:
+  - tsc root and mobile, lint-mobile, type-safety audit, all mobile tests including the real component with driven frames, preflight; no device check
+prediction:
+  - the screen opens with one clear moment and does not suggest activity that did not happen
+host_release: not needed (app build only)
+safety:
+  - PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change

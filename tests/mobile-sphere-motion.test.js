@@ -1,0 +1,105 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+const DIST = path.join(__dirname, "..", "dist/apps/mobile/src"), SRC = path.join(__dirname, "..", "apps/mobile/src");
+const s = require(path.join(DIST, "dotSphereModel.js")), m = require(path.join(DIST, "sphereMotionModel.js"));
+const DOTS = s.fibonacciDots(), SIZE = 340, C = SIZE / 2, S = SIZE * 0.33;
+const len = (v) => Math.hypot(...v);
+
+test("the dots start on the water, never go back, stay inside the drawing and end exactly on the sphere", () => {
+  for (const d of DOTS) {
+    assert.equal(m.gatherProgress(d, 0), 0);
+    assert.equal(m.gatherProgress(d, m.GATHER_S), 1);
+    assert.equal(m.gatherPoint(d, 1), d);
+    assert.ok(m.gatherPoint(d, 0)[1] < -1, "under the sphere");
+    let last = 0;
+    for (let t = 0; t <= m.GATHER_S + 0.001; t += 0.05) {
+      const g = m.gatherProgress(d, t), p = s.project(m.gatherPoint(d, g), 0.6, C, C, S);
+      assert.ok(g >= last - 1e-9 && g <= 1 + 1e-9); last = g;
+      assert.ok(p.x > 0 && p.x < SIZE && p.y > 0 && p.y < SIZE, "never cut by the edge");
+    }
+  }
+  const low = DOTS.at(-1), high = DOTS[0];
+  assert.ok(m.gatherProgress(low, 0.8) > m.gatherProgress(high, 0.8), "built from the bottom up");
+  assert.deepEqual([m.gatherBody(0), m.gatherBody(m.GATHER_S)], [0, 1]);
+  assert.deepEqual([m.gathering(null), m.gathering(0), m.gathering(m.GATHER_S)], [false, true, false]);
+});
+
+test("coming back to the tab does not play it every time", () => {
+  assert.equal(m.gatherDue(null, 5), true);
+  assert.equal(m.gatherDue(1000, 1000 + m.GATHER_GAP_MS - 1), false);
+  assert.equal(m.gatherDue(1000, 1000 + m.GATHER_GAP_MS), true);
+});
+
+test("breathing and pushes stay small, and an event is over when its wave is over", () => {
+  const target = DOTS[100];
+  for (let t = 0; t < 20; t += 0.37) for (const d of DOTS) assert.ok(Math.abs(m.swell(d, t)) <= m.SWELL + 1e-9);
+  assert.ok(m.tickPush(target, target, 0.02) < -0.05, "a tick dents where it lands");
+  for (const age of [-1, Number.NaN, s.TICK_RING_S, 9]) assert.equal(m.tickPush(target, target, age), 0);
+  for (let t = 0; t < 3; t += 0.05) for (const d of DOTS) { assert.ok(Math.abs(m.tickPush(d, target, t)) <= m.TICK_DENT + m.TICK_LIFT); const f = m.fillPush(d, target, t); assert.ok(f >= 0 && f <= m.FILL_LIFT); }
+  assert.equal(m.fillPush(target, target, 2.3), 0);
+  assert.equal(m.pushed(target, 0), target);
+  assert.ok(Math.abs(len(m.pushed(target, 0.1)) - 1.1) < 1e-9);
+});
+
+/** The real component with the canvas parts as plain elements, a hand-driven clock and hand-driven frames. */
+function mount(t, props) {
+  const mobile = require("node:module").createRequire(path.join(__dirname, "..", "apps/mobile/package.json"));
+  const React = mobile("react"), { act, create } = mobile("react-test-renderer"), was = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = was; delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_798_000_000_000 });
+  let queue = new Map(), id = 0, ts0 = 0;
+  globalThis.requestAnimationFrame = (fn) => { id += 1; queue.set(id, fn); return id; };
+  globalThis.cancelAnimationFrame = (n) => { queue.delete(n); };
+  const Path = { Make: () => ({ moveTo() {}, lineTo() {} }) };
+  const canvas = new Proxy({ Skia: { Path }, vec: (x, y) => ({ x, y }) }, { get: (o, k) => k in o ? o[k] : String(k) });
+  const native = { AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, StyleSheet: { create: (x) => x }, Vibration: { vibrate() {} }, Text: "Text", View: "View" };
+  const code = ts.transpileModule(fs.readFileSync(path.join(SRC, "dotSphere.tsx"), "utf8"), { fileName: "dotSphere.tsx", compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const mod = { exports: {} };
+  new Function("module", "exports", "require", code)(mod, mod.exports, (r) => r === "react-native" ? native : r === "@shopify/react-native-skia" ? canvas : r.startsWith(".") ? require(path.join(DIST, `${r.slice(2)}.js`)) : mobile(r));
+  let view; const base = { live: false, lastMarketEventAt: null, width: SIZE, reducedMotion: false, alive: true, ...props };
+  const show = (extra = {}) => act(() => { const e = React.createElement(mod.exports.DotSphere, { ...base, ...extra }); if (view) view.update(e); else view = create(e); });
+  const run = (ms) => { for (let at = 0; at < ms; at += 40) act(() => { t.mock.timers.tick(40); ts0 += 40; const now = [...queue.values()]; queue = new Map(); for (const fn of now) fn(ts0); }); };
+  const dots = () => view.root.findAll((n) => n.type === "Points").flatMap((n) => n.props.points);
+  const lowest = () => Math.min(...dots().map((p) => p.y));
+  show();
+  return { show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
+}
+
+test("without live data only the entrance moves: it ends as the still sphere and asks for no more frames", (t) => {
+  const v = mount(t, {});
+  assert.ok(v.lowest() > C, "on the water, in the lower half");
+  v.run(800); assert.ok(v.pending() > 0);
+  v.run(1600);
+  assert.equal(v.pending(), 0, "no frame is asked for after it");
+  const still = JSON.stringify(v.dots()); assert.ok(v.lowest() < C - S * 0.9);
+  v.run(400); assert.equal(JSON.stringify(v.dots()), still);
+  v.unmount();
+});
+
+test("reduce-motion, an unanswered motion setting and the small spheres", (t) => {
+  const v = mount(t, { reducedMotion: null });
+  assert.ok(v.lowest() > C, "waits on the water until the OS answers");
+  v.show({ reducedMotion: true });
+  assert.ok(v.lowest() < C - S * 0.9, "the finished sphere at once");
+  assert.equal(v.pending(), 0);
+  v.unmount();
+});
+
+test("a sphere without `alive` is drawn finished from the first frame", (t) => {
+  const v = mount(t, { alive: false });
+  assert.ok(v.lowest() < C - S * 0.9);
+  assert.equal(v.pending(), 0);
+  v.unmount();
+});
+
+test("source pin: only the big sphere is alive, and its motion model has no clock and no random source", () => {
+  const read = (f) => fs.readFileSync(path.join(SRC, f), "utf8");
+  assert.match(read("instrumentNow.tsx"), /<DotSphere [^\n]*showChip=\{false\} alive \/>/);
+  for (const f of ["cornerSphere.tsx", "recordsView.tsx", "screenFrame.tsx", "futuresView.tsx"]) assert.doesNotMatch(read(f), /<DotSphere [^\n]* alive/, f);
+  assert.doesNotMatch(read("sphereMotionModel.ts"), /Math\.random|Date\.now/);
+});
