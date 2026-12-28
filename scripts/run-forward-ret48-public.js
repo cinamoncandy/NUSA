@@ -122,15 +122,31 @@ function readCommitted(file = COMMITTED_FILE) {
   return committed;
 }
 
-/** The one decision, by the pinned evaluate. */
+/**
+ * Owner decision of 2026-12-28, before any span value was read: a market that misses more than 10 percent of its hours is left out and the others are
+ * judged, instead of voiding the study. The share is the registered one (missingShares over the span) and depends on counts only, never on a price.
+ */
+const MAX_MISSING_SHARE = 0.10;
+function splitByCoverage(perMarket) {
+  const over = new Set(forward.missingShares(perMarket, SPAN_START, forward.DECISION).filter((m) => m.missingShare > MAX_MISSING_SHARE).map((m) => m.market));
+  return { kept: perMarket.filter((m) => !over.has(m.market)), left: [...over] };
+}
+
+/** The one decision, by the pinned checks and the pinned decide. */
 async function decide({ now = Date.now(), committedFile = COMMITTED_FILE, ...options } = {}) {
   verifyPins();
   if (now < forward.DECISION) throw new Error("DECISION_NOT_YET_OPEN");
   const committed = readCommitted(committedFile);
   const freezeJson = JSON.parse(fs.readFileSync(FREEZE_FILE, "utf8"));
+  const badFreeze = forward.verifyFreeze(freezeJson.freeze || freezeJson);
+  if (badFreeze) throw new Error(`DECISION_NOT_EVALUABLE ${badFreeze}`);
   const db = await buildStore(DATA_FROM, forward.DECISION, options);
   try {
-    const out = forward.evaluate({ db, freeze: freezeJson.freeze || freezeJson, spanStart: SPAN_START, committed, now });
+    // The steps of the pinned evaluate, with the markets split by coverage before the pinned decide. The committed rows of every market are still checked.
+    const current = forward.currentCloses(db);
+    for (const record of committed) { const check = forward.checkCommitted(record, current); if (!check.ok) return { status: "DATA_INTEGRITY_FAIL", reason: check.reason }; }
+    const { kept, left } = splitByCoverage(forward.MARKETS.map((market) => ({ market, closes: forward.loadHourly(db, market, SPAN_START, forward.DECISION) })));
+    const out = { ...forward.decide({ perMarket: kept, spanStart: SPAN_START }), leftOutForMissingHours: left, committedChecked: committed.length };
     if (!["PASS", "FAIL", "INCONCLUSIVE", "DATA_INTEGRITY_FAIL"].includes(out.status)) throw new Error(`DECISION_NOT_EVALUABLE ${out.status}`);
     return out;
   } finally { db.close(); }
@@ -154,4 +170,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(`FORWARD_RET48_FAILED_CLOSED ${String(error && error.message).slice(0, 160)}`); process.exitCode = 1; });
 
-module.exports = { verifyPins, fetchHourly, quarter, readCommitted, decide, DATA_FROM, SPAN_START, SOURCE };
+module.exports = { verifyPins, splitByCoverage, fetchHourly, quarter, readCommitted, decide, DATA_FROM, SPAN_START, SOURCE };

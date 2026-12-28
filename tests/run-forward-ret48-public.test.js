@@ -60,7 +60,9 @@ test("the four records and the decision equal those of a host store that kept ev
     const result = await publicRun.decide({ now, committedFile, fetchImpl: upbit().fetchImpl, wait });
     assert.ok(["PASS", "FAIL"].includes(result.status), result.status);
     assert.ok(result.primary.n >= 200, "the rule traded on the synthetic span");
-    assert.deepEqual(result, forward.evaluate({ db: hostStore(publicRun.DATA_FROM, forward.DECISION), freeze, spanStart: publicRun.SPAN_START, committed: records, now }));
+    const { pairingFreeze, ...pinned } = forward.evaluate({ db: hostStore(publicRun.DATA_FROM, forward.DECISION), freeze, spanStart: publicRun.SPAN_START, committed: records, now });
+    assert.equal(pairingFreeze, freeze.fingerprint);
+    assert.deepEqual(result, { ...pinned, leftOutForMissingHours: [] }, "with every market inside the bar the result is the pinned one");
 
     const changed = (market, t) => (market === "KRW-SOL" && t === at("2027-02-01") ? 1 : priceAt(market, t));
     const refused = await publicRun.decide({ now, committedFile, fetchImpl: upbit({ price: changed }).fetchImpl, wait });
@@ -71,6 +73,18 @@ test("the four records and the decision equal those of a host store that kept ev
       await assert.rejects(() => publicRun.decide({ now, committedFile, fetchImpl: upbit().fetchImpl, wait }), /COMMITTED_RECORDS_INVALID/);
     }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("a market over the 10 percent bar is left out by its count of hours; the bar itself and the other markets are untouched", () => {
+  const hours = (forward.DECISION - publicRun.SPAN_START) / H;
+  const market = (name, missing, price = () => 100) => { const closes = new Map(); for (let i = 0; i < hours; i += 1) if (i >= missing) closes.set(publicRun.SPAN_START + i * H, price(i)); return { market: name, closes }; };
+  const bar = Math.floor(hours * 0.1);
+  const at10 = publicRun.splitByCoverage([market("KRW-BTC", 0), market("KRW-NEAR", bar)]);
+  assert.deepEqual([at10.kept.map((m) => m.market), at10.left], [["KRW-BTC", "KRW-NEAR"], []], "at the bar it stays");
+  const over = publicRun.splitByCoverage([market("KRW-BTC", 0), market("KRW-NEAR", bar + 1), market("KRW-SOL", 5)]);
+  assert.deepEqual([over.kept.map((m) => m.market), over.left], [["KRW-BTC", "KRW-SOL"], ["KRW-NEAR"]]);
+  assert.deepEqual(publicRun.splitByCoverage([market("KRW-NEAR", bar + 1, (i) => 1 + i)]).left, ["KRW-NEAR"], "prices play no part");
+  assert.equal(forward.decide({ perMarket: [], spanStart: publicRun.SPAN_START }).reason, "NO_MARKET_LEFT", "with no market left there is no verdict");
 });
 
 test("from one-minute candles only the full-hour closes are kept; an hour whose last minute had no trade stays absent", async () => {
