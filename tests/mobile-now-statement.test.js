@@ -10,7 +10,7 @@ const { recentFillText, RECENT_FILL_MS } = load("recentFillModel");
 const { buildNowScreen } = load("nowScreenModel");
 
 test("the stage row shows the server's counts; an unknown count is a dash and is read aloud as 알 수 없음, never 0", () => {
-  const some = stageNodes(buildStageLine({ eventCount: 20352, decisionCount: 0 }).stages);
+  const some = stageNodes(buildStageLine({ eventCount: 20352, decisionCount: 0, marketRecent: true }).stages);
   assert.deepEqual(some.map((n) => n.key), ["market", "decision", "order", "fill"]);
   assert.deepEqual(some.map((n) => [n.value, n.spoken, n.state]), [["받는 중", "받는 중", "passed"], ["0", "0", "stopped"], ["—", "알 수 없음", "unknown"], ["—", "알 수 없음", "unknown"]]);
 });

@@ -24,6 +24,7 @@ import { explainDecision } from "./whyNoTradeModel";
 import { useDailyCounts } from "./useDailyCounts";
 import { chooseDailyCounts, partialWindowNote } from "./dailyResetModel";
 import { staleLabel } from "./cachedSnapshotModel";
+import { marketRecent } from "./sphereMotionModel";
 import { InstrumentEquity, InstrumentNow, StageRow } from "./instrumentNow";
 import { buildNowScreen } from "./nowScreenModel";
 import { buildStageLine } from "./stageLineModel";
@@ -110,7 +111,7 @@ export function NowView({ snapshot: liveSnapshot, cachedSnapshot = null, readOnl
   // The risk-gate flow and the loss-limit line already explain a designed hold, so the first-broken-stage line stays out of their way.
   const brokenStage = blocked || gate != null || lossLimit != null ? null : firstBrokenStage(heartbeat, Date.now());
   const needsSetup = notConfigured != null || readOnlyError != null;
-  const stageLine = blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount });
+  const stageLine = blocked || heartbeat == null ? buildStageLine({}) : buildStageLine({ eventCount: heartbeat.eventCount, decisionCount: heartbeat.decisionCount, orderCount: heartbeat.paperOrderCount, fillCount: heartbeat.paperFillCount, marketRecent: heartbeat.lastMarketEventAt == null || snapshot == null ? null : marketRecent(heartbeat.lastMarketEventAt, snapshot.generatedAt) });
   const [marketState, setMarketState] = useState<MarketStructureViewState | null>(null);
   const marketStat = marketStructureNowStat(marketState ?? { kind: "UNKNOWN", reason: "" });
   const board = <>
