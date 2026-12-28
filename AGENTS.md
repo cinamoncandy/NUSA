@@ -11,8 +11,9 @@ It is the consolidated CORE execution protocol and supplements the AIPOS,
 architecture, and safety rules below; it cannot override them or grant LIVE,
 real-money, credential, broker-mutation, or production authority.
 
-The OWNER shortcuts are `ㅇ` (execute the next safe real action), `ㅂ` (verified
-state), `ㅎ` (diagnose and repair), `ㅈ` (diagnose and repair), and
+The OWNER shortcuts are `ㅇ` and `ㄷ` (continue the next safe real action),
+`ㅂ` (verify, resolve blockers and continue), `ㅎ` (diagnose and repair),
+`ㅈ` (diagnose and repair), and
 `/grill-me` (adversarial CORE review).
 
 For `/grill-me`, also read and follow
