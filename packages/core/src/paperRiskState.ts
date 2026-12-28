@@ -9,11 +9,13 @@ import type { PaperLedgerEntry, PaperOrder, PaperSide } from "./paperBroker";
  */
 
 export function tradingDayOf(iso: string): string {
-  if (!Number.isFinite(Date.parse(iso))) throw new Error("INVALID_ORDER_TIMESTAMP");
-  return iso.slice(0, 10);
+  return new Date(parsedFillTimestamp(iso)).toISOString().slice(0, 10);
 }
 
 function parsedFillTimestamp(filledAt: string): number {
+  // Without an explicit offset, Date.parse depends on the host's local timezone.
+  // Such a value cannot safely determine daily notional or order-rate windows.
+  if (typeof filledAt !== "string" || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(filledAt)) throw new Error("INVALID_ORDER_TIMESTAMP");
   const parsed = Date.parse(filledAt);
   if (!Number.isFinite(parsed)) throw new Error("INVALID_ORDER_TIMESTAMP");
   return parsed;

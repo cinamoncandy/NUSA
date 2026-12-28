@@ -1,0 +1,31 @@
+schema_version: 1
+id: WO-PAPER-20261228-UTC-NOTIONAL-DAY
+title: "Normalize PAPER order timestamps to the existing UTC daily notional boundary"
+status: READY_FOR_REVIEW
+owner_request: "NUSA CORE practical work order 001: repair reproducible PAPER risk and accounting defects without weakening limits."
+authority_impact: risk
+base_branch: main
+base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+branch: codex/wo-paper-20261228-utc-notional-day
+scope:
+  - packages/core/src/paperRiskState.ts
+  - tests/paper-risk-state.test.js
+  - .aipos/work-orders/WO-PAPER-20261228-UTC-NOTIONAL-DAY.yaml
+  - .aipos/state.d/current_paper_utc_notional_day_20261228.yaml
+reproduction: "The broker accepts a restored order with 2026-12-29T00:30:00+09:00, the same instant as 2026-12-28T15:30:00Z; slicing the original string reports zero BUY notional on the existing UTC 2026-12-28 boundary. Both added synthetic regressions fail before the change."
+change: "Parse the timestamp and use its UTC ISO date before grouping. Existing ISO-Z timestamps retain the same date; timestamps without an explicit timezone fail closed in daily-notional and order-rate calculations. No limits or canonical KST risk gateway rules are changed."
+acceptance:
+  - "Equivalent offset and UTC representations contribute the same notional to the existing UTC day."
+  - "A restored broker order with an offset representation is counted on the correct UTC day."
+  - "Invalid or timezone-less timestamps fail closed; Cloud and Desktop gates enforce the cap with restored offset orders."
+  - "Focused tests, applicable local validation, exact-head CI and independent review are recorded."
+verification_commands:
+  - "node --test tests/paper-risk-state.test.js"
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-safety-architecture.js"
+  - "git diff --check"
+local_validation: "PASS: full TypeScript compile with isolated build-info cache; 50 focused risk, preflight and Cloud/Desktop parity tests. Three synthetic cases failed against old behavior and pass after the change. Direct preflight components, architecture, AIPOS and safety validators passed; exact-head CI and independent review pending."
+next: "Request exact-head CI and independent review; do not deploy or activate trading."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

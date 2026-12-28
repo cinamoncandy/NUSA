@@ -1,0 +1,9 @@
+current_paper_utc_notional_day_20261228:
+  work_order: WO-PAPER-20261228-UTC-NOTIONAL-DAY
+  status: READY_FOR_REVIEW
+  branch: codex/wo-paper-20261228-utc-notional-day
+  base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+  finding: "A restored broker accepts an offset timestamp for an existing UTC-day order; string slicing can omit it from UTC daily notional."
+  validation: "Synthetic offset-day and gate reproductions failed before the change; full TypeScript compile with isolated build-info cache and 50 related risk, preflight and parity tests passed afterward. Direct preflight components, architecture, AIPOS and safety validators passed. Exact-head CI and independent review pending."
+  next: "Complete local validation, then seek independent review and exact-head CI; no operational activation."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED
