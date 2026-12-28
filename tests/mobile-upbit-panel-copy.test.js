@@ -59,3 +59,12 @@ test("a failed refresh keeps the last account and says so", async () => {
   assert.equal(failed.status, "STALE");
   assert.equal(upbitPanelCopy(failed).label, "마지막 값 표시 중");
 });
+
+test("states that do not fit together never read as connected (automatic independent review)", () => {
+  for (const [status, held] of [["STALE", snapshot], ["ERROR", snapshot], ["ERROR", null], ["STALE", null], ["READY", null]]) {
+    const copy = upbitPanelCopy(state(status, "CONNECTED", { snapshot: held, error: "HTTP_500" }));
+    assert.equal(copy.label, held ? "마지막 값 표시 중" : "연결 안 됨", `${status} ${held ? "with" : "without"} a value`);
+    assert.equal(copy.tone, "warning"); assert.match(copy.detail, held ? /새 값을 받지 못했습니다/ : /서버에 연결하지 못했습니다/);
+  }
+  assert.equal(upbitPanelCopy(state("READY", "STALE", { snapshot })).label, "마지막 값 표시 중");
+});
