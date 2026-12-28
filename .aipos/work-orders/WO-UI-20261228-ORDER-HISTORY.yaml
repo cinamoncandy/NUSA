@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-ORDER-HISTORY
+title: "Mobile: order history stays usable without a match, small coin prices, Korean today"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and works without per-step approval; small screen fixes are grouped into at most one approval a day."
+evidence:
+  measured: "Rendering the real screens with sample orders: a search without a match removed the search box and every filter, so the only way back was to leave the screen; a price of 0.0123 KRW read as 0 KRW; the today filter meant the last 24 hours; a broken record showed the internal English error."
+  hypothesis: "The owner can search and read the history without leaving the screen."
+scope:
+  - apps/mobile/src/krwPrice.ts, orderHistory.ts, orderHistoryView.tsx, portfolioView.tsx, eventBannerModel.ts
+  - tests/mobile-order-history-usable.test.js
+change: "Search and filters stay when nothing matches; no order at all has its own text; prices (not balances, profit or fees) keep 2 decimals below 1,000 KRW and 4 significant digits below 1 KRW; today is the Korean calendar day; a broken record is explained in Korean."
+verification: "The order history screen is rendered and searched in tests/mobile-order-history-usable.test.js; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "If the filters disappear again or a price is rounded to 0, tests/mobile-order-history-usable.test.js fails."
+not_done: "The unused screens (home, markets, watchlist) keep their own rounding."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change."

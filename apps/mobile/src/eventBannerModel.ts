@@ -18,6 +18,8 @@ export interface BannerCursor { readonly seen: ReadonlySet<string>; readonly hal
 export interface Banner { readonly id: string; readonly tone: "fill" | "halt"; readonly title: string; readonly detail: string }
 
 const coin = (market: string) => market.replace(/^KRW-/, "");
+/** Same rule as krwPrice.ts, kept here because this file stays import-free; a test compares the two. */
+const krwPrice = (value: number) => `₩${value.toLocaleString("ko-KR", value >= 1000 ? { maximumFractionDigits: 0 } : value >= 1 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 })}`;
 const krw = (value: number) => `₩${Math.round(value).toLocaleString("ko-KR")}`;
 const qty = (value: number) => value.toLocaleString("ko-KR", { maximumFractionDigits: 8 });
 const later = (a: BannerEvent, b: BannerEvent) => a.occurredAt > b.occurredAt || (a.occurredAt === b.occurredAt && a.id > b.id);
@@ -35,5 +37,5 @@ export function advanceBanner(cursor: BannerCursor | null, events: readonly Bann
   }
   if (newest?.fill == null) return { cursor: next, banner: null };
   const side = newest.fill.side === "BUY" ? "매수" : "매도";
-  return { cursor: next, banner: Object.freeze({ id: newest.id, tone: "fill" as const, title: `${coin(newest.market)} ${qty(newest.fill.quantity)} ${side} 체결`, detail: `체결가 ${krw(newest.fill.price)} · 수수료 ${krw(newest.fill.fee)}` }) };
+  return { cursor: next, banner: Object.freeze({ id: newest.id, tone: "fill" as const, title: `${coin(newest.market)} ${qty(newest.fill.quantity)} ${side} 체결`, detail: `체결가 ${krwPrice(newest.fill.price)} · 수수료 ${krw(newest.fill.fee)}` }) };
 }
