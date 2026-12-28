@@ -8,6 +8,11 @@ test("every event, stage, alert and run state of the 재현 and 실계좌 contra
   const all = [...["RealReadOnlyEventType", "RealReadOnlyAlertCode", "RealReadOnlyAlertSeverity"].flatMap((t) => union("realReadOnlyObservability.ts", t)),
     ...["ShadowObservabilityRuntimeStatus", "ShadowObservabilityStage", "ShadowObservabilityEventStatus", "ShadowObservabilityEventType"].flatMap((t) => union("shadowObservabilityReadOnly.ts", t))];
   assert.ok(all.length > 45);
+  all.push(...union("evolutionLearningSupervisor.ts", "EvolutionLearningSupervisorOutcome"), ...["PaperLearningReadOnlyStage", "PaperLearningReadOnlyStatus", "PaperLearningRuntimeStatus"].flatMap((t) => union("paperLearningReadOnly.ts", t)));
+  // The action and conclusion unions are written inside the PAPER event contract, the attention and freshness words inside the 학습 screen.
+  for (const m of read("packages/contracts/src/paperLearningReadOnly.ts").matchAll(/(?:action|side|outcome)\??: ((?:"[A-Z]+"(?: \| )?)+)/g)) all.push(...m[1].match(/[A-Z]+/g));
+  for (const m of read("apps/mobile/src/systemLearningSupervisorView.tsx").matchAll(/Readonly<\{ label: ((?:"[A-Z]+"(?: \| )?)+)/g)) all.push(...m[1].match(/[A-Z]+/g));
+  for (const must of ["REDUCE", "PROMOTE", "PERIOD_REJECTED", "REGRESSION", "AGING", "WATCH"]) assert.ok(all.includes(must), must);
   for (const code of all) assert.match(monitorCode(code), /[가-힣]/, code);
   assert.notEqual(monitorCode("HALTED"), monitorCode("PAUSED"), "a safety stop never reads as a pause");
   assert.equal(monitorCode("SOME_NEW_SERVER_CODE"), "SOME_NEW_SERVER_CODE", "an unknown code stays visible");
@@ -46,4 +51,14 @@ test("실계좌: alerts, blockers and events read in Korean and never as a zero 
   const text = out.join("|");
   for (const want of ["인증 실패", "긴급 · ", "계좌 정보 오래됨", "NEW_CODE", "연결 끊김", "알 수 없음"]) assert.ok(text.includes(want), `${want} in ${text}`);
   assert.doesNotMatch(text, /AUTH_FAILURE|CRITICAL|CONNECTION_LOST|READ_ONLY|UNKNOWN/);
+});
+
+test("a PAPER step without a conclusion is unknown, never 변경 없음, and server reasons stay", () => {
+  const { eventSummary } = require(path.join(root, "dist/apps/mobile/src/paperEventSummary.js"));
+  const base = { id: "1", cycleId: "c", stage: "LEARNING", status: "PASS", occurredAt: 1, market: "KRW-BTC" };
+  assert.equal(eventSummary(base), "관측 세부 정보 없음");
+  assert.match(eventSummary({ ...base, evidence: { score: 0.5 } }), /학습 결론 알 수 없음 · 점수 0\.5 · 근거 없음/);
+  assert.match(eventSummary({ ...base, evidence: { outcome: "UNCHANGED", evidenceId: "e1" } }), /학습 결론 변경 없음 .* 근거 e1/);
+  assert.equal(eventSummary({ ...base, gates: [{ name: "PERMISSION", status: "FAIL", reason: "PAPER_TRADE_PERMISSION_ABSENT" }] }), "관문 PERMISSION 실패 (PAPER_TRADE_PERMISSION_ABSENT)");
+  assert.match(eventSummary({ ...base, decision: { action: "HOLD", allocation: 0.1, confidence: 0.2 }, reason: "SOME_CODE" }), /^판단 지켜보기 · 비중 10% · 확신 20% · 이유 SOME_CODE$/);
 });

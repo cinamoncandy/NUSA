@@ -11,7 +11,8 @@ import { useTheme } from "./ThemeProvider";
 import type { PaperLearningScreenState, PaperLearningUiEvent } from "./paperLearningScreen";
 import { FactRow, IntelligenceSection, MetricStrip, StateNotice, type IntelligenceTone } from "./intelligenceOs";
 import { labelFont, readableFont } from "./designSystem";
-import { monitorLabel } from "./monitorCopy";
+import { monitorCode, monitorLabel } from "./monitorCopy";
+import { eventSummary, formatNumber } from "./paperEventSummary";
 
 export interface PaperLearningMonitorViewProps {
   readonly state: PaperLearningScreenState;
@@ -20,9 +21,6 @@ export interface PaperLearningMonitorViewProps {
   readonly onClose?: () => void;
 }
 
-const formatNumber = (value: number | null | undefined, digits = 2): string => value == null || !Number.isFinite(value)
-  ? "—"
-  : value.toLocaleString("ko-KR", { maximumFractionDigits: digits });
 
 const money = (value: number | null | undefined): string => value == null || !Number.isFinite(value)
   ? "—"
@@ -43,19 +41,6 @@ function learningOutcomeSummary(evidence: PaperLearningUiEvent["evidence"] | nul
 const formatTimestamp = (value: number): string => {
   try { return new Date(value).toLocaleString("ko-KR"); }
   catch { return "—"; }
-};
-
-const eventSummary = (event: PaperLearningUiEvent): string => {
-  const parts: string[] = [];
-  if (event.signal) parts.push(`signal=${event.signal.action}${event.signal.confidence == null ? "" : ` ${Math.round(event.signal.confidence * 100)}%`}`);
-  if (event.decision) parts.push(`decision=${event.decision.action} allocation=${formatNumber(event.decision.allocation * 100, 1)}% confidence=${formatNumber(event.decision.confidence * 100, 1)}%`);
-  if (event.gates?.length) parts.push(`gates=${event.gates.map((gate) => `${gate.name}:${gate.status}(${gate.reason})`).join(" | ")}`);
-  if (event.risk) parts.push(`risk=${event.risk.status} ${event.risk.reason}`);
-  if (event.fill) parts.push(`fill=${event.fill.side} ${formatNumber(event.fill.quantity, 8)} @ ${formatNumber(event.fill.price)} fee=${formatNumber(event.fill.fee)} slippage=${formatNumber(event.fill.slippage, 6)}`);
-  if (event.account) parts.push(`cash=${formatNumber(event.account.cash)} equity=${formatNumber(event.account.equity)} realized=${formatNumber(event.account.realizedPnL)} unrealized=${formatNumber(event.account.unrealizedPnL)}`);
-  if (event.evidence) parts.push(`learning=${event.evidence.outcome ?? "UNCHANGED"} score=${formatNumber(event.evidence.score, 4)} evidence=${event.evidence.evidenceId ?? "-"}`);
-  if (event.reason) parts.push(`reason=${event.reason}`);
-  return parts.join(" · ") || "관측 세부 정보 없음";
 };
 
 const dataSourceMessage = (state: PaperLearningScreenState): Readonly<{ title: string; body: string }> | null => {
@@ -178,37 +163,37 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
     </View> : null}
 
     <View style={tablet ? styles.columns : undefined}>
-      <IntelligenceSection title="현재 사이클" kicker="NOW" tone="primary" style={tablet ? styles.column : undefined} testID="paper-learning-current-cycle">
+      <IntelligenceSection title="현재 사이클" tone="primary" style={tablet ? styles.column : undefined} testID="paper-learning-current-cycle">
         <FactRow label={monitorLabel("MARKET")} value={state.latestMarket ?? "—"} />
         <FactRow label={monitorLabel("CYCLE")} value={state.currentCycle ?? "—"} />
-        <FactRow label={monitorLabel("DATA")} value={latestMarketEvent == null ? "NO DATA" : `${latestMarketEvent.status} · ${formatTimestamp(latestMarketEvent.occurredAt)}`} />
-        <FactRow label={monitorLabel("SIGNAL")} value={state.latestSignal == null ? "—" : `${state.latestSignal.action}${state.latestSignal.confidence == null ? "" : ` · ${Math.round(state.latestSignal.confidence * 100)}%`}`} />
-        <FactRow label={monitorLabel("DECISION")} value={state.latestDecision == null ? "—" : `${state.latestDecision.action} · ${formatNumber(state.latestDecision.allocation * 100, 1)}%`} />
+        <FactRow label={monitorLabel("DATA")} value={latestMarketEvent == null ? "알 수 없음" : `${monitorCode(latestMarketEvent.status)} · ${formatTimestamp(latestMarketEvent.occurredAt)}`} />
+        <FactRow label={monitorLabel("SIGNAL")} value={state.latestSignal == null ? "—" : `${monitorCode(state.latestSignal.action)}${state.latestSignal.confidence == null ? "" : ` · ${Math.round(state.latestSignal.confidence * 100)}%`}`} />
+        <FactRow label={monitorLabel("DECISION")} value={state.latestDecision == null ? "—" : `${monitorCode(state.latestDecision.action)} · ${formatNumber(state.latestDecision.allocation * 100, 1)}%`} />
         {latestMarketEvent?.reason ? <Text style={[styles.note, { color: theme.colors.textMuted }]} testID="paper-learning-freshness-reason">{latestMarketEvent.reason}</Text> : null}
       </IntelligenceSection>
-      <IntelligenceSection title="권한 / 위험" kicker="AUTHORITY" tone={state.latestRisk == null ? "neutral" : riskTone(state.latestRisk.status)} style={tablet ? styles.column : undefined} testID="paper-learning-authority">
+      <IntelligenceSection title="권한 / 위험" tone={state.latestRisk == null ? "neutral" : riskTone(state.latestRisk.status)} style={tablet ? styles.column : undefined} testID="paper-learning-authority">
         <FactRow label={monitorLabel("MODE")} value="PAPER ONLY" tone="success" />
         <FactRow label={monitorLabel("LIVE")} value="NONE" tone="success" />
         <FactRow label="AI" value="ZERO AUTHORITY" tone="info" />
-        {state.latestGates.length === 0 ? <StateNotice title={monitorLabel("PERMISSION GATES")} detail="최근 permission gate 관측값이 없습니다." tone="info" /> : state.latestGates.map((gate) => <FactRow key={gate.name} label={gate.name} value={`${gate.status} · ${gate.reason}`} tone={riskTone(gate.status)} testID={`paper-learning-gate-${gate.name}`} />)}
-        <FactRow label={monitorLabel("RISK")} value={state.latestRisk == null ? "—" : `${state.latestRisk.status} · ${state.latestRisk.reason}`} tone={riskTone(state.latestRisk?.status)} />
+        {state.latestGates.length === 0 ? <StateNotice title={monitorLabel("PERMISSION GATES")} detail="최근 권한 관문 관측값이 없습니다." tone="info" /> : state.latestGates.map((gate) => <FactRow key={gate.name} label={gate.name} value={`${monitorCode(gate.status)} · ${gate.reason}`} tone={riskTone(gate.status)} testID={`paper-learning-gate-${gate.name}`} />)}
+        <FactRow label={monitorLabel("RISK")} value={state.latestRisk == null ? "—" : `${monitorCode(state.latestRisk.status)} · ${state.latestRisk.reason}`} tone={riskTone(state.latestRisk?.status)} />
         {state.latestRisk?.limits ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{Object.entries(state.latestRisk.limits).map(([key, value]) => `${key}=${formatNumber(value, 6)}`).join(" · ")}</Text> : null}
       </IntelligenceSection>
     </View>
 
     <View style={tablet ? styles.columns : undefined}>
-      <IntelligenceSection title="가상 실행 / 계정" kicker="PAPER ACCOUNTING" tone="success" style={tablet ? styles.column : undefined} testID="paper-learning-execution">
-        <FactRow label={monitorLabel("ORDER")} value={latestOrderEvent == null ? "—" : `${latestOrderEvent.status}${latestOrderEvent.reason ? ` · ${latestOrderEvent.reason}` : ""}`} />
-        <FactRow label={monitorLabel("FILL")} value={state.latestFill == null ? "—" : `${state.latestFill.side} ${formatNumber(state.latestFill.quantity, 8)} @ ${formatNumber(state.latestFill.price)}`} />
+      <IntelligenceSection title="가상 실행 / 계정" tone="success" style={tablet ? styles.column : undefined} testID="paper-learning-execution">
+        <FactRow label={monitorLabel("ORDER")} value={latestOrderEvent == null ? "—" : `${monitorCode(latestOrderEvent.status)}${latestOrderEvent.reason ? ` · ${latestOrderEvent.reason}` : ""}`} />
+        <FactRow label={monitorLabel("FILL")} value={state.latestFill == null ? "—" : `${monitorCode(state.latestFill.side)} ${formatNumber(state.latestFill.quantity, 8)} @ ${formatNumber(state.latestFill.price)}`} />
         <FactRow label={monitorLabel("CASH")} value={money(state.latestAccount?.cash)} />
         <FactRow label={monitorLabel("EQUITY")} value={money(state.latestAccount?.equity)} />
         <FactRow label={monitorLabel("REALIZED PNL")} value={signedMoney(state.latestAccount?.realizedPnL)} tone={state.latestAccount?.realizedPnL == null ? "neutral" : state.latestAccount.realizedPnL >= 0 ? "success" : "danger"} />
         <FactRow label={monitorLabel("UNREALIZED PNL")} value={signedMoney(state.latestAccount?.unrealizedPnL)} tone={state.latestAccount?.unrealizedPnL == null ? "neutral" : state.latestAccount.unrealizedPnL >= 0 ? "success" : "danger"} />
         <FactRow label={monitorLabel("FEE / SLIPPAGE")} value={state.latestFill == null ? "—" : `${formatNumber(state.latestFill.fee)} / ${formatNumber(state.latestFill.slippage, 6)}`} />
       </IntelligenceSection>
-      <IntelligenceSection title="학습 / 평가" kicker="LEARNING" tone={learningTone} style={tablet ? styles.column : undefined} testID="paper-learning-evaluation-card">
+      <IntelligenceSection title="학습 / 평가" tone={learningTone} style={tablet ? styles.column : undefined} testID="paper-learning-evaluation-card">
         <Text style={[styles.learningSummary, { color: theme.colors.textMuted }]} testID="paper-learning-outcome-summary">{learningOutcomeSummary(state.latestEvidence)}</Text>
-        <FactRow label={monitorLabel("OUTCOME")} value={state.latestEvidence?.outcome ?? "—"} tone={learningTone} />
+        <FactRow label={monitorLabel("OUTCOME")} value={state.latestEvidence?.outcome == null ? "—" : monitorCode(state.latestEvidence.outcome)} tone={learningTone} />
         <FactRow label={monitorLabel("SCORE")} value={formatNumber(state.latestEvidence?.score, 4)} />
         <FactRow label={monitorLabel("EVIDENCE")} value={state.latestEvidence?.evidenceId ?? "—"} />
         <FactRow label={monitorLabel("INPUT HASH")} value={state.latestEvidence?.inputHash ?? "—"} />
@@ -216,7 +201,7 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
       </IntelligenceSection>
     </View>
 
-    <IntelligenceSection title="누적 PAPER 성과" kicker="RESULT" tone={pnlTone} testID="paper-learning-performance">
+    <IntelligenceSection title="누적 PAPER 성과" tone={pnlTone} testID="paper-learning-performance">
       <View style={styles.performanceGrid}>
         <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("REALIZED")}</Text><Text style={[styles.performanceValue, { color: pnlColor(known.realizedPnL) }]}>{known.realizedPnL == null ? UNKNOWN_VALUE : signedMoney(known.realizedPnL)}</Text></View>
         <View style={styles.performanceCell}><Text style={[styles.performanceLabel, { color: theme.colors.textMuted }]}>{monitorLabel("UNREALIZED")}</Text><Text style={[styles.performanceValue, { color: pnlColor(known.unrealizedPnL) }]}>{known.unrealizedPnL == null ? UNKNOWN_VALUE : signedMoney(known.unrealizedPnL)}</Text></View>
@@ -246,16 +231,16 @@ export function PaperLearningMonitorView({ state, refreshing, onRefresh, onClose
     </Pressable>
 
     {detailsOpen ? <View style={styles.detailStack}>
-      <IntelligenceSection title="최근 사이클" kicker="COMPLETED CYCLES" tone="neutral" testID="paper-learning-recent-cycles">
+      <IntelligenceSection title="최근 사이클" tone="neutral" testID="paper-learning-recent-cycles">
         {state.recentCycles.length === 0 ? <StateNotice title={monitorLabel("NO COMPLETED CYCLE")} detail="아직 완료된 학습 사이클이 없습니다." tone="info" /> : state.recentCycles.map((cycle) => <View key={cycle.cycleId} style={[styles.cycleRow, { borderTopColor: theme.colors.border }]}>
-          <View style={styles.cycleCopy}><Text style={[styles.cycleTitle, { color: theme.colors.text }]}>{cycle.market} · {cycle.status}</Text><Text style={[styles.cycleDetail, { color: theme.colors.textMuted }]}>{cycle.reason ?? "관측 사유 없음"}</Text></View>
-          <Text style={[styles.cycleDecision, { color: theme.colors.textMuted }]}>{cycle.decision?.action ?? "NO DECISION"}</Text>
+          <View style={styles.cycleCopy}><Text style={[styles.cycleTitle, { color: theme.colors.text }]}>{cycle.market} · {monitorCode(cycle.status)}</Text><Text style={[styles.cycleDetail, { color: theme.colors.textMuted }]}>{cycle.reason ?? "관측 사유 없음"}</Text></View>
+          <Text style={[styles.cycleDecision, { color: theme.colors.textMuted }]}>{cycle.decision == null ? "판단 없음" : monitorCode(cycle.decision.action)}</Text>
         </View>)}
       </IntelligenceSection>
 
-      <IntelligenceSection title="Cycle Timeline" kicker="AUDIT TRAIL" tone="info" testID="paper-learning-timeline">
+      <IntelligenceSection title="단계별 기록" tone="info" testID="paper-learning-timeline">
         {state.timeline.length === 0 ? <StateNotice title={monitorLabel("NO EVENTS")} detail="관측 이벤트가 없습니다." tone="info" /> : state.timeline.map((event) => <View key={event.id} style={[styles.timelineItem, { borderLeftColor: theme.colors.border }]} testID={`paper-learning-event-${event.stage}`}>
-          <View style={styles.timelineHeader}><Text style={[styles.timelineStage, { color: theme.colors.text }]}>{event.stage}</Text><Text style={[styles.timelineStatus, { color: theme.colors.textMuted }]}>{event.status} · {formatTimestamp(event.occurredAt)}</Text></View>
+          <View style={styles.timelineHeader}><Text style={[styles.timelineStage, { color: theme.colors.text }]}>{monitorCode(event.stage)}</Text><Text style={[styles.timelineStatus, { color: theme.colors.textMuted }]}>{monitorCode(event.status)} · {formatTimestamp(event.occurredAt)}</Text></View>
           <Text style={[styles.timelineBody, { color: theme.colors.textMuted }]}>{eventSummary(event)}</Text>
         </View>)}
       </IntelligenceSection>

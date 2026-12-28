@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261228-SCREEN-WORDS-KOREAN
+title: "Mobile: the remaining English headings and codes of the PAPER learning, system learning, Upbit and entry screens in plain Korean"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and continues without per-step approval; small screen fixes are grouped in one PR."
+evidence:
+  measured: "A scan of the screens App.tsx reaches found English headings that repeat the Korean title, raw stage, status and action codes, and a learning step without a conclusion shown as UNCHANGED."
+  hypothesis: "One Korean title per section and Korean states read faster than a title plus an English kicker."
+scope:
+  - apps/mobile/App.tsx
+  - apps/mobile/src/monitorCopy.ts, paperEventSummary.ts, paperLearningMonitorView.tsx, systemLearningSupervisorView.tsx, upbitConnectionPanel.tsx, uxPrimitives.tsx
+  - tests/mobile-monitor-codes.test.js, tests/mobile-uiux-system-learning-supervisor.test.js
+change: "Repeated English kickers are removed, known codes are read in Korean through monitorCode, unknown codes and server reasons stay as given, and a missing learning conclusion is 알 수 없음 instead of 변경 없음."
+verification: "The codes are read from the contracts; the step summary is tested by behaviour; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "A new contract code without Korean, or a missing conclusion shown as 변경 없음, fails tests/mobile-monitor-codes.test.js."
+not_done: "Pinned safety wording (PAPER ONLY, LIVE NONE, AI ZERO AUTHORITY, READ ONLY, LIVE AUTH SEPARATE, UPBIT READ ONLY) stays in English. Screens App.tsx does not reach are left alone."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change."
