@@ -72,7 +72,7 @@ test("system learning surface keeps zero-authority truth visible", () => {
   assert.match(view, /전략 승격, 주문, 자본 변경 권한을 갖지 않습니다/);
   assert.match(client, /validateEvolutionLearningSupervisorSnapshot/);
   assert.match(client, /redirect: "error"/);
-  assert.match(client, /connection changed while the request was in flight/);
+  assert.match(client, /요청 중 서버 연결이나 보안 세션이 바뀌었습니다/);
 });
 
 test("empty or unavailable learning evidence remains truthful", () => {

@@ -21,6 +21,22 @@ const CAUSES: Readonly<Record<string, string>> = Object.freeze({
   INSECURE_ENDPOINT: "서버 주소가 안전하지 않아 연결 정보를 보내지 않았습니다. 설정에서 주소를 확인하세요.",
 });
 
+/** Plain cause of a request that threw. A Korean text written by the app is kept; any other text (English, from the phone or a library) is not shown. */
+export function requestFailureCopy(error: unknown, timedOut: boolean): string {
+  if (timedOut) return CAUSES.TIMEOUT!;
+  const message = error instanceof Error ? error.message : "";
+  return /[가-힣]/.test(message) ? message : CAUSES.TRANSPORT_FAILURE!;
+}
+export const REDIRECTED_COPY = "서버가 다른 주소로 답해서 받지 않았습니다. 설정에서 서버 주소를 확인하세요.";
+
+/** A settings error in plain Korean; an unknown technical text stays, on its own line. */
+export function settingsErrorCopy(error: string): string {
+  if (/[가-힣]/.test(error)) return error;
+  if (error.includes("investmentPercent")) return "투자 비율은 0부터 100 사이의 숫자로 넣어 주세요.";
+  if (/^paperEndpoint/.test(error)) return "서버 주소가 올바르지 않습니다. https://로 시작하는 주소를 넣어 주세요.";
+  return `설정을 처리하지 못했습니다. 다시 시도해 주세요.\n기술 정보: ${error}`;
+}
+
 const EVIDENCE = /^([\s\S]*?)\s*\[([A-Z_]+) (\S+)(?: HTTP (\d{3}))? @ ([^\]]+)\]$/;
 
 export function serverErrorCopy(error: string): string {
