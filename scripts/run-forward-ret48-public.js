@@ -67,6 +67,8 @@ async function fetchHourly(market, fromMs, toMs, { fetchImpl = globalThis.fetch,
     for (const row of rows) {
       const start = typeof row?.candle_date_time_utc === "string" ? Date.parse(`${row.candle_date_time_utc}Z`) : NaN;
       if (row?.market !== market || !Number.isSafeInteger(start) || start % M !== 0 || typeof row.trade_price !== "number" || !Number.isFinite(row.trade_price) || row.trade_price <= 0) throw new Error(`UPBIT_CANDLE_INVALID ${market}`);
+      // `oldest` starts at the cursor, so this one check bounds the page (no candle closes after the cursor, hence none after toMs) and the order,
+      // and it makes every page move the cursor back: the loop ends. Closes before fromMs are not kept.
       if (start >= oldest) throw new Error(`UPBIT_CANDLE_ORDER ${market}`);
       oldest = start;
       const close = start + M;

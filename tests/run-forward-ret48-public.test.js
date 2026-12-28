@@ -104,6 +104,9 @@ test("a fetch problem stops the run and never becomes a record", async () => {
   for (const bad of [{ ...row, market: "KRW-ETH" }, { ...row, trade_price: 0 }, { ...row, trade_price: "1" }, { ...row, candle_date_time_utc: "x" }]) await assert.rejects(() => run(async () => ({ ok: true, status: 200, json: async () => [bad] })), /UPBIT_CANDLE_INVALID/);
   await assert.rejects(() => run(async () => ({ ok: true, status: 200, json: async () => [row, row] })), /UPBIT_CANDLE_ORDER/);
   await assert.rejects(() => run(async () => ({ ok: true, status: 200, json: async () => [{ ...row, candle_date_time_utc: "2027-03-24T00:00:00" }] })), /UPBIT_CANDLE_ORDER/, "a candle after the cutoff");
+  let page = 0;
+  await assert.rejects(() => run(async () => { page += 1; return { ok: true, status: 200, json: async () => [page === 1 ? row : { ...row }] }; }), /UPBIT_CANDLE_ORDER/, "a page that does not move back");
+  assert.equal(page, 2);
 });
 
 test("the pinned files are the registered ones, and a changed one stops the run", () => {
@@ -122,4 +125,5 @@ test("the workflow starts by hand only, reads only, and offers exactly the regis
   assert.deepEqual(triggers.workflow_dispatch.inputs.step.options, [...DAYS, "DECISION"]);
   assert.deepEqual(workflow.permissions, { contents: "read", actions: "read" });
   assert.equal(Object.keys(workflow.jobs).length, 1);
+  assert.deepEqual(workflow.concurrency, { group: "research-ret48-forward", "cancel-in-progress": false }, "the group covers the run, so the success check of a second run starts after the first ended");
 });

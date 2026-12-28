@@ -20,6 +20,7 @@ permissions:
   contents: read
   actions: read
 
+# One run at a time for the whole workflow: a second dispatch waits until the first run has ended, and only then checks for earlier successes.
 concurrency:
   group: research-ret48-forward
   cancel-in-progress: false
