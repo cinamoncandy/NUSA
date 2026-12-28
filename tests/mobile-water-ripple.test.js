@@ -64,8 +64,8 @@ test("the swell moves the mirror gently, and a ripple pushes it only near its ri
     if (before) step = Math.max(step, Math.hypot(at.x - before.x, at.y - before.y));
     before = at;
   }
-  assert.ok(most > 3 && most < 340 * 0.08, `moves ${most} px`);
-  assert.ok(step < 2.5, `never jumps: ${step} px in one frame`);
+  assert.ok(most > 9 && most < 340 * 0.1, `moves ${most} px`);
+  assert.ok(step < 3, `never jumps: ${step} px in one frame`);
   const ring = w.ringOf(w.fillRipple(BORN), BORN + 1200, f);
   const push = (x, yy) => { const a = w.slopeAt(x, yy, f, 0, [ring], 0); return Math.hypot(...a); };
   assert.ok(push(ring.x + ring.radius + 5, ring.y) > 0.1);
@@ -79,7 +79,7 @@ test("the drawn surface uses the same waves as the mirrored dots", () => {
   for (const [px, py, time] of [[40, 30, 0], [200, 60, 3.3], [350, 120, 71]]) {
     const near = py / f.height, depth = 1 / (near + 0.3), across = (px - f.cx) / f.size * depth * 1.7;
     const [x, y] = sum({ x: across, y: depth }, time, 0.6 * Math.sin(1.7 * across - 0.4 * time), depth * depth / f.height), mine = w.slopeAt(px, py, f, time);
-    const k = 0.5 + 0.5 * near;
+    const k = (0.5 + 0.5 * near) * w.SWELL_HEIGHT;
     assert.ok(Math.abs(x * k - mine[0]) < 2e-3 && Math.abs(y * k - mine[1]) < 2e-3, `${px},${py}: ${[x * k, y * k]} against ${mine}`);
   }
   const uniforms = w.waterUniforms(f, { dots: [], rim: 1, body: 1, wake: 1, glow: 1 }, []);
@@ -114,7 +114,8 @@ function scene(t, props) {
   });
   const run = (ms) => { for (let at = 0; at < ms; at += 40) act(() => { t.mock.timers.tick(40); ts0 += 40; const now = [...queue.values()]; queue = new Map(); for (const fn of now) fn(ts0); }); };
   const water = () => { const root = view.root.findAll((n) => n.type === "View" && n.props.testID === "now-water")[0]; return { uniforms: root?.findAll((n) => n.type === "Shader")[0]?.props.uniforms, lines: (root?.findAll((n) => n.type === "Points") ?? []).map((n) => n.props) }; };
-  return { show, run, water, feed, pending: () => queue.size };
+  const circles = () => view.root.findAll((n) => n.type === "Circle").slice(0, 2).map((n) => ({ ...n.props, ...n.findAll((g) => g.type === "RadialGradient")[0]?.props, r: n.props.r }));
+  return { show, run, water, circles, feed, pending: () => queue.size };
 }
 const picture = (v) => JSON.stringify(v.water());
 
@@ -131,6 +132,15 @@ test("the water mirrors every frame of the sphere, and comes to rest with it whe
   v.show({ idle: false }); v.run(8000);
   assert.equal(v.pending(), 0, "no frame is asked for any more"); const rest = picture(v);
   v.run(2000); assert.equal(picture(v), rest);
+});
+
+test("the halo lies behind the big sphere only, fades out inside its square and never pulses", (t) => {
+  const v = scene(t, {}); v.show({}); v.run(4000);
+  const [halo, body] = v.circles(); assert.equal(halo.r, 170); assert.ok(body.r < halo.r, "drawn first, so everything else lies over it");
+  assert.equal(halo.positions.at(-1), 1); assert.match(halo.colors.at(-1), /,0\)$/, "no edge");
+  assert.ok(halo.colors.every((c) => Number(c.match(/,([\d.]+)\)$/)[1]) <= 0.2), "faint");
+  const before = halo.opacity; v.show({ fillCount: 4 }); for (let i = 0; i < 20; i += 1) { v.run(80); assert.equal(v.circles()[0].opacity, before); }
+  assert.match(read("dotSphere.tsx"), /\{alive \? <Circle [^\n]*HALO/);
 });
 
 test("a ripple comes only from a real advance, plays to its end and leaves the water still", (t) => {

@@ -23,6 +23,10 @@ const ROOM = 0.14;
 const GAP = 0.012;
 /** The mirrored sphere is this much lower than the real one, because the water is seen at a slant. */
 export const SQUASH = 0.5;
+/** Height of the swell, and how far its slope pushes the mirror sideways and along the view (share of the square). */
+export const SWELL_HEIGHT = 1.3;
+export const PUSH_X = 0.055;
+export const PUSH_Y = 0.036;
 /** How flat a ring on the water looks. */
 export const RING_FLAT = 0.3;
 export const TICK_RIPPLE_MS = 2_800;
@@ -77,11 +81,11 @@ export function slopeAt(x: number, y: number, frame: WaterFrame, seconds: number
   const near = Math.max(0, Math.min(1, y / frame.height)), depth = 1 / (near + 0.3), across = (x - frame.cx) / frame.size * depth * 1.7, crowd = depth * depth / frame.height;
   let sx = 0, sy = 0;
   for (const [a, b, speed, share] of WAVES) { const wave = Math.cos(a * across + b * depth + speed * seconds + 0.6 * Math.sin(1.7 * across - 0.4 * seconds)) * share / (1 + (b * crowd * 1.6) ** 2); const l = Math.hypot(a, b); sx += wave * (a / l) * 1.6; sy += wave * (b / l) * 1.6; }
-  const strength = (0.5 + 0.5 * near) * swell;
+  const strength = (0.5 + 0.5 * near) * swell * SWELL_HEIGHT;
   sx *= strength; sy *= strength;
   for (const r of rings) {
     const dx = x - r.x, dy = (y - r.y) / RING_FLAT, far = Math.hypot(dx, dy) || 1, off = (far - r.radius) / (frame.size * 0.035);
-    const push = Math.sin(off * 2.2) * Math.exp(-off * off * 0.35) * r.height * 1.1;
+    const push = Math.sin(off * 2.2) * Math.exp(-off * off * 0.35) * r.height * 0.8;
     sx += push * dx / far; sy += push * dy / far;
   }
   return [sx, sy];
@@ -96,7 +100,7 @@ export function mirrored(x: number, y: number, frame: WaterFrame, seconds: numbe
   if (base >= frame.height * 0.985) return null;
   const [sx, sy] = slopeAt(x, base, frame, seconds, rings, swell), near = base / frame.height;
   // The drawing looks up what lies a push further on, so a dot shows a push back; both then move as one picture.
-  const at = { x: x - sx * frame.size * 0.045 * (0.5 + near), y: base - sy * frame.size * 0.024 * (0.5 + near) };
+  const at = { x: x - sx * frame.size * PUSH_X * (0.5 + near), y: base - sy * frame.size * PUSH_Y * (0.5 + near) };
   // The deeper it lies the longer and fainter it gets, as light on moving water does.
   const fade = Math.max(0, 1 - ((base - frame.line) / (frame.height - frame.line)) ** 1.9);
   return { ...at, half: frame.size * (0.001 + 0.011 * Math.abs(sy) + 0.003 * near), opacity: fade * (0.72 + 0.28 * Math.max(-1, Math.min(1, sy))) };
