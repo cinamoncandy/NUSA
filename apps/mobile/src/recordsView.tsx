@@ -6,7 +6,7 @@ import { buildTodayTimeline, type TimelineEvent } from "./recordsTimelineModel";
 import { buildDecisionTerrain } from "./decisionTerrainModel";
 import { HourDial } from "./hourDial";
 import type { MoreDestination } from "./navigationContract";
-import { NOT_READY_GROUP, RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
+import { NOT_READY_GROUP, RECORDS_COUNT_SINCE, RECORDS_GROUPS, recordsTileCount } from "./recordsScreenModel";
 import { InstrumentHero, PressScale, Reveal, SectionLabel, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import { calmColors } from "./uiKitModel";
@@ -54,7 +54,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
       <SectionLabel left={group.title} right={group.title === NOT_READY_GROUP ? "아직 볼 내용이 없어요" : `${group.items.length}`} />
       {group.items.map((item, i) => <PressScale
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}, ${group.title === NOT_READY_GROUP ? "준비 중이라 아직 볼 내용이 없어요" : item.hint}`}
+        accessibilityLabel={`${item.title}, ${group.title === NOT_READY_GROUP ? "준비 중이라 아직 볼 내용이 없어요" : item.hint}${recordsTileCount(item.destination, heartbeat) == null ? "" : `, ${RECORDS_COUNT_SINCE} ${recordsTileCount(item.destination, heartbeat)}`}`}
         key={item.destination}
         onPress={() => onOpen(item.destination)}
         style={({ pressed }) => [styles.row, i === 0 ? styles.rowFirst : null, { opacity: pressed ? 0.6 : 1 }]}
@@ -64,7 +64,7 @@ export function RecordsView({ onOpen, heartbeat = null }: Readonly<{ onOpen: (de
           <Text style={[styles.rowTitle, group.title === NOT_READY_GROUP ? styles.rowTitleWaiting : null]}>{item.title}</Text>
           {item.hint === "" ? null : <Text style={styles.hint}>{item.hint}</Text>}
         </View>
-        {recordsTileCount(item.destination, heartbeat) == null ? null : <MonoText style={styles.tileCount} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</MonoText>}
+        {recordsTileCount(item.destination, heartbeat) == null ? null : <View style={styles.tileCountBox}><Text style={styles.tileSince}>{RECORDS_COUNT_SINCE}</Text><MonoText style={styles.tileCount} testID={`records-count-${item.destination}`}>{recordsTileCount(item.destination, heartbeat)}</MonoText></View>}
         <View style={styles.chevron} />
       </PressScale>)}
     </Reveal>)}
@@ -141,6 +141,8 @@ const styles = StyleSheet.create({
   // A plain list (owner 2026-12-27): title, hint, optional count and a drawn chevron, one hairline between entries and no box around each.
   row: { flexDirection: "row", alignItems: "center", minHeight: 60, paddingVertical: 10, gap: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: calmColors.line },
   rowFirst: { borderTopWidth: 0 },
+  tileCountBox: { alignItems: "flex-end" },
+  tileSince: { color: calmColors.muted, fontSize: readableFont(11) },
   tileCount: { color: calmColors.text, fontSize: readableFont(13), fontVariant: ["tabular-nums"] },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { color: calmColors.text, fontSize: readableFont(16) },

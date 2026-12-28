@@ -30,7 +30,7 @@ test("the instrument block keeps every loop on the native driver and stops it fo
 
 test("an unknown counter is left out, never drawn as 0, and the order side stays empty", () => {
   assert.match(flow, /gate\.signals == null \? null :/);
-  assert.match(flow, /gate\.waiting == null \? null :/);
+  assert.match(flow, /gate\.blocked == null \? null :/);
   assert.match(flow, /\(n == null \? "\u2014"/);
   assert.match(flow, /styles\.dash/);
   assert.doesNotMatch(flow, /borderStyle: "dashed"/, "a one-sided dashed border renders solid on Android");

@@ -36,17 +36,22 @@ export function LearningView(props: Props) {
   const [alphaLabStatus, setAlphaLabStatus] = useState<AlphaLabStatusLoadResult>(INITIAL_ALPHA_LAB_STATUS);
   const [alphaLabRefreshing, setAlphaLabRefreshing] = useState(false);
   const alphaLabRequest = useRef(0);
+  const refreshKey = alphaLabBaseUrl ?? "";
+  /** Server address the shown Lab values belong to: values of another server never stay. */
+  const shownFor = useRef<string | null>(null);
   const refreshAlphaLab = useCallback(async () => {
     const requestId = ++alphaLabRequest.current;
     setAlphaLabRefreshing(true);
-    setAlphaLabStatus({ status: "UNAVAILABLE", reason: "Lab 상태를 확인하는 중입니다." });
+    // Known values stay on the screen while they are read again; only a first read says it is still looking.
+    setAlphaLabStatus((shown) => shown.status === "READY" && shownFor.current === refreshKey ? shown : { status: "UNAVAILABLE", reason: "Lab 상태를 확인하는 중입니다." });
+    shownFor.current = refreshKey;
     try {
       const result = await loadAlphaLabStatus({ baseUrl: alphaLabBaseUrl ?? "", credentialProvider: alphaLabCredentialProvider ?? NO_ALPHA_LAB_CREDENTIAL });
       if (requestId === alphaLabRequest.current) setAlphaLabStatus(result);
     } finally {
       if (requestId === alphaLabRequest.current) setAlphaLabRefreshing(false);
     }
-  }, [alphaLabBaseUrl, alphaLabCredentialProvider]);
+  }, [alphaLabBaseUrl, alphaLabCredentialProvider, refreshKey]);
   useEffect(() => {
     void refreshAlphaLab();
     return () => { alphaLabRequest.current += 1; };
