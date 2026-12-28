@@ -36,6 +36,12 @@ test("reconciliation rejects a fill timestamp without a timezone", () => {
   assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:buy"));
 });
 
+test("reconciliation rejects an invalid calendar date instead of normalizing it", () => {
+  const result = g.reconcilePaperLedger([{ id: "buy", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: "2026-02-30T15:30:00Z" }], 10_000, 100);
+  assert.equal(result.healthy, false);
+  assert.ok(result.errors.includes("INVALID_FILL_TIMESTAMP:buy"));
+});
+
 test("reconciliation rejects an ambiguous same-instant buy and sell", () => {
   const fills = [
     { id: "buy", side: "BUY", quantity: 1, price: 100, fee: 0, filledAt: "2026-12-28T15:30:00Z" },

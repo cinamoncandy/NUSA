@@ -31,5 +31,6 @@ verification_commands:
   - "node scripts/validate-safety-architecture.js"
   - "git diff --check"
 local_validation: "PASS: full TypeScript compile with isolated build-info cache; 87 focused risk, reconciliation, recovery, preflight and Cloud/Desktop parity tests, and 74 additional safety/runtime tests (some overlap). Synthetic day-boundary and reconciliation cases fail before the change and pass afterward. Direct preflight components, architecture, AIPOS, safety validators and changed test ESLint passed. Exact-head CI and independent review pending."
+review_followup: "P2 on 5c998d7c: Date.parse normalized invalid calendar dates. Reject invalid calendar/time/offset fields; leap-year and reconciliation regressions added. Full TypeScript compile and 53 focused tests PASS locally. Successor exact-head CI and fresh independent review pending."
 next: "Request exact-head CI and independent review; do not deploy or activate trading."
 safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

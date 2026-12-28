@@ -37,6 +37,14 @@ test("corrupt timestamps fail closed instead of evading burst limits", () => {
   assert.throws(() => computeOrderRateState([order({ filledAt: "2026-12-28T15:30:00" })], NOW, "BUY"), /INVALID_ORDER_TIMESTAMP/);
 });
 
+test("calendar-invalid timestamps cannot roll into another risk day", () => {
+  for (const filledAt of ["2026-02-30T15:30:00Z", "2025-02-29T00:00:00+09:00", "2026-04-31T00:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T12:00:00+24:00"]) {
+    assert.throws(() => tradingDayOf(filledAt), /INVALID_ORDER_TIMESTAMP/);
+    assert.throws(() => computeDailyNotional([order({ filledAt })], "2026-03-02"), /INVALID_ORDER_TIMESTAMP/);
+  }
+  assert.equal(tradingDayOf("2024-02-29T23:30:00-03:00"), "2024-03-01");
+});
+
 test("future timestamps count as recent (conservative) rather than ignored", () => {
   const state = computeOrderRateState([order({ filledAt: iso(NOW + 60_000) })], NOW, "BUY");
   assert.equal(state.ordersInLastSecond, 1);

@@ -15,7 +15,18 @@ export function tradingDayOf(iso: string): string {
 export function parsePaperOrderTimestamp(filledAt: string): number {
   // Without an explicit offset, Date.parse depends on the host's local timezone.
   // Such a value cannot safely determine daily notional or order-rate windows.
-  if (typeof filledAt !== "string" || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(filledAt)) throw new Error("INVALID_ORDER_TIMESTAMP");
+  if (typeof filledAt !== "string") throw new Error("INVALID_ORDER_TIMESTAMP");
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})$/i.exec(filledAt);
+  if (!match) throw new Error("INVALID_ORDER_TIMESTAMP");
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > days[month - 1] || Number(hourText) > 23 || Number(minuteText) > 59 || Number(secondText) > 59) throw new Error("INVALID_ORDER_TIMESTAMP");
+  if (zone.toUpperCase() !== "Z") {
+    const offset = zone.slice(1).replace(":", "");
+    if (Number(offset.slice(0, 2)) > 23 || Number(offset.slice(2)) > 59) throw new Error("INVALID_ORDER_TIMESTAMP");
+  }
   const parsed = Date.parse(filledAt);
   if (!Number.isFinite(parsed)) throw new Error("INVALID_ORDER_TIMESTAMP");
   return parsed;
