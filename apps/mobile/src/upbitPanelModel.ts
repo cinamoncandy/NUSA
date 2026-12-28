@@ -4,7 +4,7 @@ import type { UpbitReadOnlyMonitorStatus, UpbitReadOnlyState } from "./upbitRead
 const WORD: Readonly<Record<UpbitReadOnlyMonitorStatus, string>> = Object.freeze({ CONNECTED: "연결됨", STALE: "마지막 값 표시 중", AUTH_ERROR: "인증 실패", RELAY_ERROR: "서버의 업비트 조회 오류", OFFLINE: "연결 안 됨" });
 const CAUSE: Readonly<Record<Exclude<UpbitReadOnlyMonitorStatus, "CONNECTED">, string>> = Object.freeze({
   STALE: "새 값을 받지 못했습니다. 30초마다 다시 확인합니다.",
-  AUTH_ERROR: "서버가 계좌 조회를 받아들이지 않아 자동 갱신을 멈췄습니다. 위에서 이 휴대폰의 연결을 확인한 뒤 다시 시도하세요.",
+  AUTH_ERROR: "서버가 계좌 조회를 받아들이지 않아 자동 갱신을 멈췄습니다. 설정에서 이 휴대폰의 연결을 확인한 뒤 다시 시도하세요.",
   RELAY_ERROR: "서버가 업비트 계좌를 조회하지 못했습니다. 30초마다 다시 확인합니다.",
   OFFLINE: "서버에 연결하지 못했습니다. 30초마다 다시 확인합니다.",
 });
