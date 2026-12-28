@@ -85,3 +85,11 @@ test("the prescreened spans give exactly the trades of the unbroken minutes (aut
     assert.deepEqual(parts, all, s.id);
   }
 });
+
+test("a market file that the fetch would not write is refused (automatic independent review)", () => {
+  const ok = { hours: 5, spans: [[bar(0, 1), bar(2, 1)], [bar(9, 1)]] };
+  assert.equal(m.checkedFile("KRW-X", ok), ok);
+  assert.doesNotThrow(() => m.checkedFile("KRW-X", { hours: 0, spans: [] }), "a market not listed in the window");
+  for (const [value, code] of [[null, /SHAPE/], [{ hours: 5 }, /SHAPE/], [{ hours: 0, spans: ok.spans }, /SPANS_WITHOUT_HOURS/], [{ hours: 5, spans: [[]] }, /EMPTY_SPAN/], [{ hours: 5, spans: [[bar(1, 1), bar(1, 1)]] }, /ORDER_OR_DUPLICATE/], [{ hours: 5, spans: [[bar(9, 1)], [bar(1, 1)]] }, /ORDER_OR_DUPLICATE/],
+    [{ hours: 5, spans: [[bar(1, 0)]] }, /PRICE/], [{ hours: 5, spans: [[bar(1, null)]] }, /PRICE/], [{ hours: 5, spans: [[bar(864000, 1)]] }, /OUTSIDE_WINDOW/], [{ hours: 5, spans: [[[T0 + 1, 1, 1]]] }, /BAR/]]) assert.throws(() => m.checkedFile("KRW-X", value), code);
+});

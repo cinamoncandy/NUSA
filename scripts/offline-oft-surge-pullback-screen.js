@@ -117,6 +117,25 @@ function neededSpans(hours) {
   return spans;
 }
 
+/** Refuses a market file that is not what the fetch writes: a wrong shape, a minute outside the registered window, disorder, duplicates or a bad price. */
+function checkedFile(market, value) {
+  const bad = (code) => { throw new Error(`INPUT_INVALID ${market} ${code}`); };
+  if (value == null || !Number.isSafeInteger(value.hours) || value.hours < 0 || value.hours > (TO - FROM) / HOUR + 1 || !Array.isArray(value.spans)) bad("SHAPE");
+  if (value.hours === 0 && value.spans.length > 0) bad("SPANS_WITHOUT_HOURS");
+  let last = -1;
+  for (const span of value.spans) {
+    if (!Array.isArray(span) || span.length === 0) bad("EMPTY_SPAN");
+    for (const b of span) {
+      if (!Array.isArray(b) || b.length !== 3 || !Number.isSafeInteger(b[0]) || b[0] % MIN !== 0) bad("BAR");
+      if (b[0] < FROM - 2 * HOUR || b[0] >= TO + HOUR) bad("OUTSIDE_WINDOW");
+      if (b[0] <= last) bad("ORDER_OR_DUPLICATE");
+      if (!(Number.isFinite(b[1]) && b[1] > 0 && Number.isFinite(b[2]) && b[2] > 0)) bad("PRICE");
+      last = b[0];
+    }
+  }
+  return value;
+}
+
 async function fetchAll(dir) {
   const { assertOutsideRepository } = require("./fetch-upbit-60m-history.js");
   assertOutsideRepository(dir); fs.mkdirSync(dir, { recursive: true });
@@ -144,10 +163,11 @@ async function fetchAll(dir) {
   const queue = [...markets];
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let m = queue.shift(); m != null; m = queue.shift()) {
-      const file = path.join(dir, `${m}.json`); if (fs.existsSync(file)) continue;
+      const file = path.join(dir, `${m}.json`); if (fs.existsSync(file)) { checkedFile(m, JSON.parse(fs.readFileSync(file, "utf8"))); continue; } // a resumed run keeps only sound files
       const hours = await page(m, 60, FROM - HOUR, TO, (s, c) => [s, c.high_price, c.low_price]);
       const spans = []; for (const [a, b] of neededSpans(hours)) spans.push(await page(m, 1, a, Math.min(b, TO + HOUR), (s, c) => [s, c.opening_price, c.trade_price]));
-      fs.writeFileSync(file, JSON.stringify({ hours: hours.length, spans }));
+      // Written under another name first, so a stopped run never leaves half a file that looks finished.
+      fs.writeFileSync(`${file}.part`, JSON.stringify(checkedFile(m, { hours: hours.length, spans }))); fs.renameSync(`${file}.part`, file);
     }
   }));
 }
@@ -158,7 +178,7 @@ function evaluate(dir) {
   const markets = JSON.parse(fs.readFileSync(path.join(dir, "markets.json"), "utf8")), hash = crypto.createHash("sha256"), all = SETTINGS.map(() => ({ trades: [], chase: [], unpriced: 0, markets: new Set() }));
   let minuteBars = 0, withHours = 0;
   for (const m of markets) {
-    const text = fs.readFileSync(path.join(dir, `${m}.json`), "utf8"), { hours, spans } = JSON.parse(text);
+    const text = fs.readFileSync(path.join(dir, `${m}.json`), "utf8"), { hours, spans } = checkedFile(m, JSON.parse(text));
     hash.update(`${m}\n${text}\n`); minuteBars += spans.reduce((n, b) => n + b.length, 0); if (hours > 0) withHours += 1;
     // Each fetched span stands alone: a position never runs across minutes that were not fetched.
     for (const bars of spans) SETTINGS.forEach((s, i) => { const r = simulate(bars, s, targetOf); all[i].unpriced += r.unpriced; for (const t of r.trades) { all[i].trades.push(t); all[i].markets.add(m); } for (const t of r.chase) all[i].chase.push(t); });
@@ -168,7 +188,7 @@ function evaluate(dir) {
     settings: SETTINGS.map((s, i) => { const oft = summarise(all[i].trades, days); return { ...s, verdict: verdictOf(oft), marketsTraded: all[i].markets.size, unpriced: all[i].unpriced, oft, chase: summarise(all[i].chase, days) }; }) };
 }
 
-module.exports = { SETTINGS, RETRACE, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP, withoutBestDays };
+module.exports = { SETTINGS, RETRACE, MIN, entryAt, chaseAt, simulate, neededSpans, summarise, verdictOf, dayBootstrapP, withoutBestDays, checkedFile };
 if (require.main === module) {
   const [mode, dir] = process.argv.slice(2);
   if (!dir || !["fetch", "evaluate"].includes(mode)) { console.error("usage: fetch|evaluate <dir>"); process.exit(2); }
