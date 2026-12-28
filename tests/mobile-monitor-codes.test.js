@@ -2,7 +2,7 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 const { monitorCode } = require(path.join(root, "dist/apps/mobile/src/monitorCopy.js"));
-const union = (file, type) => [...new RegExp(`export type ${type} =([^;]+);`).exec(read(`packages/contracts/src/${file}`))[1].matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]);
+const union = (file, type) => [...new RegExp(`export type ${type} =([^;]+);`).exec(read(`packages/contracts/src/${file}`))[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
 test("every event, stage, alert and run state of the 재현 and 실계좌 contracts has plain Korean", () => {
   const all = [...["RealReadOnlyEventType", "RealReadOnlyAlertCode", "RealReadOnlyAlertSeverity"].flatMap((t) => union("realReadOnlyObservability.ts", t)),
