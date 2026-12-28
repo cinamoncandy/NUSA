@@ -9,23 +9,6 @@ function source(file) {
   return fs.readFileSync(path.join(mobile, "src", file), "utf8");
 }
 
-test("AI distinguishes error and loading before rendering analysis content", () => {
-  const ai = source("aiView.tsx");
-  const errorIndex = ai.indexOf('if (error) return <AiState');
-  const loadingIndex = ai.indexOf('if (ai === null && research === null) return <AiState');
-  const screenIndex = ai.indexOf('testID="ai-screen"');
-
-  assert.ok(errorIndex >= 0);
-  assert.ok(loadingIndex > errorIndex);
-  assert.ok(screenIndex > loadingIndex);
-  assert.match(ai, /testID="ai-loading"/);
-  assert.match(ai, /testID="ai-error"/);
-  assert.match(ai, /ZERO AUTHORITY/);
-  assert.match(ai, /READ ONLY/);
-  assert.match(ai, /testID="ai-loading-skeleton"/);
-  assert.doesNotMatch(ai, /ActivityIndicator/);
-});
-
 test("Markets keeps chart navigation reachable regardless of verified candles", () => {
   const markets = source("marketsView.tsx");
   assert.match(markets, /useState<Panel>\("CHART"\)/);

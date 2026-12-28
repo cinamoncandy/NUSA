@@ -50,12 +50,10 @@ test("touch-target policy is truthful: standard controls 48px, compact controls 
 
 test("closeout preserves PAPER-only semantics while production PAPER is supervision-only", () => {
   const app = read("apps/mobile/App.tsx");
-  const ai = read("apps/mobile/src/aiView.tsx");
   const tradingShell = read("apps/mobile/src/tradingView.tsx");
   const trading = read("apps/mobile/src/tradingViewLegacy.tsx");
 
   assert.match(app, /PAPER/);
-  assert.match(ai, /READ ONLY/);
   assert.match(tradingShell, /TradingView as LegacyTradingView/);
   assert.match(tradingShell, /PaperLearningMonitorView/);
   assert.doesNotMatch(tradingShell, /<LegacyTradingView \{\.\.\.props\} \/>/);

@@ -22,7 +22,7 @@ test("App imports every presentation module only through the presentation bounda
 });
 
 test("field motion timing comes from tokens, not literals", () => {
-  for (const file of ["intelligenceField.tsx", "fieldHeader.tsx", "tabTransition.tsx"]) {
+  for (const file of [ "fieldHeader.tsx", "tabTransition.tsx"]) {
     const source = read(`apps/mobile/src/${file}`);
     assert.doesNotMatch(source, /duration: \d/, `${file} must use fieldMotion tokens`);
     // tabTransition moved to the shared AI island motion rule (2026-10-30); either token set is fine, a literal duration is not.

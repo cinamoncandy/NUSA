@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261228-UNUSED-MOBILE-2
+title: "Mobile: remove 36 more source files no screen reaches (second slice)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: 나머지 43개 파일도 이어서 정리해줘."
+evidence:
+  measured: "After the first slice 43 of 259 source files were not reachable from apps/mobile/App.tsx and index.js. Their tests also held assertions about files that stay, so each assertion was sorted by the files it reads: none that reads only files that stay was removed."
+  hypothesis: "Less dead code makes screen changes faster to check."
+scope:
+  - 36 files in apps/mobile/src and their own tests
+  - tests that also cover files that stay keep those assertions
+change: "Removes the files. In mixed tests only the statements about removed files go; a test left without an assertion is removed as a whole."
+verification: "Import walk, assertion audit against the previous commit, full tsc, mobile tsc, lint-mobile, type-safety, mobile and related node tests, vitest, Android release contract, preflight. No device check."
+prediction: "The Android bundle behaves the same, because none of these files was in it."
+not_done: "7 unused files stay: personalPaperOrderClient and mobileDashboardSync are the client half of contracts the server tests use; tradingView, tradingViewLegacy, tradingViewModel, marketsView and watchlistView carry three markers the Android release contract requires. That contract was not touched: a change is for the owner and MAIN."
+finding: "Seven of the nine markers of .github/android-release-contract.json are found only in screens the app never renders (homeView, chartView, tradingViewLegacy, marketsView), so for them the release check proves nothing about the shipped screens."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, no strategy, Risk, order, authority or server change. The removed session, device, risk and order modules were never loaded by the app; mobileSecurity and its tests stay."

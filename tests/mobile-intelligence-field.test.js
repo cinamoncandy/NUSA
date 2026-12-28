@@ -79,23 +79,6 @@ test("field model is frozen and HOME wires only real state", () => {
   const home = fs.readFileSync(path.join(root, "apps/mobile/src/homeView.tsx"), "utf8");
   assert.match(home, /const fieldInput = buildHomeFieldInput\(/);
   assert.doesNotMatch(home, /<IntelligenceField/, "the decision rings replaced the field on HOME");
-  const view = fs.readFileSync(path.join(root, "apps/mobile/src/intelligenceField.tsx"), "utf8");
-  assert.match(view, /isReduceMotionEnabled/);
-  assert.match(view, /useState<boolean \| null>\(null\)/);
-  assert.match(view, /reducedMotion !== false/);
-  assert.match(view, /const ParticleLayer = memo\(/);
-  assert.doesNotMatch(view, /Animated\.loop/);
-});
-
-test("state changes propagate as signals along strands, inward for problems, never on mount", () => {
-  const view = fs.readFileSync(path.join(root, "apps/mobile/src/intelligenceField.tsx"), "utf8");
-  assert.match(view, /export function buildStrandPaths/);
-  assert.match(view, /function Signal\(/);
-  assert.match(view, /setInward\(model\.tone === "amber" \|\| model\.tone === "red"\)/);
-  assert.match(view, /if \(reducedMotion !== false \|\| !changed\)/);
-  assert.match(view, /Animated\.stagger\(fieldMotion\.signalStaggerMs/);
-  assert.doesNotMatch(view, /Animated\.loop/);
-  assert.doesNotMatch(view, /useNativeDriver: false/);
 });
 
 test("field pose collapses on HALTED and scatters and fades while unverified", () => {
@@ -106,10 +89,6 @@ test("field pose collapses on HALTED and scatters and fades while unverified", (
   }
   for (const phase of ["CONNECTED", "ATTENTION"]) assert.deepEqual({ ...fieldPose(phase) }, { spread: 1, presence: 1 });
   assert.ok(Object.isFrozen(fieldPose("RECOVERING")));
-  const view = fs.readFileSync(path.join(root, "apps/mobile/src/intelligenceField.tsx"), "utf8");
-  assert.match(view, /const pose = fieldPose\(model\.phase\)/);
-  assert.match(view, /transform: \[\{ rotate: orbitRotate \}, \{ scale: spread \}\]/);
-  assert.match(view, /fieldMotion\.poseMs/);
 });
 
 test("HOME evidence row shows canonical counters verbatim and never guesses a zero", () => {
