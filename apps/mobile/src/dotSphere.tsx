@@ -3,7 +3,7 @@ import { AppState, StyleSheet, Text, Vibration, View } from "react-native";
 import { Canvas, Circle, Group, Path, Points, RadialGradient, Skia, SweepGradient, vec } from "@shopify/react-native-skia";
 import { calmPalette, latticePalette, spherePalette } from "./designSystem";
 import { FILL_LOCK_S, TICK_DROP_S, TICK_RING_S, REST_YAW, apparentRadius, dot, fibonacciDots, fillAdvanced, fillFor, fillPhase, fillWave, marketTickAdvanced, project, pushFill, pushTick, scanLight, tickFor, tickPhase, twinkle, waveLight, waveTone, type FillFx, type Tick, type V3, sectorOf, type ReliefSectors, DOT_SHADE_OPACITY, DOT_SHADE_STEPS, DOT_SHADE_WIDTH, dotShade, minuteDial, minuteOfHour, shadeStep } from "./dotSphereModel";
-import { ENTRANCE_S, RESTING, TURN_SPEED, calmAt, fillPush, gatherBody, gatherDue, gatherPoint, gatherProgress, gathering, pushed, swell, tickPush, turnTo, type TurnState } from "./sphereMotionModel";
+import { ENTRANCE_S, RESTING, TURN_SPEED, calmAt, fillPush, gatherBody, gatherDue, gatherPoint, gatherProgress, gathering, pushed, swell, tickPush, turnTo, type DrawnDot, type SphereFeed, type TurnState } from "./sphereMotionModel";
 
 const DOTS = fibonacciDots();
 
@@ -14,7 +14,7 @@ const DOTS = fibonacciDots();
  * No event, no effect. With `alive` (the big 지금 sphere) the dots also gather from the water when the screen opens, the surface breathes while live,
  * and the two events move the surface itself (sphereMotionModel). Under reduce-motion nothing moves. Presentation only: it reads no data of its own and invents no values.
  */
-export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere", epoch, turn, showChip = true, alive = false, idle = true }: {
+export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = null, width, reducedMotion, testID = "now-sphere", epoch, turn, feed, showChip = true, alive = false, idle = true }: {
   readonly live: boolean;
   readonly lastMarketEventAt: number | null;
   readonly fillCount?: number | null;
@@ -27,6 +27,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   readonly epoch?: number;
   /** Where the turn is kept, shared with something drawn over the sphere so both show the same side. */
   readonly turn?: { current: TurnState };
+  /** Gets every drawn frame, so the screen can mirror the sphere as it is. */
+  readonly feed?: SphereFeed;
   /** False where the screen itself says "체결 n건". */
   readonly showChip?: boolean;
   /** The big sphere: gathers when the screen opens, breathes while live, and gives way under a real event. */
@@ -180,6 +182,15 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     return { cx, cy, Rs, rimRot: ((yaw - REST_YAW) / TURN_SPEED) * 0.5, wake, glow, groups, lit, drops, fx, flash, seconds, mist, body };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, size, live, moving, animate, idle, relief, alive]);
+
+  useEffect(() => {
+    if (feed == null) return;
+    const color = spherePalette.dotFront, dots: DrawnDot[] = scene.mist.map((p) => ({ x: p.x, y: p.y, color, opacity: 0.4 }));
+    scene.groups.forEach((group, g) => { for (const p of group) dots.push({ x: p.x, y: p.y, color, opacity: DOT_SHADE_OPACITY[g]! }); });
+    for (const d of scene.lit) dots.push({ x: d.x, y: d.y, color: d.c, opacity: d.a });
+    feed.current = { dots, rim: scene.rimRot, body: scene.body, wake: scene.wake, glow: scene.glow };
+    feed.listener?.();
+  }, [feed, scene]);
 
   // The 60 tick minute dial (구체B refinement). Only the minute of the last real market event is lime; with no timestamp nothing is.
   const dial = useMemo(() => {

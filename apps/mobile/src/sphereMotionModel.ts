@@ -72,6 +72,12 @@ export function calmAt(seconds: number | null): number {
   return u * u * (3 - 2 * u);
 }
 
+/** What the sphere shows in one frame, in its own square, so that something else on the screen can mirror it exactly. */
+export interface DrawnDot { readonly x: number; readonly y: number; readonly color: string; readonly opacity: number }
+export interface DrawnSphere { readonly dots: readonly DrawnDot[]; /** Turn of the bright rim (radians). */ readonly rim: number; readonly body: number; readonly wake: number; readonly glow: number }
+/** The newest frame, and who wants to hear about it. */
+export interface SphereFeed { current: DrawnSphere | null; listener: (() => void) | null }
+
 export const SWELL = 0.026;
 /** Slow uneven breathing of the surface, at most SWELL either way. */
 export function swell(d: V3, seconds: number): number {

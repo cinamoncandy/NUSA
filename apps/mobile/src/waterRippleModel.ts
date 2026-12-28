@@ -1,28 +1,41 @@
 /**
- * The calm water under the dot sphere of 지금 (owner choice "가. 잔잔한 물결", 2026-12-27). Pure geometry and timing: no clock of its own, no
- * random source. The surface itself stands still; a ripple exists only because a real server value advanced. All lengths are fractions of the
- * sphere's own square, so the water stays below the sphere on every width.
+ * The water under the dot sphere of 지금 (owner 2026-12-28: it mirrors the sphere and swells). Pure geometry and timing: no clock of its own, no
+ * random source. The swell runs on the sphere's own turn, so the water moves exactly when the sphere may move and comes to rest with it; a ring
+ * exists only because a real server value advanced. All lengths are fractions of the sphere's own square.
  */
+import { apparentRadius } from "./dotSphereModel";
+import type { DrawnDot, DrawnSphere } from "./sphereMotionModel";
+
 export type RippleKind = "TICK" | "FILL";
 export interface Ripple { readonly kind: RippleKind; readonly born: number; /** Centre on the surface, -1 left edge to 1 right edge. */ readonly at: number }
-export interface WaterFrame { readonly width: number; readonly top: number; readonly height: number; readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number }
-export interface Ellipse { readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number; readonly opacity: number }
+export interface WaterFrame {
+  /** Drawn width, and the side of the sphere's square that every length comes from. */
+  readonly width: number; readonly size: number;
+  /** Where the water begins in the sphere's square, and how high it is; it reaches `room` below the square. */
+  readonly top: number; readonly height: number; readonly room: number;
+  /** The sphere in water coordinates: its middle, its radius and the line it is mirrored at. */
+  readonly cx: number; readonly ballY: number; readonly radius: number; readonly line: number;
+}
 
-const TOP = 0.815;
-const CENTRE = 0.912;
-const HALF_WIDTH = 0.42;
-/** How flat the surface looks. */
-const FLAT = 0.165;
-export const TICK_RIPPLE_MS = 2_200;
-export const FILL_RIPPLE_MS = 3_600;
+const TOP = 0.75;
+const ROOM = 0.14;
+/** Gap between the sphere and the water (share of the square). */
+const GAP = 0.012;
+/** The mirrored sphere is this much lower than the real one, because the water is seen at a slant. */
+export const SQUASH = 0.5;
+/** How flat a ring on the water looks. */
+export const RING_FLAT = 0.3;
+export const TICK_RIPPLE_MS = 2_800;
+export const FILL_RIPPLE_MS = 4_200;
 /** Many market events a second still give one calm ripple at a time. */
 export const TICK_RIPPLE_GAP_MS = 1_100;
 export const MAX_RIPPLES = 4;
 
-export function waterFrame(size: number): WaterFrame | null {
+/** The water of a sphere of `size`; with more room beside it (`wide`) it reaches further to both sides. */
+export function waterFrame(size: number, wide: number = size): WaterFrame | null {
   if (!Number.isFinite(size) || size < 120) return null;
-  const top = size * TOP, rx = size * HALF_WIDTH;
-  return Object.freeze({ width: size, top, height: size - top, cx: size / 2, cy: size * CENTRE - top, rx, ry: rx * FLAT });
+  const width = Math.max(size, Math.min(size * 1.3, Number.isFinite(wide) ? wide : size)), top = size * TOP, room = size * ROOM, radius = apparentRadius(size * 0.33);
+  return Object.freeze({ width, size, top, height: size - top + room, room, cx: width / 2, ballY: size / 2 - top, radius, line: size / 2 + radius + size * GAP - top });
 }
 
 /** The ripple of a market event: its place comes from the event's own time, so the same event always lands on the same spot. */
@@ -48,36 +61,72 @@ export function pushRipple(ripples: readonly Ripple[], next: Ripple): readonly R
   return Object.freeze(all.filter((_, i) => i !== drop));
 }
 
-/** The rings of one ripple now: two for a market event, three wider ones for a PAPER fill. They stay inside the water. */
-export function rippleRings(ripple: Ripple, now: number, frame: WaterFrame): readonly Ellipse[] {
+/** One ring on the water now: middle, radius, and height from 1 down to 0. `height` is 0 for an empty place. */
+export interface Ring { readonly x: number; readonly y: number; readonly radius: number; readonly height: number; readonly fill: boolean }
+export function ringOf(ripple: Ripple, now: number, frame: WaterFrame): Ring | null {
   const t = ripplePhase(ripple, now);
-  if (t == null) return Object.freeze([]);
-  const fill = ripple.kind === "FILL", cx = frame.cx + ripple.at * frame.rx;
-  const limit = Math.min(frame.rx - Math.abs(cx - frame.cx), frame.rx * (fill ? 1 : 0.42));
-  const rings: Ellipse[] = [];
-  for (let i = 0; i < (fill ? 3 : 2); i += 1) {
-    const local = (t - i * 0.14) / (1 - i * 0.14);
-    if (local <= 0) continue;
-    const rx = limit * (1 - (1 - local) ** 2);
-    rings.push(Object.freeze({ cx, cy: frame.cy, rx, ry: rx * FLAT, opacity: (1 - local) * (fill ? 0.85 : 0.7) * (1 - i * 0.28) }));
-  }
-  return Object.freeze(rings);
+  if (t == null) return null;
+  const fill = ripple.kind === "FILL", reach = frame.size * (fill ? 0.62 : 0.36);
+  return Object.freeze({ x: frame.cx + ripple.at * frame.size * 0.4, y: frame.line + frame.height * 0.2, radius: reach * (1 - (1 - t) ** 1.8), height: (1 - t) ** 1.4 * Math.min(1, t / 0.06) * (fill ? 1 : 0.7), fill });
 }
 
-/** Broken arcs of the still surface: [radius share, start degree, sweep degrees, opacity]. */
-export const STILL_ARCS: readonly (readonly [number, number, number, number])[] = Object.freeze([
-  [0.24, 200, 210, 0.36], [0.24, 60, 95, 0.3], [0.48, 150, 130, 0.27], [0.48, 310, 120, 0.24], [0.48, 88, 40, 0.2], [0.74, 175, 85, 0.17], [0.74, 330, 95, 0.16], [0.74, 95, 55, 0.13],
-] as const);
-
-export interface Glint { readonly x: number; readonly y: number; readonly half: number; readonly bright: boolean }
-/** Short flat glints, placed once by a fixed rule and denser near the middle. */
-export function waterGlints(frame: WaterFrame, count = 34): readonly Glint[] {
-  const out: Glint[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const angle = i * 2.399963, d = Math.sqrt((i + 0.5) / count) * 0.94;
-    const half = frame.rx * (0.03 + 0.09 * (((i * 7) % 11) / 10)) * (1 - d * 0.5);
-    const x = frame.cx + Math.cos(angle) * d * frame.rx;
-    out.push(Object.freeze({ x: Math.min(frame.cx + frame.rx - half, Math.max(frame.cx - frame.rx + half, x)), y: frame.cy + Math.sin(angle) * d * frame.ry, half, bright: d < 0.5 }));
+/** The swell: [across, along the view, speed, share]. The drawing in waterShader.ts uses the same numbers. */
+export const WAVES: readonly (readonly [number, number, number, number])[] = Object.freeze([[2.4, 8.5, 1.3, 0.3], [-5.6, 13, 1.9, 0.26], [9.5, 21, -2.5, 0.24], [-17, 33, 3.3, 0.2], [27, 46, -4.2, 0.17]] as const);
+/** Slope of the water at one point, across and along the view, about -1 to 1. Nearer water swells more; `swell` is how much of it there is now. */
+export function slopeAt(x: number, y: number, frame: WaterFrame, seconds: number, rings: readonly Ring[] = [], swell = 1): readonly [number, number] {
+  const near = Math.max(0, Math.min(1, y / frame.height)), depth = 1 / (near + 0.3), across = (x - frame.cx) / frame.size * depth * 1.7, crowd = depth * depth / frame.height;
+  let sx = 0, sy = 0;
+  for (const [a, b, speed, share] of WAVES) { const wave = Math.cos(a * across + b * depth + speed * seconds + 0.6 * Math.sin(1.7 * across - 0.4 * seconds)) * share / (1 + (b * crowd * 1.6) ** 2); const l = Math.hypot(a, b); sx += wave * (a / l) * 1.6; sy += wave * (b / l) * 1.6; }
+  const strength = (0.5 + 0.5 * near) * swell;
+  sx *= strength; sy *= strength;
+  for (const r of rings) {
+    const dx = x - r.x, dy = (y - r.y) / RING_FLAT, far = Math.hypot(dx, dy) || 1, off = (far - r.radius) / (frame.size * 0.035);
+    const push = Math.sin(off * 2.2) * Math.exp(-off * off * 0.35) * r.height * 1.1;
+    sx += push * dx / far; sy += push * dy / far;
   }
-  return Object.freeze(out);
+  return [sx, sy];
+}
+
+export interface Streak { readonly x: number; readonly y: number; readonly half: number; readonly opacity: number }
+/** Where a dot of the sphere shows on the water, pushed about by the slope there; null when it is not above the water or lies outside. */
+export function mirrored(x: number, y: number, frame: WaterFrame, seconds: number, rings: readonly Ring[] = [], swell = 1): Streak | null {
+  const above = frame.line - y;
+  if (!(above > 1)) return null;
+  const base = frame.line + above * SQUASH;
+  if (base >= frame.height * 0.985) return null;
+  const [sx, sy] = slopeAt(x, base, frame, seconds, rings, swell), near = base / frame.height;
+  // The drawing looks up what lies a push further on, so a dot shows a push back; both then move as one picture.
+  const at = { x: x - sx * frame.size * 0.045 * (0.5 + near), y: base - sy * frame.size * 0.024 * (0.5 + near) };
+  // The deeper it lies the longer and fainter it gets, as light on moving water does.
+  const fade = Math.max(0, 1 - ((base - frame.line) / (frame.height - frame.line)) ** 1.9);
+  return { ...at, half: frame.size * (0.001 + 0.011 * Math.abs(sy) + 0.003 * near), opacity: fade * (0.72 + 0.28 * Math.max(-1, Math.min(1, sy))) };
+}
+
+/** Time and strength of the swell come from the sphere: its rim turns half a radian for every second it moved, and it is calm while the sphere rests. */
+export const swellOf = (sphere: DrawnSphere): { readonly seconds: number; readonly swell: number } => ({ seconds: sphere.rim * 2, swell: 0.4 + 0.6 * sphere.wake });
+
+export interface StreakBatch { readonly color: string; readonly opacity: number; readonly width: number; readonly points: { x: number; y: number }[] }
+const LEVELS = 6;
+/** The mirrored dots as pairs of line ends, in a few batches of one colour and brightness, so a frame is a handful of drawing calls. */
+export function mirrorBatches(dots: readonly DrawnDot[], frame: WaterFrame, seconds: number, rings: readonly Ring[], swell: number): readonly StreakBatch[] {
+  const batches = new Map<string, StreakBatch>(), side = (frame.width - frame.size) / 2;
+  for (const dot of dots) {
+    const at = mirrored(dot.x + side, dot.y - frame.top, frame, seconds, rings, swell);
+    if (at == null) continue;
+    const level = Math.round(Math.min(1, dot.opacity * at.opacity) * LEVELS);
+    if (level === 0) continue;
+    const key = `${dot.color}${level}`, batch = batches.get(key) ?? { color: dot.color, opacity: level / LEVELS, width: 0.9 + level / LEVELS, points: [] };
+    batch.points.push({ x: at.x - at.half, y: at.y }, { x: at.x + at.half, y: at.y });
+    batches.set(key, batch);
+  }
+  return [...batches.values()];
+}
+
+/** Everything the drawing of the surface needs (waterShader.ts), under the names it uses there. */
+export function waterUniforms(frame: WaterFrame, sphere: DrawnSphere, rings: readonly Ring[]): Record<string, number | number[]> {
+  const { seconds, swell } = swellOf(sphere), places = Array.from({ length: MAX_RIPPLES }, (_, i) => rings[i]);
+  return {
+    res: [frame.width, frame.height], size: frame.size, ball: [frame.cx, frame.line, frame.radius, frame.ballY], time: seconds, swell, glow: sphere.glow, body: sphere.body, rim: sphere.rim,
+    ring: places.flatMap((r) => (r == null ? [0, 0, 0, 0] : [r.x, r.y, r.radius, r.height])), kind: places.map((r) => (r?.fill ? 1 : 0)),
+  };
 }
