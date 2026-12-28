@@ -1,0 +1,118 @@
+{
+ "schemaVersion": 1,
+ "id": "CRASH_REBOUND_DISCOVERY_20261228",
+ "window": [
+  "2026-08-03T00:00:00.000Z",
+  "2026-09-28T00:00:00.000Z"
+ ],
+ "dataSha256": "60f61fe52ff90363136e7fe1346af4166cd053f9d032b150cdfb60273e6725ad",
+ "holdMinutes": 30,
+ "alpha": 0.00625,
+ "settings": [
+  {
+   "id": "R1",
+   "bars": 4,
+   "drop": 0.03,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 272,
+   "trades": 3609,
+   "perWeek": 451.1,
+   "tradeDays": 56,
+   "breakEvenRoundTripBp": -26.62,
+   "medianGrossBp": -11.04,
+   "halfAGrossBp": -12.55,
+   "halfBGrossBp": -35.3,
+   "netBp": {
+    "feesOnly": -36.62,
+    "base": -56.62,
+    "stress": -76.62
+   },
+   "winShareBase": 0.416,
+   "netBaseWithoutBest5DaysBp": -73.21,
+   "worstBp": -3904.18,
+   "exits": {
+    "TIME": 3608,
+    "DATA_END": 1
+   },
+   "pBase": 1
+  },
+  {
+   "id": "R2",
+   "bars": 4,
+   "drop": 0.05,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 265,
+   "trades": 1078,
+   "perWeek": 134.8,
+   "tradeDays": 56,
+   "breakEvenRoundTripBp": -10.28,
+   "medianGrossBp": 0,
+   "halfAGrossBp": 36.26,
+   "halfBGrossBp": -51.92,
+   "netBp": {
+    "feesOnly": -20.28,
+    "base": -40.28,
+    "stress": -60.28
+   },
+   "winShareBase": 0.462,
+   "netBaseWithoutBest5DaysBp": -107.14,
+   "worstBp": -3904.18,
+   "exits": {
+    "TIME": 1078
+   },
+   "pBase": 0.9253074692530747
+  },
+  {
+   "id": "R3",
+   "bars": 10,
+   "drop": 0.03,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 269,
+   "trades": 5808,
+   "perWeek": 726,
+   "tradeDays": 56,
+   "breakEvenRoundTripBp": -20.32,
+   "medianGrossBp": 0,
+   "halfAGrossBp": -20.14,
+   "halfBGrossBp": -20.42,
+   "netBp": {
+    "feesOnly": -30.32,
+    "base": -50.32,
+    "stress": -70.32
+   },
+   "winShareBase": 0.418,
+   "netBaseWithoutBest5DaysBp": -59.1,
+   "worstBp": -3904.18,
+   "exits": {
+    "TIME": 5808
+   },
+   "pBase": 1
+  },
+  {
+   "id": "R4",
+   "bars": 10,
+   "drop": 0.05,
+   "verdict": "NO_EDGE_AFTER_COST",
+   "marketsTraded": 261,
+   "trades": 1863,
+   "perWeek": 232.9,
+   "tradeDays": 56,
+   "breakEvenRoundTripBp": -27.02,
+   "medianGrossBp": 0,
+   "halfAGrossBp": -12.02,
+   "halfBGrossBp": -36.21,
+   "netBp": {
+    "feesOnly": -37.02,
+    "base": -57.02,
+    "stress": -77.02
+   },
+   "winShareBase": 0.427,
+   "netBaseWithoutBest5DaysBp": -82.68,
+   "worstBp": -3904.18,
+   "exits": {
+    "TIME": 1863
+   },
+   "pBase": 1
+  }
+ ]
+}
