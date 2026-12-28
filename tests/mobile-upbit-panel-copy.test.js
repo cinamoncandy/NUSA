@@ -73,5 +73,5 @@ test("자산 names the real cause of a failed account reading (automatic indepen
   const read = (file) => fs.readFileSync(path.join(__dirname, "../apps/mobile", file), "utf8");
   assert.match(read("App.tsx"), /upbitMonitorStatus=\{upbitState\.monitorStatus\}/);
   assert.match(read("src/portfolioView.tsx"), /upbitErrorCopy\(upbitMonitorStatus, upbitError\)/);
-  assert.match(upbitErrorCopy("AUTH_ERROR", "HTTP_401"), /받아들이지 않아/);
+  assert.match(upbitErrorCopy("AUTH_ERROR", "HTTP_401"), /받아들이지 않아.*설정에서/, "it is shown on 자산 too, where nothing to connect stands above it");
 });
