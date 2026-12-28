@@ -182,7 +182,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
     }
     return { short, long, hot };
   }, [size, lastMarketEventAt]);
-  const label = live && idle ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
+  // A real fill plays also while no new price arrives, so for those seconds the name says the fill, not that the sphere stands still.
+  const label = chip != null ? `점 구체. 방금 체결이 생겼어요. 모두 ${chip.toLocaleString("ko-KR")}건이에요` : live && idle ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" opacity={scene.body} />

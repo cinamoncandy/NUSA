@@ -67,11 +67,12 @@ function mount(t, props) {
   const run = (ms) => { for (let at = 0; at < ms; at += 40) act(() => { t.mock.timers.tick(40); ts0 += 40; const now = [...queue.values()]; queue = new Map(); for (const fn of now) fn(ts0); }); };
   const dots = () => view.root.findAll((n) => n.type === "Points").flatMap((n) => n.props.points);
   const all = () => [...dots(), ...view.root.findAll((n) => n.type === "Circle" && n.props.r < 4).map((n) => ({ x: n.props.cx, y: n.props.cy }))];
+  const label = () => view.root.findAll((n) => n.type === "View" && /점 구체/.test(n.props.accessibilityLabel ?? ""))[0].props.accessibilityLabel;
   const lowest = () => Math.min(...dots().map((p) => p.y));
   show();
   const remount = () => { act(() => view.unmount()); view = undefined; queue = new Map(); show(); };
   const app = (state) => act(() => { for (const fn of appListeners) fn(state); });
-  return { all, remount, app, show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
+  return { all, label, remount, app, show, run, dots, lowest, pending: () => queue.size, unmount: () => act(() => view.unmount()) };
 }
 
 test("without live data only the entrance moves: it ends as the still sphere and asks for no more frames", (t) => {
@@ -157,11 +158,13 @@ test("a real fill plays on the sphere also when the last market event is old or 
   for (const lastMarketEventAt of [1_797_999_000_000, null]) {
     const v = mount(t, { live: true, idle: false, alive: false, lastMarketEventAt, fillCount: 3 });
     v.run(400); const still = JSON.stringify(v.all()); assert.equal(v.pending(), 0, "nothing moves before it");
+    assert.match(v.label(), /멈춰 있어요/);
     v.show({ fillCount: 4 });
     assert.ok(v.pending() > 0, "the fill asks for frames");
+    assert.match(v.label(), /방금 체결이 생겼어요. 모두 4건/, "the spoken name says the fill while it plays");
     let changed = false; for (let i = 0; i < 40; i += 1) { v.run(80); changed ||= JSON.stringify(v.all()) !== still; }
     assert.ok(changed, "the wave is seen on the dots");
-    v.run(12_000); assert.equal(v.pending(), 0); assert.equal(JSON.stringify(v.all()), still);
+    v.run(12_000); assert.match(v.label(), /멈춰 있어요/); assert.equal(v.pending(), 0); assert.equal(JSON.stringify(v.all()), still);
     v.show({ fillCount: 4, reducedMotion: true }); v.show({ fillCount: 5, reducedMotion: true }); assert.equal(v.pending(), 0, "never under reduce-motion");
     v.unmount(); t.mock.timers.reset();
   }
