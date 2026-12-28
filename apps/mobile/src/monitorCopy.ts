@@ -37,3 +37,18 @@ const VALUES: Readonly<Record<string, string>> = Object.freeze({
   BUY: "매수", SELL: "매도", FILLED: "체결", CANCELLED: "취소", REJECTED: "거부",
 });
 export const monitorValue = (value: string): string => VALUES[value] ?? value;
+
+/** Event, stage, alert and run-state codes of the 재현 and 실계좌 screens in plain Korean. A code with no entry is shown as given, never hidden. */
+const CODES: Readonly<Record<string, string>> = Object.freeze({
+  // 재현: 실행 상태
+  IDLE: "대기", PRECHECK: "시작 전 점검", READY: "준비됨", RUNNING: "실행 중", PAUSED: "잠시 멈춤", COMPLETED: "끝남", HALTED: "안전 정지", FAILED: "실패", INVALIDATED: "무효",
+  // 재현: 이벤트, 단계, 결과
+  SESSION_STARTED: "세션 시작", SIGNAL_OBSERVED: "신호 관측", HYPOTHETICAL_FILL: "가상 체결", BLOCKED: "막힘", SESSION_STOPPED: "세션 종료", MARKET_CONNECTION: "시세 연결",
+  MARKET_DATA: "시세", SIGNAL: "신호", CANDIDATE: "후보", DECISION: "판단", PERMISSION: "허가", RISK: "위험 확인", ORDER_INTENT: "주문 의도", ORDER_SUBMIT: "주문 제출", ACK: "접수 확인", FILL: "체결", RECONCILIATION: "대조", PNL: "손익", LEARNING: "학습", HALT: "정지",
+  PASS: "통과", SKIP: "건너뜀", FAIL: "실패",
+  // 실계좌: 이벤트와 경보
+  CONNECTION_ESTABLISHED: "연결됨", CONNECTION_LOST: "연결 끊김", AUTH_FAILURE: "인증 실패", AUTH_RECOVERED: "인증 복구", ACCOUNT_REFRESH: "계좌 새로 확인", ACCOUNT_SNAPSHOT_STALE: "계좌 정보 오래됨", ACCOUNT_DATA_STALE: "계좌 정보 오래됨",
+  RECONCILIATION_MATCH: "대조 일치", RECONCILIATION_MISMATCH: "대조 불일치", BALANCE_DRIFT: "잔고 어긋남", MALFORMED_BROKER_RESPONSE: "거래소 응답 형식 오류", RELAY_FAILURE: "중계 서버 실패", CREDENTIAL_READINESS_REGRESSION: "인증 준비 상태 나빠짐", BROKER_DISCONNECTED: "거래소 연결 끊김", RECOVERED: "복구됨",
+  INFO: "알림", WARNING: "주의", CRITICAL: "긴급",
+});
+export const monitorCode = (code: string): string => CODES[code] ?? monitorValue(code);

@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-MONITOR-CODES-KOREAN
+title: "Mobile: 재현 and 실계좌 codes in plain Korean, and the sphere says a real fill"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: Claude owns UI/UX and continues without per-step approval; the accessibility note of the #3752 review and the English codes on these screens were open."
+evidence:
+  measured: "The 재현 and 실계좌 monitors printed event, stage, alert, severity, blocker and run state codes as given; the sphere was named still while a real fill was drawn on it."
+  hypothesis: "Known codes in Korean are understood without help."
+scope:
+  - apps/mobile/src/monitorCopy.ts, realReadOnlyMonitorView.tsx, shadowObservabilityMonitorView.tsx, dotSphere.tsx
+  - tests/mobile-monitor-codes.test.js, tests/mobile-sphere-motion.test.js
+change: "monitorCode names every contract code; an unknown code is shown as given; missing times and connection read 알 수 없음; the sphere names the fill for the seconds its chip lasts."
+verification: "The codes are read from the contracts so a new one fails the test; both real screens are rendered; tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "A new contract code without Korean fails tests/mobile-monitor-codes.test.js."
+not_done: "The REAL · READ ONLY mark of 실계좌 is pinned safety wording and stays. The other screens print few codes and are left for the next pass; the reason text of an event comes from the server and is shown as given."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only, no strategy, Risk, order, authority or server change."
