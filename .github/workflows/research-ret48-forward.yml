@@ -1,0 +1,78 @@
+name: Registered RET48 forward confirmation
+
+run-name: RET48 forward ${{ inputs.step }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Quarterly record (hashes only) or the one decision
+        type: choice
+        required: true
+        options:
+          - "2027-03-31"
+          - "2027-06-30"
+          - "2027-09-30"
+          - "2027-12-31"
+          - DECISION
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: research-ret48-forward
+  cancel-in-progress: false
+
+jobs:
+  forward:
+    name: RET48 forward ${{ inputs.step }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out the registered source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Require main and refuse a step that already succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP: ${{ inputs.step }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "RET48_REQUIRES_DEFAULT_BRANCH"
+            exit 1
+          fi
+          done_runs="$(gh api --paginate "/repos/${GITHUB_REPOSITORY}/actions/workflows/research-ret48-forward.yml/runs?status=success&per_page=100" \
+            --jq '.workflow_runs[].display_title')"
+          if grep -Fxq "RET48 forward ${STEP}" <<< "$done_runs"; then
+            echo "RET48_STEP_ALREADY_DONE"
+            exit 1
+          fi
+
+      - name: Run the registered step
+        env:
+          STEP: ${{ inputs.step }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ret48"
+          if [[ "$STEP" == "DECISION" ]]; then
+            node --no-warnings scripts/run-forward-ret48-public.js decide "$RUNNER_TEMP/ret48/decision.json"
+          else
+            node --no-warnings scripts/run-forward-ret48-public.js quarter "$STEP" "$RUNNER_TEMP/ret48/quarter-$STEP.json"
+          fi
+
+      - name: Upload the record
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ret48-forward-${{ inputs.step }}
+          path: ${{ runner.temp }}/ret48/*.json
+          if-no-files-found: error
+          retention-days: 90
