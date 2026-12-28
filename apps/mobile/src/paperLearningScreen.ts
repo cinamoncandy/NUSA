@@ -88,18 +88,20 @@ const emptyPerformance = (): PaperLearningPerformance => ({ realizedPnL: 0, unre
 /**
  * The realized result of each cycle that sold something. `account.realizedPnL` is the running total of the whole account
  * and the ledger moves it only on a SELL, so one result is the change since the previous account event, never the total.
- * A sale with nothing before it to compare with, or sharing its millisecond with another cycle's different total, is left out rather than guessed.
+ * A sale with nothing before it to compare with, or where two different totals share the millisecond that decides it, is left out rather than guessed.
  */
 function realizedSellResults(accountEvents: readonly PaperLearningUiEvent[], fillEvents: readonly PaperLearningUiEvent[]): readonly number[] {
   const sold = new Set(fillEvents.filter((event) => event.fill!.side === "SELL").map((event) => event.cycleId));
   const results: number[] = [];
+  // Events of one millisecond have no order of their own, so their totals must agree.
+  const agree = (events: readonly PaperLearningUiEvent[], at: PaperLearningUiEvent): boolean => events.every((event) => event.occurredAt !== at.occurredAt || event.account!.realizedPnL === at.account!.realizedPnL);
   for (const cycleId of sold) {
     const own = accountEvents.filter((event) => event.cycleId === cycleId);
     if (!own.length) continue;
     const after = own[own.length - 1];
     const others = accountEvents.filter((event) => event.cycleId !== cycleId && event.occurredAt <= after.occurredAt);
     const before = others[others.length - 1];
-    if (before == null || others.some((event) => event.occurredAt >= own[0].occurredAt && event.account!.realizedPnL !== after.account!.realizedPnL)) continue;
+    if (before == null || !agree(own, after) || !agree(others, before) || others.some((event) => event.occurredAt >= own[0].occurredAt && event.account!.realizedPnL !== after.account!.realizedPnL)) continue;
     results.push(after.account!.realizedPnL - before.account!.realizedPnL);
   }
   return results;

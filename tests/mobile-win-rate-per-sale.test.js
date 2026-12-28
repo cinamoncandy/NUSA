@@ -67,3 +67,14 @@ test("every trade permission refusal of the server has its own plain Korean text
   });
   assert.equal(new Set(texts).size, 10);
 });
+
+test("two different totals in the same millisecond never decide a sale by their order (automatic independent review)", () => {
+  const start = cycle(1, "BUY", 0), a = cycle(2, "BUY", 40, T + 200_000), b = cycle(3, "BUY", 90, T + 200_000), sale = cycle(4, "SELL", 60, T + 300_000);
+  // The total before the sale is either 40 or 90: the sale is a win or a loss, so it is left out.
+  for (const order of [[start, a, b, sale], [start, b, a, sale], [sale, b, a, start]]) { const p = perf(...order); assert.equal(p.winRate, null); assert.equal(p.expectancy, null); }
+  // The sale's own cycle with two totals in one millisecond.
+  const own = (first, second) => [...cycle(4, "SELL", first, T + 300_000), { ...cycle(4, "SELL", second, T + 300_000)[1], id: "c4:PNL2" }];
+  for (const twice of [own(60, 10), own(10, 60)]) assert.equal(perf(start, twice).winRate, null);
+  // The same total twice is no doubt.
+  assert.equal(perf(start, a, cycle(3, "BUY", 40, T + 200_000), sale).expectancy, 20);
+});
