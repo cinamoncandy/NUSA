@@ -3,7 +3,7 @@ current_paper_utc_notional_day_20261228:
   status: READY_FOR_REVIEW
   branch: codex/wo-paper-20261228-utc-notional-day
   base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
-  finding: "A restored broker accepts an offset timestamp for an existing UTC-day order; string slicing can omit it from UTC daily notional."
-  validation: "Synthetic offset-day and gate reproductions failed before the change; full TypeScript compile with isolated build-info cache and 50 related risk, preflight and parity tests passed afterward. Direct preflight components, architecture, AIPOS and safety validators passed. Exact-head CI and independent review pending."
+  finding: "A restored broker accepts offset timestamps; string slicing can omit an order from UTC daily notional and text sorting can reverse independent reconciliation."
+  validation: "Synthetic offset-day, gate and reconciliation reproductions failed before the change; full TypeScript compile with isolated build-info cache, 87 related tests and 74 additional safety/runtime tests (some overlap) passed afterward. Current-head direct preflight components, architecture, AIPOS, safety validators and changed test ESLint passed. Exact-head CI and independent review pending."
   next: "Complete local validation, then seek independent review and exact-head CI; no operational activation."
   safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

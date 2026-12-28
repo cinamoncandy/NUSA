@@ -9,10 +9,10 @@ import type { PaperLedgerEntry, PaperOrder, PaperSide } from "./paperBroker";
  */
 
 export function tradingDayOf(iso: string): string {
-  return new Date(parsedFillTimestamp(iso)).toISOString().slice(0, 10);
+  return new Date(parsePaperOrderTimestamp(iso)).toISOString().slice(0, 10);
 }
 
-function parsedFillTimestamp(filledAt: string): number {
+export function parsePaperOrderTimestamp(filledAt: string): number {
   // Without an explicit offset, Date.parse depends on the host's local timezone.
   // Such a value cannot safely determine daily notional or order-rate windows.
   if (typeof filledAt !== "string" || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(filledAt)) throw new Error("INVALID_ORDER_TIMESTAMP");
@@ -32,7 +32,7 @@ export function computeOrderRateState(
     // Corrupt timestamps fail closed (loud) instead of evading burst limits;
     // future timestamps (clock skew) count as recent (conservative) rather
     // than being ignored.
-    const age = nowMs - parsedFillTimestamp(order.filledAt);
+    const age = nowMs - parsePaperOrderTimestamp(order.filledAt);
     if (age < 1_000) ordersInLastSecond += 1;
     if (age < 60_000) ordersInLastMinute += 1;
   }
