@@ -824,10 +824,13 @@ function verifyDelistedArchive(envelope, market) {
 function readDelistedArchive(directory, market, lastHeldDay) {
   const filePath = path.join(directory, `${market}.json`);
   if (!fs.existsSync(filePath)) return null;
+  // Before the announced end of trading a 404 has another cause: the caller then fails with it instead of using the archive.
+  const tradingEnd = DELISTED_TRADING_END[market];
+  if (tradingEnd === undefined) throw new Error("DELISTED_ARCHIVE_NOT_REGISTERED");
+  if (Date.now() < Date.parse(tradingEnd)) return null;
   const envelope = readJsonFile(filePath, "DELISTED_ARCHIVE");
   const archive = verifyDelistedArchive(envelope, market);
-  const tradingEnd = DELISTED_TRADING_END[market];
-  if (tradingEnd === undefined || archive.lastTradingDay !== tradingEnd.slice(0, 10) || Date.parse(archive.fetchedAt) >= Date.parse(tradingEnd)) throw new Error("DELISTED_ARCHIVE_NOT_REGISTERED");
+  if (archive.lastTradingDay !== tradingEnd.slice(0, 10) || Date.parse(archive.fetchedAt) >= Date.parse(tradingEnd)) throw new Error("DELISTED_ARCHIVE_NOT_REGISTERED");
   return {
     candles: archive.candles.filter((candle) => candle.date <= lastHeldDay),
     archive: { sha256: envelope.sha256, fetchedAt: archive.fetchedAt, lastTradingDay: archive.lastTradingDay, missingDays: archive.missingDays },

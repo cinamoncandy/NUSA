@@ -149,3 +149,21 @@ test("an earlier look reads only its own days from an archive", async (t) => inT
   assert.equal(candles.at(-1).date, LOOKS.L30.lastHeldDay);
   await assert.rejects(() => fetchMarketCandles(MARKET, "2027-01-12T03:00:00.000Z", upbit({ delisted }), "L30"), /UPBIT_HTTP_404/);
 }));
+
+test("a 404 before the announced end of trading stops the look although an archive exists", async (t) => inTemp(async (directory) => {
+  clock(t, `${LAST_TRADING_DAY}T00:20:00.000Z`);
+  await archiveDelistedMarket(MARKET, LAST_TRADING_DAY, path.join(directory, `${MARKET}.json`), { fetchImpl: upbit({ delisted }) });
+  clock(t, `${LAST_TRADING_DAY}T05:59:00.000Z`);
+  const early = async (url) => (new URL(url).searchParams.get("market") === MARKET ? { ok: false, status: 404 } : upbit()(url));
+  await assert.rejects(() => fetchDataset(path.join(directory, "look"), { fetchImpl: early, lookName: "L30", archiveDirectory: directory }), /UPBIT_HTTP_404/);
+}));
+
+test("history before the 90 candles the rule needs changes no day of the look", async (t) => {
+  clock(t, "2027-02-04T03:10:00.000Z");
+  const fetchImpl = upbit({ delisted: new Map([[MARKET, "2027-02-04"]]) });
+  const full = await fetchMarketCandles(MARKET, "2027-02-04T03:10:00.000Z", async (url) => { const now = Date.now; Date.now = () => at("2027-02-04T00:00:00.000Z"); try { return await fetchImpl(url); } finally { Date.now = now; } }, "L60");
+  const from = full.filter((candle) => candle.date <= "2026-12-05").slice(-90)[0].date;
+  assert.ok(full[0].date < from);
+  const days = (own) => buildSeries(new Map(MARKETS.map((market) => [market, new Map((market === MARKET ? own : full).map((candle) => [candle.date, candle.close]))])), "L60");
+  assert.deepEqual(days(full.filter((candle) => candle.date >= from)), days(full));
+});
