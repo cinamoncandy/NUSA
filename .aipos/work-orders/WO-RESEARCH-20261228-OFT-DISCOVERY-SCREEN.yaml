@@ -1,7 +1,7 @@
 schema_version: 1
 id: WO-RESEARCH-20261228-OFT-DISCOVERY-SCREEN
 title: "First discovery screen of the OFT surge pullback rule: signal frequency and break-even cost on public minute candles"
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 owner_request: "2026-12-28 owner: Claude owns quant research and UI/UX and runs the most valuable executable work without per-step approval."
 evidence:
   measured: "No pre-registration, experiment or signal count of the OFT rule exists; MAIN could not state a sample size or duration because the trade frequency is unknown."
@@ -10,8 +10,13 @@ scope:
   - docs/RESEARCH_PREREG_2026-12-28_OFT_SURGE_PULLBACK_DISCOVERY.md
   - scripts/offline-oft-surge-pullback-screen.js
   - tests/offline-oft-surge-pullback-screen.test.js
+  - docs/research-data/oft-surge-pullback-discovery-2026-12-28.json
+  - docs/design/NUSA_OPPORTUNITY_COST_BASIS_DESIGN.md
+  - .aipos/nexus/registry.yaml
 change: "Registration, screen and tests are committed before any candle of the window is fetched; the result is added in a later commit whatever it is."
 verification: "The entry rule equals the canonical contract on 6000 random series; exits, prescreen and verdict rules have tests; root tsc, eslint and preflight."
 prediction: "If the rule has no edge, at least one half is below the base cost and the verdict is NO_EDGE_AFTER_COST."
+result: "All four settings NO_EDGE_AFTER_COST; the main setting made 1375 trades at -49.3 bp before costs and -79.3 bp after the base cost. An independent Python recomputation agrees."
+not_done: "The research ledger entry is left out because it must change the server snapshot apps/cloud/src/researchLedgerSnapshot.ts, which belongs in a separate reviewed change."
 host_release: "Not needed. No host, account or order access."
 safety: "PAPER_ONLY; liveAuthority=NONE; productionMutationAllowed=false; aiAuthority=ZERO_AUTHORITY. Research evidence only; no gate, pin, threshold, capital or runtime change."
