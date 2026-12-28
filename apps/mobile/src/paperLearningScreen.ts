@@ -44,6 +44,7 @@ export interface PaperLearningPerformance {
   readonly turnover: number;
   readonly completedCycles: number;
   readonly filledCycles: number;
+  /** Share of measured sales that made money, and their mean result in KRW; null when no sale could be measured. */
   readonly winRate: number | null;
   readonly expectancy: number | null;
   readonly maxDrawdown: number;
@@ -84,6 +85,26 @@ export interface PaperLearningScreenState {
 const freeze = <T>(value: T): T => Object.freeze(value);
 const emptyPerformance = (): PaperLearningPerformance => ({ realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 0, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 });
 
+/**
+ * The realized result of each cycle that sold something. `account.realizedPnL` is the running total of the whole account
+ * and the ledger moves it only on a SELL, so one result is the change since the previous account event, never the total.
+ * A sale with nothing before it to compare with, or sharing its millisecond with another cycle's different total, is left out rather than guessed.
+ */
+function realizedSellResults(accountEvents: readonly PaperLearningUiEvent[], fillEvents: readonly PaperLearningUiEvent[]): readonly number[] {
+  const sold = new Set(fillEvents.filter((event) => event.fill!.side === "SELL").map((event) => event.cycleId));
+  const results: number[] = [];
+  for (const cycleId of sold) {
+    const own = accountEvents.filter((event) => event.cycleId === cycleId);
+    if (!own.length) continue;
+    const after = own[own.length - 1];
+    const others = accountEvents.filter((event) => event.cycleId !== cycleId && event.occurredAt <= after.occurredAt);
+    const before = others[others.length - 1];
+    if (before == null || others.some((event) => event.occurredAt >= own[0].occurredAt && event.account!.realizedPnL !== after.account!.realizedPnL)) continue;
+    results.push(after.account!.realizedPnL - before.account!.realizedPnL);
+  }
+  return results;
+}
+
 function buildPerformance(timeline: readonly PaperLearningUiEvent[]): PaperLearningPerformance {
   const accountEvents = [...timeline].filter((event) => event.account).sort((a, b) => a.occurredAt - b.occurredAt);
   const fillEvents = timeline.filter((event) => event.fill);
@@ -94,10 +115,7 @@ function buildPerformance(timeline: readonly PaperLearningUiEvent[]): PaperLearn
   for (const event of accountEvents) { peak = Math.max(peak, event.account!.equity); if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - event.account!.equity) / peak); }
   const cycleIds = [...new Set(timeline.map((event) => event.cycleId))];
   const completed = cycleIds.filter((cycleId) => timeline.some((event) => event.cycleId === cycleId && (event.stage === "LEARNING" || event.stage === "HALT" || event.stage === "ERROR")));
-  const pnlDeltas = completed.map((cycleId) => {
-    const pnlEvents = timeline.filter((event) => event.cycleId === cycleId && event.stage === "PNL" && event.account).sort((a, b) => a.occurredAt - b.occurredAt);
-    return pnlEvents.length ? pnlEvents[pnlEvents.length - 1].account?.realizedPnL : undefined;
-  }).filter((value): value is number => value !== undefined);
+  const pnlDeltas = realizedSellResults(accountEvents, fillEvents);
   const wins = pnlDeltas.filter((value) => value > 0).length;
   return freeze({ realizedPnL: latest.realizedPnL, unrealizedPnL: latest.unrealizedPnL, fees: fillEvents.reduce((sum, event) => sum + (event.fill?.fee ?? 0), 0), turnover: fillEvents.reduce((sum, event) => sum + ((event.fill?.price ?? 0) * (event.fill?.quantity ?? 0)), 0), completedCycles: completed.length, filledCycles: new Set(fillEvents.map((event) => event.cycleId)).size, winRate: pnlDeltas.length ? wins / pnlDeltas.length : null, expectancy: pnlDeltas.length ? pnlDeltas.reduce((sum, value) => sum + value, 0) / pnlDeltas.length : null, maxDrawdown });
 }
