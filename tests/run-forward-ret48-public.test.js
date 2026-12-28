@@ -115,6 +115,12 @@ test("the pinned files are the registered ones, and a changed one stops the run"
   try {
     fs.writeFileSync(path.join(directory, "a.js"), "changed"); fs.writeFileSync(path.join(directory, "pins.json"), JSON.stringify({ files: { "a.js": "0".repeat(64) } }));
     assert.throws(() => publicRun.verifyPins(directory, path.join(directory, "pins.json")), /PINNED_FILE_CHANGED a\.js/);
+    const pinned = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs/research-data/forward-ret48-script-hashes-2026-11-24.json"), "utf8")).files;
+    for (const [end, name] of [["\n", "lf"], ["\r\n", "crlf"]]) {
+      const copy = path.join(directory, name);
+      for (const file of Object.keys(pinned)) { fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true }); fs.writeFileSync(path.join(copy, file), fs.readFileSync(path.join(__dirname, "..", file), "utf8").replace(/\r?\n/g, end)); }
+      publicRun.verifyPins(copy);
+    }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

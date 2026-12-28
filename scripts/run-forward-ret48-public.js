@@ -32,7 +32,9 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 /** The decision uses exactly the files whose hashes were committed before the span started. */
 function verifyPins(root = ROOT, pinsFile = PINS_FILE) {
   for (const [file, expected] of Object.entries(JSON.parse(fs.readFileSync(pinsFile, "utf8")).files)) {
-    if (crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex") !== expected) throw new Error(`PINNED_FILE_CHANGED ${file}`);
+    // The committed bytes have LF line ends; a Windows checkout may write CRLF, which changes no code.
+    const bytes = fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
+    if (crypto.createHash("sha256").update(bytes).digest("hex") !== expected) throw new Error(`PINNED_FILE_CHANGED ${file}`);
   }
 }
 
