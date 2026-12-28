@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Reveal, useReducedMotion } from "./instrumentKit";
 import { DotSphere } from "./dotSphere";
 import { WaterRipple } from "./waterRipple";
-import { marketRecent } from "./sphereMotionModel";
+import { RESTING, marketRecent, type TurnState } from "./sphereMotionModel";
 import { DecisionLinks } from "./decisionLinks";
 import { DecodedText } from "./decodeText";
 import { NowPill, PILL_COLOR } from "./nowPill";
@@ -52,6 +52,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const epoch = useRef(Date.now()).current;
+  // One turn for the sphere and the net over it: the sphere moves it on, the net only reads it.
+  const turn = useRef<TurnState>(RESTING);
   const shown = live && !dim;
   // Turning and breathing look like market activity, so they need a recent market event, not only known counts.
   const moving = shown && marketRecent(lastMarketEventAt, snapshotAt);
@@ -71,8 +73,8 @@ export function InstrumentNow({ tone, headline, sub, dim, live, fillCount, lastM
     </Pressable>}
     <View style={styles.scene} pointerEvents="none" onLayout={(e) => setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width)))}>
       {width > 0 ? <WaterRipple size={Math.min(width, SPHERE_MAX)} live={shown} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} reducedMotion={reduced} /> : null}
-      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} showChip={false} alive /> : null}
-      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turning={moving} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
+      {width > 0 ? <DotSphere live={shown} idle={moving} lastMarketEventAt={lastMarketEventAt} fillCount={fresh ? fillCount : null} relief={shown ? relief : null} width={Math.min(width, SPHERE_MAX)} reducedMotion={reduced} epoch={epoch} turn={turn} showChip={false} alive /> : null}
+      {width > 0 ? <DecisionLinks size={Math.min(width, SPHERE_MAX)} live={shown} turn={turn} eventAt={event?.at ?? null} color={event == null ? latticePalette.ice : PILL_COLOR[event.kind]} epoch={epoch} reducedMotion={reduced} /> : null}
     </View>
     <NowPill event={event} nodes={stageNodes(stages)} period={stagePeriod(stages)} dim={dim} available={width} reducedMotion={reduced} />
   </View>;

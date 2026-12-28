@@ -5,7 +5,7 @@ const read = (f) => fs.readFileSync(`apps/mobile/src/${f}`, "utf8").replace(/\r\
 
 test("the Now screen draws the decision core from counts it already has, and invents nothing", () => {
   const now = read("instrumentNow.tsx"), view = read("nowView.tsx");
-  assert.match(now, /<DotSphere live=\{shown\} idle=\{moving\} lastMarketEventAt=\{lastMarketEventAt\} fillCount=\{fresh \? fillCount : null\} relief=\{shown \? relief : null\} width=\{Math\.min\(width, SPHERE_MAX\)\} reducedMotion=\{reduced\} epoch=\{epoch\} showChip=\{false\} alive \/>/);
+  assert.match(now, /<DotSphere live=\{shown\} idle=\{moving\} lastMarketEventAt=\{lastMarketEventAt\} fillCount=\{fresh \? fillCount : null\} relief=\{shown \? relief : null\} width=\{Math\.min\(width, SPHERE_MAX\)\} reducedMotion=\{reduced\} epoch=\{epoch\} turn=\{turn\} showChip=\{false\} alive \/>/);
   assert.match(view, /live=\{!blocked && dailyCounts\.decisionCount != null\}/);
   assert.doesNotMatch(read("decisionCore.tsx"), /decisionTrace|fetch\(|Math\.random\(\) *[<>]/, "no data source of its own; randomness only places waves and sparks");
 });
