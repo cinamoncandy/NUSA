@@ -43,3 +43,12 @@ test("source pin: every count names the span it was counted over, and a turned d
 test("source pin: reading the Lab again keeps its values on the screen, but never those of another server", () => {
   assert.match(read("learningView.tsx"), /shown\.status === "READY" && shownFor\.current === refreshKey \? shown :/);
 });
+
+test("성과: an hour whose account value stayed the same is 변화 없음, only an hour without a record is empty", () => {
+  const { buildPerformanceScreen, buildEquitySeries } = load("performanceModel"), now = DAY + 12 * HOUR;
+  const event = (hoursAgo, equity) => ({ cycleId: `c${hoursAgo}`, occurredAt: now - hoursAgo * HOUR + 60_000, account: { equity, realizedPnL: 0 } });
+  const events = [event(4, 100), event(3, 100), event(1, 90)];
+  const performance = { realizedPnL: 0, unrealizedPnL: 0, fees: 0, turnover: 0, completedCycles: 3, filledCycles: 0, winRate: null, expectancy: null, maxDrawdown: 0 };
+  const { hours } = buildPerformanceScreen(performance, true, buildEquitySeries(events, now, 31), now, events);
+  assert.deepEqual(hours.slice(-4), ["flat", "flat", "empty", "down"]);
+});
