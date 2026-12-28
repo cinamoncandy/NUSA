@@ -1,0 +1,18 @@
+schema_version: 1
+id: WO-UI-20261228-UNUSED-MOBILE-1
+title: "Mobile: remove 27 source files no screen reaches (first slice)"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 19:47 KST owner accepted: remove the unused app files in a separate PR after checking again."
+evidence:
+  measured: "An import walk from apps/mobile/App.tsx and index.js reaches 216 of 286 source files; 70 are never loaded. 27 of them have no tie to orders, risk, sessions, devices, approval or access and share no test with code that stays."
+  hypothesis: "Less dead code makes screen changes faster to check."
+scope:
+  - 27 files in apps/mobile/src and 15 tests that covered nothing else
+  - 9 tests kept and pointed at the core, cloud or desktop code they also cover
+  - .aipos/architecture-boundary-baseline.json (entries of removed files only)
+change: "Removes the files. Tests of the core optimizer now load packages/core instead of the removed mobile re-exports; cloud and desktop assertions stay."
+verification: "Import walk before and after, full tsc, mobile tsc, lint-mobile, type-safety, all mobile and touched tests, architecture boundary test, preflight. No device check."
+prediction: "The Android bundle behaves the same, because none of these files was in it."
+not_done: "43 unused files remain: order, risk, session, device, approval and access code, and screens whose tests also pin rules of screens in use. They need a file by file look."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, no strategy, Risk, order, authority or server change; no safety test removed for code that stays."

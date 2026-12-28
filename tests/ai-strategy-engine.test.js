@@ -6,7 +6,7 @@ const {
   StrategyRegistry,
   StrategyRegistryError,
   evaluatePaperExecutionBoundary
-} = require("../dist/apps/mobile/src/aiStrategyEngine.js");
+} = require("../dist/packages/core/src/optimizer/aiStrategyEngine.js");
 
 const source = "Buy when SMA 5 crosses above SMA 20 on KRW-BTC in sideways, take profit 5%, stop loss 2%, risk 1%, position size 10%, max position 100000";
 const options = { strategyId: "sma-paper", name: "SMA Paper", version: "1.0.0", now: 100, datasetVersion: "paper-ai-v1", datasetChecksum: "a".repeat(64) };
