@@ -1,0 +1,9 @@
+current_core_organization_20261228:
+  work_order: WO-OPS-20261228-CORE-ORGANIZATION
+  status: READY_FOR_REVIEW
+  branch: codex/wo-ops-20261228-core-organization
+  base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+  scope: "Document CORE, Claude Code, supporter roles and single-writer coordination without changing authority."
+  validation: "Local runtime, portability, platform-independent tests, Android contract, AIPOS YAML/drift/conformance/provenance, safety architecture and diff check passed. Exact-head CI and independent review pending."
+  next: "Validate the proposal and obtain independent review and normal Audit/Release; preserve existing operating permissions until accepted."
+  safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

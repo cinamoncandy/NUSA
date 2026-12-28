@@ -1,0 +1,31 @@
+schema_version: 1
+id: WO-OPS-20261228-CORE-ORGANIZATION
+title: "Document the OWNER's CORE organization and shared-file boundaries"
+status: READY_FOR_REVIEW
+owner_request: "NUSA CORE master instruction and practical work order 001: document the organization without widening authority."
+authority_impact: none
+base_branch: main
+base_sha: 25e74b985d0e1060de9139567cd58a573fedc286
+branch: codex/wo-ops-20261228-core-organization
+scope:
+  - AGENTS.md
+  - CLAUDE.md
+  - docs/NUSA_ORGANIZATION_MODEL.md
+  - docs/CLAUDE_CENTERED_OPERATING_MODEL.md
+  - docs/NUSA_CORE_MASTER_INSTRUCTIONS.md
+  - .aipos/decisions/ADR-OPS-20261228-CORE-ORGANIZATION.md
+  - .aipos/work-orders/WO-OPS-20261228-CORE-ORGANIZATION.yaml
+  - .aipos/state.d/current_core_organization_20261228.yaml
+acceptance:
+  - "Document CORE, Claude Code and supporter responsibilities and shared-file coordination."
+  - "Preserve historical decisions, independent validation and all authority boundaries."
+  - "Record validation and seek independent review through the normal process."
+verification_commands:
+  - "node scripts/validate-aipos-yaml.js"
+  - "node scripts/validate-aipos-drift.js"
+  - "node scripts/validate-aipos-cross-ai-conformance.js"
+  - "node scripts/validate-safety-architecture.js"
+  - "git diff --check"
+local_validation: "PASS: runtime, portability, platform-independent tests, Android release contract, strict AIPOS YAML, drift, cross-AI conformance, work-order provenance, safety architecture and diff check. Commands executed directly with existing dependencies."
+next: "Seek independent review and exact-head CI; old operating permissions remain in force until accepted."
+safety: PAPER_ONLY_LIVE_NONE_PRODUCTION_MUTATION_FALSE_AI_ZERO_AUTHORITY_FAIL_CLOSED

@@ -36,7 +36,7 @@ These shortcuts are part of the operating contract:
   the response to describe work that can be done with available tools.
 - `ㅂ` means report the current verified state.
 - `ㅎ` means diagnose the root cause and directly repair it when authorized.
-- `ㅈ` means print this integrated operating instruction.
+- `ㅈ` means diagnose the current problem and repair it within the approved scope.
 - `/grill-me` means audit CORE's current behavior using the adversarial review
   rules in the final section.
 - `결과만 가져와` means minimize progress narration and return the verified
