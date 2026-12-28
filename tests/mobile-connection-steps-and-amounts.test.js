@@ -40,6 +40,7 @@ test("a registered phone reads as approved and registered; only the connection i
 });
 
 test("after a failure no step is claimed as done", () => {
+  assert.deepEqual(steps("VERIFY_DEVICE", true), ["완료", "지금", "다음", "다음"], "while the phone is still checked it is never shown as approved");
   for (const known of [true, false]) assert.deepEqual(steps("BLOCKED", known), Array(4).fill("확인 필요"));
 });
 

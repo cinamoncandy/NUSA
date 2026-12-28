@@ -75,6 +75,11 @@ test("two different totals in the same millisecond never decide a sale by their 
   // The sale's own cycle with two totals in one millisecond.
   const own = (first, second) => [...cycle(4, "SELL", first, T + 300_000), { ...cycle(4, "SELL", second, T + 300_000)[1], id: "c4:PNL2" }];
   for (const twice of [own(60, 10), own(10, 60)]) assert.equal(perf(start, twice).winRate, null);
+  // Another cycle sold in between: its total is missing, or came only after this sale's, so part of the change may be its own.
+  const other = cycle(3, "SELL", 30, T + 250_000);
+  assert.equal(perf(start, [other[0]], sale).winRate, null);
+  assert.equal(perf(start, [other[0], { ...cycle(3, "SELL", 60, T + 300_001)[1] }], sale).expectancy, null);
+  assert.equal(perf(start, other, sale).expectancy, 30, "+30 and +30 when both totals are there");
   // The same total twice is no doubt.
   assert.equal(perf(start, a, cycle(3, "BUY", 40, T + 200_000), sale).expectancy, 20);
 });

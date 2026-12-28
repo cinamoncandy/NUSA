@@ -13,7 +13,7 @@ const STEPS = Object.freeze([["CONNECT", "PAPER 서버 확인", "공개 상태 �
  * phone with the key has done both. After a failure nothing is claimed as done.
  */
 export function openConnectionStep(stage: OwnerConnectionStage, deviceCredentialAvailable: boolean): number | null {
- return stage === "BLOCKED" ? null : deviceCredentialAvailable ? 3 : 1;
+ return stage === "BLOCKED" ? null : deviceCredentialAvailable && stage !== "VERIFY_DEVICE" ? 3 : 1;
 }
 
 export function OwnerConnectionExperience({ stage, deviceCredentialAvailable, busy = false, detail, onAuthenticateOwner, onRecoverWithPairing }: OwnerConnectionExperienceProps) {
