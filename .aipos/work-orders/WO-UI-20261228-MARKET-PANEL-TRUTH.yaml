@@ -1,0 +1,17 @@
+schema_version: 1
+id: WO-UI-20261228-MARKET-PANEL-TRUTH
+title: "Mobile: the market board says the real window, the real markets and Korean failures"
+status: READY_FOR_REVIEW
+owner_request: "2026-12-28 owner: work on your own, continue with the next task."
+evidence:
+  measured: "The server sends 60 minutes, the panel said 3 hours. The minute line added up 5 markets beside market wide numbers. The list leaves out BTC and ETH, the panel named only stablecoins. A known minute from long ago was called the last minute. A failed refresh emptied the panel and showed English text."
+  hypothesis: "Each label can come from the snapshot itself, so it cannot drift from the server again."
+scope:
+  - apps/mobile/src/marketStructureModel.ts, marketStructurePanel.tsx, marketStructureClient.ts, alphaLabStatusClient.ts, evolutionLearningSupervisorClient.ts, serverErrorCopy.ts, settingsView.tsx
+  - tests/mobile-request-failure-copy.test.js, mobile-market-structure-panel.test.js, marketStructureModel.test.ts
+change: "Window, markets of the line and left out markets are read from the snapshot. The line shows the market wide minutes when the server sends them. After a failed refresh the last values stay for at most 30 minutes, marked with their time once older than 3 minutes. Failures of the market board, Lab, system learning and settings are Korean."
+verification: "Pure model tests, the three clients run against failing requests, tsc, lint-mobile, type-safety, all mobile tests, preflight. No device check."
+prediction: "If the server changes its window or list, the labels follow; if a client shows English again, tests/mobile-request-failure-copy.test.js fails."
+not_done: "The server side (window, list, estimate) is unchanged. Which markets the list holds is a server decision."
+host_release: "Not needed (app build only)."
+safety: "PAPER_ONLY, presentation only. Unknown stays unknown; an old value is never shown as current; values of another connection are never kept."
