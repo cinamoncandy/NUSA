@@ -208,6 +208,8 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
   const label = chip != null ? `점 구체. 방금 체결이 생겼어요. 모두 ${chip.toLocaleString("ko-KR")}건이에요` : live && idle ? "점 구체. 서버 시세가 들어오면 연두 점이 내려앉고, 체결이 생기면 민트빛이 퍼져요" : "점 구체. 새 시세를 확인하지 못해 멈춰 있어요";
   return <View style={{ width: size, height: size, alignSelf: "center" }} testID={testID} accessible accessibilityLabel={label}>
     <Canvas style={{ width: size, height: size }} pointerEvents="none">
+      {/* A faint halo behind the big sphere. It only fades in with it and never pulses: a pulse would look like market activity. */}
+      {alive ? <Circle cx={scene.cx} cy={scene.cy} r={size / 2} opacity={(0.6 + 0.4 * scene.glow) * scene.body}><RadialGradient c={vec(scene.cx, scene.cy)} r={size / 2} colors={HALO.map(([, a]) => `rgba(140,180,225,${a})`)} positions={HALO.map(([at]) => at)} /></Circle> : null}
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} color="rgba(0,0,0,0.78)" opacity={scene.body} />
       <Circle cx={scene.cx} cy={scene.cy} r={scene.Rs} opacity={scene.body}><RadialGradient c={vec(scene.cx - scene.Rs * 0.28, scene.cy - scene.Rs * 0.32)} r={scene.Rs * 1.25} colors={["rgba(34,46,60,0.55)", "rgba(8,12,18,0)", "rgba(120,160,200,0.10)"]} positions={[0, 0.6, 1]} /></Circle>
       <Path path={dial.short} style="stroke" strokeCap="round" strokeWidth={0.6} color={spherePalette.white} opacity={(0.12 + 0.1 * scene.glow) * scene.body} />
@@ -241,6 +243,9 @@ export function DotSphere({ live, lastMarketEventAt, fillCount = null, relief = 
 let lastGatherAt: number | null = null;
 /** The last answer the OS gave about reduced motion, so a new mount does not have to wait for it again. */
 let motionReduced = false;
+
+/** The halo from the middle to the edge of the square: [place, strength]. Brightest just behind the rim, gone before the edge. */
+export const HALO: readonly (readonly [number, number])[] = [[0, 0.07], [0.6, 0.13], [0.69, 0.19], [0.78, 0.09], [0.88, 0.03], [1, 0]];
 
 /** Length of the fill haptic tap (ms). */
 export const FILL_HAPTIC_MS = 30;
