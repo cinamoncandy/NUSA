@@ -21,5 +21,7 @@ export function upbitPanelCopy(state: Pick<UpbitReadOnlyState, "status" | "monit
   if (state.status === "LOADING") return { label: "확인 중", detail: "읽기 전용 계좌 연결을 확인하고 있습니다.", tone: "info" };
   if (state.status === "DISCONNECTED") return { label: "연결 필요", detail: "아직 업비트 계좌 조회를 연결하지 않았습니다.", tone: "warning" };
   if (state.status === "READY" && state.monitorStatus === "CONNECTED" && state.snapshot != null) return { label: WORD.CONNECTED, detail: `읽기 전용 · 원화와 코인 ${state.snapshot.assets.length}종 · 30초마다 자동 갱신`, tone: "success" };
-  return { label: WORD[state.monitorStatus], detail: upbitErrorCopy(state.monitorStatus, state.error), tone: state.monitorStatus === "AUTH_ERROR" || state.monitorStatus === "RELAY_ERROR" ? "danger" : "warning" };
+  // Anything that is not a current value is never called connected, also when the two states do not fit together.
+  const shown = state.monitorStatus !== "CONNECTED" ? state.monitorStatus : state.snapshot == null ? "OFFLINE" : "STALE";
+  return { label: WORD[shown], detail: upbitErrorCopy(shown, state.error), tone: shown === "AUTH_ERROR" || shown === "RELAY_ERROR" ? "danger" : "warning" };
 }
