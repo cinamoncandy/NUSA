@@ -33,6 +33,12 @@ const RESULT_RETENTION_MS = 90 * DAY_MS;
 // loss of a delisted market in the result, so its candles are kept here on its last trading day (amendment of 2026-12-28).
 const DELISTED_ARCHIVE_DIRECTORY = path.join(__dirname, "breadth-delisted");
 const DELISTED_ARCHIVE_KIND = "BREADTH_DELISTED_MARKET_CANDLES";
+// The announced end of trading per market. A look accepts an archive only for a market listed here and only if it was kept on that
+// day before trading ended; another market or date is a reviewed change of this list.
+const DELISTED_TRADING_END = Object.freeze({
+  "KRW-WAVES": "2027-01-11T06:00:00.000Z",
+  "KRW-AHT": "2027-01-18T06:00:00.000Z",
+});
 
 // Static membership copied from the registered discovery/forward pool union,
 // with KRW-BTC added as required by the pre-registration.
@@ -783,20 +789,35 @@ async function archiveDelistedMarket(market, lastTradingDay, filePath, { fetchIm
   const fetchedAt = new Date().toISOString();
   if (fetchedAt.slice(0, 10) !== lastTradingDay) throw new Error("ARCHIVE_REQUIRES_LAST_TRADING_DAY");
   const candles = await collectClosedCandles(market, Date.parse(fetchedAt), addDays(lastTradingDay, -1), fetchImpl);
-  const envelope = hashedEnvelope({ schemaVersion: 1, kind: DELISTED_ARCHIVE_KIND, market, lastTradingDay, fetchedAt, source: UPBIT_DAILY_CANDLES, candles });
+  const missingDays = missingCandleDays(candles);
+  const envelope = hashedEnvelope({ schemaVersion: 1, kind: DELISTED_ARCHIVE_KIND, market, lastTradingDay, fetchedAt, source: UPBIT_DAILY_CANDLES, missingDays, candles });
   verifyDelistedArchive(envelope, market);
   fs.writeFileSync(filePath, serializeJson(envelope), { flag: "wx" });
-  return { market, candles: candles.length, firstDay: candles[0].date, lastDay: candles.at(-1).date, sha256: envelope.sha256 };
+  return { market, candles: candles.length, firstDay: candles[0].date, lastDay: candles.at(-1).date, missingDays, sha256: envelope.sha256 };
+}
+
+/** Days between the first and the last candle without one. Upbit writes no candle for a day without a trade, so a gap is named, not hidden. */
+function missingCandleDays(candles) {
+  const present = new Set(candles.map((candle) => candle.date));
+  const missing = [];
+  for (let day = candles[0].date; day < candles.at(-1).date; day = addDays(day, 1)) if (!present.has(day)) missing.push(day);
+  return missing;
 }
 
 function verifyDelistedArchive(envelope, market) {
   const archive = verifyEnvelope(envelope, "DELISTED_ARCHIVE");
   const fetchedAtMs = Date.parse(archive.fetchedAt);
   if (archive.schemaVersion !== 1 || archive.kind !== DELISTED_ARCHIVE_KIND || archive.market !== market || archive.source !== UPBIT_DAILY_CANDLES
-    || !Array.isArray(archive.candles) || !Number.isFinite(fetchedAtMs) || fetchedAtMs > Date.now()
+    || !Array.isArray(archive.candles) || !Array.isArray(archive.missingDays) || !Number.isFinite(fetchedAtMs) || fetchedAtMs > Date.now()
     || new Date(fetchedAtMs).toISOString().slice(0, 10) !== archive.lastTradingDay) throw new Error("DELISTED_ARCHIVE_INVALID");
-  // An archive that stops earlier would drop held days, possibly the loss itself, without a trace.
-  if (archive.candles.at(-1)?.date !== addDays(archive.lastTradingDay, -1)) throw new Error("DELISTED_ARCHIVE_INCOMPLETE");
+  archive.candles.forEach((row, index) => {
+    const candle = normalizeCandle(row);
+    if (!candle || candle.date !== row.date || candle.close !== row.close || (index > 0 && row.date <= archive.candles[index - 1].date)) throw new Error("DELISTED_ARCHIVE_CANDLE_INVALID");
+  });
+  // An archive that stops earlier or starts later would drop held days or eligibility, possibly the loss itself, without a trace.
+  if (archive.candles.at(-1)?.date !== addDays(archive.lastTradingDay, -1)
+    || archive.candles.filter((candle) => candle.date <= FIRST_SIGNAL_DAY).length < MIN_HISTORY_CANDLES) throw new Error("DELISTED_ARCHIVE_INCOMPLETE");
+  if (serializeJson(archive.missingDays) !== serializeJson(missingCandleDays(archive.candles))) throw new Error("DELISTED_ARCHIVE_GAP_NOT_NAMED");
   return archive;
 }
 
@@ -805,9 +826,11 @@ function readDelistedArchive(directory, market, lastHeldDay) {
   if (!fs.existsSync(filePath)) return null;
   const envelope = readJsonFile(filePath, "DELISTED_ARCHIVE");
   const archive = verifyDelistedArchive(envelope, market);
+  const tradingEnd = DELISTED_TRADING_END[market];
+  if (tradingEnd === undefined || archive.lastTradingDay !== tradingEnd.slice(0, 10) || Date.parse(archive.fetchedAt) >= Date.parse(tradingEnd)) throw new Error("DELISTED_ARCHIVE_NOT_REGISTERED");
   return {
     candles: archive.candles.filter((candle) => candle.date <= lastHeldDay),
-    archive: { sha256: envelope.sha256, fetchedAt: archive.fetchedAt, lastTradingDay: archive.lastTradingDay },
+    archive: { sha256: envelope.sha256, fetchedAt: archive.fetchedAt, lastTradingDay: archive.lastTradingDay, missingDays: archive.missingDays },
   };
 }
 
@@ -918,7 +941,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (argv[0] === "archive" && argv.length === 4) {
     const kept = await archiveDelistedMarket(argv[1], argv[2], path.resolve(argv[3]));
-    process.stdout.write(`BREADTH_ARCHIVE_WRITTEN ${kept.market} candles=${kept.candles} first=${kept.firstDay} last=${kept.lastDay} sha256=${kept.sha256}\n`);
+    process.stdout.write(`BREADTH_ARCHIVE_WRITTEN ${kept.market} candles=${kept.candles} first=${kept.firstDay} last=${kept.lastDay} missing=${kept.missingDays.join(",") || "none"} sha256=${kept.sha256}\n`);
     return;
   }
   if (argv[0] === "look" && argv.length === 3) {

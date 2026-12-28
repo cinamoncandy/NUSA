@@ -18,9 +18,9 @@ Known on 2026-12-28, all 56 markets still trading:
 The dates come from press reports and the title of the Upbit notice; the notice page itself could not be opened from the research environment. L30 is not affected; L60, L90 and L183 are.
 
 ## 2. The change
-1. On the last trading day of a registered market, after 00:00Z and before trading ends, its closed daily candles are fetched once and kept as `scripts/alpha-lab/breadth-delisted/<market>.json` (`breadth-look.js archive`). The step prints counts, dates and a hash, never a price.
+1. On the last trading day of a registered market, after 00:00Z and before trading ends, its closed daily candles are fetched once and kept as `scripts/alpha-lab/breadth-delisted/<market>.json` (`breadth-look.js archive`). The step prints counts, dates, days without a candle and a hash, never a price. The hash is posted on GitHub the same day, before any look that uses it, so a later replacement would show.
 2. A look fetches every market live as before. Only when Upbit answers 404 for a market is its archive used, cut to the look's own days. The manifest names the archive, its hash and its fetch time.
-3. No archive, a changed archive, an archive of another market or day, or one that does not reach the day before the last trading day: the look fails, as before.
+3. The look accepts an archive only for a market and end of trading listed in `DELISTED_TRADING_END`, kept on that day before trading ended. No archive, a changed one, one of another market or day, one with a malformed, unordered or repeated candle, an unnamed gap or too little history, or one that does not reach the day before the last trading day: the look fails, as before. Another market is added to the list by a reviewed change.
 4. The candle of the last trading day never closes under the registered definition, so it counts as missing: the market is held flat that day and is out from the next signal day. That is the registered rule for a market without a candle on D+1.
 
 ## 3. What does not change

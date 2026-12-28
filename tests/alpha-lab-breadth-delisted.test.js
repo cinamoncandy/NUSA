@@ -46,7 +46,7 @@ test("a delisted market keeps its loss in L60 through the archive of its last tr
   clock(t, `${LAST_TRADING_DAY}T00:20:00.000Z`);
   const kept = await archiveDelistedMarket(MARKET, LAST_TRADING_DAY, path.join(archives, `${MARKET}.json`), { fetchImpl: upbit({ delisted }) });
   assert.equal(kept.lastDay, "2027-01-10");
-  assert.deepEqual(Object.keys(kept).sort(), ["candles", "firstDay", "lastDay", "market", "sha256"], "no price leaves the archive step");
+  assert.deepEqual(Object.keys(kept).sort(), ["candles", "firstDay", "lastDay", "market", "missingDays", "sha256"], "no price leaves the archive step");
 
   clock(t, "2027-02-04T03:10:00.000Z");
   const data = path.join(directory, "look");
@@ -105,6 +105,39 @@ test("a changed, foreign or shortened archive is refused", async (t) => inTemp(a
   await assert.rejects(() => attempt("a", { payload: { ...payload, candles: payload.candles.map((candle) => ({ ...candle, close: 100 })) }, sha256 }), /DELISTED_ARCHIVE_HASH_MISMATCH/);
   await assert.rejects(() => attempt("b", hashedEnvelope({ ...payload, market: "KRW-AHT" })), /DELISTED_ARCHIVE_INVALID/);
   await assert.rejects(() => attempt("c", hashedEnvelope({ ...payload, candles: payload.candles.slice(0, -3) })), /DELISTED_ARCHIVE_INCOMPLETE/);
+  const candles = payload.candles;
+  await assert.rejects(() => attempt("d", hashedEnvelope({ ...payload, candles: candles.slice(-60) })), /DELISTED_ARCHIVE_INCOMPLETE/, "too little history for eligibility");
+  await assert.rejects(() => attempt("e", hashedEnvelope({ ...payload, candles: candles.filter((candle) => candle.date !== "2027-01-08") })), /DELISTED_ARCHIVE_GAP_NOT_NAMED/);
+  for (const [name, bad] of [["f", { ...candles[5], close: -1 }], ["g", { ...candles[5], close: null }], ["h", candles[4]], ["i", { ...candles[5], date: "2027-13-01" }]]) {
+    await assert.rejects(() => attempt(name, hashedEnvelope({ ...payload, candles: candles.map((candle, index) => (index === 5 ? bad : candle)) })), /DELISTED_ARCHIVE_CANDLE_INVALID|INVALID_UTC_DAY/, name);
+  }
+}));
+
+test("a look accepts an archive only for an announced end of trading, kept before trading ended", async (t) => inTemp(async (directory) => {
+  const attempt = async (name, market, day, time) => {
+    const gone = new Map([[market, day]]);
+    const archives = path.join(directory, name);
+    fs.mkdirSync(archives);
+    clock(t, `${day}T00:20:00.000Z`);
+    await archiveDelistedMarket(market, day, path.join(archives, `${market}.json`), { fetchImpl: upbit({ delisted: gone }) });
+    if (time) {
+      const { payload } = JSON.parse(fs.readFileSync(path.join(archives, `${market}.json`), "utf8"));
+      fs.writeFileSync(path.join(archives, `${market}.json`), serializeJson(hashedEnvelope({ ...payload, fetchedAt: `${day}T${time}` })));
+    }
+    clock(t, "2027-02-04T03:10:00.000Z");
+    return fetchDataset(path.join(archives, "look"), { fetchImpl: upbit({ delisted: gone }), lookName: "L60", archiveDirectory: archives });
+  };
+  await attempt("aht", "KRW-AHT", "2027-01-18");
+  await assert.rejects(() => attempt("unlisted", "KRW-KAVA", "2027-01-15"), /DELISTED_ARCHIVE_NOT_REGISTERED/);
+  await assert.rejects(() => attempt("other-day", MARKET, "2027-01-10"), /DELISTED_ARCHIVE_NOT_REGISTERED/);
+  await assert.rejects(() => attempt("late", MARKET, LAST_TRADING_DAY, "06:00:00.000Z"), /DELISTED_ARCHIVE_NOT_REGISTERED/);
+}));
+
+test("a day without a trade is kept as a named gap", async (t) => inTemp(async (directory) => {
+  clock(t, `${LAST_TRADING_DAY}T00:20:00.000Z`);
+  const live = upbit({ delisted });
+  const withGap = async (url) => { const answer = await live(url); const rows = await answer.json(); return { ...answer, json: async () => rows.filter((row) => !row.candle_date_time_utc.startsWith("2026-12-20")) }; };
+  assert.deepEqual((await archiveDelistedMarket(MARKET, LAST_TRADING_DAY, path.join(directory, "x.json"), { fetchImpl: withGap })).missingDays, ["2026-12-20"]);
 }));
 
 test("an earlier look reads only its own days from an archive", async (t) => inTemp(async (directory) => {
