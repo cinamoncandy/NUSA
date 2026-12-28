@@ -126,8 +126,11 @@ export function fillWave(d: V3, target: V3, burstS: number): number {
   return Math.exp(-((ang - burstS * 2.4) ** 2) / 0.05) * Math.max(0, 1 - burstS / 2.2);
 }
 
-/** The side the sphere shows at rest (radians). */
-export const REST_YAW = 0.6;
+/** Yaw (radians) for a time; the sphere turns only while live and allowed to move. */
+export function dotYaw(seconds: number, live: boolean, moving: boolean): number {
+  if (!live || !moving || !Number.isFinite(seconds)) return 0.6;
+  return 0.6 + seconds * 0.14;
+}
 /** Dim twinkle 0..1 for a dot; every third dot shares a phase so drawing stays three batches. */
 export function twinkle(group: number, seconds: number): number {
   return 0.5 + 0.5 * Math.sin(seconds * 1.1 + group * 2.1);

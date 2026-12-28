@@ -28,10 +28,10 @@ export interface LinkLine { readonly x0: number; readonly y0: number; readonly x
 export interface LinkScene { readonly lines: readonly LinkLine[]; readonly dots: readonly { readonly x: number; readonly y: number; readonly opacity: number }[]; /** How far the signal has run from the sphere down to the pill, 0 to 1. */ readonly signal: number; readonly opacity: number }
 
 /** The front of the net at one moment, lit from the top down, then the signal below it; null before it starts and when it is over. */
-export function linkScene(links: Links, elapsedMs: number, yaw: number, size: number, /** The sphere's own time, so the net breathes with its dots; null keeps the still sphere. */ breath: number | null = null, /** How much the sphere breathes now, 0 to 1. */ wake = 1): LinkScene | null {
+export function linkScene(links: Links, elapsedMs: number, yaw: number, size: number, /** The sphere's own time, so the net breathes with its dots; null keeps the still sphere. */ breath: number | null = null): LinkScene | null {
   const t = elapsedMs / LINKS_MS;
   if (!Number.isFinite(t) || t < 0 || t >= 1) return null;
-  const at = links.nodes.map((node) => project(breath == null ? node : pushed(node, swell(node, breath) * wake), yaw, size / 2, size / 2, size * 0.33));
+  const at = links.nodes.map((node) => project(breath == null ? node : pushed(node, swell(node, breath)), yaw, size / 2, size / 2, size * 0.33));
   const fade = t > 0.7 ? (1 - t) / 0.3 : 1;
   const lit = (ry: number): number => Math.min(1, Math.max(0, t * 3.4 - (1 - ry) * 0.55)) * fade;
   const lines = links.edges.filter(([a, b]) => at[a]!.z > 0.02 && at[b]!.z > 0.02).map(([a, b]) => ({ x0: at[a]!.x, y0: at[a]!.y, x1: at[b]!.x, y1: at[b]!.y, opacity: 0.5 * lit((at[a]!.ry + at[b]!.ry) / 2) }));

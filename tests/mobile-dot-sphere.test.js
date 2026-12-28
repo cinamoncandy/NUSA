@@ -79,6 +79,13 @@ test("the fill effect locks on, bursts, then ends; its wave is mint-bright at im
   assert.ok(fills.length <= m.MAX_FILLS);
 });
 
+test("the sphere turns only while live and allowed to move; otherwise one fixed pose", () => {
+  assert.equal(m.dotYaw(50, false, true), m.dotYaw(0, false, true));
+  assert.equal(m.dotYaw(50, true, false), m.dotYaw(0, true, false));
+  assert.equal(m.dotYaw(Number.NaN, true, true), m.dotYaw(0, false, false));
+  assert.ok(m.dotYaw(10, true, true) > m.dotYaw(0, true, true));
+});
+
 test("source pin: 지금 draws the dot sphere from the server's market timestamp and fill count, with no data source, timer or random of its own", () => {
   const sphere = read("dotSphere.tsx");
   assert.match(sphere, /marketTickAdvanced\(previousMarket\.current, lastMarketEventAt\)/);
